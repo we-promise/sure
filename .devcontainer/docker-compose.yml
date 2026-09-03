@@ -53,6 +53,15 @@ services:
       - redis-data:/data
     restart: unless-stopped
   
+  db-version-check:
+    image: alpine:3.23
+    restart: "no"
+    volumes:
+      - postgres-data:/pgdata:ro
+      - ../bin/db-version-check.sh:/db-version-check.sh:ro
+    command: sh /db-version-check.sh /pgdata 18
+
+
   db:
     # pgvector build, as docs/hosting/ai.md prescribes for the pgvector
     # provider ("instead of `postgres:16` (drop-in replacement)"). Plain
@@ -60,6 +69,9 @@ services:
     # .available? returns false and Imports -> New renders no upload option at
     # all -- document and PDF import cannot be exercised in the devcontainer.
     image: pgvector/pgvector:pg18-trixie
+    depends_on:
+      db-version-check:
+        condition: service_completed_successfully
     volumes:
       - postgres-data:/var/lib/postgresql/data
     ports:
