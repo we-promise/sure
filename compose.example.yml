@@ -160,7 +160,7 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     environment:
       <<: *db_env
     healthcheck:
