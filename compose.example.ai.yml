@@ -387,7 +387,7 @@ services:
       - sure_net
 
   db:
-    image: pgvector/pgvector:pg16-trixie
+    image: pgvector/pgvector:pg18-trixie
     restart: unless-stopped
     volumes:
       - postgres-data:/var/lib/postgresql/data
