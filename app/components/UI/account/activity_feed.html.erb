@@ -66,6 +66,7 @@
               <%= helpers.icon("search") %>
 
               <%= hidden_field_tag :account_id, account.id %>
+              <%= hidden_field_tag :per_page, params[:per_page].presence || pagy.limit %>
 
               <%= form.search_field :search,
                             placeholder: t("accounts.show.activity.search.placeholder"),
@@ -145,29 +146,87 @@
           <%= render "entries/selection_bar" %>
         </div>
 
-        <div class="grid bg-container-inset rounded-xl grid-cols-12 items-center uppercase text-xs font-medium text-secondary px-5 py-3 mb-4">
-          <div class="pl-0.5 col-span-8 flex items-center gap-4">
-            <%= check_box_tag "selection_entry",
-                              class: "checkbox checkbox--light hidden lg:block",
-                              data: {
-                                action: "bulk-select#togglePageSelection",
-                                checkbox_toggle_target: "selectionEntry"
-                              } %>
-            <%= tag.p t("accounts.show.activity.date") %>
-          </div>
+        <% if compact? %>
+          <% if !group_by_date %>
+            <div class="bg-container-inset rounded-xl px-2 py-2 text-xs uppercase font-medium text-secondary items-center mb-2 flex gap-2 lg:gap-3">
+              <div class="hidden lg:flex w-8 shrink-0 justify-center">
+                <%= check_box_tag "selection_entry",
+                                  class: "checkbox checkbox--light",
+                                  data: {
+                                    action: "bulk-select#togglePageSelection",
+                                    checkbox_toggle_target: "selectionEntry"
+                                  } %>
+              </div>
+              <p class="hidden lg:block w-[110px] shrink-0"><%= t("transactions.show.date_label") %></p>
+              <p class="flex-[2] min-w-0"><%= t("transactions.list.transaction") %></p>
+              <p class="hidden lg:block flex-[2] min-w-0"><%= t("transactions.show.notes") %></p>
+              <p class="hidden md:block flex-[1] min-w-0"><%= t("transactions.form.category_label") %></p>
+              <p class="w-[120px] shrink-0 text-right"><%= t("transactions.show.amount") %></p>
+              <% unless filtered? %>
+                <p class="hidden lg:block w-[120px] shrink-0 text-right"><%= t("accounts.show.activity.balance") %></p>
+              <% end %>
+            </div>
+          <% else %>
+            <div class="bg-container-inset rounded-xl px-2 py-2 text-xs uppercase font-medium text-secondary items-center mb-2 flex gap-2 lg:gap-3">
+              <div class="hidden lg:flex w-8 shrink-0 justify-center">
+                <%= check_box_tag "selection_entry",
+                                  class: "checkbox checkbox--light",
+                                  data: {
+                                    action: "bulk-select#togglePageSelection",
+                                    checkbox_toggle_target: "selectionEntry"
+                                  } %>
+              </div>
+              <p class="flex-[2] min-w-0"><%= t("transactions.list.transaction") %></p>
+              <p class="hidden lg:block flex-[2] min-w-0"><%= t("transactions.show.notes") %></p>
+              <p class="hidden md:block flex-[1] min-w-0"><%= t("transactions.form.category_label") %></p>
+              <p class="w-[120px] shrink-0 text-right"><%= t("transactions.show.amount") %></p>
+            </div>
+          <% end %>
+        <% else %>
+          <div class="grid bg-container-inset rounded-xl grid-cols-12 items-center uppercase text-xs font-medium text-secondary px-5 py-3 mb-4">
+            <div class="pl-0.5 col-span-8 flex items-center gap-4">
+              <%= check_box_tag "selection_entry",
+                                class: "checkbox checkbox--light hidden lg:block",
+                                data: {
+                                  action: "bulk-select#togglePageSelection",
+                                  checkbox_toggle_target: "selectionEntry"
+                                } %>
+              <%= tag.p t("accounts.show.activity.date") %>
+            </div>
 
-          <%= tag.p t("accounts.show.activity.amount"), class: "col-span-4 justify-self-end" %>
-        </div>
+            <%= tag.p t("accounts.show.activity.amount"), class: "col-span-4 justify-self-end" %>
+          </div>
+        <% end %>
 
         <div>
-          <div class="space-y-4">
-            <% activity_dates.each do |activity_date_data| %>
-              <%= render UI::Account::ActivityDate.new(
-                    account: account,
-                    data: activity_date_data
-                  ) %>
-            <% end %>
-          </div>
+          <% if compact? && !group_by_date %>
+            <div class="bg-container-inset rounded-xl p-1">
+              <div class="bg-container shadow-border-xs rounded-lg">
+                <% activity_dates.flat_map(&:entries).each do |entry| %>
+                  <% if entry.entryable_type == "Transaction" %>
+                    <%= render "transactions/compact_transaction", entry: entry, view_ctx: "account", in_split_group: entry.split_child? && Current.user.show_split_grouped?, running_balance: running_balances[entry.id], hide_balance: filtered? %>
+                  <% elsif entry.entryable_type == "Trade" %>
+                    <%= render "trades/compact_trade", entry: entry, view_ctx: "account", in_split_group: false, running_balance: running_balances[entry.id], hide_balance: filtered? %>
+                  <% elsif entry.entryable_type == "Valuation" %>
+                    <%= render "valuations/compact_valuation", entry: entry, running_balance: running_balances[entry.id], hide_balance: filtered? %>
+                  <% else %>
+                    <%= render entry, view_ctx: "account" %>
+                  <% end %>
+                <% end %>
+              </div>
+            </div>
+          <% else %>
+            <div class="space-y-4">
+              <% activity_dates.each do |activity_date_data| %>
+                <%= render UI::Account::ActivityDate.new(
+                      account: account,
+                      data: activity_date_data,
+                      compact: compact?,
+                      group_by_date: group_by_date
+                    ) %>
+              <% end %>
+            </div>
+          <% end %>
 
           <div class="p-4 bg-container rounded-bl-lg rounded-br-lg">
             <%= render "shared/pagination", pagy: pagy %>
