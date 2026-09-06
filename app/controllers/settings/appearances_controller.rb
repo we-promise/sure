@@ -32,6 +32,21 @@ class Settings::AppearancesController < ApplicationController
       # Account order is a column, not a preference; unknown keys are ignored.
       account_order = params.dig(:user, :default_account_order)
       @user.default_account_order = account_order if AccountOrder::ORDERS.key?(account_order.to_s)
+
+      if params.dig(:user, :transactions_compact)
+        updated_prefs["transactions_compact"] = params.dig(:user, :transactions_compact) == "1"
+      end
+
+      if params.dig(:user, :transactions_group_by_date)
+        updated_prefs["transactions_group_by_date"] = params.dig(:user, :transactions_group_by_date) == "1"
+      end
+
+      if params.dig(:user, :transactions_per_page)
+        per_page = params.dig(:user, :transactions_per_page).to_i
+        allowed = [ 10, 20, 30, 50, 100 ]
+        updated_prefs["transactions_per_page"] = per_page if allowed.include?(per_page)
+      end
+
     end
 
     # Family-wide (not a per-user preference, unlike the toggles above): it

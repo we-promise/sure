@@ -54,10 +54,30 @@ class TransactionsController < ApplicationController
                          }
                        )
 
-    @pagy, @transactions = pagy(base_scope, limit: safe_per_page(stored_params["per_page"]))
+    effective_per_page = if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
+      Current.user.transactions_per_page
+    else
+      stored_params["per_page"]
+    end
+
+    @pagy, @transactions = pagy(base_scope, limit: safe_per_page(effective_per_page))
     Transaction::ActivitySecurityPreloader.new(@transactions).preload
 
     @transfer_hint_transaction_ids = Current.family.transaction_ids_with_transfer_candidates(@transactions, user: Current.user)
+    @compact_view = Current.user.preview_features_enabled? && Current.user.transactions_compact?
+    @group_by_date = Current.user.transactions_group_by_date?
+
+    @running_balances = {}
+    if @compact_view && !@group_by_date && @transactions.any?
+      dates = @transactions.map { |t| t.entry.date }.uniq
+      account_ids = @transactions.map { |t| t.entry.account_id }.uniq
+      balances = Balance.where(account_id: account_ids, date: dates).index_by { |b| [ b.account_id, b.date ] }
+      @transactions.each do |txn|
+        entry = txn.entry
+        bal = balances[[ entry.account_id, entry.date ]]
+        @running_balances[entry.id] = bal ? bal.end_balance_money : Money.new(0, entry.currency)
+      end
+    end
 
     # Preload split parent data
     entry_ids = @transactions.map { |t| t.entry.id }
@@ -213,6 +233,36 @@ class TransactionsController < ApplicationController
           # The row draws the "Transfer?" hint, and its cache key records
           # whether it applies, so the hint is worked out as the list does.
           @transfer_hint_transaction_ids = Current.family.transaction_ids_with_transfer_candidates([ @entry.transaction ], user: Current.user)
+          # Compact-aware row replace: keep flat/grouped compact avatar-free (only CATEGORY pill recolors)
+          is_compact = Current.user.preview_features_enabled? && Current.user.transactions_compact?
+          is_flat_compact = is_compact && !Current.user.transactions_group_by_date?
+          @accessible_account_ids ||= Current.user.accessible_accounts.pluck(:id) if is_compact
+          view_ctx = request.referer&.include?("/accounts/") ? "account" : "global" if is_compact
+          running_balance = nil
+          hide_balance = true
+          if is_flat_compact
+            running_balance = Balance.find_by(account_id: @entry.account_id, date: @entry.date)&.end_balance_money || Money.new(0, @entry.currency)
+            if view_ctx == "global"
+              hide_balance = true
+            else
+              is_filtered = request.referer&.match?(/q\[|search=|categories|merchants|tags|types|amount|status|start_date|end_date/)
+              hide_balance = is_filtered ? true : false
+            end
+          end
+          entry_row_stream = if is_compact
+            turbo_stream.replace(
+              dom_id(@entry),
+              partial: "transactions/compact_transaction",
+              locals: { entry: @entry, view_ctx: view_ctx || "global", in_split_group: in_split_group, running_balance: running_balance, hide_balance: hide_balance }
+            )
+          else
+            turbo_stream.replace(
+              dom_id(@entry),
+              partial: "entries/entry",
+              locals: { entry: @entry, in_split_group: in_split_group }
+            )
+          end
+
           render turbo_stream: [
             turbo_stream.replace(
               dom_id(@entry, :header),
@@ -239,11 +289,7 @@ class TransactionsController < ApplicationController
               partial: "transactions/category_provenance",
               locals: { entry: @entry }
             ),
-            turbo_stream.replace(
-              dom_id(@entry),
-              partial: "entries/entry",
-              locals: { entry: @entry, in_split_group: in_split_group }
-            ),
+            entry_row_stream,
             *flash_notification_stream_items
           ].compact
         end
@@ -887,10 +933,24 @@ class TransactionsController < ApplicationController
 
         params_to_restore[:q] = stored_params["q"].presence || {}
         params_to_restore[:page] = stored_params["page"].presence || 1
-        params_to_restore[:per_page] = stored_params["per_page"].presence || 50
+        per_page_default = if Current.user.preview_features_enabled? && Current.user.transactions_per_page.present?
+          Current.user.transactions_per_page
+        else
+          50
+        end
+        params_to_restore[:per_page] = stored_params["per_page"].presence || per_page_default
 
         redirect_to transactions_path(params_to_restore)
       else
+        # Persist per_page to user preferences when preview is enabled and a valid per_page is present
+        if Current.user.preview_features_enabled? && params[:per_page].present?
+          safe = safe_per_page(params[:per_page])
+          # safe_per_page returns nearest allowed; only persist if it matches the requested value
+          if safe.to_s == params[:per_page].to_s
+            Current.user.update_transaction_preferences("transactions_per_page" => safe) rescue nil
+          end
+        end
+
         Current.session.update!(
           prev_transaction_page_params: {
             q: search_params,
