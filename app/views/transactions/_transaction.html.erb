@@ -1,4 +1,4 @@
-<%# locals: (entry:, balance_trend: nil, view_ctx: "global", in_split_group: false) %>
+<%# locals: (entry:, balance_trend: nil, view_ctx: "global", is_filtered: false, in_split_group: false) %>
 
 <% transaction = entry.entryable %>
 
@@ -8,10 +8,11 @@
     embed the session's CSRF token, and the session may not be loaded yet. %>
 <% cache_unless transaction.transfer&.pending?, transaction_row_cache_key(entry, view_ctx: view_ctx, in_split_group: in_split_group), expires_in: 12.hours, skip_digest: true do %>
 <% transaction_security_logo_url = transaction.activity_security&.display_logo_url %>
+<% drawer_params = { view_ctx: view_ctx, is_filtered: is_filtered } %>
 <% open_path = if transaction.transfer?
-     transaction.transfer.present? ? transfer_path(transaction.transfer) : entry_path(entry)
+     transaction.transfer.present? ? transfer_path(transaction.transfer) : entry_path(entry, drawer_params)
    else
-     in_split_group ? entry_path(entry, grouped: true) : entry_path(entry)
+     in_split_group ? entry_path(entry, drawer_params.merge(grouped: true)) : entry_path(entry, drawer_params)
    end %>
 <%= turbo_frame_tag dom_id(entry) do %>
   <%= turbo_frame_tag dom_id(transaction) do %>
@@ -207,7 +208,7 @@
       <div class="hidden md:flex md:shrink-0 min-w-0 items-center gap-1 col-span-3 pr-2">
         <% if entry.account.supports_trades? && !transaction.transfer? %>
           <%# For investment/crypto accounts, show activity label instead of category %>
-          <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: transaction %>
+          <%= render "investment_activity/quick_edit_badge", entry: entry, entryable: transaction, view_ctx: view_ctx, is_filtered: is_filtered %>
         <% else %>
           <%= render "transactions/transaction_category", transaction: transaction, variant: "desktop", in_split_group: in_split_group %>
         <% end %>
