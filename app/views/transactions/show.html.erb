@@ -63,6 +63,8 @@
               url: transaction_path(@entry),
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= hidden_field_tag :view_ctx, @view_ctx || "global" %>
+          <%= hidden_field_tag :is_filtered, @is_filtered ? "1" : "0" %>
           <%# "change", not "blur": leaving the field untouched must not send its stale value. %>
           <%= f.text_field :name,
                 label: t(".name_label"),
@@ -75,6 +77,8 @@
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= hidden_field_tag :view_ctx, @view_ctx || "global" %>
+          <%= hidden_field_tag :is_filtered, @is_filtered ? "1" : "0" %>
           <%= f.date_field :date,
                 label: t(".date_label"),
                 disabled: @entry.linked? || split_locked || edit_locked,
@@ -140,6 +144,8 @@
               class: "space-y-2",
               data: { controller: "auto-submit-form" } do |f| %>
           <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+          <%= hidden_field_tag :view_ctx, @view_ctx || "global" %>
+          <%= hidden_field_tag :is_filtered, @is_filtered ? "1" : "0" %>
           <% unless @entry.transaction.transfer? %>
             <%= f.select :account,
                 options_for_select(
@@ -321,6 +327,8 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= hidden_field_tag :view_ctx, @view_ctx || "global" %>
+              <%= hidden_field_tag :is_filtered, @is_filtered ? "1" : "0" %>
               <div class="flex cursor-pointer items-center gap-4 justify-between">
                 <div class="text-sm space-y-1">
                   <h4 class="text-primary"><%= t(".exclude") %></h4>
@@ -338,6 +346,8 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= hidden_field_tag :view_ctx, @view_ctx || "global" %>
+              <%= hidden_field_tag :is_filtered, @is_filtered ? "1" : "0" %>
               <%= f.fields_for :entryable do |ef| %>
                 <div class="flex cursor-pointer items-center gap-4 justify-between">
                   <div class="text-sm space-y-1">
@@ -364,6 +374,8 @@
                   class: "p-3",
                   data: { controller: "auto-submit-form" } do |f| %>
               <%= hidden_field_tag :grouped, "true" if params[:grouped] == "true" %>
+              <%= hidden_field_tag :view_ctx, @view_ctx || "global" %>
+              <%= hidden_field_tag :is_filtered, @is_filtered ? "1" : "0" %>
               <%= f.fields_for :entryable do |ef| %>
                 <div class="flex cursor-pointer items-center gap-4 justify-between">
                   <div class="text-sm space-y-1">
