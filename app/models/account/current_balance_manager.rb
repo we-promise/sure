@@ -139,7 +139,7 @@ class Account::CurrentBalanceManager
           if anchor
             changes_made = update_current_anchor(balance, date)
           else
-            create_current_anchor(balance, date)
+            promote_reconciliation_or_create_anchor(balance, date)
             changes_made = true
           end
 
@@ -203,6 +203,26 @@ class Account::CurrentBalanceManager
       tolerance = BigDecimal(Money::Currency.new(account.currency).step.to_s)
 
       (expected - new_balance).abs <= tolerance
+    end
+
+    # An account holds one valuation per date, so a reconciliation already on
+    # `date` (CSV backfill, an earlier failed sync) becomes the current_anchor
+    # rather than a second row being inserted. A valuation of any other kind on
+    # that date is left untouched.
+    def promote_reconciliation_or_create_anchor(balance, date)
+      valuation = account.valuations.reconciliation.find_by(entries: { date: date })
+
+      if valuation
+        valuation.update!(kind: "current_anchor")
+        valuation.entry.update!(
+          amount: balance,
+          currency: account.currency,
+          name: Valuation.build_current_anchor_name(account.accountable_type)
+        )
+        @current_anchor_valuation = nil
+      else
+        create_current_anchor(balance, date)
+      end
     end
 
     def create_current_anchor(balance, date)
