@@ -102,7 +102,7 @@
 <% end %>
 
 <%= settings_section title: t(".transactions_title"), subtitle: t(".transactions_subtitle") do %>
-  <div class="divide-y divide-primary">
+  <div>
     <div>
       <%= form_with url: settings_appearance_path, method: :patch,
             class: "p-3",
@@ -123,7 +123,7 @@
     </div>
 
     <% if @user.preview_features_enabled? %>
-      <div>
+      <div class="border-t border-primary">
         <%= form_with url: settings_appearance_path, method: :patch,
               class: "p-3",
               data: { controller: "auto-submit-form" } do |f| %>
@@ -145,7 +145,7 @@
         <% end %>
       </div>
 
-      <div>
+      <div class="border-t border-primary">
         <%= form_with url: settings_appearance_path, method: :patch,
               class: "p-3",
               data: { controller: "auto-submit-form" } do |f| %>
@@ -164,7 +164,7 @@
         <% end %>
       </div>
 
-      <div>
+      <div class="border-t border-primary">
         <%= form_with url: settings_appearance_path, method: :patch,
               class: "p-3",
               data: { controller: "auto-submit-form" } do |f| %>
