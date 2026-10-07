@@ -208,6 +208,7 @@ en:
           current: Bayes
           history: Bayes history
     transaction:
+      one_time_tooltip: "One-time %{type} (excluded from averages)"
       pending: Pending
       pending_tooltip: Pending transaction — may change when posted
       linked_with_provider: Linked with %{provider}
