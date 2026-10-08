@@ -2859,9 +2859,9 @@ end
     get transactions_url
 
     assert_response :success
-    # standard list header is grid-cols-12 px-5 py-3; compact flat is px-2 py-2 with w-28 date col
+    # standard list header is grid-cols-12 px-5 py-3; compact flat is px-2 py-2 with w-24 date col
     assert_select "div.grid-cols-12.bg-container-inset.rounded-xl.px-5.py-3", count: 1
-    assert_no_match(/w-28/, response.body)
+    assert_no_match(/w-24/, response.body)
   end
 
   test "compact grouped list renders when preview enabled and compact true" do
@@ -2882,7 +2882,7 @@ end
     # DS::CompactRow(header: true) shell, so only the date column's presence
     # (flat-only) distinguishes them — not the wrapper's own classes.
     assert_select "div.bg-container-inset.rounded-xl.px-2.py-2", count: 1
-    assert_no_match(/w-28/, response.body)
+    assert_no_match(/w-24/, response.body)
   end
 
   test "compact flat list renders when preview enabled and group_by_date disabled" do
@@ -2899,7 +2899,7 @@ end
 
     assert_response :success
     assert_select "div.bg-container-inset.rounded-xl.px-2.py-2", count: 1
-    assert_match(/w-28/, response.body)
+    assert_match(/w-24/, response.body)
   end
 
   test "compact flat list renders each internal transfer once" do
