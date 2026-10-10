@@ -13,7 +13,7 @@
     <% match = pending_transfer_match(transaction) %>
     <% pills = capture do %>
       <%# Empty titles: the tooltip below replaces the pills' native ones. %>
-      <span class="hidden lg:flex @max-5xl/compact-table:hidden items-center">
+      <span class="hidden lg:flex @max-3xl/compact-table:hidden items-center">
         <%= render DS::Pill.new(
           label: t("transactions.transfer_match.auto_matched"),
           tone: :neutral,
@@ -23,7 +23,7 @@
           label_testid: "transfer-match-pill"
         ) %>
       </span>
-      <span class="flex items-center lg:hidden @max-5xl/compact-table:flex">
+      <span class="flex items-center lg:hidden @max-3xl/compact-table:flex">
         <%= render DS::Pill.new(
           label: t("transactions.transfer_match.auto_matched_short"),
           tone: :neutral,
