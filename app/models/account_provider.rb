@@ -2,6 +2,21 @@ class AccountProvider < ApplicationRecord
   belongs_to :account
   belongs_to :provider, polymorphic: true
 
+  # The SimpleFIN links of the given accounts whose stored holdings payload
+  # says the account holds nothing: an explicit [], or records that are each
+  # an empty position, as
+  # SimplefinAccount::Investments::HoldingsProcessor#payload_closes_positions?
+  # reads them.
+  # The processor closes the positions with zero rows, but a calculated or
+  # manual row holding a day's slot keeps it from writing one, so the
+  # payload has to be read as well. It is encrypted at rest, so this runs in
+  # Ruby, not in SQL.
+  def self.closed_by_payload(account_ids)
+    where(account_id: account_ids, provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
+      link.id if link.provider && SimplefinAccount::Investments::HoldingsProcessor.new(link.provider).payload_closes_positions?
+    end
+  end
+
   has_many :holdings, dependent: :nullify
 
   validates :account_id, uniqueness: { scope: :provider_type }

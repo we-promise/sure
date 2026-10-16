@@ -996,23 +996,56 @@ class AccountTest < ActiveSupport::TestCase
     assert_equal %w[CHF EUR], account.current_holdings.pluck(:currency).sort
   end
 
-  test "a closed provider cannot hide an earlier active provider snapshot" do
+  {
+    "an explicit []" => [],
+    "a payload of empty positions" => [ { "id" => "lot", "symbol" => "AAPL", "shares" => "0", "market_value" => "0" } ]
+  }.each do |label, payload|
+    test "a provider closed by #{label} cannot hide an earlier active provider snapshot" do
+      # Either payload makes the SimpleFIN processor close the provider's
+      # positions with zero rows dated today.
+      account = accounts(:investment)
+      account.holdings.delete_all
+      item = @family.simplefin_items.create!(name: "Snapshot providers", access_url: "https://example.com/access")
+      closed = item.simplefin_accounts.create!(name: "Closed", account_id: "closed", currency: "USD", account_type: "investment", current_balance: 0, raw_holdings_payload: payload)
+      active_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      active = active_item.coinstats_accounts.create!(name: "Active", currency: "USD")
+      closed_link = account.account_providers.create!(provider: closed)
+      active_link = account.account_providers.create!(provider: active)
+      account.holdings.create!(account_provider: closed_link, security: securities(:aapl), date: Date.current,
+        qty: 0, amount: 0, price: 100, currency: "USD")
+      holding = account.holdings.create!(account_provider: active_link, security: securities(:aapl), date: Date.yesterday,
+        qty: 2, amount: 200, price: 100, currency: "USD")
+      holding.update_columns(updated_at: 1.day.ago)
+
+      assert_equal [ holding.id ], account.current_holdings.pluck(:id)
+      assert_equal Date.yesterday, account.latest_provider_holdings_snapshot_date
+      assert_equal [ holding.id ], Holding::CurrentForInvestmentAccounts.new([ account.id ]).relation.pluck(:id)
+      assert_equal 2, Holding::PortfolioSnapshot.new(account).to_h[securities(:aapl).id]
+
+      holding.update!(account_provider: nil)
+      assert_empty account.current_holdings
+      assert_equal Date.current, account.latest_provider_holdings_snapshot_date
+    end
+  end
+
+  test "a provider reporting only a market value is not closed" do
+    # A record with a value and no quantity is stored with a zero quantity.
+    # The provider still holds something, so its snapshot is the latest and
+    # an earlier provider's positions do not come back into view.
     account = accounts(:investment)
     account.holdings.delete_all
     item = @family.simplefin_items.create!(name: "Snapshot providers", access_url: "https://example.com/access")
-    closed = item.simplefin_accounts.create!(name: "Closed", account_id: "closed", currency: "USD", account_type: "investment", current_balance: 0, raw_holdings_payload: [])
-    active_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    active = active_item.coinstats_accounts.create!(name: "Active", currency: "USD")
-    closed_link = account.account_providers.create!(provider: closed)
-    active_link = account.account_providers.create!(provider: active)
-    account.holdings.create!(account_provider: closed_link, security: securities(:aapl), date: Date.current,
-      qty: 0, amount: 0, price: 100, currency: "USD")
-    holding = account.holdings.create!(account_provider: active_link, security: securities(:aapl), date: Date.yesterday,
+    valued = item.simplefin_accounts.create!(name: "Valued", account_id: "valued", currency: "USD", account_type: "investment", current_balance: 0)
+    earlier_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    earlier = earlier_item.coinstats_accounts.create!(name: "Earlier", currency: "USD")
+    valued_link = account.account_providers.create!(provider: valued)
+    earlier_link = account.account_providers.create!(provider: earlier)
+    account.holdings.create!(account_provider: valued_link, security: securities(:aapl), date: Date.current,
+      qty: 0, amount: 500, price: 0, currency: "USD")
+    account.holdings.create!(account_provider: earlier_link, security: securities(:aapl), date: Date.yesterday,
       qty: 2, amount: 200, price: 100, currency: "USD")
 
-    assert_equal [ holding.id ], account.current_holdings.pluck(:id)
-
-    holding.update!(account_provider: nil)
+    assert_equal Date.current, account.latest_provider_holdings_snapshot_date
     assert_empty account.current_holdings
   end
 
