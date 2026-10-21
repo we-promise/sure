@@ -361,7 +361,11 @@ module Security::Provided
   # market data refresh. When a metadata fetch supplies an asset classification,
   # record when the provider supplied it. A sector alone leaves
   # the security eligible for a later classification lookup.
-  def import_provider_details(clear_cache: false, include_classification: false)
+  #
+  # `include_constituents` is the same opt-in for a fund's holdings, on the same
+  # terms: it rides the same `fetch_security_info` call, and the importers pass
+  # it because its gate closes after one successful answer.
+  def import_provider_details(clear_cache: false, include_classification: false, include_constituents: false)
     # Resolved once: each call re-reads the enabled providers and the registry.
     provider = price_data_provider
     unless provider.present?
@@ -392,13 +396,29 @@ module Security::Provided
       !classification_locked? && classification_source.blank? &&
       (classification_fetched_at.nil? || classification_fetched_from != classification_provider_key)
 
-    unless has_metadata && !wants_classification && !clear_cache
+    # Keyed on the TIMESTAMP, not on whether constituents are present. Most
+    # securities are not funds, so the provider returns nothing for them -- and a
+    # presence-keyed gate would re-ask every one of those on every sync, for
+    # ever. The timestamp is written whether or not anything came back, which is
+    # what lets "never asked" be told from "asked, nothing there".
+    #
+    # Capability gates the ASK, not the stamp. Gating the stamp instead would
+    # leave this flag true for ever under a provider that cannot answer, and it
+    # is read below as a separate term that `has_metadata` cannot short-circuit,
+    # so every security would be fetched on every sync. With the ask gated, a
+    # nil stamp under an incapable provider is harmless, and the day a capable
+    # one is configured the security is asked once and settles.
+    wants_constituents = include_constituents && price_data_provider.supplies_constituents? &&
+      constituents_fetched_at.nil?
+
+    unless has_metadata && !wants_classification && !wants_constituents && !clear_cache
       response = provider.fetch_security_info(
         symbol: ticker,
         exchange_operating_mic: exchange_operating_mic
       )
 
       if response.success?
+        store_constituents(response.data.constituents) if wants_constituents
         # `with_lock` re-reads the row, so precedence is checked against what
         # it holds now: a manual classification, a sector or a lock written
         # while the provider was answering is not overwritten.
@@ -496,6 +516,38 @@ module Security::Provided
       clear_cache: clear_cache
     )
     [ importer.import_provider_prices, importer.provider_error ]
+  end
+
+  # Replaces the fund's holdings wholesale rather than merging: a constituent
+  # that has left the fund must leave the table with it, and a merge would leave
+  # it behind for ever.
+  #
+  # The timestamp is written even when `list` is nil -- that is the whole point
+  # of the gate above: "asked, nothing there" has to be distinguishable from
+  # "never asked", and only a stamp can say so.
+  #
+  # `destroy_all` runs before that, so this must only ever be reached for a
+  # provider that can actually answer. The caller gates the ask on
+  # `supplies_constituents?`, and this guard is a second lock on the same door:
+  # an incapable provider reaching here would wipe a stored set it was never in
+  # a position to replace, and then stamp the emptiness as fact.
+  def store_constituents(list)
+    return unless price_data_provider&.supplies_constituents?
+
+    transaction do
+      constituents.destroy_all
+
+      Array(list).each do |entry|
+        weight = entry[:weight] || entry["weight"]
+        constituents.create!(
+          ticker: entry[:ticker] || entry["ticker"],
+          name: entry[:name] || entry["name"],
+          weight: weight.present? ? BigDecimal(weight.to_s) : nil
+        )
+      end
+
+      update_column(:constituents_fetched_at, Time.current)
+    end
   end
 
   # A provider's type says what the wrapper is, not what it holds. "Common
