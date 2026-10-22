@@ -127,7 +127,9 @@ class Security < ApplicationRecord
   # and would delete other families' taggings or attach a tag the family does
   # not own.
   has_many :taggings, as: :taggable, dependent: :destroy
-  has_many :constituents, class_name: "Security::Constituent", dependent: :destroy
+  # One DELETE: a world fund lists thousands of rows, and Security::Constituent
+  # has no callbacks for a per-row destroy to run.
+  has_many :constituents, class_name: "Security::Constituent", dependent: :delete_all
 
   validates :ticker, presence: true
   validates :ticker, uniqueness: { scope: :exchange_operating_mic, case_sensitive: false }
