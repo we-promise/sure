@@ -70,6 +70,9 @@ module SettingsHelper
     when "enable_banking" then enable_banking_summary
     when "truelayer" then truelayer_summary
     when "trade_republic" then trade_republic_summary
+    when "saxo"
+      return { status: :warn, meta: t("saxo_items.reconnect_required") } if items.any?(&:requires_update?)
+      sync_based_summary(key)
     else sync_based_summary(key)
     end
   end
