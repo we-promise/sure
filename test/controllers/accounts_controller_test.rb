@@ -57,7 +57,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
                @enable_banking_items @coinstats_items @coinbase_items @mercury_items @brex_items
                @ibkr_items @snaptrade_items @indexa_capital_items @sophtron_items @binance_items
                @kraken_items @coinspot_items @questrade_items @wise_items @onchain_wallet_items
-               @trade_republic_items @trading212_items @sharesight_items]
+               @trade_republic_items @trading212_items @sharesight_items @saxo_items]
     assert_equal Provider::Factory.connection_declarations.size + 1, lists.size
 
     lists.each { |list| controller.instance_variable_set(list, []) }
@@ -100,6 +100,18 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     Sync.stubs(:syncing_by_syncable).returns({})
 
     controller.send(:preload_latest_sync_metadata_for_index!)
+  end
+
+  test "a Saxo connection is listed only with Preview" do
+    item = @user.family.saxo_items.create!
+
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    get accounts_url
+    assert_select "##{dom_id(item)}"
+
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+    get accounts_url
+    assert_select "##{dom_id(item)}", count: 0
   end
 
   test "account reconciliation indicator renders only on the account page" do

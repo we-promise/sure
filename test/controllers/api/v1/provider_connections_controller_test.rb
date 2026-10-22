@@ -64,6 +64,42 @@ class Api::V1::ProviderConnectionsControllerTest < ActionDispatch::IntegrationTe
     assert_equal [], connection.dig("accounts", "linked_account_ids")
   end
 
+  test "Saxo connections are visible only with preview enabled" do
+    @family.saxo_items.create!
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+    get api_v1_provider_connections_url, headers: api_headers(@api_key)
+    assert_response :success
+    assert_not_includes JSON.parse(response.body)["data"].map { |item| item["provider"] }, "saxo"
+
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true))
+    get api_v1_provider_connections_url, headers: api_headers(@api_key)
+    assert_response :success
+    assert_includes JSON.parse(response.body)["data"].map { |item| item["provider"] }, "saxo"
+  end
+
+  test "a Saxo connection is listed only to a user who sees every account linked to it" do
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true))
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(user: member, name: "Member Read Key", scopes: [ "read" ],
+      display_key: "member_read_#{SecureRandom.hex(8)}", source: "web")
+    item = @family.saxo_items.create!
+    provider_account = item.saxo_accounts.create!(account_id: "1", name: "PEA", currency: "EUR")
+    account = @family.accounts.create!(name: "PEA", currency: "EUR", balance: 0, owner: @user,
+      accountable: Investment.new(subtype: "pea"))
+    AccountProvider.create!(account: account, provider: provider_account)
+
+    get api_v1_provider_connections_url, headers: api_headers(member_key)
+    assert_response :success
+    assert_not_includes JSON.parse(response.body)["data"].map { |row| row["provider"] }, "saxo"
+
+    account.share_with!(member, permission: "read_only")
+    get api_v1_provider_connections_url, headers: api_headers(member_key)
+    assert_includes JSON.parse(response.body)["data"].map { |row| row["provider"] }, "saxo"
+  ensure
+    Redis.new.del("api_rate_limit:#{member_key.id}") if member_key
+  end
+
   test "lists provider connection status for current family" do
     failed_sync = @mercury_item.syncs.create!(
       status: "failed",
