@@ -328,16 +328,15 @@ constants relocated onto `BondPosition`, `cusip`/`isin` added),
 re-pointed to `BondPosition`, and `Entry` carries the settled-position deletion
 guard. Carried into later steps:
 
-- **Auto-buy reinvestment is gated off** (`should_auto_buy_new_issue?` returns
-  `false`) because it depended on the old `Bond#auto_buy_new_issues?` wrapper
-  flag. The `create_reinvestment_lot!` body is preserved intact (now building
-  via `account.bond_positions.new`). Re-enable in Step 2 when the account-level
-  wrapper lands, and **restore the dropped test** "auto-buys replacement
-  inflation-linked lot and flags rate review" then.
-- **Tax-exempt detection** reads `account.accountable.tax_treatment ==
-  "tax_exempt"` (defensive if absent). Step 2 should confirm/extend
-  `Investment#tax_treatment` coverage (incl. a Polish IKE/IKZE subtype) and
-  wire settlement tax fully to it.
+- **Step 2 (done):** `Investment` gained `ike` (tax_exempt) and `ikze`
+  (tax_deferred) subtypes. Settlement withholds nothing in *any* non-taxable
+  wrapper (exempt, deferred or advantaged), not only tax-exempt ones — gains
+  inside an IRA/IKZE aren't taxed at maturity either. Auto-buy reinvestment is
+  re-enabled behind `investments.auto_buy_new_bond_issues` (default false): an
+  opted-in account rolls a matured inflation-linked position into a new issue
+  when proceeds cover at least one unit. Unlike #4069 it is not restricted to
+  tax-exempt wrappers — the flag is an explicit opt-in, and proceeds are
+  already net of any tax withheld.
 - **Settlement entry metadata keys stay `bond_lot_id` / `bond_lot_settlement`**
   verbatim — the balance layer keys on them, so renaming is a separate,
   coordinated change, not a Step 1 cleanup.

@@ -11,8 +11,8 @@ Bonds are being redesigned from a separate `Bond` account type into
 hold TIPS alongside ETFs in one IRA). The original PR (#4069, branch
 `feat/bond-core`) is **postponed** pending this redesign; the maintainer
 (@jjmata) agreed. Work continues on a fresh branch `feat/bond-positions` off
-`origin/main`. **Step 1 is done and verified** (engine re-parented, tests
-green). Steps 2–5 remain.
+`origin/main`. **Steps 1–2 are done and verified** (engine re-parented, tax
+wrapper + auto-buy reinvestment wired, tests green). Steps 3–5 remain.
 
 ## ⚠️ Critical state warnings — read first
 
@@ -112,19 +112,17 @@ equivalents are built; do not assume they are live:
 
 ## Next steps (from docs/bonds-redesign.md "Suggested implementation order")
 
-Step 1 done. Remaining:
+Steps 1–2 done. Remaining:
 
-**Step 2 — account-level tax wrapper + re-enable reinvestment**
-- Confirm/extend `Investment#tax_treatment` coverage; add a Polish IKE/IKZE
-  subtype if needed. Wire `BondPosition` settlement tax fully to the account's
-  tax treatment (currently a defensive `account_tax_exempt?` helper).
-- Re-enable auto-buy reinvestment: `BondPosition#should_auto_buy_new_issue?`
-  currently `return false` with a TODO (depends on an account-level
-  `auto_buy_new_issues` wrapper flag that doesn't exist yet). The
-  `create_reinvestment_lot!` body is preserved intact (builds via
-  `account.bond_positions.new`).
-- **Restore the dropped test**: "auto-buys replacement inflation-linked lot and
-  flags rate review" (removed in Step 1 because the behavior was gated off).
+**Step 2 — DONE** (account-level tax wrapper + reinvestment)
+- `ike` / `ikze` Investment subtypes (en + pl labels).
+- `BondPosition#account_tax_sheltered?`: any non-taxable account withholds no
+  settlement tax.
+- `investments.auto_buy_new_bond_issues` (migration `20261026120000`) gates
+  `should_auto_buy_new_issue?`; the auto-buy test is restored. The flag has no
+  UI yet — expose it on the investment account form in Step 4.
+- `schema.rb` was edited by hand (dev DB is drifted); test DB loaded via
+  `db:schema:load`. The migration has not been run against the dev DB.
 
 **Step 3 — balance integration (removes `account.bond?` at the root)**
 - Fold bond-position valuation into the shared investment balance path: an

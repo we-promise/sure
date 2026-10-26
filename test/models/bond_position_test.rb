@@ -759,6 +759,71 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_includes settlement_entry.notes, "Tax withheld: none"
   end
 
+  test "tax-deferred account wrapper also withholds no tax on settlement" do
+    ira = @family.accounts.create!(
+      accountable: Investment.new(subtype: "ira"),
+      name: "Traditional IRA",
+      balance: 0,
+      currency: "USD"
+    )
+    position = ira.bond_positions.create!(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      subtype: "other_bond",
+      term_months: 12,
+      interest_rate: 10,
+      rate_type: "fixed",
+      coupon_frequency: "at_maturity",
+      tax_strategy: "standard",
+      auto_close_on_maturity: true
+    )
+
+    assert_equal "exempt", position.tax_strategy
+
+    assert position.settle_if_matured!(on: Date.new(2025, 2, 1))
+    assert_equal 0.to_d, position.reload.tax_withheld.to_d
+  end
+
+  test "auto-buys replacement inflation-linked position and flags rate review" do
+    ike = @family.accounts.create!(
+      accountable: Investment.new(subtype: "ike", auto_buy_new_bond_issues: true),
+      name: "IKE",
+      balance: 0,
+      currency: "PLN"
+    )
+    position = create_maturing_inflation_linked_position(ike)
+
+    assert_difference -> { ike.bond_positions.count }, 1 do
+      assert position.settle_if_matured!(on: Date.new(2026, 6, 1))
+    end
+
+    replacement = ike.bond_positions.where.not(id: position.id).sole
+
+    assert replacement.requires_rate_review?
+    assert_equal "inflation_linked", replacement.subtype
+    assert_equal "annual", replacement.coupon_frequency
+    assert_equal Date.new(2026, 5, 31), replacement.purchased_on
+    assert_nil replacement.first_period_rate
+    assert_nil replacement.inflation_margin
+    assert_equal replacement.units.to_d * 100, replacement.amount.to_d
+    assert_operator replacement.amount.to_d, :<=, position.reload.settlement_amount.to_d
+    assert replacement.entry.present?
+  end
+
+  test "does not auto-buy a replacement unless the account opts in" do
+    ike = @family.accounts.create!(
+      accountable: Investment.new(subtype: "ike"),
+      name: "IKE",
+      balance: 0,
+      currency: "PLN"
+    )
+    position = create_maturing_inflation_linked_position(ike)
+
+    assert_no_difference -> { ike.bond_positions.count } do
+      assert position.settle_if_matured!(on: Date.new(2026, 6, 1))
+    end
+  end
+
   test "auto-settlement for periodic coupon bond retains all coupons in settlement value" do
     position = @exempt_account.bond_positions.create!(
       purchased_on: Date.new(2024, 1, 1),
@@ -933,4 +998,24 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_not BondPosition.exists?(position.id)
     assert_not Entry.exists?(entry_id)
   end
+
+  private
+
+    def create_maturing_inflation_linked_position(account)
+      position = account.bond_positions.create!(
+        purchased_on: Date.new(2014, 5, 31),
+        amount: 1000,
+        subtype: "rod",
+        first_period_rate: 4.0,
+        inflation_margin: 0.9,
+        inflation_rate_assumption: 4.0,
+        cpi_lag_months: 2,
+        units: 10,
+        nominal_per_unit: 100,
+        issue_date: Date.new(2014, 5, 31),
+        auto_close_on_maturity: true
+      )
+      position.update_column(:coupon_frequency, "annual")
+      position.reload
+    end
 end

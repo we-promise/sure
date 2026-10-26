@@ -873,7 +873,7 @@ class BondPosition < ApplicationRecord
     end
 
     def normalize_tax_settings
-      if account_tax_exempt?
+      if account_tax_sheltered?
         self.tax_strategy = "exempt"
         self.tax_rate = 0
         return
@@ -887,11 +887,15 @@ class BondPosition < ApplicationRecord
       end
     end
 
-    # Reads the account-level tax wrapper. An account whose investment subtype is
-    # tax-exempt (IRA Roth, ISA, etc.) withholds no tax on bond settlement.
-    def account_tax_exempt?
+    # Reads the account-level tax wrapper. Gains inside any non-taxable wrapper
+    # (Roth IRA, ISA, IKE, traditional IRA, IKZE, HSA, etc.) are not taxed when a
+    # bond matures, so settlement withholds nothing.
+    def account_tax_sheltered?
       accountable = account&.accountable
-      accountable.respond_to?(:tax_treatment) && accountable.tax_treatment.to_s == "tax_exempt"
+      return false unless accountable.respond_to?(:tax_treatment)
+
+      treatment = accountable.tax_treatment.to_s
+      treatment.present? && treatment != "taxable"
     end
 
     def clear_rate_review_flag
@@ -937,9 +941,14 @@ class BondPosition < ApplicationRecord
       settle_if_matured!(on: Date.current)
     end
 
+    # Rolls a matured inflation-linked position into a new issue when the account
+    # opts in, as long as the proceeds cover at least one whole unit.
     def should_auto_buy_new_issue?(net_value:)
-      # TODO: wire to account-level auto_buy wrapper in a later step
-      false
+      return false unless account&.accountable.try(:auto_buy_new_bond_issues?)
+      return false unless inflation_linked?
+
+      nominal = nominal_per_unit.presence || 100
+      (net_value.to_d / nominal.to_d).floor.positive?
     end
 
     # Returns false if any annual rate period between purchased_on and date cannot be resolved.
