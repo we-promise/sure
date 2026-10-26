@@ -11,8 +11,9 @@ Bonds are being redesigned from a separate `Bond` account type into
 hold TIPS alongside ETFs in one IRA). The original PR (#4069, branch
 `feat/bond-core`) is **postponed** pending this redesign; the maintainer
 (@jjmata) agreed. Work continues on a fresh branch `feat/bond-positions` off
-`origin/main`. **Steps 1–2 are done and verified** (engine re-parented, tax
-wrapper + auto-buy reinvestment wired, tests green). Steps 3–5 remain.
+`origin/main`. **Steps 1–3 are done and verified** (engine re-parented, tax
+wrapper + auto-buy reinvestment wired, bond values in the balance, tests green).
+Steps 4–5 remain.
 
 ## ⚠️ Critical state warnings — read first
 
@@ -112,7 +113,7 @@ equivalents are built; do not assume they are live:
 
 ## Next steps (from docs/bonds-redesign.md "Suggested implementation order")
 
-Steps 1–2 done. Remaining:
+Steps 1–3 done. Remaining: 4–5.
 
 **Step 2 — DONE** (account-level tax wrapper + reinvestment)
 - `ike` / `ikze` Investment subtypes (en + pl labels).
@@ -124,15 +125,22 @@ Steps 1–2 done. Remaining:
 - `schema.rb` was edited by hand (dev DB is drifted); test DB loaded via
   `db:schema:load`. The migration has not been run against the dev DB.
 
-**Step 3 — balance integration (removes `account.bond?` at the root)**
-- Fold bond-position valuation into the shared investment balance path: an
-  investment account's holdings value = Σ security market values + Σ
-  `BondPosition#estimated_current_value`. This eliminates the need for the
-  `holdings_value_resolver` / `account.bond?` seams that the original PR added.
-- NOTE: those seams live on `feat/bond-core`, NOT on this branch — this branch
-  started clean off main, so there is no `account.bond?` to remove here; the
-  task is to ADD bond-position valuation to the investment calculator path
-  cleanly.
+**Step 3 — DONE** (balance integration, no account-type branching)
+- `Balance::SyncCache#get_holdings_value` = security holdings + Σ
+  `estimated_current_value(on: date, allow_import: false)` of positions where
+  `BondPosition#held_on?(date)` (purchase day up to, not including, `closed_on`).
+- `Balance::BaseCalculator#flows_for_date` counts bond purchase/settlement
+  transactions (`extra["bond_lot_id"]`) as non-cash flows too, like trades, so a
+  purchase isn't misread as a market gain.
+- `Balance::ForwardCalculator#calc_end_date` runs through today while any
+  position is open (accrual continues without new entries).
+- Open questions for Step 4:
+  - **Linked (provider) accounts:** values fold in there too, via the reverse
+    calculator — cash = provider total − (securities + bonds). If the provider
+    already reports the bond as a security, it's double-counted. Probably
+    offer "add bond" only on manual investment accounts.
+  - **UI gap:** `account.balance` now includes bond value, but the holdings tab
+    lists only securities until positions are surfaced there.
 
 **Step 4 — controllers/routes/views + i18n**
 - Bond purchase becomes an activity action available on any Investment account

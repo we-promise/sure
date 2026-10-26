@@ -337,6 +337,10 @@ guard. Carried into later steps:
   when proceeds cover at least one unit. Unlike #4069 it is not restricted to
   tax-exempt wrappers — the flag is an explicit opt-in, and proceeds are
   already net of any tax withheld.
+- **Step 3 (done):** `Balance::SyncCache` adds held positions' accrued value to
+  each day's holdings value; bond purchase/settlement transactions count as
+  non-cash flows alongside trades; the forward calculator runs through today
+  while a position is open. No `account.bond?` branching anywhere.
 - **Settlement entry metadata keys stay `bond_lot_id` / `bond_lot_settlement`**
   verbatim — the balance layer keys on them, so renaming is a separate,
   coordinated change, not a Step 1 cleanup.

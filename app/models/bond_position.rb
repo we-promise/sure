@@ -237,6 +237,15 @@ class BondPosition < ApplicationRecord
     inflation_linked? && in_first_rate_period?(on:)
   end
 
+  # A position counts toward the account's holdings from its purchase date until
+  # (but not including) the day it settles, when its value moves to cash.
+  def held_on?(date)
+    return false if purchased_on.nil? || date < purchased_on
+    return false if closed_on.present? && date >= closed_on
+
+    true
+  end
+
   def estimated_current_value(on: Date.current, allow_import: true)
     principal = cashflow_principal
     return principal if principal.zero? || purchased_on.blank?

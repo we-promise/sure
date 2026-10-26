@@ -134,8 +134,13 @@ class Balance::ForwardCalculator < Balance::BaseCalculator
       incremental? ? @window_start_date : calculation_start_date
     end
 
+    # Open bond positions keep accruing value after their last entry, so run through today.
     def calc_end_date
-      [ account.entries.excluding_pending.maximum(:date), account.holdings.maximum(:date) ].compact.max || Date.current
+      [
+        account.entries.excluding_pending.maximum(:date),
+        account.holdings.maximum(:date),
+        (Date.current if account.bond_positions.open.exists?)
+      ].compact.max || Date.current
     end
 
     # Negative entries amount on an "asset" account means, "account value has increased"

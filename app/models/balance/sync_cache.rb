@@ -25,8 +25,9 @@ class Balance::SyncCache
     entries_by_date[date]&.find { |e| e.valuation? }
   end
 
+  # Security holdings plus the accrued (book) value of any bond positions held on `date`.
   def get_holdings_value(date)
-    holdings_value_by_date[date] || 0
+    (holdings_value_by_date[date] || 0) + bond_positions_value(date)
   end
 
   def get_entries(date)
@@ -69,6 +70,19 @@ class Balance::SyncCache
 
         totals
       end
+    end
+
+    # Bond positions are always denominated in the account currency, so no FX conversion.
+    # allow_import: false keeps the sync from reaching out for inflation data.
+    def bond_positions_value(date)
+      @bond_positions_value_by_date ||= {}
+      @bond_positions_value_by_date[date] ||= bond_positions.sum do |position|
+        position.held_on?(date) ? position.estimated_current_value(on: date, allow_import: false) : 0
+      end
+    end
+
+    def bond_positions
+      @bond_positions ||= account.bond_positions.to_a
     end
 
     def converted_entries
