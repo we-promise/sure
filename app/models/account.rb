@@ -721,6 +721,13 @@ class Account < ApplicationRecord
     false
   end
 
+  # Bond positions are tracked on manual investment accounts only. A linked
+  # brokerage reports the bonds it holds as securities, so a manual position
+  # there would be counted twice.
+  def supports_bond_positions?
+    investment? && !linked?
+  end
+
   def traded_standard_securities
     Security.where(id: holdings.select(:security_id))
             .standard

@@ -1,6 +1,14 @@
 ---
 en:
   transactions:
+    bulk_deletions:
+      create:
+        deleted:
+          one: 1 transaction deleted
+          other: "%{count} transactions deleted"
+        skipped:
+          one: 1 transaction was kept because it can't be deleted.
+          other: "%{count} transactions were kept because they can't be deleted."
     bulk_updates:
       new:
         cancel: Cancel

@@ -11,14 +11,15 @@ Bonds are being redesigned from a separate `Bond` account type into
 hold TIPS alongside ETFs in one IRA). The original PR (#4069, branch
 `feat/bond-core`) is **postponed** pending this redesign; the maintainer
 (@jjmata) agreed. Work continues on a fresh branch `feat/bond-positions` off
-`origin/main`. **Steps 1–3 are done and verified** (engine re-parented, tax
-wrapper + auto-buy reinvestment wired, bond values in the balance, tests green).
-Steps 4–5 remain.
+`origin/main`. **Steps 1–4 are done and verified** (engine re-parented, tax
+wrapper + auto-buy reinvestment wired, bond values in the balance, UI on manual
+investment accounts, tests green). Step 5 is probably unnecessary. Next: the
+pre-PR checklist and opening the PR.
 
 ## ⚠️ Critical state warnings — read first
 
-1. **Step 1 is committed** on `feat/bond-positions` (combobox fix and Step 1
-   are separate commits). `db/schema.rb` was rebuilt from `main` + only the
+1. **Steps 1–4 are committed** on `feat/bond-positions` (the combobox fix is
+   its own commit). `db/schema.rb` was rebuilt from `main` + only the
    `bond_positions` table — the dev DB on 5431 is DRIFTED (it still has
    `bonds`, `bond_lots` and `holdings_snapshot_*` from `feat/bond-core`), so
    never commit a `schema.rb` dumped from it without diffing against `main`.
@@ -57,7 +58,7 @@ Steps 4–5 remain.
   `CAPYBARA_APP_HOST=192.168.1.18`). System tests are environment-flaky here
   (latency); prefer unit/controller tests.
 
-## What Step 1 delivered (on `feat/bond-positions`, uncommitted)
+## What Step 1 delivered
 
 Verified: `bin/rails test test/models/bond_position_test.rb test/jobs/settle_matured_bond_lots_job_test.rb`
 → 43 runs, 164 assertions, 0 failures. Broader regression (entry, account,
@@ -96,24 +97,9 @@ taxonomy via its `SUBTYPES` hash (`app/models/investment.rb`): `ira` →
 exists — a user's IRA is `Investment.new(subtype: "ira")`. Bonds become
 positions inside it.
 
-## Starting-material files still on the branch (to resolve in later steps)
-
-These were copied from `feat/bond-core` as reference/reuse and are staged but
-NOT yet wired into the positions model. Rename/remove as their Step 4
-equivalents are built; do not assume they are live:
-- (`bond_lot.rb` / `bond_lot_test.rb` were deleted — they depended on the
-  `Bond` model, which doesn't exist on this branch. Originals remain on
-  `feat/bond-core`.)
-- `app/views/bond_lots/_form.html.erb`, `app/javascript/controllers/bond_lot_form_controller.js`,
-  `app/javascript/controllers/bond_lot_inflation_controller.js` — form reference
-  material for Step 4 (bond purchase as an investment-account activity action).
-- `config/locales/views/bonds/en.yml` — bond strings; the engine still
-  references `bond_lots.activity.*` keys from here, so keep it until Step 4
-  reworks the i18n.
-
 ## Next steps (from docs/bonds-redesign.md "Suggested implementation order")
 
-Steps 1–3 done. Remaining: 4–5.
+Steps 1–4 done. Step 5 is probably not needed (see below).
 
 **Step 2 — DONE** (account-level tax wrapper + reinvestment)
 - `ike` / `ikze` Investment subtypes (en + pl labels).
@@ -121,7 +107,7 @@ Steps 1–3 done. Remaining: 4–5.
   settlement tax.
 - `investments.auto_buy_new_bond_issues` (migration `20261026120000`) gates
   `should_auto_buy_new_issue?`; the auto-buy test is restored. The flag has no
-  UI yet — expose it on the investment account form in Step 4.
+  UI yet — exposed on the investment account form in Step 4.
 - `schema.rb` was edited by hand (dev DB is drifted); test DB loaded via
   `db:schema:load`. The migration has not been run against the dev DB.
 
@@ -134,28 +120,28 @@ Steps 1–3 done. Remaining: 4–5.
   purchase isn't misread as a market gain.
 - `Balance::ForwardCalculator#calc_end_date` runs through today while any
   position is open (accrual continues without new entries).
-- Open questions for Step 4:
-  - **Linked (provider) accounts:** values fold in there too, via the reverse
-    calculator — cash = provider total − (securities + bonds). If the provider
-    already reports the bond as a security, it's double-counted. Probably
-    offer "add bond" only on manual investment accounts.
-  - **UI gap:** `account.balance` now includes bond value, but the holdings tab
-    lists only securities until positions are surfaced there.
+**Step 4 — DONE** (controllers/routes/views + i18n)
+- `BondPositionsController` (new/create/show/edit/update/destroy) at
+  `/bond_positions`; settled positions are read-only.
+- Bonds are **manual investment accounts only**
+  (`Account#supports_bond_positions?`): a linked brokerage reports bonds as
+  securities, so a manual position would double-count. The user agreed; CUSIP/
+  ISIN matching to lift this is in `docs/bonds-followups.md`.
+- "New bond" in the account activity menu; open positions render as rows in the
+  holdings tab; the drawer shows book value, history and delete.
+- Views/JS/i18n renamed to `bond_positions` / `bond-position-*`; the old
+  `config/locales/views/bonds/{en,pl}.yml` (incl. the `pl` file that was on
+  `main`) are replaced by `config/locales/views/bond_positions/{en,pl}.yml`.
+- Entry guard message is `activerecord.errors.models.entry.attributes.base.settled_bond_position`;
+  `EntryableResource#destroy` shows it, and bulk delete now counts only entries
+  it actually removed.
+- Auto-buy toggle on the investment account form (manual accounts only).
+- CUSIP/ISIN fields on the form.
 
-**Step 4 — controllers/routes/views + i18n**
-- Bond purchase becomes an activity action available on any Investment account
-  (alongside new-trade / new-transaction). Positions surface in the investment
-  holdings tab (folds in the positions-tab work from `docs/bonds-followups.md`).
-- Rename `bond_lots/`-named views/JS to `bond_position` naming; add the i18n
-  key for the Entry guard's error message
-  (`entries.destroy.blocked_settled_bond_position` or similar).
-- Add the `cusip`/`isin` fields to the form.
-
-**Step 5 — backfill migration** for any existing `Bond`-account data (expand/
-contract: create → convert Bond accounts to Investment + re-parent lots → drop
-`bond_lots` and the `Bond` accountable). See the "Migration shape" section in
-`docs/bonds-redesign.md`. Only relevant if real `Bond`-account data exists in
-production; verify on a migrations-built DB, not a drifted dev DB.
+**Step 5 — backfill migration: probably not needed.** The `Bond` account type
+and `bond_lots` table only ever existed on `feat/bond-core` (PR #4069 was
+postponed before merging), so `main` has no Bond-account data to convert. Only
+revisit if someone ran the unmerged branch against a database they still use.
 
 ## Known scope/behavior notes (don't re-discover these)
 

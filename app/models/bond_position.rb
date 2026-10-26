@@ -126,6 +126,10 @@ class BondPosition < ApplicationRecord
     SUBTYPES.dig(subtype, :long)
   end
 
+  def self.product_options_for_select
+    PRODUCT_DEFAULTS.keys.map { |code| [ PRODUCT_LABELS.fetch(code, code.humanize), code ] }
+  end
+
   def self.needs_rate_review(scope = all)
     with_inflation_lookup_cache do
       unresolved_ids = []
@@ -297,6 +301,22 @@ class BondPosition < ApplicationRecord
     value + unpaid_coupon_accrual
   end
 
+  def current_value_money(on: Date.current)
+    Money.new(estimated_current_value(on:, allow_import: false), account.currency)
+  end
+
+  # Accrued return against principal, for the holdings list.
+  def trend(on: Date.current)
+    Trend.new(current: current_value_money(on:), previous: Money.new(amount, account.currency))
+  end
+
+  # Share of the account's total value, as a percentage.
+  def weight(on: Date.current)
+    return 0 if account.balance.zero?
+
+    current_value_money(on:).amount / account.balance * 100
+  end
+
   def total_return_amount(on: Date.current, allow_import: true)
     estimated_current_value(on:, allow_import:) - amount.to_d
   end
@@ -353,7 +373,7 @@ class BondPosition < ApplicationRecord
       ActiveRecord::Base.transaction do
         created_entry = account.entries.create!(
           date: purchased_on,
-          name: I18n.t("bond_lots.activity.purchase_name", subtype: subtype_label),
+          name: I18n.t("bond_positions.activity.purchase_name", subtype: subtype_label),
           amount: amount,
           currency: account.currency,
           entryable: Transaction.new(
@@ -384,7 +404,7 @@ class BondPosition < ApplicationRecord
     existing_extra = entry.entryable&.extra || {}
     entry.update!(
       date: purchased_on,
-      name: I18n.t("bond_lots.activity.purchase_name", subtype: subtype_label),
+      name: I18n.t("bond_positions.activity.purchase_name", subtype: subtype_label),
       amount: amount,
       entryable_attributes: {
         id: entry.entryable_id,
@@ -563,6 +583,17 @@ class BondPosition < ApplicationRecord
     end
 
     events
+  end
+
+  # Reads the account-level tax wrapper. Gains inside any non-taxable wrapper
+  # (Roth IRA, ISA, IKE, traditional IRA, IKZE, HSA, etc.) are not taxed when a
+  # bond matures, so settlement withholds nothing.
+  def account_tax_sheltered?
+    accountable = account&.accountable
+    return false unless accountable.respond_to?(:tax_treatment)
+
+    treatment = accountable.tax_treatment.to_s
+    treatment.present? && treatment != "taxable"
   end
 
   def rate_review_complete?(on: Date.current)
@@ -761,7 +792,7 @@ class BondPosition < ApplicationRecord
 
       settlement_entry = account.entries.create!(
         date: settlement_date,
-        name: I18n.t("bond_lots.activity.maturity_settlement_name", subtype: subtype_label),
+        name: I18n.t("bond_positions.activity.maturity_settlement_name", subtype: subtype_label),
         notes: settlement_notes(
           purchase_amount: amount.to_d,
           interest_amount: interest_amount,
@@ -852,14 +883,14 @@ class BondPosition < ApplicationRecord
 
       if tax_withheld_amount.to_d.positive?
         I18n.t(
-          "bond_lots.activity.maturity_settlement_notes_with_tax",
+          "bond_positions.activity.maturity_settlement_notes_with_tax",
           purchase_amount: formatted_purchase_amount,
           interest_amount: formatted_interest_amount,
           tax_withheld_amount: Money.new(tax_withheld_amount, account.currency).format
         )
       else
         I18n.t(
-          "bond_lots.activity.maturity_settlement_notes_without_tax",
+          "bond_positions.activity.maturity_settlement_notes_without_tax",
           purchase_amount: formatted_purchase_amount,
           interest_amount: formatted_interest_amount
         )
@@ -894,17 +925,6 @@ class BondPosition < ApplicationRecord
       else
         tax_rate.presence || DEFAULT_TAX_RATE_PERCENT
       end
-    end
-
-    # Reads the account-level tax wrapper. Gains inside any non-taxable wrapper
-    # (Roth IRA, ISA, IKE, traditional IRA, IKZE, HSA, etc.) are not taxed when a
-    # bond matures, so settlement withholds nothing.
-    def account_tax_sheltered?
-      accountable = account&.accountable
-      return false unless accountable.respond_to?(:tax_treatment)
-
-      treatment = accountable.tax_treatment.to_s
-      treatment.present? && treatment != "taxable"
     end
 
     def clear_rate_review_flag

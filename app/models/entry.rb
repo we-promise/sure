@@ -618,7 +618,7 @@ class Entry < ApplicationRecord
       return if destroyed_by_association
       return unless linked_to_settled_bond_position?
 
-      errors.add(:base, "Cannot delete entry linked to a settled bond position")
+      errors.add(:base, :settled_bond_position)
       throw :abort
     end
 

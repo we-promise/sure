@@ -109,6 +109,7 @@ pl:
         new: Nowy
         new_activity: Nowa aktywność
         new_balance: Nowe saldo
+        new_bond: Nowa obligacja
         new_trade: Nowa transakcja giełdowa
         new_transaction: Nowa transakcja
         new_transfer: Nowy przelew

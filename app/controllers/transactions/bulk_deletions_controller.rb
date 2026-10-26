@@ -6,9 +6,16 @@ class Transactions::BulkDeletionsController < ApplicationController
     entries_scope = Current.family.entries
                       .where(account_id: writable_account_ids)
                       .where(parent_entry_id: nil)
-    destroyed = entries_scope.destroy_by(id: bulk_delete_params[:entry_ids])
+    # destroy_by returns every record it tried, including ones a before_destroy
+    # guard kept (e.g. entries of a settled bond position), so count what went.
+    attempted = entries_scope.destroy_by(id: bulk_delete_params[:entry_ids])
+    destroyed = attempted.select(&:destroyed?)
+    skipped_count = attempted.size - destroyed.size
     destroyed.map(&:account).uniq.each(&:sync_later)
-    redirect_back_or_to transactions_url, notice: "#{destroyed.count} transaction#{destroyed.count == 1 ? "" : "s"} deleted"
+
+    notice = t(".deleted", count: destroyed.size)
+    notice = "#{notice}. #{t(".skipped", count: skipped_count)}" if skipped_count.positive?
+    redirect_back_or_to transactions_url, notice: notice
   end
 
   private

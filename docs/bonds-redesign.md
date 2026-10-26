@@ -341,6 +341,10 @@ guard. Carried into later steps:
   each day's holdings value; bond purchase/settlement transactions count as
   non-cash flows alongside trades; the forward calculator runs through today
   while a position is open. No `account.bond?` branching anywhere.
+- **Step 4 (done):** "New bond" is an activity action on **manual** investment
+  accounts only — a linked brokerage reports bonds as securities, so a manual
+  position there would double-count (matching by CUSIP/ISIN is a follow-up).
+  Open positions render in the holdings tab; settled positions are read-only.
 - **Settlement entry metadata keys stay `bond_lot_id` / `bond_lot_settlement`**
   verbatim — the balance layer keys on them, so renaming is a separate,
   coordinated change, not a Step 1 cleanup.

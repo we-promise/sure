@@ -4,6 +4,8 @@ en:
     edit:
       edit: Edit %{account}
     form:
+      auto_buy_new_bond_issues: Auto-buy new bond issues
+      auto_buy_new_bond_issues_hint: When an inflation-linked bond in this account matures, reinvest the proceeds in the next issue.
       none: None
       subtype_prompt: Select investment type
     new:

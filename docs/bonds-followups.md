@@ -13,31 +13,32 @@ are not lost.
 
 ## Positions / holdings tab
 
-**Status:** deferred to a follow-up PR.
+**Status:** open positions shipped with the redesign (Step 4) — they render as
+rows in the investment account's holdings tab
+(`bond_positions/_holding_row`), each opening the position drawer.
 
-Bond lots are currently surfaced through the account **Activity** tab (the
-"New activity → bond purchase" action and the activity feed). There is no
-dedicated positions/holdings tab for bond accounts, unlike Investment accounts.
+Still open: a closed / settled section. Settled positions are only reachable
+through their settlement entry in the activity feed today.
 
-A follow-up should add a bond positions tab showing open lots (and a closed /
-settled section) with per-lot name/subtype, current rate, holdings value
-(`BondLot#estimated_current_value`), maturity, and total return.
+## Bonds on linked investment accounts (CUSIP/ISIN matching)
 
-Implementation notes (so the next person doesn't have to re-derive them):
+**Status:** deferred. Bond positions can only be added to **manual**
+investment accounts (`Account#supports_bond_positions?`). A linked brokerage
+already reports the bonds it holds as securities (valued at market price), so a
+manual position on top would be counted twice in the balance.
 
-- Wire the tab in `app/components/UI/account_page.rb`: add a `when "Bond"`
-  branch to `#tabs` (e.g. `[:activity, :positions]`) and a matching branch in
-  `#tab_content_for`.
-- Add the view(s) under `app/views/bonds/tabs/` (mirror
-  `app/views/investments/tabs/_holdings.html.erb`, which lazy-loads a
-  turbo-frame backed by a controller — decide whether bonds need the same
-  controller-backed index or can render lots directly).
-- Restore the `bonds.tabs.positions` / `bonds.tabs.closed` locale keys in
-  `config/locales/views/bonds/{en,pl}.yml` (removed in PR #4069 because no view
-  rendered them; see git history for the previous content).
-- Follow the design-system rules in `docs/llm-guides/design-system.md`
-  (DS table primitives, functional tokens, the `icon` helper, `t()` strings).
-- Add controller/view tests for the new tab.
+To lift the restriction, match a bond position to the provider's holding by
+identifier and count only one of them:
+
+- `bond_positions` already has `cusip` / `isin` columns. `securities` has
+  neither, and not every provider sends them, so this needs identifier columns
+  on `securities` plus provider importers that populate them.
+- When a position matches a provider holding, prefer the provider's market
+  value for the balance and keep the position for its maturity/rate/tax
+  details (settlement, accrual history).
+- Unmatched positions on a linked account are still ambiguous (the provider
+  may report the bond as cash, or not at all) — decide whether to value them
+  or show them as tracking-only.
 
 ## Coupon cash-flow accounting
 

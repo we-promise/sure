@@ -66,7 +66,7 @@ export default class extends Controller {
   #inflationController() {
     return this.application.getControllerForElementAndIdentifier(
       this.element,
-      "bond-lot-inflation",
+      "bond-position-inflation",
     );
   }
 }
