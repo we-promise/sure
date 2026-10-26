@@ -22,6 +22,7 @@ class Entry < ApplicationRecord
   # Read side only, so a transaction can say which bills it paid. The foreign key
   # already nullifies on delete, so this adds no lifecycle behaviour.
   has_many :recurring_allocations, dependent: nil, inverse_of: :entry
+  has_one :bond_position, dependent: :destroy
 
   delegated_type :entryable, types: Entryable::TYPES, dependent: :destroy
   accepts_nested_attributes_for :entryable
@@ -36,6 +37,7 @@ class Entry < ApplicationRecord
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
+  before_destroy :prevent_deletion_when_linked_bond_position_settled, prepend: true
 
   scope :visible, -> {
     joins(:account).where(accounts: { status: [ "draft", "active" ] })
@@ -606,5 +608,28 @@ class Entry < ApplicationRecord
       return if destroyed_by_association || unsplitting
 
       throw :abort
+    end
+
+    def prevent_deletion_when_linked_bond_position_settled
+      # Only guard an individual entry deletion. When the entry is destroyed
+      # through a parent association (Account/Family cascade), let it through:
+      # has_one :bond_position, dependent: :destroy removes the position first,
+      # satisfying the on_delete: :restrict FK, so cascading account deletion works.
+      return if destroyed_by_association
+      return unless linked_to_settled_bond_position?
+
+      errors.add(:base, "Cannot delete entry linked to a settled bond position")
+      throw :abort
+    end
+
+    # True when deleting this entry would strand a settled bond position. Covers
+    # both the purchase entry (linked via the bond_position association) and the
+    # settlement entry (a plain Transaction tagged with bond_lot_settlement
+    # metadata, which has no association back to the position).
+    def linked_to_settled_bond_position?
+      return true if bond_position&.closed_on.present?
+
+      entryable.is_a?(Transaction) && entryable.extra.is_a?(Hash) &&
+        entryable.extra["bond_lot_settlement"]
     end
 end
