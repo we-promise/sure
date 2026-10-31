@@ -21,6 +21,16 @@ class Portfolio::DriftTest < ActiveSupport::TestCase
     assert_equal 60, rows["equity"].target
   end
 
+  test "gap amounts are in the statement's report currency" do
+    hold equity: 70_000, fixed_income: 30_000
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.5)
+    statement = InvestmentStatement.new(@family, user: nil, currency: "EUR")
+
+    row = Portfolio::Drift.new(statement, targets(equity: 60, fixed_income: 40)).rows.find { |r| r.bucket == "equity" }
+
+    assert_equal Money.new(5_000, "EUR"), row.gap_amount
+  end
+
   test "saved decimal targets still produce drift rows after reloading" do
     hold equity: 80_000, fixed_income: 20_000
     user = users(:empty)

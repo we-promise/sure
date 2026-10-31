@@ -2473,6 +2473,20 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   # Members of one family see different accounts, and two members with no
   # shares have the same shares version, so the user is what keeps their
   # cached series apart.
+  # The dashboard can report in a currency other than the family's, and
+  # family.build_cache_key carries only the family currency.
+  test "every series cache key differs between report currencies" do
+    create_investment_account(balance: 1000)
+    period = Period.last_30_days
+
+    %i[value holdings_value gains].each do |kind|
+      family_key = InvestmentStatement.new(@family).send(:series_cache_key, kind, period)
+      eur_key = InvestmentStatement.new(@family, currency: "EUR").send(:series_cache_key, kind, period)
+
+      assert_not_equal family_key, eur_key, "the #{kind} series must not serve amounts in another report currency"
+    end
+  end
+
   test "two members of one family get different series cache keys" do
     period = Period.last_30_days
     first, second = 2.times.map do |i|
@@ -2801,6 +2815,27 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     holding.update_columns(amount: 0)
     assert_empty InvestmentStatement.new(@family, user: nil).unconvertible_currencies,
                  "a position worth nothing leaves nothing out"
+  end
+
+  test "portfolio_value and cash_balance convert to a requested currency" do
+    create_investment_account(balance: 1000, cash_balance: 100, currency: "USD")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.5)
+
+    statement = InvestmentStatement.new(@family, user: nil, currency: "EUR")
+
+    assert_equal "EUR", statement.currency
+    assert_equal 500, statement.portfolio_value
+    assert_equal 50, statement.cash_balance
+    assert_equal Money.new(500, "EUR"), statement.portfolio_value_money
+  end
+
+  test "allocation segments convert to a requested currency" do
+    create_investment_account(balance: 1000, cash_balance: 1000, currency: "USD")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.5)
+
+    segments = InvestmentStatement.new(@family, user: nil, currency: "EUR").allocation_by("asset_class").index_by(&:id)
+
+    assert_equal Money.new(500, "EUR"), segments["liquidity"].amount
   end
 
   # ---------------------------------------------- allocation by classification
@@ -3508,6 +3543,42 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(2090, "USD"), day_change.previous
     per_holding = @statement.current_holdings.filter_map { |h| h.day_change }
     assert_equal per_holding.sum { |t| t.current.amount }, day_change.current.amount
+  end
+
+  test "allocation by currency and by kind report in a requested currency" do
+    account = create_investment_account(balance: 1000)
+    stock = Security.create!(ticker: "AAPL", name: "Apple")
+    Holding.create!(account: account, security: stock, date: Date.current, qty: 10, price: 100, amount: 1000, currency: "USD")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.5)
+
+    statement = InvestmentStatement.new(@family, user: nil, currency: "EUR")
+
+    assert_equal [ [ "USD", Money.new(500, "EUR") ] ], statement.allocation_by("currency").map { |s| [ s.id, s.amount ] }
+    assert_equal [ [ "standard", Money.new(500, "EUR") ] ], statement.allocation_by("kind").map { |s| [ s.id, s.amount ] }
+  end
+
+  test "allocation's cash row reports in a requested currency" do
+    create_investment_account(balance: 2000, cash_balance: 2000, currency: "USD")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.5)
+
+    allocation = InvestmentStatement.new(@family, user: nil, currency: "EUR").allocation
+
+    assert_equal [ [ "CASH", Money.new(1000, "EUR") ] ], allocation.map { |row| [ row.ticker, row.amount ] }
+  end
+
+  test "holdings_table_rows report in a requested currency" do
+    account = create_investment_account(balance: 2000)
+    aapl = Security.create!(ticker: "AAPL", name: "Apple")
+    Holding.create!(account: account, security: aapl, date: 1.day.ago.to_date, qty: 10, price: 190, amount: 1900, currency: "USD", cost_basis: 150, cost_basis_locked: true)
+    Holding.create!(account: account, security: aapl, date: Date.current, qty: 10, price: 200, amount: 2000, currency: "USD", cost_basis: 150, cost_basis_locked: true)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.5)
+
+    row = InvestmentStatement.new(@family, user: nil, currency: "EUR").holdings_table_rows.first
+
+    assert_equal Money.new(1000, "EUR"), row.amount_money
+    assert_equal Money.new(75, "EUR"), row.avg_cost
+    assert_equal Money.new(250, "EUR"), row.unrealized.value
+    assert_equal Money.new(50, "EUR"), row.day_change.value
   end
 
   test "holdings_table_rows measures a row's return over the positions whose cost basis is known" do

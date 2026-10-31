@@ -11,7 +11,7 @@
 # displays: chaining at a coarser interval silently changes the answer
 # whenever a flow lands mid-interval.
 #
-# CURRENCY DECOMPOSITION. Each day's change in family-currency value is
+# CURRENCY DECOMPOSITION. Each day's change in value in `currency:` is
 # split exactly:
 #
 #   ΔV(t) = r(t-1)·ΔA(t)  +  A_end(t)·Δr(t)
@@ -199,7 +199,7 @@ class Portfolio::DailyReturns
   end
 
   # True when an account that actually held a balance, or a flow that
-  # feeds a figure, had no rate to the family currency. Scoped to contributing
+  # feeds a figure, had no rate to `currency:`. Scoped to contributing
   # accounts deliberately: an empty
   # foreign account a user has added but not yet synced contributes nothing to
   # any figure, and must not blank the whole portfolio's performance.
@@ -211,9 +211,9 @@ class Portfolio::DailyReturns
     rows.any?
   end
 
-  # Income paid in the period by the security that paid it, in the family
-  # currency: { "security-uuid" => BigDecimal }. Only income that names a
-  # security is here (a Trade's column, or the `extra` keys
+  # Income paid in the period by the security that paid it, in `currency:`:
+  # { "security-uuid" => BigDecimal }. Only income that names a security is
+  # here (a Trade's column, or the `extra` keys
   # Transaction#activity_security_id reads); the caller keeps the rest of the
   # rows' income as an unattributed remainder. That only adds up if this reads
   # the entries the rows do, so it shares their fragments rather than copying
@@ -1219,7 +1219,7 @@ class Portfolio::DailyReturns
     # does. Returns NULL when the pair has no rate at all, which is what
     # #rate_missing? surfaces.
     #
-    # `to` defaults to the family's currency; the flows pass an account's.
+    # `to` defaults to `currency:`; the flows pass an account's.
     def rate_lookup(currency_expression, date_expression, to: ":target_currency")
       <<~SQL.squish
         CASE
