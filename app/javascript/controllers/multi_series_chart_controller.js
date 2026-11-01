@@ -247,7 +247,7 @@ export default class extends Controller {
       .attr("y", (tick) => y(tick))
       .attr("dy", "0.32em")
       .attr("text-anchor", "end")
-      .attr("class", "text-secondary fill-current")
+      .attr("class", "text-secondary fill-current privacy-sensitive")
       .style("font-size", "11px")
       .text((tick) => this._formatCompact(tick));
   }
