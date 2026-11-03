@@ -87,6 +87,18 @@ class Balance::LinkedInvestmentSeriesNormalizer
       end
     end
 
+    # Reconciliations a provider recorded, such as eToro's daily balances, are
+    # history it reported. The anchors a sync rotates into reconciliations
+    # carry no source and do not count, nor do the valuations a data import
+    # tags with its session (Family::DataImporter), which an account linked
+    # afterwards still holds.
+    def provider_reconciliations(entries)
+      entries
+        .where.not(source: nil)
+        .where.not("entries.source LIKE ?", "#{Family::DataImporter::SESSION_SOURCE_PREFIX}%")
+        .where(entryable_type: "Valuation", entryable_id: Valuation.reconciliation.select(:id))
+    end
+
     private
       def common_supported_history_start_date(account_ids)
         supported_history_start_by_account(account_ids).values.max
@@ -119,10 +131,19 @@ class Balance::LinkedInvestmentSeriesNormalizer
           .group(:account_id)
           .minimum(:date)
 
+        # Only a linked account's reconciliations are provider history. A
+        # manual account can hold sourced ones too (an API import session
+        # tags its valuations, an unlinked eToro account keeps its own), and
+        # those must not move the group's start.
+        linked_account_ids = Account.linked.where(id: account_ids).select(:id)
+        reconciliation_dates = provider_reconciliations(Entry.where(account_id: linked_account_ids))
+          .group(:account_id)
+          .minimum(:date)
+
         stable_holding_dates = stable_provider_holding_start_dates(account_ids)
 
         account_ids.each_with_object({}) do |account_id, starts|
-          start = [ activity_dates[account_id], stable_holding_dates[account_id] ].compact.min
+          start = [ activity_dates[account_id], stable_holding_dates[account_id], reconciliation_dates[account_id] ].compact.min
           starts[account_id] = start if start
         end
       end
@@ -161,7 +182,7 @@ class Balance::LinkedInvestmentSeriesNormalizer
   # deposit on the opening day reads as a change in value rather than as
   # the starting value.
   def normalize
-    return series unless account.linked? && account.balance_type == :investment
+    return series unless account.linked_investment?
 
     first_supported_history_date = supported_history_start_date
     return series unless first_supported_history_date.present?
@@ -176,7 +197,9 @@ class Balance::LinkedInvestmentSeriesNormalizer
       # 1-week intervals): prepend an anchor point on the exact opening date with
       # the initial balance (e.g. $0), only when the inception date falls within
       # the requested series date range.
-      active_points = [ opening_point(date: first_supported_history_date, date_formatted: nil, value: opening_money), *active_points ]
+      unless recorded_inception?
+        active_points = [ opening_point(date: first_supported_history_date, date_formatted: nil, value: opening_money), *active_points ]
+      end
     elsif active_points.first.date == first_supported_history_date &&
           resets_point_on?(first_supported_history_date)
       # Sampling landed exactly on the opening date (e.g. a daily "All" chart)
@@ -206,15 +229,16 @@ class Balance::LinkedInvestmentSeriesNormalizer
   def supported_history_start_date
     return @supported_history_start_date if defined?(@supported_history_start_date)
 
-    @supported_history_start_date = [ first_provider_activity_date, stable_provider_holding_start_date ].compact.min
+    @supported_history_start_date = [ first_provider_activity_date, stable_provider_holding_start_date, first_provider_reconciliation_date ].compact.min
   end
 
   # True when a point the balance query sampled on `date` is replaced by the
   # balance before that day's activity: the date is where supported history
-  # starts and is the first provider activity date. The replacement can
-  # equal the day's close, so its value cannot tell it apart.
+  # starts and is the first provider activity date, and no provider
+  # reconciliation reports the balance there. The replacement can equal the
+  # day's close, so its value cannot tell it apart.
   def resets_point_on?(date)
-    date.present? && date == supported_history_start_date && date == first_provider_activity_date
+    date.present? && date == supported_history_start_date && date == first_provider_activity_date && !recorded_inception?
   end
 
   private
@@ -264,6 +288,18 @@ class Balance::LinkedInvestmentSeriesNormalizer
         .where.not(source: nil)
         .where.not(entryable_type: "Valuation")
         .minimum(:date)
+    end
+
+    def first_provider_reconciliation_date
+      return @first_provider_reconciliation_date if defined?(@first_provider_reconciliation_date)
+
+      @first_provider_reconciliation_date = self.class.provider_reconciliations(account.entries).minimum(:date)
+    end
+
+    # A provider reconciliation on the inception date reports the balance
+    # there, so the series starts from recorded values, not an opening one.
+    def recorded_inception?
+      supported_history_start_date.present? && first_provider_reconciliation_date == supported_history_start_date
     end
 
     def provider_holdings_scope

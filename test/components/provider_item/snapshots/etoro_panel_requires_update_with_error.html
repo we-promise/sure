@@ -1,0 +1,139 @@
+<div id="etoro-providers-panel" class="space-y-4">
+<div class="bg-surface-inset rounded-xl p-4">
+<p class="text-xs font-medium uppercase text-subdued tracking-wider mb-2">Setup</p>
+<ol class="list-none p-0 m-0 space-y-2">
+<li class="relative pl-6 text-sm leading-relaxed text-primary wrap-anywhere">
+<span class="absolute left-0 top-0.5 w-4 text-center font-mono text-xs tabular-nums text-subdued">1</span>On eToro, go to Settings → Trading → API Key Management and choose Create New Key.</li>
+<li class="relative pl-6 text-sm leading-relaxed text-primary wrap-anywhere">
+<span class="absolute left-0 top-0.5 w-4 text-center font-mono text-xs tabular-nums text-subdued">2</span>Pick the Real environment and Read permission, then confirm with the code eToro sends you.</li>
+<li class="relative pl-6 text-sm leading-relaxed text-primary wrap-anywhere">
+<span class="absolute left-0 top-0.5 w-4 text-center font-mono text-xs tabular-nums text-subdued">3</span>Paste the public API key and the generated user key below, then save.</li>
+</ol>
+</div>
+<div class="p-4 rounded-lg border bg-destructive/10 border-destructive-subtle">
+<div class="flex items-center gap-3">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-4 h-4 text-destructive -mt-0.5">
+<circle cx="12" cy="12" r="10">
+</circle>
+<path d="m15 9-6 6">
+</path>
+<path d="m9 9 6 6">
+</path>
+</svg>
+<p class="text-sm text-primary flex-1 leading-5">
+<span class="sr-only">Error:</span>eToro rejected the keys</p>
+</div>
+</div>
+<details class="group bg-container p-4 shadow-border-xs rounded-xl">
+<summary class="list-none cursor-pointer focus-ring rounded-xl">
+<div class="w-full">
+<div class="flex items-center justify-between gap-3 w-full">
+<div class="min-w-0">
+<p class="font-medium text-primary truncate">eToro Connection</p>
+<p class="text-xs text-secondary">0 linked, 1 need setup</p>
+</div>
+</div>
+</div>
+</summary>
+<div class="mt-2">
+<div class="mt-4 space-y-4">
+<div class="flex flex-wrap justify-end gap-2">
+<form class="button_to" method="post" action="/etoro_items/UUID/sync?source=panel">
+<button class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-primary border border-secondary bg-transparent hover:bg-surface-hover" type="submit">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-secondary">
+<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8">
+</path>
+<path d="M21 3v5h-5">
+</path>
+<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16">
+</path>
+<path d="M8 16H3v5">
+</path>
+</svg>
+<span class="min-w-0 truncate">Sync</span>
+</button>
+</form>
+<form class="button_to" method="post" action="/etoro_items/UUID">
+<input type="hidden" name="_method" value="delete" />
+<button aria-label="Disconnect eToro account" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg justify-center w-9 h-9 pointer-coarse:w-11 pointer-coarse:h-11 text-destructive border border-secondary bg-transparent hover:bg-container-inset-hover" data-turbo-confirm="Disconnect eToro?" type="submit">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-destructive text-secondary">
+<path d="M10 11v6">
+</path>
+<path d="M14 11v6">
+</path>
+<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6">
+</path>
+<path d="M3 6h18">
+</path>
+<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2">
+</path>
+</svg>
+</button>
+</form>
+</div>
+<form class="space-y-3" data-turbo="true" action="/etoro_items/UUID" accept-charset="UTF-8" method="post">
+<input type="hidden" name="_method" value="patch" />
+<div class="form-field">
+<div class="form-field__body">
+<label class="form-field__label" for="etoro_item_UUID_etoro_item_api_key">Public API key</label>
+<input class="form-field__input" placeholder="Leave blank to keep the current public API key" type="password" name="etoro_item[api_key]" id="etoro_item_UUID_etoro_item_api_key" />
+</div>
+</div>
+<div class="form-field">
+<div class="form-field__body">
+<label class="form-field__label" for="etoro_item_UUID_etoro_item_user_key">User key</label>
+<input class="form-field__input" placeholder="Leave blank to keep the current user key" type="password" name="etoro_item[user_key]" id="etoro_item_UUID_etoro_item_user_key" />
+</div>
+</div>
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<input name="etoro_item[own_securities]" type="hidden" value="0" />
+<input class="checkbox checkbox--light" type="checkbox" value="1" name="etoro_item[own_securities]" id="etoro_item_UUID_etoro_item_own_securities" />
+<label class="text-sm text-primary cursor-pointer select-none" for="etoro_item_UUID_etoro_item_own_securities">Price holdings with eToro only</label>
+</div>
+<p class="text-xs text-secondary">Each eToro instrument becomes a security of its own, named ETORO:SYMBOL and priced from eToro&#39;s daily quotes, so no price provider is asked about it. A stock you also hold in another account is a separate security there. Changing this moves the connection&#39;s trades and holdings on the next sync.</p>
+</div>
+<div class="flex flex-wrap justify-end gap-2">
+<button type="submit" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg w-full justify-center px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo-submits-with="Submitting...">
+<span class="min-w-0 truncate">Update Configuration</span>
+</button>
+</div>
+</form>
+</div>
+</div>
+</details>
+<h3 class="flex items-center gap-2 text-sm font-medium text-primary mt-4">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-4 h-4 text-secondary">
+<path d="M5 12h14">
+</path>
+<path d="M12 5v14">
+</path>
+</svg>Add another account</h3>
+<form class="space-y-3" data-turbo="true" action="/etoro_items" accept-charset="UTF-8" method="post">
+<div class="form-field">
+<div class="form-field__body">
+<label class="form-field__label" for="new_etoro_item_etoro_item_api_key">Public API key</label>
+<input class="form-field__input" placeholder="Paste your eToro public API key" type="password" name="etoro_item[api_key]" id="new_etoro_item_etoro_item_api_key" />
+</div>
+</div>
+<div class="form-field">
+<div class="form-field__body">
+<label class="form-field__label" for="new_etoro_item_etoro_item_user_key">User key</label>
+<input class="form-field__input" placeholder="Paste your eToro user key" type="password" name="etoro_item[user_key]" id="new_etoro_item_etoro_item_user_key" />
+</div>
+</div>
+<div class="space-y-1">
+<div class="flex items-center gap-2">
+<input name="etoro_item[own_securities]" type="hidden" value="0" />
+<input class="checkbox checkbox--light" type="checkbox" value="1" name="etoro_item[own_securities]" id="new_etoro_item_etoro_item_own_securities" />
+<label class="text-sm text-primary cursor-pointer select-none" for="new_etoro_item_etoro_item_own_securities">Price holdings with eToro only</label>
+</div>
+<p class="text-xs text-secondary">Each eToro instrument becomes a security of its own, named ETORO:SYMBOL and priced from eToro&#39;s daily quotes, so no price provider is asked about it. A stock you also hold in another account is a separate security there. Changing this moves the connection&#39;s trades and holdings on the next sync.</p>
+</div>
+<div class="flex flex-wrap justify-end gap-2">
+<button type="submit" class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg w-full justify-center px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo-submits-with="Submitting...">
+<span class="min-w-0 truncate">Save Configuration</span>
+</button>
+</div>
+</form>
+</div>

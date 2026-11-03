@@ -545,6 +545,49 @@ class Account::ChartableTest < ActiveSupport::TestCase
     assert_equal [ 0, 100 ], gaps(value, contributions)
   end
 
+  # The same account with a provider reconciliation on its first activity
+  # date, as eToro records its end-of-day equity: the provider reported that
+  # day's balance, so the normalizer keeps the recorded 600 close instead of
+  # resetting the point to the 0 held before the day's activity. The
+  # contributions line is then measured at the close too, with the day's 500
+  # deposit already counted, so the lines open 100 apart -- the anchor day's
+  # market gain -- rather than together at 0.
+  test "a linked account whose provider recorded its first day's balance opens both lines at that day's close" do
+    day_one = Date.new(2026, 3, 2)
+    period = Period.custom(start_date: day_one, end_date: day_one + 1)
+    lines = ->(recorded:) do
+      account = create_portfolio_account(family: families(:empty))
+      account.stubs(:linked?).returns(true)
+      buy_trade account: account, date: day_one, qty: 5, price: 100
+      holding_snapshot account: account, date: day_one, qty: 5, price: 120, cost_basis: nil
+      lay_balance account: account, date: day_one, opening: 0, closing: 600, cash_flow: 500, market_flow: 100, bought: 500
+      lay_balance account: account, date: day_one + 1, opening: 600, closing: 900, cash_flow: 300
+      provider_deposit account: account, date: day_one, amount: 500
+      deposit account: account, date: day_one + 1, amount: 300
+      if recorded
+        account.entries.create!(name: "Reconciliation", date: day_one, amount: 600, currency: "USD", source: "etoro",
+                                entryable: Valuation.new(kind: "reconciliation"))
+      end
+
+      value = account.balance_series(period: period, interval: "1 day")
+      contributions = account.balance_series(period: period, view: :net_contributions, interval: "1 day")
+      {
+        resets: account.send(:supported_history).resets_point_on?(day_one),
+        value: value.values.map { |v| v.value.amount },
+        contributions: contributions.values.map { |v| v.value.amount },
+        gaps: gaps(value, contributions)
+      }
+    end
+
+    unrecorded = lines.call(recorded: false)
+    assert_equal({ value: [ 0, 900 ], contributions: [ 0, 800 ], gaps: [ 0, 100 ] }, unrecorded.except(:resets))
+    assert unrecorded[:resets], "without a recorded balance the first activity date's point is reset"
+
+    recorded = lines.call(recorded: true)
+    assert_equal({ value: [ 600, 900 ], contributions: [ 500, 800 ], gaps: [ 100, 100 ] }, recorded.except(:resets))
+    refute recorded[:resets], "a provider reconciliation there reports the balance, so nothing is reset"
+  end
+
   # An opening anchor on the first activity date sets the balance held
   # before it, and the normalizer opens the value line there. The contributions line
   # starts from that balance too and adds the day's deposit from the next
