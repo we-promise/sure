@@ -136,6 +136,12 @@
       <% end %>
     <% end %>
 
+    <% if @moomoo_items.any? %>
+      <% @moomoo_items.each do |item| %>
+        <%= render item, visible_accounts: visible_card_accounts(item) %>
+      <% end %>
+    <% end %>
+
     <% if @sharesight_items.any? %>
       <% @sharesight_items.each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>

@@ -1,0 +1,94 @@
+<div id="moomoo-providers-panel" class="space-y-4">
+<div class="bg-surface-inset rounded-xl p-4">
+<p class="text-xs font-medium uppercase text-subdued tracking-wider mb-2">Setup</p>
+<ol class="list-none p-0 m-0 space-y-2">
+<li class="relative pl-6 text-sm leading-relaxed text-primary wrap-anywhere">
+<span class="absolute left-0 top-0.5 w-4 text-center font-mono text-xs tabular-nums text-subdued">1</span>Click Connect moomoo. Sure registers itself with moomoo for this address.</li>
+<li class="relative pl-6 text-sm leading-relaxed text-primary wrap-anywhere">
+<span class="absolute left-0 top-0.5 w-4 text-center font-mono text-xs tabular-nums text-subdued">2</span>Sign in to moomoo, tick only the trade:read permission, and choose the trading accounts to share.</li>
+<li class="relative pl-6 text-sm leading-relaxed text-primary wrap-anywhere">
+<span class="absolute left-0 top-0.5 w-4 text-center font-mono text-xs tabular-nums text-subdued">3</span>Confirm. You return here to choose which accounts to add.</li>
+<li class="relative pl-6 text-sm leading-relaxed text-primary wrap-anywhere">
+<span class="absolute left-0 top-0.5 w-4 text-center font-mono text-xs tabular-nums text-subdued">4</span>moomoo ends access after 14 days without use; Sure&#39;s automatic syncs keep it active.</li>
+</ol>
+</div>
+<p class="text-xs text-secondary wrap-anywhere">Sure&#39;s callback address:<code class="font-mono text-primary">http://example.org/moomoo_items/callback</code>
+</p>
+<div class="p-4 rounded-lg border bg-destructive/10 border-destructive-subtle">
+<div class="flex items-center gap-3">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-4 h-4 text-destructive -mt-0.5">
+<circle cx="12" cy="12" r="10">
+</circle>
+<path d="m15 9-6 6">
+</path>
+<path d="m9 9 6 6">
+</path>
+</svg>
+<p class="text-sm text-primary flex-1 leading-5">
+<span class="sr-only">Error:</span>moomoo refused the registration</p>
+</div>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg bg-container border border-primary">
+<div class="flex items-center gap-3 min-w-0">
+<span class="relative block overflow-hidden shrink-0 w-8 h-8 rounded-full">
+<span class="absolute inset-0" aria-hidden="true">
+<div style="background-color: color-mix(in oklab, #ff6a00 10%, transparent); border-color: color-mix(in oklab, #ff6a00 10%, transparent); color: #ff6a00;" class="flex justify-center items-center shrink-0 w-8 h-8 rounded-full border w-full h-full" aria-hidden="true">
+<span class="text-center font-medium uppercase text-xs">MM</span>
+</div>
+</span>
+</span>
+<div class="min-w-0">
+<p class="text-sm font-medium text-primary">moomoo</p>
+<p class="text-xs text-destructive">Reconnect required</p>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2">
+<form class="button_to" method="post" action="/moomoo_items/UUID/reauthorize">
+<button class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo="false" type="submit">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-inverse">
+<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8">
+</path>
+<path d="M21 3v5h-5">
+</path>
+<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16">
+</path>
+<path d="M8 16H3v5">
+</path>
+</svg>
+<span class="min-w-0 truncate">Reconnect</span>
+</button>
+</form>
+<form class="button_to" method="post" action="/moomoo_items/UUID">
+<input type="hidden" name="_method" value="delete" />
+<button class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-destructive border border-secondary bg-transparent hover:bg-container-inset-hover" data-turbo-confirm="Remove this moomoo connection? Linked accounts keep their data." type="submit">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-destructive text-secondary">
+<path d="M10 11v6">
+</path>
+<path d="M14 11v6">
+</path>
+<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6">
+</path>
+<path d="M3 6h18">
+</path>
+<path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2">
+</path>
+</svg>
+<span class="min-w-0 truncate">Remove</span>
+</button>
+</form>
+</div>
+</div>
+<div class="flex justify-center pt-2">
+<form class="button_to" method="post" action="/moomoo_items/connect">
+<button class="font-medium whitespace-nowrap focus-ring disabled:cursor-not-allowed aria-disabled:cursor-not-allowed aria-disabled:opacity-50 inline-flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-inverse bg-inverse hover:bg-inverse-hover disabled:bg-gray-500 theme-dark:disabled:bg-gray-400" data-turbo="false" type="submit">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 w-5 h-5 text-inverse">
+<path d="M5 12h14">
+</path>
+<path d="M12 5v14">
+</path>
+</svg>
+<span class="min-w-0 truncate">Connect moomoo</span>
+</button>
+</form>
+</div>
+</div>

@@ -63,13 +63,15 @@ module SettingsHelper
     return { status: :off } unless Settings::ProvidersController::FAMILY_PANEL_KEYS.include?(key)
 
     items = instance_variable_get(:"@#{key}_items")
-    items = items&.select(&:credentials_configured?) if key == "snaptrade"
+    # A connection still waiting for its first consent is not connected yet.
+    items = items&.select(&:credentials_configured?) if key.in?(%w[snaptrade moomoo])
     return { status: :off } unless items&.any?
 
     case key
     when "enable_banking" then enable_banking_summary
     when "truelayer" then truelayer_summary
     when "trade_republic" then trade_republic_summary
+    when "moomoo" then moomoo_summary(items)
     else sync_based_summary(key)
     end
   end
@@ -261,6 +263,15 @@ module SettingsHelper
       else
         { status: :ok, last_synced_at: nil }
       end
+    end
+
+    # A connection moomoo stopped accepting also fails its syncs, so the row
+    # asks for the reconnect that fixes both.
+    def moomoo_summary(items)
+      summary = sync_based_summary("moomoo")
+      return summary unless items.any?(&:requires_update?)
+
+      summary.merge(status: :warn, meta: t("settings.providers.meta.reconsent_required"))
     end
 
     def not_self_hosted?

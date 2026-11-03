@@ -55,6 +55,26 @@ Rails.application.routes.draw do
   end
   resources :mercury_items, only: %i[create update destroy], concerns: :provider_items
 
+  # On ProviderItemsController, without its create/update and API account
+  # flow: a moomoo connection comes from an OAuth consent, and its accounts
+  # from the sync that consent starts.
+  resources :moomoo_items, only: %i[destroy] do
+    collection do
+      post :connect
+      get :callback
+      get :select_accounts
+      get :select_existing_account
+      post :link_existing_account
+    end
+
+    member do
+      post :sync
+      post :reauthorize
+      get :setup_accounts
+      post :complete_account_setup
+    end
+  end
+
   resources :wise_items, only: %i[index new create show edit update destroy] do
     collection do
       get :select_profiles
