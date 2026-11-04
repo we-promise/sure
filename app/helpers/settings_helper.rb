@@ -70,6 +70,7 @@ module SettingsHelper
     when "enable_banking" then enable_banking_summary
     when "truelayer" then truelayer_summary
     when "trade_republic" then trade_republic_summary
+    when "stashaway" then stashaway_summary
     else sync_based_summary(key)
     end
   end
@@ -215,6 +216,15 @@ module SettingsHelper
       else
         { status: :ok, last_synced_at: nil }
       end
+    end
+
+    # A connection that needs a new sign-in cannot sync, so that warning
+    # replaces any sync error.
+    def stashaway_summary
+      summary = sync_based_summary("stashaway")
+      return summary if @stashaway_items.all?(&:ready_for_sync?)
+
+      summary.merge(status: :warn, meta: t("settings.providers.meta.login_required"))
     end
 
     # Like Enable Banking, the row warns before a session ends and once a

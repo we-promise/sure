@@ -49,6 +49,23 @@ class SettingsHelperTest < ActionView::TestCase
     assert_equal I18n.t("settings.providers.meta.reconsent_required"), summary[:meta]
   end
 
+  test "provider_summary for stashaway asks for a sign-in, even when the last sync failed" do
+    @stashaway_items = [ StashawayItem.new(api_token: "token"), StashawayItem.new(status: :requires_update) ]
+    @provider_sync_health = { "stashaway" => { error: true } }
+
+    summary = provider_summary("stashaway")
+
+    assert_equal :warn, summary[:status]
+    assert_equal I18n.t("settings.providers.meta.login_required"), summary[:meta]
+  end
+
+  test "provider_summary for stashaway follows the syncs once every connection is signed in" do
+    @stashaway_items = [ StashawayItem.new(api_token: "token") ]
+    @provider_sync_health = {}
+
+    assert_equal :ok, provider_summary("stashaway")[:status]
+  end
+
   # An { status: :off } summary lists a connected provider under Available.
   # One key at a time, so a summary that reads another provider's items fails too.
   test "provider_summary is not off for any connected family panel provider" do

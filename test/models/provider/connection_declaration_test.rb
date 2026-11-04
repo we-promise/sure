@@ -112,6 +112,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "simplefin"      => [ ->(i) { i.where.not(access_url: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
     "snaptrade"      => [ ->(i) { i.ordered }, ->(i) { i.includes(:snaptrade_accounts).ordered } ],
     "sophtron"       => [ ->(i) { i.where.not(user_id: [ nil, "" ], access_key: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
+    "stashaway"      => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "trade_republic" => [ ->(i) { i.active.ordered.includes(:trade_republic_accounts) }, ->(i) { i.active.ordered.includes(:trade_republic_accounts) } ],
     "trading212"     => [ ->(i) { i.ordered }, ->(i) { i.ordered } ],
     "truelayer"      => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
@@ -147,8 +148,8 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { adapter.declares_connection(key: "brex", name: "Brex", lists: { settings_pages: %i[ordered] }) }
   end
 
-  # /accounts loads each provider's connections with these queries; Trading 212 and
-  # Sharesight sort the loaded connections by creation.
+  # /accounts loads each provider's connections with these queries; StashAway,
+  # Trading 212 and Sharesight sort the loaded connections by creation.
   ACCOUNTS_INDEX_QUERIES = {
     "akahu"          => ->(i) { i.ordered.with_attached_logo.includes(:akahu_accounts) },
     "binance"        => ->(i) { i.ordered.with_attached_logo.includes(:binance_accounts, :accounts) },
@@ -172,6 +173,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "simplefin"      => ->(i) { i.ordered.with_attached_logo },
     "snaptrade"      => ->(i) { i.ordered.with_attached_logo.includes(:snaptrade_accounts) },
     "sophtron"       => ->(i) { i.ordered.with_attached_logo.includes(:sophtron_accounts) },
+    "stashaway"      => ->(i) { i.ordered.with_attached_logo.includes(:stashaway_accounts).sort_by(&:created_at) },
     "trade_republic" => ->(i) { i.ordered.includes(trade_republic_accounts: { account_provider: :account }) },
     "trading212"     => ->(i) { i.ordered.with_attached_logo.includes(:trading212_accounts).sort_by(&:created_at) },
     "truelayer"      => ->(i) { i.connected.ordered.with_attached_logo.includes(:truelayer_accounts) },
