@@ -497,37 +497,42 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal new_end,   sync.window_end_date
   end
 
-  # The running sync already calculated from its own window, so a change
-  # dated earlier would otherwise keep stale balances and miss transfer
-  # matching until the next full sync.
-  test "a request reaching before a running sync's window marks it for a full sync" do
+  # The running sync may already have read the account's entries, so a
+  # request made while it runs, inside its window or reaching further, gets
+  # a sync of its own with the window it asked for. That sync waits for the
+  # running one (see #perform).
+  test "a request reaching before a running sync's window gets its own sync" do
     account = accounts(:depository)
     running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date)
 
-    assert_no_difference -> { Sync.where(syncable: account).count } do
-      assert_equal running, account.sync_later(window_start_date: 60.days.ago.to_date)
-    end
+    sync = account.sync_later(window_start_date: 60.days.ago.to_date)
 
-    assert running.reload.full_resync_requested?
-    assert_equal 3.days.ago.to_date, running.window_start_date
-  end
-
-  test "a request inside a running sync's window does not mark it" do
-    account = accounts(:depository)
-    running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date)
-
-    account.sync_later(window_start_date: 1.day.ago.to_date)
-
+    assert_not_equal running, sync
+    assert sync.pending?
+    assert_equal 60.days.ago.to_date, sync.window_start_date
     assert_not running.reload.full_resync_requested?
   end
 
-  test "a full request marks a running windowed sync" do
+  test "a request inside a running sync's window gets its own sync" do
     account = accounts(:depository)
     running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date)
 
-    account.sync_later
+    sync = account.sync_later(window_start_date: 1.day.ago.to_date)
 
-    assert running.reload.full_resync_requested?
+    assert_not_equal running, sync
+    assert_equal 1.day.ago.to_date, sync.window_start_date
+    assert_not running.reload.full_resync_requested?
+  end
+
+  test "a full request made during a running windowed sync gets its own full sync" do
+    account = accounts(:depository)
+    running = Sync.create!(syncable: account, status: "syncing", window_start_date: 3.days.ago.to_date)
+
+    sync = account.sync_later
+
+    assert_not_equal running, sync
+    assert_nil sync.window_start_date
+    assert_not running.reload.full_resync_requested?
   end
 
   # A running sync past the visible window is neither joined nor marked: the
@@ -862,14 +867,14 @@ class SyncTest < ActiveSupport::TestCase
     assert_equal "stale", sync.reload.status
   end
 
-  test "a request for a pending sync its job started in the meantime marks it for a full sync" do
+  test "a pending sync its job started in the meantime takes no request" do
     syncable = accounts(:depository)
     sync = Sync.create!(syncable: syncable, window_start_date: 2.days.ago.to_date, window_end_date: Date.current)
     # The job started it after sync_later loaded it as pending
     Sync.where(id: sync.id).update_all(status: "syncing")
 
-    assert sync.take_request(10.days.ago.to_date, Date.current)
-    assert sync.reload.full_resync_requested?
+    assert_not sync.take_request(10.days.ago.to_date, Date.current)
+    assert_not sync.reload.full_resync_requested?
     assert_equal 2.days.ago.to_date, sync.window_start_date
   end
 
