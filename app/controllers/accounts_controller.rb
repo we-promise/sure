@@ -1,5 +1,5 @@
 class AccountsController < ApplicationController
-  include StreamExtensions
+  include StreamExtensions, AccountLogoOptions
   include FilterClearable
 
   # Sparkline frames load lazily from the sidebar on every page and render no
@@ -405,12 +405,6 @@ class AccountsController < ApplicationController
   end
 
   private
-    # The form may hold a domain or name that is not saved yet.
-    def render_logo_options(account)
-      account.assign_attributes(params.permit(:institution_domain, :institution_name))
-      render partial: "accounts/logo_field", locals: { account: account, candidates: Account::LogoFetcher.new(account).candidates }
-    end
-
     # Built here rather than in the template: assembling a chart payload is
     # domain work, and `show` asks for it exactly once per request, so there
     # is nothing to memoise.

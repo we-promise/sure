@@ -50,7 +50,8 @@ module GoalsHelper
   # The amount fields in the spend and pledge dialogs are in goal currency, so
   # an account in another currency says which one it holds.
   def goal_account_label(account, goal)
-    account.currency == goal.currency ? account.name : "#{account.name} · #{account.currency}"
+    name = account_option_name(account)
+    account.currency == goal.currency ? name : "#{name} · #{account.currency}"
   end
 
   # Today's account-to-goal rate, so the earmark hint can show the goal-currency

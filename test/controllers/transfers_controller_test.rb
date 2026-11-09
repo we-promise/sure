@@ -22,6 +22,17 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_no_match disabled_account.name, response.body
   end
 
+  test "the new transfer form names accounts bundled under an institution after it" do
+    family = users(:family_admin).family
+    %w[GBP SGD].each { |name| family.accounts.create!(name: name, balance: 100, currency: name, accountable: Depository.new, institution_name: "Wise") }
+
+    get new_transfer_url
+
+    assert_response :success
+    assert_includes response.body, "Wise / GBP"
+    assert_includes response.body, "Wise / SGD"
+  end
+
   test "can create transfers" do
     assert_difference "Transfer.count", 1 do
       post transfers_url, params: {
