@@ -114,6 +114,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "sophtron"       => [ ->(i) { i.where.not(user_id: [ nil, "" ], access_key: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
     "trade_republic" => [ ->(i) { i.active.ordered.includes(:trade_republic_accounts) }, ->(i) { i.active.ordered.includes(:trade_republic_accounts) } ],
     "trading212"     => [ ->(i) { i.ordered }, ->(i) { i.ordered } ],
+    "tricount"       => [ ->(i) { i.ordered.select(:id) }, ->(i) { i.ordered } ],
     "truelayer"      => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "up"             => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "wise"           => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered.includes(:syncs, :wise_accounts) } ]
@@ -174,6 +175,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "sophtron"       => ->(i) { i.ordered.with_attached_logo.includes(:sophtron_accounts) },
     "trade_republic" => ->(i) { i.ordered.includes(trade_republic_accounts: { account_provider: :account }) },
     "trading212"     => ->(i) { i.ordered.with_attached_logo.includes(:trading212_accounts).sort_by(&:created_at) },
+    "tricount"       => ->(i) { i.ordered.with_attached_logo.includes(:tricount_accounts) },
     "truelayer"      => ->(i) { i.connected.ordered.with_attached_logo.includes(:truelayer_accounts) },
     "up"             => ->(i) { i.ordered.with_attached_logo.includes(:up_accounts) },
     "wise"           => ->(i) { i.ordered.includes(:wise_accounts, :accounts) }

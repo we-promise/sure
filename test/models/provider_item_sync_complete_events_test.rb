@@ -50,6 +50,7 @@ class ProviderItemSyncCompleteEventsTest < ActiveSupport::TestCase
     "coinstats_item" => { api_key: "key" },
     "sharesight_item" => { client_id: "client", client_secret: "secret" },
     "sophtron_item" => { user_id: "user", access_key: "key" },
+    "tricount_item" => { sharing_tokens: "tTestToken123" },
     "up_item" => { access_token: "token" }
   }.each do |provider, attributes|
     test "a #{provider} sync completion sends the toast, not the card" do
