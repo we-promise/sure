@@ -87,6 +87,23 @@ class TradeRepublicQrLoginTest < ApplicationSystemTestCase
     assert_nil @item.reload.pending_login_state
   end
 
+  test "a QR login of another account says why it was refused" do
+    Provider::TradeRepublicClient.any_instance.stubs(:poll_qr_login).returns(
+      Provider::TradeRepublicClient::Result.new(data: {
+        "status" => "ok", "session_txt" => "other-session", "account" => { "brokerage_account_id" => "DE9999" }
+      })
+    )
+
+    visit accounts_path
+
+    within card do
+      click_on qr_login
+    end
+
+    assert_text I18n.t("trade_republic_items.other_account.qr"), wait: 15
+    assert_not_equal "other-session", @item.reload.session_blob
+  end
+
   private
 
     def card
