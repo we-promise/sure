@@ -341,7 +341,7 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     job = render_template("activities_fetch_job.rb.tt", class_name: "Gocardless", file_name: "gocardless")
 
     assert_equal "<%# locals: (gocardless_item:, visible_accounts:) %>\n", card.lines.first
-    assert_includes card, "      visible_accounts: visible_accounts,\n"
+    assert_includes card, "      visible_accounts: visible_accounts\n"
     assert_parses job
     assert_not_includes job, '"gocardless_items/gocardless_item"'
     assert_includes job, "@gocardless_account.gocardless_item&.family&.broadcast_sync_complete"
@@ -726,27 +726,26 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   # the generator adds there must not fail on nil.
   test "the code added to /accounts runs when the provider's items are not loaded" do
     Dir.mktmpdir do |dir|
-      files = %w[app/controllers/accounts_controller.rb app/views/accounts/index.html.erb]
-      originals = files.index_with { |path| Rails.root.join(path).read }
-      files.each do |path|
-        FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
-        File.write(File.join(dir, path), originals[path])
+      path = "app/views/accounts/index.html.erb"
+      original = Rails.root.join(path).read
+      FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+      File.write(File.join(dir, path), original)
+
+      section = Dir.chdir(dir) do
+        capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_accounts_index_view }
+        inserted_text(original, File.read(path))
       end
 
-      added = Dir.chdir(dir) do
-        generator = Provider::FamilyGenerator.new([ "gocardless" ])
-        capture_io { generator.update_accounts_controller && generator.update_accounts_index_view }
-        files.index_with { |path| inserted_text(originals[path], File.read(path)) }
-      end
-
-      stats = added["app/controllers/accounts_controller.rb"]
-      section = added["app/views/accounts/index.html.erb"]
-      assert_includes stats, "@gocardless_items"
       assert_includes section, "@gocardless_items"
-
-      Object.new.instance_eval(stats)
       Object.new.instance_eval(ActionView::Template::Handlers::ERB::Erubi.new(section).src)
     end
+  end
+
+  # A card reads its sync stats from its item, so /accounts needs nothing from the
+  # generator beyond its section.
+  test "the generator leaves the accounts controller alone" do
+    assert_empty Rails.root.join("lib/generators/provider/family").glob("**/*").select(&:file?)
+      .select { |file| file.read.include?("accounts_controller") }
   end
 
   # The /accounts section renders the item partial, which --skip-view does not write,
@@ -920,6 +919,19 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     assert_includes shown, item.name
     assert_includes shown, "Brex Ops"
     assert_not_includes hidden, "Brex Ops"
+  end
+
+  # /accounts preloads every connection's latest sync, so the card reads its stats
+  # from there rather than querying the connection's syncs itself.
+  test "a generated provider's card shows the latest sync stats the page preloaded" do
+    Current.session = Session.create!(user: users(:family_admin))
+    item = brex_items(:one)
+    assert_empty item.syncs
+    Current.latest_sync_by_syncable = { [ "BrexItem", item.id ] => Sync.new(sync_stats: { "tx_seen" => 3 }) }
+
+    html = render_as_generated_brex({ partial: "brex_items/brex_item" }, locals: { brex_item: item, visible_accounts: [] })
+
+    assert_includes html, I18n.t("provider_sync_summary.transactions.seen", count: 3)
   end
 
   test "a generated provider's selection dialogs render through the kit with the generated helper" do
