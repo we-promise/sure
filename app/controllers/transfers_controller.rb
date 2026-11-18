@@ -20,11 +20,8 @@ class TransfersController < ApplicationController
     @categories = Current.family.categories.alphabetically_by_hierarchy
     @tags = Current.family.tags.alphabetically
 
-    # Whether the current user can hit `mark_as_recurring` (feature flag on),
-    # switch the investment contribution, or rename either leg: all need write
-    # access to BOTH transfer endpoints. Gating the view controls on this avoids
-    # showing a CTA that the controller would reject via
-    # `require_account_permission!` for read-only sharers.
+    # Gating the view controls on this avoids showing a CTA that the controller
+    # would reject via `require_account_permission!` for read-only sharers.
     endpoint_ids = [ @transfer.from_account&.id, @transfer.to_account&.id ].compact
     # The drawer opens with access to the inflow side only; each side's own
     # transaction name is shown only to a user who can see that side's account.
