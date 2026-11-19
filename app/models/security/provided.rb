@@ -366,7 +366,8 @@ module Security::Provided
   # terms: it rides the same `fetch_security_info` call, and the importers pass
   # it because its gate closes after one successful answer.
   def import_provider_details(clear_cache: false, include_classification: false, include_constituents: false)
-    # Resolved once: each call re-reads the enabled providers and the registry.
+    # Read once: the default provider can change while the request is in
+    # flight, and the stamps must name the provider that actually answered.
     provider = price_data_provider
     unless provider.present?
       Rails.logger.warn("No provider configured for Security.import_provider_details")
@@ -416,7 +417,7 @@ module Security::Provided
     #
     # A forced refresh (`clear_cache`) asks again too: a fund's holdings change
     # as it rebalances, and the stamp otherwise closes the gate for good.
-    wants_constituents = include_constituents && price_data_provider.supplies_constituents? &&
+    wants_constituents = include_constituents && provider.supplies_constituents? &&
       (clear_cache || constituents_fetched_at.nil? || constituents_fetched_from != provider_key)
 
     unless has_metadata && !wants_classification && !wants_constituents && !clear_cache
@@ -430,7 +431,7 @@ module Security::Provided
         # compares the stamp under its own lock with the one this import read
         # before asking. Reloading first would make another import's set look
         # like this one's, and replace it.
-        store_constituents(response.data.constituents) if wants_constituents
+        store_constituents(response.data.constituents, provider) if wants_constituents
         # `with_lock` re-reads the row, so precedence is checked against what
         # it holds now: a manual classification, a sector or a lock written
         # while the provider was answering is not overwritten.
@@ -547,10 +548,26 @@ module Security::Provided
   # A row the table would refuse is skipped and logged, not raised: one bad row
   # would roll the whole fund back unstamped and stop both market data
   # importers at this fund on every run.
-  def store_constituents(list)
-    return unless price_data_provider&.supplies_constituents?
+  #
+  # An answer that says nothing about the fund leaves the stored set and the
+  # stamp alone, so the next sync asks again: a holdings block the provider's
+  # parser could not read, or a non-empty list none of whose rows can be
+  # stored.
+  def store_constituents(list, provider = price_data_provider)
+    return unless provider&.supplies_constituents?
+
+    if list == Provider::SecurityConcept::UNREADABLE_CONSTITUENTS
+      log_unreadable_constituents(provider)
+      return
+    end
 
     rows, skipped = constituent_rows_from(list)
+
+    if rows.empty? && Array(list).any?
+      skipped.each { |reason, entry| log_skipped_constituent(reason, entry, provider) }
+      log_unreadable_constituents(provider)
+      return
+    end
 
     # One DELETE and one INSERT rather than a statement or two per holding: a
     # world tracker lists thousands, and this runs inside the account sync.
@@ -572,11 +589,11 @@ module Security::Provided
       Security::Constituent.where(security_id: id).delete_all
       Security::Constituent.insert_all!(rows.map { |row| row.merge(security_id: id) }) if rows.any?
       update_columns(constituents_fetched_at: Time.current,
-                     constituents_fetched_from: self.class.provider_key_for(price_data_provider))
+                     constituents_fetched_from: self.class.provider_key_for(provider))
       true
     end
 
-    skipped.each { |reason, entry| log_skipped_constituent(reason, entry) } if replaced
+    skipped.each { |reason, entry| log_skipped_constituent(reason, entry, provider) } if replaced
   end
 
   # Splits a provider list into rows the table will accept and [reason, entry]
@@ -599,7 +616,8 @@ module Security::Provided
         next
       end
 
-      ticker = (entry[:ticker] || entry["ticker"]).to_s.strip
+      raw_ticker = entry[:ticker] || entry["ticker"]
+      ticker = raw_ticker.is_a?(String) ? raw_ticker.strip : ""
       name = (entry[:name] || entry["name"]).to_s.strip.presence
       raw_weight = entry[:weight] || entry["weight"]
       weight = begin
@@ -610,7 +628,8 @@ module Security::Provided
       weight = :non_numeric if weight.is_a?(BigDecimal) && !weight.finite?
 
       # Postgres refuses a NUL in a text column, as it would the rows below.
-      reason = if ticker.blank? then "blank_ticker"
+      reason = if !raw_ticker.nil? && !raw_ticker.is_a?(String) then "non_string_ticker"
+      elsif ticker.blank? then "blank_ticker"
       elsif ticker.include?("\0") || name&.include?("\0") then "nul_character"
       elsif weight == :non_numeric then "non_numeric_weight"
       elsif weight&.negative? then "negative_weight"
@@ -645,13 +664,13 @@ module Security::Provided
   # Records a fund holding the provider reported in a form that cannot be
   # stored, so a skip stays traceable: the reason, the holding's ticker, and its
   # shape. The metadata runs through `without_nul` for the same jsonb reason.
-  def log_skipped_constituent(reason, entry)
+  def log_skipped_constituent(reason, entry, provider = price_data_provider)
     DebugLogEntry.capture(
       category: "security_holdings",
       level: "warn",
       message: "Skipped a fund holding the provider reported in a form that cannot be stored",
       source: "Security#store_constituents",
-      provider: price_data_provider,
+      provider: provider,
       # Without NULs: the metadata column is jsonb, which refuses them as the
       # constituents table does, and the entry is logged because it is malformed.
       metadata: without_nul(
@@ -661,6 +680,19 @@ module Security::Provided
         reason: reason,
         entry: entry.is_a?(Hash) ? entry.to_h : entry
       )
+    )
+  end
+
+  # Records an answer whose holdings could not be read, so a fund whose stored
+  # set did not change, and is asked again, stays traceable.
+  def log_unreadable_constituents(provider)
+    DebugLogEntry.capture(
+      category: "security_holdings",
+      level: "warn",
+      message: "Kept a fund's stored holdings: the provider's holdings could not be read",
+      source: "Security#store_constituents",
+      provider: provider,
+      metadata: { security_id: id, security_ticker: ticker }
     )
   end
 
@@ -676,7 +708,7 @@ module Security::Provided
     end
   end
   private :store_constituents, :constituent_rows_from, :constituent_weight_limit,
-    :constituent_weight_scale, :log_skipped_constituent, :without_nul
+    :constituent_weight_scale, :log_skipped_constituent, :log_unreadable_constituents, :without_nul
 
   # A provider's type says what the wrapper is, not what it holds. "Common
   # stock" is an equity whatever else is true of it, so it maps. An ETF or a
