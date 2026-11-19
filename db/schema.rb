@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_30_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2494,6 +2494,43 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
     t.check_constraint "success_target > 0::numeric AND success_target <= 1::numeric", name: "chk_retirement_plans_success_target"
   end
 
+  create_table "revolut_x_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "revolut_x_item_id", null: false
+    t.string "name"
+    t.string "account_id", null: false
+    t.string "account_type"
+    t.string "currency"
+    t.decimal "current_balance", precision: 19, scale: 4
+    t.jsonb "institution_metadata"
+    t.jsonb "raw_payload"
+    t.jsonb "raw_transactions_payload"
+    t.jsonb "extra", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["revolut_x_item_id", "account_id"], name: "index_revolut_x_accounts_on_item_and_account_id", unique: true
+  end
+
+  create_table "revolut_x_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "name"
+    t.string "institution_name"
+    t.string "institution_domain"
+    t.string "institution_url"
+    t.string "institution_color"
+    t.string "status", default: "good", null: false
+    t.boolean "scheduled_for_deletion", default: false, null: false
+    t.boolean "pending_account_setup", default: false, null: false
+    t.datetime "sync_start_date"
+    t.jsonb "raw_payload"
+    t.text "api_key"
+    t.text "private_key"
+    t.datetime "transactions_synced_through"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_revolut_x_items_on_family_id"
+    t.index ["status"], name: "index_revolut_x_items_on_status"
+  end
+
   create_table "rule_actions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "action_type", null: false
     t.datetime "created_at", null: false
@@ -3601,6 +3638,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_183000) do
   add_foreign_key "retirement_plan_streams", "accounts", on_delete: :nullify
   add_foreign_key "retirement_plan_streams", "retirement_plans", on_delete: :cascade
   add_foreign_key "retirement_plans", "users", on_delete: :cascade
+  add_foreign_key "revolut_x_accounts", "revolut_x_items"
+  add_foreign_key "revolut_x_items", "families"
   add_foreign_key "rule_actions", "rules"
   add_foreign_key "rule_conditions", "rule_conditions", column: "parent_id"
   add_foreign_key "rule_conditions", "rules"
