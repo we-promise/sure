@@ -1,4 +1,4 @@
-<%# locals: (account_group:, mobile: false, all_tab: false, open: nil, sortable: false, reconciliation_indicators: {}, **args) %>
+<%# locals: (account_group:, mobile: false, all_tab: false, open: nil, sortable: false, **args) %>
 
 <% hidden_account_ids = Current.user&.sidebar_hidden_account_ids.to_a %>
 <% visible_accounts = account_group.accounts.reject { |account| hidden_account_ids.include?(account.id.to_s) } %>
@@ -77,7 +77,7 @@
                   ),
                   data: page_active?(account_path(account)) ? { active_account: true } : {},
                   title: account.name do %>
-          <%= render "accounts/logo", account: account, size: "sm", color: account_group.color, reconciliation_indicator: reconciliation_indicators[account.id] %>
+          <%= render "accounts/logo", account: account, size: "sm", color: account_group.color %>
 
           <div class="min-w-0 grow">
             <div class="flex items-center gap-2 mb-0.5">

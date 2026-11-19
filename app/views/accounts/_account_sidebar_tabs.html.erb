@@ -4,7 +4,7 @@
     ERB dependency tracker mis-parses as a bogus "Ds/D" template dependency
     and then logs "Couldn't find template for digesting: Ds/D" on every cache
     miss. The cache key is already manually versioned via
-    account_sidebar_tabs_cache_key ("account_sidebar_tabs_v8",
+    account_sidebar_tabs_cache_key ("account_sidebar_tabs_v9",
     invalidate_on_data_updates: true), so we opt out of automatic template
     digesting. Bump that version suffix when changing this template or its
     sidebar dependencies. %>
@@ -13,11 +13,6 @@
     so the drag-and-drop markup is always rendered; handles stay hidden
     until sort mode starts. %>
 <% sortable = Current.user.present? %>
-<% reconciliation_indicators = if family.manual_reconciliation?
-     Account::ReconciliationIndicator.for_accounts(family.balance_sheet.account_groups.flat_map(&:accounts))
-   else
-     {}
-   end %>
 <%= tag.div id: "account-sidebar-tabs",
       data: sortable ? {
         controller: "account-sort-mode",
@@ -60,7 +55,7 @@
 
         <div>
           <% family.balance_sheet.assets.account_groups.each do |group| %>
-            <%= render "accounts/accountable_group", account_group: group, mobile: mobile, sortable: sortable, reconciliation_indicators: reconciliation_indicators %>
+            <%= render "accounts/accountable_group", account_group: group, mobile: mobile, sortable: sortable %>
           <% end %>
         </div>
       </div>
@@ -85,7 +80,7 @@
 
         <div>
           <% family.balance_sheet.liabilities.account_groups.each do |group| %>
-            <%= render "accounts/accountable_group", account_group: group, mobile: mobile, sortable: sortable, reconciliation_indicators: reconciliation_indicators %>
+            <%= render "accounts/accountable_group", account_group: group, mobile: mobile, sortable: sortable %>
           <% end %>
         </div>
       </div>
@@ -110,7 +105,7 @@
 
         <div>
           <% family.balance_sheet.account_groups.each do |group| %>
-            <%= render "accounts/accountable_group", account_group: group, mobile: mobile, all_tab: true, sortable: sortable, reconciliation_indicators: reconciliation_indicators %>
+            <%= render "accounts/accountable_group", account_group: group, mobile: mobile, all_tab: true, sortable: sortable %>
           <% end %>
         </div>
       </div>
