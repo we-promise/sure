@@ -102,13 +102,6 @@ class TransfersController < ApplicationController
     return unless require_account_permission!(inflow_account, redirect_path: transactions_url)
 
     submitted_names = submitted_transfer_names
-    if submitted_names && submitted_names.values.any?(&:blank?)
-      respond_to do |format|
-        format.html { redirect_back_or_to transactions_url, alert: t(".name_required") }
-        format.turbo_stream { stream_redirect_to(request.referer.presence || transactions_url, alert: t(".name_required")) }
-      end
-      return
-    end
 
     begin
       # The transfer row before any leg, the order unlinking, confirm! and
@@ -119,12 +112,24 @@ class TransfersController < ApplicationController
         update_transfer_details(submitted_names)
         update_investment_contribution
       end
+    rescue ActiveRecord::RecordInvalid => e
+      # A blank name fails Entry's presence validation inside
+      # rename_entries!, which the model owns; surface it as an alert. Any
+      # other invalid record is a real failure and propagates.
+      raise unless submitted_names && e.record.errors.of_kind?(:name, :blank)
+
+      respond_to do |format|
+        format.html { redirect_back_or_to transactions_url, alert: t(".name_required") }
+        format.turbo_stream { stream_redirect_to(request.referer.presence || transactions_url, alert: t(".name_required")) }
+      end
+      return
     rescue Transfer::Removed
       return redirect_after_unsaved_update(t(".removed"))
     rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
       Rails.logger.error("Failed to update transfer #{@transfer.id}: #{e.message}")
       return redirect_after_unsaved_update(t(".busy"))
     end
+    @view_ctx = view_ctx_from_referer
 
     # Compact-aware row replaces (mirrors TransactionsController#update): a
     # bare `turbo_stream.replace(entry)` re-renders the full-size row and
@@ -144,7 +149,6 @@ class TransfersController < ApplicationController
       end
       { entry: entry, in_split_group: helpers.in_split_group?(entry, params[:grouped]), running_balance: running_balance, hide_balance: hide_balance, flat: is_flat_compact }
     end
-
     respond_to do |format|
       format.html { redirect_back_or_to transactions_url, notice: t(".success") }
       format.turbo_stream do
@@ -464,13 +468,14 @@ class TransfersController < ApplicationController
 
     # Both leg names travel together: the form always submits both, and a
     # request with only one is treated as invalid rather than silently leaving
-    # the other leg unchanged.
+    # the other leg unchanged. Trimming and the blank rule live in
+    # Transfer#rename_entries!.
     def submitted_transfer_names
       return unless transfer_update_params.key?(:outflow_name) || transfer_update_params.key?(:inflow_name)
 
       {
-        outflow_name: transfer_update_params[:outflow_name].to_s.strip,
-        inflow_name: transfer_update_params[:inflow_name].to_s.strip
+        outflow_name: transfer_update_params[:outflow_name],
+        inflow_name: transfer_update_params[:inflow_name]
       }
     end
 
