@@ -572,6 +572,9 @@ class RecurringTransaction < ApplicationRecord
   def started_on_within_schedule
     return if started_on.blank?
     return if expected_day_of_month.blank?
+    # A start date accepted by an earlier edit stays valid on a later save that
+    # leaves both the start date and the schedule alone.
+    return if persisted? && !will_save_change_to_started_on? && !schedule_shape_changing?
 
     # A new record (including a data import) validates before its recurrence
     # rules have landed, so it reads the stored next expected date. A persisted
