@@ -87,6 +87,7 @@ class ReceiptScan::Processor
     return 0 unless scan
 
     @extraction = self.class.with_stored_total(ReceiptScan::Extraction.from_ai(result.value), account: scan.account)
+    @route = result.route
 
     outcome = with_completion_locks do
       next unless scan.processing?
@@ -199,6 +200,21 @@ class ReceiptScan::Processor
       flagged = scan.review_reasons.size
       categorize(transaction.entry)
       write_receipt_extra(transaction) if scan.review_reasons.size != flagged
+      record_purchase
+    end
+
+    # What read the receipt is kept with the purchase, so results can be compared after a model or
+    # prompt change.
+    def record_purchase
+      metadata = {
+        "endpoint" => @route&.model&.endpoint&.name,
+        "model" => @route&.model&.name,
+        "prompt" => @route&.prompt.presence || Ai::Generations::ExtractReceipt.prompt_key,
+        "extracted_at" => Time.current.iso8601,
+        "raw_output" => extraction.to_h.as_json,
+        "validation" => problems
+      }
+      Purchase::FromReceiptScan.sync!(scan.reload, extraction_hash: metadata["raw_output"], ai_metadata: metadata)
     end
 
     # Only a scan still processing fails: another run may have finished it meanwhile. The
@@ -327,7 +343,7 @@ class ReceiptScan::Processor
       return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
       return if entry.split_parent? || entry.entryable.category_set_by_user?
 
-      groups = ReceiptScan::CategoryAllocator.new(extraction, categories: family.categories, precision:).groups
+      groups = Purchase::CategoryAllocator.new(total: extraction.total, items: extraction.line_items, categories: family.categories, precision:).groups
       if groups.one?
         entry.entryable.update!(category: groups.first[:category]) if groups.first[:category]
       elsif groups.many? && entry.entryable.pending?
