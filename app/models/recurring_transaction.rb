@@ -577,17 +577,17 @@ class RecurringTransaction < ApplicationRecord
     # rules have landed, so it reads the stored next expected date. A persisted
     # record reads the live schedule instead: next_expected_date is only a
     # cached hint and can freeze in the past after a settlement.
-    boundary =
-      if new_record?
-        next_expected_date
-      elsif schedule_shape_changing?
-        schedule.first_occurrence_after(Date.current)
-      else
-        next_open_occurrence&.effective_due_on || schedule.first_occurrence_after(Date.current)
-      end
+    unless skip_started_on_bound_validation
+      boundary =
+        if new_record?
+          next_expected_date
+        elsif schedule_shape_changing?
+          schedule.first_occurrence_after(Date.current)
+        else
+          next_open_occurrence&.effective_due_on || schedule.first_occurrence_after(Date.current)
+        end
 
-    if boundary.present? && started_on > boundary
-      errors.add(:started_on, :after_next_due)
+      errors.add(:started_on, :after_next_due) if boundary.present? && started_on > boundary
     end
 
     return if anchor_date.blank?
