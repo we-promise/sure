@@ -63,6 +63,9 @@ gem "image_processing", ">= 2.2.1"
 # ImageProcessing 2 makes its backends optional; Active Storage uses Vips.
 gem "ruby-vips", "~> 2.2"
 
+# Action Mailbox: the order mailbox is read over IMAP
+gem "net-imap"
+
 # Other
 gem "ostruct"
 gem "bcrypt", "~> 3.1"
