@@ -349,10 +349,10 @@ class RecurringTransaction < ApplicationRecord
     schedule.cycle_for(Date.current)&.begin
   end
 
-  # Moving started_on later should not leave generated months the user has
-  # explicitly excluded. Rows with a real payment stay put, and so does a
-  # closed row the user acted on; an unallocated open historical row is safe
-  # to remove because it represented no money.
+  # Moving started_on later, or clearing it, should not leave generated open
+  # months the user has explicitly excluded. Rows with a real payment stay put,
+  # and so does a closed row the user acted on; an open historical row with no
+  # confirmed payment is safe to remove because it represented no money.
   def trim_unallocated_history_before_started_on!
     scope = recurring_occurrences
             .where(historical: true)
@@ -572,7 +572,7 @@ class RecurringTransaction < ApplicationRecord
     # the schedule, and a data import validates before its recurrence rules
     # have landed. Caching an empty rule set there turns the restored bill
     # monthly.
-    if new_record? && next_expected_date.present? && started_on > next_expected_date
+    if next_expected_date.present? && started_on > next_expected_date
       errors.add(:started_on, :after_next_due)
     end
 
