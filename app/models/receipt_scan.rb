@@ -15,6 +15,7 @@ class ReceiptScan < ApplicationRecord
   belongs_to :user, optional: true
   # Not `:transaction`: that name would shadow ActiveRecord::Base#transaction.
   belongs_to :linked_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true
+  has_one :purchase, dependent: :nullify
 
   # The file that is read: the first one uploaded. Every uploaded file is an attachment of the
   # transaction, this one too. A blob is deleted once neither holds it: see purge_unshared_file.
