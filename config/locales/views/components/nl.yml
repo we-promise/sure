@@ -29,6 +29,7 @@ nl:
           start_balance: "Beginsaldo"
           start_principal: "Beginhoofdsom"
           start_value: "Beginwaarde"
+          transfers: "Overboekingen"
         tooltips:
           adjustments: "Handmatige afstemmingen of andere correcties"
           adjustments_asset: "Handmatige waardecorrecties of taxaties"
@@ -59,6 +60,7 @@ nl:
           start_balance_investment: "De totale portefeuillewaarde aan het begin van deze dag"
           start_principal: "De hoofdsom aan het begin van deze dag"
           start_value: "De waarde van de bezitting aan het begin van deze dag"
+          transfers: "Crypto ontvangen of verzonden gedurende de dag, tegen de koers van die dag"
       chart:
         loan:
           actual: "Geregistreerd saldo"

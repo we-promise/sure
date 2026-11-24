@@ -27,6 +27,7 @@ zh-CN:
           start_balance: 期初余额
           start_principal: 期初本金
           start_value: 期初价值
+          transfers: 转账
         tooltips:
           adjustments: 手动对账或其他调整
           adjustments_asset: 手动价值调整或估值
@@ -57,6 +58,7 @@ zh-CN:
           start_balance_investment: 当日开始时的总投资组合价值
           start_principal: 当日开始时的本金余额
           start_value: 当日开始时的资产价值
+          transfers: 当日收到或发送的加密货币，按当日价格计算
       chart:
         no_data_available: 暂无数据
         title:

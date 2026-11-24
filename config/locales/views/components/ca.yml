@@ -31,6 +31,7 @@ ca:
           start_balance: Saldo inicial
           start_principal: Capital inicial
           start_value: Valor inicial
+          transfers: Transferències
         tooltips:
           adjustments: Conciliacions manuals o altres ajustos
           adjustments_asset: Ajustos de valor manuals o taxacions
@@ -64,6 +65,7 @@ ca:
           start_balance_investment: Valor total de la cartera a l'inici del dia
           start_principal: Saldo del capital a l'inici del dia
           start_value: Valor de l'actiu a l'inici del dia
+          transfers: "Cripto rebuda o enviada durant el dia, al preu d'aquell dia"
       chart:
         no_data_available: No hi ha dades disponibles
         title:

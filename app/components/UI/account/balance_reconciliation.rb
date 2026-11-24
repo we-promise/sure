@@ -121,6 +121,8 @@ class UI::Account::BalanceReconciliation < ApplicationComponent
 
       items << { label: t_label(:buys), value: balance.cash_outflows_money * -1, tooltip: t_tooltip(:buys), style: :flow } if balance.cash_outflows != 0
       items << { label: t_label(:sells), value: balance.cash_inflows_money, tooltip: t_tooltip(:sells), style: :flow } if balance.cash_inflows != 0
+      transfers = crypto_transfers
+      items << { label: t_label(:transfers), value: transfers, tooltip: t_tooltip(:transfers), style: :flow } unless transfers.zero?
       items << { label: t_label(:market_changes), value: balance.net_market_flows_money, tooltip: t_tooltip(:market_changes), style: :flow } if balance.net_market_flows != 0
 
       if has_adjustments?
@@ -142,6 +144,20 @@ class UI::Account::BalanceReconciliation < ApplicationComponent
 
     def net_total_flow
       net_cash_flow + net_non_cash_flow + balance.net_market_flows_money
+    end
+
+    # Units received or sent without cash. On a day with no cash moving, that
+    # is the whole change in holdings, so the stored totals answer it. On a
+    # day that also had buys or sells, the totals mix both, so the transfers
+    # are valued again from that day's entries.
+    def crypto_transfers
+      if balance.cash_inflows.zero? && balance.cash_outflows.zero?
+        net_non_cash_flow
+      elsif balance.non_cash_inflows.zero? && balance.non_cash_outflows.zero?
+        Money.new(0, balance.currency)
+      else
+        Balance::CashNeutralTransfers.new(account).net_on(balance.date)
+      end
     end
 
     def total_adjustments
