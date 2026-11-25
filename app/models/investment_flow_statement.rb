@@ -22,8 +22,9 @@ class InvestmentFlowStatement
     # joins left the date filter on one copy only, so Postgres matched every
     # candidate transaction against every transaction entry of the family.
     #
-    # Excluded and future-dated entries are left out as in the income
-    # statement.
+    # Excluded and future-dated entries are left out, as in the income
+    # statement and InvestmentStatement::Totals, so this agrees with the
+    # contributions and withdrawals that Totals reports for the same period.
     base = Transaction
       .visible
       .excluding_pending

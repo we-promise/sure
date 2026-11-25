@@ -59,6 +59,30 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(30, "USD"), totals.withdrawals
   end
 
+  test "period totals agree with the investment statement on excluded, future-dated and split flows" do
+    period = Period.custom(start_date: Date.current - 5.days, end_date: Date.current + 5.days)
+    account = @family.accounts.create!(
+      owner: @user, name: "Brokerage", balance: 0, currency: "USD", accountable: Investment.new
+    )
+
+    create_flow(label: "Contribution", amount: -100, date: Date.current, account: account)
+    create_flow(label: "Contribution", amount: -40, date: Date.current, account: account).update!(excluded: true)
+    create_flow(label: "Contribution", amount: -70, date: Date.current + 2.days, account: account)
+    create_flow(label: "Contribution", amount: -200, date: Date.current, account: account)
+      .split!([ { name: "Part 1", amount: -120 }, { name: "Part 2", amount: -80 } ])
+    create_flow(label: "Withdrawal", amount: 30, date: Date.current, account: account)
+    create_flow(label: "Withdrawal", amount: 25, date: Date.current + 2.days, account: account)
+
+    flows = InvestmentFlowStatement.new(@family).period_totals(period: period)
+    totals = InvestmentStatement.new(@family, user: nil).totals(period: period)
+
+    assert_equal totals.contributions, flows.contributions
+    assert_equal totals.withdrawals, flows.withdrawals
+    # The split counts once, through its parts.
+    assert_equal Money.new(300, "USD"), flows.contributions
+    assert_equal Money.new(30, "USD"), flows.withdrawals
+  end
+
   test "a matched provider contribution still counts once after resync" do
     family = families(:dylan_family)
     brokerage = Account::ProviderImportAdapter.new(accounts(:investment))
@@ -320,8 +344,8 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
       labelled
     end
 
-    def create_flow(label:, amount:, date:, currency: "USD")
-      @account.entries.create!(
+    def create_flow(label:, amount:, date:, account: @account, currency: "USD")
+      account.entries.create!(
         name: label,
         amount: amount,
         date: date,
