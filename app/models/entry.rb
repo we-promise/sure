@@ -729,6 +729,8 @@ class Entry < ApplicationRecord
 
       unsplit!
       split!(splits)
+      # The parent can be pending here (a claimed split entered ahead of time).
+      mirror_pending_to_split_parts!
       true
     end
   end
@@ -759,6 +761,50 @@ class Entry < ApplicationRecord
 
   def split_child?
     parent_entry_id.present?
+  end
+
+  # Brings a split's parts to this entry's date. A part's date always matches
+  # its parent's (split_child_date_matches_parent), so whatever moves a split
+  # parent calls this in the same transaction.
+  def move_split_parts_to_own_date!
+    child_entries.where.not(date: date).find_each { |part| part.update!(date: date) }
+  end
+
+  # A split's parts are this entry's money, so while it is a provider's pending
+  # authorization they are pending too, and they post when it posts. Without
+  # this, parts that move_split_parts_to_own_date! brought to today would count
+  # as settled in balances and budgets before the payment had. A part excluded
+  # as a stale pending (Entry.auto_exclude_stale_pending) counts again once its
+  # parent posts, as an excluded pending does when it is booked.
+  def mirror_pending_to_split_parts!
+    return unless entryable.is_a?(Transaction)
+
+    parent_extra = entryable.extra.is_a?(Hash) ? entryable.extra : {}
+    pending_providers = Transaction::PENDING_PROVIDERS.select do |provider|
+      Transaction.pending_extra?(provider => parent_extra[provider])
+    end
+
+    child_entries.includes(:entryable).find_each do |part|
+      next unless part.entryable.is_a?(Transaction)
+
+      stored = part.entryable.extra.is_a?(Hash) ? part.entryable.extra : {}
+      extra = stored.deep_dup
+      Transaction::PENDING_PROVIDERS.each do |provider|
+        next unless extra[provider].is_a?(Hash)
+
+        extra[provider].delete("pending")
+        extra.delete(provider) if extra[provider].empty?
+      end
+      pending_providers.each do |provider|
+        extra[provider] = {} unless extra[provider].is_a?(Hash)
+        extra[provider]["pending"] = true
+      end
+      next if extra == stored
+
+      auto_excluded = part.auto_excluded_pending?
+      part.entryable.update!(extra: extra)
+      part.update!(excluded: false) if auto_excluded && pending_providers.empty?
+    end
   end
 
   # The other side of a split: a child's parent, or a parent's children. Both
