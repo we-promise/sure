@@ -63,6 +63,7 @@ class Security::Constituent < ApplicationRecord
     listed = weighted.each_with_object({}) { |row, map| map[[ row.ticker, row.exchange.presence ]] = row.weight / divisor }
     FundShares.new(listed: listed, unlisted: 1 - total / divisor)
   end
+
   private
     def ticker_unique_on_its_exchange
       return if ticker.blank?
