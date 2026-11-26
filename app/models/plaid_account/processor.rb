@@ -17,6 +17,11 @@ class PlaidAccount::Processor
   # Processing the account is the first step and if it fails, we halt the entire processor
   # Each subsequent step can fail independently, but we continue processing the rest of the steps
   def process
+    if plaid_account.plaid_type == "investment"
+      snapshot = PlaidAccount::Investments::HoldingsSnapshot.new(plaid_account, security_resolver: security_resolver)
+      return process_split_holdings(snapshot) if snapshot.split_positions?
+    end
+
     account, balance_info = process_account!
     transactions_ok = process_transactions
     investments_ok = process_investments
@@ -27,9 +32,41 @@ class PlaidAccount::Processor
       balance_info,
       reuse_explained_anchor: transactions_ok && investments_ok
     )
+    account.sync_later
   end
 
   private
+    def process_split_holdings(snapshot)
+      account = publish_snapshot(snapshot)
+      return unless account
+
+      # Keep independent transaction imports outside the account lock, even
+      # when an existing account's holdings could not be reconciled.
+      process_transactions
+      process_investments(import_holdings: false)
+      account.sync_later
+    end
+
+    def publish_snapshot(snapshot)
+      # Resolve securities before locking the account. The ledger has not yet
+      # been imported, so always date the anchor to this verified snapshot.
+      cash = snapshot.cash_balance
+      PlaidAccount.transaction(requires_new: true) do
+        account, balance_info = process_account!(cash_balance: cash)
+        anchor_account!(account, balance_info, reuse_explained_anchor: false, split_snapshot: snapshot)
+        account
+      end
+    rescue PlaidAccount::Investments::HoldingsSnapshot::Unreconciled => error
+      account = plaid_account.reload.current_account
+      DebugLogEntry.capture(
+        category: "provider_sync", level: "warn", source: self.class.name, provider_key: "plaid",
+        message: "Could not reconcile a Plaid split holdings snapshot; retained existing holdings and balance",
+        family: family, account: account, account_provider: plaid_account.account_provider,
+        metadata: { reason: error.message }
+      )
+      account
+    end
+
     def family
       plaid_account.plaid_item.family
     end
@@ -39,11 +76,10 @@ class PlaidAccount::Processor
       @security_resolver ||= PlaidAccount::Investments::SecurityResolver.new(plaid_account)
     end
 
-    def process_account!
+    def process_account!(cash_balance: balance_calculator.cash_balance)
       # Read from Plaid's data alone, before the account row is locked: an
       # investment's cash balance can wait on security lookups.
       balance = balance_calculator.balance
-      cash_balance = balance_calculator.cash_balance
       balance_date = self.balance_date
 
       PlaidAccount.transaction do
@@ -115,13 +151,15 @@ class PlaidAccount::Processor
             provider: plaid_account,
             provider_type: "PlaidAccount"
           )
+          plaid_account.reset_account_provider
+          plaid_account.reset_linked_account
         end
 
         [ account, { balance: balance, cash_balance: cash_balance, balance_date: balance_date } ]
       end
     end
 
-    def anchor_account!(account, balance_info, reuse_explained_anchor:)
+    def anchor_account!(account, balance_info, reuse_explained_anchor:, split_snapshot: nil)
       balance = balance_info[:balance]
       cash_balance = balance_info[:cash_balance]
       balance_date = balance_info[:balance_date]
@@ -129,6 +167,14 @@ class PlaidAccount::Processor
       account.with_lock do
         manager = Account::CurrentBalanceManager.new(account)
         behind_anchor = manager.has_current_anchor? && manager.current_date > balance_date
+        if split_snapshot
+          newer_holding = account.holdings.where(account_provider: plaid_account.account_provider).where("date > ?", balance_date).exists?
+          if behind_anchor || newer_holding
+            raise PlaidAccount::Investments::HoldingsSnapshot::Unreconciled, "stale_snapshot"
+          end
+
+          holdings_processor.import_reconciled_snapshot(split_snapshot, date: balance_date)
+        end
 
         if !behind_anchor && account.currency != plaid_account.currency
           account.update!(currency: plaid_account.currency)
@@ -143,8 +189,6 @@ class PlaidAccount::Processor
 
         account.update!(cash_balance: cash_balance) unless result.historical?
       end
-
-      account.sync_later
     rescue BalanceError => e
       report_exception(e)
       raise
@@ -158,17 +202,17 @@ class PlaidAccount::Processor
       false
     end
 
-    def process_investments
+    def process_investments(import_holdings: true)
       PlaidAccount::Investments::TransactionsProcessor.new(plaid_account, security_resolver: security_resolver).process
-      PlaidAccount::Investments::HoldingsProcessor.new(
-        plaid_account,
-        security_resolver: security_resolver,
-        currency: plaid_account.currency
-      ).process
+      holdings_processor.process if import_holdings
       true
     rescue => e
       report_exception(e)
       false
+    end
+
+    def holdings_processor
+      PlaidAccount::Investments::HoldingsProcessor.new(plaid_account, security_resolver: security_resolver, currency: plaid_account.currency)
     end
 
     def process_liabilities
