@@ -139,7 +139,7 @@ class DS::Dialog < DesignSystemComponent
     data[:DS__dialog_auto_open_value] = auto_open
     data[:DS__dialog_reload_on_close_value] = reload_on_close
     data[:DS__dialog_disable_click_outside_value] = disable_click_outside
-    data[:action] = [ "click->DS--dialog#clickOutside", data[:action] ].compact.join(" ")
+    data[:action] = [ "pointerdown->DS--dialog#trackPress pointercancel->DS--dialog#clearPress click->DS--dialog#clickOutside", data[:action] ].compact.join(" ")
     data[:hotkey] = "esc:DS--dialog#close"
     # Fetched into a frame over the page, the dialog is left out of Turbo's
     # cached copy of that page, or Back brings it back: stray if it was still
@@ -161,12 +161,14 @@ class DS::Dialog < DesignSystemComponent
     @responsive
   end
 
+  # Shown at every width: responsive dialogs use it as their only close
+  # control on phones too. shrink-0 keeps its square beside a long title in a
+  # custom header.
   def close_button
-    classes = responsive? ? "ml-auto hidden lg:flex" : "ml-auto"
     render DS::Button.new(
       variant: "icon",
       size: :sm,
-      class: classes,
+      class: "ml-auto shrink-0",
       icon: "x",
       title: I18n.t("ds.dialog.close"),
       aria_label: I18n.t("ds.dialog.close"),

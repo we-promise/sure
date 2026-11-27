@@ -105,7 +105,7 @@ Steps 1–4 done. Step 5 is probably not needed (see below).
 - `ike` / `ikze` Investment subtypes (en + pl labels).
 - `BondPosition#account_tax_sheltered?`: any non-taxable account withholds no
   settlement tax.
-- `investments.auto_buy_new_bond_issues` (migration `20261026120000`) gates
+- `investments.auto_buy_new_bond_issues` (migration `20261127120000`) gates
   `should_auto_buy_new_issue?`; the auto-buy test is restored. The flag has no
   UI yet — exposed on the investment account form in Step 4.
 - `schema.rb` was edited by hand (dev DB is drifted); test DB loaded via

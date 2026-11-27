@@ -16,4 +16,9 @@
       </div>
     <% end %>
   <% end %>
+
+  <% sharesight_account = account.provider_account_for("SharesightAccount") if account.persisted? %>
+  <% if sharesight_account %>
+    <%= render "sharesight_accounts/settings_fields", form: form, sharesight_account: sharesight_account, account: account %>
+  <% end %>
 <% end %>

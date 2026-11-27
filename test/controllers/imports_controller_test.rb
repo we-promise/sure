@@ -22,13 +22,44 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     adapter = mock("vector_store_adapter")
     adapter.stubs(:supported_extensions).returns(%w[.pdf .txt])
     VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
 
     get new_import_url
 
     assert_response :success
 
     assert_select "turbo-frame#modal"
-    assert_select "form[data-turbo-frame=_top] input[type=file][onchange='this.form.requestSubmit()']", count: 2
+    # The file inputs submit through the auto-submit-form controller rather
+    # than an inline onchange handler, which the Content Security Policy blocks.
+    assert_select "form[data-turbo-frame=_top][data-controller~=auto-submit-form] input[type=file][data-auto-submit-form-target=auto]", count: 2
+    assert_select "input[type=file][onchange]", count: 0
+  end
+
+  # DS::Button with an href renders button_to, which POSTs unless given a
+  # method. revert only routes PUT, so Try again hit a routing error.
+  test "try again on a failed revert PUTs to revert" do
+    import = imports(:transaction)
+    import.update_columns(status: "revert_failed")
+    TransactionImport.any_instance.stubs(uploaded?: true, publishable?: true)
+
+    get import_url(import)
+
+    assert_response :success
+    assert_select "form[action=?]", revert_import_path(import) do
+      assert_select "input[name=_method][value=put]"
+    end
+  end
+
+  # POSTing to imports_path is create, which needs import params.
+  test "back to imports on an empty import is a link to the imports page" do
+    import = imports(:transaction)
+    TransactionImport.any_instance.stubs(uploaded?: true, publishable?: true)
+
+    get import_url(import)
+
+    assert_response :success
+    assert_select "a[href=?]", imports_path, text: I18n.t("imports.ready.back_to_imports")
+    assert_select "form[action=?]", imports_path, count: 0
   end
 
   test "cancel marks a lost import as failed" do
@@ -93,6 +124,43 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to import_upload_url(Import.all.ordered.first)
   end
 
+  test "dropping a Sure transactions.csv export presets the export sign convention" do
+    exported_csv = "#{Family::DataExporter::TRANSACTIONS_CSV_HEADERS.join(",")}\n2024-05-15,Checking Account,42.5,Grocery,,,,USD\n"
+
+    post imports_url, params: {
+      import: {
+        type: "TransactionImport",
+        import_file: Rack::Test::UploadedFile.new(StringIO.new(exported_csv), "text/csv", original_filename: "transactions.csv")
+      }
+    }
+
+    import = Import.all.ordered.first
+    assert_redirected_to import_configuration_url(import)
+    assert_equal "inflows_negative", import.signage_convention
+    assert_equal "%Y-%m-%d", import.date_format
+  end
+
+  test "dropping a CSV with non-ASCII characters presets by header and does not fail" do
+    header = Family::DataExporter::TRANSACTIONS_CSV_HEADERS.join(",")
+    [ "#{header}\n2024-05-15,Checking Account,42.5,Café,,,,USD\n", "\uFEFFdate,amount,name\n2024-05-15,5,Café\n" ].each do |csv|
+      file = Tempfile.new([ "upload", ".csv" ], binmode: true)
+      file.write(csv)
+      file.rewind
+
+      assert_difference "Import.count", 1 do
+        post imports_url, params: {
+          import: { type: "TransactionImport", import_file: Rack::Test::UploadedFile.new(file.path, "text/csv") }
+        }
+      end
+
+      import = Import.all.ordered.first
+      assert_redirected_to import_configuration_url(import)
+      assert_equal csv.start_with?(header) ? "inflows_negative" : "inflows_positive", import.signage_convention
+    ensure
+      file&.close!
+    end
+  end
+
   test "create with an empty request body redirects back with an alert" do
     assert_no_difference "Import.count" do
       post imports_url
@@ -117,6 +185,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     adapter = mock("vector_store_adapter")
     adapter.stubs(:supported_extensions).returns(%w[.csv .pdf])
     VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
 
     family_document = family_documents(:tax_return)
     Family.any_instance.expects(:upload_document).with do |file_content:, filename:, **|
@@ -155,6 +224,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     adapter = mock("vector_store_adapter")
     adapter.stubs(:supported_extensions).returns(%w[.pdf .txt])
     VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
 
     @user.family.expects(:upload_document).never
 
@@ -376,6 +446,51 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "import pages hide a statement backed pdf import for an inaccessible statement" do
+    statement = AccountStatement.create_from_upload!(
+      family: @user.family,
+      account: accounts(:investment),
+      file: uploaded_file(
+        filename: "statement.pdf",
+        content_type: "application/pdf",
+        content: file_fixture("imports/sample_bank_statement.pdf").binread
+      )
+    )
+    pdf_import = PdfImport.create_from_statement!(statement: statement)
+    row = pdf_import.rows.create!(source_row_number: 1, date: "01-15-2024", amount: "-42.00", currency: "USD", name: "Statement line")
+
+    sign_in users(:family_member)
+
+    get imports_url
+    assert_response :success
+    assert_select "#" + dom_id(pdf_import), count: 0
+    assert_select "#" + dom_id(imports(:transaction)), count: 1
+
+    get new_import_url
+    assert_response :success
+    assert_select "a[href='#{import_path(pdf_import)}']", count: 0
+
+    [
+      import_row_path(pdf_import, row),
+      import_clean_path(pdf_import),
+      import_confirm_path(pdf_import),
+      import_upload_path(pdf_import),
+      import_configuration_path(pdf_import),
+      import_qif_category_selection_path(pdf_import)
+    ].each do |path|
+      get path
+      assert_response :not_found, path
+    end
+
+    patch import_row_path(pdf_import, row), params: { import_row: { name: "Changed" } }
+    assert_response :not_found
+    mapping = Import::CategoryMapping.create!(import: pdf_import, key: "Groceries")
+    patch import_mapping_path(pdf_import, mapping), params: { import_mapping: { mappable_id: categories(:food_and_drink).id } }
+    assert_response :not_found
+    assert_equal "Statement line", row.reload.name
+    assert_nil mapping.reload.mappable
+  end
+
   test "read only shared user cannot publish statement backed pdf import" do
     account = accounts(:credit_card)
     statement = AccountStatement.create_from_upload!(
@@ -397,10 +512,45 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
   end
 
+  test "a document upload is refused with the router's reason when embed isn't available" do
+    use_no_ai
+
+    assert_no_difference "Import.count" do
+      post imports_url, params: { import: { type: "DocumentImport", import_file: file_fixture_upload("imports/valid.csv", "text/csv") } }
+    end
+
+    assert_redirected_to new_import_url
+    assert_equal Ai::Availability.unavailable(:embed, :not_configured).message_for(@user), flash[:alert]
+  end
+
+  test "a document upload by a user with AI off sends nothing to the vector store" do
+    use_ai_routes
+    @user.update!(ai_enabled: false)
+    Family.any_instance.expects(:upload_document).never
+
+    post imports_url, params: { import: { type: "DocumentImport", import_file: file_fixture_upload("imports/valid.csv", "text/csv") } }
+
+    assert_redirected_to new_import_url
+    assert_equal Ai::Availability.unavailable(:embed, :user_disabled).message_for(@user), flash[:alert]
+  end
+
+  test "a document upload says no store is configured when the embed route is set but the store can't be built" do
+    VectorStore::Registry.stubs(:adapter).returns(nil)
+    use_ai_routes
+
+    assert_no_difference "Import.count" do
+      post imports_url, params: { import: { type: "DocumentImport", import_file: file_fixture_upload("imports/valid.csv", "text/csv") } }
+    end
+
+    assert_redirected_to new_import_url
+    assert_equal I18n.t("imports.create.document_provider_not_configured"), flash[:alert]
+  end
+
   test "rejects unsupported document type for DocumentImport option" do
     adapter = mock("vector_store_adapter")
     adapter.stubs(:supported_extensions).returns(%w[.pdf .txt])
     VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
 
     assert_no_difference "Import.count" do
       post imports_url, params: {
@@ -471,6 +621,20 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
 
     sign_in users(:family_member)
     put revert_import_url(import)
+
+    assert_redirected_to import_path(import)
+    assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+  end
+
+  test "member cannot delete import whose entries are in a read only shared account" do
+    import = imports(:transaction)
+    import.update!(status: :failed)
+    entries(:transaction).update!(import: import, account: accounts(:credit_card))
+
+    sign_in users(:family_member)
+    assert_no_difference([ "Import.count", "Entry.count" ]) do
+      delete import_url(import)
+    end
 
     assert_redirected_to import_path(import)
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]

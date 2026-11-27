@@ -130,14 +130,23 @@ class Balance::ForwardCalculator < Balance::BaseCalculator
         .find_by(date: @window_start_date - 1)
     end
 
+    def sync_cache
+      @sync_cache ||= Balance::SyncCache.new(account, start_date: (@window_start_date if incremental?))
+    end
+
     def calc_start_date
       incremental? ? @window_start_date : calculation_start_date
     end
 
     # Open bond positions keep accruing value after their last entry, so run through today.
     def calc_end_date
+      # Scheduled (future-dated) entries must not extend the calculation window --
+      # otherwise their flows would materialize a balance dated in the future,
+      # and Balance::Materializer#update_account_info would surface that as the
+      # account's *current* balance. See Entry#scheduled? and Balance::SyncCache.
+      # Open bond positions accrue daily, so they carry the window to today.
       [
-        account.entries.excluding_pending.maximum(:date),
+        account.entries.excluding_pending.where(date: ..Date.current).maximum(:date),
         account.holdings.maximum(:date),
         (Date.current if account.bond_positions.open.exists?)
       ].compact.max || Date.current
@@ -148,6 +157,10 @@ class Balance::ForwardCalculator < Balance::BaseCalculator
     # Positive entries amount on an "asset" account means, "account value has decreased"
     # Positive entries amount on a "liability" account means, "account debt has increased"
     def signed_entry_flows(entries)
+      if account.loan? && entries.any? && (change = loan_principal_change(entries.first.date))
+        return change.net
+      end
+
       entry_flows = entries.sum(&:amount)
       account.asset? ? -entry_flows : entry_flows
     end

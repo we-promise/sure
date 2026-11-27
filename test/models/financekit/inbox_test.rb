@@ -227,6 +227,15 @@ class Financekit::InboxTest < ActiveSupport::TestCase
     assert_not_nil second.reload.downstream_completed_at
   end
 
+  test "the rules run after a capture warms Reports once they finish" do
+    batch, = accept_batch
+    assert Financekit::Processor.new(@item).apply_next!.present?
+
+    assert_enqueued_with(job: ApplyRulesJob, args: [ @item.family, { warm_reports: true } ]) do
+      Financekit::Downstream.new(@item, FinancekitBatch.where(id: batch.id)).perform!
+    end
+  end
+
   test "overlapping downstream workers fan out once" do
     batch, = accept_batch
     assert Financekit::Processor.new(@item).apply_next!.present?
@@ -253,7 +262,7 @@ class Financekit::InboxTest < ActiveSupport::TestCase
     # Completing the batch without the health write would hide it from the
     # recovery sweep, which only looks for incomplete batches. Rolling it back
     # has to take the scheduling with it, or recovery redoes work already
-    # queued and RuleJob records a second RuleRun for the same capture.
+    # queued and a second RuleRun is recorded for the same capture.
     assert_nil batch.reload.downstream_completed_at
     assert_nil FinancekitItem.find(@item.id).last_downstream_at
     assert_equal enqueued_before, enqueued_jobs.size,

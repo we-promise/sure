@@ -1,4 +1,10 @@
 class Assistant::Function::SearchFamilyFiles < Assistant::Function
+  include LangfuseTraceable
+
+  # Excerpts asked of the store before those of documents the user may not
+  # see are dropped (OpenAI's store returns at most 50).
+  SEARCH_POOL = 50
+
   class << self
     def name
       "search_family_files"
@@ -64,10 +70,13 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
       }
     end
 
-    adapter = VectorStore.adapter
+    availability = Ai.availability(:search_documents, family:, user:)
+    unless availability.available?
+      return { success: false, error: "ai_unavailable", reason: availability.reason.to_s, message: availability.message_for(user) }
+    end
 
+    adapter = VectorStore.adapter
     unless adapter
-      Rails.logger.debug("[SearchFamilyFiles] no VectorStore adapter configured")
       return {
         success: false,
         error: "provider_not_configured",
@@ -83,20 +92,21 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
 
     trace = create_langfuse_trace(
       name: "search_family_files",
-      input: { query: query, max_results: max_results, store_id: store_id }
+      input: { query: query, max_results: max_results, store_id: store_id },
+      user_identifier: user.id&.to_s
     )
 
     response = adapter.search(
       store_id: store_id,
       query: query,
-      max_results: max_results
+      max_results: SEARCH_POOL
     )
 
     unless response.success?
       error_msg = response.error&.message
       Rails.logger.debug("[SearchFamilyFiles] search failed: #{error_msg}")
       begin
-        langfuse_client&.trace(id: trace.id, output: { error: error_msg }, level: "ERROR") if trace
+        finish_langfuse_trace(trace: trace, output: { error: error_msg }, level: "ERROR")
       rescue => e
         Rails.logger.debug("[SearchFamilyFiles] Langfuse trace update failed: #{e.class}: #{e.message}\n#{e.backtrace&.first(5)&.join("\n")}")
       end
@@ -107,7 +117,8 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
       }
     end
 
-    results = response.data
+    searchable_file_ids = family.family_documents.searchable_by(user).where.not(provider_file_id: nil).pluck(:provider_file_id).to_set
+    results = response.data.select { |result| searchable_file_ids.include?(result[:file_id]) }.first(max_results)
 
     Rails.logger.debug("[SearchFamilyFiles] #{results.size} chunk(s) returned")
 
@@ -130,7 +141,7 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
 
     begin
       if trace
-        langfuse_client&.trace(id: trace.id, output: {
+        finish_langfuse_trace(trace: trace, output: {
           result_count: mapped.size,
           chunks: mapped.map { |r| { filename: r[:filename], score: r[:score], content_length: r[:content]&.length } }
         })
@@ -141,6 +152,7 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
 
     output
   rescue => e
+    finish_langfuse_trace(trace: trace, output: { error: e.message }, level: "ERROR")
     Rails.logger.error("[SearchFamilyFiles] error: #{e.class.name} - #{e.message}")
     {
       success: false,
@@ -148,25 +160,4 @@ class Assistant::Function::SearchFamilyFiles < Assistant::Function
       message: "An error occurred while searching documents: #{e.message.truncate(200)}"
     }
   end
-
-  private
-    def langfuse_client
-      return unless ENV["LANGFUSE_PUBLIC_KEY"].present? && ENV["LANGFUSE_SECRET_KEY"].present?
-
-      @langfuse_client ||= Langfuse.new
-    end
-
-    def create_langfuse_trace(name:, input:)
-      return unless langfuse_client
-
-      langfuse_client.trace(
-        name: name,
-        input: input,
-        user_id: user.id&.to_s,
-        environment: Rails.env
-      )
-    rescue => e
-      Rails.logger.debug("[SearchFamilyFiles] Langfuse trace creation failed: #{e.class}: #{e.message}\n#{e.backtrace&.first(5)&.join("\n")}")
-      nil
-    end
 end
