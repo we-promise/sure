@@ -32,13 +32,13 @@ class BondPositionsController < ApplicationController
         @bond_position.save_with_purchase_entry!
       rescue ActiveRecord::RecordInvalid => e
         @bond_position.errors.add(:base, e.record.errors.full_messages.to_sentence)
-        return render :new, status: :unprocessable_entity
+        return render :new, status: :unprocessable_entity, formats: [ :html ]
       end
 
       @account.sync_later(window_start_date: @bond_position.purchased_on)
-      redirect_back_or_to account_path(@account), notice: t(".success")
+      redirect_to_account notice: t(".success")
     else
-      render :new, status: :unprocessable_entity
+      render :new, status: :unprocessable_entity, formats: [ :html ]
     end
   end
 
@@ -52,13 +52,13 @@ class BondPositionsController < ApplicationController
     begin
       @bond_position.update_with_purchase_entry!(bond_position_params)
       @account.sync_later(window_start_date: [ old_purchased_on, @bond_position.purchased_on ].min)
-      redirect_back_or_to account_path(@account), notice: t(".success")
+      redirect_to_account notice: t(".success")
     rescue BondPosition::SettledLotError
       redirect_back_or_to account_path(@account), alert: t("bond_positions.settled_error")
     rescue ActiveRecord::RecordInvalid => e
       @bond_position.errors.add(:base, e.record.errors.full_messages.to_sentence) if e.record != @bond_position
       template = request.headers["Turbo-Frame"] == "drawer" ? :show : :edit
-      render template, status: :unprocessable_entity
+      render template, status: :unprocessable_entity, formats: [ :html ]
     end
   end
 
@@ -75,6 +75,15 @@ class BondPositionsController < ApplicationController
   end
 
   private
+    # The forms live in the modal and drawer frames, so a Turbo submission
+    # needs a stream redirect to leave the frame.
+    def redirect_to_account(notice:)
+      respond_to do |format|
+        format.html { redirect_back_or_to account_path(@account), notice: notice }
+        format.turbo_stream { stream_redirect_back_or_to account_path(@account), notice: notice }
+      end
+    end
+
     def set_bond_position
       @bond_position = BondPosition.joins(:account)
                                    .where(accounts: { family_id: Current.family.id })

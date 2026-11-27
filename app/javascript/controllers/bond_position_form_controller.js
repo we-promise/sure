@@ -8,10 +8,11 @@ export default class extends Controller {
     "purchasedOnInput",
     "issueDateInput",
     "termInput",
+    "rateTypeSelect",
+    "couponFrequencySelect",
   ];
   static values = {
-    productSubtypeMap: Object,
-    productTermMap: Object,
+    productDefaults: Object,
   };
 
   connect() {
@@ -22,12 +23,12 @@ export default class extends Controller {
     if (!this.hasProductCodeSelectTarget || !this.hasSubtypeSelectTarget)
       return;
 
-    const productCode = this.productCodeSelectTarget.value;
-    const mappedSubtype = this.productSubtypeMapValue?.[productCode];
-    const subtypeDerived = Boolean(mappedSubtype);
+    const defaults =
+      this.productDefaultsValue?.[this.productCodeSelectTarget.value] ?? {};
+    const subtypeDerived = Boolean(defaults.subtype);
 
     if (subtypeDerived) {
-      this.subtypeSelectTarget.value = mappedSubtype;
+      this.subtypeSelectTarget.value = defaults.subtype;
     }
 
     this.subtypeSelectTarget.disabled = subtypeDerived;
@@ -36,7 +37,15 @@ export default class extends Controller {
       this.subtypeDerivedHintTarget.classList.toggle("hidden", !subtypeDerived);
     }
 
-    this.#syncTermWithProduct(productCode);
+    this.#syncTermWithProduct(defaults.term_months);
+    this.#syncSelectWithProduct(
+      this.hasRateTypeSelectTarget && this.rateTypeSelectTarget,
+      defaults.rate_type,
+    );
+    this.#syncSelectWithProduct(
+      this.hasCouponFrequencySelectTarget && this.couponFrequencySelectTarget,
+      defaults.coupon_frequency,
+    );
     this.#inflationController()?.toggleSubtypeFields();
   }
 
@@ -49,10 +58,9 @@ export default class extends Controller {
     }
   }
 
-  #syncTermWithProduct(productCode) {
+  #syncTermWithProduct(mappedTerm) {
     if (!this.hasTermInputTarget) return;
 
-    const mappedTerm = this.productTermMapValue?.[productCode];
     const termDerived =
       mappedTerm !== undefined && mappedTerm !== null && `${mappedTerm}` !== "";
 
@@ -61,6 +69,12 @@ export default class extends Controller {
     }
 
     this.termInputTarget.readOnly = termDerived;
+  }
+
+  // The model applies the product's rate type and coupon frequency on save;
+  // prefill them so the required selects don't block a preset submission.
+  #syncSelectWithProduct(select, mappedValue) {
+    if (select && mappedValue) select.value = mappedValue;
   }
 
   #inflationController() {

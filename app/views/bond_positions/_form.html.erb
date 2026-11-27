@@ -5,8 +5,7 @@
                      html: {
                        data: {
                          controller: "bond-position-form bond-position-inflation",
-                         bond_position_form_product_subtype_map_value: BondPosition::PRODUCT_DEFAULTS.transform_values { |defaults| defaults[:subtype] }.to_json,
-                         bond_position_form_product_term_map_value: BondPosition::PRODUCT_DEFAULTS.transform_values { |defaults| defaults[:term_months] }.to_json,
+                         bond_position_form_product_defaults_value: BondPosition::PRODUCT_DEFAULTS.to_json,
                          bond_position_inflation_inflation_subtypes_value: BondPosition::INFLATION_LINKED_SUBTYPES.to_json
                        }
                      } do |form| %>
@@ -118,12 +117,12 @@
         <%= form.select :rate_type,
           BondPosition::RATE_TYPES.map { |value| [ t("bond_positions.form.rate_types.#{value}"), value ] },
           { label: t("bond_positions.form.rate_type"), required: true },
-          { data: { bond_position_inflation_target: "otherRequiredInput" } } %>
+          { data: { bond_position_inflation_target: "otherRequiredInput", bond_position_form_target: "rateTypeSelect" } } %>
 
         <%= form.select :coupon_frequency,
           BondPosition::COUPON_FREQUENCIES.map { |value| [ t("bond_positions.form.coupon_frequencies.#{value}"), value ] },
           { label: t("bond_positions.form.coupon_frequency"), required: true },
-          { data: { bond_position_inflation_target: "otherRequiredInput" } } %>
+          { data: { bond_position_inflation_target: "otherRequiredInput", bond_position_form_target: "couponFrequencySelect" } } %>
       </div>
 
       <div class="flex items-center gap-2" data-bond-position-inflation-target="inflationFields">
