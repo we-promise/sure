@@ -290,20 +290,26 @@ class Assistant::Function::GroundTruthTest < ActiveSupport::TestCase
     assert_not spending.key?(:missing_exchange_rates)
   end
 
-  # The history also covers accounts the member keeps out of their own finances.
+  # The history covers disabled accounts through the day before they were
+  # disabled and accounts with past balances that are zero today, while leaving
+  # out shared accounts excluded from the member's finances.
   test "net worth history names the currencies it leaves out, apart from today's totals" do
     won = create_account("Seoul", 5_000_000, currency: "KRW")
     yen = create_account("Osaka", 0, currency: "JPY")
+    franc = create_account("Zurich", 1_000, currency: "CHF")
     create_balance(account: won, date: Date.new(2026, 2, 1), balance: 5_000_000)
     create_balance(account: yen, date: Date.new(2026, 2, 1), balance: 30_000)
     create_balance(account: yen, date: Date.new(2026, 3, 1), balance: 0)
+    create_balance(account: franc, date: Date.new(2026, 2, 1), balance: 1_000)
     member = @family.users.create!(first_name: "Mem", last_name: "Ber", email: "ground-truth-member@example.com", password: user_password_test, role: :member)
-    [ won, yen ].each { |account| account.share_with!(member, include_in_finances: false) }
+    [ won, yen ].each { |account| account.share_with!(member, include_in_finances: true) }
+    franc.share_with!(member, include_in_finances: false)
+    won.disable!
     ask = ->(args = {}) { Assistant::Function::GetBalanceSheet.new(User.find(member.id)).call(args) }
     since_february = { "start_date" => "2026-02-01", "end_date" => "2026-04-15" }
 
     result = ask.call(since_february)
-    assert_not result.key?(:missing_exchange_rates), "today's totals count neither account"
+    assert_not result.key?(:missing_exchange_rates), "today's totals count none of these accounts"
     assert_equal %w[JPY KRW], result[:net_worth].dig(:history_missing_exchange_rates, :currencies)
     assert_equal %w[JPY KRW], result[:assets].dig(:history_missing_exchange_rates, :currencies)
     assert_not result[:liabilities].key?(:history_missing_exchange_rates)
@@ -320,8 +326,8 @@ class Assistant::Function::GroundTruthTest < ActiveSupport::TestCase
     ExchangeRate.create!(from_currency: "KRW", to_currency: "USD", date: Date.new(2026, 2, 1), rate: 0.001)
     ExchangeRate.create!(from_currency: "JPY", to_currency: "USD", date: Date.new(2026, 2, 1), rate: 0.01)
     complete = ask.call(since_february)
-    # 5,000,000 * 0.001, plus 30,000 * 0.01 until March
-    assert_equal [ 5_300.0, 5_000.0 ], complete[:net_worth][:monthly_history][:values].uniq
+    # 5,000,000 * 0.001 through April 14 (disabled on April 15), plus 30,000 * 0.01 until March
+    assert_equal [ 5_300.0, 5_000.0, 0.0 ], complete[:net_worth][:monthly_history][:values].uniq
     assert_not complete[:net_worth].key?(:history_missing_exchange_rates)
   end
 

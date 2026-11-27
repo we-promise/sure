@@ -123,31 +123,33 @@ class Assistant::Function::GetBalanceSheet < Assistant::Function
       period.days / days_per_point
     end
 
-    # The history covers every account the user can see, the totals only those
-    # in their finances and reports, so it names its own missing currencies.
+    # The history spans past balances — including accounts zeroed out or
+    # disabled since then — so it names its own missing currencies.
     def historical_data(period, interval, classification: nil)
-      # Match the accounts behind `current`: the member's finances that are not
-      # excluded from reports. A shared account they leave out is absent from
-      # `current`, so it must not reappear in every history point.
-      scope = user.finance_accounts.visible.included_in_reports
+      return { monthly_history: [] } if period.start_date == Date.current
+
+      scope = historical_accounts
       scope = scope.where(classification: classification) if classification.present?
+      accounts = scope.to_a
 
-      if period.start_date == Date.current
-        { monthly_history: [] }
-      else
-        account_ids = scope.pluck(:id)
+      builder = Balance::ChartSeriesBuilder.new(
+        account_ids: accounts.map(&:id),
+        account_active_until_dates: BalanceSheet::HistoricalAccountScope.active_until_dates(accounts),
+        currency: family.currency,
+        period: period,
+        favorable_direction: "up",
+        interval: interval
+      )
 
-        builder = Balance::ChartSeriesBuilder.new(
-          account_ids: account_ids,
-          currency: family.currency,
-          period: period,
-          favorable_direction: "up",
-          interval: interval
-        )
+      { monthly_history: to_ai_time_series(builder.balance_series) }
+        .merge(left_out_currencies(builder.missing_currencies, key: :history_missing_exchange_rates, figures: "monthly_history values"))
+    end
 
-        { monthly_history: to_ai_time_series(builder.balance_series) }
-          .merge(left_out_currencies(builder.missing_currencies, key: :history_missing_exchange_rates, figures: "monthly_history values"))
-      end
+    # Match the dashboard's net worth series: the member's finance accounts
+    # included in reports, with disabled accounts counted through the day
+    # before they were disabled.
+    def historical_accounts
+      @historical_accounts ||= BalanceSheet::HistoricalAccountScope.new(family, user: user).relation
     end
 
     def insights_data
