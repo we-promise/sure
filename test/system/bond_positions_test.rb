@@ -24,7 +24,7 @@ class BondPositionsTest < ApplicationSystemTestCase
     fill_in "Interest rate (%)", with: 4.2
     click_button "Add bond"
 
-    assert_text "Bond added"
+    assert_selector "#notification-tray", text: "Bond added"
 
     visit account_path(@account, tab: "holdings")
     click_link "Fixed Coupon Bond"
@@ -36,7 +36,7 @@ class BondPositionsTest < ApplicationSystemTestCase
       click_button "Update bond"
     end
 
-    assert_text "Bond updated"
+    assert_selector "#notification-tray", text: "Bond updated"
     assert_equal 3000.to_d, @account.bond_positions.sole.amount
   end
 
