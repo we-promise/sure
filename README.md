@@ -56,6 +56,9 @@ An agent-agnostic plugin marketplace at [`.agents/plugins/marketplace.json`](.ag
 and the [REST API](docs/api/). The plugin's `.mcp.json` points at `http://localhost:3000/mcp`; MCP clients that support
 OAuth sign in through Sure, and others can use `MCP_API_TOKEN`. Claude Code can also install via
 `claude plugin marketplace add we-promise/sure`.
+The instructions for connecting an agent to your instance (MCP or `sure-cli`, permission limits, a first read-only check)
+are kept in one shared file, [`docs/agents/starting-point.md`](docs/agents/starting-point.md), which the skills use and
+the onboarding "Bring your own AI agent" step can render; see [`docs/agents`](docs/agents/README.md).
 
 ## Forking and Attribution
 

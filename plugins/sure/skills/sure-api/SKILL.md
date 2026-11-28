@@ -18,6 +18,11 @@ and the other files in
 
 ## Auth
 
+To connect an assistant to an instance for the first time, follow the shared
+starting-point instructions in
+[docs/agents/starting-point.md](https://github.com/we-promise/sure/blob/main/docs/agents/starting-point.md)
+(`sure-get-started` skill); `sure-cli` is covered there too.
+
 Generate an API key in account settings and send it as `X-Api-Key`, or
 use an OAuth2 access token. Scopes: `read` or `read_write`.
 

@@ -76,6 +76,13 @@ These, like SMTP settings, only reach the app when `compose.yml` lists
 them under the `x-rails-env` anchor; `.env` alone is not enough. Behind a
 TLS-terminating proxy prefer `ALLOWED_ORIGINS`.
 
+## Connecting your agent
+
+Once the instance is up and the first account exists, connect an assistant
+with the shared starting-point instructions in
+[docs/agents/starting-point.md](https://github.com/we-promise/sure/blob/main/docs/agents/starting-point.md)
+(`sure-get-started` skill), using the instance URL you exposed above.
+
 ## Applying changes
 
 Run `docker compose up -d` after editing `compose.yml` or `.env`.

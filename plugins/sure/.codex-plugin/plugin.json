@@ -23,7 +23,7 @@
   "interface": {
     "displayName": "Sure",
     "shortDescription": "Personal finance, self-hosted",
-    "longDescription": "Skills and an MCP server config for Sure, the community-driven personal finance app. Covers self-hosting with Docker Compose (secret and encryption keys, host and origin restrictions, signup mode, the AI compose file with Pipelock); connecting assistants to Sure's /mcp endpoint with OAuth or a static token and using its account, transaction, budget, rule and statement tools safely with dry runs and preview tokens; and scripting the /api/v1 REST API with API keys, including transaction filters and regenerating the rswag OpenAPI spec.",
+    "longDescription": "Skills and an MCP server config for Sure, the community-driven personal finance app. Includes a getting-started skill that connects your agent to your instance with the same instructions as Sure's onboarding. Covers self-hosting with Docker Compose (secret and encryption keys, host and origin restrictions, signup mode, the AI compose file with Pipelock); connecting assistants to Sure's /mcp endpoint with OAuth or a static token and using its account, transaction, budget, rule and statement tools safely with dry runs and preview tokens; and scripting the /api/v1 REST API with API keys, including transaction filters and regenerating the rswag OpenAPI spec.",
     "developerName": "Sure contributors",
     "category": "Productivity",
     "capabilities": [
