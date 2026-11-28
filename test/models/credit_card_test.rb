@@ -58,8 +58,33 @@ class CreditCardTest < ActiveSupport::TestCase
     card.update!(credit_limit: 0)
     assert_nil card.utilization_percent
 
-    card.update!(credit_limit: -50)
+    card.credit_limit = -50
     assert_nil card.utilization_percent
+  end
+
+  test "a credit limit cannot be negative" do
+    card = accounts(:credit_card).credit_card
+
+    card.credit_limit = -0.01
+    assert_not card.valid?
+    assert card.errors[:credit_limit].present?
+
+    card.credit_limit = 0
+    assert card.valid?
+
+    card.credit_limit = nil
+    assert card.valid?
+  end
+
+  test "a credit limit must fit its column" do
+    card = accounts(:credit_card).credit_card
+
+    card.credit_limit = BigDecimal("99999999.99")
+    assert card.valid?
+
+    card.credit_limit = 100_000_000
+    assert_not card.valid?
+    assert card.errors[:credit_limit].present?
   end
 
   test "statement cycle days are bounded to a real day of the month" do

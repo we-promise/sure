@@ -202,6 +202,33 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty offenses, offenses.join("\n")
   end
 
+  # The card's credit limit and its usage. Fallbacks would show English beside
+  # the translated neighbouring field, toggle and Overview cards, so each
+  # locale that translates the neighbour carries these, with English's
+  # placeholders.
+  def test_card_credit_limit_keys_exist_beside_their_siblings
+    {
+      "credit_cards.form.available_credit" => %w[credit_cards.form.credit_limit credit_cards.form.credit_limit_placeholder],
+      "credit_cards.form.treat_balance_as_available_credit_description" => %w[credit_cards.form.treat_balance_as_available_credit_limit_note credit_cards.form.treat_balance_as_available_credit_lunchflow_limit_note],
+      "credit_cards.tabs.overview.statement_balance" => %w[credit_cards.tabs.overview.credit_limit credit_cards.tabs.overview.utilization]
+    }.each do |sibling, keys|
+      locales = I18n.available_locales.select { |locale| I18n.t(sibling, locale: locale, fallback: false, default: nil) }
+      assert_includes locales, :de
+
+      offenses = locales.flat_map do |locale|
+        keys.filter_map do |key|
+          value = I18n.t(key, locale: locale, fallback: false, default: nil)
+          next "#{locale}: #{key} is missing" if value.nil?
+
+          english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
+          "#{locale}: #{key} placeholders differ" if value.scan(/%\{\w+\}/).sort != english.scan(/%\{\w+\}/).sort
+        end
+      end
+
+      assert_empty offenses, offenses.join("\n")
+    end
+  end
+
   # The All bills default status option. Every bills locale must translate it,
   # or the default filter falls back to English.
   def test_bills_current_bills_label_exists_for_each_bills_locale

@@ -1374,7 +1374,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
-    assert_match "$6,000.00", response.body
+    limit_card = css_select("h4").find { |h4| h4.text.strip == I18n.t("credit_cards.tabs.overview.credit_limit") }.parent
+    assert_equal "$6,000.00", limit_card.at_css("p > span.privacy-sensitive").text.strip
+    assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
+  end
+
+  test "credit card overview shows the credit limit beside a configured statement cycle" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(credit_limit: 6000, statement_close_day: 25, due_day: 5)
+    materialize_balances(account)
+    # Materializing writes the balance the entries come to; set the one under test after it.
+    account.update!(balance: 533.10)
+
+    get account_url(account, tab: "overview")
+
+    assert_response :success
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_balance"), count: 1
     assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
   end
 
