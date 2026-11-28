@@ -464,7 +464,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
-  PORTFOLIO_QUERY_CEILING = 50
+  # 51: current holdings reads the account links once, to leave out closed ones.
+  PORTFOLIO_QUERY_CEILING = 51
 
   private
     def enable_preview(user)

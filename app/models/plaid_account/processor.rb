@@ -5,10 +5,8 @@ class PlaidAccount::Processor
 
   attr_reader :plaid_account, :as_of
 
-  # `as_of` is the sync's date, captured once so one snapshot is not split
-  # across two days when processing runs past midnight. It dates the balance
-  # anchor and the investment holdings, and the loan liability processors read
-  # it to date a variable rate change.
+  # `as_of` is the sync's date. Only the loan liability processors read it, to
+  # date a variable rate change.
   def initialize(plaid_account, as_of: Date.current)
     @plaid_account = plaid_account
     @as_of = as_of
@@ -159,8 +157,7 @@ class PlaidAccount::Processor
       PlaidAccount::Investments::HoldingsProcessor.new(
         plaid_account,
         security_resolver: security_resolver,
-        currency: plaid_account.currency,
-        as_of: as_of
+        currency: plaid_account.currency
       ).process
       true
     rescue => e
@@ -188,13 +185,17 @@ class PlaidAccount::Processor
       report_exception(e)
     end
 
-    # Plaid's total and the holdings it is made of must sit on one date. The
-    # holdings are dated by the sync day (HoldingsProcessor), so the anchor is
-    # too. On any other day the reverse calculator would value the holdings at
-    # a different price than Plaid's total and read the gap as cash on every
-    # day before it.
+    # Plaid dates each holding with the institution's price date, which for a
+    # sync run before the close is the previous session's; the total it reports
+    # alongside is as of that same date. Anchoring that total on today would
+    # set it against holdings later repriced for today, and the difference
+    # would read as cash on every day in between -- the shift #3815 removed
+    # from IBKR. The anchor goes on the holdings snapshot's date, the date the
+    # holdings processor writes every holding of this sync on.
     def balance_date
-      as_of
+      return Date.current unless plaid_account.plaid_type == "investment"
+
+      plaid_account.holdings_snapshot_date
     end
 
     def balance_calculator

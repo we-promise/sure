@@ -11,31 +11,43 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     )
   end
 
-  test "returns the provider rows on the latest snapshot date, as Account#current_holdings does" do
+  test "returns the provider rows on the latest snapshot date, whenever they were written" do
     coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
     coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")
     account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
 
     current_holding = create_holding("AAPL", date: Date.current, account_provider: account_provider)
-    # Not in the latest snapshot, though the row was touched today.
+    unchanged_holding = create_holding("MSFT", date: Date.current, account_provider: account_provider)
+    unchanged_holding.update_columns(updated_at: 1.day.ago)
+    # Written today, but not part of the latest snapshot.
     create_holding("SOLD", date: 1.day.ago.to_date, account_provider: account_provider)
 
-    assert_equal [ current_holding.id ], described_query.pluck(:id)
+    assert_equal [ current_holding.id, unchanged_holding.id ].sort, described_query.pluck(:id).sort
     assert_equal @account.current_holdings.pluck(:id).sort, described_query.pluck(:id).sort
   end
 
-  test "keys the snapshot on the holding date, not on the UTC day it was written" do
+  test "a closed SimpleFIN link's rows neither move nor join the snapshot" do
+    item = @family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+    closed_account = item.simplefin_accounts.create!(name: "Closed", account_id: "closed", currency: "USD",
+      account_type: "investment", current_balance: 0, raw_holdings_payload: [])
+    closed = AccountProvider.create!(account: @account, provider: closed_account)
     coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-    coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")
-    account_provider = AccountProvider.create!(account: @account, provider: coinstats_account)
+    active = AccountProvider.create!(account: @account,
+      provider: coinstats_item.coinstats_accounts.create!(name: "Active", currency: "USD"))
 
-    # A New York evening sync: the local date is a day behind the UTC write time.
-    yesterday_row = create_holding("SOLD", date: Date.new(2026, 12, 17), account_provider: account_provider)
-    yesterday_row.update_columns(updated_at: Time.utc(2026, 12, 18, 2))
-    current_holding = create_holding("AAPL", date: Date.new(2026, 12, 18), account_provider: account_provider)
-    current_holding.update_columns(updated_at: Time.utc(2026, 12, 18, 14))
+    create_holding("LATER", date: Date.current, account_provider: closed)
+    create_holding("SAMEDAY", date: 1.day.ago.to_date, account_provider: closed)
+    active_holding = create_holding("AAPL", date: 1.day.ago.to_date, account_provider: active)
 
-    assert_equal [ current_holding.id ], described_query.pluck(:id)
+    assert_equal [ active_holding.id ], described_query.pluck(:id)
+    assert_equal @account.current_holdings.pluck(:id), described_query.pluck(:id)
+
+    # With only closed links left nothing is current, and other rows do not stand in.
+    active_holding.destroy!
+    create_holding("CALCULATED", date: Date.current)
+
+    assert_empty described_query.pluck(:id)
+    assert_empty @account.current_holdings
   end
 
   test "returns the latest holding per security for a manual account" do
@@ -46,7 +58,7 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_equal [ latest.id ], described_query.pluck(:id)
   end
 
-  test "resolves the latest provider import day per account" do
+  test "resolves the latest provider snapshot date per account" do
     other_account = @family.accounts.create!(
       name: "Second investment",
       balance: 100,
@@ -67,7 +79,7 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     stale_first = create_holding("STALE", date: 1.day.ago.to_date, account_provider: first_provider)
     stale_first.update_columns(updated_at: 1.day.ago)
 
-    # The second account last imported yesterday; that day is still its latest.
+    # The second account's latest snapshot is yesterday's.
     current_second = other_account.holdings.create!(
       security: Security.create!(ticker: "MSFT", name: "MSFT"),
       date: 1.day.ago.to_date, qty: 1, price: 100, amount: 100, currency: "USD",
@@ -111,7 +123,7 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_empty described_query.pluck(:id)
   end
 
-  test "a linked account's calculated rows neither move nor join its latest provider day" do
+  test "a linked account's calculated rows neither move nor join its latest provider snapshot" do
     coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
     account_provider = AccountProvider.create!(
       account: @account,

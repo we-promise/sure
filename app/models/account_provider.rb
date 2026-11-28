@@ -25,6 +25,16 @@ class AccountProvider < ApplicationRecord
   # Linking an account the user ignored during setup is how they take it back.
   after_create :stop_ignoring_provider_account, if: -> { provider.respond_to?(:ignored?) }
 
+  # Ids of the links in scope whose holdings are closed: SimpleFIN reported an
+  # explicitly empty list, so none of that link's rows is a current holding.
+  # Account#current_holdings and Holding::CurrentForInvestmentAccounts both
+  # leave them out.
+  def self.closed_holdings_ids
+    where(provider_type: "SimplefinAccount").includes(:provider).filter_map do |link|
+      link.id if link.provider&.raw_holdings_payload == []
+    end
+  end
+
   # Returns the provider adapter for this connection
   def adapter
     Provider::Factory.create_adapter(provider, account: account)
