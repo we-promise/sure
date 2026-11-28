@@ -1831,15 +1831,32 @@ class CreditCardTest < ActiveSupport::TestCase
     end
   end
 
-  test "the summary checks once whether the bill was paid by its due date" do
+  # Grace turns on the last statement and the one before it, so the one grace
+  # check the summary makes reads each of them once.
+  test "the summary checks once whether each of the two statements grace turns on was paid by its due date" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: 12)
     charge(card.account, Date.new(2026, 9, 20), 1200)
     charge(card.account, Date.new(2026, 10, 12), 412)
 
-    card.expects(:statement_paid_by_due_date?).once.returns(false)
+    card.expects(:statement_paid_by_due_date?).twice.returns(false)
 
     card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+  end
+
+  test "before the due date a residual cycle's forecast still adds its interest" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -400)
+
+    # September's 600 is due 25 Oct, but August was carried, so October accrues
+    # however September is paid: 600 x 31 x 0.18 / 365 = 9.173
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 10), viewer: users(:family_admin))
+
+    assert summary.residual_interest
+    assert_equal Money.new(600, "USD"), summary.remaining
+    assert_equal Money.new(BigDecimal("609.17"), "USD"), summary.forecast
+    assert_not summary.forecast_excludes_interest
   end
 
   test "without an APR the forecast adds no interest, and without a due rule there is no next due date" do
