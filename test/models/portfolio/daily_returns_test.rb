@@ -512,9 +512,6 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
   #
   #   day two: value_open 1,000, arrival 0.0006 + 1,188.11, the other account +10
   #   r = 2,198.1106 / (1,000 + 1,188.1106) - 1
-  #
-  # Read as market, the arrival was 0.0006 and the day about +54%; alone in
-  # the scope it was a 1,980,183x day.
   test "an arrival's positions first priced on its first row arrive rather than return" do
     day_three = @day_two + 1.day
     arriving = create_portfolio_account(family: @family)
@@ -589,8 +586,7 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
   end
 
   # A journal on an arrival's first row is in its net_market_flows and already
-  # an external flow. Counted in the arrival as well, the day's capital held
-  # it twice: 500 / 1,000 - 1 = -50% beside a flat account.
+  # an external flow, so it is not also an arrival.
   test "a journal on an arrival's first row is a flow once, not an arrival as well" do
     arriving = create_portfolio_account(family: @family)
     lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
@@ -657,6 +653,7 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
       entryable: Trade.new(security: security_under_test, qty: 10, price: 100, fee: 10, currency: "USD",
                            investment_activity_label: "Buy")
     )
+    holding_snapshot account: arriving, date: @day_two, qty: 10, price: 105, cost_basis: nil
     lay_balance account: arriving, date: @day_two, opening: 1_000, closing: 1_040, market_flow: 40, bought: 1_010
 
     returns = daily_returns(account_ids: [ @account.id, arriving.id ])
@@ -679,6 +676,187 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     lay_balance account: arriving, date: @day_two, opening: 0, closing: 500, market_flow: 500
 
     assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_rate_missing
+  end
+
+  # A buy does not make an arrival's first row a return. It opens holding 500
+  # units it did not buy that day, buys 1 at 100 and closes at 110: 501 x 110
+  # = 55,110, booked as 55,010 of market. The 500 units held at the open, at
+  # the day's price, arrive (55,000); the bought unit's 10 is a return.
+  #
+  #   day two: value_open 1,000, arrival 100 + 55,000, value_close 1,000 + 55,110
+  #   r = 56,110 / 56,100 - 1
+  test "positions held at an arrival's first row open arrive beside a buy that day" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    buy_trade account: arriving, date: @day_two, qty: 1, price: 100
+    holding_snapshot account: arriving, date: @day_two, qty: 501, price: 110, cost_basis: nil
+    lay_balance account: arriving, date: @day_two, opening: 100, closing: 55_110, market_flow: 55_010, bought: 100
+
+    returns = daily_returns(account_ids: [ @account.id, arriving.id ])
+    arrival_day = returns.rows.last
+
+    assert_equal BigDecimal("55100"), arrival_day.composition_flow
+    assert_equal BigDecimal("10"), arrival_day.market
+    assert_equal BigDecimal("0"), arrival_day.unexplained
+    assert_in_delta (BigDecimal("56110") / BigDecimal("56100") - 1).to_f,
+                    returns.returns.to_h.fetch(@day_two).to_f, 0.000001
+  end
+
+  # The sale twin: 10 units held at the open, 4 sold at 100, closing at 100.
+  # The balance books 600 held + 400 sold = 1,000 of market. All 10 units were
+  # held at the open, so all 1,000 arrives and the day is flat.
+  test "positions held at an arrival's first row open arrive beside a sale that day" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    sell_trade account: arriving, date: @day_two, qty: 4, price: 100
+    holding_snapshot account: arriving, date: @day_two, qty: 6, price: 100, cost_basis: nil
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 1_000, market_flow: 1_000, sold: 400
+
+    returns = daily_returns(account_ids: [ @account.id, arriving.id ])
+    arrival_day = returns.rows.last
+
+    assert_equal BigDecimal("1000"), arrival_day.composition_flow
+    assert_equal BigDecimal("0"), arrival_day.market
+    assert_equal BigDecimal("0"), arrival_day.unexplained
+    assert_in_delta 0.0, returns.returns.to_h.fetch(@day_two).to_f, 0.000001
+  end
+
+  # A position moved in from another selected account, priced in a currency
+  # with no rate into the account's: its units cannot be valued, so neither can
+  # what the row held at its open, and the arrival may carry the moved units.
+  test "an internal journal on an arrival's first row with no rate makes contributions incomplete" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 500, closing: 500, start_non_cash: 500
+    lay_balance account: @account, date: @day_two, opening: 500, closing: 0, market_flow: -500, start_non_cash: 500
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 500, market_flow: 500
+    security_journal account: @account, date: @day_two, qty: -5, price: 100, currency: "EUR"
+    security_journal account: arriving, date: @day_two, qty: 5, price: 100, currency: "EUR"
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_rate_missing
+  end
+
+  # A sale of a whole opening position leaves no holdings row to price the
+  # sold units from, so they are valued at the trade's own price: 10 held at
+  # the open, all 10 sold at 100. The balance books the 1,000 of proceeds as
+  # market; all of it was held at the open, so it arrives and the day is flat.
+  test "a sale of a whole opening position on an arrival's first row is not a gain" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    sell_trade account: arriving, date: @day_two, qty: 10, price: 100
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 1_000, market_flow: 1_000, sold: 1_000
+
+    returns = daily_returns(account_ids: [ @account.id, arriving.id ])
+    arrival_day = returns.rows.last
+
+    assert_equal BigDecimal("1000"), arrival_day.composition_flow
+    assert_equal BigDecimal("0"), arrival_day.market
+    assert_in_delta 0.0, returns.returns.to_h.fetch(@day_two).to_f, 0.000001
+  end
+
+  # A bought unit priced in a currency with no rate into the account's: what
+  # the row held at its open is unknown, so the day's figures are short too.
+  test "a traded unit with no rate on an arrival's first row marks the day's rate missing" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    buy_trade account: arriving, date: @day_two, qty: 1, price: 100
+    arriving.holdings.create!(security: security_under_test, date: @day_two, qty: 501, price: 110,
+                              amount: 55_110, currency: "EUR")
+    lay_balance account: arriving, date: @day_two, opening: 100, closing: 55_110, market_flow: 55_010, bought: 100
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.rate_missing
+  end
+
+  # A buy with no holdings row that day is in neither the close's holdings
+  # nor the traded units, so it leaves the 500 units held at the open whole:
+  # 55,000 arrives, and the unpriced unit's 100 is the balance's loss.
+  test "a buy with no holdings row on an arrival's first row leaves its opening positions whole" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    unpriced = Security.create!(ticker: "UNP#{SecureRandom.hex(4)}", name: "Unpriced")
+    arriving.entries.create!(
+      name: "Buy", date: @day_two, amount: 100, currency: "USD",
+      entryable: Trade.new(security: unpriced, qty: 1, price: 100, currency: "USD", investment_activity_label: "Buy")
+    )
+    holding_snapshot account: arriving, date: @day_two, qty: 500, price: 110, cost_basis: nil
+    lay_balance account: arriving, date: @day_two, opening: 100, closing: 55_000, market_flow: 54_900, bought: 100
+
+    arrival_day = daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last
+
+    assert_equal BigDecimal("55100"), arrival_day.composition_flow
+    assert_equal BigDecimal("-100"), arrival_day.market
+  end
+
+  # A buy with no holdings row is not read for the opening, so its missing
+  # rate leaves the opening known.
+  test "a buy with no holdings row and no rate on an arrival's first row leaves contributions complete" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    buy_trade account: arriving, date: @day_two, qty: 1, price: 100, currency: "EUR"
+    lay_balance account: arriving, date: @day_two, opening: 100, closing: 100
+
+    refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_rate_missing
+  end
+
+  # The sold units of a position with no holdings row are valued in the
+  # trade's own currency; with no rate from it, the opening is unknown.
+  test "a sale with no holdings row and no rate on an arrival's first row makes contributions incomplete" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    sell_trade account: arriving, date: @day_two, qty: 10, price: 100, currency: "EUR"
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 1_000, market_flow: 1_000, sold: 1_000
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_rate_missing
+  end
+
+  # A journal priced at zero moves nothing at any rate, so a missing rate for
+  # its units leaves what the row opened holding known.
+  test "a zero-priced journal on an arrival's first row with no rate leaves the opening complete" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 500, market_flow: 500
+    security_journal account: arriving, date: @day_two, qty: 5, price: 0, currency: "EUR"
+
+    refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_rate_missing
+  end
+
+  # A journal from outside, unpriced on its own day, carried to the first row
+  # it is priced on, which is the arrival's first row: it is an external flow
+  # there (carried_journals_by_date), so it is not also an arrival.
+  test "a journal carried to an arrival's first row is a flow once, not an arrival as well" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    security_journal account: arriving, date: @day_one, qty: 5
+    holding_snapshot account: arriving, date: @day_two, qty: 5, price: 100, cost_basis: nil
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 500, market_flow: 500
+
+    returns = daily_returns(account_ids: [ @account.id, arriving.id ])
+    arrival_day = returns.rows.last
+
+    assert_equal BigDecimal("500"), arrival_day.external_flow
+    assert_equal BigDecimal("0"), arrival_day.composition_flow
+    assert_equal BigDecimal("0"), arrival_day.market
+    assert_equal BigDecimal("0"), arrival_day.unexplained
+    assert_in_delta 0.0, returns.returns.to_h.fetch(@day_two).to_f, 0.000001
+  end
+
+  # On the period's first day the positions open the period (value_open),
+  # which is where the net contributions line starts, so a missing rate for
+  # them leaves that line short there too.
+  test "positions held at a first row's open on the period's first day with no rate make contributions incomplete" do
+    eur = create_portfolio_account(family: @family, currency: "EUR")
+    lay_balance account: eur, date: @day_one, opening: 0, closing: 500, market_flow: 500
+    lay_balance account: eur, date: @day_two, opening: 500, closing: 500, start_non_cash: 500
+
+    assert daily_returns(account_ids: [ eur.id ]).rows.first.contribution_rate_missing
   end
 
   # Regression for the other half of the same rule. The composition signal was

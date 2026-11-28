@@ -28,8 +28,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
 
   # A linked account whose history starts after its holdings were bought: its
   # first row opens at 0.0006 of cash and closes with 1,188.11 of positions
-  # first priced that day. Chained as a return, that day alone was a
-  # 1,980,183x gain.
+  # first priced that day. They arrived, so the period is flat.
   test "twr does not count an arriving account's first priced positions as a gain" do
     arriving = create_portfolio_account(family: @family)
     lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
@@ -979,6 +978,7 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     refute_equal "v14", Portfolio::Performance::CACHE_VERSION, "v14 entries were cached without flows_known"
     refute_equal "v15", Portfolio::Performance::CACHE_VERSION, "v15 entries counted a one-day account's flows as known"
     refute_equal "v16", Portfolio::Performance::CACHE_VERSION, "v16 entries counted an account's first priced positions as a gain"
+    refute_equal "v17", Portfolio::Performance::CACHE_VERSION, "v17 entries counted a first row's sale with no holdings row as a gain"
   end
 
   test "the cached metrics carry whether the flows are known" do
