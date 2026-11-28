@@ -30,7 +30,7 @@ en:
       income_category: Income category
       no_category: No category
       taxes: Taxes withheld
-      taxes_hint: One line per tax on your paystub. Left empty, the withheld shares' value is recorded as one line. Leave out taxes taken from your salary instead, which your bank account already shows.
+      taxes_hint: One line per tax on your paystub. Left empty, the withheld shares and the sale's proceeds are recorded as one line. Leave out taxes taken from your salary instead, which your bank account already shows.
       tax_name: Tax
       tax_name_placeholder: Federal income tax
       tax_category: Category
@@ -49,6 +49,12 @@ en:
       received_too_small: Too few shares reach the account to record
       price_too_small: The price per share is too small to record
       too_large: A number is too large to record
+      sold_exceeds_received: Shares sold for taxes cannot be more than the shares received
+      sold: Shares sold for taxes
+      sold_qty: Shares sold
+      sold_price: Sale price per share
+      sold_price_placeholder: Same as the vest price
+      sold_fee: Sale fee
     entries:
       income: "%{ticker} vest income"
       taxes_withheld: Taxes withheld

@@ -20,9 +20,9 @@ class Entry < ApplicationRecord
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
 
-  # Raised when a vest's income or tax entry would be deleted on its own,
-  # which would leave the vest's totals counting it. The vest is deleted, or
-  # the tax line removed, on the vest's own screen. The screens, the API, and
+  # Raised when a vest's income, tax, or sale for taxes would be deleted on its
+  # own, which would leave the vest's totals counting it. The vest is deleted,
+  # or the line cleared, on the vest's own screen. The screens, the API, and
   # the assistant all show its message.
   class VestPartDeletionError < StandardError; end
 
@@ -789,11 +789,12 @@ class Entry < ApplicationRecord
     end
   end
 
-  # "income" or "tax" for an entry that is part of a vest, nil otherwise.
+  # "income", "tax", or "sale" for an entry that is part of a vest, nil otherwise.
   def vest_part_role
     return unless vest_entry_id?
+    return "sale" if trade?
 
-    transaction? && entryable.investment_activity_label == Trade::VestForm::INCOME_LABEL ? "income" : "tax"
+    entryable.investment_activity_label == Trade::VestForm::INCOME_LABEL ? "income" : "tax"
   end
 
   # The vest this entry records, or is the income or a tax of: what opens when

@@ -8,6 +8,7 @@ en:
           vest_part_deletion:
             income: This transaction is a vest's income, which is deleted only with its vest. Delete the vest instead.
             tax: This transaction is a tax on a vest. Remove its line on the vest's screen, or delete the vest.
+            sale: This trade is the sale for a vest's taxes. Clear the shares sold on the vest's screen, or delete the vest.
           attributes:
             base:
               invalid_sell_quantity: cannot sell %{sell_qty} shares of %{ticker} because
