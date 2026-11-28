@@ -31,10 +31,18 @@ class FilterParameterLoggingTest < ActiveSupport::TestCase
     assert_equal "10115", filtered[:postal_code]
   end
 
-  test "filters account ibans but not the remove flag" do
-    filtered = @filter.filter(account: { iban: "DE89370400440532013000", remove_iban: "1" }) # pipelock:ignore IBAN
+  # The scheme is not asserted: with encryption configured, Rails adds the
+  # unanchored "account.account_identifier" filter, which also hides
+  # account_identifier_scheme. That is harmless, the scheme is only a code.
+  test "filters account identification but not the remove flag" do
+    filtered = @filter.filter(account: {
+      account_identifier: "DE89370400440532013000", account_identifier_scheme: "IBAN", # pipelock:ignore IBAN
+      bank_bic: "COBADEFFXXX", bank_clearing_member_id: "062000", remove_account_identifier: "1"
+    })
 
-    assert_equal "[FILTERED]", filtered.dig(:account, :iban)
-    assert_equal "1", filtered.dig(:account, :remove_iban)
+    assert_equal "[FILTERED]", filtered.dig(:account, :account_identifier)
+    assert_equal "[FILTERED]", filtered.dig(:account, :bank_bic)
+    assert_equal "[FILTERED]", filtered.dig(:account, :bank_clearing_member_id)
+    assert_equal "1", filtered.dig(:account, :remove_account_identifier)
   end
 end
