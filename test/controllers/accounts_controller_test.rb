@@ -1374,7 +1374,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
-    assert_match "$6,000.00", response.body
+    limit_card = css_select("h4").find { |h4| h4.text.strip == I18n.t("credit_cards.tabs.overview.credit_limit") }.parent
+    assert_equal "$6,000.00", limit_card.at_css("p > span.privacy-sensitive").text.strip
+    assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
+  end
+
+  test "credit card overview shows the credit limit beside a configured statement cycle" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(credit_limit: 6000, statement_close_day: 25, due_day: 5)
+    materialize_balances(account)
+    # Materializing writes the balance the entries come to; set the one under test after it.
+    account.update!(balance: 533.10)
+
+    get account_url(account, tab: "overview")
+
+    assert_response :success
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_balance"), count: 1
     assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
   end
 
@@ -1514,7 +1531,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
       assert_select "[data-testid='grace-line']", { count: 1 }, "days before a step down to 0% still owe interest"
 
-      card.update!(apr: nil, after_intro_apr: 18, intro_apr_expires_on: Date.new(2026, 10, 1))
+      card.update!(apr: nil, after_intro_apr: nil, intro_apr_expires_on: nil)
       get account_url(account, tab: "overview")
       assert_select "[data-testid='grace-line']", { count: 0 }, "no interest is worked out without an APR"
     end
@@ -1595,6 +1612,26 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview labels interest left by an earlier carried statement" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      [ [ Date.new(2026, 8, 15), 1000 ], [ Date.new(2026, 9, 20), -400 ], [ Date.new(2026, 10, 20), -600 ] ].each do |date, amount|
+        account.entries.create!(name: "Cycle entry", date: date, amount: amount, currency: "USD", entryable: Transaction.new)
+      end
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      # September's statement was paid in full, so paying it cannot remove this
+      assert_response :success
+      assert_match I18n.t("credit_cards.tabs.overview.interest_residual", amount: "$5.92"), response.body
+      assert_no_match "if not paid in full by", response.body
+    end
+  end
+
   test "credit card overview quotes the percentage minimum in the statement card and the warning" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
@@ -1612,8 +1649,35 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid='statement-minimum']", text: /\$44\.84/
+      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.minimum_label")
       assert_match "This statement came to $2,242.12, above the $44.84 minimum", response.body
       assert_no_match "$100.00 minimum", response.body
+    end
+  end
+
+  test "credit card overview labels the minimum Plaid reported as the bank's" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+    plaid_account = plaid_items(:one).plaid_accounts.create!(
+      name: "Plaid Card", plaid_id: "acc_overview_card", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000,
+      raw_liabilities_payload: { credit: { last_statement_issue_date: "2026-10-10" } }
+    )
+    AccountProvider.create!(account: account, provider: plaid_account)
+    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /\$120\.00/
+      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
     end
   end
 
@@ -1652,6 +1716,31 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid='statement-minimum']", text: /#{I18n.t("credit_cards.tabs.overview.unknown")}/
+    end
+  end
+
+  test "credit card overview shows the bank's minimum when the statement is unknown" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+    plaid_account = plaid_items(:one).plaid_accounts.create!(
+      name: "Plaid Card", plaid_id: "acc_overview_unknown", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000,
+      raw_liabilities_payload: { credit: { last_statement_issue_date: "2026-10-10" } }
+    )
+    AccountProvider.create!(account: account, provider: plaid_account)
+    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /\$120\.00/
+      assert_select "[data-testid='statement-minimum'] > span:first-child", text: I18n.t("credit_cards.tabs.overview.bank_minimum_label")
     end
   end
 
@@ -1842,6 +1931,93 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
+    end
+  end
+
+  test "credit card overview shows a printed statement's gap from the records as its own line" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Charge after the close", date: Date.new(2026, 10, 12), amount: 50, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 1200, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 gap"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 1 do
+        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap")
+        assert_select "span", text: Money.new(200, "USD").format
+      end
+      assert_no_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
+    end
+  end
+
+  test "credit card overview labels a gap the records hold and the statement does not" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 800, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 gap"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 1 do
+        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap_on_records")
+        assert_select "span", text: Money.new(200, "USD").format
+      end
+      assert_select "[data-testid=statement-gap] span", text: I18n.t("credit_cards.tabs.overview.statement_gap"), count: 0
+    end
+  end
+
+  test "credit card overview shows no gap line when the statement matches the records" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 1000, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 match"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 0
     end
   end
 

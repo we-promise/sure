@@ -23,8 +23,10 @@
                                         placeholder: t("credit_cards.form.minimum_payment_placeholder"),
                                         default_currency: Current.family.currency %>
 
+        <%# With an intro rate saved, `apr` is the intro rate. The stored date
+            decides the label, so a re-rendered form keeps it. %>
         <%= credit_card_form.number_field :apr,
-                                        label: t("credit_cards.form.apr"),
+                                        label: credit_card_form.object.intro_apr_expires_on_in_database ? t("credit_cards.form.intro_apr") : t("credit_cards.form.apr"),
                                         placeholder: t("credit_cards.form.apr_placeholder"),
                                         min: 0,
                                         step: 0.01 %>
@@ -111,6 +113,7 @@
         <div class="space-y-1">
           <p class="text-sm" id="enable_banking_balance_toggle_label"><%= t("credit_cards.form.treat_balance_as_available_credit_label") %></p>
           <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_description") %></p>
+          <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_limit_note") %></p>
         </div>
         <%= form.fields_for :enable_banking, enable_banking_account do |eb_form| %>
           <%= eb_form.toggle :treat_balance_as_available_credit, "aria-labelledby": "enable_banking_balance_toggle_label" %>
@@ -124,6 +127,7 @@
         <div class="space-y-1">
           <p class="text-sm" id="lunchflow_balance_toggle_label"><%= t("credit_cards.form.treat_balance_as_available_credit_label") %></p>
           <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_description") %></p>
+          <p class="text-secondary text-xs"><%= t("credit_cards.form.treat_balance_as_available_credit_lunchflow_limit_note") %></p>
         </div>
         <%= form.fields_for :lunchflow, lunchflow_account do |lf_form| %>
           <%= lf_form.toggle :treat_balance_as_available_credit, "aria-labelledby": "lunchflow_balance_toggle_label" %>
