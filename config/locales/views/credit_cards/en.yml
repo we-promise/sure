@@ -18,6 +18,8 @@ en:
       apr_placeholder: '15.99'
       available_credit: Available credit
       available_credit_placeholder: '10000'
+      credit_limit: Credit limit
+      credit_limit_placeholder: '10000'
       day_count_convention: Interest basis
       day_count_convention_actual_360: Actual/360
       day_count_convention_actual_365: Actual/365
@@ -78,6 +80,7 @@ en:
           zero: Due %{date} (today)
           one: Due %{date} (1 day)
           other: Due %{date} (%{count} days)
+        credit_limit: Credit Limit
         credit_toward_next: Credit toward the next statement
         edit_card_details: Edit card details
         payments_applied: Payments applied
@@ -95,6 +98,7 @@ en:
           you.
         no_cycle_title: No statement cycle set
         unknown: Unknown
+        utilization: Using %{percent} of limit
     new:
       title: Enter credit card details
     update:

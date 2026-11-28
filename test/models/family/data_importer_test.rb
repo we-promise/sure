@@ -84,6 +84,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         annual_fee: 45,
         minimum_payment: 25,
         available_credit: 2_650,
+        credit_limit: 3_000,
         due_day: 5,
         statement_close_day: 20,
         expiration_date: Date.new(2029, 8, 31),
@@ -98,6 +99,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("45"), card.annual_fee
     assert_equal BigDecimal("25"), card.minimum_payment
     assert_equal BigDecimal("2650"), card.available_credit
+    assert_equal BigDecimal("3000"), card.credit_limit
     assert_equal 5, card.due_day
     assert_equal 20, card.statement_close_day
     assert_equal Date.new(2029, 8, 31), card.expiration_date

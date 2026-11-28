@@ -164,6 +164,15 @@ class Assistant::Function::GetAccountsTest < ActiveSupport::TestCase
     assert_equal 100.0, terms[:minimum_payment].to_f
     assert_equal 95.0, terms[:annual_fee].to_f
     assert_equal 5000.0, terms[:available_credit].to_f
+    assert_not terms.key?(:credit_limit)
+  end
+
+  test "reports a credit card's stored credit limit" do
+    accounts(:credit_card).credit_card.update!(credit_limit: 6000)
+
+    terms = @fn.call[:accounts].find { |a| a[:id] == accounts(:credit_card).id }[:terms]
+
+    assert_equal 6000.0, terms[:credit_limit].to_f
   end
 
   test "omits terms entirely for an account type that carries none" do

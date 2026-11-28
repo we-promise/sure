@@ -127,6 +127,20 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @account.credit_card.due_day
   end
 
+  test "the edit form offers the credit limit and saves it" do
+    get edit_credit_card_path(@account)
+    assert_select "input[name='account[accountable_attributes][credit_limit]']", count: 1
+
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, credit_limit: 6000 } }
+    }
+
+    assert_redirected_to @account
+    card = @account.reload.credit_card
+    assert_equal 6000, card.credit_limit
+    assert card.locked?(:credit_limit), "a limit set by hand is kept from provider syncs"
+  end
+
   test "updates the interest basis from the edit form" do
     get edit_credit_card_path(@account)
     assert_select "select[name='account[accountable_attributes][day_count_convention]'] option[value='actual_360']"

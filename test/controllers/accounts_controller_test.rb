@@ -1364,6 +1364,31 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("credit_cards.tabs.overview.statement_balance"), response.body
   end
 
+  test "credit card overview shows how much of the credit limit is in use" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.update!(balance: 533.10)
+    account.credit_card.update!(credit_limit: 6000, statement_close_day: nil, due_day: nil)
+
+    get account_url(account, tab: "overview")
+
+    assert_response :success
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
+    assert_match "$6,000.00", response.body
+    assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
+  end
+
+  test "credit card overview has no credit limit card without a limit" do
+    sign_in users(:family_admin)
+    accounts(:credit_card).credit_card.update!(credit_limit: nil, statement_close_day: 25, due_day: 5)
+
+    materialize_balances(accounts(:credit_card))
+    get account_url(accounts(:credit_card), tab: "overview")
+
+    assert_response :success
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 0
+  end
+
   test "credit card overview hides the APR card when APR is blank" do
     sign_in users(:family_admin)
     accounts(:credit_card).credit_card.update!(statement_close_day: 25, due_day: 5, apr: nil, minimum_payment: nil)

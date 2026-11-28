@@ -54,6 +54,20 @@ class CreditCard < ApplicationRecord
     available_credit ? Money.new(available_credit, account.currency) : nil
   end
 
+  def credit_limit_money
+    credit_limit ? Money.new(credit_limit, account.currency) : nil
+  end
+
+  # The share of the credit limit the balance uses, in percent to one decimal
+  # place. A balance over the limit shows its true share; an overpaid card
+  # uses none of it. nil without a positive limit.
+  def utilization_percent
+    return nil unless credit_limit&.positive? && account&.balance
+
+    owed = [ account.balance, 0 ].max
+    (owed / credit_limit * 100).round(1)
+  end
+
   def minimum_payment_money
     minimum_payment ? Money.new(minimum_payment, account.currency) : nil
   end
