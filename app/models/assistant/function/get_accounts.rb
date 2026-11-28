@@ -152,12 +152,22 @@ class Assistant::Function::GetAccounts < Assistant::Function
     def credit_card_terms(credit_card)
       {
         apr: credit_card.apr,
-        minimum_payment: credit_card.minimum_payment,
+        minimum_payment: card_minimum_payment(credit_card),
+        minimum_payment_percent: credit_card.minimum_payment_percent,
+        minimum_payment_floor: credit_card.minimum_payment_floor,
         annual_fee: credit_card.annual_fee,
         available_credit: credit_card.available_credit,
         credit_limit: credit_card.credit_limit,
         expiration_date: credit_card.expiration_date
       }.compact
+    end
+
+    # With a percentage minimum, the minimum due on the last statement, the
+    # figure the card's Overview quotes; otherwise the fixed minimum.
+    def card_minimum_payment(credit_card)
+      return credit_card.minimum_payment if credit_card.minimum_payment_percent.nil?
+
+      credit_card.minimum_payment_for(credit_card.last_statement_balance_money)&.amount
     end
 
     def historical_balances(account, period)

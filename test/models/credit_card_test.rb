@@ -966,6 +966,76 @@ class CreditCardTest < ActiveSupport::TestCase
     [ 0, 61 ].each { |days| card.due_days_after_close = days; assert_not card.valid?, "#{days} should be invalid" }
   end
 
+  # Bankwest: 2% of the closing balance or $20, whichever is greater, or the
+  # whole balance under $20. The bank truncates to the cent: these are the
+  # eight printed minimums, four of which rounding would get wrong.
+  test "a percentage minimum truncates to the cent, as the bank prints it" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    {
+      "1813.38" => "36.26", "1159.90" => "23.19", "1405.14" => "28.10", "1086.24" => "21.72",
+      "3728.24" => "74.56", "1097.76" => "21.95", "3158.41" => "63.16", "2242.12" => "44.84"
+    }.each do |balance, minimum|
+      assert_equal Money.new(BigDecimal(minimum), "USD"), card.minimum_payment_for(Money.new(BigDecimal(balance), "USD")), "on #{balance}"
+    end
+  end
+
+  test "the floor applies below it, and a balance under the floor is the minimum" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    assert_equal Money.new(20, "USD"), card.minimum_payment_for(Money.new(500, "USD"))
+    assert_equal Money.new(15, "USD"), card.minimum_payment_for(Money.new(15, "USD"))
+  end
+
+  test "no minimum is due on a zero, credit or unknown balance" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    assert_nil card.minimum_payment_for(Money.new(0, "USD"))
+    assert_nil card.minimum_payment_for(Money.new(-50, "USD"))
+    assert_nil card.minimum_payment_for(nil)
+  end
+
+  test "without a percentage the fixed minimum is used exactly as before" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+
+    assert_equal Money.new(100, "USD"), card.minimum_payment_for(Money.new(2242.12, "USD"))
+    assert_nil statement_card(close_day: 13, due_day: 27, minimum_payment: nil).minimum_payment_for(Money.new(2242.12, "USD"))
+  end
+
+  test "a 0% minimum with no floor is no minimum, and with a floor is the floor" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+    card.update!(minimum_payment_percent: 0)
+    assert_nil card.minimum_payment_for(Money.new(500, "USD"))
+
+    card.update!(minimum_payment_floor: 20)
+    assert_equal Money.new(20, "USD"), card.minimum_payment_for(Money.new(500, "USD"))
+  end
+
+  test "the minimum percentage is 0 to 100" do
+    card = statement_card(close_day: 13, due_day: 27)
+
+    [ 0, 100, nil ].each { |pct| card.minimum_payment_percent = pct; assert card.valid?, "#{pct.inspect} should be valid" }
+    [ BigDecimal("-0.01"), BigDecimal("100.01") ].each { |pct| card.minimum_payment_percent = pct; assert_not card.valid?, "#{pct} should be invalid" }
+  end
+
+  test "the shortfall and the summary use the percentage minimum" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 100)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    charge(card.account, Date.new(2026, 7, 1), 2242.12)
+    as_of = Date.new(2026, 7, 20)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Money.new(44.84, "USD"), summary.minimum
+    assert card.minimum_payment_shortfall?(as_of: as_of)
+
+    card.update!(minimum_payment_floor: 5000)
+    # The floor caps at the balance, so the minimum is the whole bill.
+    assert_not card.minimum_payment_shortfall?(as_of: as_of)
+  end
+
   private
     def statement_card(close_day:, due_day:, minimum_payment: 100, currency: "USD")
       card = CreditCard.create!(

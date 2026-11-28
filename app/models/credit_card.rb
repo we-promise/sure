@@ -10,7 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :monthly_rate
+    :estimated_interest, :monthly_rate, :minimum
   )
   ScheduledPayment = Data.define(:payment, :due_date)
 
@@ -24,6 +24,10 @@ class CreditCard < ApplicationRecord
   # close day and still be that cycle's close. Banks that move the close
   # with weekends and holidays land within a few days of it.
   STATEMENT_CLOSE_TOLERANCE_DAYS = 4
+
+  validates :minimum_payment_percent,
+            numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 },
+            allow_nil: true
 
   validates :due_days_after_close,
             numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 60 },
@@ -79,6 +83,22 @@ class CreditCard < ApplicationRecord
 
   def minimum_payment_money
     minimum_payment ? Money.new(minimum_payment, account.currency) : nil
+  end
+
+  # The minimum due on a statement of `balance`. With a percentage set it is
+  # that share of the balance, truncated to the cent as banks print it, raised
+  # to the floor but never above the balance; a 0% minimum with no floor is no
+  # minimum. Without a percentage it is the fixed minimum, as before. nil when
+  # the balance is unknown or nothing is owed.
+  def minimum_payment_for(balance)
+    return nil if balance.nil? || !balance.positive?
+    return minimum_payment_money if minimum_payment_percent.nil?
+
+    share = (balance.amount * minimum_payment_percent / 100).truncate(balance.currency.default_precision || 2)
+    minimum = [ share, minimum_payment_floor || 0 ].max
+    return nil unless minimum.positive?
+
+    Money.new([ minimum, balance.amount ].min, balance.currency)
   end
 
   def annual_fee_money
@@ -228,15 +248,16 @@ class CreditCard < ApplicationRecord
       status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of),
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
-      monthly_rate: monthly_rate
+      monthly_rate: monthly_rate,
+      minimum: minimum_payment_for(balance)
     )
   end
 
   # Takes the closed balance when the caller already has it, so the Overview
   # does not build the statement cycle a second time.
   def minimum_payment_shortfall?(as_of: Date.current, balance: last_statement_balance_money(as_of: as_of))
-    minimum = minimum_payment_money
-    return false if minimum.nil? || balance.nil?
+    minimum = minimum_payment_for(balance)
+    return false if minimum.nil?
 
     balance > minimum
   end

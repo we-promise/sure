@@ -1464,6 +1464,66 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview quotes the percentage minimum in the statement card and the warning" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment: 100,
+                                minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /\$44\.84/
+      assert_match "This statement came to $2,242.12, above the $44.84 minimum", response.body
+      assert_no_match "$100.00 minimum", response.body
+    end
+  end
+
+  test "credit card overview has no minimum line for a fixed minimum" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment: 25)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 500, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", count: 0
+      assert_match "above the $25.00 minimum", response.body
+    end
+  end
+
+  test "credit card overview says the percentage minimum is unknown when the statement is" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", text: /#{I18n.t("credit_cards.tabs.overview.unknown")}/
+    end
+  end
+
   test "credit card overview hides the minimum warning when minimum payment is blank" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)

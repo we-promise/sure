@@ -44,6 +44,19 @@
               <% end %>
             </span>
           <% end %>
+          <%# A computed minimum is read against this statement, so it sits on it.
+              A fixed one only means something as the comparison further down. %>
+          <% if card.minimum_payment_percent && summary.minimum %>
+            <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
+              <span><%= t(".minimum_label") %></span>
+              <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.minimum) %></span>
+            </span>
+          <% elsif summary.balance.nil? && card.minimum_payment_percent %>
+            <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
+              <span><%= t(".minimum_label") %></span>
+              <span class="font-medium text-primary"><%= t(".unknown") %></span>
+            </span>
+          <% end %>
           <% if summary.status == :paid %>
             <span class="block text-success"><%= t(".status_paid") %></span>
           <% elsif summary.status == :partial %>
@@ -148,7 +161,7 @@
       <%= render DS::Alert.new(variant: :warning) do %>
         <%= t(".above_minimum",
               balance: format_money(summary.balance),
-              minimum: format_money(card.minimum_payment_money)) %>
+              minimum: format_money(summary.minimum)) %>
       <% end %>
     </div>
   <% end %>

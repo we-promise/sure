@@ -153,6 +153,21 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 14, @account.reload.credit_card.due_days_after_close
   end
 
+  test "the edit form offers the minimum percentage and floor and saves them" do
+    get edit_credit_card_path(@account)
+    assert_select "input[name='account[accountable_attributes][minimum_payment_percent]']", count: 1
+    assert_select "input[name='account[accountable_attributes][minimum_payment_floor]']", count: 1
+
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, minimum_payment_percent: 2, minimum_payment_floor: 20 } }
+    }
+
+    assert_redirected_to @account
+    card = @account.reload.credit_card
+    assert_equal 2, card.minimum_payment_percent
+    assert_equal 20, card.minimum_payment_floor
+  end
+
   test "updates the interest basis from the edit form" do
     get edit_credit_card_path(@account)
     assert_select "select[name='account[accountable_attributes][day_count_convention]'] option[value='actual_360']"

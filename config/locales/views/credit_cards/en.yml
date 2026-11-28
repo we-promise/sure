@@ -32,6 +32,15 @@ en:
       expiration_date: Expiration date
       minimum_payment: Minimum payment
       minimum_payment_placeholder: '100'
+      minimum_payment_floor: Minimum payment floor
+      minimum_payment_floor_placeholder: '20'
+      minimum_payment_percent: Minimum payment %
+      minimum_payment_percent_placeholder: '2'
+      minimum_payment_rule_description: If your card's minimum is a share of each
+        statement, enter the percentage and the smallest amount it can be. The
+        minimum is then worked out from each statement balance, cut to the cent,
+        and replaces the fixed minimum above. Amounts over the limit or unpaid
+        from earlier statements are not included.
       statement_close_day: Statement closes on
       statement_cycle_description: The day of the month your statement closes and
         the day the payment is due. With these set, the Overview tab shows what
@@ -72,6 +81,7 @@ en:
         interest_if_not_paid_by: "%{amount} if not paid in full by %{date}"
         interest_not_paid_by: "%{amount}, not paid in full by %{date}"
         interest_if_not_paid: "%{amount} if the statement is not paid in full"
+        minimum_label: Minimum
         monthly_rate_label: Monthly rate
         closes_on_days:
           zero: Statement closes %{date} (today)

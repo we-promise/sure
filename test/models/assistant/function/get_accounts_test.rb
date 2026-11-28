@@ -167,6 +167,20 @@ class Assistant::Function::GetAccountsTest < ActiveSupport::TestCase
     assert_not terms.key?(:credit_limit)
   end
 
+  test "reports a credit card's percentage minimum on its last statement" do
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment: 100,
+                                minimum_payment_percent: 2, minimum_payment_floor: 20)
+    account.entries.create!(name: "Charge", date: Date.current - 40, amount: 2242.12, currency: "USD", entryable: Transaction.new)
+    Balance::Materializer.new(account, strategy: :forward).materialize_balances
+
+    terms = @fn.call[:accounts].find { |a| a[:id] == account.id }[:terms]
+
+    assert_equal 44.84, terms[:minimum_payment].to_f
+    assert_equal 2.0, terms[:minimum_payment_percent].to_f
+    assert_equal 20.0, terms[:minimum_payment_floor].to_f
+  end
+
   test "reports a credit card's stored credit limit" do
     accounts(:credit_card).credit_card.update!(credit_limit: 6000)
 
