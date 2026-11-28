@@ -54,7 +54,8 @@ clients, and LLM agents. See [Sure Clients](docs/clients.md) for an overview.
 An agent-agnostic plugin marketplace at [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) registers
 [`plugins/sure`](plugins/sure), with [agent skills](https://agentskills.io/) for self-hosting Sure, its [MCP server](docs/hosting/mcp.md)
 and the [REST API](docs/api/). The plugin's `.mcp.json` points at `http://localhost:3000/mcp`; MCP clients that support
-OAuth sign in through Sure, and others can use `MCP_API_TOKEN`.
+OAuth sign in through Sure, and others can use `MCP_API_TOKEN`. Claude Code can also install via
+`claude plugin marketplace add we-promise/sure`.
 
 ## Forking and Attribution
 

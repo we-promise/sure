@@ -41,6 +41,17 @@ POSTGRES_PASSWORD="<choose one>"
 encryption keys unless `ACTIVE_RECORD_ENCRYPTION_*` are set. On an
 existing install, never change it: encrypted data becomes unreadable.
 
+The example compose publishes port 3000 on all host interfaces, and the
+first registrant becomes the instance-wide `super_admin`. Until that
+account exists, bind the published port to loopback so only the
+operator can reach registration:
+
+```yaml
+# In compose.yml, under web.ports — replace the all-interfaces publish:
+#   - ${PORT:-3000}:3000
+- "127.0.0.1:${PORT:-3000}:3000"
+```
+
 ```bash
 docker compose up        # first run, then Ctrl+C
 docker compose up -d     # background
@@ -49,7 +60,9 @@ docker compose ls
 
 Open `http://localhost:3000`, create the first account, then set
 **Settings > Self-Hosting > Onboarding** to Invite-only or Closed if
-nobody else should sign up.
+nobody else should sign up. After that you can restore the all-interfaces
+publish (or put Sure behind a reverse proxy) if the instance should be
+reachable from other hosts.
 
 ## Exposing it
 
@@ -126,8 +139,15 @@ docker compose -f compose.ai.yml up -d
 The `local-ai` profile publishes Open WebUI on port 8080 with
 `WEBUI_AUTH=False`, and Ollama on port 11434 with no authentication.
 Restrict or firewall both ports (or leave them unpublished) before
-starting on a network-reachable host:
+starting on a network-reachable host. The example points WebUI at
+`host.docker.internal:11434`; if you remove Ollama's host port mapping,
+also set `OLLAMA_BASE_URLS=http://ollama:11434` on `ollama-webui` so it
+reaches Ollama over the Compose network:
 
 ```bash
 docker compose -f compose.ai.yml --profile local-ai up -d
+# Empty Ollama store passes health checks; pull models before first chat.
+docker compose -f compose.ai.yml exec ollama ollama pull llama3.1:8b
+# When using document search / embeddings (mxbai-embed-large):
+docker compose -f compose.ai.yml exec ollama ollama pull mxbai-embed-large
 ```

@@ -40,9 +40,12 @@ Filters: `page`, `per_page` (max 100), `account_id`/`account_ids[]`,
 `type` (`income`/`expense`), `search`.
 
 `POST`, `PATCH` and `DELETE /api/v1/transactions[/{id}]` need a write
-scope. Amounts: `amount_decimal` is exact (positive = outflow, negative =
-inflow); `amount` is a formatted display string. Confirm with the user
-before writes or deletes.
+scope. For writes send `transaction.amount` (a number; positive =
+outflow, negative = inflow, or use `nature` to set the sign). Do not
+send `amount_decimal` on create/update — it is ignored, so a POST can
+store zero and a PATCH can leave the amount unchanged. In responses,
+`amount` is a formatted display string and `amount_decimal` is the
+exact stored value. Confirm with the user before writes or deletes.
 
 ## Other resources
 

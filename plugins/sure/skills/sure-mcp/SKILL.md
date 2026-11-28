@@ -23,8 +23,12 @@ Endpoint: `POST /mcp` on the Sure host (this plugin's `.mcp.json` uses
   sign in to Sure and get a `read_write` bearer token.
 - **Static token:** set `MCP_API_TOKEN` and `MCP_USER_EMAIL` (an existing
   active user) on the `web` and `worker` services and send
-  `Authorization: Bearer <MCP_API_TOKEN>`. The assistant then acts as that
-  user's whole family, including write tools.
+  `Authorization: Bearer <MCP_API_TOKEN>`. The assistant acts as that
+  member: `get_accounts`, `get_transactions` and related tools only see
+  accounts they own or that are shared with them (not necessarily every
+  household account), and write tools use their permissions. Do not treat
+  those results as a complete family total unless that member can access
+  every account.
 
 ## Tools
 
@@ -46,7 +50,10 @@ Treat `tools/list` as the source of truth. Main groups:
 1. Read before writing: resolve ids with `get_merchants`, `get_categories`
    and `get_accounts` instead of guessing.
 2. Use `dry_run: true` where supported (`set_opening_balance`,
-   transfer tools) and show the user the result.
+   `match_transfer`, `unmatch_transfer`, `update_transfer`) and show
+   the user the result. `review_transfer` has no dry run: it
+   immediately confirms or rejects a pending auto-match, so get
+   explicit confirmation before calling it.
 3. Rules: `preview_rule` on a saved rule (or `create_rule` /
    `update_rule`) returns a `preview_token`. Previewing an unsaved
    definition works but returns no token, so save the rule first to get
@@ -58,8 +65,8 @@ Treat `tools/list` as the source of truth. Main groups:
    active rule alone leaves it active. Hand-set values are kept unless
    `override_locked: true`.
 4. Confirm with the user before every write — including
-   `update_transaction`, `set_opening_balance`, and after any dry
-   run — not only deletes, budget changes, imports or applying
-   rules. This is their financial data.
+   `update_transaction`, `set_opening_balance`, `review_transfer`,
+   and after any dry run — not only deletes, budget changes,
+   imports or applying rules. This is their financial data.
 5. Notifications (no `id`) get `202` and a `tools/call` sent that way does
    not run.
