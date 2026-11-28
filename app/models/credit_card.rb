@@ -168,7 +168,7 @@ class CreditCard < ApplicationRecord
     balance_days = cycle_balance_days(scoped, first_day, last_day)
     return nil if balance_days.nil?
 
-    interest = balance_days * apr / 100 / DAY_COUNT_BASES.fetch(day_count_convention)
+    interest = balance_days * daily_rate / 100
     Money.new(interest.round(Money::Currency.new(currency).default_precision || 2), currency)
   end
 

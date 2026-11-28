@@ -606,6 +606,17 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal "0.05275%", ActiveSupport::NumberHelper.number_to_percentage(card.daily_rate, precision: 5)
   end
 
+  test "cycle interest charges the daily rate the Overview shows" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 8, 20), 1000)
+    card.stubs(:daily_rate).returns(BigDecimal("0.1"))
+
+    # 1,000 over 11 Sep-10 Oct: 1,000 x 30 x 0.1% = 30.00; the 18% APR / 365 would give 14.79
+    interest = card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+
+    assert_equal BigDecimal("30"), interest.amount
+  end
+
   test "the statement summary has no interest estimate without an APR" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: nil)
