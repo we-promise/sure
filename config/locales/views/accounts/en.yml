@@ -8,6 +8,7 @@ en:
         vest_part:
           income: "This is a vest's income, which is deleted only with its vest. Delete the vest instead."
           tax: "This is a tax on a vest. Remove its line on the vest's screen, or delete the vest."
+          sale: "This is the sale for a vest's taxes. Clear the shares sold on the vest's screen, or delete the vest."
   accounts:
     reconciliation_indicator:
       matched: All transactions reconciled

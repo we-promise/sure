@@ -30,7 +30,7 @@ class Trade::VestForm
   end
 
   attr_accessor :account, :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price,
-                :income_category_id
+                :income_category_id, :sold_qty, :sold_price, :sold_fee
   # A tax the form generated rather than one typed in, as a line without its
   # amount, so a reopened vest works the amount out again and keeps the rest.
   attr_accessor :generated_tax
@@ -50,11 +50,14 @@ class Trade::VestForm
   validate :withheld_within_vested
   validate :price_kept
   validate :values_fit_columns
+  validates :sold_qty, :sold_fee, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
+  validates :sold_price, numericality: { greater_than: 0 }, allow_blank: true
+  validate :sold_within_received
 
   # The form for a vest already recorded, filled in from its entries.
   def self.for(entry)
     trade = entry.trade
-    income, taxes = parts_of(entry)
+    income, taxes, sale = parts_of(entry)
     generated = generated_tax_of(entry, taxes)
 
     new(
@@ -66,7 +69,10 @@ class Trade::VestForm
       price: trade.price,
       income_category_id: income&.entryable&.category_id,
       tax_lines: generated ? [] : taxes.map { |tax| { id: tax.id, name: tax.name, category_id: tax.entryable.category_id, amount: tax.amount } },
-      generated_tax: generated
+      generated_tax: generated,
+      sold_qty: sale&.trade&.qty&.abs,
+      sold_price: sale&.trade&.price,
+      sold_fee: sale&.trade&.fee
     )
   end
 
@@ -80,12 +86,12 @@ class Trade::VestForm
     TaxLine.new(id: tax.id, name: tax.name, category_id: tax.entryable.category_id)
   end
 
-  # The vest's income entry and its tax entries, oldest first, told apart by
-  # their labels.
+  # The vest's income entry, its tax entries (oldest first, told apart by
+  # their labels), and its sale of shares for taxes, if any.
   def self.parts_of(entry)
-    parts = entry.vest_parts.includes(:entryable).order(:created_at).select(&:transaction?)
-    labelled = ->(label) { parts.select { |part| part.entryable.investment_activity_label == label } }
-    [ labelled.(INCOME_LABEL).first, labelled.(TAX_LABEL) ]
+    parts = entry.vest_parts.includes(:entryable).order(:created_at).to_a
+    labelled = ->(label) { parts.select { |part| part.transaction? && part.entryable.investment_activity_label == label } }
+    [ labelled.(INCOME_LABEL).first, labelled.(TAX_LABEL), parts.find(&:trade?) ]
   end
 
   def initialize(entry: nil, tax_lines: [], **attrs)
@@ -151,8 +157,8 @@ class Trade::VestForm
     entered = tax_lines.select(&:amount)
     return taking_over_generated(entered) if entered.any?
 
-    withheld_value = stored(gross_pay) - stored(shares_value)
-    withheld_value.positive? ? [ (generated_tax || TaxLine.new).with(amount: withheld_value) ] : []
+    default = stored(gross_pay) - stored(shares_value) + sale_proceeds
+    default.positive? ? [ (generated_tax || TaxLine.new).with(amount: default) ] : []
   end
 
   # Each tax as its entry keeps it, as they round one by one when saved.
@@ -162,7 +168,20 @@ class Trade::VestForm
 
   # Pay left in the account as cash once the shares and taxes are taken out.
   def cash_left
-    stored(gross_pay) - taxes_total - stored(shares_value)
+    stored(gross_pay) - taxes_total - stored(shares_value) + sale_proceeds
+  end
+
+  def sold?
+    sold_qty.to_d.positive?
+  end
+
+  # What the shares sold for taxes brought in, after the sale's fee.
+  def sale_proceeds
+    sold? ? stored(sold_qty.to_d * sale_price - sold_fee.to_d) : 0
+  end
+
+  def sale_price
+    sold_price.presence&.to_d || price.to_d
   end
 
   # The tax lines to show: those entered, then blanks to fill in.
@@ -181,7 +200,7 @@ class Trade::VestForm
         Entry.lock_for_bulk_update!([ entry.id, *entry.vest_parts.ids ])
         entry.reload
       end
-      income, old_taxes = entry ? self.class.parts_of(entry) : [ nil, [] ]
+      income, old_taxes, sale = entry ? self.class.parts_of(entry) : [ nil, [], nil ]
       # Read under the lock, so a save that waited takes over the tax the
       # first save generated instead of replacing it, or the tax this form
       # showed as generated, which that save may have typed over since.
@@ -208,6 +227,12 @@ class Trade::VestForm
       (old_taxes - parts).each do |removed|
         removed.vest_write = true
         removed.destroy_unless_split_part_transferred!
+      end
+      if sold?
+        parts << write_sale(vest, sale)
+      elsif sale
+        sale.vest_write = true
+        sale.destroy_unless_split_part_transferred!
       end
 
       [ vest, *parts ].each do |saved|
@@ -249,6 +274,19 @@ class Trade::VestForm
       amount.round(Entry.columns_hash["amount"].scale)
     end
 
+    # The sale of shares for taxes, from the vest's own lot where the account
+    # sells by fifo (under average every lot is relieved pro rata).
+    def write_sale(vest, sale)
+      sale ||= vest.vest_parts.build(entryable: Trade.new(security: vest.trade.security))
+      sale.vest_write = true
+      sale.assign_attributes(account: account, date: date, name: Trade.build_name("sell", sold_qty, vest.trade.security.ticker),
+                             amount: -sale_proceeds, currency: currency)
+      sale.trade.assign_attributes(qty: -sold_qty.to_d, price: sale_price, fee: sold_fee.to_d, currency: currency,
+                                   investment_activity_label: "Sell", lot_source_entry_id: (vest.id if account.cost_basis_fifo?))
+      sale.save!
+      sale
+    end
+
     # Updates an income or tax entry in place, or adds it when there is none.
     def write_part(vest, part, name:, category_id:, amount:, label:)
       part ||= vest.vest_parts.build(entryable: Transaction.new)
@@ -280,6 +318,10 @@ class Trade::VestForm
 
     def security_present
       errors.add(:base, I18n.t("vests.form.security_required")) unless security
+    end
+
+    def sold_within_received
+      errors.add(:base, I18n.t("vests.form.sold_exceeds_received")) if sold_qty.to_d > received_qty
     end
 
     # Some shares must reach the account, or there is no lot to record.

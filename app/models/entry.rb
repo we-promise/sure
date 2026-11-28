@@ -20,9 +20,9 @@ class Entry < ApplicationRecord
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
 
-  # Raised when a vest's income or tax entry would be deleted on its own,
-  # which would leave the vest's totals counting it. The vest is deleted, or
-  # the tax line removed, on the vest's own screen.
+  # Raised when a vest's income, tax, or sale for taxes would be deleted on its
+  # own, which would leave the vest's totals counting it. The vest is deleted,
+  # or the line cleared, on the vest's own screen.
   class VestPartDeletionError < StandardError; end
 
   # What a user is told when a vest part is deleted on its own, by the part's
@@ -30,7 +30,8 @@ class Entry < ApplicationRecord
   # the screens use the matching keys under account.entries.destroy.vest_part.
   VEST_PART_DELETION_MESSAGES = {
     "income" => "This transaction is a vest's income, which is deleted only with its vest. Delete the vest instead.",
-    "tax" => "This transaction is a tax on a vest. Remove its line on the vest's screen, or delete the vest."
+    "tax" => "This transaction is a tax on a vest. Remove its line on the vest's screen, or delete the vest.",
+    "sale" => "This trade is the sale for a vest's taxes. Clear the shares sold on the vest's screen, or delete the vest."
   }.freeze
 
   attr_accessor :unsplitting
@@ -794,11 +795,12 @@ class Entry < ApplicationRecord
     end
   end
 
-  # "income" or "tax" for an entry that is part of a vest, nil otherwise.
+  # "income", "tax", or "sale" for an entry that is part of a vest, nil otherwise.
   def vest_part_role
     return unless vest_entry_id?
+    return "sale" if trade?
 
-    transaction? && entryable.investment_activity_label == Trade::VestForm::INCOME_LABEL ? "income" : "tax"
+    entryable.investment_activity_label == Trade::VestForm::INCOME_LABEL ? "income" : "tax"
   end
 
   # The vest this entry records, or is the income or a tax of: what opens when
