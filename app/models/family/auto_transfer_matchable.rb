@@ -392,7 +392,10 @@ module Family::AutoTransferMatchable
         return inflow.counterparty_own_account_id == outflow.entry.account_id
       end
 
-      source_iban = outflow.entry.account.iban
+      # The counterparty's last four come from an IBAN, so only an IBAN on
+      # the source account is compared; another scheme proves nothing.
+      source_account = outflow.entry.account
+      source_iban = source_account.account_identifier if source_account.account_identifier_iban?
       inflow_iban_last4 = inflow.counterparty_iban_last4
       return false if source_iban.present? && inflow_iban_last4.present? && source_iban.last(4) != inflow_iban_last4
 

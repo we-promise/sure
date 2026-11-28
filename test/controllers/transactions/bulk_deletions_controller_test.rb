@@ -25,7 +25,7 @@ class Transactions::BulkDeletionsControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "deleting only the fabricated counterpart keeps the next sync from recreating it" do
-    accounts(:loan).update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    accounts(:loan).update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = accounts(:depository).entries.create!(
       name: "Loan payment", amount: 500, currency: "USD", date: Date.current,
       entryable: Transaction.new(counterparty_iban_last4: "3000", counterparty_own_account: accounts(:loan))
@@ -43,7 +43,7 @@ class Transactions::BulkDeletionsControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "bulk delete of an outflow also removes its fabricated transfer counterpart" do
-    accounts(:loan).update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    accounts(:loan).update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = accounts(:depository).entries.create!(
       name: "Loan payment", amount: 500, currency: "USD", date: Date.current,
       entryable: Transaction.new(counterparty_iban_last4: "3000", counterparty_own_account: accounts(:loan))
@@ -58,7 +58,7 @@ class Transactions::BulkDeletionsControllerTest < ActionDispatch::IntegrationTes
   end
 
   test "bulk delete of an outflow and its fabricated transfer counterpart together" do
-    accounts(:loan).update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    accounts(:loan).update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = accounts(:depository).entries.create!(
       name: "Loan payment", amount: 500, currency: "USD", date: Date.current,
       entryable: Transaction.new(counterparty_iban_last4: "3000", counterparty_own_account: accounts(:loan))

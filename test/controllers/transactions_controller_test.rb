@@ -2764,7 +2764,7 @@ end
   end
 
   test "destroying a transaction also removes its fabricated transfer counterpart" do
-    accounts(:loan).update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    accounts(:loan).update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: accounts(:depository), amount: 500)
     outflow_entry.entryable.update!(counterparty_iban_last4: "3000", counterparty_own_account: accounts(:loan))
     @user.family.auto_create_missing_transfer_counterparts!
