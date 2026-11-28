@@ -49,6 +49,7 @@ en:
       received_too_small: Too few shares reach the account to record
       price_too_small: The price per share is too small to record
       too_large: A number is too large to record
+      sold_too_small: The shares sold or their price is too small to record
       sold_exceeds_received: Shares sold for taxes cannot be more than the shares received
       sold_fee_exceeds_proceeds: The sale's fee cannot be more than what the shares sold for
       sold_exceeds_lot: Other sales already take %{qty} of this vest's shares, so fewer are left to sell for taxes
