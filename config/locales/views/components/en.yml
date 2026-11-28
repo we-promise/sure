@@ -64,7 +64,7 @@ en:
           balance: Balance
           credit_limit: Credit limit
           legend: Chart series
-          near_limit: Over 80% of the limit
+          near_limit: "%{share} or more of the limit"
         loan:
           actual: Recorded balance
           scheduled: Original schedule
