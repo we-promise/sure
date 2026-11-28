@@ -91,16 +91,10 @@
 
       <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pt-2 pb-4 text-xs text-secondary" aria-label="<%= t("UI.account.chart.loan.legend") %>">
         <% loan_legend.each do |key, style| %>
-          <li class="flex items-center gap-1.5">
-            <span class="inline-block w-4 h-0 border-t-2 <%= "border-dashed" if style[:dashed] %>" style="border-color: var(<%= style[:token] %>);" aria-hidden="true"></span>
-            <%= loan_chart[:labels][key.to_sym] %>
-          </li>
+          <%= legend_line_item(loan_chart[:labels][key.to_sym], colour: "var(#{style[:token]})", dashed: style[:dashed]) %>
         <% end %>
         <% loan_share_legend.each do |key, style| %>
-          <li class="flex items-center gap-1.5">
-            <span class="inline-block w-3 h-3 rounded-sm border" style="<%= loan_share_swatch_style(style) %>" aria-hidden="true"></span>
-            <%= loan_chart[:labels][key.to_sym] %>
-          </li>
+          <%= legend_swatch_item(loan_chart[:labels][key.to_sym], style: loan_share_swatch_style(style)) %>
         <% end %>
       </ul>
 
@@ -126,21 +120,12 @@
         <% end %>
       </div>
 
-      <% if series.any? && card_limit_reference %>
+      <% if series.values.many? && card_limit_reference %>
         <ul class="flex flex-wrap gap-x-4 gap-y-1 px-4 pb-4 text-xs text-secondary" aria-label="<%= t("UI.account.chart.credit_card.legend") %>">
-          <li class="flex items-center gap-1.5">
-            <span class="inline-block w-4 h-0 border-t-2" style="border-color: <%= trend.color %>;" aria-hidden="true"></span>
-            <%= t("UI.account.chart.credit_card.balance") %>
-          </li>
-          <li class="flex items-center gap-1.5">
-            <span class="inline-block w-4 h-0 border-t-2" style="border-color: var(<%= card_limit_reference[:token] %>);" aria-hidden="true"></span>
-            <%= t("UI.account.chart.credit_card.credit_limit") %>
-          </li>
+          <%= legend_line_item(t("UI.account.chart.credit_card.balance"), colour: trend.color) %>
+          <%= legend_line_item(t("UI.account.chart.credit_card.credit_limit"), colour: "var(#{CARD_LIMIT_TOKEN})") %>
           <% if card_limit_reference[:tinted] %>
-            <li class="flex items-center gap-1.5">
-              <span class="inline-block w-3 h-3 rounded-sm" style="background: var(<%= card_limit_reference[:band_token] %>); opacity: 0.3;" aria-hidden="true"></span>
-              <%= t("UI.account.chart.credit_card.near_limit") %>
-            </li>
+            <%= legend_swatch_item(t("UI.account.chart.credit_card.near_limit", share: card_limit_alert_percentage), style: card_limit_band_swatch_style) %>
           <% end %>
         </ul>
       <% end %>

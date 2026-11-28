@@ -26,6 +26,12 @@ class CreditCardsHelperTest < ActionView::TestCase
                  credit_card_interest_if_unpaid(@interest, due_date: nil, today: @due)
   end
 
+  test "residual interest says it comes from an earlier statement, not from this one's payment" do
+    assert_equal I18n.t("credit_cards.tabs.overview.interest_residual", amount: "$2.37"),
+                 credit_card_interest_if_unpaid(@interest, due_date: @due, today: @due, residual: true)
+    assert_equal "$0.00", credit_card_interest_if_unpaid(Money.new(0, "USD"), due_date: @due, today: @due, residual: true)
+  end
+
   test "no interest is shown as the bare amount and unknown interest as unknown" do
     assert_equal "$0.00", credit_card_interest_if_unpaid(Money.new(0, "USD"), due_date: @due, today: @due)
     assert_equal I18n.t("credit_cards.tabs.overview.unknown"), credit_card_interest_if_unpaid(nil, due_date: @due, today: @due)
