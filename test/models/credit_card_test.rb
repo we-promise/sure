@@ -1156,6 +1156,19 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("5.42"), summary.estimated_interest.amount
   end
 
+  test "a close found early in the month before reads the earlier statement's payment through its own cycle for the residual flag" do
+    card = interest_card(close_day: 2, due_day: nil)
+    card.update!(due_days_after_close: 45)
+    charge(card.account, Date.new(2025, 12, 15), 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 1, 30), closing_balance: 1000)
+    # Pays the 2 Jan statement before its 16 Feb due date, after the 2 Feb fixed close
+    charge(card.account, Date.new(2026, 2, 10), -1000)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 2, 12), viewer: users(:family_admin))
+    assert_equal 0, summary.estimated_interest.amount
+    assert_not summary.residual_interest, "30 Jan closed the 2 Feb cycle, which runs to 2 Mar"
+  end
+
   test "a close found late in the month after is still its own cycle's close for the next close and due date" do
     card = interest_card(close_day: 30, due_day: 20)
     charge(card.account, Date.new(2026, 1, 15), 1000)
