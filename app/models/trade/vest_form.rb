@@ -182,7 +182,7 @@ class Trade::VestForm
   end
 
   def sale_price
-    in_trade(:price, sold_price.presence&.to_d || price.to_d)
+    in_trade(:price, sold_price.presence&.to_d || vest_price)
   end
 
   # The tax lines to show: those entered, then blanks to fill in.
@@ -322,13 +322,19 @@ class Trade::VestForm
     end
 
     def sold_within_received
-      elsewhere = sold_from_lot_elsewhere
+      # A quantity or price above zero that rounds to zero would drop the sale
+      # or sell for nothing.
+      return errors.add(:base, I18n.t("vests.form.sold_too_small")) if sold_qty.to_d.positive? && !sold?
+      return unless sold?
+      return errors.add(:base, I18n.t("vests.form.sold_too_small")) if sold_price.to_d.positive? && sale_price.zero?
+
       if sale_qty > received_qty
         errors.add(:base, I18n.t("vests.form.sold_exceeds_received"))
-      elsif sold? && sale_qty > received_qty - elsewhere
+      elsif account&.cost_basis_fifo? && sale_qty > received_qty - (elsewhere = sold_from_lot_elsewhere)
+        # Only fifo sales name a lot; under average every lot is relieved pro rata.
         errors.add(:base, I18n.t("vests.form.sold_exceeds_lot", qty: elsewhere.to_s("F")))
       end
-      errors.add(:base, I18n.t("vests.form.sold_fee_exceeds_proceeds")) if sold? && sale_fee > sale_qty * sale_price
+      errors.add(:base, I18n.t("vests.form.sold_fee_exceeds_proceeds")) if sale_fee > sale_qty * sale_price
     end
 
     # Shares other sales take from this vest's own lot, which its sale for

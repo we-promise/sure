@@ -335,6 +335,33 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     reopened.assign_attributes(sold_qty: 30)
     assert_not reopened.save
     assert_includes reopened.errors[:base], I18n.t("vests.form.sold_exceeds_lot", qty: "80.0")
+
+    # Under average cost a sale for taxes names no lot, so the other sale's
+    # named lot doesn't hold it back.
+    @account.update!(cost_basis_method: "average")
+    reopened = Trade::VestForm.for(form.entry.reload)
+    reopened.assign_attributes(sold_qty: 30)
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+  end
+
+  test "a sale's quantity or price that rounds to zero as stored is refused, not dropped" do
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30)
+    form.save
+
+    [ { sold_qty: BigDecimal("0.0000000000000000004") }, { sold_price: BigDecimal("0.00000000001") } ].each do |attrs|
+      reopened = Trade::VestForm.for(form.entry.reload)
+      reopened.assign_attributes(attrs)
+      assert_not reopened.save, attrs.inspect
+      assert_includes reopened.errors[:base], I18n.t("vests.form.sold_too_small")
+    end
+    assert_equal(-30, Trade::VestForm.parts_of(form.entry.reload).third.trade.qty)
+  end
+
+  test "all the shares received can be sold, compared at the precision they're stored" do
+    qty = BigDecimal("1.0000000000000000006")
+    form = vest_form(vested_qty: qty, price: 10, sold_qty: qty)
+
+    assert form.save, form.errors.full_messages.to_sentence
   end
 
   test "a vest edited with no sale for taxes isn't held to other sales from its lot" do

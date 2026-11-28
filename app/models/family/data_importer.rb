@@ -1285,7 +1285,7 @@ class Family::DataImporter
           entry.source = session_entry_source
         end
 
-        next invalid_record!("Trade", "qty", old_id) if vest_below_kept_sale?(entry, trade, old_id, records)
+        next invalid_record!("Trade", "vest_trade_id", old_id) if kept_sale_no_longer_fits?(entry, trade, old_id, records)
 
         entry.save!
         imported[old_id] = entry
@@ -1346,14 +1346,15 @@ class Family::DataImporter
       sale.update!(vest_entry: vest)
     end
 
-    # A replayed vest has to cover its sale for taxes. A sale in the same file
-    # is checked when it links; one kept from before is checked here.
-    def vest_below_kept_sale?(entry, trade, old_id, records)
+    # A replayed vest has to still fit its sale for taxes: enough shares, the
+    # same security and account. A sale in the same file is checked when it
+    # links; one kept from before is checked here.
+    def kept_sale_no_longer_fits?(entry, trade, old_id, records)
       return false unless entry.persisted? && trade.vest?
       return false if records.any? { |record| record.dig("data", "vest_trade_id") == old_id }
 
       sale = entry.vest_parts.find(&:trade?)
-      sale.present? && sale.trade.qty.abs > trade.qty
+      sale.present? && !vest_sale_for?(entry, sale)
     end
 
     # A vest has at most one sale for taxes: a sale of its own shares, no more

@@ -1855,18 +1855,24 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
-  test "a replayed vest can't shrink below a sale for taxes the file leaves out" do
-    export = vest_export(sold_qty: 10)
-    session = @family.import_sessions.create!(expected_chunks: 2)
-    Family::DataImporter.new(@family, export, import_session: session).import!
-    shrunk = edit_trades(export) { |data| data["qty"] = "5" if data["investment_activity_label"] == Trade::VEST_LABEL }
-    without_sale = shrunk.split("\n").reject { |line| JSON.parse(line).dig("data", "vest_trade_id") }.join("\n")
+  test "a replayed vest can't shrink below or change security from a sale for taxes the file leaves out" do
+    {
+      shrunk: ->(data) { data["qty"] = "5" },
+      other_security: ->(data) { data.merge!("ticker" => "OTHER#{SecureRandom.hex(3).upcase}", "security_id" => SecureRandom.uuid) }
+    }.each do |change, edit|
+      export = vest_export(sold_qty: 10)
+      session = @family.import_sessions.create!(expected_chunks: 2)
+      Family::DataImporter.new(@family, export, import_session: session).import!
+      vest = @family.entries.order(:created_at).where(entryable_type: "Trade").select { |entry| entry.trade.vest? }.last
+      replay = edit_trades(export) { |data| edit.(data) if data["investment_activity_label"] == Trade::VEST_LABEL }
+      without_sale = replay.split("\n").reject { |line| JSON.parse(line).dig("data", "vest_trade_id") }.join("\n")
 
-    assert_raises(Family::DataImporter::InvalidRecordError) do
-      Family::DataImporter.new(@family, without_sale, import_session: session).import!
+      assert_raises(Family::DataImporter::InvalidRecordError, change.to_s) do
+        Family::DataImporter.new(@family, without_sale, import_session: session).import!
+      end
+      vest.reload
+      assert_equal [ 70, vest.vest_parts.find(&:trade?).trade.security_id ], [ vest.trade.qty, vest.trade.security_id ], change.to_s
     end
-    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
-    assert_equal 70, vest.trade.qty
   end
 
   test "a vest's sale for taxes is from the vest's own lot" do
