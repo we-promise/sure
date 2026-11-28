@@ -2033,10 +2033,14 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     category = @family.investment_contributions_category
     adapter = Account::ProviderImportAdapter.new(cash_sure)
     stale, by_rule = %w[evt_stale_own evt_rule_own].map do |id|
-      adapter.import_transaction(
+      entry = adapter.import_transaction(
         external_id: "trade_republic_event_#{id}", amount: BigDecimal("-500.00"), currency: "EUR",
         date: Date.parse("2026-08-01"), name: "Account holder", source: "trade_republic", investment_activity_label: "Contribution"
       )
+      # The adapter no longer derives this on a bank account; rows that earlier
+      # syncs stored this way are still in the database.
+      entry.transaction.update!(kind: "investment_contribution", category: category)
+      entry
     end
     assert_equal [ "investment_contribution", category.id ], [ stale.transaction.kind, stale.transaction.category_id ]
     by_rule.transaction.update!(category_id: nil, investment_activity_label: nil)
