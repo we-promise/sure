@@ -19,7 +19,7 @@ class CreditCard < ApplicationRecord
             allow_nil: true
 
   class << self
-    def supports_iban?
+    def supports_account_identifier?
       true
     end
 

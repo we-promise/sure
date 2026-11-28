@@ -1,21 +1,10 @@
 class Account < ApplicationRecord
-  include AASM, Syncable, Monetizable, Chartable, Linkable, Enrichable, Anchorable, Reconcileable, TaxTreatable, Encryptable, IbanNormalizable, Logoable
-
-  # Not deterministic: an IBAN is never looked up by value in SQL. Code that
-  # matches IBANs loads the family's few accounts and compares in Ruby, so
-  # equal IBANs need not share a ciphertext.
-  if encryption_ready?
-    encrypts :iban
-  end
+  include AASM, Syncable, Monetizable, Chartable, Linkable, Enrichable, Anchorable, Reconcileable, TaxTreatable, BankAccountIdentifiable, Logoable
 
   before_validation :assign_default_owner, if: -> { owner_id.blank? }
   # Covers every writer (form, Enable Banking, data import), so a type
-  # without an IBAN never keeps one.
-  before_validation :clear_unsupported_iban
-  # IbanNormalizable strips everything but letters/digits and upcases, so
-  # IBANs from Enable Banking ("DE893704...") and manually-entered ones in any
-  # formatting style ("DE89 3704...", "DE89.3704...", "DE89-3704...")
-  # normalize to the same value and compare equal.
+  # without a bank account (vehicle, property, ...) never keeps an identifier.
+  before_validation :clear_unsupported_account_identification
 
   before_destroy :capture_account_statement_ids_to_move
   before_destroy :cleanup_transfers
@@ -23,7 +12,7 @@ class Account < ApplicationRecord
   after_destroy_commit :move_account_statements_to_inbox
   # Transactions imported before this IBAN was known only kept the
   # counterparty's last four characters; the raw rows still hold the full one.
-  after_save_commit :rematch_counterparty_transactions_later, if: :saved_change_to_iban?
+  after_save_commit :rematch_counterparty_transactions_later, if: :saved_change_to_account_identifier?
 
   # Property checks its cost tag once it belongs to a saved account; a new
   # one cannot reach the family yet, so the new account checks it.
@@ -301,8 +290,11 @@ class Account < ApplicationRecord
 
   class << self
     # The family's accounts by normalized IBAN, as [id, currency] pairs.
+    # Counterparties are matched by IBAN only so far; accounts identified by
+    # another scheme are left out rather than compared across schemes.
     def own_accounts_by_iban(family, excluding: nil)
-      family.accounts.where.not(iban: nil).where.not(id: excluding).pluck(:id, :iban, :currency)
+      family.accounts.where(account_identifier_scheme: "IBAN").where.not(id: excluding)
+            .pluck(:id, :account_identifier, :currency)
             .group_by { |_id, iban, _currency| iban }
             .transform_values { |rows| rows.map { |id, _iban, currency| [ id, currency ] } }
     end
@@ -753,8 +745,8 @@ class Account < ApplicationRecord
     self.class.normalize_institution_domain(read_attribute(:institution_domain)) || provider&.institution_domain
   end
 
-  def supports_iban?
-    Accountable.from_type(accountable_type)&.supports_iban? || false
+  def supports_account_identifier?
+    Accountable.from_type(accountable_type)&.supports_account_identifier? || false
   end
 
   def manual_crypto_exchange?
@@ -1069,8 +1061,8 @@ class Account < ApplicationRecord
       RematchCounterpartyAccountsJob.perform_later(family)
     end
 
-    def clear_unsupported_iban
-      self.iban = nil if iban.present? && !supports_iban?
+    def clear_unsupported_account_identification
+      clear_bank_account_identification unless supports_account_identifier?
     end
 
     # [date, signed amount in account currency] for each scheduled entry that

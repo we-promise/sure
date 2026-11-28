@@ -198,7 +198,7 @@ class EnableBankingEntry::Processor
     end
 
     {
-      iban: IbanNormalizable.normalize(data.dig(account_key, :iban)),
+      iban: BankAccountIdentifiable.normalize(data.dig(account_key, :iban)),
       other_id: data.dig(additional_key, :identification).presence,
       bank_name: data.dig(agent_key, :name).presence
     }

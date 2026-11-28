@@ -40,7 +40,7 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
   test "links an earlier import once an own account gets the counterparty iban" do
     assert_nil @transaction.counterparty_own_account_id
 
-    @own_account.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
     Account::CounterpartyRematcher.new(@family).rematch!
 
     assert_equal @own_account, @transaction.reload.counterparty_own_account
@@ -58,7 +58,7 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
 
   test "saving an account iban rematches the family in the background" do
     assert_enqueued_with(job: RematchCounterpartyAccountsJob, args: [ @family ]) do
-      @own_account.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+      @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
     end
 
     perform_enqueued_jobs(only: RematchCounterpartyAccountsJob)
@@ -72,7 +72,7 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
   end
 
   test "leaves import-locked entries alone and only fills blanks on user-modified ones" do
-    @own_account.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
     entry = @transaction.entry
     other_account = accounts(:credit_card)
 
@@ -91,11 +91,11 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
   end
 
   test "releasing an iban from an account rematches the family" do
-    @own_account.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
     @enable_banking_account.update_column(:iban, "AT611904300234573201") # pipelock:ignore IBAN
 
     assert_enqueued_with(job: RematchCounterpartyAccountsJob, args: [ @family ]) do
-      @enable_banking_account.reload.release_iban_from!(@own_account.reload)
+      @enable_banking_account.reload.release_account_identifier_from!(@own_account.reload)
     end
   end
 end
