@@ -157,6 +157,7 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     get edit_credit_card_path(@account)
     assert_select "input[name='account[accountable_attributes][minimum_payment_percent]']", count: 1
     assert_select "input[name='account[accountable_attributes][minimum_payment_floor]']", count: 1
+    assert_select "p", text: I18n.t("credit_cards.form.minimum_payment_rule_description")
 
     patch credit_card_path(@account), params: {
       account: { accountable_attributes: { id: @account.accountable_id, minimum_payment_percent: 2, minimum_payment_floor: 20 } }

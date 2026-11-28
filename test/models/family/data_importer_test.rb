@@ -72,6 +72,18 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ [ Date.new(2026, 1, 1), BigDecimal("6.5") ] ], loan.variable_rates
   end
 
+  test "imports a credit card without a minimum floor it would refuse" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-floor", name: "Negative Floor", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "2", minimum_payment_floor: "-5" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    card = @family.accounts.find_by!(name: "Negative Floor").accountable
+    assert_nil card.minimum_payment_floor
+    assert_equal BigDecimal("2"), card.minimum_payment_percent
+  end
+
   test "round trips credit card details through full export" do
     source_family = Family.create!(name: "Source Card Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(
