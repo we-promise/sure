@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_27_043917) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -92,15 +92,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
   end
 
   create_table "accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.string "account_identifier"
-    t.string "account_identifier_scheme"
     t.integer "account_providers_count", default: 0, null: false
     t.uuid "accountable_id"
     t.string "accountable_type"
     t.decimal "balance", precision: 19, scale: 4
-    t.string "bank_bic"
-    t.string "bank_clearing_member_id"
-    t.string "bank_clearing_system"
     t.decimal "cash_balance", precision: 19, scale: 4, default: "0.0"
     t.virtual "classification", type: :string, as: "\nCASE\n    WHEN ((accountable_type)::text = ANY (ARRAY[('Loan'::character varying)::text, ('CreditCard'::character varying)::text, ('OtherLiability'::character varying)::text])) THEN 'liability'::text\n    ELSE 'asset'::text\nEND", stored: true
     t.string "cost_basis_method", default: "average", null: false
@@ -110,6 +105,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
     t.boolean "enable_category_matcher", default: true, null: false
     t.boolean "exclude_from_reports", default: false, null: false
     t.uuid "family_id", null: false
+    t.string "iban"
     t.uuid "import_id"
     t.string "institution_domain"
     t.string "institution_name"
@@ -1831,8 +1827,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
     t.datetime "revoked_at"
     t.string "scopes", default: "", null: false
     t.string "token", null: false
-    t.string "code_challenge"
-    t.string "code_challenge_method"
     t.index ["application_id"], name: "index_oauth_access_grants_on_application_id"
     t.index ["resource_owner_id"], name: "index_oauth_access_grants_on_resource_owner_id"
     t.index ["token"], name: "index_oauth_access_grants_on_token", unique: true

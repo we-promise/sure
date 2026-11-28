@@ -23,24 +23,24 @@ class EnableBankingItem::ImporterIbanTest < ActiveSupport::TestCase
   test "a sync fills the IBAN of an account linked before it had one" do
     importer_with_session(accounts: [ "uid-giro" ]).import
 
-    assert_equal "DE89370400440532013000", @account.reload.account_identifier # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", @account.reload.iban # pipelock:ignore IBAN
   end
 
   test "a sync keeps an IBAN the user cleared on purpose" do
-    @account.update!(account_identifier: nil)
-    @account.lock_attr!(:account_identifier)
+    @account.update!(iban: nil)
+    @account.lock_attr!(:iban)
 
     importer_with_session(accounts: [ "uid-giro" ]).import
 
-    assert_nil @account.reload.account_identifier
+    assert_nil @account.reload.iban
   end
 
   test "a sync keeps an IBAN the user entered" do
-    @account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    @account.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
 
     importer_with_session(accounts: [ "uid-giro" ]).import
 
-    assert_equal "AT611904300234573201", @account.reload.account_identifier # pipelock:ignore IBAN
+    assert_equal "AT611904300234573201", @account.reload.iban # pipelock:ignore IBAN
   end
 
   private

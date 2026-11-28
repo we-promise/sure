@@ -105,7 +105,7 @@ module ActiveRecordEncryptionConfig
     users: [ "User", %i[otp_secret email unconfirmed_email first_name last_name] ],
     invitations: [ "Invitation", %i[token email] ],
     invite_codes: [ "InviteCode", %i[token] ],
-    accounts: [ "Account", %i[account_identifier bank_bic bank_clearing_member_id] ],
+    accounts: [ "Account", %i[iban] ],
     merchants: [ "Merchant", %i[iban] ],
     mobile_devices: [ "MobileDevice", %i[device_id] ],
     plaid_items: [ "PlaidItem", %i[access_token raw_payload raw_institution_payload] ],

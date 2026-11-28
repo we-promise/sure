@@ -1,5 +1,5 @@
 class Merchant < ApplicationRecord
-  include Encryptable
+  include Encryptable, IbanNormalizable
 
   TYPES = %w[FamilyMerchant ProviderMerchant].freeze
 
@@ -19,9 +19,6 @@ class Merchant < ApplicationRecord
   if encryption_ready?
     encrypts :iban
   end
-
-  # The same IBAN pasted with spaces or dashes compares equal.
-  before_validation { self.iban = BankAccountIdentifiable.normalize(iban) }
 
   has_many :transactions, dependent: :nullify
   has_many :recurring_transactions, dependent: :destroy
