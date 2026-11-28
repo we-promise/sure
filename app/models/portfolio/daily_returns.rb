@@ -360,8 +360,9 @@ class Portfolio::DailyReturns
         -- seeds from the opening anchor, the reverse calculator carries the
         -- anchor's total, and without an anchor derives the start backwards
         -- from the current balance -- so start_balance is the value that
-        -- arrived. It joins the day's start-of-day capital, converted at the
-        -- previous day's rate like every start-of-day flow.
+        -- arrived, with any positions first priced on that row (see
+        -- openings_by_date). It joins the day's start-of-day capital,
+        -- converted at the previous day's rate like every start-of-day flow.
         --
         -- Only a first row AFTER the period's first day is an arrival. A first
         -- row on the first day already reaches value_open through its own
@@ -489,8 +490,11 @@ class Portfolio::DailyReturns
           ) prev_er ON TRUE
           GROUP BY d.date
         ),
-        flows_by_date AS (
+        -- Per account as well as per day, so openings_by_date can read the
+        -- journals on one account's first row; flows_by_date sums them by day.
+        flows_by_account_date AS (
           SELECT
+            entries.account_id,
             entries.date AS date,
             -- A security journalled in or out is an external flow whose
             -- magnitude is the POSITION's value, not the entry's cash amount.
@@ -528,6 +532,11 @@ class Portfolio::DailyReturns
                               AND #{fragment(:flow_class_sql)} IN ('external_inflow', 'external_outflow')
                               THEN COALESCE(#{journal_value_sql}, 0)
                               ELSE 0 END), 0) AS journal_flow,
+            -- Every journal leg's value, internal ones included: what a
+            -- journal put in the account's own net_market_flows.
+            COALESCE(SUM(CASE WHEN #{fragment(:journal_predicate)}
+                              THEN COALESCE(#{journal_value_sql}, 0)
+                              ELSE 0 END), 0) AS journal_value,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'income'
                               THEN -entries.amount * entry_fx.rate * fx.rate ELSE 0 END), 0) AS income,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'fee'
@@ -687,7 +696,62 @@ class Portfolio::DailyReturns
             -- include_excluded). A split parent is the exception: SyncCache
             -- skips it and its children carry the amount.
             AND #{not_split_parent_sql}
-          GROUP BY entries.date
+          GROUP BY entries.account_id, entries.date
+        ),
+        flows_by_date AS (
+          SELECT
+            date,
+            SUM(external_flow) AS external_flow,
+            SUM(journal_flow) AS journal_flow,
+            SUM(income) AS income,
+            SUM(fees) AS fees,
+            SUM(trade_fees) AS trade_fees,
+            BOOL_OR(flow_rate_missing) AS flow_rate_missing,
+            BOOL_OR(contribution_rate_missing) AS contribution_rate_missing,
+            BOOL_OR(journal_unpriced) AS journal_unpriced,
+            BOOL_OR(contribution_journal_unpriced) AS contribution_journal_unpriced
+          FROM flows_by_account_date
+          GROUP BY date
+        ),
+        -- Positions first priced on an account's first-ever balance row, when
+        -- that row opens holding nothing (start_non_cash_balance 0, which the
+        -- calculators write as the previous day's holdings value) and buys or
+        -- sells nothing. With no position held and none bought, nothing in
+        -- net_market_flows was earned: it is the value of positions that
+        -- appeared that day, arriving like the row's start_balance in
+        -- arrivals_by_date. A first row that holds or trades something keeps
+        -- its market move, since a gain on units bought that day is a return.
+        --
+        -- A journal is a trade with no amount, so it moves no non_cash_inflows,
+        -- but its value is in net_market_flows and is already a flow (or, between
+        -- two selected accounts, offset by the other leg): it is taken out here.
+        -- Converted at the previous day's rate, as `market` is. A missing rate
+        -- leaves the value NULL, out of both, and flagged in balances_by_date.
+        openings_by_date AS (
+          SELECT
+            fb.date,
+            COALESCE(SUM(fb.net_market_flows * fb.flows_factor * op.rate - COALESCE(fa.journal_value, 0)), 0) AS opened_value,
+            BOOL_OR(fb.net_market_flows <> 0 AND sa.currency <> :target_currency AND op.rate IS NULL) AS opening_rate_missing
+          FROM scoped_accounts sa
+          JOIN LATERAL (
+            SELECT b.date, b.start_non_cash_balance, b.non_cash_inflows, b.non_cash_outflows, b.net_market_flows, b.flows_factor
+            FROM balances b
+            WHERE b.account_id = sa.id
+              AND b.currency = sa.currency
+            ORDER BY b.date ASC
+            LIMIT 1
+          ) fb ON TRUE
+          LEFT JOIN flows_by_account_date fa ON fa.account_id = sa.id AND fa.date = fb.date
+          LEFT JOIN LATERAL (
+            SELECT #{rate_lookup('sa.currency', 'fb.date - 1')} AS rate
+          ) op ON TRUE
+          WHERE fb.start_non_cash_balance = 0
+            AND fb.non_cash_inflows = 0
+            AND fb.non_cash_outflows = 0
+            AND fb.date >= DATE :start_date
+            AND fb.date <= DATE :end_date
+            AND (sa.active_until_date IS NULL OR fb.date <= sa.active_until_date)
+          GROUP BY fb.date
         ),
         -- A journal that could not be valued on its own date, carried to the
         -- first later day on which the account's holding of that security has
@@ -869,13 +933,17 @@ class Portfolio::DailyReturns
         SELECT
           b.date,
           b.value_close,
-          b.value_open,
+          -- On the period's first day an opening reaches the series here, as
+          -- that first row's start_balance does; later it arrives.
+          b.value_open + CASE WHEN b.date = DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS value_open,
           -- The journal is now an external flow, so it must stop being a
           -- market move. Same value, same row, taken out of the driver that
           -- double-counted it.
           -- A commission on a trade is a fee, not a market loss: added back
           -- here and counted in `fees` below, so the identity is unchanged.
-          b.market - COALESCE(f.journal_flow, 0) - COALESCE(cj.carried_flow, 0) + COALESCE(f.trade_fees, 0) AS market,
+          -- An opening is value arriving (openings_by_date), not a market move.
+          b.market - COALESCE(f.journal_flow, 0) - COALESCE(cj.carried_flow, 0) + COALESCE(f.trade_fees, 0)
+            - COALESCE(o.opened_value, 0) AS market,
           b.revaluations,
           b.fx_effect,
           (b.rate_missing OR COALESCE(f.flow_rate_missing, false) OR COALESCE(cj.carry_rate_missing, false)
@@ -886,10 +954,12 @@ class Portfolio::DailyReturns
           -- shortfall is. An account arriving or departing at no rate is one
           -- too: its value is the composition_flow the line adds.
           (COALESCE(f.contribution_rate_missing, false) OR COALESCE(cj.carry_rate_missing, false)
-           OR COALESCE(arr.arrival_rate_missing, false) OR COALESCE(dep.departure_rate_missing, false)) AS contribution_rate_missing,
+           OR COALESCE(arr.arrival_rate_missing, false) OR COALESCE(dep.departure_rate_missing, false)
+           OR (b.date > DATE :start_date AND COALESCE(o.opening_rate_missing, false))) AS contribution_rate_missing,
           (COALESCE(f.contribution_journal_unpriced, false)
            OR COALESCE(cj.carry_contribution_incomplete, false)) AS contribution_journal_unpriced,
-          COALESCE(arr.arrived_value, 0) AS arrived_value,
+          COALESCE(arr.arrived_value, 0)
+            + CASE WHEN b.date > DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS arrived_value,
           COALESCE(dep.departed_value, 0) AS departed_value,
           -- A first priced day that repriced units other than an external
           -- journal's is suppressed for the same reason as the journal day,
@@ -906,6 +976,7 @@ class Portfolio::DailyReturns
         LEFT JOIN carried_journals_by_date cj ON cj.date = b.date
         LEFT JOIN arrivals_by_date arr ON arr.date = b.date
         LEFT JOIN departures_by_date dep ON dep.date = b.date
+        LEFT JOIN openings_by_date o ON o.date = b.date
         ORDER BY b.date
       SQL
     end

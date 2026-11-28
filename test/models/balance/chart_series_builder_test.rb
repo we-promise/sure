@@ -1030,6 +1030,19 @@ class Balance::ChartSeriesBuilderTest < ActiveSupport::TestCase
     assert_equal 2_100, amounts[1]
   end
 
+  # Positions a linked account already held when its history starts are first
+  # priced on its first row, with nothing held at the row's open. They are what
+  # the owner brought, so the line starts at them, not at the cash beside them.
+  test "positions first priced on an account's first row count as put in" do
+    account = create_portfolio_account(family: families(:empty))
+    lay_balance account: account, date: @day_one, opening: 20, closing: 1_020, market_flow: 1_000
+    lay_balance account: account, date: @day_one + 1, opening: 1_020, closing: 1_120, market_flow: 100, start_non_cash: 1_000
+
+    amounts = contributions_builder(account).net_contributions_series.values.map { |v| v.value.amount }
+
+    assert_equal [ 1_020, 1_020 ], amounts.first(2), "the next day's gain is a gain, not money put in"
+  end
+
   # A position moved in from another broker is money the owner put in, valued
   # at the position, by the same rule the returns engine uses.
   test "a security journalled in counts at its value" do
