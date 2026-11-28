@@ -3,6 +3,9 @@ vi:
   settings:
     appearances:
       show:
+        pin_lock_title: "Kh?a b?ng m? PIN"
+        pin_lock_subtitle: "Th?m y?u c?u nh?p m? PIN trong tr?nh duy?t n?y."
+        pin_lock_browser_session: "M? PIN ???c y?u c?u m?t l?n trong m?i phi?n tab tr?nh duy?t. Sure v?n m? kh?a khi b?n ?i?u h??ng trong tab ??."
         page_title: Giao diện
         theme_title: Giao diện
         theme_subtitle: Chọn giao diện ưa thích cho ứng dụng

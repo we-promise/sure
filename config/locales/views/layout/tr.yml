@@ -2,12 +2,14 @@
 tr:
   layouts:
     application:
+      disable_pin: "PIN kilidini devre d??? b?rak"
+      pin_disable_message: "PIN kilidini kapatmak i?in mevcut PIN?inizi girin. Ard?ndan yeni bir PIN belirleyebilirsiniz."
+      pin_status_enabled: "PIN kilidi bu taray?c?da etkin."
+      pin_status_disabled: "PIN kilidi bu taray?c?da etkin de?il."
       pin_lock: 'PIN kilidi'
-      pin_enabled_message: 'PIN kilidi etkin. Uygulaman?n kilidini a?mak i?in PIN?inizi girin.'
       pin_setup_title: 'PIN belirle'
       pin_setup_message: 'Bu cihazda uygulamay? kilitlemek i?in 4?8 haneli bir PIN se?in.'
       pin_label: 'PIN'
-      lock_now: '?imdi kilitle'
       enable_pin: 'PIN kilidini etkinle?tir'
       unlock: 'Kilidi a?'
       pin_prompt: 'Devam etmek i?in PIN?inizi girin.'

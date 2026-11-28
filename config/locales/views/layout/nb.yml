@@ -2,12 +2,14 @@
 nb:
   layouts:
     application:
+      disable_pin: "Deaktiver PIN-l?s"
+      pin_disable_message: "Skriv inn PIN-koden din for ? deaktivere PIN-l?sen. Etterp? kan du konfigurere en ny PIN-kode."
+      pin_status_enabled: "PIN-l?s er aktivert i denne nettleseren."
+      pin_status_disabled: "PIN-l?s er ikke aktivert i denne nettleseren."
       pin_lock: 'PIN-l?s'
-      pin_enabled_message: 'PIN-l?s er aktivert. Skriv inn PIN-koden for ? l?se opp appen.'
       pin_setup_title: 'Konfigurer PIN-kode'
       pin_setup_message: 'Velg en PIN-kode p? 4?8 sifre for ? l?se appen p? denne enheten.'
       pin_label: 'PIN-kode'
-      lock_now: 'L?s n?'
       enable_pin: 'Aktiver PIN-l?s'
       unlock: 'L?s opp'
       pin_prompt: 'Skriv inn PIN-koden for ? fortsette.'

@@ -2,12 +2,14 @@
 pt-BR:
   layouts:
     application:
+      disable_pin: "Desativar bloqueio por PIN"
+      pin_disable_message: "Digite seu PIN atual para desativar o bloqueio. Depois, voc? poder? configurar um novo PIN."
+      pin_status_enabled: "O bloqueio por PIN est? ativado neste navegador."
+      pin_status_disabled: "O bloqueio por PIN n?o est? ativado neste navegador."
       pin_lock: 'Bloqueio por PIN'
-      pin_enabled_message: 'O bloqueio por PIN est? ativado. Digite seu PIN para desbloquear o app.'
       pin_setup_title: 'Configurar PIN'
       pin_setup_message: 'Escolha um PIN de 4 a 8 d?gitos para bloquear o app neste dispositivo.'
       pin_label: 'PIN'
-      lock_now: 'Bloquear agora'
       enable_pin: 'Ativar bloqueio por PIN'
       unlock: 'Desbloquear'
       pin_prompt: 'Digite seu PIN para continuar.'

@@ -2,12 +2,14 @@
 pl:
   layouts:
     application:
+      disable_pin: "Wy??cz blokad? PIN"
+      pin_disable_message: "Wpisz obecny PIN, aby wy??czy? blokad?. Potem mo?esz ustawi? nowy PIN."
+      pin_status_enabled: "Blokada PIN jest w??czona w tej przegl?darce."
+      pin_status_disabled: "Blokada PIN nie jest w??czona w tej przegl?darce."
       pin_lock: 'Blokada kodem PIN'
-      pin_enabled_message: 'Blokada kodem PIN jest w??czona. Wpisz PIN, aby odblokowa? aplikacj?.'
       pin_setup_title: 'Ustaw kod PIN'
       pin_setup_message: 'Wybierz PIN sk?adaj?cy si? z 4?8 cyfr, aby zablokowa? aplikacj? na tym urz?dzeniu.'
       pin_label: 'PIN'
-      lock_now: 'Zablokuj teraz'
       enable_pin: 'W??cz blokad? kodem PIN'
       unlock: 'Odblokuj'
       pin_prompt: 'Wpisz PIN, aby kontynuowa?.'

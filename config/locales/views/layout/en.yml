@@ -2,12 +2,14 @@
 en:
   layouts:
     application:
+      disable_pin: "Disable PIN lock"
+      pin_disable_message: "Enter your current PIN to turn off PIN lock. You can set up a new PIN afterward."
+      pin_status_enabled: "PIN lock is enabled in this browser."
+      pin_status_disabled: "PIN lock is not enabled in this browser."
       pin_lock: 'PIN lock'
-      pin_enabled_message: 'PIN lock is enabled. Enter your PIN to unlock the app.'
       pin_setup_title: 'Set up a PIN'
       pin_setup_message: 'Choose a PIN between 4 and 8 digits to lock this app on this device.'
       pin_label: 'PIN'
-      lock_now: 'Lock now'
       enable_pin: 'Enable PIN lock'
       unlock: 'Unlock'
       pin_prompt: 'Enter your PIN to continue.'

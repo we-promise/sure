@@ -30,7 +30,7 @@ end %>
     data-app-layout-expanded-sidebar-class="<%= expanded_sidebar_class %>"
     data-app-layout-collapsed-sidebar-class="<%= collapsed_sidebar_class %>"
     data-app-layout-user-id-value="<%= Current.user.id %>"
-    <% %w[pin_lock pin_enabled_message pin_setup_title pin_setup_message pin_label lock_now enable_pin unlock pin_prompt pin_invalid storage_error pin_incorrect pin_try_later cancel].each do |key| %>
+    <% %w[pin_lock pin_setup_title pin_setup_message pin_label enable_pin unlock pin_prompt pin_invalid storage_error pin_incorrect pin_try_later cancel disable_pin pin_disable_message pin_status_enabled pin_status_disabled].each do |key| %>
     data-pin-lock-<%= key.tr("_", "-") %>-value="<%= t("layouts.application.#{key}") %>"
     <% end %>>
     <%= link_to t("layouts.application.skip_to_main"), "#main",

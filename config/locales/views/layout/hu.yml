@@ -2,12 +2,14 @@
 hu:
   layouts:
     application:
+      disable_pin: "PIN-z?r kikapcsol?sa"
+      pin_disable_message: "Add meg a jelenlegi PIN-k?dodat a PIN-z?r kikapcsol?s?hoz. Ezut?n ?j PIN-k?dot ?ll?thatsz be."
+      pin_status_enabled: "A PIN-z?r be van kapcsolva ebben a b?ng?sz?ben."
+      pin_status_disabled: "A PIN-z?r nincs bekapcsolva ebben a b?ng?sz?ben."
       pin_lock: 'PIN-z?r'
-      pin_enabled_message: 'A PIN-z?r be van kapcsolva. Add meg a PIN-k?dodat az alkalmaz?s felold?s?hoz.'
       pin_setup_title: 'PIN-k?d be?ll?t?sa'
       pin_setup_message: 'V?lassz 4?8 sz?mjegy? PIN-k?dot az alkalmaz?s z?rol?s?hoz ezen az eszk?z?n.'
       pin_label: 'PIN-k?d'
-      lock_now: 'Z?rol?s most'
       enable_pin: 'PIN-z?r bekapcsol?sa'
       unlock: 'Felold?s'
       pin_prompt: 'A folytat?shoz add meg a PIN-k?dodat.'

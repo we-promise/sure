@@ -2,12 +2,14 @@
 it:
   layouts:
     application:
+      disable_pin: "Disattiva il blocco con PIN"
+      pin_disable_message: "Inserisci il PIN attuale per disattivare il blocco. In seguito potrai configurare un nuovo PIN."
+      pin_status_enabled: "Il blocco con PIN ? attivo in questo browser."
+      pin_status_disabled: "Il blocco con PIN non ? attivo in questo browser."
       pin_lock: 'Blocco con PIN'
-      pin_enabled_message: 'Il blocco con PIN ? attivo. Inserisci il PIN per sbloccare l?app.'
       pin_setup_title: 'Imposta un PIN'
       pin_setup_message: 'Scegli un PIN da 4 a 8 cifre per bloccare l?app su questo dispositivo.'
       pin_label: 'PIN'
-      lock_now: 'Blocca ora'
       enable_pin: 'Attiva il blocco con PIN'
       unlock: 'Sblocca'
       pin_prompt: 'Inserisci il PIN per continuare.'

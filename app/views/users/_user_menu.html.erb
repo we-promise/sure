@@ -64,14 +64,6 @@
 
       <%= render DS::MenuItem.new(variant: "divider") %>
 
-      <%= render DS::Button.new(
-        variant: :ghost,
-        text: t("layouts.application.pin_lock"),
-        icon: "lock-keyhole",
-        class: "w-full justify-start",
-        data: { action: "pin-lock#manage" }
-      ) %>
-
       <%= render DS::MenuItem.new(variant: "button", roving: false, text: t(".log_out"), icon: "log-out", href: session_path(Current.session), method: :delete) %>
     <% end %>
   <% end %>

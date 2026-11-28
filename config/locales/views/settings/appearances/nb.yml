@@ -3,6 +3,9 @@ nb:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN-l?s"
+        pin_lock_subtitle: "Legg til PIN-foresp?rsel i denne nettleseren."
+        pin_lock_browser_session: "PIN-koden blir forespurt ?n gang per nettleser?kt i fanen. Sure forblir ul?st mens du navigerer i den fanen."
         modals_title: Modaler
         modals_subtitle: Tilpass oppførselen til modaler
         disable_modal_click_outside_title: Hold modaler åpne ved klikk utenfor

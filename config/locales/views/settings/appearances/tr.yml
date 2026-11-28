@@ -3,6 +3,9 @@ tr:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN kilidi"
+        pin_lock_subtitle: "Bu taray?c?ya PIN istemi ekleyin."
+        pin_lock_browser_session: "PIN, taray?c? sekmesi oturumu ba??na bir kez istenir. Bu sekmede Sure i?inde gezinirken kilit a??k kal?r."
         dashboard_subtitle: Panelin nasıl görüntüleneceğini özelleştirin
         dashboard_title: Panel
         dashboard_two_column_description: Panel bileşenlerini büyük ekranlarda iki

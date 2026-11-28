@@ -3,6 +3,9 @@ ro:
   settings:
     appearances:
       show:
+        pin_lock_title: "Blocare cu PIN"
+        pin_lock_subtitle: "Adaug? o solicitare de PIN ?n acest browser."
+        pin_lock_browser_session: "PIN-ul este solicitat o dat? pentru fiecare sesiune a filei. Sure r?m?ne deblocat c?t timp navighezi ?n acea fil?."
         modals_title: Ferestre modale
         modals_subtitle: Personalizați comportamentul ferestrelor modale
         disable_modal_click_outside_title: Mențineți ferestrele modale deschise la clic exterior

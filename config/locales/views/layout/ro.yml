@@ -2,12 +2,14 @@
 ro:
   layouts:
     application:
+      disable_pin: "Dezactiveaz? blocarea cu PIN"
+      pin_disable_message: "Introdu PIN-ul actual pentru a dezactiva blocarea. Apoi po?i configura un PIN nou."
+      pin_status_enabled: "Blocarea cu PIN este activat? ?n acest browser."
+      pin_status_disabled: "Blocarea cu PIN nu este activat? ?n acest browser."
       pin_lock: 'Blocare cu PIN'
-      pin_enabled_message: 'Blocarea cu PIN este activat?. Introdu PIN-ul pentru a debloca aplica?ia.'
       pin_setup_title: 'Configureaz? un PIN'
       pin_setup_message: 'Alege un PIN din 4?8 cifre pentru a bloca aplica?ia pe acest dispozitiv.'
       pin_label: 'PIN'
-      lock_now: 'Blocheaz? acum'
       enable_pin: 'Activeaz? blocarea cu PIN'
       unlock: 'Deblocheaz?'
       pin_prompt: 'Introdu PIN-ul pentru a continua.'

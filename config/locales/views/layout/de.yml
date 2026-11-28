@@ -2,12 +2,14 @@
 de:
   layouts:
     application:
+      disable_pin: "PIN-Sperre deaktivieren"
+      pin_disable_message: "Gib deine aktuelle PIN ein, um die PIN-Sperre zu deaktivieren. Danach kannst du eine neue PIN einrichten."
+      pin_status_enabled: "Die PIN-Sperre ist in diesem Browser aktiviert."
+      pin_status_disabled: "Die PIN-Sperre ist in diesem Browser nicht aktiviert."
       pin_lock: 'PIN-Sperre'
-      pin_enabled_message: 'Die PIN-Sperre ist aktiviert. Gib deine PIN ein, um die App zu entsperren.'
       pin_setup_title: 'PIN einrichten'
       pin_setup_message: 'Wähle eine PIN mit 4 bis 8 Ziffern, um die App auf diesem Ger?t zu sperren.'
       pin_label: 'PIN'
-      lock_now: 'Jetzt sperren'
       enable_pin: 'PIN-Sperre aktivieren'
       unlock: 'Entsperren'
       pin_prompt: 'Gib deine PIN ein, um fortzufahren.'

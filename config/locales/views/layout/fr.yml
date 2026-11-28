@@ -2,12 +2,14 @@
 fr:
   layouts:
     application:
+      disable_pin: "D?sactiver le verrouillage par code PIN"
+      pin_disable_message: "Saisissez votre code PIN actuel pour d?sactiver le verrouillage. Vous pourrez ensuite en configurer un nouveau."
+      pin_status_enabled: "Le verrouillage par code PIN est activ? dans ce navigateur."
+      pin_status_disabled: "Le verrouillage par code PIN n?est pas activ? dans ce navigateur."
       pin_lock: 'Verrouillage par code PIN'
-      pin_enabled_message: 'Le verrouillage par code PIN est activ?. Saisissez votre code PIN pour d?verrouiller l?application.'
       pin_setup_title: 'Configurer un code PIN'
       pin_setup_message: 'Choisissez un code PIN de 4 ? 8 chiffres pour verrouiller l?application sur cet appareil.'
       pin_label: 'Code PIN'
-      lock_now: 'Verrouiller'
       enable_pin: 'Activer le verrouillage par code PIN'
       unlock: 'D?verrouiller'
       pin_prompt: 'Saisissez votre code PIN pour continuer.'

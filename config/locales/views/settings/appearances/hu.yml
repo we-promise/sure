@@ -3,6 +3,9 @@ hu:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN-z?r"
+        pin_lock_subtitle: "PIN-k?dos felold?st adhatsz hozz? ehhez a b?ng?sz?h?z."
+        pin_lock_browser_session: "A PIN-k?dot b?ng?sz?laponk?nt egyszer k?ri a rendszer. A Sure feloldva marad, mik?zben ezen a lapon navig?lsz."
         page_title: Megjelenés
         theme_title: Téma
         theme_subtitle: Válassz egy előnyben részesített témát az alkalmazáshoz

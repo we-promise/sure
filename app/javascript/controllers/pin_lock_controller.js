@@ -1,17 +1,28 @@
 import { Controller } from "@hotwired/stimulus"
 
 const STORAGE_KEY = "sure.pinLock.v1"
+const SESSION_KEY = "sure.pinLock.authenticated"
 const MAX_ATTEMPTS = 5
 const LOCKOUT_MS = 30_000
 
 export default class extends Controller {
-  static targets = ["overlay", "title", "message", "input", "inputLabel", "submitLabel", "error", "cancel"]
+  static targets = [
+    "overlay",
+    "title",
+    "message",
+    "input",
+    "inputLabel",
+    "submitLabel",
+    "error",
+    "cancel",
+    "settingsButton",
+    "settingsStatus",
+  ]
 
   connect() {
     this.mode = "unlock"
     this.locked = false
     this.attempts = 0
-    this.onVisibilityChange = this.onVisibilityChange.bind(this)
 
     try {
       this.config = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")
@@ -19,12 +30,8 @@ export default class extends Controller {
       this.config = null
     }
 
-    if (this.enabled) this.lock()
-    document.addEventListener("visibilitychange", this.onVisibilityChange)
-  }
-
-  disconnect() {
-    document.removeEventListener("visibilitychange", this.onVisibilityChange)
+    this.refreshSettings()
+    if (this.enabled && !this.authenticatedForSession()) this.lock()
   }
 
   get enabled() {
@@ -41,9 +48,9 @@ export default class extends Controller {
     if (this.enabled) {
       this.mode = "manage"
       this.titleTarget.textContent = this.text("pin_lock")
-      this.messageTarget.textContent = this.text("pin_enabled_message")
+      this.messageTarget.textContent = this.text("pin_disable_message")
       this.inputLabelTarget.textContent = this.text("pin_label")
-      this.submitLabelTarget.textContent = this.text("lock_now")
+      this.submitLabelTarget.textContent = this.text("disable_pin")
       this.cancelTarget.classList.remove("hidden")
     } else {
       this.mode = "setup"
@@ -68,12 +75,14 @@ export default class extends Controller {
       try {
         this.config = await this.createConfig(pin)
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config))
+        if (!this.authenticateSession()) return
+        this.refreshSettings()
         this.hide()
       } catch (_error) {
         this.showError(this.text("storage_error"))
       }
     } else if (this.mode === "manage") {
-      await this.unlockForManagement(pin)
+      await this.disable(pin)
     } else {
       await this.unlock(pin)
     }
@@ -84,6 +93,7 @@ export default class extends Controller {
       const hash = await this.hashPin(pin, this.config.salt)
       if (hash === this.config.hash) {
         this.attempts = 0
+        if (!this.authenticateSession()) return
         this.hide()
       } else {
         this.recordAttempt()
@@ -94,7 +104,7 @@ export default class extends Controller {
     }
   }
 
-  async unlockForManagement(pin) {
+  async disable(pin) {
     try {
       const hash = await this.hashPin(pin, this.config.salt)
       if (hash !== this.config.hash) {
@@ -103,7 +113,11 @@ export default class extends Controller {
         return
       }
 
-      this.lock()
+      localStorage.removeItem(STORAGE_KEY)
+      sessionStorage.removeItem(SESSION_KEY)
+      this.config = null
+      this.refreshSettings()
+      this.hide()
     } catch (_error) {
       this.showError(this.text("storage_error"))
     }
@@ -133,10 +147,6 @@ export default class extends Controller {
     requestAnimationFrame(() => this.inputTarget.focus())
   }
 
-  onVisibilityChange() {
-    if (document.visibilityState === "hidden" && this.enabled) this.lock()
-  }
-
   hide() {
     this.locked = false
     this.overlayTarget.classList.add("hidden")
@@ -162,6 +172,31 @@ export default class extends Controller {
     const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"])
     const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256)
     return Array.from(new Uint8Array(bits), (byte) => byte.toString(16).padStart(2, "0")).join("")
+  }
+
+  authenticatedForSession() {
+    try {
+      return sessionStorage.getItem(SESSION_KEY) === "true"
+    } catch (_error) {
+      return false
+    }
+  }
+
+  authenticateSession() {
+    try {
+      sessionStorage.setItem(SESSION_KEY, "true")
+      return true
+    } catch (_error) {
+      this.showError(this.text("storage_error"))
+      return false
+    }
+  }
+
+  refreshSettings() {
+    if (!this.hasSettingsButtonTarget) return
+
+    this.settingsButtonTarget.textContent = this.enabled ? this.text("disable_pin") : this.text("enable_pin")
+    this.settingsStatusTarget.textContent = this.enabled ? this.text("pin_status_enabled") : this.text("pin_status_disabled")
   }
 
   recordAttempt() {

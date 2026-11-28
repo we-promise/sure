@@ -2,12 +2,14 @@
 ca:
   layouts:
     application:
+      disable_pin: "Desactiva el bloqueig amb PIN"
+      pin_disable_message: "Introdueix el PIN actual per desactivar el bloqueig. Despr?s en podr?s configurar un de nou."
+      pin_status_enabled: "El bloqueig amb PIN est? activat en aquest navegador."
+      pin_status_disabled: "El bloqueig amb PIN no est? activat en aquest navegador."
       pin_lock: 'Bloqueig amb PIN'
-      pin_enabled_message: 'El bloqueig amb PIN est? activat. Introdueix el PIN per desbloquejar l?aplicaci?.'
       pin_setup_title: 'Configura un PIN'
       pin_setup_message: 'Tria un PIN de 4 a 8 d?gits per bloquejar l?aplicaci? en aquest dispositiu.'
       pin_label: 'PIN'
-      lock_now: 'Bloqueja ara'
       enable_pin: 'Activa el bloqueig amb PIN'
       unlock: 'Desbloqueja'
       pin_prompt: 'Introdueix el PIN per continuar.'

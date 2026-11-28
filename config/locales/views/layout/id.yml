@@ -2,12 +2,14 @@
 id:
   layouts:
     application:
+      disable_pin: "Nonaktifkan kunci PIN"
+      pin_disable_message: "Masukkan PIN saat ini untuk menonaktifkan kunci PIN. Setelah itu, Anda dapat mengatur PIN baru."
+      pin_status_enabled: "Kunci PIN aktif di browser ini."
+      pin_status_disabled: "Kunci PIN tidak aktif di browser ini."
       pin_lock: 'Kunci PIN'
-      pin_enabled_message: 'Kunci PIN aktif. Masukkan PIN untuk membuka kunci aplikasi.'
       pin_setup_title: 'Atur PIN'
       pin_setup_message: 'Pilih PIN 4 hingga 8 digit untuk mengunci aplikasi ini di perangkat ini.'
       pin_label: 'PIN'
-      lock_now: 'Kunci sekarang'
       enable_pin: 'Aktifkan kunci PIN'
       unlock: 'Buka kunci'
       pin_prompt: 'Masukkan PIN untuk melanjutkan.'
