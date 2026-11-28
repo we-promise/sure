@@ -1654,6 +1654,93 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview shows a printed statement's gap from the records as its own line" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Charge after the close", date: Date.new(2026, 10, 12), amount: 50, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 1200, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 gap"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 1 do
+        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap")
+        assert_select "span", text: Money.new(200, "USD").format
+      end
+      assert_no_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
+    end
+  end
+
+  test "credit card overview labels a gap the records hold and the statement does not" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 800, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 gap"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 1 do
+        assert_select "span", text: I18n.t("credit_cards.tabs.overview.statement_gap_on_records")
+        assert_select "span", text: Money.new(200, "USD").format
+      end
+      assert_select "[data-testid=statement-gap] span", text: I18n.t("credit_cards.tabs.overview.statement_gap"), count: 0
+    end
+  end
+
+  test "credit card overview shows no gap line when the statement matches the records" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 1000, currency: "USD",
+        entryable: Transaction.new
+      )
+      statement = AccountStatement.new(
+        family: account.family, account: account, period_start_on: Date.new(2026, 9, 11),
+        period_end_on: Date.new(2026, 10, 10), closing_balance: 1000, currency: "USD"
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 match"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid=statement-gap]", count: 0
+    end
+  end
+
   test "credit card overview shows the credit label when a credit outlives the due date" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)

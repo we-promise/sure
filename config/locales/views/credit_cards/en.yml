@@ -91,6 +91,8 @@ en:
         scheduled_payment: Scheduled payment %{amount} on %{date}
         since_last_statement: Since Last Statement
         statement_balance: Statement Balance
+        statement_gap: Not in your account's records
+        statement_gap_on_records: On your records, not on the statement
         status_paid: Paid
         status_partial: Partially paid
         multi_currency_unavailable: This statement adds up entries recorded in more
