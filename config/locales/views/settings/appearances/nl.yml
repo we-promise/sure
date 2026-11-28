@@ -5,7 +5,7 @@ nl:
       show:
         pin_lock_title: "Pincodevergrendeling"
         pin_lock_subtitle: "Voeg een pincodeverzoek toe aan deze browser."
-        pin_lock_browser_session: "Je pincode wordt ??n keer per browsersessie in een tabblad gevraagd. Sure blijft ontgrendeld terwijl je in dat tabblad navigeert."
+        pin_lock_browser_session: "Je pincode wordt één keer per browsersessie in een tabblad gevraagd. Sure blijft ontgrendeld terwijl je in dat tabblad navigeert."
         page_title: "Weergave"
         theme_title: "Thema"
         theme_subtitle: "Kies een voorkeursthema voor de app"

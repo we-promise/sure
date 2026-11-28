@@ -4,8 +4,8 @@ pt-BR:
     appearances:
       show:
         pin_lock_title: "Bloqueio por PIN"
-        pin_lock_subtitle: "Adicione uma solicita??o de PIN a este navegador."
-        pin_lock_browser_session: "O PIN ser? solicitado uma vez por sess?o da aba. O Sure permanecer? desbloqueado enquanto voc? navegar nessa aba."
+        pin_lock_subtitle: "Adicione uma solicitação de PIN a este navegador."
+        pin_lock_browser_session: "O PIN será solicitado uma vez por sessão da aba. O Sure permanecerá desbloqueado enquanto você navegar nessa aba."
         page_title: Aparência
         theme_title: Tema
         theme_subtitle: Escolha um tema preferido para o aplicativo

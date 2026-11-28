@@ -4,8 +4,8 @@ ca:
     appearances:
       show:
         pin_lock_title: "Bloqueig amb PIN"
-        pin_lock_subtitle: "Afegeix una sol?licitud de PIN en aquest navegador."
-        pin_lock_browser_session: "El PIN es demana una vegada per sessi? de pestanya. Sure continuar? desbloquejat mentre naveguis en aquesta pestanya."
+        pin_lock_subtitle: "Afegeix una sol·licitud de PIN en aquest navegador."
+        pin_lock_browser_session: "El PIN es demana una vegada per sessió de pestanya. Sure continuarà desbloquejat mentre naveguis en aquesta pestanya."
         dashboard_subtitle: Personalitza com es mostra el tauler de control
         dashboard_title: Tauler de control
         dashboard_two_column_description: Mostra els ginys del tauler en dues columnes

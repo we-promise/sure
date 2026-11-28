@@ -3,9 +3,9 @@ zh-CN:
   settings:
     appearances:
       show:
-        pin_lock_title: "PIN ???"
-        pin_lock_subtitle: "???????? PIN ????"
-        pin_lock_browser_session: "???????????????? PIN ?????????? Sure ???????"
+        pin_lock_title: "PIN 锁定"
+        pin_lock_subtitle: "为此浏览器添加 PIN 码验证。"
+        pin_lock_browser_session: "每个浏览器标签页会话只需输入一次 PIN 码。在该标签页中浏览 Sure 时，锁定状态会保持解锁。"
         page_title: 外观
         theme_title: 主题
         theme_subtitle: 为应用选择偏好的主题
