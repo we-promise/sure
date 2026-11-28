@@ -16,12 +16,13 @@ Reference:
 ## Connect
 
 For first-time setup, use the shared starting-point instructions in
-[docs/agents/starting-point.md](https://github.com/we-promise/sure/blob/main/docs/agents/starting-point.md)
+[starting-point.md](../sure-get-started/starting-point.md)
 (see the `sure-get-started` skill); they cover connecting over MCP or
 `sure-cli`, the permission limits and a first read-only check.
 
-Endpoint: `POST /mcp` on the Sure host (this plugin's `.mcp.json` uses
-`http://localhost:3000/mcp`).
+Endpoint: `POST /mcp` on the Sure host. This plugin's `.mcp.json` defaults
+to `http://localhost:3000/mcp`; set `SURE_URL` (no trailing slash) to point
+at a remote instance (Claude Code expands `${SURE_URL:-http://localhost:3000}/mcp`).
 
 - **OAuth (recommended):** clients discover
   `/.well-known/oauth-protected-resource`, register with `POST /register`,

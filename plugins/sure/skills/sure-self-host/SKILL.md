@@ -80,8 +80,9 @@ TLS-terminating proxy prefer `ALLOWED_ORIGINS`.
 
 Once the instance is up and the first account exists, connect an assistant
 with the shared starting-point instructions in
-[docs/agents/starting-point.md](https://github.com/we-promise/sure/blob/main/docs/agents/starting-point.md)
+[starting-point.md](../sure-get-started/starting-point.md)
 (`sure-get-started` skill), using the instance URL you exposed above.
+Set `SURE_URL` to that URL so this plugin's `.mcp.json` targets it.
 
 ## Applying changes
 

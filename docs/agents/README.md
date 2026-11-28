@@ -8,7 +8,7 @@ It is plain text with one placeholder, `{{base_url}}`, so the same wording serve
 
 | Consumer | How it uses the file |
 |----------|----------------------|
-| Plugin skills (`plugins/sure`) | The `sure-get-started` skill, and pointers in `sure-mcp`, `sure-api` and `sure-self-host`, tell the agent to read the file from this repository and replace `{{base_url}}` with the user's instance URL (`http://localhost:3000` by default). |
+| Plugin skills (`plugins/sure`) | A copy ships at `plugins/sure/skills/sure-get-started/starting-point.md`. The `sure-get-started` skill, and pointers in `sure-mcp`, `sure-api` and `sure-self-host`, tell the agent to read that bundled file and replace `{{base_url}}` with the user's instance URL (`http://localhost:3000` by default, or `SURE_URL` when set for the plugin MCP config). |
 | Onboarding Tools/AI step ("Bring your own AI agent" textarea) | Read the file and substitute `base_url`; see below. |
 | End-to-end tests | Render the file for the test instance and assert on the result, for example that `{{base_url}}` is gone and `/mcp` answers. |
 
@@ -34,3 +34,6 @@ with normal ERB escaping (`<%= %>`), which keeps it from closing the textarea or
 Keep it to routes and commands that exist today (`/mcp`, `/settings/mcp`, `/.well-known/oauth-protected-resource`,
 `/register`, `sure-cli login`) and update it together with [`docs/hosting/mcp.md`](../hosting/mcp.md) when those change.
 Use `{{base_url}}` for every instance URL and add no other placeholders without updating every consumer.
+When you change this file, copy the same bytes to
+`plugins/sure/skills/sure-get-started/starting-point.md` so the plugin and the onboarding textarea stay in sync
+(`test/lib/agent_starting_point_test.rb` asserts they are identical).

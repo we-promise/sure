@@ -20,7 +20,7 @@ and the other files in
 
 To connect an assistant to an instance for the first time, follow the shared
 starting-point instructions in
-[docs/agents/starting-point.md](https://github.com/we-promise/sure/blob/main/docs/agents/starting-point.md)
+[starting-point.md](../sure-get-started/starting-point.md)
 (`sure-get-started` skill); `sure-cli` is covered there too.
 
 Generate an API key in account settings and send it as `X-Api-Key`, or

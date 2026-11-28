@@ -12,13 +12,14 @@ description: >-
 
 The instructions live in one shared file, the same text Sure's onboarding
 shows under "Give your agent a starting point":
-[docs/agents/starting-point.md](https://github.com/we-promise/sure/blob/main/docs/agents/starting-point.md)
-(raw: `https://raw.githubusercontent.com/we-promise/sure/main/docs/agents/starting-point.md`).
+[starting-point.md](starting-point.md) (shipped with this skill; keep it
+identical to `docs/agents/starting-point.md` in the Sure repo).
 
 1. Ask the user for their Sure instance URL, or use `http://localhost:3000`
-   (the URL in this plugin's `.mcp.json`) if they are running it locally.
-   Drop any trailing slash.
-2. Read the file and replace every `{{base_url}}` with that URL.
+   (the default in this plugin's `.mcp.json`; override with `SURE_URL` for a
+   remote host) if they are running it locally. Drop any trailing slash.
+2. Read [starting-point.md](starting-point.md) and replace every
+   `{{base_url}}` with that URL.
 3. Follow the resulting instructions as written, including its limits:
    get approval before every write, never ask for passwords, keys or tokens
    in chat, and ask before `review_transfer`, which writes immediately.
