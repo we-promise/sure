@@ -225,7 +225,7 @@ module Assistant::Function::RuleSupport
         return [ "#{path}: value is required for #{type}." ] if value.blank?
 
         allowed = allowed_values(type)
-        allowed += saved_merchant_values(rule) if type == "set_transaction_merchant"
+        allowed += saved_action_values(rule, type) if type.in?(%w[set_transaction_merchant set_as_transfer_or_payment])
         return [ "#{path}: '#{value}' is not a valid value for #{type}. #{value_hint(type)}" ] if allowed && !allowed.include?(value)
       end
 
@@ -246,11 +246,12 @@ module Assistant::Function::RuleSupport
       [ e.message ]
     end
 
-    # A merchant another member saved on the rule may be on accounts this user
-    # can't see. Re-submitting the rule keeps it, as the rule form does (see
-    # Rule::Action#options), without letting the user pick it anew elsewhere.
-    def saved_merchant_values(rule)
-      rule.actions.select { |action| action.persisted? && action.action_type == "set_transaction_merchant" }
+    # A merchant or transfer target another member saved on the rule may be
+    # one this user can't pick. Re-submitting the rule keeps it, as the rule
+    # form does (see Rule::Action#options), without letting the user pick it
+    # anew elsewhere.
+    def saved_action_values(rule, type)
+      rule.actions.select { |action| action.persisted? && action.action_type == type }
         .map { |action| action.value_was.to_s }
     end
 

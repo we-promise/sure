@@ -239,9 +239,22 @@ class Transfer < ApplicationRecord
 
   # Accounts that change when this transfer goes away with one of its legs:
   # the fee transactions are deleted, and a counterpart that counts transfers
-  # moves its balance.
-  def accounts_changed_by_removal
-    (Account.where(id: fee_transactions.joins(:entry).select("entries.account_id")).to_a + transfer_counting_accounts).uniq
+  # moves its balance. A split fee goes with its parts, and a transfer on one
+  # of those parts goes with it.
+  def accounts_changed_by_removal(seen = Set.new)
+    return [] unless seen.add?(id)
+
+    fee_accounts = Account.where(id: fee_transactions.joins(:entry).select("entries.account_id")).to_a
+    part_accounts = fee_split_part_transfers.flat_map { |transfer| transfer.accounts_changed_by_removal(seen) }
+    (fee_accounts + transfer_counting_accounts + part_accounts).uniq
+  end
+
+  # Transfers whose leg is a part of one of this transfer's split fees.
+  def fee_split_part_transfers
+    fee_entry_ids = Entry.where(entryable_type: "Transaction", entryable_id: fee_transactions.select(:id)).select(:id)
+    part_ids = Entry.where(parent_entry_id: fee_entry_ids, entryable_type: "Transaction").select(:entryable_id)
+
+    Transfer.where(inflow_transaction_id: part_ids).or(Transfer.where(outflow_transaction_id: part_ids)).to_a
   end
 
   # Accounts whose balance moves if this transfer goes away.

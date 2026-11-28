@@ -150,9 +150,16 @@ class TransfersController < ApplicationController
   def destroy
     return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
 
-    # A link the Wise sync makes again on its own is rejected instead, so it
-    # stays removed.
-    WiseItem::InterbalanceLinker.relinks?(@transfer) ? @transfer.reject! : @transfer.destroy!
+    unlinked = @transfer.with_lock do
+      next false unless unlink_permitted?
+
+      # A link the Wise sync makes again on its own is rejected instead, so it
+      # stays removed.
+      WiseItem::InterbalanceLinker.relinks?(@transfer) ? @transfer.reject! : @transfer.destroy!
+      true
+    end
+    return render_account_not_authorized(transactions_url) unless unlinked
+
     redirect_back_or_to transactions_url, notice: t(".success")
   end
 
@@ -255,8 +262,11 @@ class TransfersController < ApplicationController
       # Locked, so a confirmation landing meanwhile cannot change what the
       # rejection undoes after the response was chosen.
       in_place = @transfer.with_lock do
+        next :denied unless unlink_permitted?
+
         rejection_redraws_in_place?.tap { @transfer.reject! }
       end
+      return render_account_not_authorized(transactions_url) if in_place == :denied
 
       respond_to do |format|
         format.html { redirect_back_or_to transactions_url, notice: t(".success") }
@@ -348,6 +358,12 @@ class TransfersController < ApplicationController
       changed_accounts.find { |account| !writable_ids.include?(account.id) } || writable_endpoint
     end
 
+    # Checked again under the row lock: a confirm or a fee that landed since
+    # the first check changes which accounts unlinking moves.
+    def unlink_permitted?
+      Current.family.accounts.writable_by(Current.user).exists?(id: unlink_permission_account.id)
+    end
+
     def transfer_params
       params.require(:transfer).permit(:from_account_id, :to_account_id, :amount, :date, :name, :excluded, :exchange_rate, :source_fee_amount, :destination_fee_amount, tag_ids: [])
     end
@@ -426,8 +442,9 @@ class TransfersController < ApplicationController
 
       current_source_fee = @transfer.derived_source_fee_amount
       current_destination_fee = @transfer.derived_destination_fee_amount
-      source_fee_changed = new_source_fee.present? && new_source_fee.to_d != current_source_fee
-      dest_fee_changed = new_destination_fee.present? && new_destination_fee.to_d != current_destination_fee
+      # A split fee's amount belongs to its split, like a split part's below.
+      source_fee_changed = new_source_fee.present? && new_source_fee.to_d != current_source_fee && !split_fee?(@transfer.from_account)
+      dest_fee_changed = new_destination_fee.present? && new_destination_fee.to_d != current_destination_fee && !split_fee?(@transfer.to_account)
       # A split part's amount belongs to the split: changing it here would make
       # the parts stop adding up to the parent.
       amount_changed = new_amount.present? && new_amount.to_d != @transfer.amount.to_d && !split_part_leg?
@@ -468,6 +485,10 @@ class TransfersController < ApplicationController
 
       @transfer.save!
       true
+    end
+
+    def split_fee?(account)
+      @transfer.fee_transactions.any? { |fee| fee.entry.account_id == account.id && fee.entry.split_parent? }
     end
 
     def split_part_leg?
