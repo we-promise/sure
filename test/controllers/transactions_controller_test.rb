@@ -801,6 +801,148 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-stream[target='#{dom_id(@entry, :category_provenance)}'] [data-testid='category-provenance']"
   end
 
+
+  test "turbo_stream update renders balance from explicit view_ctx/is_filtered params without referer" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch transaction_url(@entry), params: {
+      view_ctx: "account",
+      is_filtered: "0",
+      entry: {
+        name: "Updated name",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    entry_row_html = turbo_stream_row_html(@entry)
+    assert_match(/w-30 shrink-0 justify-end/, entry_row_html, "unfiltered account context should render the running balance")
+  end
+
+  test "turbo_stream update renders calculator-backed running balance" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+    create_transaction(account: @entry.account, name: "Same Day Sibling", amount: 5, date: @entry.date)
+
+    patch transaction_url(@entry), params: {
+      view_ctx: "account",
+      is_filtered: "0",
+      entry: {
+        name: "Updated name",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    expected = Account::RunningBalanceCalculator.new([ @entry.reload ]).running_balances[@entry.id]
+    assert_includes turbo_stream_row_html(@entry), ApplicationController.helpers.format_money(expected)
+  end
+
+  test "turbo_stream update hides balance for explicit filtered account context" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch transaction_url(@entry), params: {
+      view_ctx: "account",
+      is_filtered: "1",
+      entry: {
+        name: "Updated name",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_no_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry))
+    row_links = Nokogiri::HTML.fragment(turbo_stream_row_html(@entry)).css("a").map { |link| link["href"] }
+    assert_includes row_links, entry_path(@entry, view_ctx: "account", is_filtered: true)
+  end
+
+  test "turbo_stream update hides balance for explicit global context" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch transaction_url(@entry), params: {
+      view_ctx: "global",
+      is_filtered: "0",
+      entry: {
+        name: "Updated name",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }, as: :turbo_stream
+
+    assert_response :success
+    assert_no_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry))
+  end
+
+  test "explicit view_ctx params win over referer" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch transaction_url(@entry), params: {
+      view_ctx: "global",
+      is_filtered: "0",
+      entry: {
+        name: "Updated name",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }, headers: { "Referer" => account_url(@entry.account) }, as: :turbo_stream
+
+    assert_response :success
+    assert_no_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry),
+      "explicit global context must win over an account referer")
+  end
+
+  test "turbo_stream update falls back to referer when explicit params are absent" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+
+    patch transaction_url(@entry), params: {
+      entry: {
+        name: "Updated name",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }, headers: { "Referer" => account_url(@entry.account) }, as: :turbo_stream
+
+    assert_response :success
+    assert_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry),
+      "unfiltered account referer fallback should render the running balance")
+
+    patch transaction_url(@entry), params: {
+      entry: {
+        name: "Updated again",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }, headers: { "Referer" => "#{account_url(@entry.account)}?search=foo" }, as: :turbo_stream
+
+    assert_response :success
+    assert_no_match(/w-30 shrink-0 justify-end/, turbo_stream_row_html(@entry),
+      "filtered account referer fallback should hide the running balance")
+  end
+
+  test "show drawer renders explicit view_ctx/is_filtered hidden fields" do
+    get transaction_url(@entry, view_ctx: "account", is_filtered: "1")
+
+    assert_response :success
+    assert_select "form[action='#{transaction_path(@entry)}']:has(input[name='_method'][value='patch'])", minimum: 5 do |forms|
+      forms.each do |form|
+        assert_select form, "input[type='hidden'][name='view_ctx'][value='account']", count: 1
+        assert_select form, "input[type='hidden'][name='is_filtered'][value='1']", count: 1
+      end
+    end
+    assert_select "input#view_ctx", count: 0
+    assert_select "input#is_filtered", count: 0
+  end
+
+  test "failed update re-render keeps explicit view_ctx/is_filtered hidden fields" do
+    patch transaction_url(@entry), params: {
+      view_ctx: "account",
+      is_filtered: "1",
+      entry: {
+        name: "",
+        entryable_attributes: { id: @entry.entryable_id }
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[type='hidden'][name='view_ctx'][value='account']", minimum: 1
+    assert_select "input[type='hidden'][name='is_filtered'][value='1']", minimum: 1
+  end
+
   test "transaction count represents filtered total" do
     family = families(:empty)
     sign_in users(:empty)
@@ -1070,6 +1212,29 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(@entry.entryable, "tag_summary_mobile")}", text: /#{tags(:one).name}/
   end
 
+  test "transfer controls render once in standard and compact rows" do
+    outflow = create_transaction(name: "Transfer placement regression", amount: 25)
+    inflow = create_transaction(account: accounts(:credit_card), amount: -25)
+    Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction)
+    match_id = dom_id(outflow.transaction, :transfer_match)
+
+    [ false, true ].each do |compact|
+      @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => true, "transactions_compact" => compact))
+
+      [ transactions_url(q: { search: outflow.name }), account_url(outflow.account, tab: "activity") ].each do |url|
+        get url
+
+        assert_response :success
+        assert_select "turbo-frame##{dom_id(outflow)}" do
+          assert_select "##{match_id}", count: 1
+          assert_select "##{match_id} button[aria-label=?]", I18n.t("transactions.transfer_match.confirm_match"), count: 1
+          assert_select "##{match_id} button[aria-label=?]", I18n.t("transactions.transfer_match.reject_match"), count: 1
+          assert_select "[data-tag-fit-bounds='0.5'] ##{match_id}", count: 0 unless compact
+        end
+      end
+    end
+  end
+
   test "split parent rows mark amount as privacy-sensitive" do
     entry = create_transaction(account: accounts(:depository), amount: 100, name: "Split parent")
 
@@ -1099,7 +1264,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     drawer_link = row.at_css("a[data-clickable-row-target='link']")
 
     assert_equal "click->clickable-row#open", row["data-action"]
-    assert_equal entry_path(@entry), drawer_link["href"]
+    assert_equal entry_path(@entry, view_ctx: "global", is_filtered: false), drawer_link["href"]
   end
 
   test "split parent row delegates whole-row clicks to the drawer link" do
@@ -1118,7 +1283,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     drawer_link = row.at_css("a[data-clickable-row-target='link']")
 
     assert_equal "click->clickable-row#open", row["data-action"]
-    assert_equal entry_path(entry), drawer_link["href"]
+    assert_equal entry_path(entry, view_ctx: "global", is_filtered: false), drawer_link["href"]
   end
 
   test "can paginate" do
@@ -2486,365 +2651,6 @@ end
     end
   end
 
-  test "index with ai_status=current renders the AI filter badge" do
-    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
-
-    get transactions_url(q: { ai_status: [ "current" ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li p", text: "AI", count: 1
-    assert_select "#entry_#{@entry.id}", count: 1
-  end
-
-  test "index with ai_status=history renders the AI history filter badge" do
-    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
-    @entry.entryable.update!(category: categories(:subcategory))
-
-    get transactions_url(q: { ai_status: [ "history" ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li p", text: "AI history", count: 1
-    assert_select "#entry_#{@entry.id}", count: 1
-  end
-
-  test "index with ai_status=current excludes history-only transactions" do
-    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
-    @entry.entryable.update!(category: categories(:subcategory))
-
-    get transactions_url(q: { ai_status: [ "current" ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li p", text: "AI", count: 1
-    assert_select "#entry_#{@entry.id}", count: 0
-  end
-
-  test "index ignores unsupported ai_status values without rendering a badge" do
-    get transactions_url(q: { ai_status: [ "bogus" ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li", count: 0
-    assert_no_match(/translation missing/, response.body)
-
-    # The bogus value must be dropped entirely, not applied as a filter
-    assert_select "#entry_#{@entry.id}", count: 1
-  end
-
-  test "clear_filter removes an ai_status value and redirects" do
-    delete clear_filter_transactions_url(
-      param_key: "ai_status",
-      param_value: "current",
-      q: { ai_status: [ "current" ] }
-    )
-
-    assert_response :redirect
-    assert_includes response.location, "filter_cleared=1"
-    assert_no_match(/ai_status/, response.location)
-  end
-
-  test "index says which currencies are left out of its totals" do
-    family = @user.family
-    family.accounts.create!(name: "KRW Savings", balance: 1_000_000, currency: "KRW", accountable: Depository.new)
-
-    get transactions_path
-    assert_response :ok
-
-    assert_select "[data-testid='missing-exchange-rates']", text: /No exchange rate from KRW to USD is stored yet, so some totals may leave out amounts in KRW/
-  end
-
-  test "index with attachment_status=with lists only transactions that have a file" do
-    @entry.entryable.attachments.attach(io: StringIO.new("invoice"), filename: "invoice.pdf", content_type: "application/pdf")
-
-    get transactions_url(q: { attachment_status: [ "with" ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li p", text: "With attachment", count: 1
-    assert_select "#entry_#{@entry.id}", count: 1
-  end
-
-  test "index with attachment_status=without hides transactions that have a file" do
-    @entry.entryable.attachments.attach(io: StringIO.new("invoice"), filename: "invoice.pdf", content_type: "application/pdf")
-
-    get transactions_url(q: { attachment_status: [ "without" ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li p", text: "Without attachment", count: 1
-    assert_select "#entry_#{@entry.id}", count: 0
-  end
-
-  test "index names the account on an account_ids filter chip" do
-    account = @entry.account
-
-    get transactions_url(q: { account_ids: [ account.id ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li p", text: account.name, count: 1
-    assert_select "#transaction-search-filters li p", text: account.id, count: 0
-  end
-
-  test "index renders a blank account filter value without failing" do
-    get transactions_url(q: { account_ids: [ "" ], accounts: [ "" ] })
-
-    assert_response :success
-  end
-
-  test "index ignores unsupported attachment_status values without rendering a badge" do
-    get transactions_url(q: { attachment_status: [ "bogus" ] })
-
-    assert_response :success
-    assert_select "#transaction-search-filters li", count: 0
-    assert_select "#entry_#{@entry.id}", count: 1
-  end
-
-  test "clear_filter removes an attachment_status value and redirects" do
-    delete clear_filter_transactions_url(
-      param_key: "attachment_status",
-      param_value: "without",
-      q: { attachment_status: [ "without" ] }
-    )
-
-    assert_response :redirect
-    assert_includes response.location, "filter_cleared=1"
-    assert_no_match(/attachment_status/, response.location)
-  end
-
-  test "an unconfirmed auto-matched transfer keeps its category menu in the list" do
-    outflow = create_transaction(account: accounts(:depository), amount: 500, name: "PENDING_MATCH_OUT").transaction
-    inflow = create_transaction(account: accounts(:credit_card), amount: -500).transaction
-    Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow)
-
-    get transactions_url
-
-    assert_response :success
-    assert_select "##{dom_id(outflow, "category_menu_desktop")} [data-ds--popover-frame-id-value='category_dropdown']"
-  end
-
-  test "deleting a split is refused while a part is linked as a transfer" do
-    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
-    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
-    link_split_part_to_loan(part)
-
-    assert_no_difference [ "Entry.count", "Transfer.count" ] do
-      delete transaction_url(parent)
-    end
-
-    assert_equal I18n.t("account.entries.destroy.part_transferred"), flash[:alert]
-  end
-
-  test "update keeps a split part's amount, currency and kind" do
-    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
-    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
-    link_split_part_to_loan(part)
-    part.transaction.update!(kind: "loan_payment")
-
-    patch transaction_url(part), params: {
-      entry: {
-        amount: "75",
-        currency: "EUR",
-        nature: "outflow",
-        notes: "Principal part",
-        entryable_type: "Transaction",
-        entryable_attributes: { id: part.entryable_id, kind: "standard" }
-      }
-    }
-
-    part.reload
-    assert_equal 60, part.amount
-    assert_equal "USD", part.currency
-    assert_equal "loan_payment", part.transaction.kind
-    assert_equal "Principal part", part.notes
-  end
-
-  test "update drops a category sent for a matched transfer's inflow leg" do
-    outflow = Transaction.create!(kind: "investment_contribution")
-    Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
-    inflow = Transaction.create!(kind: "funds_movement")
-    inflow_entry = Entry.create!(account: accounts(:investment), entryable: inflow, name: "Contribution", amount: -500, currency: "USD", date: Date.current)
-    Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
-
-    patch transaction_url(inflow_entry), params: {
-      entry: {
-        notes: "Monthly savings",
-        entryable_type: "Transaction",
-        entryable_attributes: { id: inflow.id, category_id: categories(:income).id }
-      }
-    }
-
-    assert_nil inflow.reload.category_id
-    assert_equal "Monthly savings", inflow_entry.reload.notes
-  end
-
-  test "update drops a category for a matched inflow leg whose kind was edited to standard" do
-    outflow = Transaction.create!(kind: "investment_contribution")
-    Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
-    inflow = Transaction.create!(kind: "standard")
-    inflow_entry = Entry.create!(account: accounts(:investment), entryable: inflow, name: "Contribution", amount: -500, currency: "USD", date: Date.current)
-    Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
-
-    patch transaction_url(inflow_entry), params: {
-      entry: { entryable_type: "Transaction", entryable_attributes: { id: inflow.id, category_id: categories(:income).id } }
-    }
-
-    assert_nil inflow.reload.category_id
-  end
-
-  test "drawer shows a matched transfer's inflow leg with the outflow's category, disabled" do
-    outflow = Transaction.create!(kind: "investment_contribution", category: categories(:income))
-    Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
-    inflow = Transaction.create!(kind: "funds_movement")
-    inflow_entry = Entry.create!(account: accounts(:investment), entryable: inflow, name: "Contribution", amount: -500, currency: "USD", date: Date.current)
-    Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
-
-    get transaction_url(inflow_entry), headers: { "Turbo-Frame" => "drawer" }
-
-    assert_response :success
-    assert_select "button#category_id_trigger[disabled]", text: /#{categories(:income).name}/
-    assert_select "input[type=hidden][name='entry[entryable_attributes][category_id]'][disabled]"
-    assert_match I18n.t("transactions.show.category_set_on_outflow"), response.body
-  end
-
-  test "creating a transaction runs rules set to apply immediately" do
-    create_immediate_rule
-
-    post transactions_url, params: {
-      entry: {
-        account_id: @entry.account_id, name: "New transaction", date: Date.current,
-        currency: "USD", amount: 100, nature: "outflow", entryable_type: "Transaction",
-        entryable_attributes: { category_id: "" }
-      }
-    }
-
-    created_entry = Entry.order(:created_at).last
-    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @user.family, { transaction_ids: [ created_entry.entryable_id ] } ])
-  end
-
-  test "changing a transaction runs rules set to apply immediately" do
-    create_immediate_rule
-
-    patch transaction_url(@entry), params: { entry: { name: "Renamed" } }
-
-    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @user.family, { transaction_ids: [ @entry.entryable_id ] } ])
-  end
-
-  test "changing a transaction queues nothing without immediate rules" do
-    patch transaction_url(@entry), params: { entry: { name: "Renamed" } }
-
-    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
-  end
-
-  test "an update that changes nothing runs no immediate rules" do
-    create_immediate_rule
-
-    patch transaction_url(@entry), params: { entry: { name: @entry.name, notes: @entry.notes } }
-
-    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
-  end
-
-  test "an update reduced to nothing by the account permission runs no immediate rules" do
-    create_immediate_rule
-    read_only_entry = entries(:transfer_in) # credit card, shared read_only with family_member
-    sign_in users(:family_member)
-
-    patch transaction_url(read_only_entry), params: { entry: { name: "Renamed" } }
-
-    assert_not_equal "Renamed", read_only_entry.reload.name
-    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
-  end
-
-  test "setting the same tags again runs no immediate rules" do
-    create_immediate_rule
-    @entry.transaction.update!(tag_ids: [ tags(:one).id ])
-
-    patch tags_transaction_url(@entry, format: :json), params: { tag_ids: [ tags(:one).id ] }
-
-    assert_response :success
-    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
-  end
-
-  test "toggling a tag runs immediate rules" do
-    create_immediate_rule
-
-    patch tags_transaction_url(@entry), params: { toggle_tag_id: tags(:two).id }, as: :turbo_stream
-
-    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @user.family, { transaction_ids: [ @entry.entryable_id ] } ])
-  end
-
-  # A rule can change these fields while the drawer is open. Sharing a form
-  # with another field would send the drawer's stale value back on the next
-  # save of that field, undoing the rule's result and locking it.
-  test "the drawer sends each field that rules can set in a form of its own" do
-    rule_fields = %w[entry[name] entry[excluded] entry[entryable_attributes][category_id] entry[entryable_attributes][merchant_id] entry[entryable_attributes][tag_ids][]]
-    form_meta = %w[authenticity_token _method grouped entry[entryable_attributes][id]]
-
-    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
-    assert_response :success
-
-    seen = css_select("form[action='#{transaction_path(@entry)}']").filter_map do |form|
-      names = form.css("input[name], select[name], textarea[name]").reject { |field| field["disabled"] }.map { |field| field["name"] }.uniq - form_meta
-      next if (names & rule_fields).empty?
-
-      assert_equal 1, names.size, "#{names.inspect} share one form"
-      names.first
-    end
-
-    assert_equal rule_fields.sort, seen.sort
-    # Leaving the name field untouched must not send its stale value either.
-    assert_select "input[name='entry[name]'][data-autosubmit-trigger-event=change]"
-  end
-
-  test "does not offer guests to create a rule through a transaction update" do
-    category = categories(:income)
-    @entry.update!(name: "AMZN Mktp UK")
-    rule = @entry.account.family.rules.build(name: "Amazon", resource_type: "transaction", active: true)
-    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "AMAZON.CO.UK")
-    rule.actions.build(action_type: "set_transaction_category", value: category.id.to_s)
-    rule.save!
-    @entry.account.update!(owner: family_guest)
-    sign_in family_guest
-
-    patch transaction_url(@entry), params: {
-      entry: {
-        entryable_type: @entry.entryable_type,
-        entryable_attributes: { id: @entry.entryable_id, category_id: category.id }
-      }
-    }, as: :turbo_stream
-
-    assert_response :success
-    assert_equal category.id, @entry.reload.entryable.category_id
-    assert_not_includes response.body, "action_type=set_transaction_category"
-  end
-
-  test "transaction drawer shows auto-categorization provenance" do
-    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
-
-    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
-
-    assert_response :success
-    assert_select "[data-testid='category-provenance']"
-    assert_match(/Assigned &quot;Income&quot; by AI .* ago\./, response.body)
-  end
-
-  test "transaction drawer labels bayes provenance as Bayes" do
-    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "bayes")
-
-    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
-
-    assert_response :success
-    assert_select "[data-testid='category-provenance'] span[title=?]", "Bayes"
-    assert_match(/Assigned &quot;Income&quot; by the local Bayes classifier .* ago\./, response.body)
-  end
-
-  test "transaction drawer shows history for a category returned to a superseded claim" do
-    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
-    @entry.entryable.update!(category: categories(:subcategory))
-    @entry.entryable.update!(category: categories(:income))
-
-    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
-
-    assert_response :success
-    assert_select "[data-testid='category-provenance'] span[title=?]", "AI history"
-    assert_includes response.body, "The category was changed afterwards."
-  end
-
   # --- Preview-gated compact / group_by_date / per_page ---
 
   test "standard list renders when preview disabled even if compact pref set" do
@@ -3174,150 +2980,363 @@ end
     assert_equal "50", Rack::Utils.parse_query(URI.parse(response.location).query)["per_page"]
   end
 
+  test "index with ai_status=current renders the AI filter badge" do
+    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
 
-  test "turbo_stream update renders balance from explicit view_ctx/is_filtered params without referer" do
-    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
-
-    patch transaction_url(@entry), params: {
-      view_ctx: "account",
-      is_filtered: "0",
-      entry: {
-        name: "Updated name",
-        entryable_attributes: { id: @entry.entryable_id }
-      }
-    }, as: :turbo_stream
+    get transactions_url(q: { ai_status: [ "current" ] })
 
     assert_response :success
-    entry_row_html = turbo_stream_row_html(@entry)
-    assert_match(/justify-end px-2/, entry_row_html, "unfiltered account context should render the running balance")
+    assert_select "#transaction-search-filters li p", text: "AI", count: 1
+    assert_select "#entry_#{@entry.id}", count: 1
   end
 
-  test "turbo_stream update hides balance for explicit filtered account context" do
-    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+  test "index with ai_status=history renders the AI history filter badge" do
+    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
+    @entry.entryable.update!(category: categories(:subcategory))
 
-    patch transaction_url(@entry), params: {
-      view_ctx: "account",
-      is_filtered: "1",
-      entry: {
-        name: "Updated name",
-        entryable_attributes: { id: @entry.entryable_id }
-      }
-    }, as: :turbo_stream
+    get transactions_url(q: { ai_status: [ "history" ] })
 
     assert_response :success
-    assert_no_match(/justify-end px-2/, turbo_stream_row_html(@entry))
+    assert_select "#transaction-search-filters li p", text: "AI history", count: 1
+    assert_select "#entry_#{@entry.id}", count: 1
   end
 
-  test "turbo_stream update hides balance for explicit global context" do
-    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+  test "index with ai_status=current excludes history-only transactions" do
+    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
+    @entry.entryable.update!(category: categories(:subcategory))
 
-    patch transaction_url(@entry), params: {
-      view_ctx: "global",
-      is_filtered: "0",
-      entry: {
-        name: "Updated name",
-        entryable_attributes: { id: @entry.entryable_id }
-      }
-    }, as: :turbo_stream
+    get transactions_url(q: { ai_status: [ "current" ] })
 
     assert_response :success
-    assert_no_match(/justify-end px-2/, turbo_stream_row_html(@entry))
+    assert_select "#transaction-search-filters li p", text: "AI", count: 1
+    assert_select "#entry_#{@entry.id}", count: 0
   end
 
-  test "explicit view_ctx params win over referer" do
-    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
-
-    patch transaction_url(@entry), params: {
-      view_ctx: "global",
-      is_filtered: "0",
-      entry: {
-        name: "Updated name",
-        entryable_attributes: { id: @entry.entryable_id }
-      }
-    }, headers: { "Referer" => account_url(@entry.account) }, as: :turbo_stream
+  test "index ignores unsupported ai_status values without rendering a badge" do
+    get transactions_url(q: { ai_status: [ "bogus" ] })
 
     assert_response :success
-    assert_no_match(/justify-end px-2/, turbo_stream_row_html(@entry),
-      "explicit global context must win over an account referer")
+    assert_select "#transaction-search-filters li", count: 0
+    assert_no_match(/translation missing/, response.body)
+
+    # The bogus value must be dropped entirely, not applied as a filter
+    assert_select "#entry_#{@entry.id}", count: 1
   end
 
-  test "turbo_stream update falls back to referer when explicit params are absent" do
-    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
+  test "clear_filter removes an ai_status value and redirects" do
+    delete clear_filter_transactions_url(
+      param_key: "ai_status",
+      param_value: "current",
+      q: { ai_status: [ "current" ] }
+    )
 
-    patch transaction_url(@entry), params: {
-      entry: {
-        name: "Updated name",
-        entryable_attributes: { id: @entry.entryable_id }
-      }
-    }, headers: { "Referer" => account_url(@entry.account) }, as: :turbo_stream
-
-    assert_response :success
-    assert_match(/justify-end px-2/, turbo_stream_row_html(@entry),
-      "unfiltered account referer fallback should render the running balance")
-
-    patch transaction_url(@entry), params: {
-      entry: {
-        name: "Updated again",
-        entryable_attributes: { id: @entry.entryable_id }
-      }
-    }, headers: { "Referer" => "#{account_url(@entry.account)}?search=foo" }, as: :turbo_stream
-
-    assert_response :success
-    assert_no_match(/justify-end px-2/, turbo_stream_row_html(@entry),
-      "filtered account referer fallback should hide the running balance")
+    assert_response :redirect
+    assert_includes response.location, "filter_cleared=1"
+    assert_no_match(/ai_status/, response.location)
   end
 
-  test "show drawer renders explicit view_ctx/is_filtered hidden fields" do
-    get transaction_url(@entry, view_ctx: "account", is_filtered: "1")
+  test "index says which currencies are left out of its totals" do
+    family = @user.family
+    family.accounts.create!(name: "KRW Savings", balance: 1_000_000, currency: "KRW", accountable: Depository.new)
 
-    assert_response :success
-    assert_select "input[type='hidden'][name='view_ctx'][value='account']", minimum: 1
-    assert_select "input[type='hidden'][name='is_filtered'][value='1']", minimum: 1
+    get transactions_path
+    assert_response :ok
+
+    assert_select "[data-testid='missing-exchange-rates']", text: /No exchange rate from KRW to USD is stored yet, so some totals may leave out amounts in KRW/
   end
 
-  test "failed update re-render keeps explicit view_ctx/is_filtered hidden fields" do
-    patch transaction_url(@entry), params: {
-      view_ctx: "account",
-      is_filtered: "1",
+  test "index with attachment_status=with lists only transactions that have a file" do
+    @entry.entryable.attachments.attach(io: StringIO.new("invoice"), filename: "invoice.pdf", content_type: "application/pdf")
+
+    get transactions_url(q: { attachment_status: [ "with" ] })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li p", text: "With attachment", count: 1
+    assert_select "#entry_#{@entry.id}", count: 1
+  end
+
+  test "index with attachment_status=without hides transactions that have a file" do
+    @entry.entryable.attachments.attach(io: StringIO.new("invoice"), filename: "invoice.pdf", content_type: "application/pdf")
+
+    get transactions_url(q: { attachment_status: [ "without" ] })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li p", text: "Without attachment", count: 1
+    assert_select "#entry_#{@entry.id}", count: 0
+  end
+
+  test "index names the account on an account_ids filter chip" do
+    account = @entry.account
+
+    get transactions_url(q: { account_ids: [ account.id ] })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li p", text: account.name, count: 1
+    assert_select "#transaction-search-filters li p", text: account.id, count: 0
+  end
+
+  test "index renders a blank account filter value without failing" do
+    get transactions_url(q: { account_ids: [ "" ], accounts: [ "" ] })
+
+    assert_response :success
+  end
+
+  test "index ignores unsupported attachment_status values without rendering a badge" do
+    get transactions_url(q: { attachment_status: [ "bogus" ] })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li", count: 0
+    assert_select "#entry_#{@entry.id}", count: 1
+  end
+
+  test "clear_filter removes an attachment_status value and redirects" do
+    delete clear_filter_transactions_url(
+      param_key: "attachment_status",
+      param_value: "without",
+      q: { attachment_status: [ "without" ] }
+    )
+
+    assert_response :redirect
+    assert_includes response.location, "filter_cleared=1"
+    assert_no_match(/attachment_status/, response.location)
+  end
+
+  test "an unconfirmed auto-matched transfer keeps its category menu in the list" do
+    outflow = create_transaction(account: accounts(:depository), amount: 500, name: "PENDING_MATCH_OUT").transaction
+    inflow = create_transaction(account: accounts(:credit_card), amount: -500).transaction
+    Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow)
+
+    get transactions_url
+
+    assert_response :success
+    assert_select "##{dom_id(outflow, "category_menu_desktop")} [data-ds--popover-frame-id-value='category_dropdown']"
+  end
+
+  test "deleting a split is refused while a part is linked as a transfer" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
+    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      delete transaction_url(parent)
+    end
+
+    assert_equal I18n.t("account.entries.destroy.part_transferred"), flash[:alert]
+  end
+
+  test "update keeps a split part's amount, currency and kind" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
+    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+    part.transaction.update!(kind: "loan_payment")
+
+    patch transaction_url(part), params: {
       entry: {
-        name: "",
-        entryable_attributes: { id: @entry.entryable_id }
+        amount: "75",
+        currency: "EUR",
+        nature: "outflow",
+        notes: "Principal part",
+        entryable_type: "Transaction",
+        entryable_attributes: { id: part.entryable_id, kind: "standard" }
       }
     }
 
-    assert_response :unprocessable_entity
-    assert_select "input[type='hidden'][name='view_ctx'][value='account']", minimum: 1
-    assert_select "input[type='hidden'][name='is_filtered'][value='1']", minimum: 1
+    part.reload
+    assert_equal 60, part.amount
+    assert_equal "USD", part.currency
+    assert_equal "loan_payment", part.transaction.kind
+    assert_equal "Principal part", part.notes
   end
 
-    assert_equal entry_path(@entry, view_ctx: "global", is_filtered: false), drawer_link["href"]
-    assert_equal entry_path(entry, view_ctx: "global", is_filtered: false), drawer_link["href"]
-    # Extracts the entry-row turbo-stream's inner HTML from an update response,
-    # so compact-row rendering (e.g. the running-balance column) can be asserted.
-    def turbo_stream_row_html(entry)
-      doc = Nokogiri::HTML::Document.parse(response.body)
-      stream = doc.css("turbo-stream[action='replace']").find { |s| s["target"] == dom_id(entry) }
-      assert stream.present?, "Expected a turbo-stream replacing the entry row"
-      stream.to_html
+  test "update drops a category sent for a matched transfer's inflow leg" do
+    outflow = Transaction.create!(kind: "investment_contribution")
+    Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
+    inflow = Transaction.create!(kind: "funds_movement")
+    inflow_entry = Entry.create!(account: accounts(:investment), entryable: inflow, name: "Contribution", amount: -500, currency: "USD", date: Date.current)
+    Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
+
+    patch transaction_url(inflow_entry), params: {
+      entry: {
+        notes: "Monthly savings",
+        entryable_type: "Transaction",
+        entryable_attributes: { id: inflow.id, category_id: categories(:income).id }
+      }
+    }
+
+    assert_nil inflow.reload.category_id
+    assert_equal "Monthly savings", inflow_entry.reload.notes
+  end
+
+  test "update drops a category for a matched inflow leg whose kind was edited to standard" do
+    outflow = Transaction.create!(kind: "investment_contribution")
+    Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
+    inflow = Transaction.create!(kind: "standard")
+    inflow_entry = Entry.create!(account: accounts(:investment), entryable: inflow, name: "Contribution", amount: -500, currency: "USD", date: Date.current)
+    Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
+
+    patch transaction_url(inflow_entry), params: {
+      entry: { entryable_type: "Transaction", entryable_attributes: { id: inflow.id, category_id: categories(:income).id } }
+    }
+
+    assert_nil inflow.reload.category_id
+  end
+
+  test "drawer shows a matched transfer's inflow leg with the outflow's category, disabled" do
+    outflow = Transaction.create!(kind: "investment_contribution", category: categories(:income))
+    Entry.create!(account: accounts(:depository), entryable: outflow, name: "Contribution", amount: 500, currency: "USD", date: Date.current)
+    inflow = Transaction.create!(kind: "funds_movement")
+    inflow_entry = Entry.create!(account: accounts(:investment), entryable: inflow, name: "Contribution", amount: -500, currency: "USD", date: Date.current)
+    Transfer.create!(inflow_transaction: inflow, outflow_transaction: outflow, status: "confirmed")
+
+    get transaction_url(inflow_entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "button#category_id_trigger[disabled]", text: /#{categories(:income).name}/
+    assert_select "input[type=hidden][name='entry[entryable_attributes][category_id]'][disabled]"
+    assert_match I18n.t("transactions.show.category_set_on_outflow"), response.body
+  end
+
+  test "creating a transaction runs rules set to apply immediately" do
+    create_immediate_rule
+
+    post transactions_url, params: {
+      entry: {
+        account_id: @entry.account_id, name: "New transaction", date: Date.current,
+        currency: "USD", amount: 100, nature: "outflow", entryable_type: "Transaction",
+        entryable_attributes: { category_id: "" }
+      }
+    }
+
+    created_entry = Entry.order(:created_at).last
+    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @user.family, { transaction_ids: [ created_entry.entryable_id ] } ])
+  end
+
+  test "changing a transaction runs rules set to apply immediately" do
+    create_immediate_rule
+
+    patch transaction_url(@entry), params: { entry: { name: "Renamed" } }
+
+    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @user.family, { transaction_ids: [ @entry.entryable_id ] } ])
+  end
+
+  test "changing a transaction queues nothing without immediate rules" do
+    patch transaction_url(@entry), params: { entry: { name: "Renamed" } }
+
+    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
+  end
+
+  test "an update that changes nothing runs no immediate rules" do
+    create_immediate_rule
+
+    patch transaction_url(@entry), params: { entry: { name: @entry.name, notes: @entry.notes } }
+
+    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
+  end
+
+  test "an update reduced to nothing by the account permission runs no immediate rules" do
+    create_immediate_rule
+    read_only_entry = entries(:transfer_in) # credit card, shared read_only with family_member
+    sign_in users(:family_member)
+
+    patch transaction_url(read_only_entry), params: { entry: { name: "Renamed" } }
+
+    assert_not_equal "Renamed", read_only_entry.reload.name
+    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
+  end
+
+  test "setting the same tags again runs no immediate rules" do
+    create_immediate_rule
+    @entry.transaction.update!(tag_ids: [ tags(:one).id ])
+
+    patch tags_transaction_url(@entry, format: :json), params: { tag_ids: [ tags(:one).id ] }
+
+    assert_response :success
+    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
+  end
+
+  test "toggling a tag runs immediate rules" do
+    create_immediate_rule
+
+    patch tags_transaction_url(@entry), params: { toggle_tag_id: tags(:two).id }, as: :turbo_stream
+
+    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @user.family, { transaction_ids: [ @entry.entryable_id ] } ])
+  end
+
+  # A rule can change these fields while the drawer is open. Sharing a form
+  # with another field would send the drawer's stale value back on the next
+  # save of that field, undoing the rule's result and locking it.
+  test "the drawer sends each field that rules can set in a form of its own" do
+    rule_fields = %w[entry[name] entry[excluded] entry[entryable_attributes][category_id] entry[entryable_attributes][merchant_id] entry[entryable_attributes][tag_ids][]]
+    form_meta = %w[authenticity_token _method grouped view_ctx is_filtered entry[entryable_attributes][id]]
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+
+    seen = css_select("form[action='#{transaction_path(@entry)}']").filter_map do |form|
+      names = form.css("input[name], select[name], textarea[name]").reject { |field| field["disabled"] }.map { |field| field["name"] }.uniq - form_meta
+      next if (names & rule_fields).empty?
+
+      assert_equal 1, names.size, "#{names.inspect} share one form"
+      names.first
     end
 
+    assert_equal rule_fields.sort, seen.sort
+    # Leaving the name field untouched must not send its stale value either.
+    assert_select "input[name='entry[name]'][data-autosubmit-trigger-event=change]"
+  end
 
-  test "turbo_stream update renders calculator-backed running balance" do
-    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
-    create_transaction(account: @entry.account, name: "Same Day Sibling", amount: 5, date: @entry.date)
+  test "does not offer guests to create a rule through a transaction update" do
+    category = categories(:income)
+    @entry.update!(name: "AMZN Mktp UK")
+    rule = @entry.account.family.rules.build(name: "Amazon", resource_type: "transaction", active: true)
+    rule.conditions.build(condition_type: "transaction_name", operator: "like", value: "AMAZON.CO.UK")
+    rule.actions.build(action_type: "set_transaction_category", value: category.id.to_s)
+    rule.save!
+    @entry.account.update!(owner: family_guest)
+    sign_in family_guest
 
     patch transaction_url(@entry), params: {
-      view_ctx: "account",
-      is_filtered: "0",
       entry: {
-        name: "Updated name",
-        entryable_attributes: { id: @entry.entryable_id }
+        entryable_type: @entry.entryable_type,
+        entryable_attributes: { id: @entry.entryable_id, category_id: category.id }
       }
     }, as: :turbo_stream
 
     assert_response :success
-    expected = Account::RunningBalanceCalculator.new([ @entry.reload ]).running_balances[@entry.id]
-    assert_includes turbo_stream_row_html(@entry), ApplicationController.helpers.format_money(expected)
+    assert_equal category.id, @entry.reload.entryable.category_id
+    assert_not_includes response.body, "action_type=set_transaction_category"
+  end
+
+  test "transaction drawer shows auto-categorization provenance" do
+    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "[data-testid='category-provenance']"
+    assert_match(/Assigned &quot;Income&quot; by AI .* ago\./, response.body)
+  end
+
+  test "transaction drawer labels bayes provenance as Bayes" do
+    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "bayes")
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "[data-testid='category-provenance'] span[title=?]", "Bayes"
+    assert_match(/Assigned &quot;Income&quot; by the local Bayes classifier .* ago\./, response.body)
+  end
+
+  test "transaction drawer shows history for a category returned to a superseded claim" do
+    @entry.entryable.enrich_attribute(:category_id, categories(:income).id, source: "ai")
+    @entry.entryable.update!(category: categories(:subcategory))
+    @entry.entryable.update!(category: categories(:income))
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "[data-testid='category-provenance'] span[title=?]", "AI history"
+    assert_includes response.body, "The category was changed afterwards."
   end
 
   private
@@ -3342,6 +3361,15 @@ end
 
     def rendered_entry_ids
       css_select("turbo-frame[id^='entry_']").map { |node| node["id"].delete_prefix("entry_") }
+    end
+
+    # Extracts the entry-row turbo-stream's inner HTML from an update response,
+    # so compact-row rendering (e.g. the running-balance column) can be asserted.
+    def turbo_stream_row_html(entry)
+      doc = Nokogiri::HTML::Document.parse(response.body)
+      stream = doc.css("turbo-stream[action='replace']").find { |s| s["target"] == dom_id(entry) }
+      assert stream.present?, "Expected a turbo-stream replacing the entry row"
+      stream.to_html
     end
 
     def normalize_sql_query(sql)

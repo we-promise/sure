@@ -564,68 +564,6 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert @entry.protected_from_sync?, "Entry should be protected from sync"
   end
 
-  test "the drawer offers the lot choice only on a fifo sale" do
-    account, buy, sale = lot_choice_account
-    lot_select = "select[name='entry[entryable_attributes][lot_source_entry_id]']"
-
-    get trade_url(sale)
-    assert_select lot_select, count: 0
-
-    account.update!(cost_basis_method: "fifo")
-    get trade_url(sale)
-    assert_select "#{lot_select} option[value='#{buy.id}']", count: 1
-
-    get trade_url(buy)
-    assert_select lot_select, count: 0
-  end
-
-  test "naming a lot on a sale saves it and restates the account" do
-    account, buy, sale = lot_choice_account(method: "fifo")
-
-    patch trade_url(sale), params: { entry: { entryable_attributes: { id: sale.entryable_id, lot_source_entry_id: buy.id } } }
-
-    assert_redirected_to account_url(account)
-    assert_enqueued_with job: SyncJob
-    assert_equal buy.id, sale.trade.reload.lot_source_entry_id
-  end
-
-  test "naming another account's lot on a sale is refused" do
-    _account, _buy, sale = lot_choice_account(method: "fifo")
-    other = families(:empty).accounts.create!(name: "Other", balance: 0, currency: "USD", accountable: Investment.new, cost_basis_method: "fifo")
-    theirs = create_trade(sale.trade.security, account: other, qty: 5, price: 10, date: 3.days.ago.to_date)
-
-    patch trade_url(sale), params: { entry: { entryable_attributes: { id: sale.entryable_id, lot_source_entry_id: theirs.id } } }
-
-    assert_response :unprocessable_entity
-    assert_nil sale.trade.reload.lot_source_entry_id
-  end
-
-  # we-promise/sure#4226: a deposit with no "from" account books a standalone
-  # inflow on the investment account, which must resolve its pledge.
-  test "an unlinked deposit resolves the account's open transfer pledge" do
-    investment = accounts(:investment)
-    pledge = open_transfer_pledge(investment, amount: 250)
-
-    post trades_url(account_id: investment.id), params: {
-      model: { type: "deposit", date: Date.current, amount: 250, currency: "USD" }
-    }
-
-    entry = investment.entries.order(:created_at).last
-    assert_equal entry.transaction.id, pledge.reload.matched_transaction_id
-  end
-
-  test "an unlinked withdrawal leaves the pledge open" do
-    investment = accounts(:investment)
-    pledge = open_transfer_pledge(investment, amount: 250)
-
-    post trades_url(account_id: investment.id), params: {
-      model: { type: "withdrawal", date: Date.current, amount: 250, currency: "USD" }
-    }
-
-    assert_equal "open", pledge.reload.status
-  end
-
-
   test "turbo stream update replaces the entry row with the compact partial when compact preview is enabled" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => true))
 
@@ -669,7 +607,6 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert entry_row_stream.present?, "Expected a turbo-stream replacing the entry row"
     assert_match(/grid-cols-12/, entry_row_stream.to_html)
   end
-
 
   test "turbo_stream update renders balance from explicit view_ctx/is_filtered params without referer" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
@@ -737,8 +674,9 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[type='hidden'][name='view_ctx'][value='account']", minimum: 1
     assert_select "input[type='hidden'][name='is_filtered'][value='1']", minimum: 1
+    assert_select "input#view_ctx", count: 0
+    assert_select "input#is_filtered", count: 0
   end
-
 
   test "compact trade row mobile subtitle has no orphan bullet" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true, "transactions_compact" => true, "transactions_group_by_date" => false))
@@ -788,6 +726,66 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert row.at_css("a[data-clickable-row-target='link']").present?, "Expected the trade name link to be the clickable-row target"
   end
 
+  test "the drawer offers the lot choice only on a fifo sale" do
+    account, buy, sale = lot_choice_account
+    lot_select = "select[name='entry[entryable_attributes][lot_source_entry_id]']"
+
+    get trade_url(sale)
+    assert_select lot_select, count: 0
+
+    account.update!(cost_basis_method: "fifo")
+    get trade_url(sale)
+    assert_select "#{lot_select} option[value='#{buy.id}']", count: 1
+
+    get trade_url(buy)
+    assert_select lot_select, count: 0
+  end
+
+  test "naming a lot on a sale saves it and restates the account" do
+    account, buy, sale = lot_choice_account(method: "fifo")
+
+    patch trade_url(sale), params: { entry: { entryable_attributes: { id: sale.entryable_id, lot_source_entry_id: buy.id } } }
+
+    assert_redirected_to account_url(account)
+    assert_enqueued_with job: SyncJob
+    assert_equal buy.id, sale.trade.reload.lot_source_entry_id
+  end
+
+  test "naming another account's lot on a sale is refused" do
+    _account, _buy, sale = lot_choice_account(method: "fifo")
+    other = families(:empty).accounts.create!(name: "Other", balance: 0, currency: "USD", accountable: Investment.new, cost_basis_method: "fifo")
+    theirs = create_trade(sale.trade.security, account: other, qty: 5, price: 10, date: 3.days.ago.to_date)
+
+    patch trade_url(sale), params: { entry: { entryable_attributes: { id: sale.entryable_id, lot_source_entry_id: theirs.id } } }
+
+    assert_response :unprocessable_entity
+    assert_nil sale.trade.reload.lot_source_entry_id
+  end
+
+  # we-promise/sure#4226: a deposit with no "from" account books a standalone
+  # inflow on the investment account, which must resolve its pledge.
+  test "an unlinked deposit resolves the account's open transfer pledge" do
+    investment = accounts(:investment)
+    pledge = open_transfer_pledge(investment, amount: 250)
+
+    post trades_url(account_id: investment.id), params: {
+      model: { type: "deposit", date: Date.current, amount: 250, currency: "USD" }
+    }
+
+    entry = investment.entries.order(:created_at).last
+    assert_equal entry.transaction.id, pledge.reload.matched_transaction_id
+  end
+
+  test "an unlinked withdrawal leaves the pledge open" do
+    investment = accounts(:investment)
+    pledge = open_transfer_pledge(investment, amount: 250)
+
+    post trades_url(account_id: investment.id), params: {
+      model: { type: "withdrawal", date: Date.current, amount: 250, currency: "USD" }
+    }
+
+    assert_equal "open", pledge.reload.status
+  end
 
   private
     # Extracts the entry-row turbo-stream's inner HTML from an update response,

@@ -976,6 +976,8 @@ class User < ApplicationRecord
     end
   end
 
+  TRANSACTIONS_PER_PAGE_OPTIONS = [ 10, 20, 30, 50, 100 ].freeze
+
   # Reports preferences management
   def reports_section_collapsed?(section_key)
     section_collapsed?("reports", section_key)
@@ -1006,8 +1008,6 @@ class User < ApplicationRecord
 
     with_locked_preferences { |updated_prefs| updated_prefs["reports_biggest_expenses_limit"] = limit }
   end
-
-  TRANSACTIONS_PER_PAGE_OPTIONS = [ 10, 20, 30, 50, 100 ].freeze
 
   # Transactions preferences management
   def show_split_grouped?

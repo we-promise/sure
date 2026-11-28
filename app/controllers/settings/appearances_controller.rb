@@ -29,9 +29,6 @@ class Settings::AppearancesController < ApplicationController
         selected = (account_groups.is_a?(Array) ? account_groups : [ account_groups ])
         updated_prefs["always_expanded_account_groups"] = selected.select { |k| valid_keys.include?(k) }
       end
-      # Account order is a column, not a preference; unknown keys are ignored.
-      account_order = params.dig(:user, :default_account_order)
-      @user.default_account_order = account_order if AccountOrder::ORDERS.key?(account_order.to_s)
 
       if params.dig(:user, :transactions_compact)
         updated_prefs["transactions_compact"] = params.dig(:user, :transactions_compact) == "1"
@@ -51,6 +48,9 @@ class Settings::AppearancesController < ApplicationController
         updated_prefs["transactions_per_page"] = per_page if allowed.include?(per_page)
       end
 
+      # Account order is a column, not a preference; unknown keys are ignored.
+      account_order = params.dig(:user, :default_account_order)
+      @user.default_account_order = account_order if AccountOrder::ORDERS.key?(account_order.to_s)
     end
 
     # Family-wide (not a per-user preference, unlike the toggles above): it
