@@ -1086,6 +1086,46 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1.5"), card.statement_summary(as_of: Date.new(2026, 10, 1), viewer: users(:family_admin)).monthly_rate
   end
 
+  # The next statement: what is still owed on the closed one, what has been
+  # charged since, and the interest the open cycle will add by its close.
+  # 1,200 carried and 412 charged on 12 Oct at 12%: 11 Oct at 1,200 and the
+  # 30 days from 12 Oct at 1,612 come to 16.29 by the 10 Nov close.
+  test "the next statement forecast carries the unpaid bill, the new charges and the cycle's interest" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1628.29, "USD"), summary.forecast
+    assert_equal Date.new(2026, 11, 26), summary.next_due_date
+  end
+
+  test "a bill paid in full leaves only the new charges, with no interest" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+    charge(card.account, Date.new(2026, 10, 14), -1200)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(412, "USD"), summary.forecast
+  end
+
+  test "without an APR the forecast adds no interest, and without a due rule there is no next due date" do
+    card = statement_card(close_day: 10, due_day: nil)
+    card.update!(apr: nil)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_equal Money.new(1612, "USD"), summary.forecast
+    assert_nil summary.next_due_date
+  end
+
   private
     def statement_card(close_day:, due_day:, minimum_payment: 100, currency: "USD")
       card = CreditCard.create!(

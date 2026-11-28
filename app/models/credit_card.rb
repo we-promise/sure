@@ -10,7 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :monthly_rate, :minimum
+    :estimated_interest, :monthly_rate, :minimum, :next_due_date, :forecast
   )
   ScheduledPayment = Data.define(:payment, :due_date)
 
@@ -248,6 +248,8 @@ class CreditCard < ApplicationRecord
     credits = ledger[:credits]
     remaining = statement_remaining(balance, credits)
     last_due_date = payment_due_date_for(last_close)
+    accrued = accrued_after_bill_settlement(ledger)
+    next_close = next_statement_close_date(as_of: as_of)
 
     StatementSummary.new(
       balance: balance,
@@ -255,16 +257,18 @@ class CreditCard < ApplicationRecord
       charges: ledger[:charges],
       credits: credits,
       payments_applied: payments_applied_to_open_cycle(ledger),
-      accrued: accrued_after_bill_settlement(ledger),
+      accrued: accrued,
       adjustments: ledger[:adjustments],
       due_date: statement_due_date(last_due_date, remaining, as_of),
       last_due_date: last_due_date,
-      next_close: next_statement_close_date(as_of: as_of),
+      next_close: next_close,
       status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of),
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
       monthly_rate: monthly_rate(as_of),
-      minimum: minimum_payment_for(balance)
+      minimum: minimum_payment_for(balance),
+      next_due_date: payment_due_date_for(next_close),
+      forecast: next_statement_forecast(remaining, accrued, last_close, next_close)
     )
   end
 
@@ -376,6 +380,20 @@ class CreditCard < ApplicationRecord
       return balance unless balance.positive?
 
       Money.new([ balance.amount + credits.amount, 0 ].max, balance.currency)
+    end
+
+    # What the statement building now will come to if nothing more is paid or
+    # charged: what is still owed on the closed bill, what has been charged
+    # since, and the interest the open cycle adds by its close (none when the
+    # closed bill was paid in full by its due date, and none without an APR).
+    # nil when any part is unknown.
+    def next_statement_forecast(remaining, accrued, last_close, next_close)
+      return nil if remaining.nil? || accrued.nil?
+
+      interest = apr.blank? ? Money.new(0, account.currency) : cycle_interest_money(last_close: last_close, as_of: next_close)
+      return nil if interest.nil?
+
+      remaining + accrued + interest
     end
 
     # Once the closed bill is settled, its due date is no longer the next one

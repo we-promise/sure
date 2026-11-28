@@ -1412,6 +1412,35 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview forecasts the next statement and says how to owe no interest" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Old charge", date: Date.new(2026, 9, 20), amount: 1200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 12), amount: 412, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+
+      assert_select "[data-testid='next-statement']", text: /\$1,628\.29/
+      assert_select "[data-testid='next-statement']", text: /#{Regexp.escape(I18n.l(Date.new(2026, 11, 26), format: :long))}/
+      assert_select "[data-testid='grace-line']", text: /\$1,200\.00.*#{Regexp.escape(I18n.l(Date.new(2026, 10, 26), format: :long))}/m
+
+      account.credit_card.update!(apr: nil)
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", count: 0
+
+      account.credit_card.update!(apr: 12)
+      account.entries.create!(name: "Payment", date: Date.new(2026, 10, 14), amount: -1200, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", count: 0
+      assert_select "[data-testid='next-statement']", text: /\$412\.00/
+    end
+  end
+
   test "credit card overview hides the APR card when APR is blank" do
     sign_in users(:family_admin)
     accounts(:credit_card).credit_card.update!(statement_close_day: 25, due_day: 5, apr: nil, minimum_payment: nil)
