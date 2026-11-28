@@ -325,7 +325,7 @@ class Trade::VestForm
       elsewhere = sold_from_lot_elsewhere
       if sale_qty > received_qty
         errors.add(:base, I18n.t("vests.form.sold_exceeds_received"))
-      elsif sale_qty > received_qty - elsewhere
+      elsif sold? && sale_qty > received_qty - elsewhere
         errors.add(:base, I18n.t("vests.form.sold_exceeds_lot", qty: elsewhere.to_s("F")))
       end
       errors.add(:base, I18n.t("vests.form.sold_fee_exceeds_proceeds")) if sold? && sale_fee > sale_qty * sale_price

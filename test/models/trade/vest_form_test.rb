@@ -337,6 +337,19 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_includes reopened.errors[:base], I18n.t("vests.form.sold_exceeds_lot", qty: "80.0")
   end
 
+  test "a vest edited with no sale for taxes isn't held to other sales from its lot" do
+    @account.update!(cost_basis_method: "fifo")
+    form = vest_form(vested_qty: 100, price: 10)
+    form.save
+    @account.entries.create!(name: "Sell", date: Date.current, amount: -800, currency: "USD",
+                             entryable: Trade.new(security: form.entry.trade.security, qty: -80, price: 10, currency: "USD",
+                                                  investment_activity_label: "Sell", lot_source_entry_id: form.entry.id))
+
+    reopened = Trade::VestForm.for(form.entry.reload)
+    reopened.assign_attributes(vested_qty: 50)
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+  end
+
   test "a sale's fee can't be more than what the shares sold for" do
     form = vest_form(vested_qty: 100, price: 10, sold_qty: 1, sold_fee: 20)
 

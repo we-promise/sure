@@ -1855,6 +1855,36 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a replayed vest can't shrink below a sale for taxes the file leaves out" do
+    export = vest_export(sold_qty: 10)
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    shrunk = edit_trades(export) { |data| data["qty"] = "5" if data["investment_activity_label"] == Trade::VEST_LABEL }
+    without_sale = shrunk.split("\n").reject { |line| JSON.parse(line).dig("data", "vest_trade_id") }.join("\n")
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, without_sale, import_session: session).import!
+    end
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal 70, vest.trade.qty
+  end
+
+  test "a vest's sale for taxes is from the vest's own lot" do
+    source = Family.create!(name: "Vest Lot Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Vest Lot", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD", cost_basis_method: "fifo")
+    form = Trade::VestForm.new(account: account, date: 2.days.ago.to_date, manual_ticker: "VLT#{SecureRandom.hex(3).upcase}", vested_qty: 100, price: 10, sold_qty: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    older = create_trade(form.entry.trade.security, account: account, qty: 5, price: 8, date: 3.days.ago.to_date)
+    ndjson = nil
+    Zip::File.open_buffer(Family::DataExporter.new(source).generate_export) { |zip| ndjson = zip.read("all.ndjson") }
+    export = edit_trades(ndjson) { |data| data["lot_source_trade_id"] = older.trade.id if data["vest_trade_id"] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, export, import_session: session).import!
+    end
+  end
+
   test "a vest's sale for taxes is of the vest's own shares" do
     export = edit_trades(vest_export(sold_qty: 10)) do |data|
       data.merge!("ticker" => "OTHER#{SecureRandom.hex(3).upcase}", "security_id" => SecureRandom.uuid) if data["vest_trade_id"]

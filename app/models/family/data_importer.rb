@@ -1285,6 +1285,8 @@ class Family::DataImporter
           entry.source = session_entry_source
         end
 
+        next invalid_record!("Trade", "qty", old_id) if vest_below_kept_sale?(entry, trade, old_id, records)
+
         entry.save!
         imported[old_id] = entry
         import_lot_total_cost(entry, data["lot_total_cost"])
@@ -1342,6 +1344,16 @@ class Family::DataImporter
       return invalid_record!("Trade", "vest_trade_id", vest_trade_id) unless vest_sale_for?(vest, sale)
 
       sale.update!(vest_entry: vest)
+    end
+
+    # A replayed vest has to cover its sale for taxes. A sale in the same file
+    # is checked when it links; one kept from before is checked here.
+    def vest_below_kept_sale?(entry, trade, old_id, records)
+      return false unless entry.persisted? && trade.vest?
+      return false if records.any? { |record| record.dig("data", "vest_trade_id") == old_id }
+
+      sale = entry.vest_parts.find(&:trade?)
+      sale.present? && sale.trade.qty.abs > trade.qty
     end
 
     # A vest has at most one sale for taxes: a sale of its own shares, no more
@@ -1413,8 +1425,10 @@ class Family::DataImporter
 
     # The rule Trade#lot_choices applies to a sale and its lot, short of the
     # account's method and of whether the lot is still open.
+    # A vest's sale for taxes is only ever from the vest's own lot.
     def lot_source_for?(sale, source)
-      sale.trade.qty.negative? && !sale.trade.internal_movement? && source.trade.qty.positive? &&
+      (sale.vest_entry_id.nil? || source.id == sale.vest_entry_id) &&
+        sale.trade.qty.negative? && !sale.trade.internal_movement? && source.trade.qty.positive? &&
         source.account_id == sale.account_id && source.trade.security_id == sale.trade.security_id &&
         ([ source.date, source.created_at ] <=> [ sale.date, sale.created_at ]) <= 0
     end
