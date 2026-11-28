@@ -62,17 +62,39 @@ class Transaction::Search
       end
     end
 
+    # Transfer kinds the income statement counts as expenses, whatever
+    # their sign (IncomeStatement::ScopedTransactionsQuery#classification_sql),
+    # unless an activity label marks the row as an internal movement.
+    def counted_as_expense_sql(family)
+      ActiveRecord::Base.sanitize_sql_array([
+        "(transactions.kind IN (?) AND (transactions.investment_activity_label IS NULL OR transactions.investment_activity_label NOT IN (?)))",
+        Transaction::TRANSFER_KINDS - family.analytics_excluded_kinds,
+        Transaction::INTERNAL_MOVEMENT_LABELS
+      ])
+    end
+
+    # The rows the expense sum covers, and the Expense type filter selects.
+    def expense_row_sql(family)
+      ActiveRecord::Base.sanitize_sql_array([
+        "((entries.amount >= 0 AND transactions.kind NOT IN (?)) OR #{counted_as_expense_sql(family)})",
+        Transaction::TRANSFER_KINDS
+      ])
+    end
+
     # Filter by type (expense, income, or transfer). Table-qualified so it
     # works whether `query`'s own model is Transaction or (via EntrySearch) Entry.
-    def apply_type_filter(query, types)
+    # Expense matches the rows the totals count as expenses, so `family` is
+    # needed for the transfer kinds it counts.
+    def apply_type_filter(query, types, family)
       return query unless types.present?
+      raise ArgumentError, "family is required to filter by type" if family.nil?
       return query if types.sort == [ "expense", "income", "transfer" ]
 
       case types.sort
       when [ "transfer" ]
         query.where(transactions: { kind: Transaction::TRANSFER_KINDS })
       when [ "expense" ]
-        query.where("entries.amount >= 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
+        query.where(expense_row_sql(family))
       when [ "income" ]
         query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
       when [ "expense", "transfer" ]
@@ -80,7 +102,7 @@ class Transaction::Search
       when [ "income", "transfer" ]
         query.where("entries.amount < 0 OR transactions.kind IN (?)", Transaction::TRANSFER_KINDS)
       when [ "expense", "income" ]
-        query.where.not(transactions: { kind: Transaction::TRANSFER_KINDS })
+        query.where("#{expense_row_sql(family)} OR (entries.amount < 0 AND transactions.kind NOT IN (?))", Transaction::TRANSFER_KINDS)
       else
         query
       end
@@ -190,6 +212,7 @@ class Transaction::Search
   attribute :ai_status, array: true
   attribute :attachment_status, array: true
   attribute :active_accounts_only, :boolean, default: true
+  attribute :exclude_transfers, :boolean, default: false
 
   attr_reader :family, :accessible_account_ids
 
@@ -211,7 +234,8 @@ class Transaction::Search
 
       query = apply_active_accounts_filter(query, active_accounts_only)
       query = self.class.apply_category_filter(query, categories, family)
-      query = self.class.apply_type_filter(query, types)
+      query = self.class.apply_type_filter(query, types, family)
+      query = query.where.not(transactions: { kind: Transaction::TRANSFER_KINDS }) if exclude_transfers
       query = apply_status_filter(query, status)
       query = self.class.apply_reconcile_status_filter(query, reconcile_status, family)
       query = self.class.apply_merchant_filter(query, merchants)
@@ -238,11 +262,11 @@ class Transaction::Search
       # v4: Totals gained excluded_scheduled_count.
       # v5: bumped because the sums now leave excluded entries out and Totals
       # gained transfer_count and expense_count. A v4 entry written under the
-      # old logic (or by the merged-in branch) must not be loaded into the
-      # new Totals: the field sets differ, and a size mismatch makes
-      # Marshal.load raise a TypeError that the cache store does not rescue.
-      # v6: loan payments, and investment contributions the family counts as
-      # spending, moved from the transfer sums to the expense sum.
+      # old logic must not be loaded into the new Totals: the field sets
+      # differ, and a size mismatch makes Marshal.load raise a TypeError that
+      # the cache store does not rescue.
+      # v6: the expense sum counts loan payments and the investment
+      # contributions the family counts as spending.
       Rails.cache.fetch("transaction_search_totals/v6/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         scope = transactions_scope
         excluded_scheduled_count = 0
@@ -274,21 +298,10 @@ class Transaction::Search
           on: "entries.date"
         )
 
-        # Transfer kinds the income statement counts as expenses, whatever
-        # their sign (IncomeStatement::ScopedTransactionsQuery#classification_sql),
-        # unless an activity label marks the row as an internal movement. The
-        # remaining transfer rows stay neutral.
-        counted_as_expense = ActiveRecord::Base.sanitize_sql_array([
-          "(transactions.kind IN (?) AND (transactions.investment_activity_label IS NULL OR transactions.investment_activity_label NOT IN (?)))",
-          Transaction::TRANSFER_KINDS - family.analytics_excluded_kinds,
-          Transaction::INTERNAL_MOVEMENT_LABELS
-        ])
-        expense_row = ActiveRecord::Base.sanitize_sql_array([
-          "((entries.amount >= 0 AND transactions.kind NOT IN (?)) OR #{counted_as_expense})",
-          Transaction::TRANSFER_KINDS
-        ])
+        # The transfer rows the expense sum does not count stay neutral.
+        expense_row = self.class.expense_row_sql(family)
         neutral_transfer_row = ActiveRecord::Base.sanitize_sql_array([
-          "(transactions.kind IN (?) AND NOT #{counted_as_expense})",
+          "(transactions.kind IN (?) AND NOT #{self.class.counted_as_expense_sql(family)})",
           Transaction::TRANSFER_KINDS
         ])
 

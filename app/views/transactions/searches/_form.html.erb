@@ -4,6 +4,7 @@
               method: :get,
               data: { controller: "auto-submit-form" } do |form| %>
   <%= hidden_field_tag :per_page, params[:per_page] %>
+  <%= form.hidden_field :exclude_transfers, value: "true" if excluding_transfers?(@q) %>
 
   <div class="flex gap-2 mb-4">
     <div class="grow">
