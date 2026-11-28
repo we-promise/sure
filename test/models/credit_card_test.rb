@@ -58,8 +58,33 @@ class CreditCardTest < ActiveSupport::TestCase
     card.update!(credit_limit: 0)
     assert_nil card.utilization_percent
 
-    card.update!(credit_limit: -50)
+    card.credit_limit = -50
     assert_nil card.utilization_percent
+  end
+
+  test "a credit limit cannot be negative" do
+    card = accounts(:credit_card).credit_card
+
+    card.credit_limit = -0.01
+    assert_not card.valid?
+    assert card.errors[:credit_limit].present?
+
+    card.credit_limit = 0
+    assert card.valid?
+
+    card.credit_limit = nil
+    assert card.valid?
+  end
+
+  test "a credit limit must fit its column" do
+    card = accounts(:credit_card).credit_card
+
+    card.credit_limit = BigDecimal("99999999.99")
+    assert card.valid?
+
+    card.credit_limit = 100_000_000
+    assert_not card.valid?
+    assert card.errors[:credit_limit].present?
   end
 
   test "statement cycle days are bounded to a real day of the month" do
@@ -721,6 +746,87 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("15.39"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
   end
 
+  test "a due day on the close day leaves the cycle accruing, as the statement falls due the day it closes" do
+    card = interest_card(close_day: 28, due_day: 28)
+    charge(card.account, Date.new(2026, 9, 15), 500)
+    charge(card.account, Date.new(2026, 10, 1), -500)
+
+    # Due 28 September, so the 1 October payment is late: 500 x 3 (29 Sep-1 Oct) x 0.18 / 365
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 27), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 9, 28), summary.last_due_date
+    assert_equal BigDecimal("0.74"), summary.estimated_interest.amount
+    assert_not summary.residual_interest
+  end
+
+  test "a cycle after a carried statement still accrues when the next statement is paid in full" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -400)
+    charge(card.account, Date.new(2026, 10, 20), -600)
+
+    # August's $1,000 was not paid by 25 September, so the October cycle has no
+    # grace even though September's $600 was paid in full on 20 October:
+    # 600 x 20 (1-20 Oct) x 0.18 / 365 = 5.92
+    assert_equal BigDecimal("5.92"), card.cycle_interest_money(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).amount
+  end
+
+  test "a cycle accrues nothing when the last two statements were paid in full" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -1000)
+    charge(card.account, Date.new(2026, 9, 22), 600)
+    charge(card.account, Date.new(2026, 10, 20), -600)
+
+    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).amount
+  end
+
+  test "a cycle accrues nothing when the earlier statement cannot be read" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 7, 15), 1000)
+    charge(card.account, Date.new(2026, 8, 20), -1000)
+    charge(card.account, Date.new(2026, 8, 22), 600)
+    charge(card.account, Date.new(2026, 9, 20), -600)
+    card.account.balances.where(date: ..Date.new(2026, 7, 31)).delete_all
+
+    # No balance record covers July's close, so that statement is unreadable;
+    # August was paid in full by its due date, so the cycle keeps its grace.
+    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+  end
+
+  test "the statement summary flags interest that accrues only for an earlier carried statement" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -400)
+    charge(card.account, Date.new(2026, 10, 20), -600)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 30), viewer: users(:family_admin))
+    assert_equal BigDecimal("5.92"), summary.estimated_interest.amount
+    assert summary.residual_interest
+
+    # Read before September's statement is paid, August's carried balance
+    # still charges the cycle however September is paid
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 10), viewer: users(:family_admin))
+    assert summary.estimated_interest.positive?
+    assert summary.residual_interest
+  end
+
+  test "the statement summary does not flag a cycle in grace" do
+    card = interest_card(close_day: 31, due_day: 25)
+    charge(card.account, Date.new(2026, 8, 15), 1000)
+    charge(card.account, Date.new(2026, 9, 20), -1000)
+    charge(card.account, Date.new(2026, 9, 22), 600)
+    charge(card.account, Date.new(2026, 10, 20), -600)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 30), viewer: users(:family_admin))
+    assert_equal 0, summary.estimated_interest.amount
+    assert_not summary.residual_interest
+
+    # Before September is paid the cycle accrues, but paying it in full removes that
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 10), viewer: users(:family_admin))
+    assert summary.estimated_interest.positive?
+    assert_not summary.residual_interest
+  end
+
   test "new purchases accrue nothing after a statement with no balance" do
     card = interest_card(close_day: 31, due_day: 25)
     charge(card.account, Date.new(2026, 9, 15), 1000)
@@ -772,6 +878,47 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 8, 20), 1000)
     card.account.entries.create!(
       name: "Foreign charge", date: Date.new(2026, 9, 15), amount: 50, currency: "EUR", entryable: Transaction.new
+    )
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+  end
+
+  test "cycle interest is unknown when an entry in the cycle is newer than the balance records" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 8, 20), 1000)
+    charge(card.account, Date.new(2026, 10, 5), 100)
+    assert_not_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+
+    # Posted after the last sync built the balance records, which end on 5 October.
+    card.account.entries.create!(
+      name: "Unsynced charge", date: Date.new(2026, 10, 8), amount: 2000, currency: "USD", entryable: Transaction.new
+    )
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+  end
+
+  test "cycle interest is unknown when an entry before the cycle is newer than the balance records" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 5), 1000)
+    assert_not_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+
+    # Posted after the records, which end on 5 September, and before the cycle opens
+    card.account.entries.create!(
+      name: "Unsynced charge", date: Date.new(2026, 9, 8), amount: 2000, currency: "USD", entryable: Transaction.new
+    )
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+  end
+
+  test "cycle interest is unknown rather than in grace when a stale record shows the statement cleared" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 1), 100)
+    charge(card.account, Date.new(2026, 9, 5), -100)
+    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).amount
+
+    # The records end at 0 on 5 September; this charge is in the closed statement
+    card.account.entries.create!(
+      name: "Unsynced charge", date: Date.new(2026, 9, 8), amount: 2000, currency: "USD", entryable: Transaction.new
     )
 
     assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
@@ -831,6 +978,69 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
     assert_equal Money.new(2242.12, "USD"), summary.balance
     assert_equal Money.new(50, "USD"), summary.charges, "the open cycle starts on 16 Jul"
+    assert_equal Money.new(50, "USD"), summary.accrued, "the printed bill's gap is not open-cycle activity"
+    assert_equal Money.new(0, "USD"), summary.adjustments
+    assert_equal Money.new(942.12, "USD"), summary.statement_gap, "printed 2,242.12 against 1,300 in the records"
+  end
+
+  test "a balance update in the open cycle is measured from the records, not the printed bill" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    charge(card.account, Date.new(2026, 7, 15), 300)
+    charge(card.account, Date.new(2026, 7, 16), 50)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+    # The records go from 1,350 to 1,450.
+    balance_update(card.account, Date.new(2026, 7, 18), 1450)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 7, 20), viewer: users(:family_admin))
+    assert_equal Money.new(100, "USD"), summary.adjustments
+    assert_equal Money.new(150, "USD"), summary.accrued
+    assert_equal Money.new(942.12, "USD"), summary.statement_gap
+  end
+
+  test "without a printed balance there is no gap between the bill and the records" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: nil)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 7, 20), viewer: users(:family_admin))
+    assert_equal Money.new(1000, "USD"), summary.balance
+    assert_equal Money.new(0, "USD"), summary.statement_gap
+  end
+
+  test "without a balance record at the close, the printed bill stands and the open cycle is unknown" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    charge(card.account, Date.new(2026, 7, 18), 50)
+    card.account.balances.where(date: ..Date.new(2026, 7, 15)).delete_all
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 7, 20), viewer: users(:family_admin))
+    assert_equal Money.new(2242.12, "USD"), summary.balance
+    assert_nil summary.adjustments
+    assert_nil summary.accrued
+    assert_nil summary.statement_gap
+  end
+
+  test "one statement summary looks each statement range up once, and the next one looks again" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+    as_of = Date.new(2026, 7, 20)
+
+    lookups = []
+    count_lookups = ->(*, payload) do
+      lookups << [ payload[:sql], payload[:type_casted_binds].then { |binds| binds.respond_to?(:call) ? binds.call : binds } ] if payload[:sql].include?(%("account_statements"))
+    end
+    ActiveSupport::Notifications.subscribed(count_lookups, "sql.active_record") do
+      card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    end
+    assert lookups.any?
+    assert_equal lookups.uniq.size, lookups.size, "the same statement lookup ran twice in one summary"
+
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2300)
+    assert_equal Money.new(2300, "USD"), card.last_statement_balance_money(as_of: as_of)
+    assert_equal Money.new(2300, "USD"), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).balance
   end
 
   test "since the last statement counts from the day after the uploaded close" do
@@ -868,6 +1078,62 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Date.new(2025, 12, 11), card.last_statement_close_date(as_of: Date.new(2025, 12, 12))
   end
 
+  test "an uploaded close counts up to 4 days either side of the fixed day, not 5" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 9), closing_balance: 900)
+    assert_equal Date.new(2026, 6, 9), card.last_statement_close_date(as_of: Date.new(2026, 6, 20))
+
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 17), closing_balance: 900)
+    assert_equal Date.new(2026, 6, 17), card.last_statement_close_date(as_of: Date.new(2026, 6, 20))
+
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 8), closing_balance: 900)
+    assert_equal Date.new(2026, 6, 13), card.last_statement_close_date(as_of: Date.new(2026, 6, 20))
+
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 18), closing_balance: 900)
+    assert_equal Date.new(2026, 6, 13), card.last_statement_close_date(as_of: Date.new(2026, 6, 20))
+  end
+
+  test "a statement too early for its cycle does not close it twice" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 8, 8), closing_balance: 900)
+
+    assert_equal Date.new(2026, 7, 13), card.last_statement_close_date(as_of: Date.new(2026, 8, 10))
+    assert_equal Date.new(2026, 8, 13), card.last_statement_close_date(as_of: Date.new(2026, 8, 13))
+    assert_equal Date.new(2026, 7, 13), card.previous_statement_close_date(as_of: Date.new(2026, 8, 13))
+  end
+
+  test "a close found early stays that cycle's close once the fixed day passes" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 12), closing_balance: 900)
+    stored_statement(card, period_end_on: Date.new(2026, 8, 10), closing_balance: 950)
+
+    assert_equal Date.new(2026, 8, 10), card.last_statement_close_date(as_of: Date.new(2026, 8, 11))
+    assert_equal Date.new(2026, 8, 10), card.last_statement_close_date(as_of: Date.new(2026, 9, 5))
+    assert_equal Date.new(2026, 7, 12), card.previous_statement_close_date(as_of: Date.new(2026, 8, 20))
+  end
+
+  test "a cycle has one close, so a second statement in its window is not the previous close" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 12), closing_balance: 900)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 11), closing_balance: 1000)
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal Date.new(2026, 7, 11), card.last_statement_close_date(as_of: as_of)
+    assert_equal Date.new(2026, 6, 12), card.previous_statement_close_date(as_of: as_of)
+
+    # The window is the fixed day's, not the late close's: 10 Jul is in it.
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 12), closing_balance: 900)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1000)
+    assert_equal Date.new(2026, 7, 15), card.last_statement_close_date(as_of: as_of)
+    assert_equal Date.new(2026, 6, 12), card.previous_statement_close_date(as_of: as_of)
+  end
+
   test "the previous close is the uploaded statement before the last one" do
     card = statement_card(close_day: 13, due_day: 27)
     stored_statement(card, period_end_on: Date.new(2026, 6, 12), closing_balance: 900)
@@ -878,7 +1144,31 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 8, 13), card.next_statement_close_date(as_of: as_of), "the next close is still forecast from the fixed day"
   end
 
-  test "another account's statement, a failed upload and a foreign-currency statement are not this card's bill" do
+  test "a close found early in the month before is still its own cycle's close for the next close, due date and interest" do
+    card = interest_card(close_day: 2, due_day: 25)
+    charge(card.account, Date.new(2026, 1, 15), 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 1, 30), closing_balance: 1000)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 2, 10), viewer: users(:family_admin))
+    assert_equal Date.new(2026, 3, 2), summary.next_close, "30 Jan closed the 2 Feb cycle"
+    assert_equal Date.new(2026, 2, 25), summary.last_due_date
+    # 1,000 over 31 Jan-10 Feb: 1,000 x 11 x 0.18 / 365 = 5.425
+    assert_equal BigDecimal("5.42"), summary.estimated_interest.amount
+  end
+
+  test "a close found late in the month after is still its own cycle's close for the next close and due date" do
+    card = interest_card(close_day: 30, due_day: 20)
+    charge(card.account, Date.new(2026, 1, 15), 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 2, 3), closing_balance: 1000)
+
+    assert_equal Date.new(2026, 2, 3), card.last_statement_close_date(as_of: Date.new(2026, 2, 5))
+    assert_equal Date.new(2026, 2, 28), card.next_statement_close_date(as_of: Date.new(2026, 2, 5)), "3 Feb closed the 30 Jan cycle"
+    assert_equal Date.new(2026, 2, 20), card.payment_due_date_for(Date.new(2026, 2, 3))
+    # 1,000 over 4-28 Feb: 1,000 x 25 x 0.18 / 365 = 12.329
+    assert_equal BigDecimal("12.33"), card.cycle_interest_money(last_close: Date.new(2026, 2, 3), as_of: Date.new(2026, 3, 10)).amount
+  end
+
+  test "another account's statement and a failed upload are not this card's bill" do
     card = statement_card(close_day: 13, due_day: 27)
     charge(card.account, Date.new(2026, 7, 1), 1000)
     other = statement_card(close_day: 13, due_day: 27)
@@ -888,9 +1178,33 @@ class CreditCardTest < ActiveSupport::TestCase
     as_of = Date.new(2026, 7, 20)
     assert_equal Date.new(2026, 7, 13), card.last_statement_close_date(as_of: as_of)
 
+    assert_equal Money.new(1000, "USD"), card.last_statement_balance_money(as_of: as_of)
+  end
+
+  test "a statement in another currency moves neither the close nor the balance" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
     stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12, currency: "EUR")
+    stored_statement(card, period_end_on: Date.new(2026, 7, 13), closing_balance: 1500, currency: "EUR")
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal Date.new(2026, 7, 13), card.last_statement_close_date(as_of: as_of)
+    assert_equal Money.new(1000, "USD"), card.last_statement_balance_money(as_of: as_of), "the records, not the EUR bill"
+
+    stored_statement(card, period_end_on: Date.new(2026, 7, 14), closing_balance: 1100, currency: nil)
+    assert_equal Date.new(2026, 7, 14), card.last_statement_close_date(as_of: as_of), "no currency is the card's own"
+    assert_equal Money.new(1100, "USD"), card.last_statement_balance_money(as_of: as_of)
+  end
+
+  test "a statement with a blank currency is the card's own" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    statement = stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1100, currency: "")
+    assert_equal "", statement.reload.currency
+
+    as_of = Date.new(2026, 7, 20)
     assert_equal Date.new(2026, 7, 15), card.last_statement_close_date(as_of: as_of)
-    assert_nil card.last_statement_balance_money(as_of: as_of), "a EUR balance is not a USD bill"
+    assert_equal Money.new(1100, "USD"), card.last_statement_balance_money(as_of: as_of)
   end
 
   test "grace on the next cycle reads the printed balance too" do
@@ -946,6 +1260,12 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 7, 29), card.payment_due_date_for(Date.new(2026, 7, 15))
 
     card.update!(due_days_after_close: nil)
+    assert_equal Date.new(2026, 7, 27), card.payment_due_date_for(Date.new(2026, 7, 15))
+  end
+
+  test "without a close day, a due day falls in the month of the date it is given" do
+    card = statement_card(close_day: nil, due_day: 27)
+
     assert_equal Date.new(2026, 7, 27), card.payment_due_date_for(Date.new(2026, 7, 15))
   end
 
@@ -1019,6 +1339,195 @@ class CreditCardTest < ActiveSupport::TestCase
 
     [ 0, 100, nil ].each { |pct| card.minimum_payment_percent = pct; assert card.valid?, "#{pct.inspect} should be valid" }
     [ BigDecimal("-0.01"), BigDecimal("100.01") ].each { |pct| card.minimum_payment_percent = pct; assert_not card.valid?, "#{pct} should be invalid" }
+  end
+
+  test "the minimum floor is not negative" do
+    card = statement_card(close_day: 13, due_day: 27)
+
+    [ 0, nil ].each { |floor| card.minimum_payment_floor = floor; assert card.valid?, "#{floor.inspect} should be valid" }
+    card.minimum_payment_floor = BigDecimal("-0.01")
+    assert_not card.valid?
+  end
+
+  test "a minimum payment is not negative and fits its column" do
+    card = statement_card(close_day: 13, due_day: 27)
+
+    [ 0, BigDecimal("99999999.99"), nil ].each { |minimum| card.minimum_payment = minimum; assert card.valid?, "#{minimum.inspect} should be valid" }
+    [ BigDecimal("-0.01"), 100_000_000 ].each do |minimum|
+      card.minimum_payment = minimum
+      assert_not card.valid?, "#{minimum} should be invalid"
+      assert card.errors[:minimum_payment].present?
+    end
+  end
+
+  test "an existing card with a negative minimum payment still saves other changes" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update_column(:minimum_payment, -5)
+
+    assert card.reload.update(minimum_payment_floor: 20)
+    assert_equal 20, card.reload.minimum_payment_floor
+  end
+
+  test "an existing card with a negative floor still saves other changes" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update_column(:minimum_payment_floor, -5)
+
+    assert card.reload.update(minimum_payment: 90)
+    assert_equal 90, card.reload.minimum_payment
+  end
+
+  test "on a Plaid-synced card the minimum Plaid reported wins over the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    linked = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    linked.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    legacy = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    legacy.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: linked.account, provider: plaid_card_account("acc_card_linked"))
+    legacy.account.update!(plaid_account: plaid_card_account("acc_card_legacy"))
+
+    assert_equal Money.new(44.84, "USD"), linked.reload.minimum_payment_for(statement)
+    assert_equal Money.new(44.84, "USD"), legacy.reload.minimum_payment_for(statement)
+
+    linked.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    legacy.enrich_attribute(:minimum_payment, 130, source: "plaid", ignore_locks: true)
+
+    assert_equal Money.new(120, "USD"), linked.reload.minimum_payment_for(statement)
+    assert_equal Money.new(130, "USD"), legacy.reload.minimum_payment_for(statement)
+    assert linked.provider_reported_minimum?
+  end
+
+  test "a minimum typed by hand on a Plaid-linked card does not override the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    typed = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
+    typed.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: typed.account, provider: plaid_card_account("acc_card_typed"))
+    edited = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    edited.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: edited.account, provider: plaid_card_account("acc_card_edited"))
+    edited.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    edited.update!(minimum_payment: 90)
+
+    assert_equal Money.new(44.84, "USD"), typed.reload.minimum_payment_for(statement)
+    assert_equal Money.new(44.84, "USD"), edited.reload.minimum_payment_for(statement)
+    assert_not typed.provider_reported_minimum?
+  end
+
+  test "a card no longer linked to Plaid uses the percentage" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    link = AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unlinked"))
+    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    link.destroy!
+
+    assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
+  end
+
+  test "Plaid's minimum is capped at the statement balance and a zero minimum is none" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_capped"))
+    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+
+    assert_equal Money.new(50, "USD"), card.reload.minimum_payment_for(Money.new(50, "USD"))
+    assert_equal Money.new(120, "USD"), card.minimum_payment_for(Money.new(500, "USD"))
+
+    card.enrich_attribute(:minimum_payment, 0, source: "plaid", ignore_locks: true)
+
+    assert_nil card.reload.minimum_payment_for(Money.new(500, "USD"))
+  end
+
+  test "Plaid's minimum stands uncapped when the statement balance is unknown" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unknown"))
+    plain = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
+    plain.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+
+    assert_equal Money.new(120, "USD"), card.reload.minimum_payment_for(nil)
+    assert_not card.minimum_payment_shortfall?(balance: nil)
+    assert_nil plain.minimum_payment_for(nil)
+
+    card.enrich_attribute(:minimum_payment, 0, source: "plaid", ignore_locks: true)
+
+    assert_nil card.reload.minimum_payment_for(nil)
+  end
+
+  test "a minimum Plaid reported for an earlier statement gives way to the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = { "2026-10-10" => nil, "2026-11-05" => nil, "2026-11-06" => nil }.to_h do |issued_on, _|
+      card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_#{issued_on}", issued_on: Date.parse(issued_on)))
+      card.enrich_attribute(:minimum_payment, 25, source: "plaid", ignore_locks: true)
+      [ issued_on, card.reload ]
+    end
+    as_of = Date.new(2026, 11, 16)
+
+    assert_equal Money.new(44.84, "USD"), cards["2026-10-10"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(44.84, "USD"), cards["2026-11-05"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(25, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(25, "USD"), cards["2026-10-10"].minimum_payment_for(statement, as_of: Date.new(2026, 10, 16))
+  end
+
+  test "a Plaid minimum without a readable statement date gives way to the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    [ nil, "not-a-date" ].each_with_index do |issued_on, index|
+      card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      plaid_account = plaid_card_account("acc_card_undated_#{index}")
+      plaid_account.update!(raw_liabilities_payload: { credit: { last_statement_issue_date: issued_on } })
+      AccountProvider.create!(account: card.account, provider: plaid_account)
+      card.enrich_attribute(:minimum_payment, 25, source: "plaid", ignore_locks: true)
+
+      assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(statement), "issue date #{issued_on.inspect}"
+    end
+  end
+
+  test "the statement summary and the shortfall judge Plaid's minimum on their own date" do
+    card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_summary", issued_on: Date.new(2026, 10, 10)))
+    card.enrich_attribute(:minimum_payment, 2300, source: "plaid", ignore_locks: true)
+    charge(card.account, Date.new(2026, 9, 20), 2242.12)
+    card.reload
+    as_of = Date.new(2026, 10, 16)
+
+    assert_equal Money.new(BigDecimal("2242.12"), "USD"), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).minimum
+    assert_not card.minimum_payment_shortfall?(as_of: as_of)
+  end
+
+  test "the Plaid minimum check is worked out once per load" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_memo"))
+    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    card.reload
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+
+    ActiveRecord::Base.uncached do
+      assert_equal Money.new(120, "USD"), card.minimum_payment_for(statement)
+      assert_no_queries { card.minimum_payment_for(statement) }
+    end
+  end
+
+  test "a Plaid-synced card with no reported minimum uses the percentage" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_none"))
+
+    assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
+  end
+
+  # Only Plaid reports a card's minimum; on a card synced from another provider
+  # the stored minimum is the user's own, which the percentage replaces.
+  test "a card synced from a provider that reports no minimum keeps the percentage" do
+    card = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: redbark_accounts(:savings_account))
+
+    assert card.reload.account.linked?
+    assert_equal Money.new(44.84, "USD"), card.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
   end
 
   test "the shortfall and the summary use the percentage minimum" do
@@ -1218,6 +1727,14 @@ class CreditCardTest < ActiveSupport::TestCase
       )
 
       card.reload
+    end
+
+    # Plaid dates the statement its minimum belongs to with last_statement_issue_date.
+    def plaid_card_account(plaid_id, issued_on: Date.current)
+      plaid_items(:one).plaid_accounts.create!(
+        name: "Plaid Card", plaid_id: plaid_id, plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000,
+        raw_liabilities_payload: { credit: { last_statement_issue_date: issued_on.to_s } }
+      )
     end
 
     # 18% so the worked figures read as the usual card examples.

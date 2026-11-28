@@ -7,7 +7,8 @@
 <% card = account.credit_card %>
 
 <%# The limit stands apart from the statement cycle: how much of it the
-    balance uses is known whether or not the cycle is set. %>
+    balance uses is known whether or not the cycle is set. The one figure that
+    does not follow as_of: utilization reads the live balance. %>
 <% if (utilization = card.utilization_percent) %>
   <div class="mb-2">
     <%= summary_card title: t(".credit_limit") do %>
@@ -29,8 +30,11 @@
       <%# The bill. This card shows what is still owed on the statement that
           closed, after any payments made since it closed. The next card shows
           what has been charged or adjusted since then. Together they add back up
-          to the current debt in the header. When the closed bill is a credit,
-          this card shows that credit as a negative amount. %>
+          to the current debt in the header, less the statement gap: the part of
+          an uploaded statement's printed balance that the account's records do
+          not hold, or plus the part of the records the statement does not hold.
+          Either is shown on its own line, as a positive amount. When the closed
+          bill is a credit, this card shows that credit as a negative amount. %>
       <%= summary_card title: t(".statement_balance") do %>
         <%= summary.remaining ? format_money(summary.remaining) : t(".unknown") %>
         <span class="mt-2 block space-y-1 text-sm text-secondary">
@@ -45,10 +49,11 @@
             </span>
           <% end %>
           <%# A computed minimum is read against this statement, so it sits on it.
-              A fixed one only means something as the comparison further down. %>
+              A fixed one only means something as the comparison further down.
+              One Plaid reported is the bank's figure, and says so. %>
           <% if card.minimum_payment_percent && summary.minimum %>
             <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
-              <span><%= t(".minimum_label") %></span>
+              <span><%= card.provider_reported_minimum?(as_of: today) ? t(".bank_minimum_label") : t(".minimum_label") %></span>
               <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.minimum) %></span>
             </span>
           <% elsif summary.balance.nil? && card.minimum_payment_percent %>
@@ -67,6 +72,12 @@
               <%= t(".scheduled_payment",
                     amount: format_money(summary.scheduled_payment.payment.amount_money),
                     date: l(summary.scheduled_payment.due_date, format: :long)) %>
+            </span>
+          <% end %>
+          <% if summary.statement_gap && !summary.statement_gap.zero? %>
+            <span class="flex items-center justify-between gap-4" data-testid="statement-gap">
+              <span><%= t(summary.statement_gap.negative? ? ".statement_gap_on_records" : ".statement_gap") %></span>
+              <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.statement_gap.abs) %></span>
             </span>
           <% end %>
         </span>
@@ -143,7 +154,7 @@
               <span class="flex items-center justify-between gap-4">
                 <span><%= t(".estimated_interest_label") %></span>
                 <span class="font-medium text-primary">
-                  <%= credit_card_interest_if_unpaid(summary.estimated_interest, due_date: summary.last_due_date, today: today) %>
+                  <%= credit_card_interest_if_unpaid(summary.estimated_interest, due_date: summary.last_due_date, today: today, residual: summary.residual_interest) %>
                 </span>
               </span>
               <span class="flex items-center justify-between gap-4">

@@ -47,8 +47,10 @@ en:
       minimum_payment_rule_description: If your card's minimum is a share of each
         statement, enter the percentage and the smallest amount it can be. The
         minimum is then worked out from each statement balance, cut to the cent,
-        and replaces the fixed minimum above. Amounts over the limit or unpaid
-        from earlier statements are not included.
+        and replaces the fixed minimum above. A floor on its own does nothing; it
+        applies only with a percentage. On a card linked through Plaid, the
+        minimum your bank reports takes precedence. Amounts over the limit or
+        unpaid from earlier statements are not included.
       statement_close_day: Statement closes on
       statement_cycle_description: The day of the month your statement closes and
         the day the payment is due. With these set, the Overview tab shows what
@@ -76,6 +78,13 @@ en:
         bank, or from the Available credit field if your bank does not provide
         one.
       treat_balance_as_available_credit_label: Balance is available credit
+      treat_balance_as_available_credit_limit_note: The Credit limit field does
+        not change this debt, which still comes from your bank's limit or the
+        Available credit field. It only sets how much of the limit is shown as
+        used.
+      treat_balance_as_available_credit_lunchflow_limit_note: The Credit limit
+        field does not change this debt, which comes from the Available credit
+        field. It only sets how much of the limit is shown as used.
     tabs:
       overview:
         above_minimum: This statement came to %{balance}, above the %{minimum} minimum.
@@ -84,6 +93,7 @@ en:
         apr: APR
         balance_carried_label: Balance carried
         balance_updates: Balance updates
+        bank_minimum_label: Bank's minimum
         charges: Charges
         estimated_interest_label: Estimated interest
         interest_if_not_paid_by: "%{amount} if not paid in full by %{date}"
@@ -93,6 +103,7 @@ en:
           one: Until %{date} (1 day), then %{rate}
           other: Until %{date} (%{count} days), then %{rate}
         minimum_label: Minimum
+        interest_residual: "%{amount}, residual interest from an earlier statement not paid in full"
         monthly_rate_label: Monthly rate
         closes_on_days:
           zero: Statement closes %{date} (today)
@@ -112,6 +123,8 @@ en:
         scheduled_payment: Scheduled payment %{amount} on %{date}
         since_last_statement: Since Last Statement
         statement_balance: Statement Balance
+        statement_gap: Not in your account's records
+        statement_gap_on_records: On your records, not on the statement
         status_paid: Paid
         status_partial: Partially paid
         multi_currency_unavailable: This statement adds up entries recorded in more

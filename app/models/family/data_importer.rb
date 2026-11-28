@@ -329,6 +329,21 @@ class Family::DataImporter
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
 
+      # A limit the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && accountable.credit_limit && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.credit_limit)
+        accountable.credit_limit = nil
+      end
+
+      # Likewise a minimum payment the card would refuse.
+      if accountable.is_a?(CreditCard) && accountable.minimum_payment && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment)
+        accountable.minimum_payment = nil
+      end
+
+      # A floor the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor&.negative?
+        accountable.minimum_payment_floor = nil
+      end
+
       # Through the form's own parser, so a schedule the loan could not read
       # back is rejected instead of stored.
       schedule = accountable_data["variable_rate_schedule"]
