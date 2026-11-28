@@ -221,6 +221,25 @@ class Portfolio::DailyReturns
     ).to_a.reject { |raw| raw["security_id"].nil? }.to_h { |raw| [ raw["security_id"], decimal(raw["income"]) ] }
   end
 
+  # The rate an entry carries itself (extra["exchange_rate"] on its Trade or
+  # Transaction, read from the jsonb expression `extra`), which
+  # Balance::SyncCache prefers to the table's. Stored as a number by
+  # Trade#exchange_rate= and Transaction#exchange_rate=, but a row written to
+  # `extra` directly can hold a decimal string, which Money#exchange_to
+  # accepts too; anything else is not cast, so it cannot fail the query. A
+  # caller splices it after sanitize_sql_array, because the POSIX class in the
+  # pattern would read as a bind there. Same expression as Holding's
+  # average-cost rate. InvestmentStatement#period_return_trend reads it too.
+  def self.entry_custom_rate_sql(extra)
+    <<~SQL.squish
+      (CASE jsonb_typeof(#{extra}->'exchange_rate')
+        WHEN 'number' THEN (#{extra}->>'exchange_rate')::numeric
+        WHEN 'string' THEN CASE WHEN #{extra}->>'exchange_rate' ~ '^[[:space:]]*[+-]?([0-9]{1,20}([.][0-9]{0,20})?|[.][0-9]{1,20})[[:space:]]*$'
+                                THEN (#{extra}->>'exchange_rate')::numeric END
+      END)
+    SQL
+  end
+
   private
     def decimal(value)
       return BigDecimal(0) if value.nil?
@@ -366,7 +385,7 @@ class Portfolio::DailyReturns
         -- seeds from the opening anchor, the reverse calculator carries the
         -- anchor's total, and without an anchor derives the start backwards
         -- from the current balance -- so start_balance is the value that
-        -- arrived, with any positions first priced on that row (see
+        -- arrived, with the positions it held at that row's open (see
         -- openings_by_date). It joins the day's start-of-day capital,
         -- converted at the previous day's rate like every start-of-day flow.
         --
@@ -538,11 +557,26 @@ class Portfolio::DailyReturns
                               AND #{fragment(:flow_class_sql)} IN ('external_inflow', 'external_outflow')
                               THEN COALESCE(#{journal_value_sql}, 0)
                               ELSE 0 END), 0) AS journal_flow,
-            -- Every journal leg's value, internal ones included: what a
-            -- journal put in the account's own net_market_flows.
-            COALESCE(SUM(CASE WHEN #{fragment(:journal_predicate)}
-                              THEN COALESCE(#{journal_value_sql}, 0)
-                              ELSE 0 END), 0) AS journal_value,
+            -- The units every trade moved (a buy, a sale, a journal), at the
+            -- day's price from the same holdings row and in the same two steps
+            -- as a journal's value: what openings_by_date takes out of a first
+            -- row's holdings to leave the units it held at the open. A sale
+            -- with no holdings row that day (it emptied a position the provider
+            -- no longer reports) is valued at its own price, as the entry
+            -- converts; a buy with none is in neither the close's holdings nor
+            -- here. A rate missing for a priced trade leaves its units out, and
+            -- says so.
+            COALESCE(SUM(CASE WHEN entries.entryable_type = 'Trade' AND trades.qty <> 0
+                              THEN CASE WHEN journal_holdings.price IS NOT NULL
+                                        THEN trades.qty * journal_holdings.price * journal_fx.rate
+                                        WHEN trades.qty < 0
+                                        THEN trades.qty * trades.price * entry_fx.rate * fx.rate
+                                   END
+                         END), 0) AS traded_value,
+            COALESCE(BOOL_OR(entries.entryable_type = 'Trade' AND trades.qty <> 0
+                             AND ((journal_holdings.price > 0 AND journal_fx.rate IS NULL)
+                                  OR (journal_holdings.price IS NULL AND trades.qty < 0 AND trades.price > 0
+                                      AND (entry_fx.rate IS NULL OR fx.rate IS NULL)))), false) AS traded_rate_missing,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'income'
                               THEN -entries.amount * entry_fx.rate * fx.rate ELSE 0 END), 0) AS income,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'fee'
@@ -719,46 +753,6 @@ class Portfolio::DailyReturns
           FROM flows_by_account_date
           GROUP BY date
         ),
-        -- Positions first priced on an account's first-ever balance row, when
-        -- that row opens holding nothing (start_non_cash_balance 0, which the
-        -- calculators write as the previous day's holdings value) and buys or
-        -- sells nothing. With no position held and none bought, nothing in
-        -- net_market_flows was earned: it is the value of positions that
-        -- appeared that day, arriving like the row's start_balance in
-        -- arrivals_by_date. A first row that holds or trades something keeps
-        -- its market move, since a gain on units bought that day is a return.
-        --
-        -- A journal is a trade with no amount, so it moves no non_cash_inflows,
-        -- but its value is in net_market_flows and is already a flow (or, between
-        -- two selected accounts, offset by the other leg): it is taken out here.
-        -- Converted at the previous day's rate, as `market` is. A missing rate
-        -- leaves the value NULL, out of both, and flagged in balances_by_date.
-        openings_by_date AS (
-          SELECT
-            fb.date,
-            COALESCE(SUM(fb.net_market_flows * fb.flows_factor * op.rate - COALESCE(fa.journal_value, 0)), 0) AS opened_value,
-            BOOL_OR(fb.net_market_flows <> 0 AND sa.currency <> :target_currency AND op.rate IS NULL) AS opening_rate_missing
-          FROM scoped_accounts sa
-          JOIN LATERAL (
-            SELECT b.date, b.start_non_cash_balance, b.non_cash_inflows, b.non_cash_outflows, b.net_market_flows, b.flows_factor
-            FROM balances b
-            WHERE b.account_id = sa.id
-              AND b.currency = sa.currency
-            ORDER BY b.date ASC
-            LIMIT 1
-          ) fb ON TRUE
-          LEFT JOIN flows_by_account_date fa ON fa.account_id = sa.id AND fa.date = fb.date
-          LEFT JOIN LATERAL (
-            SELECT #{rate_lookup('sa.currency', 'fb.date - 1')} AS rate
-          ) op ON TRUE
-          WHERE fb.start_non_cash_balance = 0
-            AND fb.non_cash_inflows = 0
-            AND fb.non_cash_outflows = 0
-            AND fb.date >= DATE :start_date
-            AND fb.date <= DATE :end_date
-            AND (sa.active_until_date IS NULL OR fb.date <= sa.active_until_date)
-          GROUP BY fb.date
-        ),
         -- A journal that could not be valued on its own date, carried to the
         -- first later day on which the account's holding of that security has
         -- a price, and settled THERE when that day is in the period, whether
@@ -904,6 +898,23 @@ class Portfolio::DailyReturns
             AND (journal_day.price IS NULL OR journal_day.price <= 0)
             AND (carry_windows.active_until_date IS NULL OR first_priced.date <= carry_windows.active_until_date)
         ),
+        -- One row per first priced holdings row: the units carried to it,
+        -- kept per account so openings_by_date can take one account's carry
+        -- out of its first row.
+        carried_journal_rows AS (
+          SELECT
+            cj.account_id,
+            cj.date,
+            cj.price,
+            cj.rate,
+            cj.zero_qty,
+            BOOL_OR(cj.qty < 0 AND cj.journal_date >= cj.first_in_date) AS netted,
+            BOOL_OR(cj.qty_unknown) AS qty_unknown,
+            GREATEST(LEAST(COALESCE(SUM(cj.qty) FILTER (WHERE cj.qty > 0 OR cj.journal_date >= cj.first_in_date), 0),
+                           COALESCE(cj.zero_qty, cj.held_qty)), 0) AS carried_qty
+          FROM carried_journals cj
+          GROUP BY cj.account_id, cj.security_id, cj.date, cj.currency, cj.price, cj.held_qty, cj.rate, cj.zero_qty
+        ),
         -- One settlement per first priced row: the external journals waiting
         -- for it, capped together at what was repriced from zero, and whether
         -- anything else was repriced with them.
@@ -921,20 +932,66 @@ class Portfolio::DailyReturns
             COALESCE(BOOL_OR(per_row.qty_unknown
                              OR (per_row.netted AND (per_row.zero_qty IS NULL
                                                      OR per_row.zero_qty > per_row.carried_qty))), false) AS carry_contribution_incomplete
-          FROM (
-            SELECT
-              cj.date,
-              cj.price,
-              cj.rate,
-              cj.zero_qty,
-              BOOL_OR(cj.qty < 0 AND cj.journal_date >= cj.first_in_date) AS netted,
-              BOOL_OR(cj.qty_unknown) AS qty_unknown,
-              GREATEST(LEAST(COALESCE(SUM(cj.qty) FILTER (WHERE cj.qty > 0 OR cj.journal_date >= cj.first_in_date), 0),
-                             COALESCE(cj.zero_qty, cj.held_qty)), 0) AS carried_qty
-            FROM carried_journals cj
-            GROUP BY cj.account_id, cj.security_id, cj.date, cj.currency, cj.price, cj.held_qty, cj.rate, cj.zero_qty
-          ) per_row
+          FROM carried_journal_rows per_row
           GROUP BY per_row.date
+        ),
+        -- What an account held at the open of its first-ever balance row, when
+        -- that row opens with nothing in start_non_cash_balance. The reverse
+        -- calculator writes the previous day's holdings value there; the
+        -- forward calculator carries it from day to day and seeds the first
+        -- row from the opening anchor's holdings, or 0 when history starts
+        -- before the anchor. Either way a linked account whose history starts
+        -- after its positions were bought opens at 0 and books them as
+        -- net_market_flows. Nothing in that was
+        -- earned that day: the positions arrive, like the row's start_balance
+        -- in arrivals_by_date.
+        --
+        -- Valued at the open as the units held at the close less the units
+        -- traded that day, at the day's price. With nothing in
+        -- start_non_cash_balance, net_market_flows plus the day's buys less
+        -- its sales is the close's holdings value; traded_value is the traded
+        -- units at the same prices. What `market` keeps is the gain on the
+        -- traded units: a bought unit's move from its price, a journal's value
+        -- (already a flow, or offset by the other leg between two selected
+        -- accounts). A journal carried to this row is the same: its units are
+        -- in the close but traded on an earlier day, and carried_flow already
+        -- makes them a flow.
+        --
+        -- Converted at the previous day's rate, as `market` is. A missing rate
+        -- leaves the value NULL, out of both, and flagged in balances_by_date;
+        -- a trade whose units could not be converted leaves the opening
+        -- unknown, and is flagged here.
+        openings_by_date AS (
+          SELECT
+            fb.date,
+            COALESCE(SUM((fb.net_market_flows + fb.non_cash_inflows - fb.non_cash_outflows) * fb.flows_factor * op.rate
+                         - COALESCE(fa.traded_value, 0) - COALESCE(fc.carried_flow, 0)), 0) AS opened_value,
+            BOOL_OR((fb.net_market_flows + fb.non_cash_inflows - fb.non_cash_outflows <> 0
+                     AND sa.currency <> :target_currency AND op.rate IS NULL)
+                    OR COALESCE(fa.traded_rate_missing, false)) AS opening_rate_missing
+          FROM scoped_accounts sa
+          JOIN LATERAL (
+            SELECT b.date, b.start_non_cash_balance, b.non_cash_inflows, b.non_cash_outflows, b.net_market_flows, b.flows_factor
+            FROM balances b
+            WHERE b.account_id = sa.id
+              AND b.currency = sa.currency
+            ORDER BY b.date ASC
+            LIMIT 1
+          ) fb ON TRUE
+          LEFT JOIN flows_by_account_date fa ON fa.account_id = sa.id AND fa.date = fb.date
+          LEFT JOIN LATERAL (
+            SELECT SUM(cr.carried_qty * cr.price * cr.rate) AS carried_flow
+            FROM carried_journal_rows cr
+            WHERE cr.account_id = sa.id AND cr.date = fb.date
+          ) fc ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT #{rate_lookup('sa.currency', 'fb.date - 1')} AS rate
+          ) op ON TRUE
+          WHERE fb.start_non_cash_balance = 0
+            AND fb.date >= DATE :start_date
+            AND fb.date <= DATE :end_date
+            AND (sa.active_until_date IS NULL OR fb.date <= sa.active_until_date)
+          GROUP BY fb.date
         )
         SELECT
           b.date,
@@ -952,16 +1009,21 @@ class Portfolio::DailyReturns
             - COALESCE(o.opened_value, 0) AS market,
           b.revaluations,
           b.fx_effect,
+          -- An opening that could not be valued leaves the day's capital
+          -- unknown, as an arrival's balance with no rate does.
           (b.rate_missing OR COALESCE(f.flow_rate_missing, false) OR COALESCE(cj.carry_rate_missing, false)
-           OR COALESCE(b.holdings_at_parity, false) OR COALESCE(dep.departed_at_parity, false)) AS rate_missing,
+           OR COALESCE(b.holdings_at_parity, false) OR COALESCE(dep.departed_at_parity, false)
+           OR COALESCE(o.opening_rate_missing, false)) AS rate_missing,
           -- Only the deposits and withdrawals external_flow counts. A carry
           -- settles external journals alone, so its missing rate is one; of
           -- what else it repriced from zero, only the external journals' own
           -- shortfall is. An account arriving or departing at no rate is one
-          -- too: its value is the composition_flow the line adds.
+          -- too: its value is the composition_flow the line adds. So are the
+          -- positions a first row opened holding, on the period's first day as
+          -- well, where they are the value_open the line starts from.
           (COALESCE(f.contribution_rate_missing, false) OR COALESCE(cj.carry_rate_missing, false)
            OR COALESCE(arr.arrival_rate_missing, false) OR COALESCE(dep.departure_rate_missing, false)
-           OR (b.date > DATE :start_date AND COALESCE(o.opening_rate_missing, false))) AS contribution_rate_missing,
+           OR COALESCE(o.opening_rate_missing, false)) AS contribution_rate_missing,
           (COALESCE(f.contribution_journal_unpriced, false)
            OR COALESCE(cj.carry_contribution_incomplete, false)) AS contribution_journal_unpriced,
           COALESCE(arr.arrived_value, 0)
@@ -1074,22 +1136,8 @@ class Portfolio::DailyReturns
       SQL
     end
 
-    # The rate an entry carries itself (extra["exchange_rate"] on its Trade or
-    # Transaction), which Balance::SyncCache prefers to the table's. Stored as
-    # a number by Trade#exchange_rate= and Transaction#exchange_rate=, but a
-    # row written to `extra` directly can hold a decimal string, which
-    # Money#exchange_to accepts too; anything else is not cast, so it cannot
-    # fail the query. Spliced as a fragment because the POSIX class in the
-    # pattern would read as a bind to sanitize_sql_array. Same expression as
-    # Holding's average-cost rate.
     def entry_custom_rate_sql
-      <<~SQL.squish
-        (CASE jsonb_typeof(COALESCE(trades.extra, transactions.extra)->'exchange_rate')
-          WHEN 'number' THEN (COALESCE(trades.extra, transactions.extra)->>'exchange_rate')::numeric
-          WHEN 'string' THEN CASE WHEN COALESCE(trades.extra, transactions.extra)->>'exchange_rate' ~ '^[[:space:]]*[+-]?([0-9]{1,20}([.][0-9]{0,20})?|[.][0-9]{1,20})[[:space:]]*$'
-                                  THEN (COALESCE(trades.extra, transactions.extra)->>'exchange_rate')::numeric END
-        END)
-      SQL
+      self.class.entry_custom_rate_sql("COALESCE(trades.extra, transactions.extra)")
     end
 
     # One classifier for both fragments, built on the accounts this instance
