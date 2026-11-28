@@ -32,6 +32,11 @@ class Assistant::Function::GetAccounts < Assistant::Function
         with the user before reasoning about headroom on a linked card.
         `terms.credit_limit`, when present, is the card's credit limit.
 
+        A card's `apr` is the APR in force on `as_of_date`. When the card has
+        an intro rate, `after_intro_apr` is the rate that applies from
+        `intro_apr_expires_on`; once that date has passed, `apr` already is
+        that rate.
+
         Pass include_balance_series: true only when the user asks about balance
         history; the series is omitted by default to keep responses small.
       INSTRUCTIONS

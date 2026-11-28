@@ -13,15 +13,46 @@ class PlaidAccount::Liabilities::CreditProcessor
       source: "plaid"
     )
 
-    # The first APR Plaid lists, the purchase APR on the cards seen so far.
-    # Through enrich_attribute, so a rate the user corrected by hand (an intro
-    # rate, say) is kept.
-    apr = credit_data.dig("aprs", 0, "apr_percentage")
-    account.accountable.enrich_attribute(:apr, apr, source: "plaid") unless apr.nil?
+    write_apr(purchase_apr)
   end
 
   private
     attr_reader :plaid_account
+
+    # The APR Plaid types as the purchase APR, or its first APR when none is.
+    def purchase_apr
+      aprs = Array(credit_data["aprs"])
+      (aprs.find { |entry| entry["apr_type"] == "purchase_apr" } || aprs.first)&.dig("apr_percentage")
+    end
+
+    # Plaid's APR replaces the card's, a hand-edited one included, except while
+    # an intro rate runs: Plaid has no intro expiry, so the user's intro rate is
+    # kept until it ends. After that, Plaid's APR is the rate after the intro,
+    # so the days before the expiry keep the intro rate.
+    def write_apr(apr)
+      card = account.accountable
+      return if apr.nil?
+      return if card.intro_apr_expires_on.present? && !card.intro_apr_expired?
+
+      # A refused attribute update above leaves its values and errors on the
+      # card; neither is this write's, so the APR saves on its own.
+      card.restore_attributes
+      card.errors.clear
+      attribute = card.intro_apr_expired? ? :after_intro_apr : :apr
+      card.enrich_attribute(attribute, apr, source: "plaid", ignore_locks: true)
+      return if card.errors.empty?
+
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "Plaid card APR refused by the model",
+        source: self.class.name,
+        provider_key: "plaid",
+        account: account,
+        account_provider: plaid_account.account_provider,
+        metadata: { plaid_account_id: plaid_account.id, apr: apr, errors: card.errors.full_messages }
+      )
+    end
 
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)

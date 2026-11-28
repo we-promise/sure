@@ -30,6 +30,11 @@ class CreditCard < ApplicationRecord
   validates :after_intro_apr, presence: { message: :required_with_expiry }, if: -> { intro_apr_expires_on.present? }
   validates :intro_apr_expires_on, presence: { message: :required_with_rate }, if: -> { after_intro_apr.present? }
   validates :after_intro_apr, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :apr, presence: { message: :required_with_intro }, if: -> { intro_apr_expires_on.present? }
+
+  # Clearing the end date removes the intro: the rate after it becomes the
+  # APR, so the card does not drop back to the intro rate.
+  before_validation :end_intro_rate, if: -> { will_save_change_to_intro_apr_expires_on? && intro_apr_expires_on.nil? }
 
   validates :minimum_payment_percent,
             numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 },
@@ -90,9 +95,13 @@ class CreditCard < ApplicationRecord
   # The APR in force on a day: the intro rate before its expiry, the step-up
   # rate from the expiry date itself.
   def effective_apr(on: Date.current)
-    return after_intro_apr if intro_apr_expires_on.present? && on >= intro_apr_expires_on
+    return after_intro_apr if intro_apr_expired?(on: on)
 
     apr
+  end
+
+  def intro_apr_expired?(on: Date.current)
+    intro_apr_expires_on.present? && on >= intro_apr_expires_on
   end
 
   def minimum_payment_money
@@ -420,6 +429,13 @@ class CreditCard < ApplicationRecord
       return occurrence.effective_due_on if occurrence
 
       payment.next_expected_date if payment.next_expected_date >= as_of
+    end
+
+    def end_intro_rate
+      return if after_intro_apr.nil?
+
+      self.apr = after_intro_apr
+      self.after_intro_apr = nil
     end
 
     def monthly_rate(as_of)

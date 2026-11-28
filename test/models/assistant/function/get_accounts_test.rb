@@ -194,6 +194,11 @@ class Assistant::Function::GetAccountsTest < ActiveSupport::TestCase
     assert_equal 22.9, terms[:apr].to_f
   end
 
+  test "describes a card's APR in force and its intro rate keys" do
+    assert_match(/`apr` is the APR in force on `as_of_date`/, @fn.description)
+    assert_match(/`after_intro_apr`.*`intro_apr_expires_on`/m, @fn.description)
+  end
+
   test "reports a credit card's stored credit limit" do
     accounts(:credit_card).credit_card.update!(credit_limit: 6000)
 

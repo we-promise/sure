@@ -1067,6 +1067,117 @@ class CreditCardTest < ActiveSupport::TestCase
     assert card.valid?
   end
 
+  test "an intro rate needs an APR" do
+    card = statement_card(close_day: 10, due_day: 26)
+
+    card.assign_attributes(apr: nil, intro_apr_expires_on: Date.new(2027, 1, 5), after_intro_apr: 22.9)
+    assert_not card.valid?
+    assert_includes card.errors[:apr], I18n.t("activerecord.errors.models.credit_card.attributes.apr.required_with_intro")
+
+    card.assign_attributes(apr: 0)
+    assert card.valid?
+  end
+
+  test "the step-up rate cannot be negative" do
+    card = statement_card(close_day: 10, due_day: 26)
+
+    card.assign_attributes(after_intro_apr: BigDecimal("-0.01"), intro_apr_expires_on: Date.new(2027, 1, 5))
+    assert_not card.valid?
+    assert card.errors.of_kind?(:after_intro_apr, :greater_than_or_equal_to)
+
+    card.assign_attributes(after_intro_apr: 0)
+    assert card.valid?
+  end
+
+  # 1,000 owed over the 30-day cycle 11 Sep - 10 Oct, the intro ending on
+  # 26 Sep. A rate after the intro of 18% saved on 1 Oct prices the 15 days
+  # from the expiry: 1,000 x 18% / 365 x 15 = 7.40. The 15 intro days stay at
+  # 0%; re-pricing them too would give 14.79.
+  test "a new rate after the intro saved after the expiry keeps the cycle's intro days at the intro rate" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 1), 1000)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2026, 9, 26))
+
+    travel_to(Date.new(2026, 10, 1)) { card.update!(after_intro_apr: 18) }
+
+    interest = card.reload.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_equal Money.new(7.40, "USD"), interest
+  end
+
+  test "clearing the intro's end date makes the rate after the intro the APR" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2027, 3, 1) do
+      card.update!(intro_apr_expires_on: nil)
+
+      card.reload
+      assert_equal BigDecimal("22.9"), card.apr
+      assert_nil card.after_intro_apr
+      assert_nil card.intro_apr_expires_on
+      assert_equal BigDecimal("22.9"), card.effective_apr(on: Date.current)
+    end
+  end
+
+  test "clearing the intro's end date and its rate after keeps the APR" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    card.update!(intro_apr_expires_on: nil, after_intro_apr: nil)
+
+    assert_equal 0, card.reload.apr
+  end
+
+  test "a new APR while the intro runs keeps the intro rate" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2027, 1, 4) do
+      card.update!(apr: 1.9)
+
+      card.reload
+      assert_equal BigDecimal("1.9"), card.apr
+      assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+      assert_equal BigDecimal("22.9"), card.after_intro_apr
+    end
+  end
+
+  test "after the intro has ended, a new APR is saved as the intro rate" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2027, 3, 1) do
+      card.update!(apr: 1.9)
+
+      card.reload
+      assert_equal BigDecimal("1.9"), card.apr
+      assert_equal BigDecimal("22.9"), card.after_intro_apr
+    end
+  end
+
+  test "after the intro has ended, a save that leaves the APR alone keeps the intro rate" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    travel_to Date.new(2027, 3, 1) do
+      card.update!(minimum_payment: 50)
+
+      assert_equal Date.new(2027, 1, 5), card.reload.intro_apr_expires_on
+      assert_equal BigDecimal("22.9"), card.effective_apr(on: Date.current)
+    end
+  end
+
+  # An import restores the APR and its intro fields in one save, after the
+  # expiry as often as before it.
+  test "an APR saved with its intro fields keeps them after the expiry" do
+    travel_to Date.new(2027, 3, 1) do
+      card = CreditCard.create!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+      assert_equal Date.new(2027, 1, 5), card.reload.intro_apr_expires_on
+      assert_equal BigDecimal("22.9"), card.effective_apr(on: Date.current)
+    end
+  end
+
   # 1,000 owed over the 30-day cycle 11 Sep - 10 Oct: 0% for 15 days, 18%
   # for the 15 from the expiry on 26 Sep. 1,000 x 18% / 365 x 15 = 7.40.
   test "cycle interest charges each day at that day's rate" do
