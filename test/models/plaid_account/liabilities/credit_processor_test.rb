@@ -28,6 +28,19 @@ class PlaidAccount::Liabilities::CreditProcessorTest < ActiveSupport::TestCase
     assert_equal 15.0, @plaid_account.current_account.credit_card.apr
   end
 
+  test "keeps an APR the user corrected by hand" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.current + 30)
+    card.lock_attr!(:apr)
+    @plaid_account.update!(raw_liabilities_payload: { credit: { minimum_payment_amount: 100, aprs: [ { apr_percentage: 15.0 } ] } })
+
+    PlaidAccount::Liabilities::CreditProcessor.new(@plaid_account).process
+
+    card.reload
+    assert_equal 0, card.apr
+    assert_equal 100, card.minimum_payment
+  end
+
   test "does nothing when liability data absent" do
     @plaid_account.update!(raw_liabilities_payload: {})
     processor = PlaidAccount::Liabilities::CreditProcessor.new(@plaid_account)

@@ -110,7 +110,7 @@ class Assistant::Function::GetAccounts < Assistant::Function
     def account_terms(account, as_of_date)
       case account.accountable
       when Loan then loan_terms(account.accountable, as_of_date)
-      when CreditCard then credit_card_terms(account.accountable)
+      when CreditCard then credit_card_terms(account.accountable, as_of_date)
       end
     end
 
@@ -149,9 +149,11 @@ class Assistant::Function::GetAccounts < Assistant::Function
       loan.amortization_schedule&.payment_in_force(as_of_date)
     end
 
-    def credit_card_terms(credit_card)
+    def credit_card_terms(credit_card, as_of_date)
       {
-        apr: credit_card.apr,
+        apr: credit_card.effective_apr(on: as_of_date),
+        after_intro_apr: credit_card.after_intro_apr,
+        intro_apr_expires_on: credit_card.intro_apr_expires_on,
         minimum_payment: card_minimum_payment(credit_card),
         minimum_payment_percent: credit_card.minimum_payment_percent,
         minimum_payment_floor: credit_card.minimum_payment_floor,

@@ -168,6 +168,21 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 20, card.minimum_payment_floor
   end
 
+  test "the edit form offers the intro rate and saves it" do
+    get edit_credit_card_path(@account)
+    assert_select "input[name='account[accountable_attributes][intro_apr_expires_on]']", count: 1
+    assert_select "input[name='account[accountable_attributes][after_intro_apr]']", count: 1
+
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, intro_apr_expires_on: "2027-01-05", after_intro_apr: 22.9 } }
+    }
+
+    assert_redirected_to @account
+    card = @account.reload.credit_card
+    assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+    assert_equal BigDecimal("22.9"), card.after_intro_apr
+  end
+
   test "updates the interest basis from the edit form" do
     get edit_credit_card_path(@account)
     assert_select "select[name='account[accountable_attributes][day_count_convention]'] option[value='actual_360']"

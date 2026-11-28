@@ -8,11 +8,16 @@ class PlaidAccount::Liabilities::CreditProcessor
 
     import_adapter.update_accountable_attributes(
       attributes: {
-        minimum_payment: credit_data.dig("minimum_payment_amount"),
-        apr: credit_data.dig("aprs", 0, "apr_percentage")
+        minimum_payment: credit_data.dig("minimum_payment_amount")
       }.merge(statement_cycle_attributes),
       source: "plaid"
     )
+
+    # The first APR Plaid lists, the purchase APR on the cards seen so far.
+    # Through enrich_attribute, so a rate the user corrected by hand (an intro
+    # rate, say) is kept.
+    apr = credit_data.dig("aprs", 0, "apr_percentage")
+    account.accountable.enrich_attribute(:apr, apr, source: "plaid") unless apr.nil?
   end
 
   private

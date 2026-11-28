@@ -1036,6 +1036,56 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not card.minimum_payment_shortfall?(as_of: as_of)
   end
 
+  # Introductory APR: the step-up applies from the expiry date itself.
+  test "the effective APR is the intro rate before the expiry and the step-up rate from it" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    assert_equal 0, card.effective_apr(on: Date.new(2027, 1, 4))
+    assert_equal BigDecimal("22.9"), card.effective_apr(on: Date.new(2027, 1, 5))
+    assert_equal BigDecimal("22.9"), card.effective_apr(on: Date.new(2027, 1, 6))
+  end
+
+  test "without an intro rate the effective APR is the APR" do
+    card = statement_card(close_day: 10, due_day: 26)
+
+    assert_equal BigDecimal("18.99"), card.effective_apr(on: Date.new(2030, 1, 1))
+  end
+
+  test "an expiry needs a step-up rate and a step-up rate needs an expiry" do
+    card = statement_card(close_day: 10, due_day: 26)
+
+    card.assign_attributes(intro_apr_expires_on: Date.new(2027, 1, 5), after_intro_apr: nil)
+    assert_not card.valid?
+    assert_includes card.errors[:after_intro_apr], I18n.t("activerecord.errors.models.credit_card.attributes.after_intro_apr.required_with_expiry")
+
+    card.assign_attributes(intro_apr_expires_on: nil, after_intro_apr: 22.9)
+    assert_not card.valid?
+    assert_includes card.errors[:intro_apr_expires_on], I18n.t("activerecord.errors.models.credit_card.attributes.intro_apr_expires_on.required_with_rate")
+
+    card.assign_attributes(intro_apr_expires_on: Date.new(2027, 1, 5), after_intro_apr: 22.9)
+    assert card.valid?
+  end
+
+  # 1,000 owed over the 30-day cycle 11 Sep - 10 Oct: 0% for 15 days, 18%
+  # for the 15 from the expiry on 26 Sep. 1,000 x 18% / 365 x 15 = 7.40.
+  test "cycle interest charges each day at that day's rate" do
+    card = interest_card(close_day: 10, due_day: 26)
+    charge(card.account, Date.new(2026, 9, 1), 1000)
+    card.update!(apr: 0, after_intro_apr: 18, intro_apr_expires_on: Date.new(2026, 9, 26))
+
+    interest = card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_equal Money.new(7.40, "USD"), interest
+  end
+
+  test "the monthly rate in the summary follows the effective APR" do
+    card = interest_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 18, intro_apr_expires_on: Date.new(2026, 9, 26))
+
+    assert_equal 0, card.statement_summary(as_of: Date.new(2026, 9, 20), viewer: users(:family_admin)).monthly_rate
+    assert_equal BigDecimal("1.5"), card.statement_summary(as_of: Date.new(2026, 10, 1), viewer: users(:family_admin)).monthly_rate
+  end
+
   private
     def statement_card(close_day:, due_day:, minimum_payment: 100, currency: "USD")
       card = CreditCard.create!(

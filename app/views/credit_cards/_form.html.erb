@@ -47,6 +47,19 @@
         <p class="text-secondary text-xs"><%= t("credit_cards.form.minimum_payment_rule_description") %></p>
       </div>
 
+      <div class="space-y-1">
+        <div class="flex items-center gap-2">
+          <%= credit_card_form.date_field :intro_apr_expires_on,
+                                        label: t("credit_cards.form.intro_apr_expires_on") %>
+          <%= credit_card_form.number_field :after_intro_apr,
+                                          label: t("credit_cards.form.after_intro_apr"),
+                                          placeholder: t("credit_cards.form.after_intro_apr_placeholder"),
+                                          min: 0,
+                                          step: 0.01 %>
+        </div>
+        <p class="text-secondary text-xs"><%= t("credit_cards.form.intro_apr_description") %></p>
+      </div>
+
       <%= credit_card_form.select :day_count_convention,
                                   credit_card_day_count_convention_options,
                                   { label: t("credit_cards.form.day_count_convention"),

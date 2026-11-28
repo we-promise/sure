@@ -88,6 +88,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         due_days_after_close: 14,
         minimum_payment_percent: 2,
         minimum_payment_floor: 20,
+        intro_apr_expires_on: Date.new(2027, 1, 5),
+        after_intro_apr: 22.9,
         due_day: 5,
         statement_close_day: 20,
         expiration_date: Date.new(2029, 8, 31),
@@ -106,6 +108,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 14, card.due_days_after_close
     assert_equal BigDecimal("2"), card.minimum_payment_percent
     assert_equal BigDecimal("20"), card.minimum_payment_floor
+    assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+    assert_equal BigDecimal("22.9"), card.after_intro_apr
     assert_equal 5, card.due_day
     assert_equal 20, card.statement_close_day
     assert_equal Date.new(2029, 8, 31), card.expiration_date
