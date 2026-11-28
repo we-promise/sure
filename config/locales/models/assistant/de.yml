@@ -1,7 +1,0 @@
----
-de:
-  assistant:
-    external:
-      model_catalog:
-        default_agent_label: "Standard-Agent (%{id})"
-        named_agent_label: "%{name} (%{id})"
