@@ -27,10 +27,7 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
   end
 
   test "a closed SimpleFIN link's rows neither move nor join the snapshot" do
-    item = @family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
-    closed_account = item.simplefin_accounts.create!(name: "Closed", account_id: "closed", currency: "USD",
-      account_type: "investment", current_balance: 0, raw_holdings_payload: [])
-    closed = AccountProvider.create!(account: @account, provider: closed_account)
+    closed = create_simplefin_link(raw_holdings_payload: [])
     coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
     active = AccountProvider.create!(account: @account,
       provider: coinstats_item.coinstats_accounts.create!(name: "Active", currency: "USD"))
@@ -42,12 +39,40 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     assert_equal [ active_holding.id ], described_query.pluck(:id)
     assert_equal @account.current_holdings.pluck(:id), described_query.pluck(:id)
 
-    # With only closed links left nothing is current, and other rows do not stand in.
+    # With no row left on an open link nothing is current, and other rows do not stand in.
     active_holding.destroy!
     create_holding("CALCULATED", date: Date.current)
 
     assert_empty described_query.pluck(:id)
     assert_empty @account.current_holdings
+  end
+
+  test "a SimpleFIN link with no holdings payload is not closed" do
+    link = create_simplefin_link(raw_holdings_payload: nil)
+    holding = create_holding("AAPL", date: Date.current, account_provider: link)
+
+    assert_equal [ holding.id ], described_query.pluck(:id)
+    assert_equal [ holding.id ], @account.current_holdings.pluck(:id)
+  end
+
+  test "a SimpleFIN link whose provider record is gone is not closed" do
+    link = create_simplefin_link(raw_holdings_payload: [])
+    holding = create_holding("AAPL", date: Date.current, account_provider: link)
+    link.provider.delete
+
+    assert_equal [ holding.id ], described_query.pluck(:id)
+    assert_equal [ holding.id ], @account.current_holdings.pluck(:id)
+  end
+
+  test "a closed link hides rows only on the account it is linked to" do
+    link = create_simplefin_link(raw_holdings_payload: [])
+    left_behind = create_holding("AAPL", date: Date.current, account_provider: link)
+    other_account = create_manual_account
+    # SimpleFIN relinking moves the link; the rows stay on the first account.
+    link.update!(account: other_account)
+
+    assert_equal [ left_behind.id ], @account.current_holdings.pluck(:id)
+    assert_equal [ left_behind.id ], described_query([ @account.id, other_account.id ]).pluck(:id)
   end
 
   test "returns the latest holding per security for a manual account" do
@@ -144,6 +169,13 @@ class Holding::CurrentForInvestmentAccountsTest < ActiveSupport::TestCase
     # Defaults to the setup account.
     def described_query(account_ids = [ @account.id ])
       Holding::CurrentForInvestmentAccounts.new(account_ids).relation
+    end
+
+    def create_simplefin_link(raw_holdings_payload:)
+      item = @family.simplefin_items.create!(name: "SimpleFIN", access_url: "https://example.com/access")
+      simplefin_account = item.simplefin_accounts.create!(name: "Brokerage", account_id: "brokerage", currency: "USD",
+        account_type: "investment", current_balance: 0, raw_holdings_payload: raw_holdings_payload)
+      AccountProvider.create!(account: @account, provider: simplefin_account)
     end
 
     # A USD investment account with no provider link.

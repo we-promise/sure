@@ -4,9 +4,9 @@ class Holding::CurrentForInvestmentAccounts
   # leaving out closed provider links, otherwise each security's latest row in
   # the account currency.
   #
-  # The snapshot is keyed on the holding's date, not on updated_at. Syncs date
-  # rows in the family's time zone while updated_at::date is the UTC day, and a
-  # row a later sync imports unchanged keeps its old updated_at.
+  # The snapshot is keyed on the holding's date, not on updated_at::date. That
+  # is a UTC day, which two local days' syncs can share, and a row a later sync
+  # imports unchanged keeps its old one.
   #
   # Each requested account's latest provider snapshot date is computed once,
   # grouped by account, rather than as a subquery correlated to every row.
@@ -18,13 +18,21 @@ class Holding::CurrentForInvestmentAccounts
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     (
       holdings.account_provider_id IS NOT NULL
-      AND holdings.account_provider_id <> ALL (CAST(:closed_provider_ids AS uuid[]))
+      AND (holdings.account_id, holdings.account_provider_id) NOT IN (
+        SELECT closed_links.account_id, closed_links.id
+        FROM account_providers closed_links
+        WHERE closed_links.id IN (:closed_provider_ids)
+      )
       AND (holdings.account_id, holdings.date) IN (
         SELECT provider_holdings.account_id, MAX(provider_holdings.date)
         FROM holdings provider_holdings
         WHERE provider_holdings.account_id IN (:account_ids)
           AND provider_holdings.account_provider_id IS NOT NULL
-          AND provider_holdings.account_provider_id <> ALL (CAST(:closed_provider_ids AS uuid[]))
+          AND (provider_holdings.account_id, provider_holdings.account_provider_id) NOT IN (
+            SELECT closed_links.account_id, closed_links.id
+            FROM account_providers closed_links
+            WHERE closed_links.id IN (:closed_provider_ids)
+          )
         GROUP BY provider_holdings.account_id
       )
     ) OR holdings.id IN (
@@ -60,9 +68,9 @@ class Holding::CurrentForInvestmentAccounts
   private
     attr_reader :account_ids
 
-    # As a Postgres array literal, so an empty list excludes nothing. A bound
-    # empty Ruby array becomes NULL, which would exclude every row.
+    # A closed link hides rows only on the account it is linked to, as in
+    # Account#current_holdings. Relinking can leave its rows on another account.
     def closed_provider_ids
-      "{#{AccountProvider.where(account_id: account_ids).closed_holdings_ids.join(",")}}"
+      AccountProvider.where(account_id: account_ids).closed_holdings_ids
     end
 end
