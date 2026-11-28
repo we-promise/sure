@@ -31,9 +31,9 @@ class Trade::VestForm
 
   attr_accessor :account, :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price,
                 :income_category_id
-  # The entry of a tax the form generated rather than one typed in, so a
-  # reopened vest works it out again from its shares.
-  attr_accessor :generated_tax_id
+  # A tax the form generated rather than one typed in, as a line without its
+  # amount, so a reopened vest works the amount out again and keeps the rest.
+  attr_accessor :generated_tax
   attr_reader :entry, :tax_lines
 
   validates :date, presence: true
@@ -61,7 +61,7 @@ class Trade::VestForm
       price: trade.price,
       income_category_id: income&.entryable&.category_id,
       tax_lines: generated ? [] : taxes.map { |tax| { id: tax.id, name: tax.name, category_id: tax.entryable.category_id, amount: tax.amount } },
-      generated_tax_id: (taxes.first.id if generated)
+      generated_tax: (TaxLine.new(id: taxes.first.id, name: taxes.first.name, category_id: taxes.first.entryable.category_id) if generated)
     )
   end
 
@@ -115,10 +115,10 @@ class Trade::VestForm
   # withheld shares' value as one line.
   def taxes
     entered = tax_lines.select(&:amount)
-    return entered if entered.any?
+    return taking_over_generated(entered) if entered.any?
 
     withheld_value = stored(gross_pay) - stored(shares_value)
-    withheld_value.positive? ? [ TaxLine.new(id: generated_tax_id, amount: withheld_value) ] : []
+    withheld_value.positive? ? [ (generated_tax || TaxLine.new).with(amount: withheld_value) ] : []
   end
 
   # Each tax as its entry keeps it, as they round one by one when saved.
@@ -184,6 +184,15 @@ class Trade::VestForm
   end
 
   private
+    # The first line typed over a generated tax takes over its entry, so the
+    # entry keeps its notes and attachments.
+    def taking_over_generated(lines)
+      index = lines.index { |line| line.id.nil? }
+      return lines unless generated_tax && index && lines.none? { |line| line.id == generated_tax.id }
+
+      lines.dup.tap { |taken| taken[index] = taken[index].with(id: generated_tax.id) }
+    end
+
     # An amount as the entries keep it, so the vest's entries, each rounded
     # when saved, still net to zero.
     def stored(amount)

@@ -133,6 +133,23 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ 150 ], Trade::VestForm.parts_of(form.entry.reload).second.map(&:amount)
   end
 
+  test "a generated tax keeps its entry, name, and category when it's worked out again or typed over" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    form.save
+    tax = Trade::VestForm.parts_of(form.entry).second.first
+    tax.update!(name: "RSU withholding", notes: "from the paystub")
+    tax.transaction.update!(category: @federal)
+
+    assert Trade::VestForm.for(form.entry.reload).save
+    tax.reload
+    assert_equal [ "RSU withholding", @federal.id, 300 ], [ tax.name, tax.transaction.category_id, tax.amount ]
+
+    typed = Trade::VestForm.for(form.entry.reload)
+    typed.assign_attributes(tax_lines: [ { name: "Federal", category_id: @federal.id, amount: 250 } ])
+    assert typed.save, typed.errors.full_messages.to_sentence
+    assert_equal [ [ tax.id, 250, "from the paystub" ] ], Trade::VestForm.parts_of(form.entry.reload).second.map { |part| [ part.id, part.amount, part.notes ] }
+  end
+
   test "some shares must reach the account at the precision they're stored" do
     form = vest_form(vested_qty: BigDecimal("0.0000000000000000014"), units_withheld: BigDecimal("0.000000000000000001"), price: 10)
 
