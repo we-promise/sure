@@ -513,7 +513,7 @@ class CreditCard < ApplicationRecord
     def residual_interest?(last_close:, as_of:)
       return false if apr.blank?
 
-      last_day = [ as_of, day_of_month_in(last_close.next_month, statement_close_day) ].min
+      last_day = [ as_of, close_after(last_close) ].min
       scoped = account.entries.excluding_pending.excluding_split_parents
       cycle_grace(scoped, last_close, last_day) == :residual
     end
