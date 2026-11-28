@@ -72,6 +72,41 @@ class UI::Account::Chart < ApplicationComponent
     "border-color: #{colour}; #{fill}"
   end
 
+  # The share of a card's credit limit from which the chart tints the band
+  # between it and the limit line.
+  CARD_LIMIT_ALERT_SHARE = BigDecimal("0.8")
+
+  # The limit is a fact, so its line is solid. Warning, not destructive: the
+  # balance line itself turns red as debt grows, and the two must stay apart.
+  # The band is tinted only once the balance has reached the alert share.
+  CARD_LIMIT_STYLES = {
+    "credit_limit" => { token: "--color-warning", dashed: false },
+    "near_limit" => { token: "--color-warning" }
+  }.freeze
+
+  # What the time-series chart draws: the balance series and, on a card with a
+  # positive credit limit, the limit as a reference line. Every other account,
+  # and a card without a limit, gets the series exactly as before.
+  def chart_data
+    card_limit_reference ? series.as_json.merge(reference_line: card_limit_reference) : series.as_json
+  end
+
+  def card_limit_reference
+    return @card_limit_reference if defined?(@card_limit_reference)
+
+    limit = account.credit_card&.credit_limit if account.accountable_type == "CreditCard"
+    @card_limit_reference = if limit&.positive?
+      threshold = limit * CARD_LIMIT_ALERT_SHARE
+      {
+        value: limit.to_f,
+        threshold: threshold.to_f,
+        tinted: account.balance >= threshold,
+        token: CARD_LIMIT_STYLES.dig("credit_limit", :token),
+        band_token: CARD_LIMIT_STYLES.dig("near_limit", :token)
+      }
+    end
+  end
+
   def loan_projected_payoff_date
     loan_chart[:projected_payoff_date] && Date.iso8601(loan_chart[:projected_payoff_date])
   end

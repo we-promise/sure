@@ -63,6 +63,52 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     assert_no_selector "[data-controller='loan-payoff-chart']"
   end
 
+  test "a card with a credit limit draws the limit as a reference line, with a legend" do
+    card_account = accounts(:credit_card)
+    card_account.update!(balance: 533.10)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    render_inline(UI::Account::Chart.new(account: card_account))
+
+    reference = mounted_chart_data["reference_line"]
+    assert_equal 6000.0, reference["value"]
+    assert_equal 4800.0, reference["threshold"]
+    assert_equal false, reference["tinted"]
+    assert_selector "ul[aria-label='#{I18n.t("UI.account.chart.credit_card.legend")}'] li", text: I18n.t("UI.account.chart.credit_card.credit_limit")
+  end
+
+  test "the band above 80% of the limit is tinted from exactly 80%" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: 6000)
+
+    card_account.update!(balance: 4800)
+    render_inline(UI::Account::Chart.new(account: card_account.reload))
+    assert_equal true, mounted_chart_data["reference_line"]["tinted"]
+
+    # 79.9998% rounds to 80.0 as a percentage; the band must not.
+    card_account.update!(balance: 4799.99)
+    render_inline(UI::Account::Chart.new(account: card_account.reload))
+    assert_equal false, mounted_chart_data["reference_line"]["tinted"]
+  end
+
+  test "a card without a credit limit and every other account draw no reference line" do
+    card_account = accounts(:credit_card)
+    card_account.credit_card.update!(credit_limit: nil)
+
+    render_inline(UI::Account::Chart.new(account: card_account))
+    assert_not mounted_chart_data.key?("reference_line")
+    assert_no_selector "ul[aria-label='#{I18n.t("UI.account.chart.credit_card.legend")}']"
+
+    card_account.credit_card.update!(credit_limit: 0)
+    render_inline(UI::Account::Chart.new(account: card_account.reload))
+    assert_not mounted_chart_data.key?("reference_line")
+
+    depository = accounts(:depository)
+    component = UI::Account::Chart.new(account: depository)
+    render_inline(component)
+    assert_equal component.series.as_json.to_json, page.find("[data-controller='time-series-chart']")["data-time-series-chart-data-value"]
+  end
+
   # The balance a loan's chart plots is what is still owed, and the title says
   # so without "principal". Only the loan chart: a loan without a schedule
   # keeps the title every loan had.
@@ -383,6 +429,10 @@ class UI::Account::ChartTest < ViewComponent::TestCase
   end
 
   private
+    def mounted_chart_data
+      JSON.parse(page.find("[data-controller='time-series-chart']")["data-time-series-chart-data-value"])
+    end
+
     # The activity `q` each period link carries: one per preset, and the
     # custom row's when a custom range is shown.
     def period_links(period, activity_filters)
