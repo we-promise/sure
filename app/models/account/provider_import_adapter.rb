@@ -1229,7 +1229,7 @@ class Account::ProviderImportAdapter
     COUNTERPARTY_LAST_CHARACTERS = 4
 
     def counterparty_attributes(iban:, reference:, currency:)
-      iban = BankAccountIdentifiable.normalize(iban)
+      iban = IbanNormalizable.normalize(iban)
       {
         counterparty_iban_last4: iban&.last(COUNTERPARTY_LAST_CHARACTERS),
         counterparty_reference_last4: reference.to_s.strip.last(COUNTERPARTY_LAST_CHARACTERS).presence,
@@ -1237,7 +1237,7 @@ class Account::ProviderImportAdapter
       }
     end
 
-    # Account#account_identifier is encrypted without determinism, so it cannot be looked up
+    # Account#iban is encrypted without determinism, so it cannot be looked up
     # by value; the family's few IBANs are decrypted once per adapter instead.
     def own_accounts_by_iban
       @own_accounts_by_iban ||= Account.own_accounts_by_iban(account.family, excluding: account)

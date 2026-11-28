@@ -371,7 +371,7 @@ class TransactionImportTest < ActiveSupport::TestCase
 
   test "takes over a fabricated transfer counterpart instead of duplicating it" do
     loan = accounts(:loan)
-    loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = accounts(:depository).entries.create!(
       date: Date.new(2024, 1, 1), amount: 500, currency: "USD", name: "Loan payment",
       entryable: Transaction.new(counterparty_iban_last4: "3000", counterparty_own_account: loan)

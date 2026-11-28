@@ -1492,7 +1492,7 @@ end
 
   test "destroying a transaction also removes its fabricated transfer counterpart" do
     loan = accounts(:loan)
-    loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = accounts(:depository).entries.create!(
       name: "Rent share", amount: 500, currency: "USD", date: Date.current,
       entryable: Transaction.new(counterparty_iban_last4: "3000", counterparty_own_account: loan)

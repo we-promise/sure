@@ -303,7 +303,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
           currency: "USD",
           accountable_type: "Depository",
           accountable: { subtype: "checking" },
-          account_identifier: "DE89370400440532013000" # pipelock:ignore IBAN
+          iban: "DE89370400440532013000" # pipelock:ignore IBAN
         }
       }
     ])
@@ -311,7 +311,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     importer = Family::DataImporter.new(@family, ndjson)
     result = importer.import!
 
-    assert_equal "DE89370400440532013000", Account.find(result[:account_ids].first).account_identifier # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", Account.find(result[:account_ids].first).iban # pipelock:ignore IBAN
   end
 
   test "keeps an existing account iban when a re-imported file omits the key" do
@@ -326,7 +326,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     }
 
     Family::DataImporter.new(@family, build_ndjson([
-      { type: "Account", data: account_data.merge(account_identifier: "DE89370400440532013000") } # pipelock:ignore IBAN
+      { type: "Account", data: account_data.merge(iban: "DE89370400440532013000") } # pipelock:ignore IBAN
     ]), import_session: session).import!
 
     Family::DataImporter.new(@family, build_ndjson([
@@ -334,14 +334,14 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     ]), import_session: session).import!
 
     assert_equal 1, @family.accounts.count
-    assert_equal "DE89370400440532013000", @family.accounts.first.account_identifier # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", @family.accounts.first.iban # pipelock:ignore IBAN
   end
 
   test "ignores an iban on an account type without one" do
     account_data = {
       balance: "100.00",
       currency: "USD",
-      account_identifier: "DE89370400440532013000" # pipelock:ignore IBAN
+      iban: "DE89370400440532013000" # pipelock:ignore IBAN
     }
 
     result = Family::DataImporter.new(@family, build_ndjson([
@@ -350,8 +350,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     ])).import!
 
     accounts = Account.where(id: result[:account_ids]).index_by(&:name)
-    assert_nil accounts["Car"].reload.account_identifier
-    assert_equal "DE89370400440532013000", accounts["Checking"].reload.account_identifier # pipelock:ignore IBAN
+    assert_nil accounts["Car"].reload.iban
+    assert_equal "DE89370400440532013000", accounts["Checking"].reload.iban # pipelock:ignore IBAN
   end
 
   test "restores an account's cost basis method" do

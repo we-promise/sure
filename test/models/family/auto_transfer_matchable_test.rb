@@ -764,7 +764,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "prefers the iban-confirmed candidate when two equally-plausible options exist" do
-    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
 
     confirmed_outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
     confirmed_outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
@@ -780,7 +780,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "prefers the iban-confirmed destination when one outflow fits two inflows" do
-    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
 
     outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
     outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
@@ -797,7 +797,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "a confirmed iban does not widen the date window" do
-    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow = create_transaction(date: 10.days.ago.to_date, account: @depository, amount: 500)
     outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
     create_transaction(date: Date.current, account: @credit_card, amount: -500)
@@ -808,7 +808,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "does not prefer a candidate whose counterparty iban does not match" do
-    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
 
     closest_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
 
@@ -828,8 +828,8 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     # which alone would confirm the match. But the inflow transaction itself
     # recorded a DIFFERENT counterparty IBAN than the outflow account's own -- the destination bank says this money came
     # from somewhere else, so the IBAN signal must not override the date order.
-    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
-    @depository.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @depository.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
 
     closest_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
 
@@ -846,8 +846,8 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "prefers a candidate when the inflow side's own counterparty iban agrees with the outflow account" do
-    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
-    @depository.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @depository.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
 
     create_transaction(date: Date.current, account: @depository, amount: 500)
 
@@ -1266,7 +1266,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "missing_transfer_suggestion_for finds an account whose iban matches the outflow's counterparty iban" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "de89 3704 0044 0532 0130 00")
 
@@ -1275,8 +1275,8 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
 
   test "missing_transfer_suggestion_for prefers the account in the outflow's currency when several share the iban" do
     # Revolut and Wise expose one IBAN for several currency sub-accounts.
-    @family.accounts.create!(name: "EUR sub-account", balance: 0, currency: "EUR", accountable: Depository.new, account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
-    usd_account = @family.accounts.create!(name: "USD sub-account", balance: 0, currency: "USD", accountable: Depository.new, account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @family.accounts.create!(name: "EUR sub-account", balance: 0, currency: "EUR", accountable: Depository.new, iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    usd_account = @family.accounts.create!(name: "USD sub-account", balance: 0, currency: "USD", accountable: Depository.new, iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500, currency: "USD")
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
 
@@ -1297,7 +1297,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "missing_transfer_suggestion_for returns nil for an inflow entry" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     inflow_entry = create_transaction(date: Date.current, account: @depository, amount: -500)
     link_counterparty!(inflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
 
@@ -1305,7 +1305,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "missing_transfer_suggestion_for returns nil once dismissed" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(
       outflow_entry, "DE89370400440532013000", # pipelock:ignore IBAN
@@ -1316,7 +1316,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "missing_transfer_suggestion_for returns nil for an already-matched transfer" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000", kind: "funds_movement") # pipelock:ignore IBAN
     inflow_entry = create_transaction(date: Date.current, account: @loan, amount: -500)
@@ -1326,7 +1326,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "missing_transfer_suggestion_for does not suggest a disabled account" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     @loan.disable!
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
@@ -1335,7 +1335,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "missing_transfer_suggestion_for does not suggest an account the user cannot write to" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     other_member = users(:family_member)
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
@@ -1348,7 +1348,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! creates a pending transfer and fabricated inflow entry" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
 
@@ -1371,7 +1371,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "confirming a fabricated counterpart applies the transfer kind to the outflow" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1396,7 +1396,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! skips an outflow already in a pending transfer" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
@@ -1409,7 +1409,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! does not fabricate a counterpart on a synced (non-manual) account" do
-    @loan.update!(account_identifier: "DE89370400440532013000", plaid_account_id: plaid_accounts(:one).id) # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000", plaid_account_id: plaid_accounts(:one).id) # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
 
@@ -1419,7 +1419,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! does not fabricate a counterpart when a real candidate already exists" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     create_transaction(date: Date.current, account: @loan, amount: -500)
@@ -1430,7 +1430,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! does not fabricate a counterpart once dismissed" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(
       outflow_entry, "DE89370400440532013000", # pipelock:ignore IBAN
@@ -1443,7 +1443,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! does not fabricate a counterpart across currencies" do
-    @loan.update!(account_identifier: "DE89370400440532013000", currency: "EUR") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000", currency: "EUR") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500, currency: "USD")
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
 
@@ -1453,7 +1453,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "rejecting a transfer with a fabricated counterpart deletes that entry entirely" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1471,7 +1471,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "a rejected fabricated counterpart is not recreated by the next sync" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1484,7 +1484,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "an unlinked fabricated counterpart is not recreated by the next sync" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1496,7 +1496,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "deleting the real outflow also removes its fabricated counterpart" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1510,7 +1510,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "deleting a fabricated counterpart itself removes only that entry and its transfer" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1524,7 +1524,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "a system-side destroy of a fabricated transfer does not dismiss the suggestion" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1536,7 +1536,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "rejecting keeps other extra keys on the outflow" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     @family.auto_create_missing_transfer_counterparts!
@@ -1553,7 +1553,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "a reject that lands while the sync is running is not undone" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
     stale_transaction = Transaction.find(outflow_entry.entryable_id)
@@ -1567,7 +1567,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! skips outflow accounts without an owner" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     @depository.update_column(:owner_id, nil)
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
@@ -1601,7 +1601,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
 
   test "auto_create_missing_transfer_counterparts! does not fabricate into an account the outflow's owner cannot write to" do
     other_member = users(:family_member)
-    @loan.update!(account_identifier: "DE89370400440532013000", owner: other_member) # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000", owner: other_member) # pipelock:ignore IBAN
     @loan.account_shares.where(user: @user).destroy_all
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
@@ -1612,7 +1612,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! skips third-party ibans without querying candidates" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "AT611904300234573201") # pipelock:ignore IBAN
 
@@ -1625,7 +1625,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
 
   test "auto_create_missing_transfer_counterparts! names the fabricated entry in the family locale" do
     @family.update!(locale: "de")
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
 
@@ -1636,7 +1636,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! names the source account only for members who can see it" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     account_shares(:depository_shared_with_member).destroy!
     @loan.account_shares.create!(user: users(:family_member), permission: "read_only")
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
@@ -1649,7 +1649,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "auto_create_missing_transfer_counterparts! names the source account when every viewer of the target can see it" do
-    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @loan.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
     @loan.account_shares.create!(user: users(:family_member), permission: "read_only")
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
@@ -1666,7 +1666,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     # import: only the last four IBAN characters, plus the family's own
     # account with that IBAN.
     def link_counterparty!(entry, iban, **attributes)
-      iban = BankAccountIdentifiable.normalize(iban)
+      iban = IbanNormalizable.normalize(iban)
       candidates = Account.own_accounts_by_iban(entry.account.family, excluding: entry.account)[iban]
       entry.entryable.update!(
         counterparty_iban_last4: iban.last(4),
