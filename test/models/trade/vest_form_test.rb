@@ -157,6 +157,34 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_includes form.errors[:base], I18n.t("vests.form.received_too_small")
   end
 
+  test "a reopened vest saves the same amounts, with quantities and price read back as stored" do
+    form = vest_form(vested_qty: BigDecimal("1.9999999999999999999"), units_withheld: 1, price: BigDecimal("10.00015"))
+    assert form.save, form.errors.full_messages.to_sentence
+    amounts = -> { [ form.entry.reload.amount, *Trade::VestForm.parts_of(form.entry).flatten.compact.map(&:amount) ] }
+    first = amounts.()
+
+    assert Trade::VestForm.for(form.entry).save
+    assert_equal first, amounts.()
+  end
+
+  test "a price that rounds to zero as stored is refused" do
+    form = vest_form(vested_qty: 10, price: BigDecimal("0.00000000001"))
+
+    assert_not form.save
+    assert_includes form.errors[:base], I18n.t("vests.form.price_too_small")
+  end
+
+  test "a save that waited for another takes over the tax that save generated" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 300 } ])
+    form.save
+    first, second = 2.times.map { Trade::VestForm.for(Entry.find(form.entry.id)).tap { |f| f.tax_lines = [] } }
+
+    assert first.save
+    generated = Trade::VestForm.parts_of(form.entry.reload).second.sole
+    assert second.save, second.errors.full_messages.to_sentence
+    assert_equal [ generated.id ], Trade::VestForm.parts_of(form.entry.reload).second.map(&:id)
+  end
+
   test "saving the vest again keeps what the user added to its income and taxes" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 200 }, { name: "State", amount: 100 } ])
     form.save
@@ -197,7 +225,9 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert form.save
 
     assert_equal 30, others_tax.reload.amount
-    assert_not_includes Trade::VestForm.parts_of(form.entry).last.map(&:id), others_tax.id
+    saved = Trade::VestForm.parts_of(form.entry).second
+    assert_equal [ [ "Federal", 300 ] ], saved.map { |tax| [ tax.name, tax.amount ] }
+    assert_not_equal others_tax.id, saved.first.id
   end
   test "some vested shares must reach the account" do
     form = vest_form(vested_qty: 30, units_withheld: 30, price: 10)

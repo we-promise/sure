@@ -45,12 +45,13 @@ class Trade::VestForm
   validate :tax_lines_have_amounts
   validate :tax_lines_name_each_entry_once
   validate :withheld_within_vested
+  validate :price_kept
 
   # The form for a vest already recorded, filled in from its entries.
   def self.for(entry)
     trade = entry.trade
     income, taxes = parts_of(entry)
-    generated = trade.taxes_generated? && taxes.one?
+    generated = generated_tax_of(entry, taxes)
 
     new(
       entry: entry,
@@ -61,8 +62,14 @@ class Trade::VestForm
       price: trade.price,
       income_category_id: income&.entryable&.category_id,
       tax_lines: generated ? [] : taxes.map { |tax| { id: tax.id, name: tax.name, category_id: tax.entryable.category_id, amount: tax.amount } },
-      generated_tax: (TaxLine.new(id: taxes.first.id, name: taxes.first.name, category_id: taxes.first.entryable.category_id) if generated)
+      generated_tax: generated
     )
+  end
+
+  # The vest's one tax, as a line without its amount, when the form generated it.
+  def self.generated_tax_of(entry, taxes)
+    tax = taxes.first
+    TaxLine.new(id: tax.id, name: tax.name, category_id: tax.entryable.category_id) if entry.trade.taxes_generated? && taxes.one?
   end
 
   # The vest's income entry and its tax entries, oldest first, told apart by
@@ -98,17 +105,26 @@ class Trade::VestForm
     account.currency
   end
 
-  # The shares that reached the account: those vested less those withheld.
+  # The quantities and price as the vest's trade keeps them, so a reopened
+  # vest, read back from that trade, saves the same amounts again.
   def received_qty
-    vested_qty.to_d - units_withheld.to_d
+    in_trade(:qty, vested_qty.to_d - withheld_qty)
+  end
+
+  def withheld_qty
+    in_trade(:units_withheld, units_withheld.to_d)
+  end
+
+  def vest_price
+    in_trade(:price, price.to_d)
   end
 
   def shares_value
-    received_qty * price.to_d
+    received_qty * vest_price
   end
 
   def gross_pay
-    vested_qty.to_d * price.to_d
+    (received_qty + withheld_qty) * vest_price
   end
 
   # The tax lines saved: those with an amount, or, when none has one, the
@@ -143,17 +159,20 @@ class Trade::VestForm
       # A tax-only save doesn't update the vest row, so lock it: a second save
       # of the same vest waits here and then reads the first save's taxes.
       entry&.lock!
+      income, old_taxes = entry ? self.class.parts_of(entry) : [ nil, [] ]
+      # Read under the lock, so a save that waited takes over the tax the
+      # first save generated instead of replacing it.
+      self.generated_tax = self.class.generated_tax_of(entry, old_taxes) if entry
       vest = entry || account.entries.new(entryable: Trade.new(security: security))
       vest.assign_attributes(name: Trade.build_name("vest", received_qty, vest.trade.security.ticker), date: date, amount: shares_value, currency: currency)
       vest.trade.assign_attributes(
-        qty: received_qty, price: price.to_d, fee: 0, currency: currency,
-        units_withheld: units_withheld.presence&.to_d, investment_activity_label: Trade::VEST_LABEL
+        qty: received_qty, price: vest_price, fee: 0, currency: currency,
+        units_withheld: (withheld_qty if units_withheld.present?), investment_activity_label: Trade::VEST_LABEL
       )
       vest.trade.taxes_generated = tax_lines.none?(&:amount)
       vest.vest_write = true
       vest.save!
 
-      income, old_taxes = entry ? self.class.parts_of(vest) : [ nil, [] ]
       parts = [ write_part(vest, income, name: I18n.t("vests.entries.income", ticker: vest.trade.security.ticker),
                            category_id: income_category_id, amount: -gross_pay, label: INCOME_LABEL) ]
       parts += taxes.map do |tax|
@@ -191,6 +210,11 @@ class Trade::VestForm
       return lines unless generated_tax && index && lines.none? { |line| line.id == generated_tax.id }
 
       lines.dup.tap { |taken| taken[index] = taken[index].with(id: generated_tax.id) }
+    end
+
+    # A value as the trade column keeps it.
+    def in_trade(column, value)
+      value.round(Trade.columns_hash[column.to_s].scale)
     end
 
     # An amount as the entries keep it, so the vest's entries, each rounded
@@ -234,11 +258,17 @@ class Trade::VestForm
 
     # Some shares must reach the account, or there is no lot to record.
     def withheld_within_vested
-      if !received_qty.positive?
+      if vested_qty.to_d <= units_withheld.to_d
         errors.add(:base, I18n.t("vests.form.withheld_exceeds_vested"))
-      elsif received_qty.round(Trade.columns_hash["qty"].scale).zero?
+      elsif received_qty.zero?
         errors.add(:base, I18n.t("vests.form.received_too_small"))
       end
+    end
+
+    # A price above zero that rounds to zero as stored would record shares
+    # worth nothing.
+    def price_kept
+      errors.add(:base, I18n.t("vests.form.price_too_small")) if price.to_d.positive? && vest_price.zero?
     end
 
     # Two lines naming one entry would save only the last, while the totals

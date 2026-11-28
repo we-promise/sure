@@ -45,6 +45,7 @@ en:
       tax_transferred: A tax line you removed is linked as a transfer. Remove that transfer before you remove the line.
       withheld_exceeds_vested: Shares withheld must be fewer than the shares vested
       received_too_small: Too few shares reach the account to record
+      price_too_small: The price per share is too small to record
     entries:
       income: "%{ticker} vest income"
       taxes_withheld: Taxes withheld
