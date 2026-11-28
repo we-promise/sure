@@ -2,6 +2,20 @@
 nb:
   layouts:
     application:
+      pin_lock: 'PIN-l?s'
+      pin_enabled_message: 'PIN-l?s er aktivert. Skriv inn PIN-koden for ? l?se opp appen.'
+      pin_setup_title: 'Konfigurer PIN-kode'
+      pin_setup_message: 'Velg en PIN-kode p? 4?8 sifre for ? l?se appen p? denne enheten.'
+      pin_label: 'PIN-kode'
+      lock_now: 'L?s n?'
+      enable_pin: 'Aktiver PIN-l?s'
+      unlock: 'L?s opp'
+      pin_prompt: 'Skriv inn PIN-koden for ? fortsette.'
+      pin_invalid: 'Skriv inn en PIN-kode p? 4?8 sifre.'
+      storage_error: 'PIN-l?sen kunne ikke lagres i denne nettleseren.'
+      pin_incorrect: 'PIN-koden er feil.'
+      pin_try_later: 'For mange fors?k. Pr?v igjen om 30 sekunder.'
+      cancel: 'Avbryt'
       privacy_mode: Slå personvernmodus av/på
       skip_to_main: Hopp til hovedinnhold
       nav:

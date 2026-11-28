@@ -2,6 +2,20 @@
 fr:
   layouts:
     application:
+      pin_lock: 'Verrouillage par code PIN'
+      pin_enabled_message: 'Le verrouillage par code PIN est activ?. Saisissez votre code PIN pour d?verrouiller l?application.'
+      pin_setup_title: 'Configurer un code PIN'
+      pin_setup_message: 'Choisissez un code PIN de 4 ? 8 chiffres pour verrouiller l?application sur cet appareil.'
+      pin_label: 'Code PIN'
+      lock_now: 'Verrouiller'
+      enable_pin: 'Activer le verrouillage par code PIN'
+      unlock: 'D?verrouiller'
+      pin_prompt: 'Saisissez votre code PIN pour continuer.'
+      pin_invalid: 'Saisissez un code PIN de 4 ? 8 chiffres.'
+      storage_error: 'Impossible d?enregistrer le verrouillage par code PIN dans ce navigateur.'
+      pin_incorrect: 'Ce code PIN est incorrect.'
+      pin_try_later: 'Trop de tentatives. R?essayez dans 30 secondes.'
+      cancel: 'Annuler'
       insights: Analyses
       nav:
         assistant: Assistant

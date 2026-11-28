@@ -2,6 +2,20 @@
 ro:
   layouts:
     application:
+      pin_lock: 'Blocare cu PIN'
+      pin_enabled_message: 'Blocarea cu PIN este activat?. Introdu PIN-ul pentru a debloca aplica?ia.'
+      pin_setup_title: 'Configureaz? un PIN'
+      pin_setup_message: 'Alege un PIN din 4?8 cifre pentru a bloca aplica?ia pe acest dispozitiv.'
+      pin_label: 'PIN'
+      lock_now: 'Blocheaz? acum'
+      enable_pin: 'Activeaz? blocarea cu PIN'
+      unlock: 'Deblocheaz?'
+      pin_prompt: 'Introdu PIN-ul pentru a continua.'
+      pin_invalid: 'Introdu un PIN din 4?8 cifre.'
+      storage_error: 'Blocarea cu PIN nu a putut fi salvat? ?n acest browser.'
+      pin_incorrect: 'PIN incorect.'
+      pin_try_later: 'Prea multe ?ncerc?ri. ?ncearc? din nou peste 30 de secunde.'
+      cancel: 'Anuleaz?'
       privacy_mode: Comutare mod confidențialitate
       skip_to_main: Sari la conținutul principal
       nav:

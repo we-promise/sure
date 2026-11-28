@@ -2,6 +2,20 @@
 nl:
   layouts:
     application:
+      pin_lock: 'Pincodevergrendeling'
+      pin_enabled_message: 'Pincodevergrendeling is ingeschakeld. Voer je pincode in om de app te ontgrendelen.'
+      pin_setup_title: 'Pincode instellen'
+      pin_setup_message: 'Kies een pincode van 4 tot 8 cijfers om deze app op dit apparaat te vergrendelen.'
+      pin_label: 'Pincode'
+      lock_now: 'Nu vergrendelen'
+      enable_pin: 'Pincodevergrendeling inschakelen'
+      unlock: 'Ontgrendelen'
+      pin_prompt: 'Voer je pincode in om door te gaan.'
+      pin_invalid: 'Voer een pincode van 4 tot 8 cijfers in.'
+      storage_error: 'De pincodevergrendeling kon niet in deze browser worden opgeslagen.'
+      pin_incorrect: 'Deze pincode is onjuist.'
+      pin_try_later: 'Te veel pogingen. Probeer het over 30 seconden opnieuw.'
+      cancel: 'Annuleren'
       insights: "Inzichten"
       privacy_mode: "Privacymodus in-/uitschakelen"
       resize_left_sidebar: "Grootte van de accountzijbalk aanpassen"

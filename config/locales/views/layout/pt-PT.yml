@@ -2,6 +2,20 @@
 pt-PT:
   layouts:
     application:
+      pin_lock: 'Bloqueio por PIN'
+      pin_enabled_message: 'O bloqueio por PIN est? ativo. Introduza o PIN para desbloquear a aplica??o.'
+      pin_setup_title: 'Configurar PIN'
+      pin_setup_message: 'Escolha um PIN de 4 a 8 d?gitos para bloquear a aplica??o neste dispositivo.'
+      pin_label: 'PIN'
+      lock_now: 'Bloquear agora'
+      enable_pin: 'Ativar bloqueio por PIN'
+      unlock: 'Desbloquear'
+      pin_prompt: 'Introduza o PIN para continuar.'
+      pin_invalid: 'Introduza um PIN de 4 a 8 d?gitos.'
+      storage_error: 'N?o foi poss?vel guardar o bloqueio por PIN neste navegador.'
+      pin_incorrect: 'PIN incorreto.'
+      pin_try_later: 'Demasiadas tentativas. Tente novamente dentro de 30 segundos.'
+      cancel: 'Cancelar'
       insights: Indicadores
       privacy_mode: Ativar/desativar modo de privacidade
       resize_left_sidebar: Redimensionar a barra lateral de contas

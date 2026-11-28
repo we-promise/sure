@@ -2,6 +2,20 @@
 hu:
   layouts:
     application:
+      pin_lock: 'PIN-z?r'
+      pin_enabled_message: 'A PIN-z?r be van kapcsolva. Add meg a PIN-k?dodat az alkalmaz?s felold?s?hoz.'
+      pin_setup_title: 'PIN-k?d be?ll?t?sa'
+      pin_setup_message: 'V?lassz 4?8 sz?mjegy? PIN-k?dot az alkalmaz?s z?rol?s?hoz ezen az eszk?z?n.'
+      pin_label: 'PIN-k?d'
+      lock_now: 'Z?rol?s most'
+      enable_pin: 'PIN-z?r bekapcsol?sa'
+      unlock: 'Felold?s'
+      pin_prompt: 'A folytat?shoz add meg a PIN-k?dodat.'
+      pin_invalid: 'Adj meg egy 4?8 sz?mjegy? PIN-k?dot.'
+      storage_error: 'A PIN-z?r nem menthet? ebben a b?ng?sz?ben.'
+      pin_incorrect: 'Hib?s PIN-k?d.'
+      pin_try_later: 'T?l sok pr?b?lkoz?s. Pr?b?ld ?jra 30 m?sodperc m?lva.'
+      cancel: 'M?gse'
       privacy_mode: Adatvédelmi mód váltása
       skip_to_main: Ugrás a fő tartalomhoz
       nav:

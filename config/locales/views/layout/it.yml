@@ -2,6 +2,20 @@
 it:
   layouts:
     application:
+      pin_lock: 'Blocco con PIN'
+      pin_enabled_message: 'Il blocco con PIN ? attivo. Inserisci il PIN per sbloccare l?app.'
+      pin_setup_title: 'Imposta un PIN'
+      pin_setup_message: 'Scegli un PIN da 4 a 8 cifre per bloccare l?app su questo dispositivo.'
+      pin_label: 'PIN'
+      lock_now: 'Blocca ora'
+      enable_pin: 'Attiva il blocco con PIN'
+      unlock: 'Sblocca'
+      pin_prompt: 'Inserisci il PIN per continuare.'
+      pin_invalid: 'Inserisci un PIN da 4 a 8 cifre.'
+      storage_error: 'Impossibile salvare il blocco con PIN in questo browser.'
+      pin_incorrect: 'Il PIN non ? corretto.'
+      pin_try_later: 'Troppi tentativi. Riprova tra 30 secondi.'
+      cancel: 'Annulla'
       privacy_mode: Attiva/disattiva modalità privacy
       resize_left_sidebar: Ridimensiona la barra laterale dei conti
       resize_right_sidebar: Ridimensiona la barra laterale dell'assistente

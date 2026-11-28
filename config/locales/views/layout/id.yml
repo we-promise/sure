@@ -2,6 +2,20 @@
 id:
   layouts:
     application:
+      pin_lock: 'Kunci PIN'
+      pin_enabled_message: 'Kunci PIN aktif. Masukkan PIN untuk membuka kunci aplikasi.'
+      pin_setup_title: 'Atur PIN'
+      pin_setup_message: 'Pilih PIN 4 hingga 8 digit untuk mengunci aplikasi ini di perangkat ini.'
+      pin_label: 'PIN'
+      lock_now: 'Kunci sekarang'
+      enable_pin: 'Aktifkan kunci PIN'
+      unlock: 'Buka kunci'
+      pin_prompt: 'Masukkan PIN untuk melanjutkan.'
+      pin_invalid: 'Masukkan PIN 4 hingga 8 digit.'
+      storage_error: 'Kunci PIN tidak dapat disimpan di browser ini.'
+      pin_incorrect: 'PIN salah.'
+      pin_try_later: 'Terlalu banyak percobaan. Coba lagi dalam 30 detik.'
+      cancel: 'Batal'
       insights: Wawasan
       privacy_mode: Beralih mode privasi
       resize_left_sidebar: Ubah ukuran bilah samping rekening

@@ -2,6 +2,20 @@
 tr:
   layouts:
     application:
+      pin_lock: 'PIN kilidi'
+      pin_enabled_message: 'PIN kilidi etkin. Uygulaman?n kilidini a?mak i?in PIN?inizi girin.'
+      pin_setup_title: 'PIN belirle'
+      pin_setup_message: 'Bu cihazda uygulamay? kilitlemek i?in 4?8 haneli bir PIN se?in.'
+      pin_label: 'PIN'
+      lock_now: '?imdi kilitle'
+      enable_pin: 'PIN kilidini etkinle?tir'
+      unlock: 'Kilidi a?'
+      pin_prompt: 'Devam etmek i?in PIN?inizi girin.'
+      pin_invalid: '4?8 haneli bir PIN girin.'
+      storage_error: 'PIN kilidi bu taray?c?ya kaydedilemedi.'
+      pin_incorrect: 'PIN yanl??.'
+      pin_try_later: '?ok fazla deneme. 30 saniye sonra tekrar deneyin.'
+      cancel: '?ptal'
       insights: İçgörüler
       nav:
         assistant: Asistan

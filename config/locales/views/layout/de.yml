@@ -2,6 +2,20 @@
 de:
   layouts:
     application:
+      pin_lock: 'PIN-Sperre'
+      pin_enabled_message: 'Die PIN-Sperre ist aktiviert. Gib deine PIN ein, um die App zu entsperren.'
+      pin_setup_title: 'PIN einrichten'
+      pin_setup_message: 'Wähle eine PIN mit 4 bis 8 Ziffern, um die App auf diesem Ger?t zu sperren.'
+      pin_label: 'PIN'
+      lock_now: 'Jetzt sperren'
+      enable_pin: 'PIN-Sperre aktivieren'
+      unlock: 'Entsperren'
+      pin_prompt: 'Gib deine PIN ein, um fortzufahren.'
+      pin_invalid: 'Gib eine PIN mit 4 bis 8 Ziffern ein.'
+      storage_error: 'Die PIN-Sperre konnte in diesem Browser nicht gespeichert werden.'
+      pin_incorrect: 'Diese PIN ist falsch.'
+      pin_try_later: 'Zu viele Versuche. Versuche es in 30 Sekunden erneut.'
+      cancel: 'Abbrechen'
       privacy_mode: Datenschutzmodus umschalten
       skip_to_main: Zum Hauptinhalt springen
       nav:

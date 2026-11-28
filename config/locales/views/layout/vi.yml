@@ -2,6 +2,20 @@
 vi:
   layouts:
     application:
+      pin_lock: 'Kh?a b?ng m? PIN'
+      pin_enabled_message: '?? b?t kh?a b?ng m? PIN. Nh?p m? PIN ?? m? kh?a ?ng d?ng.'
+      pin_setup_title: 'Thi?t l?p m? PIN'
+      pin_setup_message: 'Ch?n m? PIN g?m 4?8 ch? s? ?? kh?a ?ng d?ng tr?n thi?t b? n?y.'
+      pin_label: 'M? PIN'
+      lock_now: 'Kh?a ngay'
+      enable_pin: 'B?t kh?a b?ng m? PIN'
+      unlock: 'M? kh?a'
+      pin_prompt: 'Nh?p m? PIN ?? ti?p t?c.'
+      pin_invalid: 'Nh?p m? PIN g?m 4?8 ch? s?.'
+      storage_error: 'Kh?ng th? l?u kh?a m? PIN trong tr?nh duy?t n?y.'
+      pin_incorrect: 'M? PIN kh?ng ??ng.'
+      pin_try_later: 'B?n ?? th? qu? nhi?u l?n. H?y th? l?i sau 30 gi?y.'
+      cancel: 'H?y'
       privacy_mode: Bật/tắt chế độ riêng tư
       skip_to_main: Chuyển đến nội dung chính
       nav:

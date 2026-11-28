@@ -2,6 +2,20 @@
 ca:
   layouts:
     application:
+      pin_lock: 'Bloqueig amb PIN'
+      pin_enabled_message: 'El bloqueig amb PIN est? activat. Introdueix el PIN per desbloquejar l?aplicaci?.'
+      pin_setup_title: 'Configura un PIN'
+      pin_setup_message: 'Tria un PIN de 4 a 8 d?gits per bloquejar l?aplicaci? en aquest dispositiu.'
+      pin_label: 'PIN'
+      lock_now: 'Bloqueja ara'
+      enable_pin: 'Activa el bloqueig amb PIN'
+      unlock: 'Desbloqueja'
+      pin_prompt: 'Introdueix el PIN per continuar.'
+      pin_invalid: 'Introdueix un PIN de 4 a 8 d?gits.'
+      storage_error: 'No s?ha pogut desar el bloqueig amb PIN en aquest navegador.'
+      pin_incorrect: 'El PIN no ?s correcte.'
+      pin_try_later: 'Hi ha massa intents. Torna-ho a provar d?aqu? a 30 segons.'
+      cancel: 'Cancel?la'
       nav:
         assistant: Assistent
         budgets: Pressupostos

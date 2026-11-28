@@ -2,6 +2,20 @@
 pl:
   layouts:
     application:
+      pin_lock: 'Blokada kodem PIN'
+      pin_enabled_message: 'Blokada kodem PIN jest w??czona. Wpisz PIN, aby odblokowa? aplikacj?.'
+      pin_setup_title: 'Ustaw kod PIN'
+      pin_setup_message: 'Wybierz PIN sk?adaj?cy si? z 4?8 cyfr, aby zablokowa? aplikacj? na tym urz?dzeniu.'
+      pin_label: 'PIN'
+      lock_now: 'Zablokuj teraz'
+      enable_pin: 'W??cz blokad? kodem PIN'
+      unlock: 'Odblokuj'
+      pin_prompt: 'Wpisz PIN, aby kontynuowa?.'
+      pin_invalid: 'Wpisz PIN sk?adaj?cy si? z 4?8 cyfr.'
+      storage_error: 'Nie uda?o si? zapisa? blokady PIN w tej przegl?darce.'
+      pin_incorrect: 'Nieprawid?owy PIN.'
+      pin_try_later: 'Zbyt wiele pr?b. Spr?buj ponownie za 30 sekund.'
+      cancel: 'Anuluj'
       insights: Analizy
       nav:
         assistant: Asystent
