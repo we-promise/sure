@@ -84,6 +84,18 @@ class PlaidAccount::Liabilities::CreditProcessorTest < ActiveSupport::TestCase
     assert_nil @plaid_account.current_account.credit_card.reload.minimum_payment
   end
 
+  test "a minimum beyond the column's range is logged as refused and the sync continues" do
+    card = @plaid_account.current_account.credit_card
+
+    assert_difference -> { DebugLogEntry.where(message: "Plaid card minimum payment refused by the model").count }, 1 do
+      assert_nothing_raised { process_credit(minimum_payment_amount: 1_000_000_000, last_statement_issue_date: "2025-05-19") }
+    end
+
+    card.reload
+    assert_nil card.minimum_payment
+    assert_equal 19, card.statement_close_day
+  end
+
   test "a refused cycle update is not logged as a refused minimum" do
     card = @plaid_account.current_account.credit_card
     card.update!(minimum_payment: 100)

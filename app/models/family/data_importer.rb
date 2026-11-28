@@ -334,6 +334,11 @@ class Family::DataImporter
         accountable.credit_limit = nil
       end
 
+      # Likewise a minimum payment the card would refuse.
+      if accountable.is_a?(CreditCard) && accountable.minimum_payment && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment)
+        accountable.minimum_payment = nil
+      end
+
       # A floor the card would refuse is dropped, so it does not fail the whole import.
       if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor&.negative?
         accountable.minimum_payment_floor = nil

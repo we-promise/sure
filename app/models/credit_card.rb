@@ -32,6 +32,10 @@ class CreditCard < ApplicationRecord
   validates :minimum_payment_percent,
             numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 },
             allow_nil: true
+  # minimum_payment is decimal(10, 2), like credit_limit. Checked only when it
+  # changes, so a stored row that predates the rule still takes other edits.
+  validates :minimum_payment, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING },
+            allow_nil: true, if: :minimum_payment_changed?
   # Checked only when the floor changes, so a stored row that predates the
   # rule still takes other edits and provider syncs.
   validates :minimum_payment_floor, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true,

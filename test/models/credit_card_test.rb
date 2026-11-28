@@ -1349,6 +1349,25 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_not card.valid?
   end
 
+  test "a minimum payment is not negative and fits its column" do
+    card = statement_card(close_day: 13, due_day: 27)
+
+    [ 0, BigDecimal("99999999.99"), nil ].each { |minimum| card.minimum_payment = minimum; assert card.valid?, "#{minimum.inspect} should be valid" }
+    [ BigDecimal("-0.01"), 100_000_000 ].each do |minimum|
+      card.minimum_payment = minimum
+      assert_not card.valid?, "#{minimum} should be invalid"
+      assert card.errors[:minimum_payment].present?
+    end
+  end
+
+  test "an existing card with a negative minimum payment still saves other changes" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.update_column(:minimum_payment, -5)
+
+    assert card.reload.update(minimum_payment_floor: 20)
+    assert_equal 20, card.reload.minimum_payment_floor
+  end
+
   test "an existing card with a negative floor still saves other changes" do
     card = statement_card(close_day: 13, due_day: 27)
     card.update_column(:minimum_payment_floor, -5)
