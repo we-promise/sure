@@ -189,7 +189,7 @@ id:
         of_income: "dari %{amount} pendapatan"
         left_amount: "tersisa %{amount}"
         over_amount: "lebih %{amount}"
-        left: "Sisa anggaran"
+        left: "Sisa untuk dibelanjakan"
         over: "Melebihi pendapatan"
         inflows: "Arus masuk"
         outflows: "Arus keluar"
