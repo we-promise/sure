@@ -1439,6 +1439,26 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview labels interest left by an earlier carried statement" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      [ [ Date.new(2026, 8, 15), 1000 ], [ Date.new(2026, 9, 20), -400 ], [ Date.new(2026, 10, 20), -600 ] ].each do |date, amount|
+        account.entries.create!(name: "Cycle entry", date: date, amount: amount, currency: "USD", entryable: Transaction.new)
+      end
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      # September's statement was paid in full, so paying it cannot remove this
+      assert_response :success
+      assert_match I18n.t("credit_cards.tabs.overview.interest_residual", amount: "$5.92"), response.body
+      assert_no_match "if not paid in full by", response.body
+    end
+  end
+
   test "credit card overview hides the minimum warning when minimum payment is blank" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
