@@ -812,6 +812,160 @@ class CreditCardTest < ActiveSupport::TestCase
     assert foreign.persisted?
   end
 
+  # Statement cycles from uploaded statements. The card closes on the 13th
+  # by its fixed day; Bankwest's real closes move between the 11th and 15th.
+
+  test "an uploaded statement's close replaces the fixed close day, and its printed balance the summed one" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    charge(card.account, Date.new(2026, 7, 14), 100)
+    charge(card.account, Date.new(2026, 7, 15), 200)
+    charge(card.account, Date.new(2026, 7, 16), 50)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal Date.new(2026, 7, 15), card.last_statement_close_date(as_of: as_of)
+    # The entries through 15 Jul sum to 1,300 and through 13 Jul to 1,000.
+    assert_equal Money.new(2242.12, "USD"), card.last_statement_balance_money(as_of: as_of)
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Money.new(2242.12, "USD"), summary.balance
+    assert_equal Money.new(50, "USD"), summary.charges, "the open cycle starts on 16 Jul"
+  end
+
+  test "since the last statement counts from the day after the uploaded close" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 2000)
+    charge(card.account, Date.new(2026, 7, 15), 242.12)
+    charge(card.account, Date.new(2026, 7, 16), 50)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+
+    # From the fixed close (13 Jul) it would be 292.12.
+    assert_equal Money.new(50, "USD"), card.accrued_since_last_close_money(as_of: Date.new(2026, 7, 20))
+  end
+
+  test "an uploaded close on the day itself counts, one after it does not" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 12), closing_balance: 900)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+
+    assert_equal Date.new(2026, 7, 15), card.last_statement_close_date(as_of: Date.new(2026, 7, 15))
+    # Not yet closed on 14 Jul: the fixed close, not June's statement.
+    assert_equal Date.new(2026, 7, 13), card.last_statement_close_date(as_of: Date.new(2026, 7, 14))
+  end
+
+  test "a statement from an earlier cycle does not stand in for the current one" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+
+    assert_equal Date.new(2026, 8, 13), card.last_statement_close_date(as_of: Date.new(2026, 8, 14))
+  end
+
+  test "a close before the fixed day is found before the fixed day arrives" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2025, 12, 11), closing_balance: 1159.90)
+
+    assert_equal Date.new(2025, 12, 11), card.last_statement_close_date(as_of: Date.new(2025, 12, 12))
+  end
+
+  test "the previous close is the uploaded statement before the last one" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 12), closing_balance: 900)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal Date.new(2026, 6, 12), card.previous_statement_close_date(as_of: as_of)
+    assert_equal Date.new(2026, 8, 13), card.next_statement_close_date(as_of: as_of), "the next close is still forecast from the fixed day"
+  end
+
+  test "another account's statement, a failed upload and a foreign-currency statement are not this card's bill" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    other = statement_card(close_day: 13, due_day: 27)
+    stored_statement(other, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 14), closing_balance: 2000, upload_status: "failed")
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal Date.new(2026, 7, 13), card.last_statement_close_date(as_of: as_of)
+
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12, currency: "EUR")
+    assert_equal Date.new(2026, 7, 15), card.last_statement_close_date(as_of: as_of)
+    assert_nil card.last_statement_balance_money(as_of: as_of), "a EUR balance is not a USD bill"
+  end
+
+  test "grace on the next cycle reads the printed balance too" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    close = Date.new(2026, 7, 15)
+
+    accrued = card.cycle_interest_money(last_close: close, as_of: Date.new(2026, 7, 20))
+    assert accrued.positive?, "the ledger's 1,000 unpaid at the close accrues"
+
+    stored_statement(card, period_end_on: close, closing_balance: 0)
+    assert_equal Money.new(0, "USD"), card.cycle_interest_money(last_close: close, as_of: Date.new(2026, 7, 20))
+  end
+
+  test "a statement without a printed balance closes the cycle and the balance is summed as before" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 1000)
+    charge(card.account, Date.new(2026, 7, 14), 100)
+    charge(card.account, Date.new(2026, 7, 15), 200)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: nil)
+
+    assert_equal Money.new(1300, "USD"), card.last_statement_balance_money(as_of: Date.new(2026, 7, 20))
+  end
+
+  test "of two statements for one close, the one with a balance wins, then the latest upload" do
+    card = statement_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12, created_at: 2.days.ago)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: nil, created_at: 1.day.ago)
+    assert_equal Money.new(2242.12, "USD"), card.last_statement_balance_money(as_of: Date.new(2026, 7, 20))
+
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2300, created_at: Time.current)
+    assert_equal Money.new(2300, "USD"), card.last_statement_balance_money(as_of: Date.new(2026, 7, 20))
+  end
+
+  test "an uploaded statement does not make a cycle for a card without a close day" do
+    card = statement_card(close_day: nil, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 2242.12)
+
+    as_of = Date.new(2026, 7, 20)
+    assert_nil card.last_statement_close_date(as_of: as_of)
+    assert_nil card.previous_statement_close_date(as_of: as_of)
+    assert_nil card.next_statement_close_date(as_of: as_of)
+    assert_nil card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+  end
+
+  test "a due offset counts days from the close, and wins over a due day" do
+    card = statement_card(close_day: 13, due_day: nil)
+    card.update!(due_days_after_close: 14)
+    assert_equal Date.new(2026, 7, 29), card.payment_due_date_for(Date.new(2026, 7, 15))
+    assert_equal Date.new(2026, 2, 14), card.payment_due_date_for(Date.new(2026, 1, 31))
+
+    card.update!(due_day: 27)
+    assert_equal Date.new(2026, 7, 29), card.payment_due_date_for(Date.new(2026, 7, 15))
+
+    card.update!(due_days_after_close: nil)
+    assert_equal Date.new(2026, 7, 27), card.payment_due_date_for(Date.new(2026, 7, 15))
+  end
+
+  # A known miss: Bankwest moved the 11 Dec 2025 statement's due date to
+  # 29 Dec for the holidays. Holidays are out of scope; the Overview shows
+  # 25 Dec for that statement.
+  test "a due offset does not move for holidays" do
+    card = statement_card(close_day: 13, due_day: nil)
+    card.update!(due_days_after_close: 14)
+
+    assert_equal Date.new(2025, 12, 25), card.payment_due_date_for(Date.new(2025, 12, 11))
+  end
+
+  test "the due offset is 1 to 60 days" do
+    card = statement_card(close_day: 13, due_day: nil)
+
+    [ 1, 60, nil ].each { |days| card.due_days_after_close = days; assert card.valid?, "#{days.inspect} should be valid" }
+    [ 0, 61 ].each { |days| card.due_days_after_close = days; assert_not card.valid?, "#{days} should be invalid" }
+  end
+
   private
     def statement_card(close_day:, due_day:, minimum_payment: 100, currency: "USD")
       card = CreditCard.create!(
@@ -887,6 +1041,23 @@ class CreditCardTest < ActiveSupport::TestCase
       )
       materialize_balances(account)
       entry
+    end
+
+    # A statement uploaded and linked to the card, with what the parser read.
+    def stored_statement(card, period_end_on:, closing_balance:, currency: "USD", upload_status: "stored", created_at: Time.current)
+      statement = AccountStatement.new(
+        family: card.account.family,
+        account: card.account,
+        period_start_on: period_end_on - 28,
+        period_end_on: period_end_on,
+        closing_balance: closing_balance,
+        currency: currency,
+        upload_status: upload_status,
+        created_at: created_at
+      )
+      statement.original_file.attach(io: StringIO.new("%PDF-1.4 #{SecureRandom.hex(8)}"), filename: "statement.pdf", content_type: "application/pdf")
+      statement.save!
+      statement
     end
 
     # The statement reads the account's balance records, which sync builds from

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_120100) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_120200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -563,6 +563,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_120100) do
     t.decimal "credit_limit", precision: 10, scale: 2
     t.string "day_count_convention", default: "actual_365", null: false
     t.integer "due_day"
+    t.integer "due_days_after_close"
     t.date "expiration_date"
     t.jsonb "locked_attributes", default: {}
     t.decimal "minimum_payment", precision: 10, scale: 2
@@ -571,6 +572,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_120100) do
     t.datetime "updated_at", null: false
     t.check_constraint "day_count_convention::text = ANY (ARRAY['actual_365'::character varying::text, 'actual_360'::character varying::text])", name: "chk_credit_cards_day_count_convention"
     t.check_constraint "due_day >= 1 AND due_day <= 31", name: "chk_credit_cards_due_day"
+    t.check_constraint "due_days_after_close >= 1 AND due_days_after_close <= 60", name: "chk_credit_cards_due_days_after_close"
     t.check_constraint "statement_close_day >= 1 AND statement_close_day <= 31", name: "chk_credit_cards_statement_close_day"
   end
 

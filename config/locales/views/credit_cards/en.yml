@@ -25,6 +25,10 @@ en:
       day_count_convention_actual_365: Actual/365
       day_count_convention_hint: How your card issuer turns the APR into a daily rate.
       due_day: Payment due day
+      due_days_after_close: Days from close to due date
+      due_days_after_close_hint: For a card due a set number of days after each
+        statement closes. When set, it replaces the payment due day. Uploaded
+        statements give the real close date each month.
       expiration_date: Expiration date
       minimum_payment: Minimum payment
       minimum_payment_placeholder: '100'
