@@ -1424,8 +1424,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       get account_url(account, tab: "overview")
 
-      assert_select "[data-testid='next-statement']", text: /\$1,628\.29/
+      assert_select "[data-testid='next-statement']", text: /\$1,612\.00/
       assert_select "[data-testid='next-statement']", text: /#{Regexp.escape(I18n.l(Date.new(2026, 11, 26), format: :long))}/
+      assert_select "[data-testid='next-statement']",
+                    text: /Includes the \$1,200\.00 still owed; no interest is added if it's paid by #{Regexp.escape(I18n.l(Date.new(2026, 10, 26), format: :long))}/
+      assert_select "[data-testid='next-statement']", text: /Assumes/, count: 0
       assert_select "[data-testid='grace-line']", text: /\$1,200\.00.*#{Regexp.escape(I18n.l(Date.new(2026, 10, 26), format: :long))}/m
 
       account.credit_card.update!(apr: nil)
@@ -1438,6 +1441,82 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
       assert_select "[data-testid='grace-line']", count: 0
       assert_select "[data-testid='next-statement']", text: /\$412\.00/
+    end
+  end
+
+  test "credit card overview forecast adds the interest only once the due date has passed unpaid" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
+    plain = I18n.t("credit_cards.tabs.overview.next_statement_forecast", amount: "$1,628.29", date: I18n.l(Date.new(2026, 11, 26), format: :long))
+
+    travel_to Date.new(2026, 10, 26) do
+      account.entries.create!(name: "Old charge", date: Date.new(2026, 9, 20), amount: 1200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 12), amount: 412, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='next-statement']", text: /\$1,612\.00/
+    end
+
+    travel_to Date.new(2026, 10, 27) do
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='next-statement']", text: plain
+    end
+  end
+
+  test "credit card overview shows the grace line on the due day and not the day after" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 26) do
+      account.entries.create!(name: "Old charge", date: Date.new(2026, 9, 20), amount: 1200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 12), amount: 412, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", count: 1
+    end
+
+    travel_to Date.new(2026, 10, 27) do
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", count: 0
+    end
+  end
+
+  # The open cycle 11 Oct - 10 Nov owes interest if the rate is above 0% today
+  # or by the 10 Nov close, so a 0% intro that ends by then still needs the line.
+  test "credit card overview shows the grace line when the rate is above 0% today or by the next close" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    card = account.credit_card
+    card.update!(statement_close_day: 10, due_day: 26, apr: 0, after_intro_apr: 18,
+                 intro_apr_expires_on: Date.new(2026, 11, 10), minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Old charge", date: Date.new(2026, 9, 20), amount: 1200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 12), amount: 412, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", count: 1
+
+      card.update!(intro_apr_expires_on: Date.new(2026, 11, 11))
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", count: 0
+
+      card.update!(intro_apr_expires_on: Date.new(2026, 10, 1))
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", { count: 1 }, "an expired 0% intro charges the step-up rate"
+
+      card.update!(apr: 12, after_intro_apr: 0, intro_apr_expires_on: Date.new(2026, 10, 20))
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", { count: 1 }, "days before a step down to 0% still owe interest"
+
+      card.update!(apr: nil, after_intro_apr: 18, intro_apr_expires_on: Date.new(2026, 10, 1))
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='grace-line']", { count: 0 }, "no interest is worked out without an APR"
     end
   end
 

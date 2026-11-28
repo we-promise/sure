@@ -1087,11 +1087,50 @@ class CreditCardTest < ActiveSupport::TestCase
   end
 
   # The next statement: what is still owed on the closed one, what has been
-  # charged since, and the interest the open cycle will add by its close.
-  # 1,200 carried and 412 charged on 12 Oct at 12%: 11 Oct at 1,200 and the
-  # 30 days from 12 Oct at 1,612 come to 16.29 by the 10 Nov close.
+  # charged since, and, once the bill has missed its due date, the interest
+  # the open cycle will add by its close. 1,200 carried and 412 charged on
+  # 12 Oct at 12%: 11 Oct at 1,200 and the 30 days from 12 Oct at 1,612 come
+  # to 16.29 by the 10 Nov close.
   test "the next statement forecast carries the unpaid bill, the new charges and the cycle's interest" do
     card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 27), viewer: users(:family_admin))
+
+    assert_equal Money.new(1628.29, "USD"), summary.forecast
+    assert_not summary.forecast_excludes_interest
+    assert_equal Date.new(2026, 11, 26), summary.next_due_date
+  end
+
+  test "after an intro expires the forecast charges the step-up rate, not the intro rate" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 12, intro_apr_expires_on: Date.new(2026, 9, 1))
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 27), viewer: users(:family_admin))
+
+    assert_equal Money.new(1628.29, "USD"), summary.forecast
+  end
+
+  # Until the due date the open bill can still be paid in time, which waives
+  # the open cycle's interest, so the forecast leaves it out and says so.
+  test "up to the due date the forecast leaves out the interest an open bill would add" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
+
+    assert_equal Money.new(1612, "USD"), summary.forecast
+    assert summary.forecast_excludes_interest
+  end
+
+  test "without a due date the forecast keeps the interest of an unpaid bill" do
+    card = statement_card(close_day: 10, due_day: nil)
     card.update!(apr: 12)
     charge(card.account, Date.new(2026, 9, 20), 1200)
     charge(card.account, Date.new(2026, 10, 12), 412)
@@ -1099,7 +1138,7 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
 
     assert_equal Money.new(1628.29, "USD"), summary.forecast
-    assert_equal Date.new(2026, 11, 26), summary.next_due_date
+    assert_not summary.forecast_excludes_interest
   end
 
   test "a bill paid in full leaves only the new charges, with no interest" do
@@ -1112,6 +1151,62 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
 
     assert_equal Money.new(412, "USD"), summary.forecast
+    assert_not summary.forecast_excludes_interest
+  end
+
+  test "a part-paid bill carries its remainder, the new charges and the cycle's interest" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+    charge(card.account, Date.new(2026, 10, 14), -600)
+
+    summary = card.statement_summary(as_of: Date.new(2026, 10, 27), viewer: users(:family_admin))
+
+    # 1,200 x 1 + 1,612 x 3 + 1,012 x 27 = 33,360 balance-days x 12% / 365 = 10.97
+    assert_equal Money.new(1022.97, "USD"), summary.forecast
+  end
+
+  # A payment dated after today has not been made yet, so it neither waives
+  # the open cycle's interest nor lowers the balance the cycle accrues on.
+  test "a scheduled payment of the bill does not take the interest out of the forecast" do
+    travel_to Date.new(2026, 10, 27) do
+      card = statement_card(close_day: 10, due_day: 26)
+      card.update!(apr: 12)
+      charge(card.account, Date.new(2026, 9, 20), 1200)
+      charge(card.account, Date.new(2026, 10, 12), 412)
+      charge(card.account, Date.new(2026, 10, 30), -1200)
+
+      summary = card.statement_summary(as_of: Date.current, viewer: users(:family_admin))
+
+      assert_equal Money.new(1628.29, "USD"), summary.forecast
+    end
+  end
+
+  test "an entry in another currency dated after today does not hide the forecast" do
+    travel_to Date.new(2026, 10, 27) do
+      card = statement_card(close_day: 10, due_day: 26)
+      card.update!(apr: 12)
+      charge(card.account, Date.new(2026, 9, 20), 1200)
+      charge(card.account, Date.new(2026, 10, 12), 412)
+      card.account.entries.create!(name: "Booked abroad", date: Date.new(2026, 10, 30), amount: 50, currency: "EUR", entryable: Transaction.new)
+
+      summary = card.statement_summary(as_of: Date.current, viewer: users(:family_admin))
+
+      assert_not_nil summary.forecast
+      assert_equal Money.new(1628.29, "USD"), summary.forecast
+    end
+  end
+
+  test "the summary checks once whether the bill was paid by its due date" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+
+    card.expects(:statement_paid_by_due_date?).once.returns(false)
+
+    card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
   end
 
   test "without an APR the forecast adds no interest, and without a due rule there is no next due date" do

@@ -110,6 +110,9 @@ en:
         edit_card_details: Edit card details
         next_statement_forecast: Next statement about %{amount} if nothing more is
           paid or charged, due %{date}
+        next_statement_forecast_without_interest: Next statement about %{amount}
+          if nothing more is charged, due %{date}. Includes the %{remaining} still
+          owed; no interest is added if it's paid by %{due_date}
         payments_applied: Payments applied
         scheduled_payment: Scheduled payment %{amount} on %{date}
         since_last_statement: Since Last Statement
