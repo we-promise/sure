@@ -204,7 +204,7 @@ class FamilyMerchantsController < ApplicationController
     # So a submitted value can be compared against the persisted
     # (already-normalized) iban without saving first.
     def normalize_iban(value)
-      IbanNormalizable.normalize(value)
+      BankAccountIdentifiable.normalize(value)
     end
 
     def render_create_error

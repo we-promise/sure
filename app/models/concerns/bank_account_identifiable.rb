@@ -1,0 +1,147 @@
+# How a bank account is identified, modelled on ISO 20022: the account itself
+# is either an IBAN or another identifier with its scheme
+# (AccountIdentification: IBAN | Othr/Id + SchmeNm), and the bank is a BIC
+# and/or a national clearing code (FinancialInstitutionIdentification:
+# BICFI, ClrSysMmbId). An IBAN already names its bank, so it carries no
+# clearing code.
+#
+# The identifier, the BIC and the clearing code are encrypted without
+# determinism: matching loads a family's few records and compares in Ruby,
+# never by value in SQL. Scheme and clearing system are only codes.
+module BankAccountIdentifiable
+  extend ActiveSupport::Concern
+  include Encryptable
+
+  SCHEMES = %w[IBAN BBAN OTHER].freeze
+
+  # ISO 20022 ExternalClearingSystemIdentification1Code, with the format of
+  # the member id (the bank code) after normalization. OTHER takes any
+  # letters and digits.
+  CLEARING_SYSTEMS = {
+    "USABA" => /\A\d{9}\z/,              # US routing number (ABA)
+    "CACPA" => /\A\d{9}\z/,              # Canada: 0 + institution (3) + transit (5)
+    "AUBSB" => /\A\d{6}\z/,              # Australia BSB
+    "NZNCC" => /\A\d{6}\z/,              # New Zealand bank (2) + branch (4)
+    "GBDSC" => /\A\d{6}\z/,              # UK sort code
+    "INFSC" => /\A[A-Z]{4}0[A-Z0-9]{6}\z/, # India IFSC
+    "ZANCC" => /\A\d{6}\z/,              # South Africa branch code
+    "HKNCC" => /\A\d{3}\z/,              # Hong Kong bank code
+    "JPZGN" => /\A\d{7}\z/,              # Japan Zengin: bank (4) + branch (3)
+    "DEBLZ" => /\A\d{8}\z/,              # Germany Bankleitzahl
+    "ATBLZ" => /\A\d{5}\z/,              # Austria Bankleitzahl
+    "CHBCC" => /\A\d{3,5}\z/,            # Switzerland IID
+    "OTHER" => /\A[A-Z0-9]{1,35}\z/
+  }.freeze
+
+  # The clearing system a family in this country most likely uses for a
+  # domestic account number. Countries not listed use IBAN.
+  CLEARING_SYSTEM_BY_COUNTRY = {
+    "US" => "USABA", "CA" => "CACPA", "AU" => "AUBSB", "NZ" => "NZNCC", "GB" => "GBDSC",
+    "IN" => "INFSC", "ZA" => "ZANCC", "HK" => "HKNCC", "JP" => "JPZGN"
+  }.freeze
+
+  IDENTIFICATION_ATTRIBUTES = %i[
+    account_identifier account_identifier_scheme bank_bic bank_clearing_system bank_clearing_member_id
+  ].freeze
+
+  BIC_FORMAT = /\A[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?\z/
+  IBAN_FORMAT = /\A[A-Z]{2}\d{2}[A-Z0-9]{11,30}\z/
+
+  class << self
+    # Letters and digits only, upcased, so the same identifier pasted with
+    # spaces, dots or dashes compares equal.
+    def normalize(value)
+      value.to_s.gsub(/[^a-zA-Z0-9]/, "").upcase.presence
+    end
+
+    def valid_iban?(value)
+      return false unless value.to_s.match?(IBAN_FORMAT)
+
+      rearranged = value[4..] + value[0, 4]
+      rearranged.gsub(/[A-Z]/) { |letter| (letter.ord - 55).to_s }.to_i % 97 == 1
+    end
+
+    def default_clearing_system_for(country)
+      CLEARING_SYSTEM_BY_COUNTRY[country.to_s.upcase]
+    end
+  end
+
+  included do
+    if encryption_ready?
+      encrypts :account_identifier, :bank_bic, :bank_clearing_member_id
+    end
+
+    before_validation :normalize_bank_account_identification
+
+    validates :account_identifier_scheme, inclusion: { in: SCHEMES }, allow_nil: true
+    validates :bank_clearing_system, inclusion: { in: CLEARING_SYSTEMS.keys }, allow_nil: true
+    validate :bank_account_identification_is_well_formed
+  end
+
+  def account_identifier_iban?
+    account_identifier_scheme == "IBAN"
+  end
+
+  def account_identifier_last4
+    account_identifier.to_s.last(4).presence
+  end
+
+  def clear_bank_account_identification
+    IDENTIFICATION_ATTRIBUTES.each { |attribute| self[attribute] = nil }
+  end
+
+  # The same account at the same bank. Different schemes never match: an IBAN
+  # and a national number are not compared. A clearing code counts only when
+  # both sides have one.
+  def same_bank_account_as?(scheme:, identifier:, clearing_system: nil, clearing_member_id: nil)
+    return false if account_identifier.blank? || identifier.blank?
+    return false unless account_identifier_scheme == scheme && account_identifier == identifier
+
+    return true if bank_clearing_member_id.blank? || clearing_member_id.blank?
+
+    bank_clearing_system == clearing_system && bank_clearing_member_id == clearing_member_id
+  end
+
+  private
+    def normalize_bank_account_identification
+      self.account_identifier = BankAccountIdentifiable.normalize(account_identifier)
+      self.bank_bic = BankAccountIdentifiable.normalize(bank_bic)
+      self.bank_clearing_member_id = BankAccountIdentifiable.normalize(bank_clearing_member_id)
+      self.bank_clearing_system = bank_clearing_system.presence
+      self.account_identifier_scheme = account_identifier_scheme.presence
+
+      if account_identifier.blank?
+        clear_bank_account_identification
+        return
+      end
+
+      self.account_identifier_scheme ||= "IBAN"
+      if account_identifier_iban?
+        self.bank_clearing_system = nil
+        self.bank_clearing_member_id = nil
+      elsif bank_clearing_member_id.blank?
+        self.bank_clearing_system = nil
+      end
+    end
+
+    def bank_account_identification_is_well_formed
+      return if account_identifier.blank?
+
+      if account_identifier_iban?
+        errors.add(:account_identifier, :invalid) unless BankAccountIdentifiable.valid_iban?(account_identifier)
+      elsif account_identifier.length > 34
+        errors.add(:account_identifier, :too_long, count: 34)
+      end
+
+      errors.add(:bank_bic, :invalid) if bank_bic.present? && !bank_bic.match?(BIC_FORMAT)
+
+      if bank_clearing_member_id.present?
+        format = CLEARING_SYSTEMS[bank_clearing_system]
+        if format.nil?
+          errors.add(:bank_clearing_system, :blank)
+        elsif !bank_clearing_member_id.match?(format)
+          errors.add(:bank_clearing_member_id, :invalid)
+        end
+      end
+    end
+end
