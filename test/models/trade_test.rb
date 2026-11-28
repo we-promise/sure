@@ -509,6 +509,21 @@ class TradeTest < ActiveSupport::TestCase
     assert_equal BigDecimal(100), sale.realized_gain_loss.value.amount
   end
 
+  # The provider's row covers 10 units from before the imported trades. The
+  # replay knows no cost for them and would average the one buy it has, 200,
+  # so the sale is unknown rather than a loss of 100.
+  test "a sale whose stale row covers units the trades do not explain is unknown" do
+    account, security = cross_currency_account
+    day = Date.new(2026, 3, 10)
+    create_trade(security, account: account, qty: 10, date: Date.new(2026, 3, 9), price: 200)
+    sale = create_trade(security, account: account, qty: -5, date: day, price: 180).entryable
+    create_trade(security, account: account, qty: 5, date: day, price: 150)
+    account.holdings.create!(security: security, date: day, qty: 20, price: 180,
+                             amount: BigDecimal(3600), currency: "USD", cost_basis: 150)
+
+    assert_nil sale.realized_gain_loss
+  end
+
   # Whether each sale's stored figure can be trusted is one query for the set,
   # not one per sale.
   test "preloading checks every sale's stored figure in one query" do

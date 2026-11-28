@@ -466,14 +466,17 @@ class Trade < ApplicationRecord
     # and its figure includes what was bought later that day. Then, and when
     # the row has no figure (a sale that closes the position leaves a row with
     # nothing held and no basis), the cost comes from replaying the trades up
-    # to the sale.
+    # to the sale. A replay that stands in for a stored figure must account for
+    # every unit held: a provider's figure covers units from before the trades
+    # begin, which the replay would leave out of its average, so the cost is
+    # unknown then.
     def snapshot_cost
       holding = basis_holding
       return unless holding
 
       stored = holding.stored_avg_cost
-      stored = nil if stored && snapshot_stale?(holding)
-      avg_cost = stored || holding.avg_cost_before(entry)
+      stale = stored.present? && snapshot_stale?(holding)
+      avg_cost = stale ? holding.avg_cost_before(entry, explained: true) : stored || holding.avg_cost_before(entry)
       avg_cost * qty.abs if avg_cost
     end
 
