@@ -6,6 +6,9 @@ class Trade < ApplicationRecord
 
   belongs_to :security
   belongs_to :category, optional: true
+  # The acquisition a sale says it sold from. Set by the user, never by a
+  # provider, so it stays editable on a linked sale.
+  belongs_to :lot_source_entry, class_name: "Entry", optional: true
 
   # Use the same activity labels as Transaction
   ACTIVITY_LABELS = Transaction::ACTIVITY_LABELS.dup.freeze
@@ -25,6 +28,9 @@ class Trade < ApplicationRecord
   # excluded, and an ambiguous one is left where the user can see it.
   INTERNAL_MOVEMENT_LABELS = %w[Transfer Sweep\ In Sweep\ Out].freeze
 
+  # The labels that only say which side of the trade it is.
+  SIDE_LABELS = Trade::CreateForm::SECURITY_TRADE_LABELS.values_at("buy", "sell").freeze
+
   # Kept as the provider-facing label for direct wallet transfers. Cost-basis
   # calculations use INTERNAL_MOVEMENT_LABELS so API-created sweeps follow the
   # same ownership-preserving rule.
@@ -36,6 +42,34 @@ class Trade < ApplicationRecord
 
   def exchange_rate
     extra&.dig("exchange_rate")
+  end
+
+  # The stored exchange rate as a number, read the way Money#exchange_to reads
+  # it (to_d), or nil when the app would not use it. The app applies it on two
+  # paths: the cost basis (Holding::TradeCalculatorHelpers) converts price and
+  # fee from trade.currency, and the cash balance (Balance::SyncCache) converts
+  # entry.amount_money from entry.currency. The two currencies are the same
+  # unless the web form or PATCH /api/v1/trades/:id changed entry.currency,
+  # which leaves trade.currency as it was. So the rate is returned when either
+  # currency differs from the account's, and is nil when none is stored, it is
+  # not a positive number that survives the conversion to Float, or both are
+  # the account's currency. The API and the data export read this, so a
+  # malformed value written straight into extra, or an extra that is not a
+  # hash, cannot break them.
+  def numeric_exchange_rate
+    return nil unless extra.is_a?(Hash)
+
+    value = extra["exchange_rate"]
+    return nil unless value.is_a?(Numeric) || value.is_a?(String)
+
+    account_currency = entry&.account&.currency.to_s.upcase
+    return nil if account_currency.blank?
+
+    foreign = [ currency, entry&.currency ].compact_blank.map(&:upcase)
+    return nil unless foreign.any? { |code| code != account_currency }
+
+    rate = value.to_d.to_f
+    rate if rate.finite? && rate.positive?
   end
 
   def exchange_rate=(value)
@@ -54,6 +88,8 @@ class Trade < ApplicationRecord
   end
 
   validate :exchange_rate_must_be_valid
+  validate :lot_source_entry_must_be_a_lot_choice, if: -> { lot_source_entry_id_changed? && lot_source_entry_id }
+  before_validation :drop_lot_source_entry, if: -> { lot_source_entry_id && !lot_source_entry_id_changed? && qty && !disposal? }
 
   # Trade types for categorization
   def buy?
@@ -64,10 +100,36 @@ class Trade < ApplicationRecord
     qty.negative?
   end
 
+  # A sale that can name the lot it sold from.
+  def disposal?
+    sell? && !internal_movement?
+  end
+
   # A negative quantity that left for another account you own. It looks exactly
   # like a sale — same sign, same shape — and only the label tells them apart.
   def internal_movement?
     INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
+  end
+
+  # The acquisitions this sale can name as the lot it sold from: buys and
+  # transfers-in of its security, in its account, that the replay applies
+  # before it (an earlier date, or the same date and entered no later: a
+  # purchase stamped with the sale's own created_at replays first, see
+  # Holding::PortfolioCache#trades), leaving out a lot sales dated before it had already
+  # emptied. Only a sale in an account that sells by fifo has any, since under
+  # average a sale relieves every lot pro rata. The choice the sale already
+  # holds is always among them, so an edit keeps it, and is replayed only
+  # while it names a lot that is still open; a new choice must be open by then.
+  def lot_choices
+    return Entry.none unless disposal? && entry&.account&.cost_basis_fifo?
+
+    acquisitions = entry.account.entries
+      .where(entryable_type: "Trade", entryable_id: Trade.where(security_id: security_id).where("qty > 0").select(:id))
+    before_sale = acquisitions
+      .where("(entries.date, entries.created_at) <= (:date, :created_at)",
+             date: entry.date, created_at: entry.created_at || Time.current)
+      .where.not(id: lots_emptied_before_sale)
+    before_sale.or(acquisitions.where(id: attribute_in_database(:lot_source_entry_id))).chronological
   end
 
   class << self
@@ -79,13 +141,22 @@ class Trade < ApplicationRecord
 
   def unrealized_gain_loss
     return nil unless qty.positive?
-    current_price = security.current_price
+    current_price = security.current_price_in(currency)
     return nil if current_price.nil?
 
     current_value = current_price * qty.abs
     cost_basis = price_money * qty.abs + fee_money
 
     Trend.new(current: current_value, previous: cost_basis)
+  end
+
+  # Set by callers that list many sales: what this sale took from each lot, as
+  # HoldingLotDisposal.readable_by_sale gives it, or nil where there is no
+  # readable record and the basis comes from the holding snapshot. Clears the
+  # memo, so a sale measured before the preload does not keep its old figure.
+  def preloaded_lot_disposals=(value)
+    @preloaded_lot_disposals = value
+    remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
   end
 
   # Set by callers that list many disposals, so the proceeds conversion below
@@ -101,6 +172,7 @@ class Trade < ApplicationRecord
   def preloaded_exchange_rates=(value)
     @preloaded_exchange_rates = value
     remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
+    @realized_gain_unconvertible = false
   end
 
   # One query for every rate a set of disposals can need, instead of one per
@@ -145,40 +217,97 @@ class Trade < ApplicationRecord
     trades.each { |trade| trade.preloaded_exchange_rates = rates }
   end
 
-  # Set by callers that list many disposals: each disposal's same-day trades in
-  # the security and its split that day, so finding out whether it was traded
-  # again later that day, and replaying the day if it was, costs two queries
-  # for the list rather than up to two per disposal.
-  def self.preload_same_day_trades(trades)
-    return if trades.empty?
-
-    rows = Trade
-      .with_entry
-      .includes(:entry)
-      .where(
-        security_id: trades.map(&:security_id).uniq,
-        entries: { account_id: trades.map { |t| t.entry.account_id }.uniq, date: trades.map { |t| t.entry.date }.uniq }
-      )
-      .where.not(qty: 0)
-      .order("entries.created_at ASC, entries.id ASC")
-      .group_by { |t| [ t.entry.account_id, t.security_id, t.entry.date ] }
-
-    splits = Security::Split
-      .where(security_id: trades.map(&:security_id).uniq, ex_date: trades.map { |t| t.entry.date }.uniq)
-      .index_by { |split| [ split.security_id, split.ex_date ] }
-
-    trades.each do |trade|
-      trade.preload_same_day(
-        trades: rows[[ trade.entry.account_id, trade.security_id, trade.entry.date ]] || [],
-        split: splits[[ trade.security_id, trade.entry.date ]]
-      )
-    end
+  # Set by callers that list many sales: the holdings this sale's basis is read
+  # from. Authoritative once set, so an empty list means there is no position
+  # to measure against, not that one should be looked up.
+  def preloaded_holdings=(value)
+    @preloaded_holdings = value
+    remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
+    remove_instance_variable(:@preloaded_snapshot_stale) if defined?(@preloaded_snapshot_stale)
   end
 
-  def preload_same_day(trades:, split:)
-    @preloaded_same_day_trades = trades
-    @preloaded_same_day_split = split
+  # Set by .preload_basis_holdings: whether the preloaded holding's stored
+  # figure misses an acquisition or a split (.stale_snapshot_entry_ids).
+  def preloaded_snapshot_stale=(value)
+    @preloaded_snapshot_stale = value
     remove_instance_variable(:@realized_gain_loss) if defined?(@realized_gain_loss)
+  end
+
+  # Each disposal's basis position, for a whole set in one query: per trade,
+  # its security's latest holding on or before the trade date. Loading the
+  # accounts' holdings instead reads a row per security per day of their whole
+  # history, which on a long-lived brokerage account is hundreds of thousands.
+  # A same-day tie (another currency, as a security remap can leave) resolves
+  # as basis_holding does: the account's currency, then the lower id.
+  def self.preload_basis_holdings(trades)
+    return if trades.empty?
+
+    wanted = [ trades.map { |t| t.entry.id }, trades.map { |t| t.entry.account_id },
+               trades.map(&:security_id), trades.map { |t| t.entry.date } ]
+    holdings = Holding.find_by_sql([ <<~SQL.squish, *wanted ])
+      SELECT basis.*, wanted.entry_id AS basis_for_entry_id
+      FROM unnest(ARRAY[?]::uuid[], ARRAY[?]::uuid[], ARRAY[?]::uuid[], ARRAY[?]::date[])
+        AS wanted(entry_id, account_id, security_id, date)
+      CROSS JOIN LATERAL (
+        SELECT holdings.* FROM holdings
+        JOIN accounts ON accounts.id = holdings.account_id
+        WHERE holdings.account_id = wanted.account_id
+          AND holdings.security_id = wanted.security_id
+          AND holdings.date <= wanted.date
+        ORDER BY holdings.date DESC, (holdings.currency = accounts.currency) DESC, holdings.id
+        LIMIT 1
+      ) AS basis
+    SQL
+
+    # A sale is measured against its holding's average cost, which for a
+    # position without a stored basis is two or more queries each.
+    Holding.preload_avg_costs(holdings)
+
+    by_entry = holdings.index_by { |holding| holding["basis_for_entry_id"] }
+    trades.each { |trade| trade.preloaded_holdings = Array(by_entry[trade.entry.id]) }
+
+    # Whether each stored figure can be trusted, in one more query for the set.
+    stored = trades.filter_map { |trade| [ trade, by_entry[trade.entry.id] ] if by_entry[trade.entry.id]&.stored_avg_cost }
+    stale = stale_snapshot_entry_ids(stored)
+    stored.each { |trade, _| trade.preloaded_snapshot_stale = stale.include?(trade.entry.id) }
+  end
+
+  # The sales, by entry id, whose basis row does not describe the position as
+  # it stood just before them. The row's stored figure is the average at the
+  # close of its day, and the sale needs the one at its own place in that
+  # order; the two differ exactly when an acquisition counts towards one and
+  # not the other -- bought later on the sale's day, or between an older row
+  # and the sale -- or when a split took effect after the row's day. A sale or
+  # a transfer out between them does not move an average, so it does not count.
+  #
+  # Acquisitions sort as Holding::AVG_COST_REPLAY_ORDER does, and the replay
+  # reads every trade with no filter on the entry, so this does too.
+  def self.stale_snapshot_entry_ids(trades_and_holdings)
+    return Set.new if trades_and_holdings.empty?
+
+    entries = trades_and_holdings.map { |trade, _| trade.entry }
+    wanted = [ entries.map(&:id), entries.map(&:account_id), trades_and_holdings.map { |trade, _| trade.security_id },
+               entries.map(&:date), entries.map(&:created_at), trades_and_holdings.map { |_, holding| holding.date } ]
+
+    connection.select_values(sanitize_sql_array([ <<~SQL.squish, *wanted ])).to_set
+      SELECT wanted.entry_id
+      FROM unnest(ARRAY[?]::uuid[], ARRAY[?]::uuid[], ARRAY[?]::uuid[], ARRAY[?]::date[], ARRAY[?]::timestamp[], ARRAY[?]::date[])
+        AS wanted(entry_id, account_id, security_id, date, created_at, snapshot_date)
+      WHERE EXISTS (
+        SELECT 1 FROM trades
+        JOIN entries ON entries.entryable_type = 'Trade' AND entries.entryable_id = trades.id
+        WHERE entries.account_id = wanted.account_id
+          AND trades.security_id = wanted.security_id
+          AND trades.qty > 0
+          AND (entries.date <= wanted.snapshot_date) <>
+              ((entries.date, entries.created_at, FALSE, entries.id) < (wanted.date, wanted.created_at, TRUE, wanted.entry_id))
+      ) OR EXISTS (
+        SELECT 1 FROM security_splits
+        WHERE security_splits.security_id = wanted.security_id
+          AND security_splits.ex_date > wanted.snapshot_date
+          AND security_splits.ex_date <= wanted.date
+      )
+    SQL
   end
 
   # The currency this disposal's basis is carried in, where it can be answered
@@ -197,7 +326,17 @@ class Trade < ApplicationRecord
   def realized_gain_loss
     return @realized_gain_loss if defined?(@realized_gain_loss)
 
+    @realized_gain_unconvertible = false
     @realized_gain_loss = calculate_realized_gain_loss
+  end
+
+  # True when #realized_gain_loss is nil only because the proceeds' currency
+  # has no usable rate into the basis currency for the disposal's day, as
+  # opposed to a buy, a transfer or an unknown cost basis. A caller summing
+  # gains counts these as left out.
+  def realized_gain_unconvertible?
+    realized_gain_loss
+    @realized_gain_unconvertible
   end
 
   # Trades are always excluded from expense budgets
@@ -206,7 +345,52 @@ class Trade < ApplicationRecord
     true
   end
 
+
+  # The label for this trade once it is on the given side: Buy and Sell
+  # follow the side, any other activity (Sweep In, Reinvestment...) is kept.
+  def label_for_side(sell:)
+    return investment_activity_label if investment_activity_label.present? && SIDE_LABELS.exclude?(investment_activity_label)
+
+    Trade::CreateForm::SECURITY_TRADE_LABELS[sell ? "sell" : "buy"]
+  end
+
   private
+
+    # Acquisitions whose lot is now empty and was emptied before this sale:
+    # no sale dated on or after it took anything from the lot.
+    #
+    # A transfer out consumes lots without recording a disposal, so once one
+    # replays at or after this sale an empty lot no longer says when it was
+    # emptied. Nothing is excluded then: a lot that turns out to be empty
+    # falls back to the account's method when the sale replays.
+    def lots_emptied_before_sale
+      later_transfers_out = on_or_after_sale(
+        entry.account.entries.where(entryable_type: "Trade",
+          entryable_id: Trade.where(security_id: security_id, investment_activity_label: INTERNAL_MOVEMENT_LABELS)
+                             .where("qty < 0").select(:id))
+      )
+      return HoldingLot.none.select(:source_entry_id) if later_transfers_out.exists?
+
+      later_disposals = on_or_after_sale(
+        HoldingLotDisposal.joins(:sale_entry).where(account_id: entry.account_id).where.not(lot_source_entry_id: nil)
+      )
+      HoldingLot.derived.where(account_id: entry.account_id, qty: 0)
+        .where.not(source_entry_id: later_disposals.select(:lot_source_entry_id))
+        .select(:source_entry_id)
+    end
+
+    # Entries replay by date, then in the order they were entered (see
+    # Holding::PortfolioCache#trades), so a same-day entry made earlier has
+    # already run by the time this sale does. `scope` must expose `entries`.
+    def on_or_after_sale(scope)
+      if entry.persisted?
+        scope.where("(entries.date, entries.created_at, entries.id) >= (:date, :created_at, :id)",
+                    date: entry.date, created_at: entry.created_at, id: entry.id)
+      else
+        scope.where("(entries.date, entries.created_at) >= (:date, :created_at)",
+                    date: entry.date, created_at: Time.current)
+      end
+    end
 
     def exchange_rate_must_be_valid
       if extra&.dig("exchange_rate_invalid")
@@ -219,99 +403,84 @@ class Trade < ApplicationRecord
       end
     end
 
+    # Only a disposal names a lot: an edit that turns it into a buy or an
+    # internal movement lets the stored lot go. A lot named in the same edit
+    # is left for lot_source_entry_must_be_a_lot_choice to refuse.
+    def drop_lot_source_entry
+      self.lot_source_entry_id = nil
+    end
+
+    def lot_source_entry_must_be_a_lot_choice
+      errors.add(:lot_source_entry, :invalid) unless lot_choices.exists?(id: lot_source_entry_id)
+    end
+
     # The position the disposal is measured against: the latest snapshot for
     # this security on or before the disposal's date.
     #
     # Uses preloaded holdings when the caller set them, and treats a
     # defined-but-empty preload as authoritative rather than falling back to a
-    # query. `select` + `max_by` rather than `find`, so the answer does not
-    # depend on the order the caller's array happens to be in.
+    # query. The answer never depends on the order the caller's array happens
+    # to be in: two snapshots on the latest date (another currency, as a
+    # security remap can leave) resolve to the account's currency, then the
+    # lower id, the same rule as Trade.preload_basis_holdings.
     # Not memoised: `realized_gain_loss` already is, and a memo here would hold
     # a holding selected before a caller set `@preloaded_holdings`.
     def basis_holding
       if defined?(@preloaded_holdings)
-        (@preloaded_holdings || [])
-          .select { |h| h.security_id == security_id && h.date <= entry.date }
-          .max_by(&:date)
+        candidates = (@preloaded_holdings || []).select { |h| h.security_id == security_id && h.date <= entry.date }
+        latest = candidates.map(&:date).max
+        tied = candidates.select { |h| h.date == latest }
+        tied.one? ? tied.first : tied.min_by { |h| [ h.currency == entry.account.currency ? 0 : 1, h.id ] }
       else
         entry.account.holdings
           .where(security_id: security_id)
           .where("date <= ?", entry.date)
           .order(date: :desc)
+          .order(Arel.sql(Holding.sanitize_sql_array([ "holdings.currency = ? DESC", entry.account.currency ])))
+          .order(:id)
           .first
       end
     end
 
-    # The day's closing snapshot holds the basis at the sale unless the security
-    # was traded again later that day. Then it is the day before's, carried
-    # through the day's trades up to the sale; see Trade::BasisAtSale.
-    #
-    # Only where the opening it starts from is the day's: the day before has a
-    # snapshot, or nothing before it does, and the day's trades take that
-    # position to the day's closing snapshot. A snapshot further back would
-    # skip the trades and splits in between, and a missing one is not always an
-    # empty position -- a provider's units with no price that day leave none.
-    # And only where the snapshots are carried in the account's currency, the
-    # one the replay converts trades into. Otherwise the closing snapshot it
-    # is, as before.
-    def avg_cost_at_sale
+    def lot_disposals
+      return @preloaded_lot_disposals if defined?(@preloaded_lot_disposals)
+
+      HoldingLotDisposal.readable_by_sale([ self ])[entry.id]
+    end
+
+    # The cost of the lots this sale consumed, :unknown when one of them has
+    # no cost, or nil when there is no record covering the whole sale.
+    def disposed_lots_cost
+      disposals = lot_disposals
+      return nil if disposals.blank? || disposals.sum(BigDecimal("0"), &:qty) != qty.abs
+      return :unknown if disposals.any? { |disposal| disposal.unit_cost.nil? }
+
+      Money.new(disposals.sum(BigDecimal("0")) { |disposal| disposal.qty * disposal.unit_cost }, disposals.first.currency)
+    end
+
+    # The position's average cost just before the sale, applied to the units
+    # sold. Average cost does not move on a sale, so the snapshot's stored
+    # figure is the one wanted -- unless an acquisition or a split counts
+    # towards one and not the other (.stale_snapshot_entry_ids): synced
+    # holdings have a row every day, so the row is usually the sale's own day,
+    # and its figure includes what was bought later that day. Then, and when
+    # the row has no figure (a sale that closes the position leaves a row with
+    # nothing held and no basis), the cost comes from replaying the trades up
+    # to the sale.
+    def snapshot_cost
       holding = basis_holding
-      day = same_day_trades
-      position = day.index { |trade| trade.id == id }
-      return holding&.avg_cost if position.nil? || position == day.size - 1
+      return unless holding
 
-      opening = opening_holding
-      split = same_day_split
-      return holding&.avg_cost unless replayable_day?(holding, opening, split, day)
-
-      Trade::BasisAtSale.new(self, opening: opening, split: split, earlier: day.first(position)).average_cost
+      stored = holding.stored_avg_cost
+      stored = nil if stored && snapshot_stale?(holding)
+      avg_cost = stored || holding.avg_cost_before(entry)
+      avg_cost * qty.abs if avg_cost
     end
 
-    def replayable_day?(closing, opening, split, day)
-      return false unless closing&.date == entry.date
-      return false if opening && opening.date != entry.date - 1
-      return false if [ closing, opening ].compact.any? { |h| h.currency != entry.account.currency }
+    def snapshot_stale?(holding)
+      return @preloaded_snapshot_stale if defined?(@preloaded_snapshot_stale)
 
-      opening_qty = opening&.qty.to_d
-      opening_qty = Security::Split.scale(opening_qty, split.ratio) if split
-
-      opening_qty + day.sum(&:qty) == closing.qty
-    end
-
-    def same_day_split
-      return @preloaded_same_day_split if defined?(@preloaded_same_day_split)
-
-      Security::Split.find_by(security_id: security_id, ex_date: entry.date)
-    end
-
-    # This security's trades in the account on the sale's date, in the order
-    # the calculators apply them. Not the ones of no quantity: a dividend or
-    # interest is a trade of none, and moves no units and no basis.
-    def same_day_trades
-      return @preloaded_same_day_trades if defined?(@preloaded_same_day_trades)
-
-      entry.account.trades
-        .with_entry
-        .includes(:entry)
-        .where(security_id: security_id, entries: { date: entry.date })
-        .where.not(qty: 0)
-        .order("entries.created_at ASC, entries.id ASC")
-        .to_a
-    end
-
-    # The latest snapshot before the sale's date.
-    def opening_holding
-      if defined?(@preloaded_holdings)
-        (@preloaded_holdings || [])
-          .select { |h| h.security_id == security_id && h.date < entry.date }
-          .max_by(&:date)
-      else
-        entry.account.holdings
-          .where(security_id: security_id)
-          .where("date < ?", entry.date)
-          .order(date: :desc)
-          .first
-      end
+      self.class.stale_snapshot_entry_ids([ [ self, holding ] ]).include?(entry.id)
     end
 
     def calculate_realized_gain_loss
@@ -321,17 +490,22 @@ class Trade < ApplicationRecord
       # difference is booked as a gain the user never made.
       return nil if internal_movement?
 
-      avg_cost = avg_cost_at_sale
+      # Under fifo the snapshot is the open lots' mean after the sale, not the
+      # cost of the lots it consumed, so without a record covering the sale the
+      # gain is unknown rather than priced off the snapshot.
+      cost_basis = disposed_lots_cost || (snapshot_cost unless entry.account.cost_basis_fifo?)
 
-      return nil unless avg_cost
+      return nil unless cost_basis.is_a?(Money)
 
-      cost_basis = avg_cost * qty.abs
       # A disposal's fee is what selling cost, so it comes off the proceeds.
       sale_proceeds = converted_to_basis_currency(price_money * qty.abs - fee_money, cost_basis.currency)
 
       # No rate for that day means the gain is unknown, not zero and not the
       # figure a rate of 1.0 would give.
-      return nil if sale_proceeds.nil?
+      if sale_proceeds.nil?
+        @realized_gain_unconvertible = true
+        return nil
+      end
 
       Trend.new(current: sale_proceeds, previous: cost_basis)
     end
