@@ -121,6 +121,9 @@ module TransactionsHelper
   # transaction_row_cache_key.
   TRANSACTION_ROW_SOURCES = %w[
     app/views/transactions/_transaction.html.erb
+    app/views/transactions/_badges.html.erb
+    app/views/transactions/_subtitle.html.erb
+    app/views/transactions/_reconcile_badge.html.erb
     app/views/transactions/_transaction_category.html.erb
     app/views/transactions/_transfer_match.html.erb
     app/views/categories/_*.html.erb
@@ -158,7 +161,7 @@ module TransactionsHelper
   # - the Brandfetch settings that shape logo URLs
   #
   # Add a file to TRANSACTION_ROW_SOURCES when the row starts rendering it.
-  def transaction_row_cache_key(entry, view_ctx:, in_split_group:)
+  def transaction_row_cache_key(entry, view_ctx:, in_split_group:, is_filtered: false)
     transaction = entry.entryable
     transfer = transaction.transfer
     outflow_leg = transaction.transfer_as_outflow.present?
@@ -177,6 +180,7 @@ module TransactionsHelper
       Current.family&.currency,
       Current.family&.locale,
       view_ctx,
+      is_filtered,
       in_split_group,
       split_parent,
       # The "Transfer?" hint is drawn inside the cached row.

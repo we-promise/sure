@@ -109,7 +109,9 @@
         <% end %>
       </div>
 
-      <ul id="account-activity-filters" class="flex items-center flex-wrap gap-2 mb-4">
+      <% renderable_badges = q.except("amount_operator").values.any? { |value| Array(value).any?(&:present?) } %>
+      <% if !compact? || renderable_badges %>
+      <ul id="account-activity-filters" class="flex items-center flex-wrap gap-2 <%= compact? ? "mb-2" : "mb-4" %>">
         <% q.reject { |key| key == "amount_operator" }.each do |param_key, param_value| %>
           <% unless param_value.blank? %>
             <% if param_key == "amount" %>
@@ -121,6 +123,7 @@
                   } %>
             <% else %>
               <% Array(param_value).each do |value| %>
+                <% next if compact? && value.blank? %>
                 <%= render partial: "transactions/searches/filters/badge", locals: {
                       param_key: param_key,
                       param_value: value,
@@ -131,7 +134,7 @@
           <% end %>
         <% end %>
       </ul>
-
+      <% end %>
     </div>
 
     <% if activity_dates.empty? %>

@@ -12,22 +12,6 @@ module StreamExtensions
     custom_stream_redirect(path, redirect_back: true, notice: notice, alert: alert)
   end
 
-  # A request made inside a turbo frame (such as the Add Account "modal" frame)
-  # follows a plain redirect within the frame, so the page stays behind the
-  # frame and its flash is never shown. Answer such requests with the frame
-  # carrying a redirect stream action, which performs a full-page visit; other
-  # requests get a normal redirect.
-  def frame_redirect_to(path, notice: nil, alert: nil)
-    return redirect_to(path, notice: notice, alert: alert) unless turbo_frame_request?
-
-    flash[:notice] = notice if notice.present?
-    flash[:alert] = alert if alert.present?
-
-    render html: helpers.turbo_frame_tag(turbo_frame_request_id) {
-      helpers.turbo_stream.action(:redirect, path)
-    }
-  end
-
   # Explicit row-render context for compact turbo-stream replaces.
   # `view_ctx` is allowlisted ("account"/"global"); `is_filtered` distinguishes
   # an explicitly supplied false (key present) from a missing value (key
@@ -48,6 +32,22 @@ module StreamExtensions
     end
 
     [ view_ctx, is_filtered ]
+  end
+
+  # A request made inside a turbo frame (such as the Add Account "modal" frame)
+  # follows a plain redirect within the frame, so the page stays behind the
+  # frame and its flash is never shown. Answer such requests with the frame
+  # carrying a redirect stream action, which performs a full-page visit; other
+  # requests get a normal redirect.
+  def frame_redirect_to(path, notice: nil, alert: nil)
+    return redirect_to(path, notice: notice, alert: alert) unless turbo_frame_request?
+
+    flash[:notice] = notice if notice.present?
+    flash[:alert] = alert if alert.present?
+
+    render html: helpers.turbo_frame_tag(turbo_frame_request_id) {
+      helpers.turbo_stream.action(:redirect, path)
+    }
   end
 
   private

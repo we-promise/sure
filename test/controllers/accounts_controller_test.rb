@@ -1487,6 +1487,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(@account, q: filters)
 
       assert_response :success
+      assert_select "#transaction-filters-menu button[data-id='ai_filter']", count: 1
       assert_select "turbo-frame##{dom_id(matching)}"
       assert_select "turbo-frame##{dom_id(manual)}", count: 0
       assert_select "turbo-frame##{dom_id(other_account)}", count: 0

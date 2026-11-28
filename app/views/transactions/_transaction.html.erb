@@ -6,7 +6,7 @@
     busts it; list any new partial or component in TRANSACTION_ROW_SOURCES.
     A pending transfer match is never cached: its confirm and reject forms
     embed the session's CSRF token, and the session may not be loaded yet. %>
-<% cache_unless transaction.transfer&.pending?, transaction_row_cache_key(entry, view_ctx: view_ctx, in_split_group: in_split_group), expires_in: 12.hours, skip_digest: true do %>
+<% cache_unless transaction.transfer&.pending?, transaction_row_cache_key(entry, view_ctx: view_ctx, in_split_group: in_split_group, is_filtered: is_filtered), expires_in: 12.hours, skip_digest: true do %>
 <% transaction_security_logo_url = transaction.activity_security&.display_logo_url %>
 <% drawer_params = { view_ctx: view_ctx, is_filtered: is_filtered } %>
 <% open_path = if transaction.transfer?
@@ -94,7 +94,7 @@
                   </div>
 
                   <div class="flex items-center gap-1 flex-shrink-0">
-                    <%= render "transactions/badges", entry: entry, transaction: transaction, in_split_group: in_split_group, drawer_params: drawer_params %>
+                    <%= render "transactions/badges", entry: entry, transaction: transaction, in_split_group: in_split_group, drawer_params: drawer_params, compact: true, show_pending: false %>
                   </div>
 
                   <div class="md:hidden flex shrink-0 min-w-0 max-w-1/2 has-[[data-tag-empty]]:hidden">
@@ -149,21 +149,14 @@
           <% end %>
 
           <div class="ml-auto flex min-w-0 max-w-full flex-col-reverse items-end justify-end gap-1 lg:flex-row lg:flex-wrap-reverse lg:items-center lg:gap-2 <%= "opacity-50" if entry.excluded %>">
-            <%# Pending indicator %>
             <% if transaction.pending? %>
-              <%= render DS::Pill.new(
-                label: t("transactions.transaction.pending"),
-                tone: :neutral,
-                marker: false,
-                icon: "clock",
-                title: t("transactions.transaction.pending_tooltip")
-              ) %>
+              <%= render DS::Pill.new(label: t("transactions.transaction.pending"), tone: :neutral, marker: false, icon: "clock", title: t("transactions.transaction.pending_tooltip")) %>
             <% end %>
 
             <div class="shrink-0 flex items-center justify-end gap-2">
               <%# Protection indicator - shows on hover when entry is protected from sync %>
               <% if entry.protected_from_sync? && !entry.excluded? %>
-                <%= link_to entry_path(entry),
+                <%= link_to entry_path(entry, drawer_params),
                       data: { turbo_frame: "drawer", turbo_prefetch: false },
                       class: "invisible group-hover:visible transition-opacity",
                       title: t("entries.protection.tooltip") do %>
