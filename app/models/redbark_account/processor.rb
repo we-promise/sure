@@ -23,6 +23,7 @@ class RedbarkAccount::Processor
 
     # Update account balance FIRST (before processing transactions/holdings/activities)
     anchor_balance = update_account_balance(account)
+    update_credit_limit(account, anchor_balance)
 
     # Process transactions
     transactions_count = redbark_account.raw_transactions_payload&.size || 0
@@ -59,6 +60,23 @@ class RedbarkAccount::Processor
   end
 
   private
+
+    # A card's limit is what it owes plus what it can still spend. `owed` is
+    # the balance update_account_balance already normalised, positive when
+    # owing and negative when in credit, so the sum holds for either sign
+    # convention. Written through enrich_attribute, so a limit the user set by
+    # hand is kept; an unlocked one follows every sync.
+    def update_credit_limit(account, owed)
+      return unless account.accountable_type == "CreditCard"
+
+      available = redbark_account.available_balance
+      return if owed.nil? || available.nil?
+
+      limit = owed + available
+      return unless limit.positive?
+
+      account.accountable.enrich_attribute(:credit_limit, limit, source: "redbark")
+    end
 
     def update_account_balance(account)
       balance = redbark_account.current_balance

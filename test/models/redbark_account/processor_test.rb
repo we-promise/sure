@@ -223,6 +223,106 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
 
   # The transaction tests below are carried over from the pre-fix file, set up
   # through `link` instead of the old shared fixture account.
+  # A card's limit is what it owes plus what it can still spend. The same sum
+  # for each sign convention: Fiskil reports owing as negative, Plaid as
+  # positive, and an overpaid card is a credit either way.
+  test "a Fiskil card's limit is the amount owed plus the available balance" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
+                    card_attributes: { available_credit: 1234 })
+
+    RedbarkAccount::Processor.new(ra).process
+
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+    assert_equal BigDecimal("1234"), card.credit_card.available_credit, "available_credit is not the limit's column"
+  end
+
+  test "a reading with a pending authorisation gives the same limit" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-633.10", available: "5366.90")
+
+    RedbarkAccount::Processor.new(ra).process
+
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+  end
+
+  test "a Plaid card's limit adds the positive amount owed, and an overpaid one its credit" do
+    card, ra = link(CreditCard, provider: "plaid", balance: "533.10", available: "5466.90")
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+
+    overpaid, ra = link(CreditCard, provider: "plaid", balance: "-100", available: "6100")
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("6000"), overpaid.credit_card.reload.credit_limit
+  end
+
+  test "an overpaid Fiskil card's credit counts against the limit" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "100", available: "6100")
+
+    RedbarkAccount::Processor.new(ra).process
+
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+  end
+
+  test "every sync refreshes an unlocked limit" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
+                    card_attributes: { credit_limit: 5000 })
+
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+
+    ra.update!(current_balance: BigDecimal("-533.10"), available_balance: BigDecimal("6466.90"))
+    RedbarkAccount::Processor.new(ra.reload).process
+    assert_equal BigDecimal("7000"), card.credit_card.reload.credit_limit
+  end
+
+  test "a limit the user set by hand is kept" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
+                    card_attributes: { credit_limit: 5000 })
+    card.credit_card.lock_attr!(:credit_limit)
+
+    RedbarkAccount::Processor.new(ra).process
+
+    assert_equal BigDecimal("5000"), card.credit_card.reload.credit_limit
+  end
+
+  test "no limit is written without both balances, or when the sum is not positive" do
+    no_available, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: nil,
+                            card_attributes: { credit_limit: 5000 })
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("5000"), no_available.credit_card.reload.credit_limit
+
+    no_current, ra = link(CreditCard, provider: "fiskil", balance: nil, available: "5466.90",
+                          card_attributes: { credit_limit: 5000 })
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("5000"), no_current.credit_card.reload.credit_limit
+
+    zero, ra = link(CreditCard, provider: "fiskil", balance: "0", available: "0",
+                    card_attributes: { credit_limit: 5000 })
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("5000"), zero.credit_card.reload.credit_limit
+  end
+
+  test "only a credit card gets a limit from the available balance" do
+    loan, ra = link(Loan, provider: "fiskil", balance: "-5000", available: "1000")
+    assert_no_changes -> { loan.loan.reload.attributes.except("updated_at") } do
+      RedbarkAccount::Processor.new(ra).process
+    end
+
+    depository, ra = link(Depository, provider: "fiskil", balance: "250", available: "300")
+    assert_no_changes -> { depository.depository.reload.attributes.except("updated_at") } do
+      RedbarkAccount::Processor.new(ra).process
+    end
+  end
+
+  test "a blank provider with an available balance still logs exactly one entry" do
+    card, ra = link(CreditCard, provider: nil, balance: "-533.10", available: "5466.90")
+    DebugLogEntry.where(category: "redbark_sync").delete_all
+
+    RedbarkAccount::Processor.new(ra).process
+
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+    assert_equal 1, DebugLogEntry.where(category: "redbark_sync").count
+  end
+
   test "transactions processor creates entries from raw payload" do
     account, ra = link(Depository, provider: "fiskil", balance: "100")
     ra.update!(raw_transactions_payload: [
@@ -434,12 +534,12 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
 
   private
 
-    def link(accountable_class, provider:, balance:)
+    def link(accountable_class, provider:, balance:, available: nil, card_attributes: {})
       account = @family.accounts.create!(
         name: "Test #{accountable_class.name} (#{provider.inspect}) #{SecureRandom.hex(3)}",
         balance: 0,
         currency: @currency,
-        accountable: accountable_class.new
+        accountable: accountable_class.new(card_attributes)
       )
       redbark_account = @redbark_item.redbark_accounts.create!(
         redbark_account_id: "rb_test_#{SecureRandom.hex(4)}",
@@ -447,7 +547,8 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
         currency: @currency,
         provider: provider,
         account_type: accountable_class.name.underscore,
-        current_balance: balance.nil? ? nil : BigDecimal(balance)
+        current_balance: balance.nil? ? nil : BigDecimal(balance),
+        available_balance: available.nil? ? nil : BigDecimal(available)
       )
       redbark_account.ensure_account_provider!(account)
       redbark_account.reload

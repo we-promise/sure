@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2253,6 +2253,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_120000) do
     t.datetime "account_details_fetched_at"
     t.string "account_status"
     t.string "account_type"
+    t.decimal "available_balance", precision: 19, scale: 4
     t.string "connection_id"
     t.datetime "created_at", null: false
     t.string "currency", null: false
