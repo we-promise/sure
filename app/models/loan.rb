@@ -699,7 +699,7 @@ class Loan < ApplicationRecord
   end
 
   class << self
-    def supports_account_identifier?
+    def supports_iban?
       true
     end
 
