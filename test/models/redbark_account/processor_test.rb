@@ -221,11 +221,9 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, DebugLogEntry.where(category: "redbark_sync").count
   end
 
-  # The transaction tests below are carried over from the pre-fix file, set up
-  # through `link` instead of the old shared fixture account.
-  # A card's limit is what it owes plus what it can still spend. The same sum
-  # for each sign convention: Fiskil reports owing as negative, Plaid as
-  # positive, and an overpaid card is a credit either way.
+  # A Fiskil card's limit is what it owes plus what it can still spend. CDR's
+  # current balance includes pending charges, so the sum holds while one is
+  # pending, and an overpaid card's credit counts against it.
   test "a Fiskil card's limit is the amount owed plus the available balance" do
     card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
                     card_attributes: { available_credit: 1234 })
@@ -244,14 +242,56 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
   end
 
-  test "a Plaid card's limit adds the positive amount owed, and an overpaid one its credit" do
-    card, ra = link(CreditCard, provider: "plaid", balance: "533.10", available: "5466.90")
-    RedbarkAccount::Processor.new(ra).process
-    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+  # Plaid's available balance excludes pending charges, so owed + available
+  # falls short of the limit while one is pending.
+  test "a Plaid card behind Redbark gets no limit from its balances" do
+    card, ra = link(CreditCard, provider: "plaid", balance: "533.10", available: "5366.90",
+                    card_attributes: { credit_limit: 6000 })
 
-    overpaid, ra = link(CreditCard, provider: "plaid", balance: "-100", available: "6100")
+    assert_no_changes -> { [ card.credit_card.reload.credit_limit, card.credit_card.data_enrichments.count ] } do
+      RedbarkAccount::Processor.new(ra).process
+    end
+  end
+
+  test "a limit Redbark wrote on a card that is not Fiskil's is cleared" do
+    [ "plaid", nil ].each do |provider|
+      card, ra = link(CreditCard, provider: provider, balance: "533.10", available: "5366.90")
+      card.credit_card.enrich_attribute(:credit_limit, BigDecimal("5900"), source: "redbark")
+
+      RedbarkAccount::Processor.new(ra.reload).process
+
+      assert_nil card.credit_card.reload.credit_limit, "provider #{provider.inspect}"
+    end
+  end
+
+  # The column holds cents, so Redbark's value is recognised at that scale.
+  test "a limit Redbark wrote from a sum finer than cents is cleared when the card leaves Fiskil" do
+    synced, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.9034")
     RedbarkAccount::Processor.new(ra).process
-    assert_equal BigDecimal("6000"), overpaid.credit_card.reload.credit_limit
+    assert_equal BigDecimal("6000"), synced.credit_card.reload.credit_limit
+    ra.update!(provider: "plaid", current_balance: BigDecimal("533.10"))
+    RedbarkAccount::Processor.new(ra.reload).process
+    assert_nil synced.credit_card.reload.credit_limit, "written by a Fiskil sync"
+
+    unrounded, ra = link(CreditCard, provider: "plaid", balance: "533.10", available: "5466.9034")
+    unrounded.credit_card.enrich_attribute(:credit_limit, BigDecimal("6000.0034"), source: "redbark")
+    RedbarkAccount::Processor.new(ra.reload).process
+    assert_nil unrounded.credit_card.reload.credit_limit, "recorded finer than cents"
+  end
+
+  test "a non-Fiskil card keeps a locked limit, or one Redbark did not write" do
+    locked, ra = link(CreditCard, provider: "plaid", balance: "533.10", available: "5366.90")
+    locked.credit_card.enrich_attribute(:credit_limit, BigDecimal("5900"), source: "redbark")
+    locked.credit_card.lock_attr!(:credit_limit)
+    RedbarkAccount::Processor.new(ra.reload).process
+    assert_equal BigDecimal("5900"), locked.credit_card.reload.credit_limit
+
+    # Redbark's value was replaced by another writer, unlocked.
+    replaced, ra = link(CreditCard, provider: "plaid", balance: "533.10", available: "5366.90")
+    replaced.credit_card.enrich_attribute(:credit_limit, BigDecimal("5900"), source: "redbark")
+    replaced.credit_card.update!(credit_limit: 7000)
+    RedbarkAccount::Processor.new(ra.reload).process
+    assert_equal BigDecimal("7000"), replaced.credit_card.reload.credit_limit
   end
 
   test "an overpaid Fiskil card's credit counts against the limit" do
@@ -274,12 +314,28 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("7000"), card.credit_card.reload.credit_limit
   end
 
-  test "a limit the user set by hand is kept" do
+  test "a sum finer than cents is stored and recorded as the same limit" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.9034")
+
+    RedbarkAccount::Processor.new(ra).process
+
+    enrichment = card.credit_card.data_enrichments.find_by!(attribute_name: "credit_limit", source: "redbark")
+    assert_equal BigDecimal("6000.00"), card.credit_card.reload.credit_limit
+    assert_equal BigDecimal("6000.00"), BigDecimal(enrichment.value.to_s)
+
+    # An unchanged reading is not written again.
+    CreditCard.any_instance.expects(:save).never
+    RedbarkAccount::Processor.new(ra.reload).process
+  end
+
+  test "a limit the user set by hand is kept, and nothing is logged" do
     card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
                     card_attributes: { credit_limit: 5000 })
     card.credit_card.lock_attr!(:credit_limit)
 
-    RedbarkAccount::Processor.new(ra).process
+    assert_no_difference -> { DebugLogEntry.where(source: "RedbarkAccount::Processor").count } do
+      RedbarkAccount::Processor.new(ra).process
+    end
 
     assert_equal BigDecimal("5000"), card.credit_card.reload.credit_limit
   end
@@ -313,14 +369,87 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
-  test "a blank provider with an available balance still logs exactly one entry" do
-    card, ra = link(CreditCard, provider: nil, balance: "-533.10", available: "5466.90")
-    DebugLogEntry.where(category: "redbark_sync").delete_all
+  test "a card whose provider is blank or unrecognised gets no limit" do
+    [ nil, "basiq" ].each do |provider|
+      card, ra = link(CreditCard, provider: provider, balance: "-533.10", available: "5466.90")
+      DebugLogEntry.where(category: "redbark_sync").delete_all
+
+      RedbarkAccount::Processor.new(ra).process
+
+      assert_nil card.credit_card.reload.credit_limit, "provider #{provider.inspect}"
+      assert_equal 1, DebugLogEntry.where(category: "redbark_sync").count, "only the balance normalisation entry"
+    end
+  end
+
+  test "a limit that fails to save is reported once, as a warning" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
+                    card_attributes: { credit_limit: 5000 })
+    # The database refuses an invalid convention, so the failing validation is
+    # simulated at the reader it checks.
+    CreditCard.any_instance.stubs(:day_count_convention).returns("thirty_360")
+
+    assert_difference -> { DebugLogEntry.where(source: "RedbarkAccount::Processor", level: "warn").count }, 1 do
+      RedbarkAccount::Processor.new(ra).process
+      RedbarkAccount::Processor.new(ra.reload).process
+    end
+
+    assert_equal BigDecimal("5000"), card.credit_card.reload.credit_limit
+    entry = DebugLogEntry.where(source: "RedbarkAccount::Processor", level: "warn").last
+    assert_equal ra.redbark_item.family, entry.family
+    assert_equal ra.account_provider, entry.account_provider
+    assert_equal ra.id, entry.metadata["redbark_account_id"]
+    assert_equal BigDecimal("6000"), BigDecimal(entry.metadata["credit_limit"].to_s)
+    assert_includes entry.metadata["errors"].join, "Day count convention"
+  end
+
+  test "a refused limit leaves the card in memory as it was saved" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
+                    card_attributes: { credit_limit: 5000 })
+    CreditCard.any_instance.stubs(:day_count_convention).returns("thirty_360")
+    # The sync reloads the Redbark account, so the processor's own account
+    # object is pinned to inspect the card it wrote to.
+    account = Account.find(card.id)
+    ra.stubs(:current_account).returns(account)
 
     RedbarkAccount::Processor.new(ra).process
 
-    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
-    assert_equal 1, DebugLogEntry.where(category: "redbark_sync").count
+    assert_equal BigDecimal("5000"), account.accountable.credit_limit
+    assert_not account.accountable.credit_limit_changed?
+    assert_empty account.accountable.errors
+  end
+
+  test "nothing is logged when no save of the limit was attempted" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
+                    card_attributes: { credit_limit: 5000 })
+    card.credit_card.lock_attr!(:credit_limit)
+    account = Account.find(card.id)
+    ra.stubs(:current_account).returns(account)
+    # A step just before the limit leaves an error on the card.
+    earlier_step = Object.new
+    earlier_step.define_singleton_method(:process) { account.accountable.errors.add(:base, "left by an earlier step") }
+    RedbarkAccount::CreditCardDetailsProcessor.stubs(:new).returns(earlier_step)
+
+    assert_no_difference -> { DebugLogEntry.where(source: "RedbarkAccount::Processor").count } do
+      RedbarkAccount::Processor.new(ra).process
+    end
+  end
+
+  test "an error writing the limit leaves the sync's transactions imported" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90")
+    ra.update!(raw_transactions_payload: [
+      { "id" => "tx_limit_001", "accountId" => ra.redbark_account_id, "status" => "posted",
+        "date" => Date.current.to_s, "description" => "COFFEE", "amount" => "-4.50", "direction" => "debit" }
+    ])
+    CreditCard.any_instance.stubs(:enrich_attribute).raises(ActiveRecord::Deadlocked)
+
+    assert_raises(ActiveRecord::Deadlocked) { RedbarkAccount::Processor.new(ra.reload).process }
+    assert card.entries.exists?(external_id: "redbark_tx_limit_001", source: "redbark")
+
+    # Through the item, the raise is caught per account and the entries stay.
+    card.entries.destroy_all
+    result = ra.redbark_item.process_accounts.find { |r| r[:redbark_account_id] == ra.id }
+    assert_equal false, result[:success]
+    assert card.entries.exists?(external_id: "redbark_tx_limit_001", source: "redbark")
   end
 
   test "transactions processor creates entries from raw payload" do

@@ -1374,7 +1374,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
-    assert_match "$6,000.00", response.body
+    limit_card = css_select("h4").find { |h4| h4.text.strip == I18n.t("credit_cards.tabs.overview.credit_limit") }.parent
+    assert_equal "$6,000.00", limit_card.at_css("p > span.privacy-sensitive").text.strip
+    assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
+  end
+
+  test "credit card overview shows the credit limit beside a configured statement cycle" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(credit_limit: 6000, statement_close_day: 25, due_day: 5)
+    materialize_balances(account)
+    # Materializing writes the balance the entries come to; set the one under test after it.
+    account.update!(balance: 533.10)
+
+    get account_url(account, tab: "overview")
+
+    assert_response :success
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.credit_limit"), count: 1
+    assert_select "h4", text: I18n.t("credit_cards.tabs.overview.statement_balance"), count: 1
     assert_match I18n.t("credit_cards.tabs.overview.utilization", percent: "8.9%"), response.body
   end
 
@@ -1461,6 +1478,26 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       # elsewhere; grace turned on 26 Oct.
       assert_response :success
       assert_match "$7.10, not paid in full by Oct 26, 2026", response.body
+    end
+  end
+
+  test "credit card overview labels interest left by an earlier carried statement" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      [ [ Date.new(2026, 8, 15), 1000 ], [ Date.new(2026, 9, 20), -400 ], [ Date.new(2026, 10, 20), -600 ] ].each do |date, amount|
+        account.entries.create!(name: "Cycle entry", date: date, amount: amount, currency: "USD", entryable: Transaction.new)
+      end
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      # September's statement was paid in full, so paying it cannot remove this
+      assert_response :success
+      assert_match I18n.t("credit_cards.tabs.overview.interest_residual", amount: "$5.92"), response.body
+      assert_no_match "if not paid in full by", response.body
     end
   end
 

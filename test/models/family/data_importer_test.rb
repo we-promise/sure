@@ -166,6 +166,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_nil card.due_day
   end
 
+  test "imports a credit card without a credit limit it would refuse" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-negative", name: "Negative Limit", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "-50", apr: "19.9" } } },
+      { type: "Account", data: { id: "card-huge", name: "Huge Limit", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "100000000" } } },
+      { type: "Account", data: { id: "card-top", name: "Top Limit", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.99" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    negative = @family.accounts.find_by!(name: "Negative Limit").accountable
+    assert_nil negative.credit_limit
+    assert_equal BigDecimal("19.9"), negative.apr
+    assert_nil @family.accounts.find_by!(name: "Huge Limit").accountable.credit_limit
+    assert_equal BigDecimal("99999999.99"), @family.accounts.find_by!(name: "Top Limit").accountable.credit_limit
+  end
+
   test "keeps the nested accountable subtype when the account has no top-level subtype" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "a1", name: "Nested", balance: "0", currency: "USD", accountable_type: "Depository", accountable: { subtype: "savings" } } },
