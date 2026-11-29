@@ -12,7 +12,14 @@ class CreditCard < ApplicationRecord
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
     :estimated_interest, :residual_interest, :monthly_rate, :minimum, :next_due_date, :forecast,
     :forecast_excludes_interest
-  )
+  ) do
+    # A payment since the close has cleared part, not all, of the statement.
+    def partly_paid?
+      return false if balance.nil? || remaining.nil?
+
+      remaining.positive? && remaining < balance
+    end
+  end
   ScheduledPayment = Data.define(:payment, :due_date)
 
   # The days in the year each interest basis divides the APR by to get the

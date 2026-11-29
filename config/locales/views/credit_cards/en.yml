@@ -89,6 +89,7 @@ en:
       overview:
         above_minimum: This statement came to %{balance}, above the %{minimum} minimum.
           Paying only the minimum leaves the balance on the card at this APR.
+        unpaid_after_payment: "%{remaining} of this statement is still unpaid and is charged interest at this APR."
         annual_percentage_rate: Annual Percentage Rate
         apr: APR
         balance_carried_label: Balance carried
