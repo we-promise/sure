@@ -43,6 +43,7 @@ pt-BR:
     tabs:
       overview:
         above_minimum: Esta fatura fechou em %{balance}, acima do mínimo de %{minimum}. Se você pagar só o mínimo, o restante continua no cartão com esta taxa de juros anual.
+        unpaid_after_payment: "%{remaining} desta fatura ainda está em aberto e gera juros com esta taxa de juros anual."
         annual_percentage_rate: Taxa de juros anual
         apr: Taxa anual
         balance_carried_label: Saldo remanescente

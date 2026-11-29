@@ -550,6 +550,21 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal :partial, summary.status
   end
 
+  test "a statement is partly paid only while some but not all of it remains" do
+    as_of = Date.new(2026, 10, 30)
+    { nil => false, -300 => true, -800 => false }.each do |payment, partly_paid|
+      card = statement_card(close_day: 16, due_day: 6)
+      charge(card.account, Date.new(2026, 10, 1), 800)
+      charge(card.account, Date.new(2026, 10, 25), payment) if payment
+
+      assert_equal partly_paid, card.statement_summary(as_of: as_of, viewer: users(:family_admin)).partly_paid?, "payment #{payment.inspect}"
+    end
+
+    # A statement in a currency the card cannot add up has no balance at all.
+    unknown = CreditCard::StatementSummary.new(**CreditCard::StatementSummary.members.index_with(nil))
+    assert_not unknown.partly_paid?
+  end
+
   test "post-close payments settle the closed bill first and only the surplus reduces new charges" do
     card = statement_card(close_day: 16, due_day: 6)
     charge(card.account, Date.new(2026, 10, 1), 800)
