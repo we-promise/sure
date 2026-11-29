@@ -113,10 +113,27 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     # below only passes once that lookup has landed (blanked without the fix).
     rate = 'document.querySelector("[data-transfer-form-target=\'exchangeRateField\']")'
     page.execute_script("#{rate}.value = '7'")
-    fill_in "Date", with: 3.days.ago.to_date
+
+    # Record which rate lookups have landed, so the check waits for the
+    # lookup of the new date itself, not for any other lookup (a pending
+    # currency reformat also recalculates the rate from 100 and 92).
+    page.execute_script(<<~JS)
+      window.rateLookupsLanded = [];
+      const fetchRate = window.fetch;
+      window.fetch = (...args) => fetchRate(...args).then((response) => {
+        const url = new URL(args[0], window.location.origin);
+        if (url.pathname.endsWith("/exchange_rate")) {
+          response.clone().text().finally(() => window.rateLookupsLanded.push(url.searchParams.get("date")));
+        }
+        return response;
+      });
+    JS
+    date = 3.days.ago.to_date
+    fill_in "Date", with: date
 
     page.document.synchronize do
-      raise Capybara::ExpectationNotMet unless page.evaluate_script("#{rate}.value").start_with?("0.92")
+      landed = page.evaluate_script("window.rateLookupsLanded").include?(date.iso8601)
+      raise Capybara::ExpectationNotMet unless landed && page.evaluate_script("#{rate}.value").start_with?("0.92")
     end
     assert_selector "[data-transfer-form-target='calculateRateDisplay']", text: "0.92"
   end
