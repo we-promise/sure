@@ -1655,6 +1655,31 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview has no minimum warning once the statement is paid" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Card payment", date: Date.new(2026, 10, 12), amount: -2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_match I18n.t("credit_cards.tabs.overview.status_paid"), response.body
+      assert_select "[data-testid='statement-minimum']", text: /\$44\.84/
+      assert_no_match "above the $44.84 minimum", response.body
+    end
+  end
+
   test "credit card overview labels the minimum Plaid reported as the bank's" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
@@ -2045,7 +2070,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
-      assert_no_match I18n.l(Date.new(2026, 11, 26), format: :long), response.body
+      # Scoped to the summary, since the activity list also shows fixture
+      # entries dated from the real clock.
+      assert_select "[data-testid='credit-card-summary-grid']", text: /#{I18n.l(Date.new(2026, 11, 26), format: :long)}/, count: 0
     end
   end
 
