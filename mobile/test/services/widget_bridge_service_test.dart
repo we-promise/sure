@@ -26,5 +26,24 @@ void main() {
       expect(WidgetBridgeService.widgetAllowsServer('http://myserver'), isTrue);
       expect(WidgetBridgeService.widgetAllowsServer('http://sure.example.com'), isFalse);
     });
+
+    test('rejects other schemes and URLs without a host', () {
+      expect(WidgetBridgeService.widgetAllowsServer('ftp://myserver'), isFalse);
+      expect(WidgetBridgeService.widgetAllowsServer('https://'), isFalse);
+      expect(WidgetBridgeService.widgetAllowsServer('myserver'), isFalse);
+    });
+  });
+
+  group('WidgetBridgeService.isValidServerUrl', () {
+    test('accepts http and https URLs with a host', () {
+      expect(WidgetBridgeService.isValidServerUrl('https://sure.example.com'), isTrue);
+      expect(WidgetBridgeService.isValidServerUrl('http://10.0.0.5:3000'), isTrue);
+    });
+
+    test('rejects anything else', () {
+      expect(WidgetBridgeService.isValidServerUrl('ftp://sure.example.com'), isFalse);
+      expect(WidgetBridgeService.isValidServerUrl('http://'), isFalse);
+      expect(WidgetBridgeService.isValidServerUrl(''), isFalse);
+    });
   });
 }

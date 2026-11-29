@@ -7,10 +7,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
 
 import '../models/account.dart';
 import 'api_config.dart';
 import 'log_service.dart';
+import 'preferences_service.dart';
 
 /// Shares account balances and connection details with the iOS home screen
 /// widget through the App Group.
@@ -32,13 +34,32 @@ class WidgetBridgeService {
   static const MethodChannel _channel = MethodChannel('am.sure.mobile/widget');
   static const String _widgetApiKeyKey = 'widget_api_key';
 
+  /// Who saved the widget key (see [_currentOwner]). A key is only used while
+  /// that same account is signed in.
+  static const String _widgetApiKeyOwnerKey = 'widget_api_key_owner';
+
   /// Set when logout couldn't delete the widget key, so the next account never
   /// uses it. Cleared once the key is deleted or replaced.
   static const String _keyRevokedPref = 'widget_api_key_revoked';
+
+  /// Set on logout until a server fetch is shared again: the offline account
+  /// cache isn't tied to an account, so it may hold the previous user's data.
+  static const String _cacheBlockedPref = 'widget_cache_blocked';
+
+  /// Set when logout couldn't invalidate the widget files; retried before any
+  /// later write so an old in-flight widget fetch can't restore old balances.
+  static const String _clearPendingPref = 'widget_clear_pending';
   final FlutterSecureStorage _storage = const FlutterSecureStorage();
 
   int _epoch = 0;
   bool _keyRevoked = false;
+  // In-memory copies of the two flags below, in case the preference write fails.
+  bool _cacheBlocked = false;
+  bool _clearPending = false;
+
+  /// The signed-in user's id, kept current by AuthProvider. Null when signed
+  /// out or logged in with an API key.
+  String? userId;
   Future<void> _queue = Future.value();
 
   /// Changes on every logout. Read it before slow work and pass it to the
@@ -68,10 +89,29 @@ class WidgetBridgeService {
   }
 
   /// The widget's own API key, unless logout couldn't delete it.
+  /// The widget's own API key, unless logout couldn't delete it or it was
+  /// saved while another account was signed in.
   Future<String?> getWidgetApiKey() async {
     if (await _isKeyRevoked()) return null;
     final key = await _storage.read(key: _widgetApiKeyKey);
-    return key == null || key.isEmpty ? null : key;
+    if (key == null || key.isEmpty) return null;
+    final owner = _currentOwner();
+    if (owner == null || await _storage.read(key: _widgetApiKeyOwnerKey) != owner) {
+      return null;
+    }
+    return key;
+  }
+
+  /// Identifies the signed-in account: the user id, or for API-key logins a
+  /// hash of the login key (the key itself is never stored twice).
+  String? _currentOwner() {
+    if (ApiConfig.isApiKeyAuth) {
+      final loginKey = ApiConfig.apiKey;
+      if (loginKey == null || loginKey.isEmpty) return null;
+      return 'apikey:${const Uuid().v5(Namespace.url.value, 'sure-widget:$loginKey')}';
+    }
+    final id = userId;
+    return id == null || id.isEmpty ? null : 'user:$id';
   }
 
   /// Saves (or removes, when empty) the widget's own API key and pushes the
@@ -87,8 +127,12 @@ class WidgetBridgeService {
       if (epoch != _epoch) return false;
       if (trimmed.isEmpty) {
         await _storage.delete(key: _widgetApiKeyKey);
+        await _storage.delete(key: _widgetApiKeyOwnerKey);
       } else {
+        final owner = _currentOwner();
+        if (owner == null) return false;
         await _storage.write(key: _widgetApiKeyKey, value: trimmed);
+        await _storage.write(key: _widgetApiKeyOwnerKey, value: owner);
       }
       await _setKeyRevoked(false);
       return _update(epoch, () async => {'config': await _config()});
@@ -105,13 +149,19 @@ class WidgetBridgeService {
   /// enforces App Transport Security, which allows plain HTTP only to IP
   /// addresses, `.local` names and unqualified hostnames.
   static bool widgetAllowsServer(String baseUrl) {
-    final uri = Uri.tryParse(baseUrl);
-    if (uri == null) return false;
+    if (!isValidServerUrl(baseUrl)) return false;
+    final uri = Uri.parse(baseUrl);
     if (uri.scheme == 'https') return true;
     final host = uri.host;
     return InternetAddress.tryParse(host) != null ||
         host.endsWith('.local') ||
         !host.contains('.');
+  }
+
+  /// Whether [baseUrl] is an http(s) URL with a host.
+  static bool isValidServerUrl(String baseUrl) {
+    final uri = Uri.tryParse(baseUrl);
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https') && uri.host.isNotEmpty;
   }
 
   /// The key the widget will use, if any.
@@ -152,21 +202,28 @@ class WidgetBridgeService {
   /// [netWorth] is the server-formatted net worth from the balance sheet.
   /// Pass the [epoch] read before fetching as [sinceEpoch], so accounts fetched
   /// before a logout are dropped.
+  ///
+  /// [netWorthAt] is when [netWorth] was loaded from the server; the widget
+  /// only takes a cached net worth that is newer than the one it has.
   Future<void> syncAccounts(
     List<Account> accounts, {
     required bool fromServer,
     String? netWorth,
+    DateTime? netWorthAt,
     int? sinceEpoch,
   }) async {
     if (!isSupported) return;
     final epoch = sinceEpoch ?? _epoch;
+    if (!fromServer && await _isCacheBlocked()) return;
     final updatedAt = fromServer ? DateTime.now() : _latestUpdate(accounts);
-    await _send(epoch, () async => {
+    final written = await _enqueue(() => _update(epoch, () async => {
       'config': await _config(),
       'replaceExisting': fromServer,
       'snapshot': {
         'updatedAt': _iso8601Seconds(updatedAt),
         if (netWorth != null) 'netWorth': netWorth,
+        if (netWorth != null && netWorthAt != null)
+          'netWorthUpdatedAt': _iso8601Seconds(netWorthAt),
         'accounts': [
           for (final a in accounts)
             if (a.status == null || a.status == 'active')
@@ -182,7 +239,11 @@ class WidgetBridgeService {
               },
         ],
       },
-    });
+    }));
+    if (fromServer && written) {
+      _cacheBlocked = false;
+      await _setPref(_cacheBlockedPref, false);
+    }
   }
 
   /// Logout cleanup: removes the widget's saved key, so it can't be reused by
@@ -197,6 +258,8 @@ class WidgetBridgeService {
     if (!isSupported) return Future.value();
     _epoch++;
     return _enqueue(() async {
+      _cacheBlocked = true;
+      await _setPref(_cacheBlockedPref, true);
       try {
         await _storage.delete(key: _widgetApiKeyKey);
         if (_keyRevoked) await _setKeyRevoked(false);
@@ -209,24 +272,64 @@ class WidgetBridgeService {
           LogService.instance.warning('WidgetBridge', 'key revoke failed: ${e.runtimeType}');
         }
       }
-      for (var attempt = 1; attempt <= 2; attempt++) {
-        try {
-          if (await _channel.invokeMethod<bool>('clear') == true) return;
-        } catch (e) {
-          LogService.instance.warning('WidgetBridge', 'clear failed: ${e.runtimeType}');
-        }
-      }
+      if (await _invalidateWidget()) return;
       LogService.instance.warning('WidgetBridge', 'widget data could not be invalidated');
+      // Retried before every later write (see _update).
+      _clearPending = true;
+      await _setPref(_clearPendingPref, true);
     });
   }
 
+  /// Asks the native side to invalidate and delete the widget files, twice at
+  /// most. Returns whether the invalidation was recorded.
+  Future<bool> _invalidateWidget() async {
+    for (var attempt = 1; attempt <= 2; attempt++) {
+      try {
+        if (await _channel.invokeMethod<bool>('clear') == true) {
+          _clearPending = false;
+          await _setPref(_clearPendingPref, false);
+          return true;
+        }
+      } catch (e) {
+        LogService.instance.warning('WidgetBridge', 'clear failed: ${e.runtimeType}');
+      }
+    }
+    return false;
+  }
+
+  /// Fails closed: if the preference can't be read, the key counts as revoked.
   Future<bool> _isKeyRevoked() async {
     if (_keyRevoked) return true;
     try {
       final prefs = await SharedPreferences.getInstance();
       return prefs.getBool(_keyRevokedPref) ?? false;
     } catch (_) {
-      return false;
+      return true;
+    }
+  }
+
+  Future<bool> _isCacheBlocked() async => _cacheBlocked || await _readPref(_cacheBlockedPref);
+
+  /// Reads a flag, treating a read failure as set (fail closed).
+  Future<bool> _readPref(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getBool(key) ?? false;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> _setPref(String key, bool value) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (value) {
+        await prefs.setBool(key, true);
+      } else {
+        await prefs.remove(key);
+      }
+    } catch (e) {
+      LogService.instance.warning('WidgetBridge', 'pref write failed: ${e.runtimeType}');
     }
   }
 
@@ -246,7 +349,17 @@ class WidgetBridgeService {
       'baseUrl': ApiConfig.baseUrl,
       'headers': ApiConfig.customProxyHeaderMap,
       if (apiKey != null) 'apiKey': apiKey,
+      'hideBalances': await _moneyHidden(),
     };
+  }
+
+  /// The app's privacy mode; masked if it can't be read, like the app itself.
+  Future<bool> _moneyHidden() async {
+    try {
+      return await PreferencesService.instance.getMoneyHidden();
+    } catch (_) {
+      return true;
+    }
   }
 
   /// Runs [operation] after everything queued before it. Errors reach the
@@ -273,6 +386,11 @@ class WidgetBridgeService {
     Future<Map<String, dynamic>> Function() buildPayload,
   ) async {
     if (!isSupported || epoch != _epoch) return false;
+    // A logout whose invalidation failed must finish before anything new is
+    // written, or an old widget fetch could still save the old account's data.
+    if ((_clearPending || await _readPref(_clearPendingPref)) && !await _invalidateWidget()) {
+      return false;
+    }
     try {
       final payload = await buildPayload();
       if (epoch != _epoch) return false;

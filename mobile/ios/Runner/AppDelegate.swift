@@ -48,16 +48,20 @@ enum WidgetBridge {
         result(false)
         return
       }
-      let generation = currentGeneration(in: dir)
+      var generation = currentGeneration(in: dir)
       let snapshotURL = dir.appendingPathComponent(snapshotFile)
       var ok = true
       if var config = args["config"] as? [String: Any] {
-        // Balances saved under another key or server belong to that login, so
-        // drop them instead of showing them as current.
+        // Balances saved under another key, server or proxy headers belong to
+        // that connection (a header can select another tenant), so drop them.
+        // A new generation also makes a widget fetch still running with the
+        // old connection discard its result.
         if let old = readObject(at: dir.appendingPathComponent(configFile)),
            (old["generation"] as? Int ?? 0) == generation,
-           old["apiKey"] as? String != config["apiKey"] as? String
-            || old["baseUrl"] as? String != config["baseUrl"] as? String {
+           !sameConnection(old, config) {
+          if write(["generation": generation + 1], to: dir.appendingPathComponent(generationFile)) {
+            generation += 1
+          }
           try? FileManager.default.removeItem(at: snapshotURL)
         }
         config["generation"] = generation
@@ -70,9 +74,15 @@ enum WidgetBridge {
           snapshot["generation"] = generation
           ok = write(snapshot, to: snapshotURL) && ok
         } else if let netWorth = snapshot["netWorth"] as? String,
-                  var existing = readObject(at: snapshotURL) {
-          // Keep the saved accounts but take the newer net worth.
+                  let loadedAt = snapshot["netWorthUpdatedAt"] as? String,
+                  var existing = readObject(at: snapshotURL),
+                  let existingAt = (existing["netWorthUpdatedAt"] ?? existing["updatedAt"]) as? String,
+                  loadedAt > existingAt {
+          // Keep the saved accounts but take the net worth if it is newer than
+          // the saved one. Both times are ISO 8601 UTC with whole seconds, so
+          // they compare as strings.
           existing["netWorth"] = netWorth
+          existing["netWorthUpdatedAt"] = loadedAt
           ok = write(existing, to: snapshotURL) && ok
         }
       }
@@ -98,6 +108,13 @@ enum WidgetBridge {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  /// Same server, key and proxy headers (privacy settings don't matter).
+  private static func sameConnection(_ a: [String: Any], _ b: [String: Any]) -> Bool {
+    a["apiKey"] as? String == b["apiKey"] as? String
+      && a["baseUrl"] as? String == b["baseUrl"] as? String
+      && (a["headers"] as? [String: String] ?? [:]) == (b["headers"] as? [String: String] ?? [:])
   }
 
   private static func readObject(at url: URL) -> [String: Any]? {

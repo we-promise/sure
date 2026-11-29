@@ -553,6 +553,14 @@ class AuthProvider with ChangeNotifier {
     _ssoHasPendingInvitation = false;
   }
 
+  @override
+  void notifyListeners() {
+    // The widget only uses a saved key while the account that saved it is
+    // signed in.
+    WidgetBridgeService.instance.userId = _user?.id;
+    super.notifyListeners();
+  }
+
   Future<void> logout() async {
     await _authService.logout();
     await WidgetBridgeService.instance.clear();

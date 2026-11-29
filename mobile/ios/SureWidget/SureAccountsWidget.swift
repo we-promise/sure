@@ -9,6 +9,8 @@ struct AccountsEntry: TimelineEntry {
     let snapshot: SureWidgetSnapshot?
     let isLive: Bool
     let needsSetup: Bool
+    /// The app's privacy mode: balances and net worth are masked.
+    let hideBalances: Bool
     let configuration: AccountsWidgetIntent
 
     static func placeholder(_ configuration: AccountsWidgetIntent = AccountsWidgetIntent()) -> AccountsEntry {
@@ -27,6 +29,7 @@ struct AccountsEntry: TimelineEntry {
             ]),
             isLive: true,
             needsSetup: false,
+            hideBalances: false,
             configuration: configuration
         )
     }
@@ -55,14 +58,21 @@ struct AccountsProvider: AppIntentTimelineProvider {
     }
 
     private func makeEntry(_ configuration: AccountsWidgetIntent) async -> AccountsEntry {
+        let config = SureWidgetStore.loadConfig()
+        // Fail closed like the app: mask unless the app said not to.
+        let hideBalances = config?.hideBalances ?? true
         if let saved = SureWidgetStore.loadSnapshot(),
            Date().timeIntervalSince(saved.updatedAt) < reuseWindow {
-            return AccountsEntry(date: Date(), snapshot: saved, isLive: true, needsSetup: false,
-                                 configuration: configuration)
+            // Fresh data from the app or a refresh just now. Without a key the
+            // widget can't refresh it itself, so show that.
+            let hasKey = config?.apiKey?.isEmpty == false
+            return AccountsEntry(date: Date(), snapshot: saved, isLive: hasKey, needsSetup: !hasKey,
+                                 hideBalances: hideBalances, configuration: configuration)
         }
         let result = await SureWidgetAPI.refreshSnapshot()
         return AccountsEntry(date: Date(), snapshot: result.snapshot, isLive: result.isLive,
-                             needsSetup: result.needsSetup, configuration: configuration)
+                             needsSetup: result.needsSetup, hideBalances: hideBalances,
+                             configuration: configuration)
     }
 }
 
@@ -81,9 +91,15 @@ extension AccountsEntry {
 
     /// Net worth as computed by the server (in the family's currency), if loaded.
     var netWorth: String? {
-        guard configuration.showNetWorth else { return nil }
-        return snapshot?.netWorth
+        guard configuration.showNetWorth, let netWorth = snapshot?.netWorth else { return nil }
+        return hideBalances ? AccountsEntry.masked : netWorth
     }
+
+    func balance(of account: SureWidgetAccount) -> String {
+        hideBalances ? AccountsEntry.masked : account.balance
+    }
+
+    static let masked = "••••"
 }
 
 // MARK: - Views
@@ -116,21 +132,30 @@ private struct ListLayout: View {
 
     var body: some View {
         let accounts = entry.accounts
-        let shown = Array(accounts.prefix(maxRows))
-        let hidden = accounts.count - shown.count
+        let most = min(maxRows, accounts.count)
+        // Uses the largest row count that fits (large text sizes fit fewer), so
+        // "+N more" counts every account that isn't shown.
+        ViewThatFits(in: .vertical) {
+            ForEach(Array((0...most).reversed()), id: \.self) { count in
+                content(shown: Array(accounts.prefix(count)), hidden: accounts.count - count)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .clipped()
+    }
 
+    private func content(shown: [SureWidgetAccount], hidden: Int) -> some View {
         VStack(alignment: .leading, spacing: compact ? 4 : 6) {
             Header(entry: entry, compact: compact)
 
-            // Rows take whatever space is left and are clipped, so the header
-            // and footer always stay visible even with large text sizes.
             VStack(alignment: .leading, spacing: compact ? 4 : 5) {
                 ForEach(shown) { account in
-                    AccountRow(account: account, compact: compact)
+                    AccountRow(account: account, balance: entry.balance(of: account), compact: compact)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .clipped()
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+
+            Spacer(minLength: 0)
 
             HStack(spacing: 4) {
                 if hidden > 0 {
@@ -187,6 +212,8 @@ private struct Header: View {
 
 private struct AccountRow: View {
     let account: SureWidgetAccount
+    /// The balance to show (masked in privacy mode).
+    let balance: String
     let compact: Bool
 
     var body: some View {
@@ -212,7 +239,7 @@ private struct AccountRow: View {
     }
 
     private var balanceText: some View {
-        Text(account.balance)
+        Text(balance)
             .monospacedDigit()
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -240,7 +267,7 @@ private struct LockScreenView: View {
                         .lineLimit(1)
                         .privacySensitive()
                     Spacer(minLength: 4)
-                    Text(account.balance)
+                    Text(entry.balance(of: account))
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)

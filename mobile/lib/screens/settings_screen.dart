@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -18,6 +20,7 @@ import '../services/user_service.dart';
 import 'log_viewer_screen.dart';
 import '../models/custom_proxy_header.dart';
 import '../services/api_config.dart';
+import '../services/widget_bridge_service.dart';
 import '../services/custom_proxy_headers_service.dart';
 import '../widgets/custom_proxy_headers_editor.dart';
 import '../l10n/app_localizations.dart';
@@ -516,6 +519,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await CustomProxyHeadersService.instance.saveHeaders(draftHeaders);
       ApiConfig.setCustomProxyHeaders(draftHeaders);
+      // The widget sends the same headers when it refreshes on its own.
+      unawaited(WidgetBridgeService.instance.pushConfig());
       if (!mounted) return;
       setState(() => _customHeaders = draftHeaders);
       ScaffoldMessenger.of(context).showSnackBar(

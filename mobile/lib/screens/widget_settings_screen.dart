@@ -20,7 +20,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   final _controller = TextEditingController();
 
   bool _loading = true;
+  bool _loadFailed = false;
   bool _saving = false;
+  bool _removing = false;
   bool _available = false;
   bool _hasWidgetKey = false;
   String? _message;
@@ -39,14 +41,41 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   }
 
   Future<void> _load() async {
-    final available = await _bridge.isAvailable();
-    final key = await _bridge.getWidgetApiKey();
+    if (_loadFailed) {
+      setState(() {
+        _loadFailed = false;
+        _loading = true;
+      });
+    }
+    try {
+      final available = await _bridge.isAvailable();
+      final key = await _bridge.getWidgetApiKey();
+      if (!mounted) return;
+      setState(() {
+        _available = available;
+        _hasWidgetKey = key != null && key.isNotEmpty;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadFailed = true;
+      });
+    }
+  }
+
+  /// Shares the balances the app already has, so the widget isn't left empty.
+  Future<void> _shareAppBalances(int epoch) async {
     if (!mounted) return;
-    setState(() {
-      _available = available;
-      _hasWidgetKey = key != null && key.isNotEmpty;
-      _loading = false;
-    });
+    final provider = Provider.of<AccountsProvider>(context, listen: false);
+    if (provider.accounts.isEmpty) return;
+    await _bridge.syncAccounts(
+      provider.accounts,
+      fromServer: false,
+      netWorth: provider.isBalanceSheetStale ? null : provider.netWorthFormatted,
+      sinceEpoch: epoch,
+    );
   }
 
   Future<void> _save() async {
@@ -63,20 +92,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     if (error == null) {
       try {
         if (await _bridge.setWidgetApiKey(key, sinceEpoch: epoch)) {
-          if (mounted) {
-            final provider = Provider.of<AccountsProvider>(context, listen: false);
-            final accounts = provider.accounts;
-            // With a key saved the widget fetches fresh data itself; this only
-            // fills it if it has nothing yet.
-            if (accounts.isNotEmpty) {
-              await _bridge.syncAccounts(
-                accounts,
-                fromServer: false,
-                netWorth: provider.isBalanceSheetStale ? null : provider.netWorthFormatted,
-                sinceEpoch: epoch,
-              );
-            }
-          }
+          // With a key saved the widget fetches fresh data itself; this only
+          // fills it if it has nothing yet.
+          await _shareAppBalances(epoch);
         } else {
           error = epoch == _bridge.epoch
               ? 'The key was saved, but the widget couldn\'t be updated. Try again.'
@@ -103,20 +121,38 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   }
 
   Future<void> _remove() async {
+    final epoch = _bridge.epoch;
+    setState(() {
+      _removing = true;
+      _message = null;
+    });
+    String? error;
     try {
-      await _bridge.setWidgetApiKey(null);
+      if (!await _bridge.setWidgetApiKey(null, sinceEpoch: epoch)) {
+        // The key is gone from this device, but the widget may still have it.
+        error = epoch == _bridge.epoch
+            ? 'The widget couldn\'t be updated, so it may still use the old key. Try again.'
+            : 'You were logged out, so the widget data was already cleared.';
+      }
     } catch (_) {
+      error = 'Couldn\'t remove the key on this device. Try again.';
+    }
+    if (error != null) {
       if (!mounted) return;
       setState(() {
-        _message = 'Couldn\'t remove the key on this device.';
+        _removing = false;
+        _message = error;
         _messageIsError = true;
       });
       return;
     }
+    // A key change drops the widget's saved balances; refill them.
+    await _shareAppBalances(epoch);
     // When logged in with an API key, the widget falls back to that key.
     final stillRefreshing = await _bridge.effectiveApiKey() != null;
     if (!mounted) return;
     setState(() {
+      _removing = false;
       _hasWidgetKey = false;
       _message = stillRefreshing
           ? 'Removed. The widget will keep refreshing using the API key you logged in with.'
@@ -135,6 +171,24 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
+            : _loadFailed
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'Couldn\'t read the widget settings on this device.',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const SizedBox(height: 12),
+                      ElevatedButton(onPressed: _load, child: const Text('Try again')),
+                    ],
+                  ),
+                ),
+              )
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
@@ -142,9 +196,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(
-                        'The widget can only reach this server over HTTPS. Plain HTTP '
-                        'works only for IP addresses, .local names and single-word '
-                        'hostnames such as http://myserver.',
+                        WidgetBridgeService.isValidServerUrl(ApiConfig.baseUrl)
+                            ? 'The widget can only reach this server over HTTPS. Plain HTTP '
+                                'works only for IP addresses, .local names and single-word '
+                                'hostnames such as http://myserver.'
+                            : 'The server address isn\'t a valid http:// or https:// URL, '
+                                'so the widget can\'t connect to it.',
                         style: theme.textTheme.bodyMedium
                             ?.copyWith(color: theme.colorScheme.error),
                       ),
@@ -174,7 +231,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                         SureListRow(
                           title: 'Remove widget API key',
                           destructive: true,
-                          onTap: _remove,
+                          // Not while a replacement is being tested and saved:
+                          // that save would put a key back after the removal.
+                          onTap: _saving || _removing ? null : _remove,
                         ),
                     ],
                   ),
@@ -198,7 +257,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   ),
                   const SizedBox(height: 12),
                   ElevatedButton(
-                    onPressed: _saving ? null : _save,
+                    onPressed: _saving || _removing ? null : _save,
                     child: _saving
                         ? const SizedBox(
                             height: 18,
