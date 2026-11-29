@@ -31,6 +31,9 @@ class McpController < ApplicationController
     # HTTP transport says a server that accepts one returns 202 Accepted with no body; proxies
     # such as Pipelock's MCP reverse proxy reject any other status, which ends the handshake.
     unless body.key?("id")
+      session_id = mcp_request_header("Mcp-Session-Id").presence
+      return head(:not_found) if session_id && !valid_mcp_session?(session_id)
+
       return head(:accepted)
     end
 
