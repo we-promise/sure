@@ -271,7 +271,17 @@ class Family::DataExporter
       }.merge(extra)
     end
 
+    # Every record is read in one snapshot, so a change committed while the
+    # export runs is not half in the file: the trades' order, their rows and
+    # their lot costs come from separate queries.
     def generate_ndjson
+      ActiveRecord::Base.transaction(isolation: :repeatable_read) do
+        ActiveRecord::Base.connection.execute("SET TRANSACTION READ ONLY")
+        ndjson_lines
+      end
+    end
+
+    def ndjson_lines
       lines = []
 
       # Export accounts with full accountable data
