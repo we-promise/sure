@@ -34,6 +34,7 @@ export default class extends Controller {
     } catch (_error) {
       this.attempts = 0
     }
+    this.lockGeneration = 0
 
     try {
       const storedLockout = sessionStorage.getItem(LOCKOUT_KEY)
@@ -92,6 +93,7 @@ export default class extends Controller {
       this.messageTarget.textContent = this.text("pin_setup_message")
       this.inputLabelTarget.textContent = this.text("pin_label")
       this.submitLabelTarget.textContent = this.text("enable_pin")
+      this.cancelTarget.classList.remove("hidden")
     }
   }
 
@@ -107,8 +109,9 @@ export default class extends Controller {
 
     if (this.mode === "setup") {
       try {
-        this.config = await this.createConfig(pin)
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config))
+        const config = await this.createConfig(pin)
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(config))
+        this.config = config
         if (!this.authenticateSession()) {
           localStorage.removeItem(STORAGE_KEY)
           this.config = null
@@ -127,9 +130,11 @@ export default class extends Controller {
   }
 
   async unlock(pin) {
+    const generation = this.lockGeneration
     try {
       const hash = await this.hashPin(pin, this.config.salt)
       if (this.constantTimeEqual(hash, this.config.hash)) {
+        if (generation !== this.lockGeneration) return
         this.attempts = 0
         this.lockoutUntil = null
         sessionStorage.removeItem(ATTEMPTS_KEY)
@@ -178,6 +183,7 @@ export default class extends Controller {
 
   lock() {
     if (!this.enabled) return
+    this.lockGeneration += 1
     this.mode = "unlock"
     this.locked = true
     this.resetForm()
