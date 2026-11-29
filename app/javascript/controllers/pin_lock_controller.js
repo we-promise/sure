@@ -35,6 +35,7 @@ export default class extends Controller {
       this.attempts = 0
     }
     this.lockGeneration = 0
+    this.pendingAutoUnlockPin = null
 
     try {
       const storedLockout = sessionStorage.getItem(LOCKOUT_KEY)
@@ -163,8 +164,11 @@ export default class extends Controller {
         sessionStorage.removeItem(LOCKOUT_KEY)
         if (!this.authenticateSession()) return
         this.hide()
-      } else {
+      } else if (pin !== this.pendingAutoUnlockPin) {
         this.recordAttempt()
+        this.showError(this.text("pin_incorrect"))
+      } else {
+        this.pendingAutoUnlockPin = null
         this.showError(this.text("pin_incorrect"))
       }
     } catch (_error) {
@@ -261,9 +265,12 @@ export default class extends Controller {
   }
 
   async autoUnlock(pin) {
+    this.pendingAutoUnlockPin = pin
     try {
       const hash = await this.hashPin(pin, this.config.salt)
       if (this.constantTimeEqual(hash, this.config.hash)) {
+        this.pendingAutoUnlockPin = null
+        this.attempts = 0
         this.attempts = 0
         this.lockoutUntil = null
         sessionStorage.removeItem(ATTEMPTS_KEY)
@@ -277,7 +284,7 @@ export default class extends Controller {
       // reach the existing five-attempt lockout. Incomplete prefixes stay
       // silent; validation errors only surface on explicit submit.
     } catch (_error) {
-      // silently ignore
+      this.pendingAutoUnlockPin = null
     }
   }
 

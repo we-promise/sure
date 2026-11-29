@@ -9,7 +9,7 @@
   <% dialog.with_header(custom_header: true) do %>
     <div class="flex items-center justify-between gap-2">
       <%= icon("lock-keyhole", class: "text-secondary") %>
-      <h1 class="font-medium text-primary" data-pin-lock-target="title"><%= t("layouts.application.pin_lock") %></h1>
+      <h1 id="<%= dialog.title_id %>" class="font-medium text-primary" data-pin-lock-target="title"><%= t("layouts.application.pin_lock") %></h1>
     </div>
   <% end %>
   <% dialog.with_body do %>

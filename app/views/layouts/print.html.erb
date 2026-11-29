@@ -10,11 +10,15 @@
     <meta name="robots" content="noindex, nofollow">
   </head>
 
-  <body class="bg-container text-primary antialiased print-body">
+  <body class="bg-container text-primary antialiased print-body"
+    data-controller="pin-lock"
+    <% %w[pin_lock pin_setup_title pin_setup_message pin_label enable_pin unlock pin_prompt pin_invalid storage_error pin_incorrect pin_try_later cancel disable_pin pin_disable_message pin_status_enabled pin_status_disabled].each do |key| %>
+    data-pin-lock-<%= key.tr("_", "-") %>-value="<%= t("layouts.application.#{key}") %>"
+    <% end %>>
     <div class="print-container">
       <%= yield %>
     </div>
-
+    <%= render DS::PinLockDialog.new %>
     <script nonce="<%= content_security_policy_nonce %>">
       // Auto-trigger print dialog when page loads
       window.onload = function() {
@@ -23,6 +27,19 @@
           window.print();
         }, 500);
       };
+    </script>
+    <script nonce="<%= content_security_policy_nonce %>">
+      try {
+        const pinLock = localStorage.getItem('sure.pinLock.v1')
+        const authenticated = sessionStorage.getItem('sure.pinLock.authenticated')
+        if (pinLock && authenticated !== 'true') {
+          const dialog = document.querySelector('[data-pin-lock-target="overlay"]')
+          if (dialog) {
+            dialog.setAttribute('open', '')
+            document.body.style.overflow = 'hidden'
+          }
+        }
+      } catch (_error) {}
     </script>
   </body>
 </html>
