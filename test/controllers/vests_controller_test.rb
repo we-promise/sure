@@ -43,6 +43,13 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(@account)
   end
 
+  test "a vest sent with an amount that isn't a number comes back with its errors and the amount as typed" do
+    post vests_url(account_id: @account.id), params: { vest: vest_params.merge(price: "abc") }
+
+    assert_response :unprocessable_entity
+    assert_select "[name='vest[price]'][value='abc']"
+  end
+
   test "opening the vest, its income, or a tax opens the vest screen" do
     vest = create_vest
 

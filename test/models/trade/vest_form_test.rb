@@ -169,6 +169,18 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal first, amounts.()
   end
 
+  test "a number too large to record is refused, not left to the database" do
+    [ { vested_qty: 1, price: 1_000_000_000 }, { vested_qty: 10**16, price: 1 },
+      { vested_qty: 100, price: 10, tax_lines: [ { name: "Federal", category_id: @federal.id, amount: 10**15 } ] } ].each do |attrs|
+      form = vest_form(**attrs)
+      assert_not form.save, attrs.inspect
+      assert_includes form.errors[:base], I18n.t("vests.form.too_large"), attrs.inspect
+    end
+
+    form = vest_form(vested_qty: 1, price: 999_999_999)
+    assert form.save, form.errors.full_messages.to_sentence
+  end
+
   test "a price that rounds to zero as stored is refused" do
     form = vest_form(vested_qty: 10, price: BigDecimal("0.00000000001"))
 

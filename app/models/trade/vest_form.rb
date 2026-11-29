@@ -46,6 +46,7 @@ class Trade::VestForm
   validate :tax_lines_name_each_entry_once
   validate :withheld_within_vested
   validate :price_kept
+  validate :values_fit_columns
 
   # The form for a vest already recorded, filled in from its entries.
   def self.for(entry)
@@ -269,6 +270,27 @@ class Trade::VestForm
     # worth nothing.
     def price_kept
       errors.add(:base, I18n.t("vests.form.price_too_small")) if price.to_d.positive? && vest_price.zero?
+    end
+
+    # A value with more whole digits than its column holds would fail the
+    # save in the database rather than here.
+    def values_fit_columns
+      fits = stored_trade_values.all? { |column, value| fits?(Trade, column, value) } &&
+             stored_amounts.all? { |amount| fits?(Entry, :amount, stored(amount)) }
+      errors.add(:base, I18n.t("vests.form.too_large")) unless fits
+    end
+
+    def stored_trade_values
+      [ [ :qty, received_qty ], [ :units_withheld, withheld_qty ], [ :price, vest_price ] ]
+    end
+
+    def stored_amounts
+      [ shares_value, gross_pay, *taxes.map(&:amount) ]
+    end
+
+    def fits?(model, column, value)
+      column = model.columns_hash[column.to_s]
+      value.abs < BigDecimal(10)**(column.precision - column.scale)
     end
 
     # Two lines naming one entry would save only the last, while the totals

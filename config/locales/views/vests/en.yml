@@ -46,6 +46,7 @@ en:
       withheld_exceeds_vested: Shares withheld must be fewer than the shares vested
       received_too_small: Too few shares reach the account to record
       price_too_small: The price per share is too small to record
+      too_large: A number is too large to record
     entries:
       income: "%{ticker} vest income"
       taxes_withheld: Taxes withheld
