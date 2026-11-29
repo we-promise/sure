@@ -1626,8 +1626,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
-      assert_no_match I18n.l(Date.new(2026, 11, 26), format: :long), response.body
+      assert_select "[data-testid='credit-card-summary-grid']", count: 1 do |summary|
+        assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), summary.first.text
+        assert_no_match I18n.l(Date.new(2026, 11, 26), format: :long), summary.first.text
+      end
     end
   end
 
