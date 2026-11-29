@@ -148,7 +148,6 @@ class Holding < ApplicationRecord
     wanted = open_by_holding.flat_map do |holding, open|
       Array(open).map { |lot| [ Money::Currency.new(lot.currency).iso_code, Money::Currency.new(holding.currency).iso_code, lot.acquired_on ] }
     end.uniq.reject { |from, to, _| from == to }
-    return {} if wanted.empty?
 
     ExchangeRate.where(from_currency: wanted.map(&:first).uniq, to_currency: wanted.map(&:second).uniq, date: wanted.map(&:third).uniq)
       .pluck(:from_currency, :to_currency, :date, :rate).to_h { |from, to, date, rate| [ [ from, to, date ], rate ] }
