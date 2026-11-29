@@ -324,6 +324,11 @@ class AccountStatementsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[name='account_statement[opening_balance]'][value='100.25']"
     assert_select "input[name='account_statement[closing_balance]'][value='1500']"
+    # A minimum, not a fixed precision: picking USD afterwards still keeps
+    # USD's two decimals (100.25 stays 100.25, not rounded to one place).
+    opening = css_select("input[name='account_statement[opening_balance]']").first.ancestors("[data-controller='money-field']").first
+    assert_equal "2", opening["data-money-field-min-precision-value"]
+    assert_nil opening["data-money-field-precision-value"]
   end
 
   test "metadata form does not expose account select for managers" do
