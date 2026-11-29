@@ -262,14 +262,6 @@ module ApplicationHelper
     0
   end
 
-  # The decimals a money field needs to show a saved amount unchanged, or nil
-  # when the currency's own are enough, so the field keeps following the
-  # currency picker for ordinary amounts.
-  def saved_amount_precision(value, currency:)
-    _amount, precision = money_field_value(value, currency: currency)
-    precision if precision > Money::Currency.new(currency).default_precision
-  end
-
   def currency_picker_options_for_family(family = Current.family, extra: [])
     return Money::Currency.as_options.map(&:iso_code) unless family
 
