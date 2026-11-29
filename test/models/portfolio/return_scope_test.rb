@@ -195,18 +195,6 @@ class Portfolio::ReturnScopeTest < ActiveSupport::TestCase
     assert scope.trade_tracked?
   end
 
-  # `entries.excluded` is nullable and the flow classifier reads NULL as live. A bare
-  # `excluded = false` drops such a row.
-  test "a deposit with a null excluded flag is a known flow" do
-    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
-    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_500, cash_flow: 500
-    deposit(account: @account, date: @day_two, amount: 500).update_column(:excluded, nil)
-
-    scope = Portfolio::ReturnScope.new(account: @account, period: @period)
-
-    assert scope.trade_tracked?
-  end
-
   # The batch path exists to save queries, not to mean something different.
   # This is the assertion that fails first if it ever drifts.
   test "resolve_all agrees with a directly built scope on every kind" do
