@@ -1,0 +1,12 @@
+<% content_for :title, t(".title") %>
+
+<%= render ProviderItem::AccountSetupComponent.new(
+      item: @bunq_item,
+      provider_accounts: @bunq_accounts,
+      api_error: @api_error,
+      account_type_options: @account_type_options,
+      displayable_account_type_options: @displayable_account_type_options,
+      subtype_options: @subtype_options,
+      defaults: bunq_account_setup_defaults(@bunq_accounts),
+      variant: :classic
+    ) %>

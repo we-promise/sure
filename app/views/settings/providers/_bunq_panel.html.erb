@@ -1,0 +1,14 @@
+<%= render ProviderItem::PanelComponent.new(
+      item: Current.family.bunq_items.first_or_initialize(name: t("bunq_items.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message,
+      i18n_scope: "bunq_items.provider_panel"
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <%= render "settings/providers/setup_steps",
+               steps: [
+                 t("bunq_items.provider_panel.step_1_html", link: link_to("bunq", "https://bunq.com", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                 t("bunq_items.provider_panel.step_2"),
+                 t("bunq_items.provider_panel.step_3")
+               ] %>
+  <% end %>
+<% end %>

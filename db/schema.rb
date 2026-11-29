@@ -431,6 +431,55 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.index ["user_id"], name: "index_budgets_on_user_id"
   end
 
+  create_table "bunq_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "bunq_item_id", null: false
+    t.string "name"
+    t.string "bunq_account_id"
+    t.string "account_number"
+    t.string "currency"
+    t.decimal "current_balance", precision: 19, scale: 4
+    t.string "account_status"
+    t.string "account_type"
+    t.string "provider"
+    t.jsonb "institution_metadata"
+    t.jsonb "raw_payload"
+    t.jsonb "raw_transactions_payload"
+    t.date "sync_start_date"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["bunq_account_id"], name: "index_bunq_accounts_on_bunq_account_id", unique: true
+    t.index ["bunq_item_id"], name: "index_bunq_accounts_on_bunq_item_id"
+  end
+
+  create_table "bunq_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.string "name"
+    t.string "institution_id"
+    t.string "institution_name"
+    t.string "institution_domain"
+    t.string "institution_url"
+    t.string "institution_color"
+    t.string "status", default: "good"
+    t.boolean "scheduled_for_deletion", default: false
+    t.boolean "pending_account_setup", default: false
+    t.datetime "sync_start_date"
+    t.jsonb "raw_payload"
+    t.jsonb "raw_institution_payload"
+    t.text "api_key"
+    t.string "api_base_url"
+    t.text "private_key"
+    t.text "server_public_key"
+    t.text "installation_token"
+    t.string "installation_id"
+    t.string "device_server_id"
+    t.text "session_token"
+    t.string "bunq_user_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_bunq_items_on_family_id"
+    t.index ["status"], name: "index_bunq_items_on_status"
+  end
+
   create_table "categories", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "classification_unused", default: "expense", null: false
     t.string "color", default: "#6172F3", null: false
@@ -3263,6 +3312,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
   add_foreign_key "budget_shares", "users", column: "viewer_id"
   add_foreign_key "budgets", "families"
   add_foreign_key "budgets", "users", on_delete: :cascade
+  add_foreign_key "bunq_accounts", "bunq_items"
+  add_foreign_key "bunq_items", "families"
   add_foreign_key "categories", "families"
   add_foreign_key "chats", "users"
   add_foreign_key "coinbase_accounts", "coinbase_items"

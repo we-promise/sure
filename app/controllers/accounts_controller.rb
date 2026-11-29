@@ -734,6 +734,13 @@ class AccountsController < ApplicationController
         @mercury_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
       end
 
+      # Bunq sync stats
+      @bunq_sync_stats_map = {}
+      @bunq_items.each do |item|
+        latest_sync = item.latest_sync_record
+        @bunq_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
+      end
+
       # Brex sync stats
       @brex_sync_stats_map = {}
       @brex_account_counts_map = {}
