@@ -1,5 +1,10 @@
 import { Controller } from "@hotwired/stimulus";
-import evaluateAmountExpression, { formatFixedAmount, precisionFromStep } from "utils/evaluate_amount_expression";
+import evaluateAmountExpression, {
+  fixedPlainNumberText,
+  formatFixedAmount,
+  plainNumberText,
+  precisionFromStep,
+} from "utils/evaluate_amount_expression";
 
 // Single-form controller for the goal create / edit modal.
 //
@@ -211,10 +216,19 @@ export default class extends Controller {
   #amount() {
     if (!this.hasAmountInputTarget) return Number.NaN;
     const precision = precisionFromStep(this.amountInputTarget.step);
-    const result = evaluateAmountExpression(this.amountInputTarget.value, { precision });
+    const raw = this.amountInputTarget.value;
+    const result = evaluateAmountExpression(raw, { precision });
     if (result === null) return Number.NaN;
+    if (precision === null) return result;
 
-    return precision === null ? result : Number(formatFixedAmount(result, precision));
+    // Rounded the way the money field submits it: a plain number on its
+    // text, anything else (an expression) through formatFixedAmount.
+    const plain = plainNumberText(raw);
+    const fixed =
+      plain !== null && Number(plain) === result
+        ? fixedPlainNumberText(raw, precision)
+        : formatFixedAmount(result, precision);
+    return Number(fixed);
   }
 
   #money(value) {
