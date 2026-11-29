@@ -61,7 +61,7 @@
         <form class="space-y-4" data-action="submit->pin-lock#submit">
           <label class="block space-y-1 text-sm text-primary">
             <span data-pin-lock-target="inputLabel"><%= t("layouts.application.pin_label") %></span>
-            <input type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" maxlength="8" required class="w-full rounded-lg border border-primary bg-container px-3 py-2 text-primary focus-ring" data-pin-lock-target="input" data-action="input->pin-lock#clearError" />
+            <input type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" maxlength="8" required class="w-full rounded-lg border border-primary bg-container px-3 py-2 text-primary focus-ring" data-pin-lock-target="input" data-action="input->pin-lock#onInput" />
           </label>
           <p class="hidden text-sm text-destructive" role="alert" data-pin-lock-target="error"></p>
           <button type="submit" class="w-full rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary"><span data-pin-lock-target="submitLabel"><%= t("layouts.application.unlock") %></span></button>

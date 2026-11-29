@@ -182,9 +182,18 @@ export default class extends Controller {
     if (input.value.length >= MAX_PIN_LENGTH) return
     input.value = input.value + digit
     this.clearError()
-    if (this.mode === "unlock" && (input.value.length === 4 || input.value.length === 6)) {
-      this.autoUnlock(input.value)
-    }
+    this.maybeAutoUnlock(input.value)
+  }
+
+  onInput() {
+    this.clearError()
+    this.maybeAutoUnlock(this.inputTarget.value)
+  }
+
+  maybeAutoUnlock(pin) {
+    if (this.mode !== "unlock") return
+    if (pin.length !== 4 && pin.length !== 6) return
+    this.autoUnlock(pin)
   }
 
   async autoUnlock(pin) {
