@@ -1789,6 +1789,17 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a file that lists one transaction under two vests is refused" do
+    records = vest_export.split("\n").map { |line| JSON.parse(line) }
+    vest = records.find { |record| record["type"] == "Trade" && record.dig("data", "vest_part_transaction_ids").present? }
+    second = vest.deep_dup.tap { |record| record["data"].merge!("id" => SecureRandom.uuid, "entry_id" => SecureRandom.uuid) }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, (records + [ second ]).map(&:to_json).join("\n"), import_session: session).import!
+    end
+  end
+
   test "a replayed vest that lists fewer parts unlinks the rest, leaving them as transactions" do
     export = vest_export
     session = @family.import_sessions.create!(expected_chunks: 2)

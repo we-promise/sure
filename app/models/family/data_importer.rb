@@ -1225,6 +1225,10 @@ class Family::DataImporter
 
     def import_trades(records)
       imported = {}
+      # A transaction is the part of one vest; a file listing it under two
+      # would otherwise leave it with whichever came last.
+      parts_listed_twice = records.flat_map { |record| Array(record.dig("data", "vest_part_transaction_ids")) }
+                                  .tally.select { |_, count| count > 1 }.keys.to_set
 
       records.each do |record|
         data = record["data"]
@@ -1283,7 +1287,7 @@ class Family::DataImporter
         entry.save!
         imported[old_id] = entry
         import_lot_total_cost(entry, data["lot_total_cost"])
-        import_vest_parts(entry, data["vest_part_transaction_ids"]) if data.key?("vest_part_transaction_ids")
+        import_vest_parts(entry, data["vest_part_transaction_ids"], parts_listed_twice) if data.key?("vest_part_transaction_ids")
         @created_entry_ids << entry.id if created
         increment_summary("Trade", created ? :created : :updated)
       end
@@ -1295,10 +1299,13 @@ class Family::DataImporter
     # it, in this file or an earlier chunk of the same session. Each must be
     # in the vest's account. The list is the vest's whole set of parts, so a
     # replay that lists fewer unlinks the rest, leaving them as transactions.
-    def import_vest_parts(vest, transaction_ids)
+    def import_vest_parts(vest, transaction_ids, parts_listed_twice)
       unless vest.trade.vest?
         return if transaction_ids.blank?
         return invalid_record!("Trade", "vest_part_transaction_ids", transaction_ids)
+      end
+      if (twice = Array(transaction_ids).find { |old_id| parts_listed_twice.include?(old_id) })
+        return invalid_record!("Trade", "vest_part_transaction_ids", twice)
       end
 
       parts = Array(transaction_ids).filter_map do |old_id|
