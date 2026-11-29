@@ -50,8 +50,11 @@ Each becomes one Sure account: its balance, its currency, and its IBAN (as the a
 number). A joint account is listed for every owner, so do not link the same one twice.
 
 Owned accounts with a negative balance stay negative. If the account is really a
-liability, link the bunq account to a loan or credit-card *Sure* account instead, which
-is where Sure expects a positive debt figure.
+liability, create the *Sure* account as a loan or credit card instead of a depository
+one, and link bunq to it from that account (**Account → Add account → Loan/Credit card →
+connect an existing provider account**). Sure stores a liability as a positive figure, so
+the reported balance is sign-flipped on the way in. The setup dialog only creates
+depository accounts, so reach a liability through that existing-account path.
 
 Each sync then reads the **payments** (booked movements) of every linked account:
 
@@ -112,8 +115,43 @@ carries a permit requirement. The connection therefore works exactly like the
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `403` / connection marked *needs update* | The server's IP is not whitelisted for this key. Use a stable IP or enable **Allow All IP Addresses** in the bunq app, then sync again. |
+| `403`, sync fails with an IP error | The server's IP is not whitelisted for this key — the connection stays `good`, only the sync fails. Use a stable IP or enable **Allow All IP Addresses** in the bunq app, then sync again. |
 | `429` after a retry | Too many requests for this endpoint. Wait a minute; the next sync continues where this one stopped. |
-| `401` twice in a row | The session was revoked, or the API key was deleted in the app. Create a new connection with a fresh key. |
+| `401` twice in a row, connection marked *needs update* | The session was revoked, or the API key was deleted in the app. Only an authentication failure sets that status. Create a new connection with a fresh key. |
 | `491` | bunq is in maintenance. Nothing is lost; sync later. |
 | Account list empty | The key belongs to a user without monetary accounts, or you pointed the base URL at the sandbox with a production key (or the reverse). |
+
+## Verifying with your own key
+
+Sandbox steps are above; this is the production check.
+
+1. In the bunq app, create the API key (**Profile → Security & Settings → Developers →
+   API keys**). Leave the base URL empty in Sure so the client uses
+   `https://api.bunq.com/v1`.
+2. Save the connection and let the first sync run. In the debug log
+   (**Settings → Debug**) the handshake appears as `installation` → `device-server` →
+   `session-server`; a failure there names the endpoint in `metadata.endpoint`.
+3. Create or link an account from the wizard. Verify the reported balance matches the
+   bunq app to the cent, and that the IBAN shown matches the account's.
+4. Open the account and check that payments carry the bunq description, the counterparty
+   name, and (for foreign-currency payments) the `fx_*` pair in the entry's metadata.
+5. Press sync a second time: the entry count must not change. bunq's payment id is the
+   deduplication key, so a re-read updates entries in place.
+6. Revoke the key in the bunq app and sync once. The connection should switch to
+   *needs update* and stop retrying with the dead key.
+
+## Sources
+
+Every non-obvious behaviour above comes from bunq's documentation:
+
+- API keys, and "only you have access to your application" — <https://doc.bunq.com/basics/authentication/api-keys>
+- OAuth as the public-project path, and the PSD2 permit warning — <https://doc.bunq.com/basics/authentication/oauth> and <https://doc.bunq.com/basics/moving-to-production>
+- Installation → device registration → session (the three-step handshake) — <https://doc.bunq.com/tutorials/your-first-payment/creating-the-api-context>
+- Signing is required for payments and for starting a session; `466` when missing — <https://doc.bunq.com/basics/signing>
+- IP binding at installation, the wildcard only in the app — <https://doc.bunq.com/basics/whitelisting-and-updating-ip-addresses> and <https://doc.bunq.com/tutorials/your-first-payment/creating-the-api-context/device-registration>
+- Pagination (`count` max 200, `older_id`/`newer_id`) — <https://doc.bunq.com/basics/pagination>
+- Rate limits (3 `GET`s per 3 seconds per IP, exact budget in the `429`) — <https://doc.bunq.com/basics/rate-limits> and <https://doc.bunq.com/basics/errors>
+- Payment objects and their signed amounts — <https://doc.bunq.com/basics/bunq-api-objects/payment>
+- Monetary account types — <https://doc.bunq.com/basics/bunq-api-objects/monetary-account>
+- Sandbox user endpoint and settled-only feed — <https://doc.bunq.com/basics/environments>
+- Sandbox money via a request to Sugar Daddy — <https://doc.bunq.com/tutorials/your-first-payment/setting-up-a-sandbox-user/getting-sandbox-money-on-the-user-account>
