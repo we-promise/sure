@@ -40,7 +40,11 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
     within "section[data-section-key='trends_insights']" do
       click_button I18n.t("reports.trends.category_trend.select")
       find("label", text: categories(:food_and_drink).display_name).click
-      click_button I18n.t("reports.trends.category_trend.apply")
+      assert_checked_field categories(:food_and_drink).display_name, visible: :all
+      # At a phone height the popover sits next to the fixed bottom navigation
+      # and is still being positioned, so a pointer click can miss Apply (or
+      # land on the navigation's Transactions tab). Submit from the keyboard.
+      find_button(I18n.t("reports.trends.category_trend.apply")).send_keys(:enter)
     end
 
     # Apply performs a Turbo visit that replaces the section, so re-find it in
