@@ -287,8 +287,7 @@ class Assistant::Function::GetIncomeStatement < Assistant::Function
       months = income_statement.monthly_income_expense_totals(period: period).values
 
       %i[income expense].index_with do |classification|
-        totals = months.select { |month| month[:"convertible_#{classification}_count"].positive? }
-                       .map { |month| month[classification] }.sort
+        totals = months.select { |month| month[:"#{classification}_converted"] }.map { |month| month[classification] }.sort
         { median: median(totals), avg: totals.empty? ? 0 : totals.sum / totals.size }
       end
     end

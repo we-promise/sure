@@ -38,9 +38,9 @@ class IncomeStatement
 
   # Income/expense sums per calendar month over the period, computed in a
   # single query. Returns a hash of { Date (first of month) => { income:, expense:,
-  # convertible_income_count:, convertible_expense_count: } } with BigDecimal sums
-  # and the number of entries each sum converted. Used by the reports trends
-  # chart, which previously issued a totals query per month of the period.
+  # income_converted:, expense_converted: } } with BigDecimal sums, and whether
+  # any entry in each sum had a rate to the family currency. Used by the reports
+  # trends chart, which previously issued a totals query per month of the period.
   def monthly_income_expense_totals(period:)
     key = period_cache_key(period)
     @monthly_income_expense_totals ||= {}
@@ -57,8 +57,8 @@ class IncomeStatement
         {
           income: income_rows.sum { |r| r.total.to_d },
           expense: expense_rows.sum { |r| r.total.to_d },
-          convertible_income_count: income_rows.sum { |r| r.convertible_count.to_i },
-          convertible_expense_count: expense_rows.sum { |r| r.convertible_count.to_i }
+          income_converted: income_rows.any?(&:any_converted),
+          expense_converted: expense_rows.any?(&:any_converted)
         }
       end
     end

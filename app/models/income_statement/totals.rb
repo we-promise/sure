@@ -22,13 +22,17 @@ class IncomeStatement::Totals
     return [] if @included_account_ids&.empty?
 
     ActiveRecord::Base.connection.select_all(query_sql).map do |row|
+      # The query's total is NULL when no entry in the group had an exchange
+      # rate to the family currency, as opposed to a recorded 0.
+      total = row["total"]
+
       TotalsRow.new(
         parent_category_id: row["parent_category_id"],
         category_id: row["category_id"],
         classification: row["classification"],
-        total: row["total"],
+        total: total || BigDecimal("0"),
         transactions_count: row["transactions_count"],
-        convertible_count: row["convertible_count"],
+        any_converted: !total.nil?,
         is_uncategorized_investment: row["is_uncategorized_investment"],
         month: row["month"]&.to_date
       )
@@ -36,9 +40,9 @@ class IncomeStatement::Totals
   end
 
   private
-    # convertible_count leaves out entries with no exchange rate to the family
-    # currency, which add nothing to total.
-    TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :convertible_count, :is_uncategorized_investment, :month) do
+    # any_converted is false when no entry in the group had an exchange rate to
+    # the family currency, so its total of 0 is not a recorded 0.
+    TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :any_converted, :is_uncategorized_investment, :month) do
       def initialize(month: nil, **rest) = super
     end
 
@@ -59,8 +63,7 @@ class IncomeStatement::Totals
           is_uncategorized_investment,
           #{"month," if @group_by_month}
           SUM(total) as total,
-          SUM(entry_count) as transactions_count,
-          SUM(convertible_count) as convertible_count
+          SUM(entry_count) as transactions_count
         FROM (
           #{transactions_subquery_sql}
           UNION ALL
@@ -77,9 +80,8 @@ class IncomeStatement::Totals
           c.id as category_id,
           c.parent_id as parent_category_id,
           #{classification_sql("at")} as classification,
-          ABS(COALESCE(SUM(#{converted_amount_sql("at")}), 0)) as total,
+          ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as transactions_count,
-          COUNT(#{converted_amount_sql("at")}) as convertible_count,
           false as is_uncategorized_investment
         FROM (#{@transactions_scope.to_sql}) at
         #{entries_join_sql("at")}
@@ -102,9 +104,8 @@ class IncomeStatement::Totals
           c.id as category_id,
           c.parent_id as parent_category_id,
           #{classification_sql("at")} as classification,
-          ABS(COALESCE(SUM(#{converted_amount_sql("at")}), 0)) as total,
+          ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as entry_count,
-          COUNT(#{converted_amount_sql("at")}) as convertible_count,
           false as is_uncategorized_investment#{",\n          date_trunc('month', ae.date)::date as month" if @group_by_month}
         FROM (#{@transactions_scope.to_sql}) at
         #{entries_join_sql("at")}
@@ -129,7 +130,7 @@ class IncomeStatement::Totals
       # Contributions/withdrawals are tracked separately as Transactions with activity labels
       <<~SQL
         SELECT NULL as category_id, NULL as parent_category_id, NULL as classification,
-               NULL as total, NULL as entry_count, NULL as convertible_count, NULL as is_uncategorized_investment#{",\n               NULL::date as month" if @group_by_month}
+               NULL as total, NULL as entry_count, NULL as is_uncategorized_investment#{",\n               NULL::date as month" if @group_by_month}
         WHERE false
       SQL
     end
