@@ -219,6 +219,22 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+4*" }
   end
 
+  test "Enter and Space on an operator button insert it once" do
+    amount = find("[data-money-field-target='amount']")
+    amount.click
+    find("button[aria-label='Show calculator']").click
+    amount.send_keys "12"
+
+    # Focus on the button leaves the amount, which normalizes "12" to "12.00"
+    # (as Tab to the button does); the key then inserts one operator.
+    find("button[aria-label='Add']").send_keys(:enter)
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12.00+" }
+
+    amount.send_keys "4"
+    find("button[aria-label='Subtract']").send_keys(:space)
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "16.00-" }
+  end
+
   test "a held press keeps the row and the result in place until its click" do
     amount = find("[data-money-field-target='amount']")
     amount.click
