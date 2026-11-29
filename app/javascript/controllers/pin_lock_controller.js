@@ -182,6 +182,9 @@ export default class extends Controller {
     if (input.value.length >= MAX_PIN_LENGTH) return
     input.value = input.value + digit
     this.clearError()
+    if (input.value.length === 4 || input.value.length === 6) {
+      this.submit({ preventDefault: () => {} })
+    }
   }
 
   deleteDigit() {
