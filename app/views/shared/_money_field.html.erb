@@ -113,11 +113,11 @@
             data-money-field-target="preview"></span>
 
       <%# Rendered (disabled) for a disabled field too, so a form that enables
-          the field later, e.g. a loan switched to a variable rate, gets the
-          button back with it. %>
-      <%# -my-1: the button is taller than the text line, and the field
-          should keep the height it has without the button. %>
-      <%= render DS::Button.new(disabled: options[:disabled], variant: :icon, icon: "calculator", size: :sm, class: "-my-1",
+          the field later gets the button back with it. %>
+      <%# Negative margins: the button (28px, 44px on touch screens) is taller
+          than the text line, and the field should keep the height it has
+          without the button. %>
+      <%= render DS::Button.new(disabled: options[:disabled], variant: :icon, icon: "calculator", size: :sm, class: "-my-1 pointer-coarse:-my-3",
             data: { "money-field-target": "toggle", action: "mousedown->money-field#keepFocus click->money-field#toggleCalculator" },
             aria: { label: t(".calculator_show"), expanded: "false" }) %>
 
