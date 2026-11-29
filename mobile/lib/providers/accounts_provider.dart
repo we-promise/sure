@@ -126,7 +126,8 @@ class AccountsProvider with ChangeNotifier {
       // Always load from local storage first for instant display
       final cachedAccounts = await _offlineStorage.getAccounts();
       var fetchedFromServer = cacheIsFresh;
-      if (cachedAccounts.isNotEmpty) {
+      // After a full sync even an empty cache is the server's answer.
+      if (cachedAccounts.isNotEmpty || cacheIsFresh) {
         _accounts = cachedAccounts;
         _isInitializing = false;
         notifyListeners();

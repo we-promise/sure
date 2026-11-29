@@ -166,12 +166,15 @@ class WidgetBridgeService {
 
   /// Shares a privacy-mode change, retrying a few times if the widget can't
   /// be updated, so the widget doesn't keep showing balances the app hides.
+  /// Retries stop after a logout, which clears the widget anyway.
   Future<void> pushPrivacy() async {
     const delays = [Duration(seconds: 2), Duration(seconds: 10), Duration(seconds: 30)];
-    if (await pushConfig()) return;
+    final epoch = _epoch;
+    if (await pushConfig(sinceEpoch: epoch)) return;
     for (final delay in delays) {
       await Future<void>.delayed(delay);
-      if (await pushConfig()) return;
+      if (epoch != _epoch) return;
+      if (await pushConfig(sinceEpoch: epoch)) return;
     }
     LogService.instance.warning('WidgetBridge', 'privacy setting not shared with the widget');
   }
@@ -348,6 +351,17 @@ class WidgetBridgeService {
       _clearPending = true;
       await _setPref(_clearPendingPref, true);
     });
+  }
+
+  /// Call when the server connection changes (e.g. proxy headers). Like a
+  /// logout for in-flight work: fetches started before it are dropped, and
+  /// the offline cache, which may hold the old connection's accounts, isn't
+  /// shared until a server load for the new connection has been.
+  void connectionChanged() {
+    if (!isSupported) return;
+    _epoch++;
+    _cacheBlocked = true;
+    unawaited(_enqueue(() => _setPref(_cacheBlockedPref, true)));
   }
 
   /// Asks the native side to invalidate and delete the widget files, twice at

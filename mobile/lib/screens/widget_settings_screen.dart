@@ -167,10 +167,14 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       });
       return;
     }
-    // A key change drops the widget's saved balances; refill them.
-    await _shareAppBalances(epoch);
-    // When logged in with an API key, the widget falls back to that key.
-    final stillRefreshing = await _bridge.effectiveApiKey() != null;
+    // A key change drops the widget's saved balances; refill them. The removal
+    // itself already succeeded, so a failure here only affects the message.
+    var stillRefreshing = false;
+    try {
+      await _shareAppBalances(epoch);
+      // When logged in with an API key, the widget falls back to that key.
+      stillRefreshing = await _bridge.effectiveApiKey() != null;
+    } catch (_) {}
     if (!mounted) return;
     setState(() {
       _removing = false;
