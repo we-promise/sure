@@ -32,3 +32,5 @@ de:
         account_grouping_none: Keine
         custom_account_group_label_label: Name des Felds „Eigene Gruppe“
         account_lists_hint: Vermögen und Schulden bleiben immer getrennt. Darin werden Konten nach dem ersten Feld gruppiert und optional nach dem zweiten weiter aufgeteilt; die Summen gelten über Kontotypen hinweg. Konten ohne Wert stehen unter „Ohne Angabe“. Die eigene Gruppe ist ein Freitextfeld in den Kontodetails.
+        dashboard_account_groups_title: "Standardmäßig ausgeklappt"
+        dashboard_account_groups_description: "Diese Kontobereiche sind auf dem Dashboard und in der Kontoseitenleiste zunächst ausgeklappt. Du kannst sie jederzeit von Hand einklappen."
