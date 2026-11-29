@@ -119,4 +119,39 @@ class PinLockTest < ApplicationSystemTestCase
     assert_no_selector "[data-pin-lock-target='overlay'][open]"
     assert_text "PIN lock is not enabled in this browser."
   end
+
+  test "Escape key and native cancel do not dismiss locked PIN dialog" do
+    sign_in users(:family_admin)
+    visit transactions_path
+    page.execute_script("localStorage.removeItem('sure.pinLock.v1'); sessionStorage.removeItem('sure.pinLock.authenticated')")
+    page.driver.browser.navigate.refresh
+    visit settings_appearance_path
+
+    click_button "Enable PIN lock"
+    within "[data-pin-lock-target='overlay']" do
+      fill_in "PIN", with: "1234"
+      click_button "Enable PIN lock"
+    end
+    assert_no_selector "[data-pin-lock-target='overlay'][open]"
+    assert_text "PIN lock is enabled in this browser."
+
+    page.driver.browser.navigate.refresh
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+
+    # Escape keydown must not dismiss a locked dialog
+    page.execute_script("""
+      const dialog = document.querySelector('[data-pin-lock-target="overlay"]');
+      const event = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+      dialog.dispatchEvent(event);
+    """)
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+
+    # Native cancel event must not dismiss a locked dialog
+    page.execute_script("""
+      const dialog = document.querySelector('[data-pin-lock-target="overlay"]');
+      const event = new Event('cancel', { cancelable: true, bubbles: true });
+      dialog.dispatchEvent(event);
+    """)
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+  end
 end

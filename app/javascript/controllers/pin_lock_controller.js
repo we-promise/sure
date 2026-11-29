@@ -58,6 +58,7 @@ export default class extends Controller {
     this.mobileQuery.addEventListener("change", this._onMobileChange)
 
     this.overlayTarget.addEventListener("keydown", this._onDialogKeydown, { capture: true })
+    this.overlayTarget.addEventListener("cancel", this._onCancel)
 
     this.refreshSettings()
     if (this.enabled && !this.authenticatedForSession()) this.lock()
@@ -67,6 +68,7 @@ export default class extends Controller {
   disconnect() {
     if (this.mobileQuery) this.mobileQuery.removeEventListener("change", this._onMobileChange)
     this.overlayTarget.removeEventListener("keydown", this._onDialogKeydown, { capture: true })
+    this.overlayTarget.removeEventListener("cancel", this._onCancel)
   }
 
   get enabled() {
@@ -263,6 +265,12 @@ export default class extends Controller {
     if (this.locked && event.key === "Escape") {
       event.preventDefault()
       event.stopImmediatePropagation()
+    }
+  }
+
+  _onCancel = (event) => {
+    if (this.locked && event.cancelable) {
+      event.preventDefault()
     }
   }
 
