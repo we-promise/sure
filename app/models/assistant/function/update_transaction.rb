@@ -64,13 +64,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     return error("split_child", "Split child transactions cannot be edited directly. Use the split editor.") if entry.split_child?
     return error("not_authorized", "You do not have permission to update this transaction.") unless permitted_to_update?(entry.account, params)
 
-    pending_uploads = []
+    upload_ids = []
     if params.key?("upload_ids")
-      ids = Array(params["upload_ids"]).map(&:to_s).uniq
-      pending_uploads = PendingTransactionAttachment.where(upload_id: ids, user:, family:).includes(file_attachment: :blob).to_a
-      return error("invalid_upload", "One or more uploads are missing, expired, or not owned by this user.") unless pending_uploads.length == ids.length && pending_uploads.all? { |upload| !upload.expired? && upload.file.attached? }
-      return error("not_authorized", "You do not have permission to add attachments.") unless entry.account.permission_for(user).in?([ :owner, :full_control, :read_write ])
-      return error("too_many_attachments", "A transaction can have at most #{Transaction::MAX_ATTACHMENTS_PER_TRANSACTION} attachments.") if transaction.attachments.count + ids.length > Transaction::MAX_ATTACHMENTS_PER_TRANSACTION
+      upload_ids = Array(params["upload_ids"]).map(&:to_s).uniq
+      return error("not_authorized", "You do not have permission to add attachments.") if upload_ids.any? && !entry.account.permission_for(user).in?([ :owner, :full_control, :read_write ])
     end
 
     entry_attrs = entry_attributes(params, entry)
@@ -82,11 +79,26 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       return error("invalid_tags", "One or more tag_ids do not belong to the user's family.") unless valid_tag_ids?(tag_ids)
     end
 
-    return error("no_changes", "Provide at least one field to update.") if no_changes?(entry_attrs, params) && pending_uploads.empty?
+    return error("no_changes", "Provide at least one field to update.") if no_changes?(entry_attrs, params) && upload_ids.empty?
 
     rule_input = entry.rule_input_snapshot
 
     Entry.transaction do
+      entry.lock!
+      transaction.lock!
+
+      pending_uploads = if upload_ids.any?
+        PendingTransactionAttachment.where(upload_id: upload_ids, user:, family:).order(:id).lock.to_a
+      else
+        []
+      end
+      unless pending_uploads.length == upload_ids.length && pending_uploads.all? { |upload| !upload.expired? && upload.file.attached? }
+        return error("invalid_upload", "One or more uploads are missing, expired, or not owned by this user.")
+      end
+      if transaction.attachments.count + upload_ids.length > Transaction::MAX_ATTACHMENTS_PER_TRANSACTION
+        return error("too_many_attachments", "A transaction can have at most #{Transaction::MAX_ATTACHMENTS_PER_TRANSACTION} attachments.")
+      end
+
       entry.update!(entry_attrs)
 
       if params.key?("tag_ids")

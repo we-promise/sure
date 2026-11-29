@@ -30,19 +30,36 @@ class Assistant::Function::CreateTransactionAttachmentUpload < Assistant::Functi
   def call(params = {})
     filename = File.basename(params["filename"].to_s.strip)
     return error("filename_required", "Please provide a filename.") if filename.blank?
+    url_options = upload_url_options
+    return error("upload_url_unavailable", "Configure APP_URL or APP_DOMAIN with the public Sure address before creating uploads.") unless url_options
+
     pending = PendingTransactionAttachment.create!(user:, family:, filename:, expires_at: TTL.from_now)
     PurgePendingTransactionAttachmentJob.set(wait: TTL).perform_later(pending)
-    { success: true, upload_id: pending.upload_id, upload_url: Rails.application.routes.url_helpers.transaction_attachment_upload_url(token: pending.upload_id, host: default_url_host, protocol: default_url_protocol), expires_in_seconds: TTL.to_i, max_bytes: Transaction::MAX_ATTACHMENT_SIZE }
+    { success: true, upload_id: pending.upload_id, upload_url: Rails.application.routes.url_helpers.transaction_attachment_upload_url(token: pending.upload_id, **url_options), expires_in_seconds: TTL.to_i, max_bytes: Transaction::MAX_ATTACHMENT_SIZE }
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.join("; "))
   end
 
   private
-    def default_url_host
-      ENV["APP_URL"].presence || Rails.application.config.action_mailer.default_url_options[:host] || ""
-    end
+    def upload_url_options
+      current_options = ActiveStorage::Current.url_options
+      return current_options.slice(:host, :protocol, :port) if current_options&.dig(:host).present?
 
-    def default_url_protocol = default_url_host.start_with?("localhost") ? "http" : "https"
+      configured_url = ENV["APP_URL"].presence
+      if configured_url
+        uri = URI.parse(configured_url)
+        return unless uri.is_a?(URI::HTTP) && uri.host.present?
+
+        return { host: uri.host, protocol: uri.scheme, port: uri.port == uri.default_port ? nil : uri.port }.compact
+      end
+
+      host = ENV["APP_DOMAIN"].presence || Rails.application.config.action_mailer.default_url_options[:host].presence
+      return if host.blank?
+
+      { host:, protocol: "https" }
+    rescue URI::InvalidURIError
+      nil
+    end
 
     def error(key, message) = { success: false, error: key, message: message }
 end
