@@ -507,7 +507,8 @@ class Family::DataExporter
       # ahead of it, even when an import arrives in chunks.
       lot_total_costs = HoldingLot.derived.joins(:account).where(accounts: { family_id: @family.id })
         .where.not(manual_total_cost: nil).pluck(:source_entry_id, :manual_total_cost).to_h
-      # Read in bounded batches, each in the replay order of its ids.
+      # The trade records load in bounded batches, each in the replay order
+      # of its ids; the lines written from them are held with the rest.
       trade_ids = @family.trades
         .order(Arel.sql("entries.date ASC, entries.created_at ASC, CASE WHEN trades.qty < 0 THEN 1 ELSE 0 END ASC, entries.id ASC"))
         .pluck(:id)
