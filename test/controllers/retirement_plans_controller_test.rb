@@ -42,6 +42,36 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='retirement_plan[expected_annual_return_percent]'][value='5.0']"
   end
 
+  # The rate is a share of tracked income, so the form names that income.
+  # Spending of 47,999 against 48,000 leaves a derived rate above 0, so there
+  # is no warning.
+  test "the settings show the yearly income the savings rate applies to" do
+    stub_projection(annual_income: 48_000, annual_expenses: 47_999)
+
+    get edit_retirement_plan_url
+
+    assert_select "p", text: /tracked income of \$48,000 a year/
+    assert_select "p", text: /#{Regexp.escape(I18n.t("retirement_plans.form.savings_rate_zero"))}/, count: 0
+  end
+
+  # Spending that meets tracked income clamps the derived rate to 0, so the
+  # plan adds nothing. A saved rate is used as given, so it needs no warning.
+  test "the settings warn when tracked spending leaves a derived savings rate of 0" do
+    stub_projection(annual_income: 48_000, annual_expenses: 48_000)
+    get edit_retirement_plan_url
+    assert_select "p", text: /#{Regexp.escape(I18n.t("retirement_plans.form.savings_rate_zero"))}/, count: 1
+
+    stub_projection(annual_income: 48_000, annual_expenses: 48_000, savings_rate: BigDecimal("0.1"))
+    get edit_retirement_plan_url
+    assert_select "p", text: /#{Regexp.escape(I18n.t("retirement_plans.form.savings_rate_zero"))}/, count: 0
+  end
+
+  test "the retirement date says the plan runs in calendar years" do
+    get edit_retirement_plan_url
+
+    assert_select "p", text: I18n.t("retirement_plans.form.retirement_date_hint"), count: 1
+  end
+
   test "saving writes the signed-in user's plan, in fractions, and nobody else's" do
     others = RetirementPlan.create!(user: @other, safe_withdrawal_rate: BigDecimal("0.03"))
 
@@ -126,4 +156,11 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_equal [ 90, nil ], RetirementPlan.find_by!(user: @user).values_at(:end_age, :birth_year)
   end
+
+  private
+    def stub_projection(**figures)
+      RetirementPlan.any_instance.stubs(:projection).returns(RetirementPlan::Projection.new(
+        annual_living_costs: 30_000, current_assets: 100_000, safe_withdrawal_rate: BigDecimal("0.04"), **figures
+      ))
+    end
 end

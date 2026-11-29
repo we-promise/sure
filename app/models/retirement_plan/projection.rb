@@ -61,6 +61,13 @@ class RetirementPlan::Projection
     ((annual_income - annual_expenses) / annual_income).clamp(ZERO, ONE)
   end
 
+  # True while the rate is derived and tracked spending meets or exceeds
+  # tracked income, so the derived rate is 0 and the plan saves nothing from
+  # income.
+  def spending_uses_all_income?
+    savings_rate.nil? && annual_expenses.positive? && annual_expenses >= annual_income
+  end
+
   def annual_contribution
     return ZERO unless annual_income.positive?
 

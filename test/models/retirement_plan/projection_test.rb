@@ -63,6 +63,15 @@ class RetirementPlan::ProjectionTest < ActiveSupport::TestCase
     assert_equal 0, plan.annual_contribution
   end
 
+  # Both sides of the boundary, and a saved rate, which is used as given.
+  test "spending at or above income leaves nothing to save from income, only while the rate is derived" do
+    assert projection(annual_income: 48_000, annual_expenses: 48_000).spending_uses_all_income?
+    assert projection(annual_income: 0, annual_expenses: 1).spending_uses_all_income?
+    assert_not projection(annual_income: 48_000, annual_expenses: 47_999).spending_uses_all_income?
+    assert_not projection(annual_income: 48_000, annual_expenses: 48_000, savings_rate: BigDecimal("0.1")).spending_uses_all_income?
+    assert_not projection(annual_income: 0, annual_expenses: 0).spending_uses_all_income?
+  end
+
   test "with no income there is nothing to contribute" do
     plan = projection(annual_income: 0, savings_rate: BigDecimal("0.20"))
 
