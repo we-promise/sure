@@ -166,11 +166,11 @@
       <div class="overflow-hidden">
         <div class="flex items-center gap-1 pt-3">
           <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ] ].each do |label, operator, aria_label| %>
-            <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, class: "grow justify-center pointer-coarse:min-h-11",
+            <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
                   data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator", "money-field-operator-param": operator },
                   aria: { label: aria_label }) %>
           <% end %>
-          <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, class: "grow justify-center pointer-coarse:min-h-11",
+          <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
                 data: { action: "mousedown->money-field#evaluateNow touchstart->money-field#evaluateNow keydown.enter->money-field#evaluateNow keydown.space->money-field#evaluateNow click->money-field#evaluateNow" },
                 aria: { label: t(".operator_equals") }) %>
         </div>

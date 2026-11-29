@@ -654,6 +654,13 @@ describe("amountBoundViolation", () => {
   it("checks the unrounded amount when the field has no precision", () => {
     assert.equal(amountBoundViolation(-0.001, { min: 0, precision: null }), "min")
   })
+
+  it("rounds a half the way the submitted value is rounded", () => {
+    // 1.005 is submitted as 1.01 (formatFixedAmount), so it is above max 1.
+    assert.equal(amountBoundViolation(1.005, { max: 1, precision: 2 }), "max")
+    // 0.995 is submitted as 1.00, so it meets min 1.
+    assert.equal(amountBoundViolation(0.995, { min: 1, precision: 2 }), null)
+  })
 })
 
 describe("hasWholeNumberGrouping", () => {
@@ -719,5 +726,30 @@ describe("formatFixedAmount", () => {
   it("keeps float drift out of the result", () => {
     assert.equal(formatFixedAmount(0.1 + 0.2, 2), "0.30")
     assert.equal(formatFixedAmount(1e-7, 2), "0.00")
+  })
+
+  it("rounds amounts with many digits exactly", () => {
+    assert.equal(formatFixedAmount(50000000000000.125, 2), "50000000000000.13")
+    assert.equal(formatFixedAmount(-50000000000000.125, 2), "-50000000000000.13")
+    assert.equal(formatFixedAmount(99999999999999, 2), "99999999999999.00")
+  })
+
+  it("formats numbers String() writes with an exponent", () => {
+    assert.equal(formatFixedAmount(-1e-7, 2), "0.00")
+    assert.equal(formatFixedAmount(5e-7, 6), "0.000001")
+    assert.equal(formatFixedAmount(1.5e-7, 8), "0.00000015")
+    assert.equal(formatFixedAmount(1e21, 2), "1000000000000000000000.00")
+  })
+
+  it("rounds an expression's exact decimal result, not its float", () => {
+    // 1.005+0.2 adds to 1.2049999999999998 in binary; written it is 1.205.
+    const sum = evaluateAmountExpression("1.005+0.2")
+    assert.equal(sum, 1.205)
+    assert.equal(formatFixedAmount(sum, 2), "1.21")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("1,005+0,2"), 2), "1.21")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("-1.005-0.2"), 2), "-1.21")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("0.335*3"), 2), "1.01")
+    assert.equal(evaluateAmountExpression("0.1+0.2"), 0.3)
+    assert.equal(evaluateAmountExpression("100/3+1"), 100 / 3 + 1)
   })
 })

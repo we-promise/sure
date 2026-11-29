@@ -339,6 +339,8 @@ export default class extends Controller {
   // only other default it'd stop is page scroll on Space).
   insertOperator(event) {
     event.preventDefault();
+    // Never change a disabled amount, whatever reached the button.
+    if (this.amountTarget.disabled) return;
     const operator = event.params.operator;
     const input = this.amountTarget;
 
@@ -363,6 +365,7 @@ export default class extends Controller {
   evaluateNow(event) {
     if (event.type === "click" && event.detail !== 0) return;
     event.preventDefault();
+    if (this.amountTarget.disabled) return;
     this.amountTarget.focus();
     this.normalizeAmount();
   }
@@ -591,7 +594,9 @@ export default class extends Controller {
 
     this.operatorsId ??= `money-field-operators-${++operatorsIdCount}`;
     this.operatorsTarget.id = this.operatorsId;
-    const expanded = calculatorOpen && this.focused;
+    // A disabled amount (rendered so, or disabled later by its form) keeps
+    // the row closed, even when focus is on the currency select next to it.
+    const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
     this.operatorsTarget.toggleAttribute("data-expanded", expanded);
     this.operatorsTarget.inert = !expanded;
     this.amountTarget.placeholder =

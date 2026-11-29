@@ -1,5 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
-import evaluateAmountExpression, { precisionFromStep } from "utils/evaluate_amount_expression";
+import evaluateAmountExpression, { formatFixedAmount, precisionFromStep } from "utils/evaluate_amount_expression";
 
 // Single-form controller for the goal create / edit modal.
 //
@@ -214,7 +214,7 @@ export default class extends Controller {
     const result = evaluateAmountExpression(this.amountInputTarget.value, { precision });
     if (result === null) return Number.NaN;
 
-    return precision === null ? result : Number(result.toFixed(precision));
+    return precision === null ? result : Number(formatFixedAmount(result, precision));
   }
 
   #money(value) {

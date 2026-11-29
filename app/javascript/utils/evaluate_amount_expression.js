@@ -230,9 +230,20 @@ export default function evaluateAmountExpression(value, options = {}) {
     return numbers[0]
   }
 
+  // Each operand's decimal places, so a sum or product can be cleaned of
+  // float drift: 1.005+0.2 adds to 1.2049999999999998 in binary, but is
+  // exactly 1.205, which then rounds to 1.21 like a typed 1.205 would.
+  // A quotient has no fixed number of decimals and is left as computed.
+  const decimals = numberTokens.map((t, i) =>
+    options.precision === 0 && !isFactor(i) ? 0 : (t.trim().match(/[.,](\d*)$/)?.[1].length ?? 0),
+  )
+  const settle = (value, places) =>
+    places === null || places > 20 ? value : Number(value.toFixed(places))
+
   // First pass: resolve * and / (left to right), collapsing each result back
   // into place so the second pass only has to handle + and -.
   const values = [numbers[0]]
+  const places = [decimals[0]]
   const additive = []
 
   for (let i = 0; i < operatorTokens.length; i++) {
@@ -242,16 +253,25 @@ export default function evaluateAmountExpression(value, options = {}) {
     if (op === "*" || op === "/") {
       if (op === "/" && next === 0) return null
       const prev = values.pop()
-      values.push(op === "*" ? prev * next : prev / next)
+      const prevPlaces = places.pop()
+      const productPlaces =
+        op === "*" && prevPlaces !== null ? prevPlaces + decimals[i + 1] : null
+      values.push(settle(op === "*" ? prev * next : prev / next, productPlaces))
+      places.push(productPlaces)
     } else {
       additive.push(op)
       values.push(next)
+      places.push(decimals[i + 1])
     }
   }
 
   let result = values[0]
+  let resultPlaces = places[0]
   for (let i = 0; i < additive.length; i++) {
     result = additive[i] === "+" ? result + values[i + 1] : result - values[i + 1]
+    resultPlaces =
+      resultPlaces === null || places[i + 1] === null ? null : Math.max(resultPlaces, places[i + 1])
+    result = settle(result, resultPlaces)
   }
 
   if (!Number.isFinite(result) || Math.abs(result) > MAX_AMOUNT) return null
@@ -287,18 +307,39 @@ export function formatUnroundedAmount(amount) {
 // exported as a pure function (no DOM) so the round trip is covered by a
 // plain unit test rather than only trusted to work inside a real browser.
 // toFixed rounds the binary value, so a half that the float stores a little
-// below (16.805 is 16.80499...) rounds down: 12,505+4,3 gave 16,80. Shifting
-// the decimal point in the number's shortest text ("16.805e2" = 1680.5)
-// rounds the amount as written, halves away from zero.
+// below (16.805 is 16.80499...) rounds down: 12,505+4,3 gave 16,80. This
+// rounds the number's shortest decimal text instead ("16.805"), digit by
+// digit, so the amount is rounded as written, halves away from zero. Working
+// on the digits (not by shifting the point through Number) keeps amounts
+// with many digits exact, e.g. 50000000000000.125 to 50000000000000.13.
+// A result that rounds to zero is "0.00", never "-0.00".
 export function formatFixedAmount(amount, precision) {
-  const magnitude = Math.abs(amount)
-  const text = String(magnitude)
-  if (text.includes("e")) return amount.toFixed(precision)
+  if (!Number.isFinite(amount)) return amount.toFixed(precision)
 
-  const shifted = Math.round(Number(`${text}e${precision}`))
-  const rounded = Number(`${shifted}e-${precision}`)
-  if (!Number.isFinite(rounded)) return amount.toFixed(precision)
-  return (amount < 0 && rounded !== 0 ? -rounded : rounded).toFixed(precision)
+  const [whole, fraction = ""] = plainDecimalText(Math.abs(amount)).split(".")
+  const padded = fraction.padEnd(precision + 1, "0")
+  let units = BigInt(`${whole}${padded.slice(0, precision)}`)
+  if (padded[precision] >= "5") units += 1n
+
+  const digits = units.toString().padStart(precision + 1, "0")
+  const text =
+    precision === 0 ? digits : `${digits.slice(0, -precision)}.${digits.slice(-precision)}`
+  return amount < 0 && units !== 0n ? `-${text}` : text
+}
+
+// The shortest decimal text of a non-negative finite number, without the
+// exponent String() uses below 1e-6 and from 1e21 ("1e-7" is "0.0000001").
+function plainDecimalText(magnitude) {
+  const [coefficient, exponentText] = String(magnitude).split("e")
+  if (exponentText === undefined) return coefficient
+
+  const exponent = Number(exponentText)
+  const [lead, rest = ""] = coefficient.split(".")
+  const digits = `${lead}${rest}`
+  const point = lead.length + exponent
+  if (point <= 0) return `0.${"0".repeat(-point)}${digits}`
+  if (point >= digits.length) return `${digits}${"0".repeat(point - digits.length)}`
+  return `${digits.slice(0, point)}.${digits.slice(point)}`
 }
 
 export function formatAmountForDisplay(amount, precision, raw) {
@@ -338,7 +379,7 @@ export function precisionFromStep(step) {
 // "min" or "max" for the bound that is violated, or null when the amount is
 // within bounds (a missing/non-finite bound is not enforced).
 export function amountBoundViolation(amount, { min, max, precision = null } = {}) {
-  const submitted = precision === null ? amount : Number(amount.toFixed(precision))
+  const submitted = precision === null ? amount : Number(formatFixedAmount(amount, precision))
   if (Number.isFinite(min) && submitted < min) return "min"
   if (Number.isFinite(max) && submitted > max) return "max"
   return null
