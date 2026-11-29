@@ -1,6 +1,9 @@
 ---
 vi:
   budgets:
+    switcher:
+      aria_label: "Chuyển ngân sách"
+      household: "Hộ gia đình"
     budget_donut:
       spent: "Đã chi"
       new_budget: "Ngân sách mới"
@@ -35,6 +38,14 @@ vi:
     name:
       custom_range: "%{start} - %{end_date}"
       month_year: "%{month}"
+    available_cash:
+      heading: Tiền mặt có sẵn
+      subtitle: Bên cạnh kế hoạch ở trên, không thuộc về nó.
+      available: Khả dụng bằng tiền mặt
+      earmarked: Đã dành riêng cho mục tiêu
+      free: Thực sự tự do
+      goals_link: Xem mục tiêu
+      currency_warning: "Số dư %{currencies} không được bao gồm vì chưa có tỷ giá sang %{currency}."
     show:
       categories:
         amount: Số tiền
@@ -48,6 +59,7 @@ vi:
         title: Vượt ngân sách
       filter:
         all: Tất cả
+        aria_label: Lọc danh mục ngân sách
         on_track: Đúng kế hoạch
         over_budget: Vượt ngân sách
       tabs:
@@ -63,17 +75,43 @@ vi:
       no_source: "Không tìm thấy ngân sách trước để sao chép"
       already_initialized: "Ngân sách này đã được thiết lập"
   budget_categories:
+    bills_reserved: "%{amount} được dự trữ bởi hóa đơn"
+    bills_reserved_unconvertible:
+      one: "1 hóa đơn không được dự trữ, không có tỷ giá"
+      other: "%{count} hóa đơn không được dự trữ, không có tỷ giá"
     allocation_progress:
       budget_exceeded_html: 'Vượt ngân sách <span class="text-red-500 privacy-sensitive">%{amount}</span>'
       left_to_allocate: còn lại để phân bổ
       over_set: "> 100% đã đặt"
       percent_set: "%{percent} đã đặt"
+    budget_category:
+      rolled_over: "+%{amount} chuyển sang"
     budget_category_form:
       monthly_average: "%{amount}/tháng tb"
+      rollover_label: Chuyển sang
+      rollover_title: Giữ tiền chưa chi của danh mục này từ tháng này sang tháng sau
       shared_placeholder: Chia sẻ
       shared_title: Để trống để dùng chung ngân sách của danh mục cha
     confirm_button:
       confirm: "Xác nhận"
+    move:
+      button_title: Chuyển tiền từ danh mục này
+      cancel: Hủy
+      dialog_title: Chuyển tiền
+      no_destination: Đây là phong bì duy nhất tiền có thể chuyển giữa lúc này — một danh mục không thể gửi tới cha hoặc con của chính nó.
+      submit: Chuyển
+      amount_label: Số tiền
+      available: "%{amount} khả dụng"
+      from_label: Từ
+      to_label: Tới
+      success: Đã chuyển tiền.
+      errors:
+        different_budgets: Cả hai danh mục phải thuộc cùng ngân sách.
+        insufficient_funds: Đó là nhiều hơn danh mục này đã phân bổ.
+        non_positive_amount: Nhập số tiền lớn hơn không.
+        parent_child: Tiền không thể chuyển giữa một danh mục và danh mục con của chính nó — điều chỉnh danh mục con trực tiếp.
+        same_category: Chọn danh mục khác để chuyển tiền tới.
+        uncategorized: Chưa phân loại không phải phong bì thật, nên tiền không thể chuyển vào hoặc ra khỏi nó.
     no_categories:
       oops: "Ối!"
       no_categories_message: "Bạn chưa tạo hoặc gán danh mục chi tiêu nào cho giao dịch."
@@ -90,6 +128,7 @@ vi:
       overspent: "chi quá"
       left: "còn lại"
       budgeted: "Ngân sách"
+      rolled_over: "Đã chuyển sang"
       monthly_average_spending: "Chi tiêu trung bình hàng tháng"
       monthly_median_spending: "Chi tiêu trung vị hàng tháng"
       recent_transactions: "Giao dịch gần đây"

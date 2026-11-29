@@ -1,7 +1,39 @@
 ---
 vi:
   activerecord:
+    attributes:
+      recurring_transaction:
+        payment_url: "Liên kết thanh toán"
+        bank_reference: "Tham chiếu ngân hàng"
+        frequency_interval: "Khoảng lặp"
     errors:
       models:
         recurring_transaction:
           merchant_or_name_required: "Phải có nhà cung cấp hoặc tên"
+          attributes:
+            bank_reference:
+              needs_account_and_expense: "chỉ hoạt động trên hóa đơn chi tiêu có tài khoản, vì nó được khớp với các khoản thanh toán của tài khoản đó"
+            payment_url:
+              invalid_scheme: "phải là địa chỉ http:// hoặc https:// hợp lệ"
+            anchor_date:
+              required_for_intervals: "bắt buộc khi một quy tắc lặp mỗi 2 kỳ trở lên"
+            bill_type:
+              transfer_shape_mismatch: "chỉ có thể là chuyển khoản khi một tài khoản đích được đặt"
+            expected_amount_min:
+              greater_than_max: "không thể lớn hơn số tiền tối đa kỳ vọng"
+            account:
+              required_for_transfer: "phải hiện diện trên một chuyển khoản định kỳ"
+              wrong_family: "phải thuộc hộ gia đình này"
+            destination_account:
+              same_as_source: "không thể giống tài khoản nguồn"
+              family_mismatch: "phải thuộc cùng hộ gia đình với tài khoản nguồn"
+              wrong_family: "phải thuộc hộ gia đình này"
+  recurring_transactions:
+    allocator:
+      missing_rate: "không có tỷ giá từ %{from} sang %{to}; nhập số tiền rõ ràng"
+      unmeasurable: "giao dịch này mang một phân bổ không quy đổi được sang %{currency}, nên phần còn lại của nó không đo được. Thêm tỷ giá cho %{date} hoặc xóa khoản thanh toán hiện có trước"
+      over_allocated: "phân bổ %{amount} vượt quá phần còn lại %{capacity} %{currency} của giao dịch"
+      entry_exhausted: "toàn bộ số tiền của giao dịch này đã được áp dụng cho các khoản trả đến hạn khác"
+      split_counterpart_allocated: "giao dịch này bị chia, và khoản phí gốc hoặc một phần của nó đã được áp dụng cho một hóa đơn"
+      already_allocated: "giao dịch này đã được áp dụng cho hóa đơn này"
+      exceeds_remaining: "%{amount} vượt quá %{remaining} còn lại trong chu kỳ này"

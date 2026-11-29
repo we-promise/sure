@@ -1,0 +1,205 @@
+---
+vi:
+  redbark_items:
+    default_name: "Kết nối Redbark"
+    # Model method strings (i18n for item_model.rb)
+    sync_status:
+      no_accounts: "Không tìm thấy tài khoản nào"
+      synced:
+        one: "%{count} tài khoản đã đồng bộ"
+        other: "%{count} tài khoản đã đồng bộ"
+      synced_with_setup: "%{linked} đã đồng bộ, %{unlinked} cần thiết lập"
+    institution_summary:
+      none: "Chưa kết nối tổ chức nào"
+      count:
+        one: "%{count} tổ chức"
+        other: "%{count} tổ chức"
+    errors:
+      provider_not_configured: "Nhà cung cấp Redbark chưa được cấu hình"
+
+    # Syncer status messages
+    sync:
+      status:
+        importing: "Đang nhập tài khoản từ Redbark..."
+        processing: "Đang xử lý giao dịch..."
+        calculating: "Đang tính số dư..."
+        importing_data: "Đang nhập dữ liệu tài khoản..."
+        checking_setup: "Đang kiểm tra cấu hình tài khoản..."
+        needs_setup: "%{count} tài khoản cần thiết lập..."
+      success: "Đã bắt đầu đồng bộ"
+
+    # Panel (settings view)
+    panel:
+      step_1: "Tạo khóa API tại app.redbark.com trong Cài đặt"
+      step_2: "Nhập khóa API của bạn bên dưới và bấm nút Lưu"
+      step_3: "Sau khi kết nối thành công, vào tab Tài khoản để thiết lập tài khoản mới"
+      optional: "(Tùy chọn)"
+      optional_with_default: "(tùy chọn, mặc định %{default_value})"
+      save_button: "Lưu cấu hình"
+      update_button: "Cập nhật cấu hình"
+      fields:
+        api_key:
+          label: "Khóa API"
+          placeholder_new: "rbk_live_..."
+          placeholder_update: "Nhập khóa API mới để cập nhật"
+
+    # CRUD success messages
+    create:
+      success: "Đã tạo kết nối Redbark thành công"
+    update:
+      success: "Đã cập nhật kết nối Redbark"
+    destroy:
+      success: "Đã xóa kết nối Redbark"
+      unlink_failed:
+        one: "Không thể hủy liên kết %{count} tài khoản. Vui lòng thử lại."
+        other: "Không thể hủy liên kết %{count} tài khoản. Vui lòng thử lại."
+    index:
+      title: "Kết nối Redbark"
+
+    # Loading states
+    loading:
+      loading_message: "Đang tải tài khoản Redbark..."
+      loading_title: "Đang tải"
+
+    # Provider item display (used in _item partial)
+    redbark_item:
+      accounts_need_setup: "Tài khoản cần thiết lập"
+      delete: "Xóa kết nối"
+      deletion_in_progress: "đang xóa..."
+      error: "Lỗi"
+      more_accounts_available:
+        one: "%{count} tài khoản nữa khả dụng"
+        other: "%{count} tài khoản nữa khả dụng"
+      no_accounts_description: "Kết nối này chưa có tài khoản liên kết."
+      no_accounts_title: "Không có tài khoản"
+      provider_name: "Redbark"
+      requires_update: "Kết nối cần cập nhật"
+      setup_action: "Thiết lập tài khoản mới"
+      setup_description: "%{linked} trong %{total} tài khoản đã liên kết. Chọn loại tài khoản cho các tài khoản Redbark mới nhập của bạn."
+      setup_needed: "Tài khoản mới sẵn sàng thiết lập"
+      status: "Đã đồng bộ %{timestamp} trước"
+      status_never: "Chưa đồng bộ bao giờ"
+      status_with_summary: "Đồng bộ lần cuối %{timestamp} trước - %{summary}"
+      syncing: "Đang đồng bộ..."
+      total: "Tổng"
+      unlinked: "Chưa liên kết"
+      update_credentials: "Cập nhật thông tin"
+
+    # Select accounts view
+    select_accounts:
+      accounts_selected: "tài khoản đã chọn"
+      api_error: "Lỗi API: %{message}"
+      cancel: "Hủy"
+      configure_name_in_provider: "Không nhập được - vui lòng cấu hình tên tài khoản trong Redbark"
+      description: "Chọn các tài khoản bạn muốn liên kết tới tài khoản %{product_name} của bạn."
+      link_accounts: "Liên kết các tài khoản đã chọn"
+      no_accounts_found: "Không tìm thấy tài khoản nào. Vui lòng kiểm tra cấu hình khóa API của bạn."
+      no_api_key: "Khóa API Redbark chưa được cấu hình. Vui lòng cấu hình nó trong Cài đặt."
+      no_credentials_configured: "Vui lòng cấu hình thông tin Redbark của bạn trước trong Cài đặt nhà cung cấp."
+      no_name_placeholder: "(Không có tên)"
+      title: "Chọn tài khoản Redbark"
+
+    # Select existing account view
+    select_existing_account:
+      account_already_linked: "Tài khoản này đã liên kết với một nhà cung cấp"
+      all_accounts_already_linked: "Tất cả tài khoản Redbark đã được liên kết"
+      api_error: "Lỗi API: %{message}"
+      balance_label: "Số dư:"
+      cancel: "Hủy"
+      cancel_button: "Hủy"
+      configure_name_in_provider: "Không nhập được - vui lòng cấu hình tên tài khoản trong Redbark"
+      connect_hint: "Kết nối tài khoản Redbark để bật đồng bộ tự động."
+      description: "Chọn tài khoản Redbark để liên kết với tài khoản này. Giao dịch sẽ được đồng bộ và khử trùng lặp tự động."
+      header: "Liên kết với Redbark"
+      link_account: "Liên kết tài khoản"
+      link_button: "Liên kết tài khoản này"
+      linking_to: "Đang liên kết tới:"
+      no_account_specified: "Chưa chỉ định tài khoản"
+      no_accounts: "Không tìm thấy tài khoản Redbark chưa liên kết."
+      no_accounts_found: "Không tìm thấy tài khoản Redbark nào. Vui lòng kiểm tra cấu hình khóa API của bạn."
+      no_api_key: "Khóa API Redbark chưa được cấu hình. Vui lòng cấu hình nó trong Cài đặt."
+      no_credentials_configured: "Vui lòng cấu hình thông tin Redbark của bạn trước trong Cài đặt nhà cung cấp."
+      no_name_placeholder: "(Không có tên)"
+      settings_link: "Đi tới Cài đặt nhà cung cấp"
+      subtitle: "Chọn tài khoản Redbark"
+      title: "Liên kết %{account_name} với Redbark"
+
+    # Link existing account
+    link_existing_account:
+      account_already_linked: "Tài khoản này đã liên kết với một nhà cung cấp"
+      api_error: "Lỗi API: %{message}"
+      invalid_account_name: "Không thể liên kết tài khoản có tên trống"
+      provider_account_already_linked: "Tài khoản Redbark này đã liên kết với tài khoản khác"
+      provider_account_not_found: "Không tìm thấy tài khoản Redbark"
+      missing_parameters: "Thiếu tham số bắt buộc"
+      no_api_key: "Không tìm thấy khóa API Redbark. Vui lòng cấu hình nó trong Cài đặt nhà cung cấp."
+      success: "Đã liên kết %{account_name} với Redbark thành công"
+
+    # Setup accounts wizard
+    setup_accounts:
+      account_type_label: "Loại tài khoản:"
+      accounts_count:
+        one: "%{count} tài khoản khả dụng"
+        other: "%{count} tài khoản khả dụng"
+      all_accounts_linked: "Tất cả tài khoản Redbark của bạn đã được thiết lập."
+      api_error: "Lỗi API: %{message}"
+      creating: "Đang tạo tài khoản..."
+      fetch_failed: "Lấy tài khoản thất bại"
+      import_selected: "Nhập các tài khoản đã chọn"
+      instructions: "Chọn các tài khoản bạn muốn nhập từ Redbark. Bạn có thể chọn nhiều tài khoản."
+      no_accounts: "Không tìm thấy tài khoản chưa liên kết từ kết nối Redbark này."
+      no_accounts_to_setup: "Không có tài khoản nào để thiết lập"
+      no_api_key: "Khóa API Redbark chưa được cấu hình. Vui lòng kiểm tra cài đặt kết nối của bạn."
+      select_all: "Chọn tất cả"
+      account_types:
+        skip: "Bỏ qua tài khoản này"
+        depository: "Tài khoản thanh toán hoặc tiết kiệm"
+        credit_card: "Thẻ tín dụng"
+        loan: "Khoản vay hoặc thế chấp"
+        other_asset: "Tài sản khác"
+      subtype_labels:
+        depository: "Loại con tài khoản:"
+        credit_card: ""
+        loan: "Loại khoản vay:"
+        other_asset: ""
+      subtype_messages:
+        credit_card: "Thẻ tín dụng sẽ tự động được thiết lập thành tài khoản thẻ tín dụng."
+        other_asset: "Không cần tùy chọn thêm cho Tài sản khác."
+      subtypes:
+        depository:
+          checking: "Thanh toán"
+          savings: "Tiết kiệm"
+          hsa: "Tài khoản tiết kiệm y tế"
+          cd: "Chứng chỉ tiền gửi"
+          money_market: "Thị trường tiền tệ"
+        loan:
+          mortgage: "Thế chấp"
+          student: "Vay sinh viên"
+          auto: "Vay mua xe"
+          other: "Khoản vay khác"
+      balance: "Số dư"
+      cancel: "Hủy"
+      done: "Xong"
+      choose_account_type: "Chọn loại tài khoản đúng cho mỗi tài khoản Redbark:"
+      create_accounts: "Tạo tài khoản"
+      creating_accounts: "Đang tạo tài khoản..."
+      historical_data_range: "Phạm vi dữ liệu lịch sử:"
+      subtitle: "Chọn loại tài khoản đúng cho các tài khoản đã nhập của bạn"
+      sync_start_date_help: "Chọn mức quay lại bao xa bạn muốn đồng bộ lịch sử giao dịch."
+      sync_start_date_label: "Bắt đầu đồng bộ giao dịch từ:"
+      title: "Thiết lập tài khoản Redbark của bạn"
+
+    setup_required:
+      title: Kết nối Redbark trước
+      not_configured_title: Redbark chưa được kết nối
+      not_configured_description: Thêm khóa API Redbark của bạn trong cài đặt Nhà cung cấp, rồi quay lại đây để liên kết tài khoản.
+      go_to_provider_settings: Đi tới cài đặt nhà cung cấp
+
+    # Complete account setup
+    complete_account_setup:
+      all_skipped: "Tất cả tài khoản bị bỏ qua. Không có tài khoản nào được tạo."
+      creation_failed: "Tạo tài khoản thất bại: %{error}"
+      creation_failed_generic: "Tạo tài khoản thất bại."
+      setup_failed: "%{count} tài khoản không tạo được. Không có gì khác bị đổi - sửa vấn đề và thử lại."
+      no_accounts: "Không có tài khoản nào để thiết lập."
+      success: "Đã tạo %{count} tài khoản thành công."

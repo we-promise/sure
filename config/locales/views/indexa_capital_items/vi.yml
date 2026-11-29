@@ -169,6 +169,7 @@ vi:
       fetch_failed: "Tải tài khoản thất bại"
       import_selected: "Nhập tài khoản đã chọn"
       instructions: "Chọn tài khoản bạn muốn nhập từ Indexa Capital. Bạn có thể chọn nhiều tài khoản."
+      skip_notice: "Các tài khoản không được chọn bị bỏ qua: Sure ngừng lấy chúng cho tới khi bạn liên kết chúng tới một tài khoản."
       no_accounts: "Không tìm thấy tài khoản chưa liên kết từ kết nối Indexa Capital này."
       no_accounts_to_setup: "Không có tài khoản nào để thiết lập"
       no_api_key: "Thông tin xác thực Indexa Capital chưa được cấu hình. Vui lòng kiểm tra cài đặt kết nối."

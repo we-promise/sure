@@ -1,0 +1,113 @@
+---
+vi:
+  truelayer_items:
+    default_name: Kết nối TrueLayer
+    redirect_blocked: Không thể mở TrueLayer. Vui lòng thử lại.
+    create:
+      success: Đã lưu thông tin TrueLayer. Bạn giờ có thể kết nối ngân hàng.
+    update:
+      success: Đã cập nhật thông tin TrueLayer.
+    destroy:
+      success: Đã lên lịch xóa kết nối TrueLayer.
+    connect:
+      credentials_required: Thêm client ID và secret TrueLayer của bạn trước.
+    sync:
+      not_connected: Kết nối ngân hàng trước khi đồng bộ.
+    callback:
+      authorization_error: "Ủy quyền TrueLayer thất bại: %{error}"
+      authorization_failed: "Không thể hoàn tất kết nối TrueLayer: %{message}"
+      invalid_callback: Đăng nhập TrueLayer đã hết hạn hoặc không khớp phiên này. Vui lòng bắt đầu lại.
+      success: Đã kết nối ngân hàng. Tài khoản của bạn đang được nhập; thiết lập chúng khi đồng bộ hoàn tất.
+    truelayer_item:
+      consent_expiring: "Quyền truy cập ngân hàng hết hạn vào %{date}"
+      delete: Xóa kết nối
+      deletion_in_progress: đang xóa...
+      error: Lỗi
+      history_missed: Lịch sử cũ hơn chưa được nhập. Kết nối lại để lấy nó.
+      no_accounts_description: Kết nối này chưa có tài khoản liên kết.
+      no_accounts_title: Không có tài khoản
+      reconnect: Kết nối lại
+      requires_update: Kết nối lại ngân hàng này để tiếp tục đồng bộ
+      setup_action: Thiết lập tài khoản mới
+      setup_description: "%{linked} trong %{total} tài khoản đã liên kết. Chọn loại tài khoản cho các tài khoản TrueLayer mới nhập của bạn."
+      setup_needed: Tài khoản mới sẵn sàng thiết lập
+      status: "Đã đồng bộ %{timestamp} trước"
+      status_never: Chưa đồng bộ bao giờ
+      status_with_summary: "Đồng bộ lần cuối %{timestamp} trước • %{summary}"
+      syncing: Đang đồng bộ...
+      sync_status:
+        no_accounts: Không tìm thấy tài khoản nào
+        synced:
+          one: "%{count} tài khoản đã đồng bộ"
+          other: "%{count} tài khoản đã đồng bộ"
+        partial_setup:
+          one: "%{linked} đã đồng bộ, %{unlinked} cần thiết lập"
+          other: "%{linked} đã đồng bộ, %{unlinked} cần thiết lập"
+    subtype_select:
+      placeholder:
+        subtype: Chọn loại con
+        type: Chọn loại
+    setup_accounts:
+      account_type_label: "Loại tài khoản:"
+      all_accounts_linked: Tất cả tài khoản TrueLayer của bạn đã được thiết lập.
+      cancel: Hủy
+      choose_account_type: "Chọn loại tài khoản đúng cho mỗi tài khoản TrueLayer:"
+      create_accounts: Tạo tài khoản
+      creating_accounts: Đang tạo tài khoản...
+      kind_account: Tài khoản ngân hàng
+      kind_card: Thẻ
+      no_accounts_to_setup: Không có tài khoản nào để thiết lập
+      page_title: Thiết lập tài khoản TrueLayer
+      subtitle: Chọn loại tài khoản đúng cho các tài khoản đã nhập của bạn
+      sync_start_date_help: Giao dịch trước ngày này bị loại. Để trống để giữ mọi thứ ngân hàng cung cấp.
+      sync_start_date_label: Nhập giao dịch từ
+      title: Thiết lập tài khoản TrueLayer của bạn
+      account_types:
+        skip: Bỏ qua tài khoản này
+        depository: Tài khoản thanh toán hoặc tiết kiệm
+        credit_card: Thẻ tín dụng
+        loan: Khoản vay hoặc thế chấp
+      subtype_labels:
+        depository: "Loại con tài khoản:"
+        credit_card: ""
+        loan: "Loại khoản vay:"
+      subtype_messages:
+        credit_card: Thẻ tín dụng sẽ tự động được thiết lập thành tài khoản thẻ tín dụng.
+    complete_account_setup:
+      all_skipped: Tất cả tài khoản bị bỏ qua. Không có tài khoản nào được tạo.
+      creation_failed: "Tạo tài khoản thất bại: %{error}"
+      success:
+        one: Đã tạo %{count} tài khoản.
+        other: Đã tạo %{count} tài khoản.
+    select_existing_account:
+      cancel: Hủy
+      description: Chọn tài khoản TrueLayer để liên kết. Giao dịch của nó sẽ đồng bộ vào tài khoản này.
+      link_account: Liên kết tài khoản
+      no_accounts: Không có tài khoản TrueLayer chưa liên kết. Kết nối ngân hàng trong Cài đặt → Nhà cung cấp trước.
+      title: "Liên kết %{account_name} với TrueLayer"
+    link_existing_account:
+      already_linked: Tài khoản TrueLayer đó đã liên kết với tài khoản khác.
+      only_manual: Chỉ tài khoản thủ công mới liên kết được với TrueLayer.
+      success: "Đã liên kết %{account_name} với TrueLayer."
+  settings:
+    providers:
+      truelayer_panel:
+        client_id_label: Client ID
+        client_id_placeholder: vd. sure-abc123 (sandbox-... cho Mock Bank)
+        client_secret_label: Client secret
+        client_secret_placeholder_new: Dán client secret của bạn
+        client_secret_placeholder_update: Để trống để giữ secret hiện tại
+        connect_bank: Kết nối ngân hàng
+        consent_expires: "Quyền truy cập ngân hàng hết hạn %{date}"
+        reconnect: Kết nối lại
+        reconnect_required: Cần kết nối lại
+        remove: Xóa
+        remove_confirm: Xóa kết nối ngân hàng này? Tài khoản liên kết giữ lịch sử nhưng ngừng đồng bộ.
+        save_credentials: Lưu thông tin
+        step_1_html: "Tạo ứng dụng tại %{link} và sao chép client ID và secret của nó."
+        step_2_html: "Thêm %{callback_url} vào Allowed redirect URIs của ứng dụng."
+        step_3: Lưu thông tin bên dưới, rồi kết nối ngân hàng. Sure nhập toàn bộ lịch sử trong vài phút sau khi bạn phê duyệt quyền truy cập.
+        step_4: Ngân hàng Anh yêu cầu bạn kết nối lại mỗi 90 ngày; Sure hiển thị nút Kết nối lại trước khi quyền truy cập hết hạn.
+        sync: Đồng bộ
+        syncing: Đang đồng bộ...
+        update_credentials: Cập nhật thông tin

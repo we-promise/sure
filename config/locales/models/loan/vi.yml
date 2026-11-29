@@ -1,0 +1,9 @@
+---
+vi:
+  activerecord:
+    errors:
+      models:
+        loan:
+          invalid_rate_change: Các dòng thay đổi lãi suất cần có cả ngày hiệu lực và lãi suất.
+          invalid_rate_schedule_snapshot: Không thể so sánh các thay đổi lãi suất với lịch đã lưu. Tải lại khoản vay và áp dụng lại các thay đổi của bạn.
+          rate_change_before_origination: Thay đổi lãi suất không thể có hiệu lực trước khi khoản vay được khởi tạo.

@@ -24,6 +24,15 @@ vi:
         split_warning_title: Phát hiện giao dịch phân chia
         split_warning_description: "Tệp QIF này chứa giao dịch phân chia. Phân chia chưa được hỗ trợ, mỗi giao dịch phân chia sẽ được nhập như một giao dịch đơn với toàn bộ số tiền và không có danh mục."
         split_badge: phân chia
+        selection_list_changed_title: Danh mục và nhãn đã đổi
+        selection_list_changed_description: "Với định dạng ngày mới, file chứa các danh mục hoặc nhãn khác. Xem lại lựa chọn bên dưới; mọi mục được chọn lại."
+        unknown_account_type_name: "“%{type}”"
+        unknown_account_type_title:
+          one: Loại tài khoản không rõ
+          other: Các loại tài khoản không rõ
+        unknown_account_type_description:
+          one: "File QIF này chứa loại tài khoản %{types}, mà %{product_name} không nhận ra. Giao dịch của nó sẽ được nhập như một tài khoản ngân hàng."
+          other: "File QIF này chứa các loại tài khoản %{types}, mà %{product_name} không nhận ra. Giao dịch của chúng sẽ được nhập như một tài khoản ngân hàng."
         empty_state_primary: Không tìm thấy danh mục hoặc nhãn nào trong tệp QIF này.
         empty_state_secondary: Tất cả giao dịch sẽ được nhập mà không có danh mục hoặc nhãn.
         submit: Tiếp tục xem xét
@@ -41,6 +50,40 @@ vi:
     configurations:
       update:
         success: Đã cấu hình nhập dữ liệu thành công.
+        monarch_success: Đã lưu lựa chọn tài khoản.
+      monarch:
+        title: Kiểm tra mỗi tài khoản Monarch
+        description: Chọn mỗi tài khoản đi đâu, nó là loại gì, và mang gì qua.
+        help_title: Mỗi lựa chọn hoạt động thế nào
+        help_account: "Nhập vào một tài khoản mới, đặt tên như bạn thích, hoặc vào một trong các tài khoản thủ công của bạn. Một tài khoản hiện tại giữ tên, loại và các mục riêng của nó, và số dư mở đầu của nó di chuyển tới đầu lịch sử Monarch nếu nó nằm trong đó. Trạng thái của nó theo Trạng thái bạn chọn. Tài khoản có nắm giữ hoặc giao dịch không thể được nhập vào."
+        help_closed: "Chuyển Trạng thái thành Đã đóng cho các tài khoản bạn đã đóng. Chúng rơi xuống 0 vào ngày sau số dư Monarch cuối của chúng và bị ẩn khỏi số dư hiện tại, nhưng ở lại trong lịch sử giá trị ròng của bạn. Các tài khoản đánh dấu không hoạt động không có hoạt động trong %{days} ngày cuối, điều này không luôn có nghĩa chúng đã đóng."
+        help_transactions: Tắt giao dịch để chỉ nhập lịch sử số dư của một tài khoản.
+        help_balance: "Số dư hôm nay bắt đầu tại số dư mới nhất của Monarch. Đổi nó nếu cái đó đã lỗi thời, và nó được ghi là số dư hôm nay. Nhập các số tiền nợ trên thẻ và khoản vay dạng số dương."
+        table_label: Tài khoản Monarch
+        import_column: Nhập
+        account_column: Tên tài khoản
+        destination_column: Nhập vào
+        type_column: Loại
+        status_column: Trạng thái
+        status_open: Mở
+        status_closed: Đã đóng
+        toggle_all_label: "%{column} cho mọi tài khoản"
+        transactions_column: Giao dịch
+        balance_column: Số dư hôm nay
+        import_label: "Nhập %{name}"
+        destination_label: "Nơi nhập %{name}"
+        name_label: "Tên trong Sure cho %{name}"
+        monarch_name: "Trong Monarch: %{name}"
+        type_label: "Loại của %{name}"
+        status_label: "%{name} đang mở"
+        transactions_label: "Nhập các giao dịch của %{name}"
+        balance_label: "Số dư hôm nay cho %{name}"
+        new_account: Tài khoản mới
+        inactive: Không hoạt động
+        last_activity: "Hoạt động cuối %{date}"
+        no_activity: Không hoạt động
+        no_transactions: Không có
+        submit: Xem lại lần nhập
       account_import:
         leave_empty: Để trống
         default: Mặc định
@@ -107,8 +150,26 @@ vi:
         button_label: Tiếp tục
         description: Tải lên tệp CSV đơn giản (như tệp chúng tôi tạo khi bạn xuất dữ liệu). Chúng tôi sẽ tự động ánh xạ các cột cho bạn.
         instructions: Chọn tiếp tục để phân tích CSV và chuyển sang bước làm sạch.
+      merchant_import:
+        button_label: Tiếp tục
+        description: Tải lên một file CSV với nhà cung cấp của bạn. Chúng tôi sẽ tự động ánh xạ các cột cho bạn.
+        instructions: Chọn tiếp tục để phân tích CSV của bạn và chuyển tới bước làm sạch.
       mint_import:
         date_format_label: Định dạng ngày
+        account_optional: Tài khoản (tùy chọn)
+        amount: Số tiền
+        apply_configuration: Áp dụng cấu hình
+        category_optional: Danh mục (tùy chọn)
+        currency: Tiền tệ
+        date: Ngày
+        format: Định dạng
+        incomes_negative: Thu nhập là âm
+        incomes_positive: Thu nhập là dương
+        intro: Chúng tôi đã cấu hình sẵn lần nhập Mint của bạn cho bạn. Tiến tới bước tiếp theo.
+        leave_empty: Để trống
+        name_optional: Tên (tùy chọn)
+        select_format: Chọn định dạng
+        tags_optional: Nhãn (tùy chọn)
       actual_import:
         preconfigured_notice: Chúng tôi đã cấu hình sẵn nhập Actual Budget cho bạn. Vui lòng tiến hành bước tiếp theo.
         leave_empty: Để trống
@@ -123,6 +184,17 @@ vi:
         category_label: Danh mục (tùy chọn)
         notes_label: Ghi chú (tùy chọn)
         apply_configuration: Áp dụng cấu hình
+      ynab_import:
+        preconfigured_notice: Chúng tôi đã cấu hình sẵn lần nhập YNAB của bạn cho bạn. Tiến tới bước tiếp theo.
+        amount_notice: Số tiền được phát hiện tự động từ các cột Outflow và Inflow.
+        leave_empty: Để trống
+        date_label: Ngày
+        date_format_label: Định dạng ngày
+        account_label: Tài khoản (tùy chọn)
+        name_label: Người thụ hưởng (tùy chọn)
+        category_label: Danh mục (tùy chọn)
+        notes_label: Ghi chú (tùy chọn)
+        apply_configuration: Áp dụng cấu hình
       rule_import:
         description: Cấu hình nhập quy tắc. Các quy tắc sẽ được tạo hoặc cập nhật dựa trên dữ liệu CSV.
         process_button: Xử lý quy tắc
@@ -130,6 +202,11 @@ vi:
       show:
         description: Chọn các cột tương ứng với từng trường trong CSV.
         title: Cấu hình nhập dữ liệu
+        template_found: Đã tìm thấy cấu hình mẫu
+        template_description: Chúng tôi tìm thấy một cấu hình từ lần nhập trước cho tài khoản này. Bạn có muốn áp dụng nó cho lần nhập này?
+        manually_configure: Cấu hình thủ công
+        apply_template: Áp dụng mẫu
+        sample_caption: Dữ liệu mẫu từ CSV đã tải lên của bạn
     confirms:
       sure_import:
         title: Xác nhận nhập dữ liệu
@@ -157,9 +234,30 @@ vi:
         tag_mapping_description: Gán tất cả nhãn từ tệp nhập vào các nhãn hiện có của %{product_name}. Bạn cũng có thể thêm nhãn mới hoặc để chưa phân loại.
         tag_mapping_title: Gán nhãn
     uploads:
+      sample_csv:
+        unavailable: Một CSV mẫu không có cho loại nhập này.
+      handle_qif_upload:
+        qif_uploaded: "File QIF đã tải lên thành công."
+        qif_account_required: Chọn một tài khoản cho lần nhập QIF
       update:
         qif_uploaded: "Tệp QIF đã được tải lên thành công."
+        qif_account_required: Chọn một tài khoản cho lần nhập QIF
+        monarch_uploaded: Các export Monarch đã tải lên.
+        monarch_balances_required: Chọn export số dư Monarch.
       show:
+        monarch_title: Tải lên các export Monarch của bạn
+        monarch_description: Mang tài khoản, giao dịch và lịch sử số dư của bạn qua từ Monarch.
+        monarch_export_title: Tải dữ liệu của bạn từ Monarch
+        monarch_export_step_settings_html: "Đăng nhập vào Monarch trên web và mở %{link}."
+        monarch_export_settings_link: Cài đặt → Dữ liệu
+        monarch_export_step_download: Tải giao dịch của bạn và lịch sử số dư tài khoản của bạn, mỗi cái dạng một file CSV.
+        monarch_export_step_upload: Chọn các file bên dưới.
+        monarch_export_help_html: "Monarch giải thích mỗi lượt tải trong %{link}."
+        monarch_export_help_link: bài viết trợ giúp của nó
+        monarch_balances_label: Export số dư
+        monarch_transactions_label: Export giao dịch
+        monarch_transactions_hint: Bỏ export giao dịch ra để chỉ nhập lịch sử số dư.
+        monarch_upload_button: Tải lên các export
         csv_invalid: "Phải là CSV hợp lệ có tiêu đề và ít nhất một hàng dữ liệu"
         drop_csv_title: Thả CSV để tải lên
         drop_csv_subtitle: Tệp của bạn sẽ được tải lên tự động
@@ -198,6 +296,7 @@ vi:
         hint_html: Tải lên tệp <strong>all.ndjson</strong> từ tệp ZIP xuất dữ liệu
         ndjson_invalid: Phải là NDJSON hợp lệ với ít nhất một bản ghi
   imports:
+    configuration_locked: "Dữ liệu của lần nhập này đã ở trong Sure, nên file và lựa chọn của nó không thể đổi. Thử lại để hoàn tất nó, hoặc xóa nó để bắt đầu lại."
     mapping_labels:
       account_type: "Loại tài khoản"
       account: "Tài khoản"
@@ -236,14 +335,35 @@ vi:
       category_parent: "Danh mục cha"
       category_color: "Màu sắc"
       category_icon: "Biểu tượng Lucide"
+      merchant_color: "Màu"
+      merchant_website: "URL trang web"
+    summary:
+      title: "Tóm tắt lần nhập"
+      subtitle: "Điều gì đã xảy ra với mỗi giao dịch trên sao kê này trong %{account}."
+      subtitle_no_account: "Điều gì đã xảy ra với mỗi giao dịch trên sao kê này."
+      extracted: "Tìm thấy trên sao kê"
+      already_recorded: "Đã ghi"
+      already_recorded_hint: "Khớp với một giao dịch tài khoản này đã có, và đánh dấu đã đối soát."
+      imported: "Đã nhập dạng mới"
+      awaiting_review: "Đang chờ được nhập"
+      fully_reconciled:
+        one: "Không có gì cần nhập — giao dịch duy nhất của sao kê đã có sẵn."
+        other: "Không có gì cần nhập — mọi %{count} giao dịch đã có sẵn."
+      statement_evidence_html: "Đã đối soát với %{statement}."
+      close: "Đóng"
     update:
       account_saved: "Đã lưu tài khoản."
+      account_locked: "Lần nhập này đã được xuất bản, nên tài khoản của nó không thể đổi. Hoàn lại nó trước nếu bạn cần nhập nó ở nơi khác."
       invalid_account: "Không tìm thấy tài khoản."
     publish:
       started: "Quá trình nhập đã bắt đầu trong nền."
       max_rows_exceeded: "Tệp nhập vượt quá số hàng tối đa là %{max}."
+      guest_new_categories_or_tags: "Khách không thể tạo danh mục hoặc nhãn. Ánh xạ chúng tới các cái hiện tại hoặc để chúng trống."
     revert:
       started: "Đang hoàn tác nhập dữ liệu trong nền."
+    cancel:
+      cancelled: "Lần nhập đã đánh dấu là thất bại. Bạn có thể thử lại từ trang nhập."
+      not_cancellable: "Lần nhập này không thể đánh dấu là thất bại lúc này — job của nó có thể vẫn đang chạy. Thử lại khi nó đã không hoạt động một giờ."
     apply_template:
       template_applied: "Đã áp dụng mẫu."
       no_template_found: "Không tìm thấy mẫu, vui lòng cấu hình nhập thủ công."
@@ -288,19 +408,24 @@ vi:
       account_import: "Nhập tài khoản"
       mint_import: "Nhập từ Mint"
       actual_import: "Nhập từ Actual"
+      ynab_import: "Nhập YNAB"
+      monarch_import: "Nhập Monarch"
       qif_import: "Nhập từ QIF"
       category_import: "Nhập danh mục"
       rule_import: "Nhập quy tắc"
+      merchant_import: "Nhập nhà cung cấp"
       pdf_import: "Nhập PDF"
       document_import: "Nhập tài liệu"
       sure_import: "Nhập từ Sure"
     steps:
       upload: Tải lên
+      accounts: Tài khoản
       configure: Cấu hình
       clean: Làm sạch
       map: Ánh xạ
       confirm: Xác nhận
       select: Chọn
+      label: "Bước %{step}"
       progress: "Bước %{step} trong %{total}"
     empty:
       message: Không tìm thấy nhập dữ liệu.
@@ -321,9 +446,11 @@ vi:
           account_import: "Tài khoản"
           mint_import: "Mint"
           actual_import: "Actual"
+          ynab_import: "YNAB"
           qif_import: "QIF"
           category_import: "Danh mục"
           rule_import: "Quy tắc"
+          merchant_import: "Nhà cung cấp"
           pdf_import: "PDF"
           document_import: "Tài liệu"
           sure_import: "Sure"
@@ -339,14 +466,18 @@ vi:
           confirm_revert: Thao tác này sẽ xóa các giao dịch đã nhập, nhưng bạn vẫn có thể xem lại và nhập lại dữ liệu bất cứ lúc nào.
           delete: Xóa
           view: Xem
+          mark_failed: Đánh dấu là thất bại
+          confirm_mark_failed: Lần nhập này đã không hoạt động một lúc và job nền của nó có thể đã bị gián đoạn. Đánh dấu nó là thất bại để bạn có thể thử lại? Không dữ liệu đã nhập nào được giữ.
       empty: Chưa có nhập dữ liệu.
     new:
       description: Nhập từ công cụ tài chính hoặc tải lên tệp dữ liệu thô.
       tab_financial_tools: Công cụ tài chính & Tệp
       tab_raw_data: Dữ liệu thô
       import_ynab: Nhập từ YNAB
+      import_monarch: Nhập từ Monarch
       import_accounts: Nhập tài khoản
       import_categories: Nhập danh mục
+      import_merchants: Nhập nhà cung cấp
       import_mint: Nhập từ Mint
       import_actual: Nhập từ Actual Budget
       import_portfolio: Nhập đầu tư
@@ -369,6 +500,8 @@ vi:
       pdf_too_large: Tệp PDF quá lớn. Kích thước tối đa là %{max_size}MB.
       pdf_processing: PDF của bạn đang được xử lý. Bạn sẽ nhận email khi phân tích hoàn tất.
       invalid_pdf: Tệp đã tải lên không phải PDF hợp lệ.
+      missing_upload: Chúng tôi không nhận được file của bạn. Thử tải nó lên lại.
+      duplicate_pdf_unavailable: PDF này đã được lưu dạng một sao kê bạn không thể truy cập.
       document_too_large: Tệp tài liệu quá lớn. Kích thước tối đa là %{max_size}MB.
       invalid_document_file_type: Loại tệp tài liệu không hợp lệ cho kho vector hiện tại.
       document_uploaded: Đã tải lên tài liệu thành công.
@@ -380,14 +513,66 @@ vi:
       finalize_mappings: Vui lòng hoàn tất ánh xạ trước khi tiếp tục.
     ready:
       description: Dưới đây là tóm tắt các mục mới sẽ được thêm vào tài khoản sau khi bạn xuất bản nhập này.
+      monarch_existing_names_title: Tài khoản với các tên này đã tồn tại
+      monarch_existing_names_description: "Bạn đã có các tài khoản tên %{names}. Xuất bản tạo các tài khoản mới bên cạnh chúng. Để nhập vào một trong chúng thay vào đó, chọn nó trên bước Tài khoản."
+      monarch_conflicts_title: Một số số dư hiện tại khác Monarch
+      monarch_conflicts_description:
+        one: "Vào 1 ngày, một tài khoản bạn đang nhập vào đã có một cập nhật số dư khác của Monarch. Giá trị hiện tại của bạn được giữ."
+        other: "Vào %{count} ngày, các tài khoản bạn đang nhập vào đã có các cập nhật số dư khác của Monarch. Các giá trị hiện tại của bạn được giữ."
+      monarch_overlap_title: Giao dịch hiện tại trong cùng kỳ
+      monarch_overlap_description:
+        one: "1 giao dịch hiện tại nằm trong lịch sử Monarch của một tài khoản bạn đang nhập vào và không khớp một giao dịch Monarch. Nó được giữ và đếm vào số dư."
+        other: "%{count} giao dịch hiện tại nằm trong lịch sử Monarch của các tài khoản bạn đang nhập vào và không khớp một giao dịch Monarch. Chúng được giữ và đếm vào số dư."
+      monarch_duplicates_title: Giao dịch đã ở trong Sure bị bỏ qua
+      monarch_duplicates_description:
+        one: "1 giao dịch Monarch đã ở trong tài khoản nó đi vào, từ một lần nhập trước hoặc với cùng ngày và số tiền, nên nó bị bỏ qua."
+        other: "%{count} giao dịch Monarch đã ở trong các tài khoản chúng đi vào, từ một lần nhập trước hoặc với cùng ngày và số tiền, nên chúng bị bỏ qua."
+      monarch_kept_title: Một số số dư mở đầu được để như bạn đã sửa chúng
+      monarch_kept_description: "Hoàn lại lần nhập không khôi phục số dư mở đầu của %{names}, vì nó đã bị đổi sau lần nhập. Kiểm tra nó trước khi nhập lại."
+      monarch_opening_title: Số dư mở đầu sẽ di chuyển
+      monarch_opening_description:
+        one: "Số dư mở đầu của 1 tài khoản hiện tại di chuyển tới đầu lịch sử Monarch của nó. Hoàn lại lần nhập đặt nó trở lại."
+        other: "Số dư mở đầu của %{count} tài khoản hiện tại di chuyển tới đầu lịch sử Monarch của chúng. Hoàn lại lần nhập đặt chúng trở lại."
       title: Xác nhận dữ liệu nhập
       summary_item_label: Mục
       summary_count_label: Số lượng
       empty_summary: Chúng tôi không tìm thấy bản ghi nào có thể nhập trong tệp này.
       publish_import: Xuất bản nhập
       back_to_imports: Quay lại nhập dữ liệu
+      missing_merchant_warning_title: Một số nhà cung cấp bị thiếu khỏi export này
+      missing_merchant_warning_description:
+        one: >-
+          1 tham chiếu nhà cung cấp trong file này trỏ tới một nhà cung cấp không được bao gồm. Điều này có thể xảy ra với một export được lấy trước khi các nhà cung cấp do nhà cung cấp gán được thêm vào export của Sure. Bạn vẫn có thể xuất bản lần nhập này -- bản ghi bị ảnh hưởng sẽ chỉ nhập mà không có nhà cung cấp, và bạn có thể gắn nhãn nó sau.
+        other: >-
+          %{count} tham chiếu nhà cung cấp trong file này trỏ tới các nhà cung cấp không được bao gồm. Điều này có thể xảy ra với một export được lấy trước khi các nhà cung cấp do nhà cung cấp gán được thêm vào export của Sure. Bạn vẫn có thể xuất bản lần nhập này -- các bản ghi bị ảnh hưởng sẽ chỉ nhập mà không có nhà cung cấp, và bạn có thể gắn nhãn chúng sau.
+      skipped_recurring_description:
+        one: >-
+          1 giao dịch định kỳ không có tên và nhà cung cấp của nó bị thiếu, nên nó sẽ bị bỏ qua. Các giao dịch định kỳ được phát hiện tự động được xây lại sau lần nhập.
+        other: >-
+          %{count} giao dịch định kỳ không có tên và nhà cung cấp của chúng bị thiếu, nên chúng sẽ bị bỏ qua. Các giao dịch định kỳ được phát hiện tự động được xây lại sau lần nhập.
+      reused_taxonomy_notice_title: Một số danh mục, nhãn hoặc nhà cung cấp đã tồn tại
+      reused_taxonomy_notice_description:
+        one: >-
+          1 danh mục, nhãn hoặc nhà cung cấp trong file này đã tồn tại trong tài khoản của bạn (ví dụ, từ các danh mục mặc định của onboarding). Nó sẽ được tái dùng và cập nhật bằng dữ liệu của file này thay vì tạo một bản sao.
+        other: >-
+          %{count} danh mục, nhãn hoặc nhà cung cấp trong file này đã tồn tại trong tài khoản của bạn (ví dụ, từ các danh mục mặc định của onboarding). Chúng sẽ được tái dùng và cập nhật bằng dữ liệu của file này thay vì tạo các bản sao.
+      provider_merchant_diff_title: Một số nhà cung cấp đã tồn tại với chi tiết khác
+      provider_merchant_diff_description:
+        one: >-
+          1 nhà cung cấp trong file này đã tồn tại với chi tiết khác. Nhà cung cấp hiện tại sẽ được giữ và giá trị của file này sẽ không được áp dụng.
+        other: >-
+          %{count} nhà cung cấp trong file này đã tồn tại với chi tiết khác. Các nhà cung cấp hiện tại sẽ được giữ và giá trị của file này sẽ không được áp dụng.
+      provider_merchant_diff_summary: Xem khác biệt
+      provider_merchant_diff_none: không có
+      provider_merchant_diff_fields:
+        website_url: Trang web
+        name: Tên
+        provider_merchant_id: ID nhà cung cấp
+      provider_merchant_diff_row: "%{field}: giữ %{kept}, file có %{imported}"
     errors:
       custom_column_requires_inflow: "Nhập cột tùy chỉnh yêu cầu phải chọn cột dòng vào"
+      interrupted: "Worker nền bị gián đoạn trước khi việc này hoàn tất. Dữ liệu đã nhập đã được hoàn lại — bạn có thể thử lại an toàn."
+      presumed_lost: "Đã đánh dấu là thất bại sau khi job nền được cho là đã mất. Dữ liệu đã nhập đã được hoàn lại — bạn có thể thử lại an toàn."
     document_types:
       bank_statement: Sao kê ngân hàng
       credit_card_statement: Sao kê thẻ tín dụng
@@ -408,6 +593,7 @@ vi:
       complete_title: Tài liệu đã được phân tích
       complete_description: Chúng tôi đã phân tích PDF và đây là kết quả.
       document_type_label: Loại tài liệu
+      source_statement: Sao kê nguồn
       summary_label: Tóm tắt
       email_sent_notice: Email đã được gửi đến bạn với các bước tiếp theo.
       back_to_imports: Quay lại nhập dữ liệu
@@ -415,8 +601,12 @@ vi:
       unknown_state_description: Nhập này ở trạng thái không mong đợi. Vui lòng quay lại nhập dữ liệu.
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Xử lý thất bại: %{error}"
+      errors:
+        provider_no_pdf_support: Nhà cung cấp AI không hỗ trợ xử lý PDF
       ready_for_review_title: Sẵn sàng xem xét
-      ready_for_review_description: "Chúng tôi đã trích xuất %{count} giao dịch từ sao kê. Xem xét và xuất bản để thêm vào tài khoản."
+      ready_for_review_description:
+        one: "%{count} giao dịch từ sao kê của bạn chưa ở trong tài khoản này. Xem lại và xuất bản nó để thêm nó."
+        other: "%{count} giao dịch từ sao kê của bạn chưa ở trong tài khoản này. Xem lại và xuất bản chúng để thêm chúng."
       transactions_extracted: Giao dịch đã trích xuất
       transactions_extracted_count:
         one: "%{count} giao dịch"
@@ -431,5 +621,12 @@ vi:
         one: "Xuất bản %{count} giao dịch"
         other: "Xuất bản %{count} giao dịch"
       review_transactions: Xem xét giao dịch
+      view_summary: Xem tóm tắt lần nhập
+      already_recorded_note:
+        one: "%{count} đã ở trong tài khoản này và đã được khớp với sao kê."
+        other: "%{count} đã ở trong tài khoản này và đã được khớp với sao kê."
+      complete_fully_reconciled:
+        one: "Mọi giao dịch trên sao kê này đã ở trong tài khoản của bạn. %{count} đã được khớp và đánh dấu đã đối soát — không có gì cần nhập."
+        other: "Mọi giao dịch trên sao kê này đã ở trong tài khoản của bạn. Mọi %{count} đã được khớp và đánh dấu đã đối soát — không có gì cần nhập."
       select_account_to_continue: Vui lòng chọn tài khoản ở trên để tiếp tục.
       unknown_document_type: Không xác định

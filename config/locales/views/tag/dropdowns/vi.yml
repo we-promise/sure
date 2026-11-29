@@ -1,0 +1,9 @@
+---
+vi:
+  tag:
+    dropdowns:
+      show:
+        empty: Chưa có nhãn nào
+        manage: Quản lý nhãn
+        no_tags: Không tìm thấy nhãn nào
+        search_placeholder: Tìm kiếm

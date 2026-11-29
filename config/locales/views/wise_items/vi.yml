@@ -1,5 +1,170 @@
 vi:
   wise_items:
+    profile_types:
+      personal: Cá nhân
+      business: Doanh nghiệp
+    entries:
+      default_name: Giao dịch Wise
+      fee_name: Phí Wise
+      refund_name: Hoàn tiền Wise
+    activities:
+      jar_deposit: Chuyển vào Jar
+      jar_withdrawal: Chuyển từ Jar
+      transfer_to_jar: "Chuyển vào %{jar}"
+      transfer_from_jar: "Chuyển từ %{jar}"
+      interest: Lãi Wise
+      asset_fee: Phí Wise Assets
+      default_name: Hoạt động Wise
+    sync_status:
+      no_accounts: Không tìm thấy tài khoản
+      all_synced:
+        one: "Đã đồng bộ %{count} tài khoản"
+        other: "Đã đồng bộ %{count} tài khoản"
+      partial_setup: "Đã đồng bộ %{synced}, %{pending} cần thiết lập"
+    create:
+      no_profiles_found: Không tìm thấy hồ sơ Wise. Kiểm tra API token của bạn.
+      invalid_token: API token không hợp lệ. Kiểm tra và thử lại.
+      connection_failed: Không kết nối được Wise. Thử lại sau.
+    destroy:
+      success: Đã gỡ kết nối Wise
+    update:
+      success: Đã cập nhật kết nối Wise
+    sync:
+      success: Đã bắt đầu đồng bộ
+    syncer:
+      importing_accounts: Đang nhập tài khoản từ Wise...
+      checking_account_configuration: Đang kiểm tra cấu hình tài khoản...
+      accounts_need_setup:
+        one: "%{count} tài khoản cần thiết lập..."
+        other: "%{count} tài khoản cần thiết lập..."
+      processing_transactions: Đang xử lý giao dịch...
+      calculating_balances: Đang tính số dư...
+      credentials_invalid: API token của Wise không hợp lệ hoặc không đủ quyền
+      failed: Đồng bộ thất bại. Thử lại hoặc liên hệ hỗ trợ.
+      import_failed: Nhập Wise thất bại.
+      accounts_failed:
+        one: "%{count} số dư nhập thất bại."
+        other: "%{count} số dư nhập thất bại."
+      transactions_failed:
+        one: "%{count} số dư có giao dịch nhập thất bại."
+        other: "%{count} số dư có giao dịch nhập thất bại."
+      account_processing_failed:
+        one: "%{count} tài khoản Wise thất bại trong khi xử lý."
+        other: "%{count} tài khoản Wise thất bại trong khi xử lý."
+      account_sync_failed:
+        one: "%{count} đồng bộ tài khoản Wise không lên lịch được."
+        other: "%{count} đồng bộ tài khoản Wise không lên lịch được."
+      fetch_failed:
+        one: "%{count} yêu cầu Wise thất bại. Đồng bộ tiếp theo sẽ thử lại."
+        other: "%{count} yêu cầu Wise thất bại. Đồng bộ tiếp theo sẽ thử lại chúng."
     provider_panel:
+      add_connection: Thêm kết nối Wise
+      token_label: API token
+      token_placeholder: Dán API token cá nhân Wise của bạn
+      keep_token_placeholder: Để trống để giữ token hiện tại
+      connection_name_label: Tên kết nối
+      connection_name_placeholder: Wise Personal
+      sync_start_date_label: Nhập giao dịch từ
+      sync_start_date_help: Sao kê Wise được nhập từ ngày này trở đi. Để mặc định cho tới một năm lịch sử.
+      import_all_history_label: Nhập toàn bộ lịch sử giao dịch
+      import_all_history_help: Nhập toàn bộ lịch sử Wise (chuyển khoản, hoạt động và sao kê) thay vì chỉ năm cuối. Mỗi số dư sau đó bắt đầu tại 0 vào ngày Wise mở nó.
+      connect: Kết nối Wise
+      update_connection: Cập nhật kết nối
+      setup_accounts: Thiết lập tài khoản
+      sync: Đồng bộ
+      disconnect: Ngắt kết nối
+      disconnect_label: "Ngắt kết nối %{name}"
+      disconnect_confirm: "Bạn chắc muốn ngắt kết nối %{name}? Việc này sẽ xóa mọi dữ liệu tài khoản đã đồng bộ."
+      sandbox_note_html: "Dùng URL cơ sở <strong>sandbox</strong> (<code>https://api.wise-sandbox.com</code>) để kiểm thử. Đặt <code>WISE_BASE_URL</code> trong môi trường của bạn."
+      encryption_warning:
+        title: Mã hóa cơ sở dữ liệu chưa được cấu hình
+        message: Cấu hình khóa mã hóa Active Record trước khi thêm token Wise trong production. Không có mã hóa, token được lưu dạng văn bản thường.
       instructions:
+        sign_in_html: "Truy cập %{link} và đăng nhập vào tài khoản của bạn"
         open_tokens: Đi tới Settings → Connect and manage apps → Developer tools → API tokens
+        create_token: "Tạo một API token cá nhân mới với quyền chỉ đọc"
+        copy_token_html: "Sao chép token và dán nó vào bên dưới. Sure chỉ dùng nó để đồng bộ số dư và giao dịch của bạn."
+      sca:
+        title: Xác thực khách hàng mạnh (SCA)
+        description: Wise yêu cầu thử thách one-time-token đã ký để đọc sao kê giao dịch đầy đủ, bao gồm khoản thanh toán đến. Tạo một cặp khóa ở đây và đăng ký khóa công khai với Wise để bật điều này.
+        public_key_label: Khóa công khai (PEM)
+        registered_help_html: "Đăng ký khóa này với Wise: Cài đặt → Kết nối và quản lý ứng dụng → Công cụ nhà phát triển → Khóa công khai → Thêm khóa công khai."
+        copy: Sao chép
+        copied: Đã sao chép!
+        generate: Tạo cặp khóa
+        regenerate: Tạo lại cặp khóa
+        regenerate_confirm: "Việc này tạo một cặp khóa mới. Wise sẽ tiếp tục chấp nhận khóa công khai trước cho tới khi bạn tự gỡ nó trong tài khoản Wise của mình — Sure không có cách thu hồi nó từ xa. Bạn sẽ cần đăng ký khóa công khai mới với Wise trước khi sao kê có thể đồng bộ lại. Tiếp tục?"
+    provider_connection:
+      default_name: Wise
+      default_description: Kết nối tài khoản đa tiền tệ Wise của bạn
+      name: "Wise — %{name}"
+      description: "Kết nối bằng %{name}"
+    link_profiles:
+      session_expired: Phiên đã hết hạn. Thử kết nối lại.
+      no_profiles_selected: Chọn ít nhất một hồ sơ.
+      already_connected: Mọi hồ sơ đã chọn đã được kết nối.
+      success:
+        one: "Đã kết nối thành công %{count} hồ sơ Wise"
+        other: "Đã kết nối thành công %{count} hồ sơ Wise"
+    select_profiles:
+      session_expired: Phiên đã hết hạn. Thử kết nối lại.
+      title: Chọn hồ sơ Wise
+      subtitle: Chọn hồ sơ nào để kết nối
+      description: Tài khoản Wise của bạn có nhiều hồ sơ. Chọn những cái bạn muốn đồng bộ với Sure.
+      unnamed_profile: "(Hồ sơ không tên)"
+      already_connected_label: Đã kết nối
+      connect: Kết nối hồ sơ đã chọn
+      cancel: Hủy
+    wise_item:
+      deletion_in_progress: đang xóa...
+      syncing: Đang đồng bộ...
+      error: Lỗi đồng bộ
+      status: "Đã đồng bộ %{timestamp} trước"
+      status_never: Chưa bao giờ đồng bộ
+      status_with_summary: "Lần đồng bộ cuối %{timestamp} trước — %{summary}"
+      delete: Ngắt kết nối
+      setup_needed: Tài khoản mới sẵn sàng để thiết lập
+      setup_description: "Đã liên kết %{linked} trong %{total} tài khoản. Tạo tài khoản Sure cho số dư tiền tệ Wise của bạn."
+      setup_action: Thiết lập tài khoản
+      no_accounts_title: Chưa có tài khoản nào được liên kết
+      no_accounts_description: Chạy một lần đồng bộ để khám phá số dư Wise của bạn, rồi liên kết chúng với tài khoản Sure.
+    setup_accounts:
+      title: Thiết lập tài khoản Wise
+      subtitle: Liên kết số dư tiền tệ Wise của bạn
+      description: Tạo một tài khoản Sure cho mỗi số dư tiền tệ Wise bạn muốn theo dõi. Mỗi tiền tệ trở thành tài khoản riêng của nó.
+      no_accounts_to_setup: Mọi tài khoản đã được thiết lập
+      all_accounts_linked: Mọi số dư tiền tệ Wise của bạn đã được liên kết với tài khoản Sure.
+      create_account: Tạo tài khoản
+      done: Xong
+    select_accounts:
+      title: Chọn số dư Wise
+      description: Chọn số dư tiền tệ Wise bạn muốn liên kết với tài khoản %{product_name} của bạn.
+      no_accounts_found: Mọi số dư Wise đã được liên kết với tài khoản Sure.
+      no_connection: Không tìm thấy kết nối Wise. Kết nối Wise trong Cài đặt nhà cung cấp trước.
+      link_account: Liên kết số dư
+      cancel: Hủy
+    select_existing_account:
+      not_found: Không tìm thấy tài khoản hoặc số dư Wise.
+      title: "Liên kết %{account_name} với Wise"
+      description: Chọn số dư tiền tệ Wise để liên kết với tài khoản này. Giao dịch sẽ được đồng bộ tự động.
+      no_accounts_found: Không tìm thấy số dư Wise chưa liên kết.
+      link_account: Liên kết số dư
+      cancel: Hủy
+    link_accounts:
+      not_found: Không tìm thấy số dư Wise.
+      success: Đã liên kết thành công số dư Wise với tài khoản.
+      failed: Không liên kết được số dư Wise. Thử lại.
+    link_existing_account:
+      not_found: Không tìm thấy tài khoản hoặc số dư Wise.
+      account_already_linked: Tài khoản này đã được liên kết với một nhà cung cấp.
+      unsupported_account_type: Số dư Wise chỉ có thể liên kết với tài khoản tiền mặt.
+      currency_mismatch: "Số dư Wise này là %{balance_currency}, nhưng tài khoản là %{account_currency}. Chọn một số dư trong tiền tệ của tài khoản."
+      success: "Đã liên kết thành công %{account_name} với Wise"
+      failed: Không liên kết được tài khoản. Thử lại.
+    complete_account_setup:
+      not_found: Không tìm thấy số dư Wise.
+      success: Tài khoản đã tạo và liên kết thành công.
+      failed: Không tạo được tài khoản. Thử lại.
+    generate_sca_keypair:
+      success: Cặp khóa SCA mới đã tạo. Đăng ký khóa công khai với Wise để hoàn tất bật nó.
+      failed: Không tạo được một cặp khóa SCA mới. Thử lại.

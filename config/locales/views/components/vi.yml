@@ -1,6 +1,8 @@
 ---
 vi:
   UI:
+    period_picker:
+      aria_label: "Kỳ thời gian: %{period}"
     account:
       activity_feed:
         toggle_selection_checkboxes: Bật/tắt chọn
@@ -58,6 +60,32 @@ vi:
           start_principal: Số dư gốc đầu ngày
           start_value: Giá trị tài sản đầu ngày
       chart:
+        loan:
+          actual: Số dư đã ghi
+          scheduled: Lịch gốc
+          projected: Dự phóng từ hôm nay
+          today: Hôm nay
+          interactive_chart: biểu đồ tương tác
+          no_payoff: không nằm trong lịch trả hiện tại
+          aria_description: Biểu đồ số dư khoản vay. Số dư đã ghi %{current_balance}. Trả hết theo lịch gốc %{scheduled_payoff_date}. Trả hết dự phóng từ số dư hôm nay %{projected_payoff_date}.
+          aria_extra_payoff: Trả hết dự phóng với khoản trả thêm %{date}.
+          extra: Với khoản trả thêm
+          aria_actual_history_starts: Lịch sử số dư đã ghi bắt đầu %{date}.
+          aria_interest_share: Trong các khoản trả của năm đầu khoảng %{first}% số tiền đã trả là lãi; trong năm cuối, khoảng %{last}%.
+          aria_interest_share_overall: Trong mọi khoản trả khoảng %{share}% số tiền đã trả là lãi.
+          aria_composition: Tooltip trên mỗi khoản trả theo lịch chia nó thành %{principal} và %{interest}.
+          interest_share: Phần lãi
+          principal_share: Phần gốc
+          projected_payoff: Trả hết dự phóng
+          months_saved:
+            one: "Sớm hơn lịch %{count} tháng"
+            other: "Sớm hơn lịch %{count} tháng"
+          on_schedule: Đúng lịch
+          interest_saved: Lãi tiết kiệm được
+          not_converged: Với khoản trả hiện tại, số dư này không trả hết trước hạn gốc; %{balloon} vẫn còn nợ.
+          projection_basis: So sánh số dư đã ghi hôm nay với số dư của lịch trong cùng ngày. Một khoản trả đăng trước ngày lịch của nó đọc là đi trước cho tới ngày đó; một khoản đăng sau đọc là tụt lại.
+          legend: Chuỗi biểu đồ
+          since_start: từ khi khoản vay bắt đầu
         no_data_available: "Không có dữ liệu"
         title:
           balance: Số dư
@@ -66,16 +94,21 @@ vi:
           estimated_property_value: Giá trị bất động sản ước tính
           estimated_vehicle_value: Giá trị phương tiện ước tính
           holdings_value: Giá trị danh mục
+          loan_remaining_balance: Số dư còn lại
           remaining_principal_balance: Số dư gốc còn lại
           total_account_value: Tổng giá trị tài khoản
+          total_gains: Tổng lãi
         views:
           cash: Tiền mặt
+          gains: Lãi / ROI
           holdings: Danh mục
           total_value: Tổng giá trị
         vs_available_history: so với lịch sử hiện có
       activity_date:
         balance_tooltip: "Số dư cuối ngày, sau tất cả giao dịch và điều chỉnh"
         no_balance_data: "Không có dữ liệu số dư cho ngày này"
+        projected: "Dự phóng"
+        projected_balance_tooltip: "Một ước tính: số dư hiện tại cộng các bút toán đã lên lịch tới ngày này"
   ds:
     alert:
       variants:
@@ -95,6 +128,9 @@ vi:
       trigger_label: Thêm thông tin
     link:
       opens_in_new_tab: (mở trong tab mới)
+    icon_picker:
+      no_matching_icons: Không có biểu tượng khớp
+      search_placeholder: Tìm biểu tượng...
   provider_sync_summary:
     title: Tóm tắt đồng bộ
     last_sync: "Đồng bộ lần cuối: %{time_ago} trước"

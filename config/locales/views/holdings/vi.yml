@@ -52,6 +52,17 @@ vi:
       no_holdings: Không có danh mục nắm giữ.
       return: Tổng lợi nhuận
       weight: Tỷ trọng
+    lots:
+      title: Lô
+      opening: Giữ trước giao dịch đầu tiên
+      unknown: Không rõ mỗi đơn vị
+      per_unit: "%{amount} mỗi đơn vị"
+      total_cost_label: Tổng đã trả cho lô này
+      total_cost_hint: Toàn bộ lô tốn bao nhiêu khi bạn mua nó. Xóa giao dịch của nó loại bỏ lô và chi phí bạn đã đặt.
+      save: Lưu
+      unlock: Xóa chi phí thủ công
+      provider_cost_hint: Nhà cung cấp của bạn cung cấp chi phí của vị thế này, nên chi phí lô của nó không đặt được.
+      provider_cost_clear_hint: Một chi phí bạn đặt trước đó vẫn có thể xóa.
     missing_price_tooltip:
       description: Khoản đầu tư này có giá trị bị thiếu và chúng tôi không thể tính lợi nhuận hoặc giá trị.
       missing_data: Thiếu dữ liệu

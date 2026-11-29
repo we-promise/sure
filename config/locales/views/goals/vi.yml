@@ -1,0 +1,381 @@
+---
+vi:
+  goals:
+    currency_warning:
+      title: Một số số dư không được tính
+      body:
+        one: "Chưa có tỷ giá %{from} → %{to}, nên số dư %{from} bị loại khỏi tổng này."
+        other: "Chưa có tỷ giá từ %{from} sang %{to}, nên các số dư đó bị loại khỏi tổng này."
+      settings_link: Cài đặt nhà cung cấp tỷ giá
+    color_picker:
+      trigger_label: Chọn màu và biểu tượng
+      color_heading: Màu
+      icon_heading: Biểu tượng
+      poor_contrast: Độ tương phản kém, chọn màu tối hơn hoặc
+      auto_adjust: tự điều chỉnh.
+    index:
+      title: Mục tiêu
+      subtitle: Tiết kiệm cho điều quan trọng.
+      new_goal: Mục tiêu mới
+      empty_filtered: Không có mục tiêu nào khớp.
+      pending_pledges_callout: Bạn có cam kết đang chờ. Sure sẽ xác nhận chúng ở lần đồng bộ tiếp theo.
+      kpi:
+        contributed_label: Đã đóng góp · 30 ngày qua
+        velocity_delta_up: "↑ %{percent}%% so với 30 ngày trước"
+        velocity_delta_down: "↓ %{percent}%% so với 30 ngày trước"
+        velocity_delta_flat: so với 30 ngày trước
+        velocity_delta_zero_base: 30 ngày hoạt động đầu tiên
+        needs_this_month_label: Cần tháng này
+        needs_this_month_sub:
+          one: 1 mục tiêu chậm tiến độ
+          other: "%{count} mục tiêu chậm tiến độ"
+        needs_this_month_zero_sub: Không có mục tiêu chậm tiến độ
+        on_track_label: Mục tiêu đúng tiến độ
+        on_track_value: "%{on_track} trong %{total}"
+        on_track_sub_parts:
+          reached:
+            one: 1 đã đạt
+            other: "%{count} đã đạt"
+          behind:
+            one: 1 chậm
+            other: "%{count} chậm"
+          no_date:
+            one: 1 không có hạn
+            other: "%{count} không có hạn"
+          paused:
+            one: 1 đã tạm dừng
+            other: "%{count} đã tạm dừng"
+          pace_unknown:
+            one: 1 không rõ tiến độ
+            other: "%{count} không rõ tiến độ"
+        on_track_sub_all_good: Mọi mục tiêu đang hoạt động đúng tiến độ
+        on_track_all_caught_up: Đã bắt kịp tất cả
+      goals_section:
+        heading: Mục tiêu
+        subtitle: Tiết kiệm cho điều quan trọng.
+      ongoing_section:
+        heading: Mục tiêu
+      archived_section:
+        heading: Đã lưu trữ
+      search:
+        placeholder: Tìm mục tiêu…
+        aria_label: Tìm mục tiêu
+        empty: Không có mục tiêu nào khớp.
+        empty_with_query: "Không có mục tiêu nào khớp \"%{query}\"."
+        empty_with_filter: Không có mục tiêu nào khớp bộ lọc này.
+        empty_with_both: "Không có mục tiêu nào khớp \"%{query}\" với bộ lọc này."
+        clear_search: Xóa tìm kiếm
+        show_all: Hiện tất cả
+      chips_aria: Lọc mục tiêu theo trạng thái
+      chips:
+        all: Tất cả
+        on_track: Đúng tiến độ
+        behind: Chậm
+        no_target_date: Mở
+        paused: Đã tạm dừng
+        completed: Đã hoàn thành
+    new:
+      heading: Mục tiêu mới
+      subtitle: Tiết kiệm cho điều cụ thể.
+    edit:
+      heading: Sửa mục tiêu
+      save: Lưu thay đổi
+    create:
+      success: Đã tạo mục tiêu.
+    update:
+      success: Đã cập nhật mục tiêu.
+    destroy:
+      success: Đã xóa mục tiêu.
+    pause:
+      success: Đã tạm dừng mục tiêu.
+      invalid_transition: Mục tiêu không thể tạm dừng từ trạng thái hiện tại.
+    resume:
+      success: Đã tiếp tục mục tiêu.
+      invalid_transition: Mục tiêu không thể tiếp tục từ trạng thái hiện tại.
+    complete:
+      success: Đã đánh dấu mục tiêu hoàn thành.
+      invalid_transition: Mục tiêu không thể hoàn thành từ trạng thái hiện tại.
+    archive:
+      success: Đã lưu trữ mục tiêu.
+      invalid_transition: Mục tiêu không thể lưu trữ từ trạng thái hiện tại.
+    unarchive:
+      success: Đã khôi phục mục tiêu.
+      invalid_transition: Mục tiêu không thể khôi phục từ trạng thái hiện tại.
+    reopen:
+      success: Đã mở lại mục tiêu.
+      invalid_transition: Mục tiêu không thể mở lại từ trạng thái hiện tại.
+    consume:
+      title: Ghi một khoản chi
+      subtitle: "%{goal}"
+      amount_label: Bạn đã dùng bao nhiêu?
+      amount_hint: "%{saved} hiện đang bảo chứng mục tiêu này."
+      account_label: Từ tài khoản nào?
+      earmark_note: Số tiền bạn ghi ngừng được dành riêng cho mục tiêu này, nên các mục tiêu khác của bạn trên tài khoản đó lấy lại phần của chúng.
+      goal_currency_hint: "Nhập số tiền bằng %{currency}. Đối với tài khoản bằng loại tiền khác, nó được quy đổi theo tỷ giá hôm nay trước khi trừ khỏi khoản dành riêng của tài khoản đó."
+      cancel: Hủy
+      submit: Ghi nó
+      success: "%{amount} đã ghi là đã dùng."
+      errors:
+        missing_exchange_rate: Chưa có tỷ giá cho loại tiền của tài khoản này, nên khoản chi này không ghi được.
+        non_positive: Nhập số tiền lớn hơn không.
+        maintained: Một quỹ dự trữ được rút xuống và nạp lại, không phải chi — khoản thiếu của nó đã hiện trên mục tiêu.
+        exceeds_target: Đó là nhiều hơn mục tiêu này từng đặt ra để tiết kiệm.
+        account_required: Mục tiêu này được cấp bởi nhiều tài khoản — nói tiền ra từ tài khoản nào.
+        account_not_linked: Tài khoản đó không cấp cho mục tiêu này.
+        not_active: Mục tiêu này không còn hoạt động, nên không ghi được gì vào nó.
+        exceeds_earmark: Đó là nhiều hơn mục tiêu đã dành riêng trên tài khoản này.
+        transaction_already_claimed: Dòng tiền ra đó đã được quy thuộc.
+        transaction_not_found: Dòng tiền ra đó không còn khả dụng để quy thuộc.
+        no_linked_account: Mục tiêu này không còn tài khoản cấp nào.
+    unattributed_outflows:
+      heading: Tiền đã rời các tài khoản này
+      body: Nếu bất kỳ khoản nào trong này được chi cho %{goal}, nói vậy và nó ngừng tính vào mục tiêu.
+      attribute: Đúng là nó
+    show:
+      edit: Sửa
+      consume: Tôi đã dùng một phần tiền này
+      pause: Tạm dừng
+      resume: Tiếp tục
+      complete: Đánh dấu hoàn thành
+      archive: Lưu trữ
+      unarchive: Khôi phục
+      reopen: Mở lại mục tiêu
+      delete: Xóa
+      reserve_shortfall:
+        heading: Quỹ dự trữ dưới số dư mục tiêu của nó
+        body: "Bạn đang giữ %{saved} trong %{target}. Thêm %{missing} để đưa nó về số dư mục tiêu."
+      record_pledge_cta: Ghi cam kết
+      pledge_just_transferred: Ghi một chuyển khoản bạn đã thực hiện
+      pledge_just_saved: Ghi tiền bạn đã để dành
+      funding_accounts_heading: Tài khoản cấp
+      funding_accounts:
+        earmarked_of: "%{earmarked} dành riêng trong %{balance}"
+        converted: "≈ %{amount}"
+        rate_unavailable: Chưa có tỷ giá, nên tài khoản này không được tính.
+        empty:
+          heading: Chưa liên kết tài khoản cấp nào
+          body: Sửa mục tiêu để liên kết các tài khoản tiền gửi bạn tiết kiệm vào.
+      notes: Ghi chú
+      funding_last_30d: 30 ngày qua
+      funding_last_90d: 90 ngày qua
+      status_callout:
+        depleted: "%{amount} dưới số dư mục tiêu của nó — nạp thêm để đưa quỹ dự trữ về"
+        behind: "tiết kiệm thêm %{amount}/tháng để bắt kịp"
+        behind_covered: "cam kết đang chờ khép khoảng cách"
+        on_track: "đạt mục tiêu khoảng %{date}"
+        no_target_date: "đặt ngày mục tiêu để dự phóng vạch đích"
+        pace_unknown: "chưa đo được tiến độ từ các tài khoản này; điều đó cần một cập nhật số dư trong năm qua và một năm lịch sử số dư"
+      pending_pledge:
+        title:
+          zero: "Đang chờ: %{amount} vào %{account} · hết hạn hôm nay"
+          one: "Đang chờ: %{amount} vào %{account} · còn 1 ngày"
+          other: "Đang chờ: %{amount} vào %{account} · còn %{count} ngày"
+        body_transfer: Tự xác nhận khi Sure phát hiện một khoản gửi khớp ở lần đồng bộ tiếp theo.
+        body_manual: Xác nhận ở lần sửa số dư thủ công tiếp theo của bạn.
+        pledged_at: "Đã cam kết %{time_ago} trước"
+        extend: Gia hạn 7 ngày
+        cancel: Hủy
+        confirm_cancel_title: Hủy cam kết này?
+        confirm_cancel_body: "Cam kết %{amount} sẽ bị xóa. Bạn có thể ghi cái mới bất cứ lúc nào."
+        confirm_cancel_cta: Hủy cam kết
+      header:
+        target: "Mục tiêu %{amount}"
+        target_by: "Mục tiêu %{amount} trước %{date}"
+        target_by_past: "Mục tiêu %{amount} · đã đến hạn %{date}"
+      ring:
+        including_used: "Bao gồm %{amount} đã dùng"
+        saved: Đã tiết kiệm
+        of: "trong %{target}"
+        to_go: "còn %{amount}"
+        of_target: của mục tiêu
+        market_value: "Giá trị thị trường %{amount}"
+        basis:
+          balance: Tính cái các tài khoản đáng giá hôm nay
+          contributions: Chỉ tính cái bạn đã bỏ vào
+        basis_at_completion:
+          balance: Đã tính cái các tài khoản đáng giá khi mục tiêu hoàn thành
+          contributions: Đã tính chỉ cái bạn đã bỏ vào khi mục tiêu hoàn thành
+        aria_label: "Mục tiêu hoàn thành %{percent}%. %{amount} trong %{target} đã tiết kiệm."
+        aria_label_with_used: "Mục tiêu hoàn thành %{percent}%. %{amount} trong %{target}, bao gồm %{used} đã dùng."
+      projection:
+        heading: Dự phóng
+        legend_saved: Đã tiết kiệm
+        legend_projection: Dự phóng
+        legend_required: Yêu cầu
+        reserve: "Một quỹ dự trữ giữ một số dư mục tiêu, nên không có vạch đích để dự phóng."
+        reached: Bạn đã đạt mục tiêu. Không cần dự phóng.
+        no_target_date: Chưa đặt ngày mục tiêu. Đặt một ngày để dự phóng vạch đích.
+        no_pace: Chưa có khoản gửi nào. Thêm tiền vào tài khoản liên kết để bắt đầu dự phóng.
+        pace_unknown: Chưa đủ lịch sử trên các tài khoản này để đo tiến độ, nên không có dự phóng.
+        behind: Đang thiếu ở tiến độ hiện tại.
+        on_track_html: Ở tiến độ hiện tại, bạn sẽ đạt mục tiêu này khoảng <strong class="text-primary whitespace-nowrap">%{date}</strong>.
+        aria_label: "Biểu đồ dự phóng cho %{name}"
+        today_marker: Hôm nay
+        tooltip_projected: "Dự phóng: %{amount}"
+        tooltip_saved: "Đã tiết kiệm: %{amount}"
+        tooltip_target_relation: "%{percent}% của mục tiêu %{target}"
+      catch_up:
+        title: "Tiết kiệm thêm %{amount}/tháng để bắt kịp"
+        body: "Tiến độ hiện tại %{avg}/tháng · yêu cầu %{required}/tháng để đạt mục tiêu của bạn."
+        adjust_target_cta: Thay vào đó điều chỉnh mục tiêu
+      confirm_complete_title: Đánh dấu mục tiêu này hoàn thành?
+      confirm_complete_body: Tiền dành riêng cho nó được giải phóng cho các mục tiêu khác của bạn trên cùng tài khoản. Nó rời danh sách Đang diễn ra, và bạn vẫn có thể lưu trữ hoặc khôi phục nó sau.
+      confirm_complete_body_short: "Bạn đang ở %{progress}%, %{saved} trong %{target}. Đánh dấu hoàn thành ghi điều này là thành tựu của bạn thay vì mục tiêu gốc. Tiếp tục, hay đóng cái này và thay vào đó điều chỉnh mục tiêu?"
+      confirm_complete_cta: Đánh dấu hoàn thành
+      confirm_archive_title: Lưu trữ mục tiêu này?
+      confirm_archive_body: Mục tiêu đã lưu trữ biến mất khỏi danh sách chính. Bạn có thể khôi phục chúng sau. Lưu trữ không ghi lại cái bạn đã đạt — đánh dấu mục tiêu hoàn thành trước nếu bạn muốn giữ điều đó.
+      confirm_archive_cta: Lưu trữ
+      confirm_delete_title: Xóa mục tiêu này?
+      confirm_delete_body: "%{name} và lịch sử cam kết của nó bị xóa vĩnh viễn. Tài khoản liên kết, số dư và giao dịch của bạn không bị ảnh hưởng. Để giữ nó làm bản ghi thay vào đó, hãy lưu trữ nó."
+      confirm_delete_cta: Xóa mục tiêu
+      paused_banner:
+        title: Mục tiêu này đã tạm dừng
+        body: Tiếp tục nó để theo dõi tiến độ của bạn.
+        resume_cta: Tiếp tục mục tiêu
+      archived_banner:
+        title: Mục tiêu này đã lưu trữ
+        body: Khôi phục nó để tiếp tục đóng góp, hoặc để nó làm bản ghi.
+        restore_cta: Khôi phục mục tiêu
+      celebration:
+        heading_reserve: Quỹ dự trữ nguyên vẹn
+        body_reserve: "Quỹ dự trữ của bạn đang ở số dư mục tiêu, %{saved} trong %{target}. Không có gì để làm — nó ở lại dành riêng."
+        heading: Đã đạt mục tiêu. Làm tốt lắm.
+        body_reached: "Bạn đã đạt mục tiêu ở %{saved} trong %{target}. Nó chưa đóng — tiền vẫn dành riêng cho nó."
+        close_cta: Đóng mục tiêu này
+        close_hint: Đóng giải phóng tiền dành riêng cho các mục tiêu khác của bạn trên cùng tài khoản. Làm điều này khi bạn đã thực sự chi nó.
+        frozen: "Đã đạt vào %{date} · %{amount}"
+        body: "Mục tiêu đóng ở %{saved} trong %{target}. Giữ nó làm bản ghi, hoặc lưu trữ nó ngay."
+        archive_cta: Lưu trữ mục tiêu
+      inactive:
+        heading_paused: Mục tiêu này đã tạm dừng
+        heading_archived: Mục tiêu này đã lưu trữ
+        body: "%{saved} trong %{target} đã tiết kiệm tới nay."
+      no_target_date:
+        heading: Thêm ngày mục tiêu
+        body: Đặt hạn chót để dự phóng vạch đích và theo dõi tiến độ yêu cầu.
+        cta: Đặt ngày mục tiêu
+      empty:
+        heading: Chưa có khoản gửi nào
+        body: Thực hiện chuyển khoản vào tài khoản liên kết của bạn. Sure sẽ bắt nó ở lần đồng bộ tiếp theo. Hoặc cập nhật số dư tài khoản thủ công của bạn.
+    errors:
+      not_found: Không tìm thấy mục tiêu này. Nó có thể đã bị xóa.
+    states:
+      active: Đang hoạt động
+      paused: Đã tạm dừng
+      completed: Đã hoàn thành
+      archived: Đã lưu trữ
+    status:
+      funded: Quỹ dự trữ nguyên vẹn
+      depleted: Cần nạp thêm
+      on_track: Đúng tiến độ
+      behind: Chậm
+      reached: Đã đạt
+      completed: Đã hoàn thành
+      no_target_date: Mở
+      pace_unknown: Không rõ tiến độ
+      paused: Đã tạm dừng
+      archived: Đã lưu trữ
+    empty_state:
+      heading: Chưa có mục tiêu nào
+      body: Đặt mục tiêu, liên kết các tài khoản bạn tiết kiệm vào, và xem tiến độ của bạn cộng dồn.
+      subtitle: Đặt mục tiêu và bắt đầu tiết kiệm hướng tới nó.
+      new_goal: Tạo mục tiêu đầu tiên của bạn
+      no_depository_accounts: Bạn cần ít nhất một tài khoản tiền gửi (thanh toán, tiết kiệm, HSA, CD, thị trường tiền tệ) trước khi tạo mục tiêu.
+      add_account: Thêm tài khoản
+    goal_card:
+      including_used: "Bao gồm %{amount} đã dùng"
+      partial_total: Một số số dư không được tính (chưa có tỷ giá)
+      no_accounts: Không có tài khoản liên kết
+      n_accounts: "%{first} +%{count}"
+      left: còn lại
+      aria_progress: "%{percent}% của %{target}"
+      accounts:
+        one: 1 tài khoản
+        other: "%{count} tài khoản"
+      no_target_date: Mở
+      completed: Đã hoàn thành
+      past_due: Quá hạn
+      days_left:
+        one: còn 1 ngày
+        other: "còn %{count} ngày"
+      pace_with_target: "%{avg}/tháng · mục tiêu %{target}/tháng"
+      pace_no_target: "trung bình %{avg}/tháng"
+      pace_unknown_with_target: "Không rõ tiến độ · mục tiêu %{target}/tháng"
+      pace_unknown: Không rõ tiến độ
+      footer_paused: Đã tạm dừng
+      footer_archived: Đã lưu trữ
+      footer_reserve_intact: Quỹ dự trữ nguyên vẹn
+      footer_reserve_short: "nạp thêm %{amount}"
+      footer_reached: Đã đạt mục tiêu
+      footer_catch_up: "Tiết kiệm %{amount}/tháng để bắt kịp"
+      footer_no_deadline: Mở
+      pending_pledge: Cam kết đang chờ
+      pending_count:
+        one: 1 đang chờ
+        other: "%{count} đang chờ"
+      footer_no_pledges: Chưa có cam kết khớp nào
+      footer_last_today: Cam kết cuối khớp hôm nay
+      footer_last_days:
+        one: Cam kết cuối khớp 1 ngày trước
+        other: "Cam kết cuối khớp %{count} ngày trước"
+    form:
+      target_modes:
+        fixed: Một số tiền cố định
+        months_of_expenses: Một số tháng chi tiêu
+      progress_basis_locked: Tiến độ của mục tiêu này bị đóng băng khi nó hoàn thành. Mở lại hoặc khôi phục nó để đổi cái tính vào nó.
+      progress_bases:
+        balance:
+          label: Cái các tài khoản đáng giá hôm nay
+          hint: Giá trị thị trường. Lãi và lỗ đầu tư tính vào mục tiêu.
+        contributions:
+          label: Chỉ cái tôi đã bỏ vào
+          hint: Đóng góp ròng. Lãi và lỗ thị trường bị loại.
+      kinds:
+        one_off:
+          hint: Tiết kiệm hướng tới điều gì đó, rồi đóng nó khi bạn chi nó.
+          label: Mục tiêu một lần
+        maintained:
+          hint: Một số dư để giữ, như quỹ khẩn cấp. Không bao giờ đóng.
+          label: Quỹ dự trữ để duy trì
+      create: Tạo mục tiêu
+      save: Lưu thay đổi
+      suggested_with_date: "Tiết kiệm {monthly}/tháng trên {accounts} để đạt đúng hạn."
+      suggested_no_date: Đặt ngày mục tiêu để dự phóng vạch đích.
+      errors:
+        name_required: Đặt tên cho mục tiêu của bạn.
+        amount_required: Đặt mục tiêu trên không.
+        accounts_required: Chọn ít nhất một tài khoản cấp.
+      earmark:
+        headroom: "{left} còn lại để dành riêng trên tài khoản này."
+        converted: "Khoản dành riêng này ≈ {amount}."
+        prorata: "Các mục tiêu của bạn trên tài khoản này tổng {total} cho số dư {balance} — chúng sẽ tiến triển theo tỷ lệ."
+        whole_balance: Tài khoản này sẽ cấp bất cứ cái gì còn lại sau các khoản dành riêng khác.
+        whole_balance_alone: "Mục tiêu này sẽ dùng toàn bộ số dư của tài khoản này."
+      fields:
+        target_mode: Cách số dư mục tiêu được đặt
+        target_months: Số tháng chi tiêu
+        target_months_hint: Tính lại vào ngày 1 mỗi tháng từ chi tiêu tháng trung vị của bạn.
+        name: Tên
+        name_placeholder: Quỹ khẩn cấp, Tiền đặt cọc nhà…
+        target_amount: Số tiền mục tiêu
+        target_balance: "Số dư mục tiêu"
+        target_balance_pending: "Tính ra khi bạn lưu"
+        target_balance_hint: "Từ chi tiêu tháng trung vị của bạn trong các tháng ở trên. Làm mới mỗi tháng."
+        target_date: Ngày mục tiêu
+        color: Màu
+        notes: Ghi chú (tùy chọn)
+        notes_placeholder: Lời nhắc cho bạn trong tương lai…
+        funding_accounts: Tài khoản cấp
+        progress_basis: Cái gì tính vào mục tiêu này
+        funding_accounts_hint: Số dư của mục tiêu này là số dư (hoặc phần dành riêng) của các tài khoản này.
+        whole_balance: "Trống: toàn bộ số dư"
+        earmark_for: Số tiền dành riêng cho %{account}
+        earmark_hint: Để trống một số tiền để dành toàn bộ số dư của tài khoản đó.
+        currency_conversion_hint: "Tài khoản có thể dùng các loại tiền khác nhau. Tổng được quy đổi sang %{currency}; khoản dành riêng của tài khoản ở lại trong loại tiền của mỗi tài khoản."
+      subtypes:
+        checking: Thanh toán
+        savings: Tiết kiệm
+        hsa: HSA
+        cd: CD
+        money_market: Thị trường tiền tệ
+        other: Khác

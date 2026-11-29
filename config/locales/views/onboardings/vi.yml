@@ -50,6 +50,20 @@ vi:
         hint: Chọn tất cả các mục phù hợp. Thông tin này giúp chúng tôi gợi ý điểm xuất phát, không có nghĩa là hỗ trợ nhập dữ liệu từ các công cụ đó.
         tools:
           nothing_yet: Chưa dùng công cụ nào
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
           other: Khác
       ai:
         eyebrow: Tùy chọn AI của bạn

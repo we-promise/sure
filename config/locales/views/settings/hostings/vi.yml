@@ -16,14 +16,23 @@ vi:
           open: Mở
           closed: Đóng
           invite_only: Chỉ theo lời mời
+      demo_refresh_settings:
+        description: "Tự động làm mới chỉ hộ gia đình demo đã chọn. Mọi dữ liệu và đăng nhập của nó sẽ bị xóa. Các hộ gia đình khác không bị động vào. Cần một worker đang chạy với ít nhất 2 GiB RAM. Trước tiên tạo một hộ gia đình demo dùng một lần bằng trình tạo demo, rồi chọn nó ở đây. Không chọn hộ gia đình của người dùng thật."
+        none: Không hộ gia đình demo nào được chọn
+        family_label: Hộ gia đình demo dùng một lần
+        save_family: Lưu hộ gia đình demo
+        enabled_label: Bật làm mới hộ gia đình demo hàng ngày
       show:
+        demo_refresh: Làm mới dữ liệu demo
         general: Cài đặt chung
         ai_assistant: Trợ lý AI
         financial_data_providers: Nhà cung cấp dữ liệu tài chính
+        property_valuation_providers: Nhà cung cấp định giá bất động sản
         sync_settings: Cài đặt đồng bộ
         invites: Mã mời
         title: Tự lưu trữ
         danger_zone: Vùng nguy hiểm
+        instance_settings_restricted: Thông tin xác thực nhà cung cấp, kết nối AI dùng chung và cài đặt đồng bộ áp dụng cho mọi hộ gia đình trên instance này, nên chỉ một super admin có thể đổi chúng. Trợ lý hộ gia đình của bạn dùng vẫn được đặt theo hộ gia đình. Ai đó có quyền truy cập máy chủ có thể thăng một người dùng thành super admin; hướng dẫn tự lưu trữ Docker cho thấy lệnh trong ghi chú nâng cấp của nó.
         clear_cache: Xóa bộ nhớ đệm dữ liệu
         clear_cache_warning: "Xóa bộ nhớ đệm dữ liệu sẽ tính lại số dư và vị thế của các tài khoản trong gia đình bạn, đồng thời tải lại tỷ giá hối đoái và giá chứng khoán mà chúng sử dụng. Chỉ số dư và vị thế của gia đình bạn bị xóa; tỷ giá hối đoái và giá chứng khoán được dùng chung với các gia đình khác trên phiên bản này và cũng được cập nhật cho họ. Thao tác này sẽ không xóa tài khoản, giao dịch, danh mục hoặc dữ liệu người dùng khác."
         clear_cache_warning_without_provider: "Xóa bộ nhớ đệm dữ liệu sẽ tính lại số dư và vị thế của các tài khoản trong gia đình bạn. Chưa cấu hình nhà cung cấp tỷ giá hối đoái hoặc giá chứng khoán, nên tỷ giá và giá đã lưu được giữ nguyên. Thao tác này sẽ không xóa tài khoản, giao dịch, danh mục hoặc dữ liệu người dùng khác."
@@ -31,6 +40,11 @@ vi:
           title: Xóa bộ nhớ đệm dữ liệu?
           body: "Bạn có chắc chắn muốn xóa bộ nhớ đệm dữ liệu? Số dư và vị thế của các tài khoản trong gia đình bạn sẽ được tính lại, đồng thời tỷ giá hối đoái và giá chứng khoán mà chúng sử dụng sẽ được tải lại. Chỉ số dư và vị thế của gia đình bạn bị xóa; tỷ giá hối đoái và giá chứng khoán được dùng chung với các gia đình khác trên phiên bản này và cũng được cập nhật cho họ. Hành động này không thể hoàn tác."
           body_without_provider: "Bạn có chắc chắn muốn xóa bộ nhớ đệm dữ liệu? Số dư và vị thế của các tài khoản trong gia đình bạn sẽ được tính lại. Chưa cấu hình nhà cung cấp tỷ giá hối đoái hoặc giá chứng khoán, nên tỷ giá và giá đã lưu được giữ nguyên. Hành động này không thể hoàn tác."
+        reset_market_data: Đặt lại dữ liệu thị trường cho mọi hộ gia đình
+        reset_market_data_warning: Xóa tỷ giá hối đoái và giá chứng khoán nhà cung cấp của bạn có thể tải lại, nhập lại chúng, rồi đồng bộ mọi tài khoản. Tổng ngoại tệ có thể hiển thị chưa chuyển đổi cho tới khi lần nhập hoàn tất.
+        confirm_reset_market_data:
+          title: Đặt lại dữ liệu thị trường cho mọi hộ gia đình?
+          body: Việc này xóa tỷ giá hối đoái và giá chứng khoán nhà cung cấp của bạn có thể tải lại, cho mọi hộ gia đình trên instance này, và nhập lại chúng. Cho tới khi lần nhập hoàn tất, các số tiền ngoại tệ có thể được hiển thị chưa chuyển đổi. Hành động này không thể hoàn tác.
       provider_selection:
         exchange_rate_title: Nhà cung cấp tỷ giá hối đoái
         exchange_rate_description: Chọn một nhà cung cấp để lấy tỷ giá hối đoái tiền tệ.
@@ -46,6 +60,8 @@ vi:
         mfapi_hint: miễn phí, không cần khóa API -- chỉ quỹ tương hỗ Ấn Độ
         binance_public_hint: miễn phí, không cần khóa API -- chỉ tiền điện tử (BTC, ETH, v.v.)
         moex_public_hint: miễn phí, không cần khóa API -- cổ phiếu, quỹ và trái phiếu Nga (MOEX), bao gồm tỷ giá RUB
+        tinkoff_invest_hint: cần token chỉ đọc -- giá cổ phiếu/quỹ/trái phiếu Nga + logo thương hiệu
+        requires_api_key_mansa: cần API key, gói miễn phí 100 lượt gọi/ngày -- các sàn châu Phi (NGX, JSE, NSE, GSE, BRVM và hơn nữa)
         providers:
           twelve_data: Twelve Data
           yahoo_finance: Yahoo Finance
@@ -55,12 +71,17 @@ vi:
           mfapi: MFAPI.in
           binance_public: Binance
           moex_public: MOEX
+          tinkoff_invest: T-Invest (T-Bank)
+          frankfurter: Frankfurter
+          mansa: Mansa
       assistant_settings:
         title: Trợ lý AI
         description: Chọn cách trợ lý trò chuyện phản hồi. Tích hợp sẵn sử dụng nhà cung cấp LLM đã cấu hình trực tiếp. Bên ngoài ủy thác cho tác nhân AI từ xa có thể gọi lại các công cụ tài chính của Sure qua MCP.
         type_label: Loại trợ lý
         type_builtin: Tích hợp sẵn (LLM trực tiếp)
         type_external: Bên ngoài (tác nhân từ xa)
+        type_mcp_only: Không có trong ứng dụng (kết nối agent riêng của bạn qua MCP)
+        mcp_only_help: Trợ lý trong ứng dụng tắt cho mọi người trong hộ gia đình này. Các phím tắt AI cho hóa đơn và Đào sâu bằng AI trên thông tin chi tiết cũng dừng. MCP và phân loại nền vẫn khả dụng; kết nối agent ngoài trong Cài đặt > MCP.
         external_status: Endpoint trợ lý bên ngoài
         external_configured: Đã cấu hình
         external_not_configured: Chưa được cấu hình. Nhập URL và token bên dưới, hoặc đặt biến môi trường EXTERNAL_ASSISTANT_URL và EXTERNAL_ASSISTANT_TOKEN.
@@ -75,6 +96,14 @@ vi:
         agent_id_label: ID tác nhân (Tùy chọn)
         agent_id_placeholder: "main (mặc định)"
         agent_id_help: Định tuyến đến tác nhân cụ thể khi nhà cung cấp lưu trữ nhiều tác nhân. Để trống cho tác nhân mặc định.
+        agent_discovery_configure_first: Lưu một URL endpoint và API token hợp lệ để tải các agent khả dụng.
+        external_agent_required: Chọn một agent ngoài trước khi lưu.
+        external_agent_invalid: Chọn một agent được trả về bởi endpoint đã cấu hình.
+        external_agent_reselect: Endpoint đã đổi và agent đã chọn trước không khả dụng ở đó. Chọn một agent từ endpoint mới.
+        agent_discovery_error: "Không tải được agent: %{error}"
+        external_info:
+          title: Cấu hình AI ngoài
+          items: Không có
         disconnect_title: Kết nối bên ngoài
         disconnect_description: Xóa kết nối trợ lý bên ngoài và chuyển về trợ lý tích hợp sẵn.
         disconnect_button: Ngắt kết nối
@@ -94,8 +123,67 @@ vi:
         high_res_label: Bật logo độ phân giải cao
         high_res_description: Khi bật, logo sẽ được lấy ở độ phân giải 120x120 thay vì 40x40. Điều này cung cấp hình ảnh sắc nét hơn trên màn hình độ phân giải cao.
       llm_provider_selector:
+        title: Nhà cung cấp AI
+        description: Chọn LLM nào cấp năng lượng cho chat AI, phát hiện nhà cung cấp và xử lý PDF. Phân loại giao dịch được cấu hình riêng bên dưới.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường LLM_PROVIDER.
+        provider_label: Nhà cung cấp LLM đang hoạt động
+        provider_openai: OpenAI
+        provider_anthropic: Anthropic (Claude)
+        provider_help: Chuyển nhà cung cấp có hiệu lực trên chat tiếp theo. Cấu hình thông tin xác thực của nhà cung cấp đang hoạt động bên dưới.
+        not_configured_hint: "Thêm một API key %{provider} bên dưới để kích hoạt nó."
+        data_retention_heading: Xử lý dữ liệu
+        data_retention: Đầu vào API không được dùng để huấn luyện mô hình theo mặc định; các API được lưu trữ của nhà cung cấp giữ dữ liệu ~30 ngày cho tin cậy & an toàn. Các endpoint tùy chỉnh hoặc tự lưu trữ theo chính sách riêng của bạn.
         max_items_per_call_label: Số mục tối đa mỗi lô (Tùy chọn)
         max_items_per_call_help: "Giới hạn trên cho lô phân loại tự động / phát hiện nhà cung cấp. Mặc định: 25. Với nhà cung cấp tương thích OpenAI, lô lớn hơn được tự động cắt để phù hợp với cửa sổ ngữ cảnh."
+      anthropic_settings:
+        title: Anthropic (Claude)
+        description: Nhập API key Anthropic của bạn. Tùy chọn trỏ Base URL tới AWS Bedrock hoặc GCP Vertex.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường.
+        access_token_label: API Key
+        access_token_placeholder: Nhập API key Anthropic của bạn
+        base_url_label: Base URL (Tùy chọn)
+        base_url_placeholder: "https://api.anthropic.com (mặc định)"
+        model_label: Mô hình mặc định (Tùy chọn)
+        model_placeholder: "claude-sonnet-4-6 (mặc định)"
+        model_help: Dùng cho chat và xử lý PDF. Các thao tác hàng loạt (phân loại, phát hiện nhà cung cấp) mặc định dùng Haiku cho chi phí.
+      categorization_provider_selector:
+        title: Phân loại giao dịch
+        preview_pill: Xem trước
+        description: Chọn nhà cung cấp nào phân loại giao dịch. Điều này tách biệt với nhà cung cấp AI ở trên, cái xử lý chat và xử lý PDF.
+        env_notice: "Đặt thành %{type} qua biến môi trường."
+        provider_label: Nhà cung cấp phân loại
+        provider_llm: Nhà cung cấp AI (OpenAI hoặc Anthropic)
+        provider_jev: Jev (TypeSafe)
+        provider_help: Nhà cung cấp AI đọc một lô giao dịch và viết lại tên danh mục. Jev chọn từ danh sách danh mục của bạn và trả về một độ tin cậy đã hiệu chuẩn cho mỗi giao dịch.
+        jev_configured: API key Jev đã cấu hình.
+        jev_not_configured: Jev được chọn nhưng không có API key được cấu hình. Phân loại tiếp tục dùng nhà cung cấp AI cho tới khi bạn thêm một cái bên dưới.
+        data_retention_heading: Chia sẻ dữ liệu
+        data_retention_direct: Mô tả giao dịch, số tiền và tên danh mục của bạn được gửi tới TypeSafe để được phân loại. Xem lại chính sách lưu giữ của họ trước khi bật điều này trên dữ liệu thật.
+        data_retention_proxied: Mô tả giao dịch, số tiền và tên danh mục của bạn được gửi tới %{host}, cái chuyển tiếp chúng tới TypeSafe. Xem lại chính sách lưu giữ của cả hai nhà cung cấp trước khi bật điều này trên dữ liệu thật.
+        confidence_threshold_label: Độ tin cậy tối thiểu (0–1)
+        confidence_threshold_help: Dưới độ tin cậy này danh mục không được áp dụng và giao dịch được để chưa phân loại, để một lần chạy sau có thể thử lại. Không có gì bị loại bỏ. Đặt thành 0 để áp dụng mọi câu trả lời.
+        confidence_threshold_env_notice: Bị khóa bởi biến môi trường CATEGORIZATION_CONFIDENCE_THRESHOLD.
+        shadow_rate_label: Tỷ lệ so sánh bóng (0–1)
+        shadow_rate_help: Chạy nhà cung cấp bạn KHÔNG chọn cùng với cái bạn đã chọn, ghi lại nơi chúng bất đồng mà không đổi bất kỳ danh mục nào. Điều này nhân đôi chi tiêu API trên mọi lần chạy phân loại nó lấy mẫu. Đặt thành 0 để tắt nó.
+        shadow_rate_env_notice: Bị khóa bởi biến môi trường CATEGORIZATION_SHADOW_RATE.
+      categorization_shadow_results:
+        shadow_results_heading: So sánh bóng
+        shadow_results_empty: Chưa có so sánh nào được ghi. Đặt một tỷ lệ so sánh bóng trên 0 và chạy phân loại để thu thập một số.
+        shadow_results_summary: "Thỏa thuận %{agreement}%% trên %{count} giao dịch đã lấy mẫu."
+        shadow_disagreements_heading: Bất đồng gần nhất
+        shadow_disagreement_row: "%{applied_provider} chọn %{applied_category}; %{shadow_provider} chọn %{shadow_category}."
+        shadow_disagreement_confidence: "(độ tin cậy %{confidence})"
+        shadow_no_disagreements: Hai nhà cung cấp đồng ý trên mọi giao dịch đã lấy mẫu.
+        shadow_no_category: không danh mục
+      jev_settings:
+        env_configured_message: Đã cấu hình thành công qua biến môi trường.
+        api_key_label: API Key
+        api_key_placeholder: Nhập API key TypeSafe của bạn
+        endpoint_label: Endpoint (Tùy chọn)
+        endpoint_placeholder: "https://api.typesafe.ai/v1/systemone (mặc định)"
+        model_label: Mô hình (Tùy chọn)
+        model_placeholder: "jev-latest (mặc định)"
+        model_help: Mặc định tới TypeSafe trực tiếp. Để tới Jev qua OpenRouter thay vào đó, đặt endpoint thành https://openrouter.ai/api/alpha/decisions và mô hình thành ~typesafe/jev-latest.
       openai_settings:
         description: Nhập token truy cập và tùy chọn cấu hình nhà cung cấp tương thích OpenAI tùy chỉnh
         env_configured_message: Đã cấu hình thành công qua biến môi trường.
@@ -106,6 +194,8 @@ vi:
         uri_base_local_help: "Với mô hình chạy trên máy của bạn, hãy nhập endpoint tương thích OpenAI của nó, ví dụ Ollama tại http://localhost:11434/v1, hoặc http://ollama:11434/v1 khi Sure và Ollama chạy dưới dạng dịch vụ Docker Compose."
         model_label: Mô hình (Tùy chọn)
         model_placeholder: "gpt-4.1 (mặc định)"
+        model_function_calling_help: "Trợ lý AI đọc dữ liệu của bạn qua các lượt gọi hàm, nên chọn một mô hình nhà cung cấp của bạn ghi là hỗ trợ tools/function calling. Các mô hình không có nó làm chat thất bại với một lỗi nhà cung cấp mờ."
+        model_function_calling_link: Kiểm tra mô hình đã cấu hình
         model_required_help: "Bắt buộc khi bạn đặt URL cơ sở của API: nhập tên mô hình máy chủ của bạn dùng, chẳng hạn llama3.1 cho Ollama."
         json_mode_label: Chế độ JSON
         json_mode_auto: Tự động (khuyến nghị)
@@ -119,14 +209,53 @@ vi:
         context_window_help: "Tổng số token mô hình sẽ chấp nhận. Mặc định: 2048 — tăng lên 8192+ cho OpenAI đám mây hoặc mô hình cục bộ ngữ cảnh lớn."
         max_response_tokens_label: Số token phản hồi tối đa (Tùy chọn)
         max_response_tokens_help: "Token dành cho phản hồi của mô hình. Mặc định: 512. Giảm để dành chỗ cho lịch sử dài hơn."
+        timeout_heading: Timeout
+        timeout_description: Điều khiển các lượt gọi mô hình tương thích OpenAI có thể chạy bao lâu trước khi Sure bỏ cuộc. Tăng chúng nếu bạn chạy một mô hình cục bộ trên phần cứng chậm.
+        openai_request_timeout_label: Timeout yêu cầu tính bằng giây (Tùy chọn)
+        openai_request_timeout_help: "Mặc định: 60. Áp dụng cho mỗi yêu cầu HTTP tương thích OpenAI, bao gồm tự động phân loại, phát hiện nhà cung cấp, chat, xử lý PDF, và các lượt gọi vector-store. OPENAI_REQUEST_TIMEOUT ghi đè trường này."
+        ai_response_timeout_label: Timeout phản hồi tính bằng giây (Tùy chọn)
+        ai_response_timeout_help: "Mặc định: 90. Chỉ áp dụng cho watchdog toàn lượt của chat, nên tính nó dạng một tổng: (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × timeout yêu cầu, cộng thời gian thực thi công cụ và hàng đợi. AI_RESPONSE_TIMEOUT ghi đè trường này."
+        ai_health_probe_timeout_label: Timeout kiểm tra sức khỏe tính bằng giây (Tùy chọn)
+        ai_health_probe_timeout_help: "Mặc định: 5. Chỉ áp dụng cho các kiểm tra AI trực tiếp dưới Cài đặt → Sức khỏe hệ thống, không bao giờ cho các lượt gọi AI thật. Tăng nó nếu các kiểm tra PDF báo một timeout với một mô hình đám mây. AI_HEALTH_PROBE_TIMEOUT ghi đè trường này."
         title: OpenAI
       yahoo_finance_settings:
         title: Yahoo Finance
         description: Yahoo Finance cung cấp quyền truy cập miễn phí vào giá cổ phiếu, tỷ giá hối đoái và dữ liệu tài chính mà không cần khóa API.
-        status_active: Yahoo Finance đang hoạt động
-        status_inactive: Kết nối Yahoo Finance thất bại
-        connection_failed: Không thể kết nối với Yahoo Finance
-        troubleshooting: Kiểm tra kết nối internet và cài đặt tường lửa của bạn. Yahoo Finance có thể tạm thời không khả dụng.
+        status_healthy: Yahoo Finance đang hoạt động và làm việc.
+        status_rate_limited: Yahoo Finance tạm thời giới hạn tốc độ yêu cầu.
+        rate_limited_title: Đã đạt giới hạn tốc độ Yahoo Finance.
+        rate_limited_message: Không cần hành động. Sure sẽ tránh các kiểm tra sức khỏe bổ sung trong 30 phút. Các thao tác giá và tỷ giá tiếp tục độc lập.
+        status_unavailable: Yahoo Finance hiện không khả dụng.
+        unavailable_title: Không xác minh được Yahoo Finance.
+        unavailable_message: Yahoo Finance không tới được hoặc trả về một phản hồi bất ngờ. Kiểm tra kết nối internet của bạn và thử lại sau.
+        status_unknown: Trạng thái Yahoo Finance đang được kiểm tra.
+      rentcast_settings:
+        title: RentCast
+        description: Nhập API key RentCast của bạn để tra cứu chi tiết bất động sản Mỹ và ước tính giá trị khi thêm một bất động sản. Gói miễn phí giới hạn 50 yêu cầu API mỗi tháng, chia sẻ giữa tra cứu bất động sản và làm mới định giá hàng ngày. Trên gói trả phí, tăng trần bằng biến môi trường RENTCAST_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường RENTCAST_API_KEY.
+        label: API Key
+        placeholder: Nhập API key RentCast của bạn ở đây
+        usage: "Đã dùng %{used} trong %{limit} yêu cầu hàng tháng"
+      realie_settings:
+        title: Realie
+        description: Nhập API key Realie của bạn để tra cứu chi tiết bất động sản Mỹ và ước tính giá trị khi thêm một bất động sản. Gói miễn phí giới hạn 25 yêu cầu API mỗi tháng, chia sẻ giữa tra cứu bất động sản và làm mới định giá hàng ngày. Trên gói trả phí, tăng trần bằng biến môi trường REALIE_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường REALIE_API_KEY.
+        label: API Key
+        placeholder: Nhập API key Realie của bạn ở đây
+        usage: "Đã dùng %{used} trong %{limit} yêu cầu hàng tháng"
+      chimnie_settings:
+        title: Chimnie
+        description: Nhập API key Chimnie của bạn để định giá bất động sản nhà ở Anh theo UPRN của chúng. Tạo một key miễn phí tại dashboard.chimnie.com (đăng ký cần một email doanh nghiệp hoặc tên miền tùy chỉnh; địa chỉ Gmail, Outlook và tương tự không được chấp nhận). Định giá UPRN miễn phí và được làm mới hàng tháng; Sure trần chúng tại 1.000 yêu cầu mỗi tháng, bạn có thể đổi bằng biến môi trường CHIMNIE_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường CHIMNIE_API_KEY.
+        label: API Key
+        placeholder: Nhập API key Chimnie của bạn ở đây
+      terrascoutx_settings:
+        title: TerraScoutX
+        description: Nhập API key TerraScoutX của bạn để tra cứu chi tiết và giá trị bất động sản Mỹ khi thêm một bất động sản. Giá trị là giá trị thẩm định của người định giá quận từ danh sách thuế mới nhất TerraScoutX giữ, không phải một ước tính thị trường tự động, nên nó chậm hơn thị trường và có thể ở dưới nó nhiều trong các bang trần đánh giá, như California. Phạm vi bao phủ thay đổi theo quận. Key miễn phí và giới hạn 2.000 yêu cầu API mỗi tháng, chia sẻ giữa tra cứu bất động sản và làm mới định giá hàng ngày. Nếu key của bạn cho phép hơn, tăng trần bằng biến môi trường TERRASCOUTX_MAX_REQUESTS_PER_MONTH.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường TERRASCOUTX_API_KEY.
+        label: API Key
+        placeholder: Nhập API key TerraScoutX của bạn ở đây
+        usage: "Đã dùng %{used} trong %{limit} yêu cầu hàng tháng"
       tiingo_settings:
         title: Tiingo
         description: Nhập token API do Tiingo cung cấp. Gói miễn phí hỗ trợ 50 ký hiệu duy nhất mỗi giờ với hơn 30 năm dữ liệu lịch sử.
@@ -137,6 +266,17 @@ vi:
         step_1_html: 'Truy cập <a href="https://www.tiingo.com" target="_blank" rel="noopener noreferrer" class="underline">tiingo.com</a> và tạo tài khoản miễn phí.'
         step_2_html: 'Đi đến trang <a href="https://www.tiingo.com/account/api/token" target="_blank" rel="noopener noreferrer" class="underline">Token API</a>.'
         step_3: Sao chép token API và dán vào bên dưới.
+      tinkoff_invest_settings:
+        title: T-Invest (T-Bank)
+        description: Nhập một API token T-Invest chỉ đọc. Dùng để lấy logo thương hiệu cho chứng khoán (bao gồm quỹ và trái phiếu, ngay cả khi MOEX định giá chúng) và, khi bật ở trên, giá cho các công cụ Nga.
+        moex_only_notice: Không được bật cho giá ở trên — T-Invest được dùng để lấy logo thương hiệu cho mọi chứng khoán của bạn bất cứ khi nào một token được cấu hình, độc lập với hộp kiểm ở trên.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường TINKOFF_INVEST_API_KEY.
+        label: API Token
+        placeholder: Nhập API token T-Invest của bạn ở đây
+        show_details: "(hiện chi tiết)"
+        step_1: Mở đầu tư T-Bank, rồi Cài đặt, rồi API token (cần một tài khoản môi giới T-Bank đang mở).
+        step_2: Tạo một token với quyền chỉ đọc.
+        step_3: Sao chép token và dán nó vào bên dưới.
       eodhd_settings:
         title: EODHD
         description: Nhập token API do EODHD cung cấp. Hỗ trợ ETF EU trên LSE, XETRA và các sàn giao dịch quốc tế khác.
@@ -148,6 +288,16 @@ vi:
         step_2_html: 'Đi đến <a href="https://eodhd.com/cp/dashboard" target="_blank" rel="noopener noreferrer" class="underline">Bảng điều khiển</a> để tìm token API.'
         step_3: Sao chép token API và dán vào bên dưới.
         rate_limit_warning: "Gói miễn phí EODHD giới hạn 20 lần gọi API mỗi ngày. Tốt nhất dùng làm nhà cung cấp bổ sung cho ETF EU không có sẵn từ các nhà cung cấp khác."
+      mansa_settings:
+        title: Mansa
+        description: Nhập API key từ Mansa API. Hỗ trợ 20 sàn chứng khoán châu Phi, bao gồm NGX (Sàn Nigeria), JSE, NSE (Kenya), GSE (Ghana) và BRVM -- một số trong đó không nhà cung cấp nào khác ở đây bao phủ.
+        env_configured_message: Đã cấu hình thành công qua biến môi trường MANSA_API_KEY.
+        label: API Key
+        placeholder: Nhập API key Mansa của bạn ở đây
+        show_details: "(hiện chi tiết)"
+        step_1_html: 'Truy cập <a href="https://mansaapi.com" target="_blank" rel="noopener noreferrer" class="underline">mansaapi.com</a> và nhận API key miễn phí của bạn -- không cần thẻ.'
+        step_2: Sao chép API key của bạn và dán nó vào bên dưới.
+        rate_limit_warning: "Gói miễn phí của Mansa giới hạn 100 lượt gọi API mỗi ngày, và chỉ phơi bày báo giá hiện tại -- giá lịch sử cần một gói trả phí."
       alpha_vantage_settings:
         title: Alpha Vantage
         description: Nhập khóa API từ Alpha Vantage. Hỗ trợ ETF EU trên Sàn giao dịch chứng khoán London, XETRA và các sàn khác.
@@ -176,17 +326,32 @@ vi:
         view_pricing: Xem bảng giá Twelve Data
         title: Twelve Data
       update:
+        invalid_demo_family: Hộ gia đình đã chọn phải sở hữu email demo đã cấu hình.
+        select_demo_family: Chọn một hộ gia đình demo dùng một lần trước.
         failure: Giá trị cài đặt không hợp lệ
         success: Cài đặt đã được cập nhật
         invalid_onboarding_state: Trạng thái giới thiệu không hợp lệ
         invalid_sync_time: "Định dạng thời gian đồng bộ không hợp lệ. Vui lòng sử dụng định dạng HH:MM (ví dụ: 02:30)."
         invalid_llm_budget: "%{field} phải là số nguyên ≥ %{minimum}."
+        invalid_page_cache_days: "Số ngày giữ các trang đã cache phải là một số nguyên từ %{minimum} tới %{maximum}."
+        invalid_page_cache_max_mb: "Kích thước cache tối đa phải là một số nguyên megabyte từ %{minimum} tới %{maximum}."
+        invalid_page_cache_cooldown_minutes: "Số phút giữa các lần xây lại phải là một số nguyên từ %{minimum} tới %{maximum}."
+        invalid_anthropic_base_url: Base URL Anthropic phải là một URL http(s).
+        anthropic_model_required_for_base_url: Mô hình Anthropic được cần khi một Base URL tùy chỉnh được đặt.
+        invalid_jev_endpoint: Endpoint Jev phải là một URL https. HTTP thường chỉ được chấp nhận cho localhost.
+        invalid_categorization_rate: "%{field} phải là một số giữa 0 và 1."
         scheduler_sync_failed: Đã lưu cài đặt, nhưng cập nhật lịch đồng bộ thất bại. Vui lòng thử lại hoặc kiểm tra nhật ký máy chủ.
       disconnect_external_assistant:
         external_assistant_disconnected: Trợ lý bên ngoài đã bị ngắt kết nối
       clear_cache:
         cache_cleared: Bộ nhớ đệm dữ liệu đã được xóa. Quá trình này có thể mất vài giây để hoàn tất.
+      reset_market_data:
+        market_data_reset: Đặt lại dữ liệu thị trường đã xếp hàng. Tỷ giá và giá sẽ được nhập lại, rồi mọi tài khoản sẽ đồng bộ.
+        market_data_reset_already_queued: Một lần đặt lại dữ liệu thị trường đã xếp hàng hoặc đang chạy.
+        market_data_reset_failed: Lần đặt lại dữ liệu thị trường không xếp hàng được. Không có gì bị xóa; thử lại.
       not_authorized: Bạn không có quyền thực hiện hành động này
+      ensure_admin:
+        not_authorized: Bạn không được phép thực hiện hành động này
       ensure_super_admin_for_onboarding:
         not_authorized: Bạn không có quyền thực hiện hành động này
       sync_auto_sync_scheduler!:
@@ -196,6 +361,16 @@ vi:
         auto_sync_description: Khi bật, tất cả tài khoản sẽ được tự động đồng bộ hàng ngày vào thời gian đã chỉ định.
         auto_sync_time_label: Thời gian đồng bộ (HH:MM)
         auto_sync_time_description: Chỉ định thời điểm trong ngày khi đồng bộ tự động sẽ xảy ra.
+        market_data_sync_label: Bật nhập dữ liệu thị trường hàng ngày
+        market_data_sync_description: Khi bật, giá chứng khoán được nhập tự động một lần một ngày (Thứ Hai-Thứ Sáu) vào thời gian đã chỉ định.
+        market_data_sync_time_label: Thời gian nhập dữ liệu thị trường (HH:MM)
+        market_data_sync_time_description: Chỉ định thời gian trong ngày khi lần nhập giá chứng khoán hàng ngày nên chạy — vd. ngay sau khi sàn chính của bạn đóng.
+        page_cache_days_label: Giữ các trang đã cache trong (ngày)
+        page_cache_days_description: "Báo cáo được xây trước sau mỗi lần đồng bộ và giữ trong ngần này ngày nếu không ai mở chúng. Mặc định: %{default_days}. PAGE_CACHE_DAYS ghi đè trường này."
+        page_cache_cooldown_minutes_label: Xây lại các trang đã cache tối đa mỗi (phút)
+        page_cache_cooldown_minutes_description: "Khi dữ liệu đằng sau một trang đã cache đổi, trang bạn có vẫn được hiển thị trong khi một trang mới được xây trong nền, tối đa một lần trong ngần này phút. Làm mới trên trang xây lại nó ngay. 0 xây lại sau mỗi thay đổi. Mặc định: %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES ghi đè trường này."
+        page_cache_max_mb_label: Kích thước cache tối đa (MB)
+        page_cache_max_mb_description: "Tổng tối đa các trang đã cache có thể chiếm cùng nhau. Khi một trang mới sẽ vượt qua nó, các trang mở lâu nhất trước bị loại bỏ trước; một trang lớn hơn toàn bộ giới hạn được hiển thị nhưng không được giữ. Đang dùng %{used} trong %{limit}. Mặc định: %{default_mb}. PAGE_CACHE_MAX_MB ghi đè trường này."
         include_pending_label: Bao gồm giao dịch đang chờ
         include_pending_description: Khi bật, các giao dịch đang chờ (chưa được ghi nhận) sẽ được nhập và tự động đối soát khi được đăng. Tắt nếu ngân hàng của bạn cung cấp dữ liệu đang chờ không đáng tin cậy.
         env_configured_message: Cài đặt này bị tắt vì biến môi trường nhà cung cấp (SIMPLEFIN_INCLUDE_PENDING hoặc PLAID_INCLUDE_PENDING) đã được đặt. Xóa nó để bật cài đặt này.

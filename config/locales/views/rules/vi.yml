@@ -3,6 +3,57 @@ vi:
   rules:
     no_action: Không có hành động
     no_condition: Không có điều kiện
+    notification_baseline_timed_out: Quy tắc này vẫn tắt. Việc kiểm tra giao dịch nào nó đã khớp mất quá lâu, và không có kiểm tra đó nó sẽ email tất cả chúng. Đơn giản hóa điều kiện của nó, rồi bật lại.
+    category_rule_cta:
+      close: Đóng
+      create_rule: Tạo quy tắc
+      description: "Luôn phân loại các giao dịch tương tự?"
+      not_today: "Không phải hôm nay"
+      turn_off_suggestions: "Tắt gợi ý quy tắc"
+      message: Đã cập nhật sang %{category_name}
+    classifier_rules:
+      category_classifier: Bộ phân loại danh mục
+      merchant_matcher: Bộ khớp nhà cung cấp
+    filters:
+      search_label: Tìm quy tắc
+      search_placeholder: Tìm tên, điều kiện và hành động
+      reset: Đặt lại
+      button: Lọc
+      done: Xong
+      active_label: Bộ lọc đang hoạt động
+      remove: "Xóa bộ lọc %{filter}"
+      status:
+        label: Trạng thái
+        all: Mọi trạng thái
+        active: Đang hoạt động
+        inactive: Không hoạt động
+      action_type:
+        label: Hành động
+        all: Mọi hành động
+      condition_type:
+        label: Điều kiện
+        all: Mọi điều kiện
+      account:
+        label: Tài khoản
+        all: Mọi tài khoản
+      group:
+        label: Nhóm
+        all: Mọi nhóm
+        none: Không nhóm
+    group:
+      rules_count:
+        one: 1 quy tắc
+        other: "%{count} quy tắc"
+      inactive_count:
+        one: 1 không hoạt động
+        other: "%{count} không hoạt động"
+      empty: Chưa có quy tắc trong nhóm này. Chọn nhóm trong form của quy tắc.
+      activate_all: Bật mọi quy tắc
+      deactivate_all: Tắt mọi quy tắc
+      rename: Đổi tên
+      delete: Xóa nhóm
+      delete_confirm_title: Xóa nhóm "%{name}"?
+      delete_confirm_body: Các quy tắc ở lại nơi chúng đang, không có nhóm. Không quy tắc nào bị xóa.
     rule:
       edit: Chỉnh sửa
       re_apply_rule: Áp dụng lại quy tắc
@@ -17,6 +68,10 @@ vi:
       action_label_to: "%{label} thành %{value}"
       all_past_and_future: Tất cả %{resource} trong quá khứ và tương lai
       on_or_after: "%{resource} từ ngày %{date} trở đi"
+      stop_processing: Dừng
+      stop_processing_hint: Các quy tắc ở dưới không đổi giao dịch quy tắc này khớp.
+      apply_immediately: Ngay lập tức
+      apply_immediately_hint: Cũng chạy ngay sau khi một giao dịch được tạo hoặc sửa bằng tay, trong sửa hàng loạt, trong Phân loại, qua API hoặc bởi trợ lý, cùng các quy tắc đang hoạt động ở trên nó.
     form:
       rule_name_label: Tên quy tắc (tùy chọn)
       rule_name_placeholder: Nhập tên cho quy tắc này
@@ -26,18 +81,39 @@ vi:
       all_past_and_future: Tất cả %{resource} trong quá khứ và tương lai
       starting_from: Bắt đầu từ
       then: THÌ
+      stop_processing_label: Dừng xử lý các quy tắc tiếp
+      stop_processing_description: Các quy tắc ở dưới danh sách không đổi giao dịch quy tắc này khớp.
+      apply_immediately_label: Áp dụng ngay cho giao dịch mới và đã đổi
+      apply_immediately_description: Chạy ngay sau khi một giao dịch được tạo hoặc sửa bằng tay, trong sửa hàng loạt, trong Phân loại, qua API hoặc bởi trợ lý, và vẫn qua đêm.
+      group_label: Nhóm (tùy chọn)
+      group_select_label: Nhóm
+      no_group: Không nhóm
+      new_group_label: Hoặc nhóm mới
+      new_group_placeholder: Tên của nhóm mới
+      group_hint: Nhóm chỉ sắp xếp danh sách. Một quy tắc trong nhóm chạy ở nơi nhóm đứng trong danh sách.
     index:
       page_title: Quy tắc
       delete_all_rules: Xóa tất cả quy tắc
       new_rule: Quy tắc mới
       ai_cost_warning: Các hành động quy tắc sử dụng AI sẽ tốn chi phí. Hãy lọc càng hẹp càng tốt để tránh chi phí không cần thiết.
       rules_heading: Quy tắc
+      order_hint: Quy tắc chạy từ trên xuống dưới, bao gồm quy tắc bên trong nhóm. Khi một quy tắc đặt một trường trên giao dịch, các quy tắc ở dưới không đổi trường đó. Nhãn được thêm bởi mọi quy tắc khớp. Kéo quy tắc và nhóm để đổi thứ tự.
+      new_group: Nhóm mới
+      reorder_group: "Di chuyển nhóm %{name}. Nhấn Enter hoặc Space để nắm nó, rồi dùng phím mũi tên để di chuyển."
+      filters:
+        no_matches: Không quy tắc nào khớp tìm kiếm hoặc bộ lọc.
+        drag_disabled: Sắp xếp tắt trong khi tìm kiếm hoặc bộ lọc đang hoạt động. Đặt lại chúng để đổi thứ tự.
+      fold_rule: "Gập hoặc mở quy tắc %{name}"
+      reorder_rule: "Di chuyển quy tắc %{name}. Nhấn Enter hoặc Space để nắm nó, rồi dùng phím mũi tên để di chuyển."
       no_rules_title: Chưa có quy tắc
       no_rules_description: Thiết lập quy tắc để thực hiện hành động trên giao dịch và dữ liệu khác mỗi lần đồng bộ tài khoản.
     confirm:
       title: Xác nhận thay đổi
       title_with_name: "Xác nhận thay đổi cho \"%{name}\""
       apply_notice_html: "Bạn sắp áp dụng quy tắc này cho <span class=\"text-primary font-medium\">%{count} %{resource}</span> đáp ứng tiêu chí quy tắc đã chỉ định. Vui lòng xác nhận nếu muốn tiếp tục."
+      rules_above_notice:
+        one: Quy tắc đang hoạt động ở trên nó chạy trước, nên kết quả giống như trong lần chạy đầy đủ.
+        other: "%{count} quy tắc đang hoạt động ở trên nó chạy trước, nên kết quả giống như trong lần chạy đầy đủ."
       ai_cost_title: Ước tính chi phí AI
       ai_cost_with_estimate_html: "Sẽ dùng AI để phân loại %{count} giao dịch. Chi phí ước tính: <span class=\"font-semibold\">~$%{cost}</span>"
       ai_cost_no_estimate_html: "Sẽ dùng AI để phân loại %{count} giao dịch."
@@ -47,7 +123,24 @@ vi:
       view_usage_history: Xem lịch sử sử dụng
       confirm_changes: Xác nhận thay đổi
     actions:
+      to_label: sang
       value_placeholder: Nhập một giá trị
+      split:
+        type_fixed: Số tiền cố định
+        type_percentage: Phần trăm
+        type_label: Loại chia
+        add_split: Thêm khoản chia
+        name_placeholder: Tên khoản chia
+        share_label: Số tiền hoặc phần trăm khoản chia
+        category_label: Danh mục khoản chia
+        merchant_label: Nhà cung cấp khoản chia
+        tags_label: "Nhãn khoản chia"
+        remove_split: "Xóa khoản chia"
+        hint: "Khoản chia cố định được trừ trước, dưới dạng số tiền chính xác. Khoản chia phần trăm sau đó chia bất cứ gì còn lại. Nếu mọi khoản chia ở đây dùng số tiền cố định, cũng thêm một điều kiện khớp số tiền giao dịch chính xác (vd. Số tiền = 42.00), vì mọi giao dịch khớp cần cùng tổng để các số tiền cố định cộng lại được. Một quy tắc chia không thể có hành động khác."
+        fixed_summary_label: cố định
+        summary:
+          one: "%{count} khoản chia"
+          other: "%{count} khoản chia"
     update:
       success: Đã cập nhật quy tắc
     destroy:
@@ -84,6 +177,7 @@ vi:
       execution_types:
         manual: Thủ công
         scheduled: Đã lên lịch
+        immediate: Ngay lập tức
       statuses:
         pending: Đang chờ
         success: Thành công
@@ -95,11 +189,28 @@ vi:
       confirm_button: Đặt lại bộ nhớ đệm
       success: Bộ nhớ đệm AI đang được xóa. Quá trình này có thể mất vài giây.
     condition_filters:
+      transaction_additional_detail:
+        label: Chi tiết bổ sung (key=value)
       transaction_type:
         income: Thu nhập
         expense: Chi tiêu
         transfer: Chuyển khoản
         equal_to: Bằng
+      operators:
+        contains: Chứa
+        does_not_contain: Không chứa
+        starts_with: Bắt đầu bằng
+        ends_with: Kết thúc bằng
+        matches_regex: Khớp regex
+        equal_to: Bằng
+        is_equal_to: Là bằng
+        not_equal_to: Không bằng
+        is_empty: Trống
+        is_not_empty: Không trống
+        greater_than: Lớn hơn
+        greater_or_equal_to: Lớn hơn hoặc bằng
+        less_than: Nhỏ hơn
+        less_than_or_equal_to: Nhỏ hơn hoặc bằng
   rule:
     conditions:
       condition_group:
@@ -109,3 +220,5 @@ vi:
         any: bất kỳ
         of_the_following_conditions: trong các điều kiện sau
         add_condition: Thêm điều kiện
+      condition:
+        value_placeholder: Nhập giá trị

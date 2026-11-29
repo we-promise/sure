@@ -1,6 +1,11 @@
 ---
 vi:
   trades:
+    api_errors:
+      activity_label_must_match_type: "investment_activity_label phải là %{label} khi loại là %{type}"
+      invalid_activity_label: Nhãn hoạt động đầu tư không hợp lệ
+      invalid_type: Loại không hợp lệ
+      supported_types: "loại phải là một trong: %{types}"
     form:
       account: Tài khoản chuyển (tùy chọn)
       account_prompt: Tìm kiếm tài khoản
@@ -20,11 +25,24 @@ vi:
       type_dividend: Cổ tức
       type_interest: Lãi
       dividend_requires_security: Cổ tức yêu cầu phải có chứng khoán
+      trade_requires_security: Một chứng khoán (ticker) là bắt buộc cho giao dịch mua và bán
+    trade:
+      scheduled: Đã lên lịch
+      scheduled_tooltip: Định ngày trong tương lai — sẽ không ảnh hưởng số dư của bạn cho tới lúc đó
     header:
       buy: Mua
       sell: Bán
       dividend: Cổ tức
       interest: Lãi
+      contribution: Đóng góp
+      exchange: Sàn
+      fee: Phí
+      other: Khác
+      reinvestment: Tái đầu tư
+      sweep_in: Quét vào
+      sweep_out: Quét ra
+      transfer: Chuyển khoản
+      withdrawal: Rút tiền
       current_market_price_label: Giá thị trường hiện tại
       overview: Tổng quan
       purchase_price_label: Giá mua
@@ -42,6 +60,9 @@ vi:
       date_label: Ngày
       delete: Xóa
       fee_label: Phí giao dịch
+      lot_label: Bán từ lô
+      lot_oldest_first: Cũ nhất trước
+      lot_option: "%{date} · %{qty} tại %{price}"
       delete_subtitle: Hành động này không thể hoàn tác
       delete_title: Xóa giao dịch chứng khoán
       details: Chi tiết

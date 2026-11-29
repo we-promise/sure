@@ -1,0 +1,10 @@
+---
+vi:
+  holding_lots:
+    provider_cost: Nhà cung cấp của bạn cung cấp chi phí của vị thế này, nên không thể đặt
+      chi phí lô của nó.
+    update:
+      success: Đã cập nhật chi phí lô.
+      error: Nhập tổng chi phí của lô, từ không trở lên.
+    unlock:
+      success: Đã xóa chi phí thủ công.

@@ -3,6 +3,10 @@ vi:
   categories:
     bootstrap:
       success: Đã tạo danh mục mặc định thành công
+    locked: Danh mục bị khóa. Mở khóa chúng để thêm danh mục mới.
+    toggle_lock:
+      locked: Danh mục đã khóa
+      unlocked: Danh mục đã mở khóa
     category:
       delete: Xóa danh mục
       edit: Chỉnh sửa danh mục
@@ -31,9 +35,29 @@ vi:
       categories_incomes: Danh mục thu nhập
       delete_all: Xóa tất cả
       empty: Không tìm thấy danh mục
+      lock_categories: Khóa tạo danh mục
+      locked_message: Tạo danh mục bị khóa. Nhập dữ liệu và đồng bộ ngân hàng vẫn thêm được danh mục.
+      merge: Gộp danh mục
       new: Danh mục mới
+      unlock_categories: Mở khóa tạo danh mục
+    merge:
+      title: Gộp danh mục
+      description: Chọn danh mục đích và các danh mục để gộp vào nó. Giao dịch và dòng ngân sách khớp sẽ chuyển sang đích.
+      target_label: Gộp vào (đích)
+      select_target: Chọn danh mục đích...
+      sources_label: Danh mục để gộp
+      sources_hint: Các danh mục đã chọn sẽ bị xóa sau khi giao dịch và dòng ngân sách của chúng chuyển sang đích. Không chọn đích làm nguồn.
+      submit: Gộp mục đã chọn
     new:
       new_category: Danh mục mới
+    perform_merge:
+      success:
+        one: Đã gộp %{count} danh mục thành công
+        other: Đã gộp %{count} danh mục thành công
+      no_categories_selected: Không có danh mục nào được chọn để gộp
+      target_not_found: Không tìm thấy danh mục đích
+      invalid_categories: Danh mục đã chọn không hợp lệ
+      target_selected_as_source: Chọn các danh mục khác nhau cho đích và nguồn.
     update:
       success: Đã cập nhật danh mục thành công
     virtual:

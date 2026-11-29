@@ -1,0 +1,21 @@
+---
+vi:
+  activerecord:
+    errors:
+      models:
+        monarch_import:
+          missing_columns: "Tệp %{file} thiếu các cột %{columns}. Đây có phải là tệp xuất Monarch đúng không?"
+          malformed_csv: "Tệp %{file} không phải là CSV đọc được: %{error}"
+          invalid_number: "%{value} không phải là số"
+          invalid_date: "%{value} không phải là ngày theo dạng 2024-01-31"
+          date_out_of_range: "%{value} nằm ngoài khoảng ngày Sure nhập (%{from} đến %{to})"
+          blank_account: "Một dòng không có tên tài khoản. Kiểm tra xem tệp có phải là tệp xuất Monarch không."
+          blank_transaction_id: "Một giao dịch không có Id. Kiểm tra xem tệp có phải là tệp xuất giao dịch Monarch không."
+          opening_balance_changed: "Số dư đầu kỳ của %{account} đã thay đổi trong khi nhập. Xem lại bản nhập và đăng lại."
+          target_not_supported: "Sure không còn nhập được vào %{accounts} nữa. Đích đến phải là tài khoản thủ công không có khoản nắm giữ hay giao dịch mua bán. Chọn đích đến khác và đăng lại."
+          no_accounts: "Các tệp xuất không chứa tài khoản nào. Kiểm tra xem bạn đã xuất đúng tệp từ Monarch chưa."
+          files:
+            balances: số dư
+            transactions: giao dịch
+        import/monarch_account_mapping:
+          target_taken: "%{account} đã là đích đến của một tài khoản Monarch khác. Chọn tài khoản khác cho %{monarch}, hoặc nhập nó thành tài khoản mới."

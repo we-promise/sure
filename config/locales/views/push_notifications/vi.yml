@@ -1,0 +1,6 @@
+vi:
+  push_notifications:
+    budget_description: Cũng thông báo cho tôi khi một danh mục ngân sách gần đạt giới hạn. Cảnh báo vượt ngân sách luôn được gửi. Tắt theo mặc định.
+    budget_title: Cảnh báo ngân sách
+    description: Áp dụng cho mọi thiết bị bạn đã bật, trình duyệt và iOS.
+    title: Thông báo đẩy

@@ -1,6 +1,11 @@
 ---
 vi:
   transactions:
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: "1 giao dịch chia không bị xóa: một phần của nó được liên kết dạng chuyển khoản. Xóa chuyển khoản đó trước."
+          other: "%{count} giao dịch chia không bị xóa: một phần của mỗi cái được liên kết dạng chuyển khoản. Xóa các chuyển khoản đó trước."
     bulk_updates:
       new:
         cancel: Hủy
@@ -12,10 +17,14 @@ vi:
         merchant_prompt: Chọn nhà cung cấp
         name_label: Tên
         name_placeholder: Nhập tên sẽ được áp dụng cho các giao dịch đã chọn
+        no_change: (không đổi)
         none: "(không có)"
         notes_label: Ghi chú
         notes_placeholder: Nhập ghi chú sẽ được áp dụng cho các giao dịch đã chọn
         overview: Tổng quan
+        reconciled_status_hint: Chỉ áp dụng cho tài khoản nhập thủ công (không đồng bộ ngân hàng).
+        reconciled_status_label: Trạng thái đối soát
+        transfer_fields_hint: Đối với chuyển khoản, ngày và nhà cung cấp giữ nguyên. Danh mục chỉ áp dụng cho dòng tiền ra chuyển khoản cho phép nó.
         save: Lưu
         tags_label: Nhãn
         transactions_section: Giao dịch
@@ -23,6 +32,7 @@ vi:
     selection_bar:
       duplicate: Nhân đôi
       edit: Chỉnh sửa
+      reconcile: Đối soát
       selected: đã chọn
     form:
       details: Chi tiết
@@ -32,6 +42,12 @@ vi:
       category: Danh mục
       category_label: Danh mục
       category_prompt: Chọn danh mục
+      category_search_placeholder: Tìm danh mục
+      create_category: 'Tạo "%{name}"'
+      create_category_error: Không tạo được danh mục
+      create_as_subcategory: Thêm làm danh mục con…
+      choose_parent: 'Tạo "%{name}" dưới:'
+      back_to_categories: Quay lại
       date: Ngày
       description: Mô tả
       description_placeholder: Mô tả giao dịch
@@ -42,8 +58,15 @@ vi:
       none: (không có)
       note_label: Ghi chú
       note_placeholder: Nhập ghi chú
+      create_tag: Tạo
+      create_merchant: Tạo
+      create_merchant_error: Không tạo được nhà cung cấp
+      merchant_search_placeholder: Tìm hoặc tạo nhà cung cấp
+      no_matching_categories: Không có danh mục khớp
       submit: Thêm giao dịch
+      tag_search_placeholder: Tìm hoặc tạo nhãn
       tags_label: Nhãn
+      tags_save_error: Nhãn không lưu được. Đổi chúng lại để thử lại, hoặc tải lại trang.
       transfer: Chuyển khoản
     create:
       created: Đã tạo giao dịch
@@ -51,12 +74,20 @@ vi:
       updated: Đã cập nhật giao dịch
     new:
       new_transaction: Giao dịch mới
+    transaction_category:
+      set_on_outflow: "Danh mục thuộc về phía ra của chuyển khoản này và chỉ có thể đổi ở đó"
     show:
+      category_set_on_hidden_outflow: "Đây là phía vào của một chuyển khoản. Danh mục của nó thuộc về phía ra, trên tài khoản bạn không truy cập được, và chỉ có thể đổi ở đó."
+      category_set_on_outflow: "Đây là phía vào của một chuyển khoản. Danh mục của nó thuộc về phía ra và chỉ có thể đổi ở đó, nên ngân sách đếm nó một lần."
       keep_both: Không, giữ cả hai
       loan_payment: Thanh toán khoản vay
       mark_recurring: Đánh dấu là định kỳ
+      create_bill: Tạo hóa đơn
       mark_recurring_subtitle: Theo dõi giao dịch định kỳ này. Mức biến động được tự động tính từ 6 tháng giao dịch tương tự.
       mark_recurring_title: Giao dịch định kỳ
+      applied_to_title: Hóa đơn cái này đã trả
+      applied_to_detail: "%{amount} hướng tới hóa đơn đến hạn %{date}"
+      applied_to_unreviewed: Cần xem lại
       merge_duplicate: Có, gộp lại
       potential_duplicate_description: Giao dịch đang chờ này có thể giống với giao dịch đã đăng bên dưới. Nếu vậy, hãy gộp lại để tránh tính hai lần.
       potential_duplicate_title: Phát hiện trùng lặp có thể
@@ -99,7 +130,26 @@ vi:
       payee: "Người nhận"
       description: "Mô tả"
       memo: "Ghi nhớ"
+      original_description: "Mô tả gốc"
+      payment_channel: "Kênh thanh toán"
+      transaction_code: "Mã giao dịch"
       provider_extras: "Thông tin nhà cung cấp"
+      plaid_payment_meta_label: "Meta thanh toán · %{name}"
+      plaid_counterparty_label: "Đối tác %{index}"
+      provider_extra_fields:
+        by_order_of: "Theo lệnh của"
+        confidence_level: "Mức tin cậy"
+        entity_id: "ID thực thể"
+        logo_url: "URL logo"
+        name: "Tên"
+        payee: "Người thụ hưởng"
+        payer: "Người trả"
+        phone_number: "Số điện thoại"
+        ppd_id: "PPD ID"
+        reason: "Lý do"
+        reference_number: "Số tham chiếu"
+        type: "Loại"
+        website: "Trang web"
       transfer_or_debt_payment: "Chuyển khoản hay Thanh toán nợ?"
       open_matcher: "Mở công cụ khớp"
       convert: "Chuyển đổi"
@@ -122,17 +172,33 @@ vi:
     mark_recurring_title: Giao dịch định kỳ
     potential_duplicate_title: Phát hiện trùng lặp có thể
     potential_duplicate_description: Giao dịch đang chờ này có thể giống với giao dịch đã đăng bên dưới. Nếu vậy, hãy gộp lại để tránh tính hai lần.
-    merge_duplicate_button: Có, gộp lại
     keep_both: Không, giữ cả hai
     split_parent_row:
       split_label: "Phân chia"
     transfer_match:
       auto_matched: Tự động khớp
       auto_matched_short: T/K
+      auto_matched_tooltip_html: "%{amount} trong %{account} vào %{date}. Bấm để xem lại."
+      auto_matched_tooltip_hidden: Một giao dịch trong tài khoản bạn không thấy được.
       confirm_match: Xác nhận khớp
       payment_confirmed: Thanh toán đã được xác nhận
       reject_match: Từ chối khớp
       transfer_confirmed: Chuyển khoản đã được xác nhận
+    category_provenance:
+      title: Tự động phân loại
+      assigned: "Đã gán \"%{category}\" bởi %{source} %{time_ago} trước."
+      changed_afterwards: Danh mục đã bị đổi sau đó.
+      deleted_category: một danh mục không còn tồn tại
+      sources:
+        ai: AI
+        bayes: bộ phân loại Bayes cục bộ
+      labels:
+        ai:
+          current: AI
+          history: Lịch sử AI
+        bayes:
+          current: Bayes
+          history: Lịch sử Bayes
     transaction:
       pending: Đang chờ
       pending_tooltip: Giao dịch đang chờ — có thể thay đổi khi được đăng
@@ -142,15 +208,34 @@ vi:
       potential_duplicate_tooltip: Đây có thể là giao dịch trùng lặp
       review_recommended: Xem xét
       review_recommended_tooltip: Chênh lệch số tiền lớn — nên xem xét để kiểm tra trùng lặp
+      scheduled: Đã lên lịch
+      scheduled_tooltip: Định ngày trong tương lai — sẽ không ảnh hưởng số dư của bạn cho tới lúc đó
       split: Phân chia
       split_tooltip: Giao dịch này đã được phân chia thành nhiều mục
       split_child_tooltip: Một phần của giao dịch phân chia
+      transfer_hint: Chuyển khoản?
+      transfer_hint_dismiss: Không phải chuyển khoản
+      transfer_hint_tooltip: Một giao dịch khớp trong tài khoản khác trông như phía còn lại của một chuyển khoản — bấm để khớp chúng
+      view_merchant: Xem nhà cung cấp
     merge_duplicate:
       success: Đã gộp giao dịch thành công
       failure: Không thể gộp giao dịch
     dismiss_duplicate:
       success: Giữ nguyên là các giao dịch riêng biệt
       failure: Không thể bỏ qua đề xuất trùng lặp
+    reconcile:
+      success: Đã đánh dấu là %{status}
+      failure: Không cập nhật được trạng thái đối soát
+      unavailable: Đối soát không được bật cho hộ gia đình này
+      not_manual_account: Trạng thái đối soát chỉ áp dụng cho tài khoản nhập thủ công (không đồng bộ ngân hàng)
+      statuses:
+        unreconciled: Chưa đối soát
+        cleared: Đã đối chiếu
+        reconciled: Đã đối soát
+      badge:
+        unreconciled_tooltip: "Chưa kiểm tra với sao kê. Bấm để đánh dấu đã đối chiếu."
+        cleared_tooltip: "Đã xác nhận trên sao kê, chưa đối soát đầy đủ. Bấm để đánh dấu đã đối soát."
+        reconciled_tooltip: "Kỳ sao kê đã đối soát đầy đủ. Bấm để đặt lại thành chưa đối soát."
     pending_duplicate_merge:
       possible_duplicate: Trùng lặp?
       possible_duplicate_short: Trùng?
@@ -160,6 +245,9 @@ vi:
       reject_title: Giữ nguyên là các giao dịch riêng biệt
     summary:
       total_transactions: Tổng giao dịch
+      scheduled_count:
+        one: "bao gồm %{count} đã lên lịch"
+        other: "bao gồm %{count} đã lên lịch"
       income: Thu nhập
       expenses: Chi tiêu
       inflow: Dòng tiền vào
@@ -226,14 +314,19 @@ vi:
     toggle_recurring_section: Bật/tắt giao dịch định kỳ sắp tới
     search:
       filters:
+        balance_updates: Số dư
         account: Tài khoản
         date: Ngày
         type: Loại
         status: Trạng thái
+        reconcile_status: Đối soát
+        reconcile_status_hint: Chỉ tài khoản thủ công được bao gồm.
         amount: Số tiền
         category: Danh mục
         tag: Nhãn
         merchant: Nhà cung cấp
+        ai: AI
+        attachment: Đính kèm
     convert_to_trade:
       title: Chuyển đổi thành giao dịch chứng khoán
       description: Chuyển giao dịch này thành giao dịch với thông tin chứng khoán
@@ -278,15 +371,29 @@ vi:
         unexpected_error: "Lỗi không mong muốn trong quá trình chuyển đổi: %{error}"
     searches:
       filters:
+        balance_updates_filter:
+          always_shown: Luôn hiển thị, như đặt trong
+          hint: Chỉ cho view này. Để luôn hiển thị chúng, bật chúng trong
+          preferences_link: Tùy chọn
+          show: Hiện cập nhật số dư đã đồng bộ
+        account_filter:
+          filter_accounts: Lọc tài khoản
+        category_filter:
+          filter_category: Lọc danh mục
         date_filter:
           start_date: "Ngày bắt đầu"
           end_date: "Ngày kết thúc"
+        merchant_filter:
+          filter_merchants: Lọc nhà cung cấp
+        tag_filter:
+          filter_tags: Lọc nhãn
         amount_filter:
           equal_to: Bằng
           greater_than: Lớn hơn
           less_than: Nhỏ hơn
           placeholder: '0'
         badge:
+          balance_updates: Số dư đã đồng bộ
           expense: Chi tiêu
           income: Thu nhập
           on_or_after: từ ngày %{date} trở đi
@@ -294,6 +401,18 @@ vi:
           transfer: Chuyển khoản
           confirmed: Đã xác nhận
           pending: Đang chờ
+          ai_current: AI
+          ai_history: Lịch sử AI
+          attachment_with: Có đính kèm
+          attachment_without: Không đính kèm
+        attachment_filter:
+          with: Có đính kèm
+          without: Không đính kèm
+        ai_filter:
+          current: AI
+          current_description: Danh mục vẫn là cái được gán tự động (AI hoặc Bayes).
+          history: Lịch sử AI
+          history_description: Đã được tự động phân loại, nhưng danh mục đã bị đổi từ đó.
         type_filter:
           expense: Chi tiêu
           income: Thu nhập
@@ -309,7 +428,9 @@ vi:
         category_filter: Danh mục
         clear_filters: Xóa bộ lọc
         date_filter: Ngày
+        loading: Đang tải bộ lọc...
         merchant_filter: Nhà cung cấp
+        reconcile_status_filter: Đối soát
         status_filter: Trạng thái
         tag_filter: Nhãn
         type_filter: Loại

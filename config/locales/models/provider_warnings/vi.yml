@@ -2,3 +2,31 @@
 vi:
   provider_warnings:
     limited_investment_data: "Dữ liệu đầu tư từ nhà cung cấp này còn hạn chế. Nhãn hoạt động (Mua, Bán, Cổ tức) không khả dụng, có thể ảnh hưởng đến độ chính xác của ngân sách. Hãy cân nhắc tạo quy tắc để loại trừ hoặc phân loại các giao dịch đầu tư."
+    enable_banking_history_truncated:
+      one: "Enable Banking: toàn bộ lịch sử giao dịch của %{count} tài khoản không lấy được, nên giao dịch cũ hơn có thể thiếu"
+      other: "Enable Banking: toàn bộ lịch sử giao dịch của %{count} tài khoản không lấy được, nên giao dịch cũ hơn có thể thiếu"
+    lunchflow_accounts_failed:
+      one: "Nhập Lunchflow: %{count} tài khoản cập nhật thất bại"
+      other: "Nhập Lunchflow: %{count} tài khoản cập nhật thất bại"
+    lunchflow_transactions_failed:
+      one: "Nhập Lunchflow: lấy giao dịch thất bại cho %{count} tài khoản"
+      other: "Nhập Lunchflow: lấy giao dịch thất bại cho %{count} tài khoản"
+    lunchflow_import_error: "Nhập Lunchflow: %{error}"
+    truelayer_accounts_failed:
+      one: "Nhập TrueLayer: %{count} tài khoản cập nhật thất bại"
+      other: "Nhập TrueLayer: %{count} tài khoản cập nhật thất bại"
+    truelayer_transactions_failed:
+      one: "Nhập TrueLayer: lấy giao dịch thất bại cho %{count} tài khoản"
+      other: "Nhập TrueLayer: lấy giao dịch thất bại cho %{count} tài khoản"
+    truelayer_balances_failed:
+      one: "Nhập TrueLayer: lấy số dư thất bại cho %{count} tài khoản"
+      other: "Nhập TrueLayer: lấy số dư thất bại cho %{count} tài khoản"
+    truelayer_processing_failed:
+      one: "Nhập TrueLayer: %{count} tài khoản không xử lý được"
+      other: "Nhập TrueLayer: %{count} tài khoản không xử lý được"
+    truelayer_entries_failed:
+      one: "Nhập TrueLayer: %{count} giao dịch không nhập được"
+      other: "Nhập TrueLayer: %{count} giao dịch không nhập được"
+    truelayer_scheduling_failed:
+      one: "Nhập TrueLayer: không lên lịch được cập nhật số dư cho %{count} tài khoản"
+      other: "Nhập TrueLayer: không lên lịch được cập nhật số dư cho %{count} tài khoản"

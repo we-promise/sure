@@ -10,8 +10,173 @@ vi:
       one: "Dự kiến sau %{count} ngày"
       other: "Dự kiến sau %{count} ngày"
     day_of_month: Ngày %{day} hàng tháng
+    frequency_presets:
+      once: Một lần
+      monthly: Hàng tháng
+      weekly: Hàng tuần
+      biweekly: Mỗi 2 tuần
+      semimonthly: Hai lần một tháng
+      quarterly: Hàng quý
+      semiannual: Mỗi 6 tháng
+      annual: Hàng năm
+      custom: Lịch tùy chỉnh
+      interval: Khoảng tùy chỉnh
+    frequency_interval_units:
+      weekly: tuần
+      monthly: tháng
+      yearly: năm
+    frequency:
+      monthly: "Hàng tháng vào ngày %{day}"
+      weekly: "Hàng tuần vào %{weekday}"
+      biweekly: "Mỗi 2 tuần vào %{weekday}"
+      semimonthly: "Hai lần một tháng, ngày %{first} và %{second}"
+      quarterly: "Hàng quý vào ngày %{day}"
+      semiannual: "Mỗi 6 tháng vào ngày %{day}"
+      annual: "Hàng năm vào %{month} %{day}"
+      once: Một lần
+      once_on: "Một lần vào %{date}"
+      every_n_weeks: "Mỗi %{interval} tuần vào %{weekday}"
+      every_n_months: "Mỗi %{interval} tháng vào ngày %{day}"
+      every_n_years: "Mỗi %{interval} năm vào %{month} %{day}"
+      custom: Lịch tùy chỉnh
+      last_day: ngày cuối
     identify_patterns: Xác định mẫu
     cleanup_stale: Dọn dẹp mẫu cũ
+    actions:
+      edit_payment_link: Sửa link thanh toán
+      pause: Tạm dừng
+      resume: Tiếp tục
+      delete: Xóa
+    pay_action:
+      pay: Thanh toán
+      pay_aria: "Thanh toán %{name} (mở trong tab mới)"
+      add_link: Thêm link
+      add_link_aria: "Thêm link thanh toán cho %{name}"
+      autopay: Tự động thanh toán
+      autopay_aria: "%{name} thanh toán tự động, mở cổng của nó trong tab mới"
+    new:
+      title: Hóa đơn mới
+      income_title: Thu nhập mới
+      start_from_title: Bắt đầu từ một khoản định kỳ chúng tôi phát hiện
+      start_from_income_title: Bắt đầu từ một khoản nạp định kỳ chúng tôi phát hiện
+      start_from_hint: Tùy chọn. Chọn một cái chỉ điền vào form; bạn vẫn có thể đổi bất cứ gì.
+      candidate_meta: "%{count}× · cuối %{date}"
+      search_all_prompt: Không thấy cái bạn tìm?
+      search_all_cta: Tìm mọi giao dịch của bạn
+      pick_different: Bắt đầu từ một giao dịch khác
+      smart_fill: Điền thông minh bằng AI
+      smart_fill_applied: AI đã gợi ý các giá trị này từ lịch sử khoản thu. Xem lại trước khi lưu.
+      covered_title: Giao dịch này đã thuộc về một hóa đơn
+      covered_body: "%{name} đã theo dõi khoản thanh toán này, nên một hóa đơn mới sẽ đếm nó hai lần."
+      covered_open: Mở hóa đơn
+      covered_suggested_title: Sure đã gợi ý một hóa đơn cho khoản thanh toán này
+      covered_suggested_body: "%{name} đang chờ trong gợi ý của bạn. Xác nhận nó để bắt đầu theo dõi, để một hóa đơn mới không đếm khoản thanh toán này hai lần. Các khoản thanh toán khớp được liên kết tự động, và bạn có thể liên kết cái này từ hóa đơn."
+      covered_confirm: Xác nhận hóa đơn
+      covered_create_anyway: Tạo một hóa đơn riêng dù sao
+      covered_income_title: Khoản nạp này đã thuộc về một thu nhập
+      covered_income_body: "%{name} đã theo dõi khoản nạp này, nên thêm nó lại sẽ đếm nó hai lần."
+      covered_income_open: Mở thu nhập
+      covered_income_suggested_title: Sure đã gợi ý thu nhập này
+      covered_income_suggested_body: "%{name} đang chờ trong gợi ý của bạn. Thêm nó để bắt đầu theo dõi, để khoản nạp này không bị đếm hai lần. Các khoản nạp khớp được liên kết tự động, và bạn có thể liên kết cái này từ thu nhập."
+      covered_income_confirm: Thêm thu nhập
+      covered_income_create_anyway: Thêm một thu nhập riêng dù sao
+    smart_fills:
+      create:
+        failed: Không phân tích được lịch sử khoản thu lúc này. Form giữ giá trị riêng của giao dịch.
+    pick_entry:
+      title: Tìm một giao dịch để bắt đầu
+      income_title: Tìm một khoản nạp để bắt đầu
+      hint: Chọn một cái chỉ điền vào form; bạn vẫn có thể đổi bất cứ gì.
+      search_placeholder: Tìm theo tên, ghi chú hoặc nhà cung cấp
+      back: Quay lại form
+      showing_recent: Hiển thị %{count} gần nhất của bạn. Tìm để thu hẹp nó.
+      no_results: "Không có gì khớp “%{query}”. Thử ít từ hơn, hoặc quay lại và tự điền form."
+    picker_row:
+      claimed: Một phần của %{name}
+    create:
+      success: Đã thêm hóa đơn
+      success_income: Đã thêm thu nhập
+      due_date_required: "Nhập ngày đến hạn tiếp theo của hóa đơn"
+      amount_invalid: "Nhập số tiền dạng số thường"
+      amount_too_precise: Dùng tối đa 4 chữ số thập phân
+      account_invalid: "Chọn một tài khoản bạn có thể thêm hóa đơn vào, hoặc để trống"
+      category_invalid: "Chọn một trong các danh mục của bạn, hoặc để trống"
+      already_exists: "Hóa đơn này đã tồn tại"
+    edit:
+      trigger_label: Sửa hóa đơn
+      title: "Sửa %{name}"
+      income_title: "Sửa thu nhập · %{name}"
+    form:
+      payment_url_label: Link thanh toán
+      payment_url_placeholder: bank.example.com/pay
+      payment_url_hint: Nơi bạn đi để thanh toán hóa đơn này. Mở trong tab mới từ danh sách định kỳ và sắp tới của bạn.
+      bank_reference_label: Tham chiếu ngân hàng
+      bank_reference_placeholder: Số hợp đồng hoặc số khách hàng
+      reference_only_label: Chỉ khớp theo tham chiếu
+      reference_only_hint: Bỏ qua tên hóa đơn và người thụ hưởng; chỉ các khoản thanh toán có ghi chú chứa tham chiếu mới khớp. Cần một tham chiếu ngân hàng.
+      bank_reference_hint: Một token ổn định từ ghi chú thanh toán (Verwendungszweck). Các khoản thanh toán trên tài khoản này có ghi chú chứa nó khớp hóa đơn này bất kể số tiền hay ngày, trừ khi khoản thanh toán mang một nhà cung cấp khác một hóa đơn ràng buộc nhà cung cấp. Dùng thứ gì đó đặc trưng, ít nhất 3 ký tự.
+      autopay_label: Thanh toán tự động
+      autopay_hint: Giữ nó trên danh sách hóa đơn của bạn, nhưng ngừng coi nó là việc phải làm.
+      more_options: Thêm tùy chọn
+      notes_label: Ghi chú
+      notes_placeholder: Tài khoản 4821, tính vào Amex
+      notes_hint: Bất cứ gì bạn muốn trước mắt khi thanh toán. Hiển thị trên hóa đơn.
+      apply_to_siblings:
+        one: "Cũng dùng link này cho hóa đơn %{name} còn lại"
+        other: "Cũng dùng link này cho %{count} hóa đơn %{name} còn lại"
+      submit: Lưu hóa đơn
+      submit_income: Lưu thu nhập
+      income_name_label: Nguồn
+      income_name_placeholder: Nhà tuyển dụng, khách hàng, việc phụ
+      income_amount_label: Số tiền mỗi kỳ lương
+      income_due_on_label: Ngày lương tiếp theo
+      income_account_label: Nạp vào
+      income_frequency_hint: Bạn được trả thường xuyên thế nào. Chọn chi tiết ngày để khớp ngày lương của bạn.
+      income_frequency_label: Bạn được trả thường xuyên thế nào
+      income_frequency_new_hint: Chi tiết ngày lương đến từ ngày ở trên. Bạn có thể tinh chỉnh lịch sau khi lưu.
+      income_notes_placeholder: Nạp trực tiếp, chia qua hai tài khoản
+      income_notes_hint: Bất cứ gì đáng nhớ về thu nhập này.
+      name_label: Tên
+      name_placeholder: Tiền thuê, PG&E, Netflix
+      amount_label: Số tiền
+      first_due_on_label: Đến hạn tiếp theo
+      account_label: Thanh toán từ
+      account_blank: Mọi tài khoản
+      bill_type_label: Loại
+      installment_count_label: Số lần thanh toán
+      installment_count_hint: Kế hoạch kết thúc sau ngần này lần thanh toán và hiển thị tiến trình của nó cho tới lúc đó.
+      renews_on_label: Gia hạn
+      trial_ends_on_label: Dùng thử kết thúc
+      amount_edit_hint: Áp dụng cho các hóa đơn đến hạn từ nay. Bất cứ gì đã đến hạn giữ số tiền của nó.
+      income_amount_edit_hint: Áp dụng cho các ngày lương từ nay. Bất cứ gì đã đến hạn giữ số tiền của nó.
+      cancelled_on_label: Đã hủy
+      cancelled_on_hint: Ghi ngày chỉ để bạn tự tham chiếu. Tạm dừng hóa đơn để dừng các cái tương lai xuất hiện.
+      category_blank: Không danh mục
+      frequency_new_hint: Chi tiết ngày đến từ ngày đến hạn ở trên. Bạn có thể tinh chỉnh lịch sau khi lưu.
+      frequency_label: Bao lâu một lần
+      frequency_hint: Hóa đơn này đến hạn bao lâu một lần. Chọn chi tiết ngày để khớp sao kê của bạn.
+      once_on_label: Đến hạn vào
+      income_once_on_label: "Vào"
+      once_hint: Đến hạn một lần, vào ngày này. Nó sẽ không lặp lại. Đánh dấu giao dịch là một lần để giữ nó ngoài các trung bình của bạn.
+      income_once_hint: Đến một lần, vào ngày này. Nó sẽ không lặp lại. Đánh dấu giao dịch là một lần để giữ nó ngoài các trung bình của bạn.
+      once_new_hint: Đến hạn một lần, vào ngày ở trên. Nó sẽ không lặp lại. Đánh dấu giao dịch là một lần để giữ nó ngoài các trung bình của bạn.
+      income_once_new_hint: Đến một lần, vào ngày ở trên. Nó sẽ không lặp lại. Đánh dấu giao dịch là một lần để giữ nó ngoài các trung bình của bạn.
+      frequency_day_label: Vào ngày
+      frequency_interval_label: Lặp lại mỗi
+      frequency_interval_unit_label: Đơn vị
+      frequency_second_day_label: Và ngày
+      frequency_weekday_label: "Vào"
+      frequency_month_label: "Trong"
+    update:
+      success: Đã cập nhật hóa đơn
+      once_date_locked: Khoản thanh toán này đã được ghi, nên ngày của nó không thể di chuyển.
+      success_with_siblings:
+        one: "Hóa đơn đã cập nhật, và link thanh toán đã được sao chép tới 1 hóa đơn khác"
+        other: "Hóa đơn đã cập nhật, và link thanh toán đã được sao chép tới %{count} hóa đơn khác"
+    manage:
+      title: Hóa đơn của bạn sống trên trang Hóa đơn
+      description: Khai báo, sửa, tạm dừng và thanh toán mọi thứ từ đó. Trang này điều khiển phát hiện.
+      cta: Mở mọi hóa đơn
     settings:
       enable_label: Bật giao dịch định kỳ
       enable_description: Tự động phát hiện mẫu giao dịch định kỳ và hiển thị các giao dịch dự kiến sắp tới.
@@ -24,13 +189,17 @@ vi:
         - Nhập CSV hoàn tất (giao dịch, giao dịch chứng khoán, tài khoản, v.v.)
         - Bất kỳ lần đồng bộ nhà cung cấp nào hoàn tất (Plaid, SimpleFIN, v.v.)
     identified: Đã xác định %{count} mẫu giao dịch định kỳ
+    identify_already_running: Phát hiện đã đang chạy. Kiểm tra lại trong chốc lát.
     cleaned_up: Đã dọn dẹp %{count} giao dịch định kỳ cũ
     marked_inactive: Giao dịch định kỳ đã được đánh dấu không hoạt động
     marked_active: Giao dịch định kỳ đã được đánh dấu hoạt động
     deleted: Đã xóa giao dịch định kỳ
-    confirm_delete: Bạn có chắc muốn xóa giao dịch định kỳ này?
+    deleted_income: Thu nhập đã xóa. Giao dịch của bạn không bị động vào.
+    confirm_delete: "Xóa %{name} khỏi hóa đơn của bạn? Giao dịch của bạn ở chính xác như chúng đang. Việc này chỉ xóa hóa đơn và lịch thanh toán của nó."
+    confirm_delete_income: "Xóa %{name} dạng thu nhập? Giao dịch của bạn ở chính xác như chúng đang. Việc này chỉ xóa thu nhập và lịch của nó."
     marked_as_recurring: Giao dịch đã được đánh dấu là định kỳ
     already_exists: Đã tồn tại giao dịch định kỳ thủ công cho mẫu này
+    already_covered: Giao dịch này đã khớp một giao dịch định kỳ
     creation_failed: Không thể tạo giao dịch định kỳ. Vui lòng kiểm tra thông tin giao dịch và thử lại.
     unexpected_error: Đã xảy ra lỗi không mong muốn khi tạo giao dịch định kỳ
     amount_range: "Khoảng: %{min} đến %{max}"
@@ -40,7 +209,7 @@ vi:
     table:
       merchant: Tên
       amount: Số tiền
-      expected_day: Ngày dự kiến
+      frequency: Tần suất
       next_date: Ngày tiếp theo
       last_occurrence: Lần xuất hiện gần nhất
       status: Trạng thái
@@ -48,6 +217,24 @@ vi:
     status:
       active: Hoạt động
       inactive: Không hoạt động
+      suggested: Hóa đơn có thể
+      paused: Đã tạm dừng
+      ended: Đã bỏ qua
+    suggested:
+      title: Hóa đơn mới có thể
+      seen_count:
+        one: "thấy một lần"
+        other: "thấy %{count} lần"
+      collapsed_hint: Chạm để xem lại
+      confirm: Thêm hóa đơn
+      dismiss: Không phải hóa đơn
+    suggested_income:
+      title: Thu nhập mới có thể
+      confirm: Thêm thu nhập
+      dismiss: Không phải thu nhập
+    confirmed: Hóa đơn đã thêm vào giao dịch định kỳ của bạn
+    confirmed_income: Thu nhập đã thêm vào giao dịch định kỳ của bạn
+    dismissed: "Đã bỏ qua. Mẫu này sẽ không được gợi ý lại."
     badges:
       manual: Thủ công
     transfer_marked_as_recurring: Chuyển khoản đã được đánh dấu là định kỳ

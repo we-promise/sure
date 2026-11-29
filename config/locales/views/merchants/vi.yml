@@ -13,9 +13,13 @@ vi:
       name_placeholder: Tên nhà cung cấp
       website_placeholder: "Trang web (ví dụ: starbucks.com)"
       website_hint: Nhập trang web của nhà cung cấp để tự động hiển thị logo của họ
+      logo_label: Logo
+      logo_hint: Ghi đè logo trang web. JPEG, PNG hoặc WebP, tối đa %{max_megabytes}MB.
+      remove_logo_label: Xóa logo đã tải lên
     index:
       empty: Chưa có nhà cung cấp nào
       new: Nhà cung cấp mới
+      import: Nhập nhà cung cấp
       merge: Hợp nhất nhà cung cấp
       title: Nhà cung cấp
       family_title: "Nhà cung cấp của %{moniker}"
@@ -28,6 +32,11 @@ vi:
         one: "%{count} nhà cung cấp dịch vụ đang thiếu thông tin trang web. Cải thiện với AI để phát hiện trang web, hiển thị logo và hợp nhất các nhà cung cấp trùng lặp."
         other: "%{count} nhà cung cấp dịch vụ đang thiếu thông tin trang web. Cải thiện với AI để phát hiện trang web, hiển thị logo và hợp nhất các nhà cung cấp trùng lặp."
       enhance_button: Cải thiện với AI
+      search_family_merchants: Tìm nhà cung cấp hộ gia đình...
+      search_provider_merchants: Tìm nhà cung cấp của nhà cung cấp...
+      no_family_merchants_found: Không tìm thấy nhà cung cấp hộ gia đình khớp
+      no_provider_merchants_found: Không tìm thấy nhà cung cấp của nhà cung cấp khớp
+      per_page: mỗi trang
       unlinked_title: Vừa hủy liên kết
       unlinked_info: Các nhà cung cấp này vừa được xóa khỏi giao dịch của bạn. Họ sẽ biến mất khỏi danh sách này sau 30 ngày trừ khi được gán lại cho một giao dịch.
       table:
@@ -49,6 +58,8 @@ vi:
       target_label: Hợp nhất vào (đích)
       select_target: Chọn nhà cung cấp đích...
       sources_label: Nhà cung cấp cần hợp nhất
+      sources_search_placeholder: Tìm nhà cung cấp...
+      no_merchants_found: Không tìm thấy nhà cung cấp khớp
       sources_hint: Các nhà cung cấp được chọn sẽ được hợp nhất vào đích. Nhà cung cấp gia đình sẽ bị xóa, nhà cung cấp dịch vụ sẽ bị hủy liên kết.
       submit: Hợp nhất đã chọn
     new:
@@ -71,3 +82,12 @@ vi:
     update:
       success: Nhà cung cấp đã được cập nhật thành công
       converted_success: Nhà cung cấp đã được chuyển đổi và cập nhật thành công
+  merchants:
+    show:
+      average_transaction: Giao dịch trung bình
+      edit: Sửa nhà cung cấp
+      first_transaction: Giao dịch đầu tiên
+      last_transaction: Giao dịch cuối
+      summary: Tóm tắt
+      total_spending: Tổng chi tiêu
+      total_transactions: Tổng giao dịch

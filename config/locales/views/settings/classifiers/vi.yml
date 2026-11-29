@@ -1,0 +1,158 @@
+---
+vi:
+  settings:
+    classifiers:
+      account:
+        account_field: Bao gồm tài khoản làm một token
+        account_field_hint: "Giao dịch ở tài khoản nào được tính là bằng chứng. Nó không bao giờ tự quyết định: một giao dịch cần một từ hoặc nhà cung cấp đã biết."
+      amount:
+        amount_by_direction: Bao gồm hướng, tiền vào hay ra
+        amount_by_direction_hint: Mỗi danh mục học hướng tiền của nó đi theo chiều nào, và hoàn tiền cùng mua sắm tại cùng cửa hàng ở tách biệt.
+        amount_field: Bao gồm số tiền
+        amount_field_hint: So sánh số tiền với số tiền thường lệ của mỗi danh mục trong cùng loại tiền, theo thang log.
+      category_training:
+        apply: Áp dụng
+        categories: Danh mục
+        categories_all: Tất cả danh mục
+        categories_hint: Các danh mục không được chọn, cùng danh mục con của chúng, bị loại khỏi huấn luyện, nên Bayes không bao giờ chọn chúng.
+        categories_some: "%{count} trong %{total} danh mục"
+        exclude_transfers: Loại chuyển khoản
+        exclude_transfers_hint: Chuyển khoản và thanh toán giữa các tài khoản của bạn.
+        search_categories: Tìm danh mục
+        skip_self_labels: Không học từ các đoán của chính Bayes cho tới khi được xác nhận hoặc cũ chừng này ngày
+        skip_self_labels_hint: Đã xác nhận nghĩa là bạn đã đổi hoặc khóa nó. Một đoán sai không bị đưa ngược lại và củng cố; một đoán để yên chừng đó được tính là đã chấp nhận.
+      add_rule:
+        success: Quy tắc %{name} đã được thêm lên đầu quy tắc của bạn.
+      classifier:
+        apply: Áp dụng
+        lock_results: Khóa các danh mục bộ phân loại đặt
+        lock_results_hint: Ngăn quy tắc đổi các chọn của Bayes, trừ khi bạn bấm Áp dụng trên một quy tắc. AI không bao giờ đổi các chọn của Bayes, khóa hay không.
+        rule: Phân loại bằng bộ phân loại
+        rule_hint: Quy tắc bộ phân loại Danh mục, bật tắt cùng nó trong Quy tắc. Nó phân loại các giao dịch chưa phân loại theo thứ tự quy tắc của bạn, sau mỗi lần đồng bộ; cái nó không chắc được để lại cho quy tắc Tự động phân loại.
+        threshold: Ngưỡng
+        threshold_hint: Điểm thấp nhất Bayes hành động (0.05–0.99). Thấp hơn phân loại nhiều hơn, với nhiều lỗi hơn.
+        min_category_examples: Số ví dụ ít nhất mỗi danh mục
+        min_category_examples_hint: Một danh mục chỉ được chọn khi chừng này giao dịch của bạn có nó (1–100). Một danh mục với rất ít ví dụ nếu không sẽ thắng các giao dịch lạ với điểm cao.
+      clear_locks:
+        success: Khóa của Bayes đang được xóa. Điều này có thể mất vài phút.
+      evaluation:
+        apply_best: Áp dụng các cài đặt này
+        best: Tốt nhất tìm được
+        best_changes: "Tốt nhất tìm được, đã đổi so với của bạn:"
+        best_no_changes: Không có gì chấm điểm tốt hơn cài đặt của bạn.
+        buttons_hint: "Kiểm tra cài đặt của tôi chấm điểm cài đặt của bạn. Tìm cài đặt tốt nhất tìm kiếm trong %{tuning} tháng trước các tháng hiển thị, nên cái nó tìm được được chấm trên các tháng nó chưa thấy. Nó đánh giá bằng ROC-AUC: điểm số xếp các giao dịch của mỗi danh mục cao hơn phần còn lại tốt thế nào, ở bất kỳ ngưỡng nào, chỉ giữ một thay đổi khi nó cao hơn tổng thể và trong tất cả trừ một trong các tháng %{tuning} đó riêng lẻ. Nó trước tiên chọn các đầu vào (mọi kết hợp của token nhà cung cấp, số tiền và tài khoản; rồi chấm nhà cung cấp và tài khoản tách khỏi từ ngữ; rồi tên nhà cung cấp và ghi chú làm từ ngữ), rồi thử từng thay đổi một đối với các cài đặt khác, và cuối cùng đối với Chấm điểm. Mặc định là của bộ phân loại gốc, với lựa chọn danh mục của bạn; Đặt lại về mặc định chuyển sang chúng và kiểm tra chúng."
+        categories_heading: Bộ phân loại danh mục
+        change: "%{setting}: %{value}"
+        confusion: "%{actual} → %{predicted}"
+        confusions: "Lỗi phổ biến nhất: %{column} ở %{threshold}"
+        current: Cài đặt của tôi
+        defaults: Mặc định
+        description: Mỗi cột được chấm trên %{months} tháng qua làm giao dịch mới, mỗi tháng được huấn luyện trên lịch sử trước nó, rồi so sánh với danh mục của bạn. Kiểm tra không đổi danh mục của giao dịch nào, và cài đặt bộ phân loại chỉ đổi khi bạn áp dụng hoặc đặt lại.
+        find_best: Tìm cài đặt tốt nhất
+        matcher_confusions: "Lỗi nhà cung cấp phổ biến nhất: %{column} ở %{similarity}"
+        matcher_description: "Các nhà cung cấp bộ khớp điền trên cùng %{months} tháng: %{count} giao dịch có nhà cung cấp, mỗi cái được khớp với lịch sử trước tháng của nó với nhà cung cấp bị ẩn; đúng là nhà cung cấp nó có. Mọi điểm cắt và số lượng nhà cung cấp đều được chấm; Tốt nhất tìm được là cái có ô tốt nhất cho chi phí của một lỗi, mà Áp dụng đặt. Kiểm tra không điền nhà cung cấp nào."
+        merchants_heading: Bộ khớp nhà cung cấp
+        no_confusions: Không có lỗi ở ngưỡng này.
+        no_matcher_confusions: Không có lỗi nhà cung cấp ở độ tương đồng này.
+        no_uncategorized: Không còn gì chưa phân loại ở ngưỡng này.
+        no_unfilled: Không còn gì không có nhà cung cấp ở độ tương đồng này.
+        none: Chưa kiểm tra.
+        "off": "tắt"
+        "on": "bật"
+        ran_at: Đã chấm %{time} trước trên %{count} giao dịch (%{months}).
+        reset: Đặt lại về mặc định
+        reset_confirm: Đặt lại mọi cài đặt bộ phân loại về mặc định, và kiểm tra chúng?
+        right_wrong: Mỗi ô là đúng / sai.
+        run: Kiểm tra cài đặt của tôi
+        running: Đang kiểm tra… mục này cập nhật khi xong.
+        short_history: Chưa đủ lịch sử để tinh chỉnh bộ phân loại danh mục. Điều này cần khoảng %{months} tháng giao dịch đã phân loại, nên Áp dụng để yên cài đặt của nó lúc này.
+        similarity: Độ tương đồng
+        stale: Cài đặt đã đổi từ lần kiểm tra này.
+        threshold: Ngưỡng
+        trying: "Đang thử %{changes}…"
+        uncategorized: "Chưa phân loại phổ biến nhất: %{column} ở %{threshold}"
+        unfilled: "Chưa điền phổ biến nhất: %{column} ở %{similarity}"
+        weight: Một lỗi tốn
+        weight_hint: "Chọn cái Áp dụng đặt: các ô in đậm, nơi đáp án đúng trừ chừng này mỗi lỗi là cao nhất. Ngưỡng của Tốt nhất tìm được cho danh mục; điểm cắt, độ tương đồng và số nhà cung cấp cho bộ khớp."
+        weight_option:
+          one: 1 đáp án đúng
+          other: "%{count} đáp án đúng"
+      matcher:
+        lock_similar_merchants: Khóa các nhà cung cấp bộ khớp đặt
+        lock_similar_merchants_hint: Ngăn quy tắc, AI và đồng bộ đổi chúng, trừ khi bạn bấm Áp dụng trên một quy tắc. Khóa của chính nó không tính là đã xác nhận (Tinh chỉnh bộ khớp nhà cung cấp).
+        rule: Điền nhà cung cấp thiếu từ các bản gần trùng
+        rule_hint: "Quy tắc bộ khớp Nhà cung cấp, bật tắt cùng nó trong Quy tắc. Theo thứ tự quy tắc của bạn, một giao dịch không có nhà cung cấp nhận cái mà các bản gần trùng của nó, như \"NETFLIX.COM 8812\" và \"Netflix com\", đều có. Chuyển khoản bị loại."
+        similar_threshold: Độ tương đồng
+        similar_threshold_hint: Độ tương đồng thấp nhất của các mô tả, bỏ qua số và mã tham chiếu (0.5–0.99). Thấp hơn điền nhiều hơn, với nhiều lỗi hơn. Áp dụng của Tự động tinh chỉnh cũng đặt nó.
+      matcher_tuning:
+        similar_common_share: Điểm cắt
+        similar_common_share_hint: Một từ hoặc đoạn 3 ký tự xuất hiện trong hơn tỷ lệ này của các giao dịch nó sao chép từ (0.01–1), và trong ít nhất 50 giao dịch trong số chúng, là quá phổ biến để phân biệt chúng, như "card" hoặc "payment", nên bị bỏ qua. Cao hơn tính nhiều hơn trong số chúng. Áp dụng của Tự động tinh chỉnh cũng đặt nó.
+        similar_min_neighbours: Nhà cung cấp đồng ý
+        similar_min_neighbours_hint: Bao nhiêu bản gần trùng phải có nhà cung cấp, với không cái nào có cái khác. 1 sao chép một giao dịch đơn lẻ, lỗi cũng vậy.
+        similar_min_neighbours_option:
+          one: 1 nhà cung cấp
+          other: "%{count} nhà cung cấp"
+        similar_skip_self: Không sao chép từ các nhà cung cấp của chính bộ khớp cho tới khi được xác nhận hoặc cũ chừng này ngày
+        similar_skip_self_hint: Đã xác nhận nghĩa là bạn đã đổi hoặc khóa nó. Một bản sao sai không bị lan; một cái để yên chừng đó được tính là đã chấp nhận.
+      merchant:
+        merchant_field: Bao gồm nhà cung cấp làm một token, khi được đặt
+        merchant_field_hint: Đếm theo danh tính, nên nhà cung cấp đổi tên giữ lịch sử của nó.
+        merchant_name_words: Bao gồm tên nhà cung cấp làm từ ngữ
+        merchant_name_words_hint: Đọc như mô tả, như bản gốc làm, nên tên tương tự chia sẻ bằng chứng. Chồng lấp với token bên dưới.
+      run:
+        success: Bayes đang phân loại các giao dịch chưa phân loại. Điều này có thể mất vài phút.
+      scoring:
+        complement: Dùng naive Bayes bổ sung
+        complement_hint: Chấm mỗi danh mục bằng mức giao dịch không khớp các danh mục còn lại tệ thế nào, đối phó tốt hơn với các danh mục có kích thước rất khác nhau. Tắt là bản multinomial gốc.
+        prior: Bao gồm tần suất mỗi danh mục được dùng
+        prior_hint: Nghiêng về các danh mục bạn dùng nhiều nhất. Tắt đối xử mọi danh mục như nhau, như bản gốc.
+        separate_fields: Chấm nhà cung cấp và tài khoản tách khỏi từ ngữ
+        separate_fields_hint: Mỗi cái có phân phối riêng, nên một mô tả dài không lấn át chúng. Cần nhà cung cấp hoặc tài khoản được bao gồm; số tiền luôn được chấm riêng.
+        smoothing: Làm mịn
+        smoothing_hint: Cộng vào mọi số đếm để một từ chưa thấy không loại một danh mục ra (0.001–10). 1 là của bản gốc; thấp hơn tin vào cái đã thấy nhiều hơn.
+      show:
+        add_rule_body: Không có quy tắc %{name} trong quy tắc của bạn, nên không có gì để bật. Thêm nó lên đầu quy tắc của bạn?
+        add_rule_cancel: "Không"
+        add_rule_confirm: Thêm quy tắc
+        add_rule_title: Thêm quy tắc %{name}?
+        account: Tinh chỉnh tài khoản
+        amount: Tinh chỉnh số tiền
+        auto_tune: Tự động tinh chỉnh
+        category_training: Tinh chỉnh bộ phân loại danh mục
+        clear_locks: Xóa khóa Bayes
+        clear_locks_confirm_body: Mở khóa các danh mục Bayes đã khóa và các nhà cung cấp bộ khớp đã khóa mà vẫn là cái chúng đặt, để quy tắc và AI có thể đổi chúng lại. Các danh mục và nhà cung cấp ở lại.
+        clear_locks_confirm_button: Xóa khóa
+        clear_locks_confirm_title: Xóa khóa Bayes?
+        description: Bộ phân loại danh mục Bayes học từ các giao dịch đã phân loại của bạn và phân loại các giao dịch mới trước bất kỳ nhà cung cấp AI nào. Thay đổi đối với các cài đặt này có hiệu lực từ lần phân loại tiếp theo; các giao dịch đã phân loại giữ danh mục của chúng.
+        matcher: Bộ khớp
+        matcher_description: Điền các nhà cung cấp thiếu từ các bản gần trùng, như quy tắc bộ khớp Nhà cung cấp (sau mỗi lần đồng bộ) và khi Chạy. Nó đổi các nhà cung cấp đã lưu.
+        matcher_tuning: Tinh chỉnh bộ khớp nhà cung cấp
+        merchant: Tinh chỉnh nhà cung cấp
+        run: Chạy
+        scoring: Chấm điểm
+        title: Bộ phân loại
+        training: Huấn luyện
+        words: Tinh chỉnh giao dịch
+      training:
+        max_training_transactions: Giao dịch huấn luyện
+        max_training_transactions_hint: "Bao nhiêu giao dịch mới nhất để dùng (100–20,000): các giao dịch đã phân loại bộ phân loại học từ, và các giao dịch có nhà cung cấp bộ khớp sao chép từ."
+      words:
+        bigrams: Bao gồm cặp từ
+        bigrams_hint: "Các từ kề nhau cũng đếm cùng nhau, như \"card payment\"."
+        binary: Loại từ lặp
+        binary_hint: Mỗi từ đếm một lần mỗi giao dịch.
+        drop_codes: Loại mã tham chiếu
+        drop_codes_hint: Các từ trộn chữ với 2 chữ số trở lên, như 2k4l19.
+        drop_numbers: Loại số
+        drop_numbers_hint: Lưu số, ngày và số tiền trong mô tả.
+        include_notes: Bao gồm ghi chú
+        include_notes_hint: Đọc ghi chú cũng như tên.
+        keep_single_chars: Bao gồm từ một ký tự
+        keep_single_chars_hint: "Các chữ và số đơn lẻ còn lại sau khi tách, như \"s\" của mcdonald's."
+        spread_filter: Loại các từ mọi danh mục dùng như nhau
+        spread_filter_hint: Chúng không nói gì về danh mục. Con số là mức việc dùng của một danh mục phải cao hơn tỷ lệ đều bao nhiêu.
+        word_split: Từ được tạo từ
+        word_split_ascii: a–z và 0–9
+        word_split_hint: "Mọi ký tự khác tách từ. Chữ của bất kỳ hệ chữ nào giữ các từ như Geschäft hoặc Кофейня nguyên vẹn; với ký hiệu bên trong, các chữ nối bởi một ký hiệu cũng ở một từ, như mcdonald's, s/o và m&s (một ký hiệu ở hai đầu, như trong *netflix, vẫn bị loại)."
+        word_split_symbols: Chữ, số, ký hiệu bên trong
+        word_split_unicode: Chữ và số, bất kỳ hệ chữ nào

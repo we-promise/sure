@@ -1,0 +1,38 @@
+---
+vi:
+  activerecord:
+    attributes:
+      goal:
+        name: Tên
+        target_amount: Số tiền mục tiêu
+        currency: Tiền tệ
+        target_date: Ngày mục tiêu
+        color: Màu sắc
+        notes: Ghi chú
+        state: Trạng thái
+        linked_accounts: Tài khoản liên kết
+    errors:
+      models:
+        goal:
+          attributes:
+            base:
+              missing_exchange_rate: Chưa có tỷ giá cho một trong các tài khoản của mục tiêu này, nên không thể hoàn thành mục tiêu.
+              at_least_one_linked_account_required: Chọn ít nhất một tài khoản để cấp tiền cho mục tiêu này.
+              whole_account_conflict_on_restore: "Không thể khôi phục mục tiêu này: “%{account_name}” hiện đã dành toàn bộ cho “%{goal_name}”. Hãy nhập số tiền vào một trong hai trước."
+            target_mode:
+              months_requires_maintained: Chỉ khoản dự trữ mà bạn duy trì mới có thể đặt mục tiêu theo số tháng chi tiêu.
+            target_months:
+              blank: Cho biết khoản dự trữ này cần bao phủ bao nhiêu tháng chi tiêu.
+              only_with_months_mode: Số tháng chi tiêu chỉ áp dụng khi mục tiêu được đặt theo cách đó.
+            linked_accounts:
+              must_be_fundable: Tất cả tài khoản liên kết phải là tài khoản tiền mặt, đầu tư hoặc tiền mã hóa.
+              must_belong_to_family: Tài khoản liên kết phải thuộc cùng hộ gia đình với mục tiêu.
+            kind:
+              locked_while_released: Mở lại mục tiêu này trước khi biến nó thành khoản dự trữ.
+              locked_once_consumed: Mục tiêu này đã ghi nhận tiền là đã chi, nên không thể trở thành khoản dự trữ.
+            progress_basis:
+              locked_once_completed: Mở lại hoặc khôi phục mục tiêu này trước khi thay đổi những gì được tính vào nó.
+            target_amount:
+              below_consumed: Không thể đặt mục tiêu thấp hơn số tiền mục tiêu này đã ghi nhận là đã chi.
+            currency:
+              locked_after_linked: Không thể đổi tiền tệ sau khi mục tiêu đã liên kết với các tài khoản.

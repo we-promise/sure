@@ -2,17 +2,41 @@
 vi:
   settings:
     ai_prompts:
+      prompt_field:
+        provider_label: Nhà cung cấp
+        prompt_label: Câu lệnh
+        provider_openai: OpenAI
+        provider_anthropic: Anthropic
+        reset: Đặt lại về mặc định
+        reset_confirm_title: Đặt lại về câu lệnh mặc định?
+        reset_confirm_body: Điều này sẽ loại bỏ câu lệnh tùy chỉnh của bạn và khôi phục hướng dẫn mặc định tích hợp.
+        status_custom: Đang dùng câu lệnh tùy chỉnh của bạn
+        status_default: Đang dùng mặc định tích hợp
+        format_risk: 'Câu lệnh %{provider} của bạn đã bỏ ví dụ {"%{key}": ...}. Mỗi yêu cầu vẫn yêu cầu hình dạng đó, nên việc phân tích thường giữ được, nhưng một ghi đè yêu cầu định dạng đầu ra khác sẽ phá vỡ nó.'
       show:
         page_title: Câu lệnh AI
-        openai_label: OpenAI
         disable_ai: Tắt trợ lý AI
-        prompt_instructions: Hướng dẫn câu lệnh
+        save: Lưu câu lệnh
+        save_confirm:
+          title: "Lưu câu lệnh AI tùy chỉnh?"
+          body: "Ghi đè câu lệnh tùy chỉnh thay thế hướng dẫn hệ thống tích hợp và rào chắn an toàn (như hạn chế tư vấn tài chính) cho hộ gia đình của bạn."
+          dont_show_again: "Không hiện cảnh báo này nữa"
+          cancel: "Hủy"
+          confirm: "Xác nhận"
         main_system_prompt:
           title: Câu lệnh hệ thống chính
           subtitle: Hướng dẫn cốt lõi xác định cách trợ lý AI hoạt động trong tất cả cuộc trò chuyện
+          label: Câu lệnh hệ thống chat
         transaction_categorizer:
           title: Phân loại giao dịch
           subtitle: AI tự động phân loại giao dịch dựa trên các danh mục bạn định nghĩa
         merchant_detector:
           title: Phát hiện nhà cung cấp
           subtitle: AI xác định và làm phong phú dữ liệu giao dịch với thông tin nhà cung cấp
+        insight_dig_in:
+          title: Đào sâu thông tin chi tiết
+          subtitle: Tin nhắn chat đầu tiên khi bạn đào sâu vào một thông tin chi tiết bằng AI
+          label: Tin nhắn đào sâu
+      update:
+        success: Đã cập nhật câu lệnh AI
+        multiple_errors: "Nhiều câu lệnh quá dài (tối đa %{count} ký tự)"

@@ -52,6 +52,7 @@ vi:
       step3_html: Sau khi kết nối thành công, truy cập tab <a href="%{accounts_url}" class="link" data-turbo-frame="_top">Tài khoản</a> để thiết lập tài khoản tiền điện tử.
       api_key_label: Khóa API
       api_key_placeholder: Bắt buộc
+      api_key_placeholder_update: Nhập khóa API mới để cập nhật
       configure: Cấu hình
       update_configuration: Cấu hình lại
       default_name: Kết nối CoinStats

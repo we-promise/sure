@@ -1,6 +1,14 @@
 ---
 vi:
   credit_cards:
+    due:
+      in_days:
+        zero: Đến hạn hôm nay
+        one: Đến hạn ngày mai
+        other: Đến hạn sau %{count} ngày
+      overdue:
+        one: Đến hạn hôm qua
+        other: "%{count} ngày quá hạn"
     edit:
       edit: Chỉnh sửa %{account}
     form:
@@ -10,8 +18,59 @@ vi:
       apr_placeholder: '15.99'
       available_credit: Hạn mức tín dụng còn lại
       available_credit_placeholder: '10000'
+      due_day: Ngày đến hạn thanh toán
       expiration_date: Ngày hết hạn
       minimum_payment: Thanh toán tối thiểu
       minimum_payment_placeholder: '100'
+      statement_close_day: Sao kê đóng vào
+      statement_cycle_description: Ngày trong tháng sao kê của bạn đóng và ngày thanh toán đến hạn. Với các mục này được đặt, tab Tổng quan hiển thị sao kê cuối của bạn là bao nhiêu và cái gì đang tích lũy hướng tới sao kê tiếp theo.
+      sophtron_balance_sign_auto: Tự động
+      sophtron_balance_sign_credit: Tín dụng (ngân hàng nợ bạn)
+      sophtron_balance_sign_debt: Nợ (bạn nợ ngân hàng)
+      sophtron_balance_sign_description: Chỉ dùng ghi đè khi Sophtron báo cáo dấu mơ hồ. Tự động tiếp tục phủ định số dư và giao dịch thẻ tín dụng. Một ghi đè cũng sửa dấu giao dịch của thẻ này ở lần đồng bộ tiếp theo.
+      sophtron_balance_sign_label: Ý nghĩa số dư Sophtron
+      simplefin_balance_sign_auto: Tự động
+      simplefin_balance_sign_credit: Tín dụng (ngân hàng nợ bạn)
+      simplefin_balance_sign_debt: Nợ (bạn nợ ngân hàng)
+      simplefin_balance_sign_description: Chỉ dùng ghi đè khi SimpleFIN báo cáo dấu mơ hồ. Tự động tiếp tục dùng lịch sử giao dịch và số dư nhà cung cấp.
+      simplefin_balance_sign_label: Ý nghĩa số dư SimpleFIN
+      treat_balance_as_available_credit_description: Bật nếu ngân hàng của bạn báo cáo số dư của thẻ này là tín dụng khả dụng còn lại thay vì số tiền nợ. Khoản nợ khi đó được suy từ hạn mức tín dụng ngân hàng của bạn báo cáo, hoặc từ trường Tín dụng khả dụng nếu ngân hàng của bạn không cung cấp.
+      treat_balance_as_available_credit_label: Số dư là tín dụng khả dụng
+    tabs:
+      overview:
+        above_minimum: Sao kê này là %{balance}, trên mức tối thiểu %{minimum}.
+        annual_percentage_rate: Tỷ lệ phần trăm hàng năm
+        apr: APR
+        balance_carried_label: Số dư mang sang
+        balance_updates: Cập nhật số dư
+        charges: Khoản phí
+        estimated_interest_label: Lãi ước tính
+        monthly_rate_label: Tỷ lệ hàng tháng
+        per_month: "%{amount}/tháng"
+        closes_on_days:
+          zero: Sao kê đóng %{date} (hôm nay)
+          one: Sao kê đóng %{date} (1 ngày)
+          other: Sao kê đóng %{date} (%{count} ngày)
+        due_overdue_days:
+          one: Đến hạn %{date} (quá hạn 1 ngày)
+          other: Đến hạn %{date} (quá hạn %{count} ngày)
+        due_on_days:
+          zero: Đến hạn %{date} (hôm nay)
+          one: Đến hạn %{date} (1 ngày)
+          other: Đến hạn %{date} (%{count} ngày)
+        credit_toward_next: Tín dụng hướng tới sao kê tiếp theo
+        edit_card_details: Sửa chi tiết thẻ
+        payments_applied: Thanh toán đã áp dụng
+        scheduled_payment: Thanh toán đã lên lịch %{amount} vào %{date}
+        since_last_statement: Từ sao kê cuối
+        statement_balance: Số dư sao kê
+        status_paid: Đã trả
+        status_partial: Đã trả một phần
+        multi_currency_unavailable: Sao kê này cộng các bút toán ghi bằng nhiều loại tiền, không thể tổng hợp ở đây mà không có tỷ giá cho mọi loại. Số dư được để trống thay vì đoán.
+        no_cycle_description: Đặt ngày sao kê của bạn đóng và ngày thanh toán đến hạn, và tab này sẽ hiển thị sao kê cuối của bạn là bao nhiêu và cái gì đang tích lũy hướng tới sao kê tiếp theo. Một thẻ đã liên kết thường điền các mục này cho bạn.
+        no_cycle_title: Chưa đặt chu kỳ sao kê
+        unknown: Không rõ
     new:
       title: Nhập thông tin thẻ tín dụng
+    update:
+      sophtron_balance_sign_error: Không áp dụng được ý nghĩa số dư Sophtron.

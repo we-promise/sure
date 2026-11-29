@@ -1,0 +1,46 @@
+---
+vi:
+  settings:
+    background_jobs:
+      show:
+        page_title: "Tác vụ nền"
+        title: "Trạng thái worker"
+        subtitle: "Trạng thái runtime Sidekiq trực tiếp: tiến trình worker, độ sâu hàng đợi, và tập retry/dead."
+        redis_unreachable: "Trạng thái Sidekiq không khả dụng (không tới được Redis). Tính sống không rõ, nên các hành động bị tắt."
+        operations_title: "Thao tác đang chạy"
+        operations_subtitle: "Đồng bộ, nhập và xuất trên mọi hộ gia đình chưa đạt trạng thái cuối. Các thao tác nhàn rỗi hơn 30 phút mà không có job hiển thị được coi là đã mất và có thể được đánh dấu như vậy."
+        empty: "Không có thao tác đang chạy."
+        missing_value: "-"
+        stats:
+          workers: "Worker"
+          busy: "Bận"
+          enqueued: "Đã xếp hàng"
+          retries: "Thử lại"
+          scheduled: "Đã lên lịch"
+          dead: "Chết"
+          queue_label: "%{name}: %{size} · độ trễ %{latency}s"
+        table:
+          type: "Thao tác"
+          family: "Hộ gia đình"
+          status: "Trạng thái"
+          last_activity: "Hoạt động cuối"
+          liveness: "Tính sống"
+          action: "Hành động"
+      operation:
+        ago: "%{time} trước"
+        sync_label: "Đồng bộ · %{type}"
+        running: "Đang chạy"
+        queued: "Đã xếp hàng"
+        recent: "Gần đây"
+        unknown: "Không rõ"
+        stuck: "Bị kẹt — coi như đã mất"
+        confirm: "Đánh dấu thao tác này là đã mất? Bản ghi được chuyển sang trạng thái cuối để có thể thử lại. Dữ liệu bên dưới không bị đụng."
+        missing_value: "-"
+        actions:
+          mark_stale: "Đánh dấu cũ"
+          mark_failed: "Đánh dấu thất bại"
+          release_claim: "Giải phóng claim"
+      cancel:
+        cancelled: "%{type} đã được đánh dấu là đã mất."
+        not_cancellable: "Thao tác này không sửa được lúc này — job của nó có thể vẫn đang xếp hàng hoặc đang chạy. Thử lại khi nó đã nhàn rỗi 30 phút."
+        cancelled_error: "Được quản trị viên đánh dấu thất bại — tác vụ nền được coi là đã mất."

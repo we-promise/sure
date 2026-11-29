@@ -13,15 +13,34 @@ vi:
         ok: Đã kết nối
         warn: Cần hành động
         err: Lỗi
-        off: Chưa cấu hình
+        "off": Chưa cấu hình
       maturity:
         beta: Beta
         alpha: Alpha
       drawer_trust_statement: "Chỉ đọc. Sure không bao giờ có thể chuyển tiền, và thông tin đăng nhập của bạn được lưu trữ mã hóa."
+      drawer_trust_statement_encryption_unconfigured: "Quyền truy cập chỉ đọc. Sure không bao giờ có thể di chuyển tiền. Cấu hình khóa mã hóa rõ ràng trước khi lưu thông tin xác thực nhà cung cấp trong production."
+      provider_setup_encryption_warning:
+        title: Thiếu khóa mã hóa
+        message: "Bản cài tự lưu trữ này chưa cấu hình khóa mã hóa Active Record rõ ràng. Cấu hình primary_key, deterministic_key và key_derivation_salt trước khi lưu thông tin xác thực nhà cung cấp trong production."
       setup_steps:
         eyebrow: Thiết lập
         need_help: "Cần trợ giúp?"
       connect: Kết nối
+      financekit:
+        app_store: App Store
+        coming_soon: Sắp ra mắt!
+        description: "Quản lý các kết nối Apple Wallet trong ứng dụng Sure iOS. Dữ liệu ví đồng bộ trong khi ứng dụng mở; đồng bộ nền không giám sát chưa khả dụng."
+        summary: Đồng bộ ví
+        accounts: Tài khoản đã liên kết
+        linked_accounts:
+          one: 1 tài khoản đã liên kết
+          other: "%{count} tài khoản đã liên kết"
+        status:
+          active: Đồng bộ đang hoạt động
+          repair_required: Cần sửa — mở ứng dụng Sure iOS
+        last_accepted_at: Lần cuối được Sure chấp nhận
+        last_imported_at: Lần cuối nhập vào hộ gia đình của bạn
+        not_yet: Chưa
       groups:
         your_connections: Kết nối của bạn
         available: Khả dụng
@@ -48,17 +67,31 @@ vi:
       sync_provider_in_progress: Đã bắt đầu đồng bộ.
       recently_synced: Đã đồng bộ gần đây. Thử lại sau một chút.
       taglines:
+        financekit: Đồng bộ (một số) tài khoản FinanceKit qua ứng dụng Sure iOS.
+        akahu: Đồng bộ các tổ chức tài chính New Zealand qua Akahu.
         simplefin: Kết nối tài khoản ngân hàng Mỹ qua giao thức mở SimpleFIN.
         lunchflow: Kết nối 20.000+ ngân hàng từ 40+ quốc gia (Anh, EU, Mỹ và nhiều hơn!)
+        redbark: Đồng bộ tài khoản ngân hàng Úc qua open banking Redbark.
+        up: Đồng bộ tài khoản ngân hàng Up Úc bằng một personal access token.
+        monobank: Đồng bộ thẻ và jar Monobank Ukraine bằng một API token cá nhân.
+        fio: Đồng bộ một tài khoản Fio banka bằng một API token chỉ đọc.
         enable_banking: Đồng bộ tài khoản ngân hàng châu Âu qua ngân hàng mở PSD2.
+        truelayer: Đồng bộ tài khoản ngân hàng và thẻ tín dụng Anh qua open banking TrueLayer.
         coinstats: Theo dõi toàn bộ danh mục tiền mã hóa trên ví và sàn giao dịch.
+        wise: Đồng bộ số dư đa tiền tệ Wise và chuyển khoản quốc tế của bạn tự động.
         mercury: Tự động đồng bộ tài khoản ngân hàng doanh nghiệp Mercury.
         brex: Đồng bộ tiền mặt và hoạt động thẻ doanh nghiệp Brex với quyền chỉ đọc.
         coinbase: Nhập danh mục tiền mã hóa Coinbase và theo dõi hiệu suất.
         binance: Đồng bộ số dư giao ngay Binance bằng khóa API chỉ đọc.
         kraken: Đồng bộ số dư Kraken và giao dịch giao ngay bằng khóa API chỉ đọc.
+        coinspot: Đồng bộ số dư CoinSpot, giá trị AUD, chuyển khoản, nạp, rút, và lịch sử lệnh bằng một API key chỉ đọc.
+        onchain_wallet: Theo dõi ví Bitcoin, EVM, Solana, Cosmos và Polkadot tự quản từ địa chỉ công khai của chúng.
         snaptrade: Kết nối tài khoản môi giới qua mạng tổng hợp SnapTrade.
+        trading212: Đồng bộ danh mục đầu tư Trading 212 của bạn bằng một API key chỉ đọc.
+        sharesight: Đồng bộ các danh mục bạn theo dõi trong Sharesight bằng API của nó.
+        trade_republic: Đồng bộ tài khoản đầu tư Trade Republic của bạn qua đăng nhập web chỉ đọc an toàn.
         ibkr: Đồng bộ tài khoản đầu tư Interactive Brokers qua nhập Flex Query.
+        questrade: Đồng bộ tài khoản đầu tư Questrade của bạn trực tiếp qua API Questrade.
         indexa_capital: Theo dõi danh mục đầu tư tự động Indexa Capital.
         sophtron: Kết nối ngân hàng và tiện ích tại Mỹ & Canada.
         plaid: Kết nối hàng ngàn tổ chức tài chính Mỹ qua Plaid.
@@ -136,6 +169,43 @@ vi:
         sync: Đồng bộ
         disconnect: Ngắt kết nối
         disconnect_confirm: "Bạn có chắc muốn ngắt kết nối %{name}?"
+      coinspot_panel:
+        step1_html: 'Đi tới <a href="https://www.coinspot.com.au/my/api" target="_blank" rel="noopener noreferrer" class="underline">Cài đặt API CoinSpot</a>'
+        step2: "Tạo một API key với quyền chỉ đọc tới số dư và lịch sử."
+        step3: "Dán API key và secret vào bên dưới."
+        read_only_title: "Chỉ đồng bộ sàn chỉ đọc"
+        read_only_body: "Không cấp quyền gửi, rút, giao dịch, hoặc chuyển khoản. Sure chỉ nhập số dư, giá trị AUD, chuyển khoản, nạp, rút, và lịch sử lệnh đã hoàn tất."
+        default_connection_name: CoinSpot
+        add_connection: Thêm kết nối CoinSpot
+        update_connection: Cập nhật kết nối
+        connection_name_label: Tên kết nối
+        connection_name_placeholder: CoinSpot chính
+        api_key_label: API Key
+        api_key_placeholder: Dán API key CoinSpot của bạn
+        keep_api_key_placeholder: Để trống để giữ API key hiện tại
+        api_secret_label: API Secret
+        api_secret_placeholder: Dán API secret CoinSpot của bạn
+        keep_api_secret_placeholder: Để trống để giữ API secret hiện tại
+        setup_accounts: Thiết lập tài khoản
+        syncing: Đang đồng bộ...
+        sync: Đồng bộ
+        disconnect: Ngắt kết nối
+        disconnect_confirm: "Bạn chắc muốn ngắt kết nối %{name}?"
+      onchain_wallet_panel:
+        add_wallet: Thêm ví
+        advanced: Nâng cao
+        disconnect_all: Ngắt kết nối mọi ví
+        disconnect_all_confirm: Việc này xóa mọi địa chỉ đã theo dõi và tài khoản của nó. Tiếp tục?
+        etherscan_api_key_label: API key Etherscan (tùy chọn)
+        etherscan_api_key_placeholder: Dán một API key Etherscan
+        etherscan_hint: Đọc Ethereum hoạt động không cần key. Thêm một key Etherscan chỉ tăng giới hạn tốc độ cho Ethereum.
+        keep_etherscan_api_key: Để trống để giữ key hiện tại
+        manage_wallets: Quản lý ví
+        keyless_body: Sure chỉ bao giờ đọc dữ liệu chuỗi công khai. Không key, cụm từ hạt giống hoặc chữ ký nào liên quan, và không có gì có thể bị chi.
+        keyless_title: Chỉ đọc, không cần key
+        save: Lưu
+        sync_start_date_hint: Chuyển khoản trước ngày này bị bỏ qua. Để trống để nhập mọi thứ explorer báo.
+        sync_start_date_label: Bỏ qua chuyển khoản trước
       enable_banking_panel:
         callback_url_instruction: "Đối với URL callback, sử dụng %{callback_url}."
         connection_error: Lỗi kết nối
@@ -174,8 +244,28 @@ vi:
         api_key_label: "Khóa API"
         api_key_placeholder_new: "Dán khóa API tại đây"
         api_key_placeholder_update: "Nhập khóa API mới để cập nhật"
+        base_url_label: "URL cơ sở (Tùy chọn)"
+        base_url_placeholder: "https://lunchflow.app/api/v1 (mặc định)"
+        sync_start_date_label: "Nhập giao dịch từ"
+        sync_start_date_help: "Để trống để nhập mọi thứ Lunch Flow có. Di chuyển ngày sớm hơn nhập kỳ bị thiếu trong lần đồng bộ tiếp theo. Di chuyển nó muộn hơn không ảnh hưởng giao dịch đã nhập."
         save_and_connect: "Lưu và kết nối"
         update_connection: "Cập nhật kết nối"
+      akahu_panel:
+        step_1_html: "Đi tới %{link} và tạo một ứng dụng cá nhân."
+        step_2: "Sao chép app token và user token của bạn."
+        step_3: "Dán các token vào bên dưới, lưu, rồi liên kết các tài khoản đã đồng bộ của bạn."
+      up_panel:
+        step_1_html: "Đi tới %{link} và tạo một personal access token."
+        step_2: "Sao chép personal access token của bạn."
+        step_3: "Dán token vào bên dưới, lưu, rồi liên kết các tài khoản đã đồng bộ của bạn."
+      monobank_panel:
+        step_1_html: "Đi tới %{link}, đăng nhập bằng ứng dụng Monobank và tạo một token cá nhân."
+        step_2: "Sao chép token — nó chỉ hiển thị một lần."
+        step_3: "Dán token vào bên dưới, lưu, rồi liên kết các thẻ và jar bạn muốn theo dõi."
+      fio_panel:
+        step_1_html: "Đăng nhập vào ngân hàng trực tuyến %{link} và mở Cài đặt → API."
+        step_2: 'Tạo một token với quyền chỉ đọc ("Sledování účtu"). Nó cần ủy quyền mạnh và có hiệu lực tới 180 ngày.'
+        step_3: "Dán token vào bên dưới và lưu. Một token tới một tài khoản, nên thêm một kết nối cho mỗi tài khoản Fio."
       simplefin_panel:
         step_1_html: "Vào %{link} để lấy token thiết lập một lần."
         step_2: "Dán token vào bên dưới và kết nối."
@@ -246,4 +336,107 @@ vi:
         token_placeholder_new: Nhập Token dịch vụ web IBKR Flex của bạn
         token_placeholder_existing: Để trống để giữ Token hiện tại
         update_configuration: Cập nhật cấu hình
+        not_configured: Chưa cấu hình.
+      trade_republic_panel:
+        encryption_warning:
+          title: Mã hóa chưa được cấu hình
+          message: Thông tin xác thực và dữ liệu phiên Trade Republic không thể được lưu an toàn cho tới khi Mã hóa Active Record được cấu hình.
+        steps:
+          step_1: Nhập số điện thoại và PIN hoặc mật khẩu bạn dùng cho ứng dụng Trade Republic, rồi lưu.
+          step_2: Nhập mã từ ứng dụng xác thực của bạn khi được yêu cầu.
+          step_3: Phê duyệt đăng nhập trong ứng dụng Trade Republic của bạn khi được nhắc.
+        phone_number_label: Số điện thoại
+        phone_number_placeholder_new: "+49 170 1234567"
+        phone_number_placeholder_existing: Để trống để giữ số điện thoại hiện tại
+        pin_label: PIN hoặc mật khẩu
+        pin_placeholder_new: PIN hoặc mật khẩu Trade Republic của bạn
+        pin_placeholder_existing: Để trống để giữ PIN hoặc mật khẩu hiện tại
+        currency_label: Tiền tệ tài khoản
+        connect: Đăng nhập
+        confirm_login: Kiểm tra đăng nhập
+        complete_login: Tiếp tục
+        authenticator_code_label: Mã xác thực (nếu được nhắc)
+        authenticator_code_placeholder: "Mã 6 chữ số"
+        push_login_notice: Phê duyệt đăng nhập trong ứng dụng Trade Republic của bạn ngay. Sure kiểm tra tự động trong nền. Bạn cũng có thể tự kiểm tra trạng thái.
+        check_login_status: Kiểm tra trạng thái ngay
+        authenticator_code_notice: Nhập mã từ ứng dụng xác thực của bạn.
+        approval_pending: Đăng nhập đã bắt đầu. Phê duyệt nó trong ứng dụng Trade Republic; Sure đang kiểm tra tự động.
+        awaiting_confirmation: Phê duyệt trong ứng dụng Trade Republic đang chờ.
+        awaiting_authenticator_code: Cần mã xác thực.
+        login_expired: Yêu cầu phê duyệt đã hết hạn.
+        restart_login: Bắt đầu đăng nhập lại
+        connection_success:
+          title: Trade Republic đã kết nối thành công
+          message: Kết nối Trade Republic của bạn đã sẵn sàng.
+          description: Sure hiện đang đồng bộ dữ liệu Trade Republic của bạn trong nền.
+          close: Xong
+        qr_login: Đăng nhập bằng mã QR
+        qr_cancel: Hủy đăng nhập QR
+        qr_back_to_credentials: Quay lại số điện thoại và PIN hoặc mật khẩu
+        qr_loading: Đang chuẩn bị mã QR …
+        qr_instruction: Quét mã QR bằng camera điện thoại của bạn, rồi phê duyệt đăng nhập trong ứng dụng Trade Republic.
+        qr_success: Đăng nhập đã phê duyệt. Sure đang làm mới trang nhà cung cấp.
+        qr_error: Không bắt đầu được đăng nhập QR. Thử lại.
+        requires_update: Đăng nhập lại để tiếp tục đồng bộ.
+        session_expires_in: "Đăng nhập hết hạn trong %{time} (%{at})."
+        add_account: Thêm một kết nối khác
+        save_configuration: Lưu & Bắt đầu đăng nhập
+        update_configuration: Cập nhật cấu hình
+        sync: Đồng bộ
+        syncing: Đang đồng bộ...
+        disconnect: Ngắt kết nối Trade Republic
+        disconnect_confirm: Ngắt kết nối Trade Republic? Các tài khoản đã đồng bộ của bạn sẽ trở thành tài khoản thủ công.
+        disconnect_confirm_with_identifier: "Ngắt kết nối kết nối Trade Republic kết thúc bằng %{last4}? Các tài khoản đã đồng bộ của bạn sẽ trở thành tài khoản thủ công."
+        identifier_phone: Điện thoại
+        identifier_account: Tài khoản
+        status_configured_prefix: "Đã kết nối. Truy cập"
+        accounts_tab: Tài khoản
+        setup_accounts: Thiết lập tài khoản
+        accounts_discovered:
+          one: 1 tài khoản Trade Republic đã được khám phá.
+          other: "%{count} tài khoản Trade Republic đã được khám phá."
+        status_configured_suffix: tab để quản lý các tài khoản đã khám phá.
+        not_configured: Chưa cấu hình.
+      sharesight_panel:
+        steps:
+          step_1: Yêu cầu hỗ trợ Sharesight bật quyền truy cập API. Nó khả dụng trên các gói trả phí.
+          step_2: Trong cài đặt tài khoản Sharesight của bạn, mở trang API và sao chép client ID và client secret.
+          step_3: Dán cả hai vào bên dưới và lưu. Sure sau đó tìm các danh mục của bạn để bạn có thể liên kết chúng.
+        client_id_label: Client ID
+        client_id_placeholder_new: Dán client ID Sharesight của bạn
+        client_id_placeholder_existing: Để trống để giữ client ID hiện tại
+        client_secret_label: Client secret
+        client_secret_placeholder_new: Dán client secret Sharesight của bạn
+        client_secret_placeholder_existing: Để trống để giữ client secret hiện tại
+        save_configuration: Lưu cấu hình
+        update_configuration: Cập nhật cấu hình
+        status_configured_prefix: "Đã cấu hình. Truy cập"
+        accounts_tab: Tài khoản
+        status_configured_suffix: tab để liên kết các danh mục của bạn.
+      trading212_panel:
+        steps:
+          step_1: Đi tới Trading 212 → Cài đặt → API (ứng dụng web hoặc di động).
+          step_2: Tạo một API key mới — Trading 212 sẽ cho bạn một API ID và một Secret Key.
+          step_3: Dán cả hai vào bên dưới, chọn môi trường và tiền tệ tài khoản của bạn, rồi lưu.
+        api_key_label: API ID
+        api_key_placeholder_new: Dán API ID Trading 212 của bạn
+        api_key_placeholder_existing: Để trống để giữ API ID hiện tại
+        api_secret_label: Secret Key
+        api_secret_placeholder_new: Dán Secret Key Trading 212 của bạn
+        api_secret_placeholder_existing: Để trống để giữ Secret Key hiện tại
+        environment_label: Môi trường
+        environment_live: Tài khoản thật
+        environment_demo: Tài khoản demo
+        currency_label: Tiền tệ tài khoản
+        save_configuration: Lưu cấu hình
+        update_configuration: Cập nhật cấu hình
+        sync: Đồng bộ
+        syncing: Đang đồng bộ...
+        disconnect: Ngắt kết nối tài khoản Trading 212
+        disconnect_confirm: Ngắt kết nối Trading 212?
+        default_account_name: Tài khoản Trading 212
+        add_account: Thêm một tài khoản khác
+        status_configured_prefix: "Đã cấu hình. Truy cập"
+        accounts_tab: Tài khoản
+        status_configured_suffix: tab để quản lý các tài khoản đã khám phá.
         not_configured: Chưa cấu hình.

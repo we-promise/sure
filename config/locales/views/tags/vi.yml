@@ -17,8 +17,13 @@ vi:
       new: Nhãn mới
       tags: Nhãn
       delete_all: Xóa tất cả
+    menu:
+      label: Sửa nhãn
     new:
       new: Nhãn mới
+    summary:
+      add: Thêm nhãn
+      title: 'Nhãn: %{names}'
     tag:
       delete: Xóa
       edit: Chỉnh sửa

@@ -3,13 +3,20 @@ vi:
   settings:
     preferences:
       show:
+        show_balance_updates: Cập nhật số dư đã đồng bộ
+        show_balance_updates_hint: Luôn liệt kê các số dư hàng ngày mà đồng bộ ngân hàng ghi trong hoạt động của tài khoản liên kết
         country: Quốc gia
         currency: Tiền tệ
         date_format: Định dạng ngày
         general_subtitle: Cấu hình tùy chọn của bạn
         general_title: Chung
+        transactions_title: Giao dịch
+        transactions_subtitle: Cấu hình cách giao dịch hoạt động
+        manual_reconciliation: Đối soát thủ công
+        manual_reconciliation_hint: Hiện điều khiển đối soát trên tài khoản nhập thủ công. Tài khoản có đồng bộ ngân hàng dùng đối soát sao kê thay vào đó.
         default_period: Kỳ mặc định
         default_account_order: Thứ tự tài khoản mặc định
+        default_account_order_hint: Với Thủ công, kéo tài khoản trong thanh bên để đặt thứ tự của chúng.
         language: Ngôn ngữ
         language_auto: Ngôn ngữ trình duyệt
         page_title: Tùy chọn
@@ -17,7 +24,25 @@ vi:
         month_start_day: Ngân sách tháng bắt đầu vào
         month_start_day_hint: "Đặt ngày bắt đầu tháng ngân sách (ví dụ: ngày nhận lương)"
         month_start_day_warning: Ngân sách và tính toán MTD của bạn sẽ dùng ngày bắt đầu tùy chỉnh này thay vì ngày 1 mỗi tháng.
+        investment_contributions_as_spending: Tính đầu tư là chi tiêu
+        investment_contributions_as_spending_hint: Tiền chuyển vào tài khoản đầu tư tính là chi tiêu trong ngân sách, báo cáo và biểu đồ dòng tiền. Tắt để hiện nó là đã đầu tư thay vào đó.
+        personal_budgets: Ngân sách cá nhân
+        personal_budgets_hint: Bật ngân sách riêng cho mỗi thành viên hộ gia đình.
+        household_budget_enabled: Ngân sách hộ gia đình
+        household_budget_enabled_hint: Giữ một ngân sách hộ gia đình dùng chung bên cạnh ngân sách cá nhân. Tắt để chỉ dùng ngân sách cá nhân.
+        budget_sharing_title: Chia sẻ ngân sách
+        budget_sharing_subtitle: Để thành viên khác xem hoặc sửa ngân sách cá nhân của bạn
+        budget_sharing_no_members: Không có thành viên khác trong %{moniker} của bạn để chia sẻ
+        budget_sharing_permission_label: "Quyền truy cập của %{name}"
+        budget_sharing_permissions:
+          none: Không truy cập
+          read_only: Chỉ xem
+          read_write: Có thể sửa
         translations_notice: Lưu ý, chúng tôi vẫn đang tiếp tục dịch cho các ngôn ngữ khác nhau.
+        rule_suggestions: "Gợi ý quy tắc"
+        rule_suggestions_hint: "Đề xuất tạo quy tắc sau khi bạn đổi danh mục của một giao dịch"
+        budget_title: Ngân sách
+        budget_subtitle: Cấu hình cách ngân sách của bạn hoạt động
         currencies_title: "Tiền tệ %{moniker}"
         currencies_subtitle: Chọn tiền tệ xuất hiện trong các trường tiền tệ cho %{moniker} của bạn
         base_currency_label: Tiền tệ cơ sở

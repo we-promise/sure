@@ -1,0 +1,35 @@
+---
+vi:
+  ai:
+    availability:
+      capability_missing:
+        admin: "%{feature} không khả dụng: không có mô hình AI nào đã cấu hình có thể thực hiện việc này. Kiểm tra các mô hình trong Cài đặt → Tự lưu trữ."
+        member: "%{feature} không khả dụng: không có mô hình AI nào đã cấu hình có thể thực hiện việc này."
+      no_family_consent:
+        member: "%{feature} cần quản trị viên gia đình bật AI. Họ có thể bật từ trợ lý AI."
+      not_configured:
+        admin: "%{feature} không khả dụng: chưa thiết lập mô hình AI cho tính năng này. Thêm một mô hình trong Cài đặt → Tự lưu trữ."
+        member: "%{feature} không khả dụng: AI chưa được thiết lập cho tính năng này trên phiên bản này."
+      user_disabled:
+        member: "%{feature} cần bật AI. Bạn có thể bật từ trợ lý AI."
+    consent_rows:
+      bill_setup: Hóa đơn
+      categorize: Danh mục
+      chat: Trò chuyện
+      detect_merchants: Nhà cung cấp
+      embed: Tài liệu
+      extract_pdf: Nhập PDF
+    sends:
+      bill_configuration: Cài đặt hiện tại của hóa đơn
+      category_names: Tên các danh mục của bạn
+      chat_messages: Tin nhắn trò chuyện của bạn
+      depends_on_vector_store: Tài liệu bạn tải lên, dưới dạng tệp đầy đủ tới kho vector hoặc các đoạn văn bản tới mô hình embedding
+      looked_up_financial_data: Dữ liệu tài chính mà trợ lý tra cứu để trả lời
+      merchant_names: Tên nhà cung cấp
+      provider_category_hints: Danh mục mà ngân hàng của bạn gợi ý
+      search_query: Nội dung tìm kiếm của bạn
+      stored_document_text: Văn bản của các sao kê được lưu trong kho của bạn
+      transaction_amounts: Số tiền giao dịch
+      transaction_dates: Ngày giao dịch
+      transaction_names: Tên giao dịch
+      uploaded_document: Tài liệu bạn tải lên

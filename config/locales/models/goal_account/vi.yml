@@ -1,0 +1,9 @@
+---
+vi:
+  activerecord:
+    errors:
+      models:
+        goal_account:
+          attributes:
+            base:
+              account_already_fully_earmarked: Tài khoản này đã dành toàn bộ cho “%{goal_name}”. Nhập số tiền để chia nó.

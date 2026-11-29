@@ -66,14 +66,32 @@ vi:
       title: Thiết lập tài khoản Enable Banking của bạn
       header_subtitle: Chọn đúng loại tài khoản cho các tài khoản đã nhập
       choose_account_type: "Chọn đúng loại tài khoản cho mỗi tài khoản Enable Banking:"
+      skip_notice: "Các tài khoản bị bỏ qua được ghi nhớ: Sure ngừng nhập chúng cho tới khi bạn liên kết chúng tới một tài khoản."
       historical_data_range: "Phạm vi dữ liệu lịch sử:"
       sync_start_date_label: "Bắt đầu đồng bộ giao dịch từ:"
       sync_start_date_help: Chọn khoảng thời gian lịch sử giao dịch bạn muốn đồng bộ. Tối đa 2 năm lịch sử có sẵn.
       account_type_label: "Loại tài khoản:"
+      account_types:
+        skip: Bỏ qua tài khoản này
+        depository: Tài khoản thanh toán hoặc tiết kiệm
+        credit_card: Thẻ tín dụng
+        investment: Tài khoản đầu tư
+        loan: Khoản vay hoặc thế chấp
+        other_asset: Tài sản khác
+      subtype_labels:
+        depository: "Loại con tài khoản:"
+        investment: "Loại đầu tư:"
+        loan: "Loại khoản vay:"
+      subtype_messages:
+        credit_card: Thẻ tín dụng sẽ tự động được thiết lập thành tài khoản thẻ tín dụng.
+        other_asset: Tài sản khác sẽ được thiết lập thành tài sản chung.
       balance: Số dư
       create_accounts: Tạo tài khoản
       creating_accounts: Đang tạo tài khoản...
       cancel: Hủy
+      psd2_savings_notice: "Lưu ý: Một số tài khoản tiết kiệm Pháp được quản lý (Livret A, PEL, LEP, LDDS) có thể có quyền truy cập hạn chế hoặc không có qua Open Banking (PSD2). Nếu một tài khoản tiết kiệm thiếu, bạn có thể thêm nó thủ công."
+      select_subtype: Chọn loại con
+      select_type: Chọn loại
     new:
       link_enable_banking_title: Liên kết Enable Banking
       session_expired: Phiên hết hạn - cần ủy quyền lại

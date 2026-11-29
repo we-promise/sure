@@ -1,6 +1,21 @@
 ---
 vi:
   valuations:
+    names:
+      current_account_value: Giá trị tài khoản hiện tại
+      current_balance: Số dư hiện tại
+      current_loan_balance: Số dư khoản vay hiện tại
+      current_market_value: Giá trị thị trường hiện tại
+      manual_balance_update: Cập nhật số dư thủ công
+      manual_principal_update: Cập nhật gốc thủ công
+      manual_value_update: Cập nhật giá trị thủ công
+      opening_account_value: Giá trị tài khoản mở đầu
+      opening_balance: Số dư mở đầu
+      original_principal: Gốc ban đầu
+      original_purchase_price: Giá mua ban đầu
+      synced_balance: Số dư đã đồng bộ
+      synced_principal: Gốc đã đồng bộ
+      synced_value: Giá trị đã đồng bộ
     confirmation_contents:
       this_will: "Thao tác này sẽ %{action_verb} giá trị tài khoản vào"
       to_colon: "thành:"
@@ -21,6 +36,8 @@ vi:
       recalculate_notice: "Tất cả giao dịch và số dư trong tương lai sẽ được tính lại dựa trên %{change_or_update} này."
       change: thay đổi
       update: cập nhật
+      action_set: đặt
+      action_update: cập nhật
     create:
       account_updated: Tài khoản đã được cập nhật
     update:
@@ -42,6 +59,8 @@ vi:
       value: giá trị
     new:
       title: Số dư mới
+      amount: Số tiền
+      submit: Thêm cập nhật số dư
     show:
       amount: Số tiền
       amount_label: Giá trị tài khoản vào ngày
@@ -58,3 +77,9 @@ vi:
       settings: Cài đặt
       opening_balance: "Số dư đầu kỳ"
       update_value: Cập nhật giá trị
+    confirm_create:
+      confirm: Xác nhận
+      title: Xác nhận số dư mới
+    confirm_update:
+      title: Cập nhật số dư
+      update: Cập nhật

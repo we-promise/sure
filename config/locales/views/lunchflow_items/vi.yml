@@ -16,6 +16,7 @@ vi:
       service_down_label: Dịch vụ gián đoạn
       service_down_desc: API Lunchflow có thể tạm thời không khả dụng
       check_provider_settings: Kiểm tra Cài đặt nhà cung cấp
+      unexpected_error: Đã xảy ra lỗi không mong đợi. Vui lòng thử lại sau.
     setup_required:
       title: Cần thiết lập Lunchflow
       api_key_not_configured: Khóa API chưa được cấu hình
@@ -64,8 +65,20 @@ vi:
       status_never: Chưa bao giờ đồng bộ
       status_with_summary: "Đồng bộ lần cuối %{timestamp} trước • %{summary}"
       syncing: Đang đồng bộ...
+      sync_status:
+        no_accounts: Không tìm thấy tài khoản nào
+        synced:
+          one: "%{count} tài khoản đã đồng bộ"
+          other: "%{count} tài khoản đã đồng bộ"
+        partial_setup:
+          one: "%{linked} đã đồng bộ, %{unlinked} cần thiết lập"
+          other: "%{linked} đã đồng bộ, %{unlinked} cần thiết lập"
       total: Tổng cộng
       unlinked: Chưa liên kết
+    subtype_select:
+      placeholder:
+        subtype: Chọn loại con
+        type: Chọn loại
     select_accounts:
       accounts_selected: tài khoản đã chọn
       api_error: "Lỗi API: %{message}"
@@ -104,6 +117,7 @@ vi:
       fetch_failed: "Tải tài khoản thất bại"
       no_accounts_to_setup: "Không có tài khoản nào để thiết lập"
       no_api_token: "Khóa API Lunchflow chưa được cấu hình. Vui lòng kiểm tra cài đặt kết nối."
+      page_title: Thiết lập tài khoản Lunch Flow
       account_types:
         skip: Bỏ qua tài khoản này
         depository: Tài khoản thanh toán hoặc tiết kiệm
@@ -161,6 +175,7 @@ vi:
       creation_failed: "Tạo tài khoản thất bại: %{error}"
       no_accounts: "Không có tài khoản nào để thiết lập."
       success: "Đã tạo thành công %{count} tài khoản."
+      unexpected_error: Đã xảy ra lỗi không mong đợi
     sync:
       success: Đã bắt đầu đồng bộ
     update:
