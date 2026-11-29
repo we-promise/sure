@@ -344,6 +344,23 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert reopened.save, reopened.errors.full_messages.to_sentence
   end
 
+  test "only a sale between the vest and its sale for taxes holds the sale for taxes back" do
+    @account.update!(cost_basis_method: "fifo")
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30, date: 3.days.ago.to_date)
+    assert form.save, form.errors.full_messages.to_sentence
+    @account.entries.create!(name: "Sell", date: 1.day.ago.to_date, amount: -800, currency: "USD",
+                             entryable: Trade.new(security: form.entry.trade.security, qty: -80, price: 10, currency: "USD",
+                                                  investment_activity_label: "Sell", lot_source_entry_id: form.entry.id))
+
+    reopened = Trade::VestForm.for(form.entry.reload)
+    reopened.assign_attributes(income_category_id: @pay.id)
+    assert reopened.save, "a later sale takes what the sale for taxes left: #{reopened.errors.full_messages.to_sentence}"
+
+    reopened = Trade::VestForm.for(form.entry.reload)
+    reopened.assign_attributes(date: Date.current)
+    assert reopened.save, "a sale before the vest finds no lot of it to take: #{reopened.errors.full_messages.to_sentence}"
+  end
+
   test "a sale's quantity or price that rounds to zero as stored is refused, not dropped" do
     form = vest_form(vested_qty: 100, price: 10, sold_qty: 30)
     form.save

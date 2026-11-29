@@ -1939,6 +1939,27 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a vest's sale for taxes the file leaves unnamed sells from the vest's lot where the account sells by fifo" do
+    export = edit_trades(vest_export(sold_qty: 10, cost_basis_method: "fifo")) { |data| data["lot_source_trade_id"] = nil if data["vest_trade_id"] }
+    Family::DataImporter.new(@family, export, import_session: @family.import_sessions.create!(expected_chunks: 1)).import!
+
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal vest.id, Trade::VestForm.parts_of(vest).third.trade.lot_source_entry_id
+  end
+
+  test "a vest's sale for taxes is a sale, not a transfer out, that replays after the vest" do
+    {
+      transfer_out: ->(data) { data["investment_activity_label"] = "Transfer" },
+      before_vest: ->(data) { data["date"] = 3.days.ago.to_date.iso8601 }
+    }.each do |change, edit|
+      export = edit_trades(vest_export(sold_qty: 10)) { |data| edit.(data) if data["vest_trade_id"] }
+
+      assert_raises(Family::DataImporter::InvalidRecordError, change.to_s) do
+        Family::DataImporter.new(@family, export, import_session: @family.import_sessions.create!(expected_chunks: 1)).import!
+      end
+    end
+  end
+
   test "a vest's sale for taxes is of the vest's own shares" do
     export = edit_trades(vest_export(sold_qty: 10)) do |data|
       data.merge!("ticker" => "OTHER#{SecureRandom.hex(3).upcase}", "security_id" => SecureRandom.uuid) if data["vest_trade_id"]
@@ -4319,9 +4340,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       ndjson
     end
 
-    def vest_export(**attrs)
+    def vest_export(cost_basis_method: "average", **attrs)
       source = Family.create!(name: "Vest Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
-      account = source.accounts.create!(name: "Vest Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+      account = source.accounts.create!(name: "Vest Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD",
+                                        cost_basis_method: cost_basis_method)
       form = Trade::VestForm.new(account: account, date: 2.days.ago.to_date, manual_ticker: "VRT#{SecureRandom.hex(3).upcase}",
                                  vested_qty: 100, units_withheld: 30, price: 10, **attrs)
       assert form.save, form.errors.full_messages.to_sentence
