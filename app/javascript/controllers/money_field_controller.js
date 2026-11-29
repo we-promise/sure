@@ -8,6 +8,7 @@ import evaluateAmountExpression, {
   formatUnroundedAmount,
   hasWholeNumberGrouping,
   isAmountExpression,
+  normalizeOperators,
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
 
@@ -176,9 +177,22 @@ export default class extends Controller {
   guardSeparator(event) {
     // Only digits, separators, operators and spaces make an amount or an
     // expression; anything else typed or dropped in is not entered at all.
-    const inserted = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
-    if (["insertText", "insertFromDrop"].includes(event.inputType) && /[^\d.,+\-*/\s]/.test(inserted)) {
+    // The operator glyphs (×, ÷, −) are entered as the operator they mean,
+    // never dropped: dropping × from "12×4" would leave the amount 124.
+    const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
+    const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
+    const inserted = normalizeOperators(raw);
+    if (typedOrDropped && /[^\d.,+\-*/\s]/.test(inserted)) {
       event.preventDefault();
+      return;
+    }
+    if (typedOrDropped && inserted !== raw) {
+      event.preventDefault();
+      const input = event.target;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? input.value.length;
+      input.setRangeText(inserted, start, end, "end");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
       return;
     }
     if (event.inputType !== "insertText" || !/[.,]/.test(event.data || "")) return;
@@ -427,6 +441,10 @@ export default class extends Controller {
     storeCalculatorOpen(!(calculatorOpen && this.focused));
     if (event?.detail !== 0 && document.activeElement !== this.amountTarget) {
       this.amountTarget.focus();
+    } else if (!this.element.contains(document.activeElement)) {
+      // A click alone (assistive technology, detail 0) from outside the
+      // field: focus the button, so the row it opens is not inert.
+      this.toggleTarget.focus();
     }
     this.focused = this.element.contains(document.activeElement);
     this.#renderCalculator();

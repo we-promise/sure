@@ -756,3 +756,32 @@ describe("formatFixedAmount", () => {
     assert.equal(evaluateAmountExpression("100/3+1"), 100 / 3 + 1)
   })
 })
+
+describe("operator glyphs", () => {
+  it("reads the glyphs on the operator row as their operators", () => {
+    assert.equal(evaluateAmountExpression("12×4"), 48)
+    assert.equal(evaluateAmountExpression("12÷4"), 3)
+    assert.equal(evaluateAmountExpression("12−4"), 8)
+    assert.equal(evaluateAmountExpression("12–4"), 8)
+    assert.equal(isAmountExpression("12×4"), true)
+  })
+
+  it("never turns a glyph expression into a plain amount", () => {
+    assert.notEqual(evaluateAmountExpression("12×4"), 124)
+  })
+})
+
+describe("terminating quotients", () => {
+  it("rounds equivalent expressions to the same cent", () => {
+    assert.equal(evaluateAmountExpression("0.35/10"), 0.035)
+    assert.equal(formatFixedAmount(evaluateAmountExpression("0.35/10"), 2), "0.04")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("0.35*0.1"), 2), "0.04")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("-0.35/10"), 2), "-0.04")
+    assert.equal(evaluateAmountExpression("1/8"), 0.125)
+  })
+
+  it("leaves a quotient that does not terminate as computed", () => {
+    assert.equal(evaluateAmountExpression("100/3"), 100 / 3)
+    assert.equal(evaluateAmountExpression("1/3"), 1 / 3)
+  })
+})

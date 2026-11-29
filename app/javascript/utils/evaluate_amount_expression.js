@@ -3,6 +3,18 @@
 // is unambiguous.
 const OPERATOR = /[+\-*/]/
 
+// The operator row shows ×, ÷ and a real minus sign (−); a keyboard layout
+// or a paste can produce them too. They mean the ASCII operators, so they
+// are read as such instead of being dropped ("12×4" must never become 124).
+const OPERATOR_GLYPHS = { "×": "*", "✕": "*", "÷": "/", "−": "-", "–": "-" }
+const OPERATOR_GLYPH = /[×✕÷−–]/g
+
+export function normalizeOperators(value) {
+  return typeof value === "string"
+    ? value.replace(OPERATOR_GLYPH, (glyph) => OPERATOR_GLYPHS[glyph])
+    : value
+}
+
 // A valid number token: an optional sign, then a digit, then any run of
 // digits/dot/comma. Anything else (letters, an empty token, a bare sign) is
 // not a number, so the whole input is rejected rather than silently parsed
@@ -117,7 +129,7 @@ export function parseGroupedWholeNumber(input) {
 export function hasWholeNumberGrouping(value) {
   if (typeof value !== "string") return false
 
-  return value.split(OPERATOR).some((token) => {
+  return normalizeOperators(value).split(OPERATOR).some((token) => {
     const unsigned = token.trim().replace(/^[+-]/, "")
     const lead = unsigned.replace(/[.,]0{1,2}$/, "")
     return /[.,]/.test(lead) && parseGroupedWholeNumber(unsigned) !== null
@@ -198,7 +210,7 @@ function tokenize(trimmed) {
 export default function evaluateAmountExpression(value, options = {}) {
   if (typeof value !== "string") return null
 
-  const trimmed = value.trim()
+  const trimmed = normalizeOperators(value).trim()
   if (trimmed === "" || trimmed.length > MAX_TOKEN_LENGTH * 8) return null
 
   const tokens = tokenize(trimmed)
@@ -234,7 +246,9 @@ export default function evaluateAmountExpression(value, options = {}) {
   // float drift: 1.005+0.2 adds to 1.2049999999999998 in binary, but is
   // exactly 1.205, which then rounds to 1.21 like a typed 1.205 would.
   // Trailing zeros add no decimal places ("1.005000" counts 3).
-  // A quotient has no fixed number of decimals and is left as computed.
+  // A quotient that terminates (0.35/10 is exactly 0.035) gets the decimal
+  // places of its exact value (see quotientPlaces); one that does not
+  // (100/3) is left as computed.
   const decimals = numberTokens.map((t, i) =>
     options.precision === 0 && !isFactor(i)
       ? 0
@@ -258,7 +272,11 @@ export default function evaluateAmountExpression(value, options = {}) {
       const prev = values.pop()
       const prevPlaces = places.pop()
       const productPlaces =
-        op === "*" && prevPlaces !== null ? prevPlaces + decimals[i + 1] : null
+        prevPlaces === null
+          ? null
+          : op === "*"
+            ? prevPlaces + decimals[i + 1]
+            : quotientPlaces(prev, prevPlaces, next, decimals[i + 1])
       values.push(settle(op === "*" ? prev * next : prev / next, productPlaces))
       places.push(productPlaces)
     } else {
@@ -282,13 +300,47 @@ export default function evaluateAmountExpression(value, options = {}) {
   return result
 }
 
+// The decimal places of a / b when the quotient terminates, or null. Both
+// operands are exact decimals with the given places (a = A / 10^p,
+// b = B / 10^q), so a / b = A * 10^q / (B * 10^p); it terminates when the
+// reduced denominator has no prime factors but 2 and 5, and then has as
+// many places as the larger of those two powers.
+function quotientPlaces(a, aPlaces, b, bPlaces) {
+  if (aPlaces > 20 || bPlaces > 20) return null
+  const scaledA = Math.round(Math.abs(a) * 10 ** aPlaces)
+  const scaledB = Math.round(Math.abs(b) * 10 ** bPlaces)
+  if (!Number.isSafeInteger(scaledA) || !Number.isSafeInteger(scaledB) || scaledB === 0) return null
+
+  let numerator = BigInt(scaledA) * 10n ** BigInt(bPlaces)
+  let denominator = BigInt(scaledB) * 10n ** BigInt(aPlaces)
+  let x = numerator
+  let y = denominator
+  while (y !== 0n) [x, y] = [y, x % y]
+  if (x !== 0n) {
+    numerator /= x
+    denominator /= x
+  }
+
+  let twos = 0
+  let fives = 0
+  while (denominator % 2n === 0n) {
+    denominator /= 2n
+    twos++
+  }
+  while (denominator % 5n === 0n) {
+    denominator /= 5n
+    fives++
+  }
+  return denominator === 1n ? Math.max(twos, fives) : null
+}
+
 // True when the text contains a binary operator ("12+4", and also the
 // unfinished "12+"), not a single, possibly signed, amount. Says nothing
 // about validity; evaluateAmountExpression decides that.
 export function isAmountExpression(value) {
   if (typeof value !== "string") return false
 
-  const tokens = tokenize(value.trim())
+  const tokens = tokenize(normalizeOperators(value).trim())
   return tokens !== null && tokens.length > 1
 }
 

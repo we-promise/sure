@@ -235,6 +235,31 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "16.00-" }
   end
 
+  test "an operator glyph typed into the amount is read as its operator" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "12×4"
+
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12*4" }
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 48.00"
+    submitted = page.evaluate_script(<<~JS, amount)
+      (function (input) { return new FormData(input.form).get(input.name) })(arguments[0])
+    JS
+    assert_equal "48.00", submitted
+  end
+
+  test "a click alone on the calculator button from outside the field opens the row" do
+    # Focus starts on the field before the amount, as after a Tab.
+    page.execute_script(<<~JS)
+      const amount = document.querySelector("[data-money-field-target='amount']")
+      const fields = [...amount.form.querySelectorAll("input:not([type=hidden]), select, button")]
+      fields[fields.indexOf(amount) - 1]?.focus()
+      document.querySelector("button[aria-label='Show calculator']").click()
+    JS
+
+    assert_selector "[data-money-field-target='operators'][data-expanded]:not([inert])"
+    assert_selector "[data-money-field-target='toggle'][aria-expanded='true']"
+  end
+
   test "a held press keeps the row and the result in place until its click" do
     amount = find("[data-money-field-target='amount']")
     amount.click

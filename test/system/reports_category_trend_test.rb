@@ -41,10 +41,27 @@ class ReportsCategoryTrendTest < ApplicationSystemTestCase
       click_button I18n.t("reports.trends.category_trend.select")
       find("label", text: categories(:food_and_drink).display_name).click
       assert_checked_field categories(:food_and_drink).display_name, visible: :all
-      # At a phone height the popover sits next to the fixed bottom navigation
-      # and is still being positioned, so a pointer click can miss Apply (or
-      # land on the navigation's Transactions tab). Submit from the keyboard.
-      find_button(I18n.t("reports.trends.category_trend.apply")).send_keys(:enter)
+      # At a phone height the popover opens over the fixed bottom navigation
+      # and is positioned asynchronously, so a click sent while it still moves
+      # can land on the navigation's Transactions tab. Wait until it stands
+      # still and Apply is the element a tap at its centre reaches, then
+      # click it with the pointer, so an Apply covered by the navigation
+      # still fails here.
+      apply = find_button(I18n.t("reports.trends.category_trend.apply"))
+      last_top = nil
+      page.document.synchronize do
+        top, on_top = page.evaluate_script(<<~JS, apply)
+          (function (button) {
+            const rect = button.getBoundingClientRect()
+            const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
+            return [rect.top, !!hit && button.contains(hit)]
+          })(arguments[0])
+        JS
+        settled = top == last_top
+        last_top = top
+        raise Capybara::ExpectationNotMet unless settled && on_top
+      end
+      apply.click
     end
 
     # Apply performs a Turbo visit that replaces the section, so re-find it in
