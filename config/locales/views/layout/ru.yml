@@ -18,7 +18,7 @@ ru:
       pin_incorrect: Неверный PIN-код.
       pin_try_later: Слишком много попыток. Попробуйте снова через 30 секунд.
       cancel: Отмена
-      backspace: ÐÐ°Ð·Ð°Ð´
+      backspace: Назад
       nav:
         assistant: Ассистент
         budgets: Бюджеты

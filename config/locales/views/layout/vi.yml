@@ -18,7 +18,7 @@ vi:
       pin_incorrect: Mã PIN không đúng.
       pin_try_later: Bạn đã thử quá nhiều lần. Hãy thử lại sau 30 giây.
       cancel: Hủy
-      backspace: XÃ³a
+      backspace: Xóa
       privacy_mode: Bật/tắt chế độ riêng tư
       skip_to_main: Chuyển đến nội dung chính
       nav:
