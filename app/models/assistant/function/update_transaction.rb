@@ -12,7 +12,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         get_tags, or the current transaction merchant before referencing related ids.
 
         This tool can update the transaction name, notes, category, merchant, and
-        tags. It will not edit split child transactions directly.
+        tags. Pass upload_ids returned by create_transaction_attachment_upload to
+        attach receipts. It will not edit split child transactions directly.
       INSTRUCTIONS
     end
   end
@@ -49,7 +50,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           type: "array",
           items: { type: "string" },
           description: "Full list of tag IDs to set. Use an empty array to clear all tags. Omit to leave unchanged."
-        }
+        },
+        upload_ids: { type: "array", items: { type: "string" }, description: "Upload IDs returned by create_transaction_attachment_upload. Omit when not attaching files." }
       }
     )
   end
@@ -62,6 +64,15 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     return error("split_child", "Split child transactions cannot be edited directly. Use the split editor.") if entry.split_child?
     return error("not_authorized", "You do not have permission to update this transaction.") unless permitted_to_update?(entry.account, params)
 
+    pending_uploads = []
+    if params.key?("upload_ids")
+      ids = Array(params["upload_ids"]).map(&:to_s).uniq
+      pending_uploads = PendingTransactionAttachment.where(upload_id: ids, user:, family:).includes(file_attachment: :blob).to_a
+      return error("invalid_upload", "One or more uploads are missing, expired, or not owned by this user.") unless pending_uploads.length == ids.length && pending_uploads.all? { |upload| !upload.expired? && upload.file.attached? }
+      return error("not_authorized", "You do not have permission to add attachments.") unless entry.account.permission_for(user).in?([ :owner, :full_control, :read_write ])
+      return error("too_many_attachments", "A transaction can have at most #{Transaction::MAX_ATTACHMENTS_PER_TRANSACTION} attachments.") if transaction.attachments.count + ids.length > Transaction::MAX_ATTACHMENTS_PER_TRANSACTION
+    end
+
     entry_attrs = entry_attributes(params, entry)
     return entry_attrs if error_response?(entry_attrs)
 
@@ -71,7 +82,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       return error("invalid_tags", "One or more tag_ids do not belong to the user's family.") unless valid_tag_ids?(tag_ids)
     end
 
-    return error("no_changes", "Provide at least one field to update.") if no_changes?(entry_attrs, params)
+    return error("no_changes", "Provide at least one field to update.") if no_changes?(entry_attrs, params) && pending_uploads.empty?
 
     rule_input = entry.rule_input_snapshot
 
@@ -83,6 +94,14 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         transaction.save!
         transaction.lock_attr!(:tag_ids)
       end
+
+      pending_uploads.each do |upload|
+        blob = upload.file.blob
+        upload.file.detach
+        transaction.attachments.attach(blob)
+        upload.destroy!
+      end
+      raise ActiveRecord::RecordInvalid, transaction unless transaction.valid?
 
       entry.sync_account_later
       entry.lock_saved_attributes!
@@ -176,7 +195,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           id: transaction.merchant.id,
           name: transaction.merchant.name
         },
-        tags: transaction.tags.map { |tag| { id: tag.id, name: tag.name } }
+        tags: transaction.tags.map { |tag| { id: tag.id, name: tag.name } },
+        attachments: transaction.attachments.map { |file| { filename: file.filename.to_s, content_type: file.content_type, byte_size: file.byte_size } }
       }
     end
 
