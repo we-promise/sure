@@ -62,6 +62,17 @@ SimpleFIN additionally stores `extra["simplefin"]["fx_from"]` when transaction a
 account currencies differ, and `fx_date` from the transacted date with posted-date
 fallback. Preserve these namespaced fields and the existing conversion behavior.
 
+bunq has no pending or held payments in its feed: a payment appears once it is booked,
+so the provider writes no `pending` flag, is absent from `PENDING_PROVIDERS`, and never
+badges an entry as pending (draft, scheduled and unsettled card authorisations are not
+imported at all). Its `Payment` objects carry the amount in the payment's own currency,
+which may differ from the monetary account's: the entry keeps that currency (the amount
+is only honest in it) and stores `account_currency`, `fx_from`, `fx_amount` and `fx_date`
+inside the `bunq` namespace, which the provider replaces wholesale on every sync via
+`replace_extra_namespaces: ["bunq"]`. bunq exposes no merchant object, so the
+counterparty display name is the merchant hint, stored as `counterparty_name` and used as
+the entry-name fallback when the description is empty.
+
 Pending inclusion is provider- and layer-specific:
 
 - **SimpleFIN:** the [initializer](../../config/initializers/simplefin.rb) defaults
