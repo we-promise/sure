@@ -175,7 +175,7 @@
       that explains nothing. Set against the statement balance above it answers
       the question the cardholder actually has, which is whether paying the
       minimum clears the bill. %>
-  <% if card.minimum_payment_shortfall?(as_of: today, balance: summary.balance) %>
+  <% if card.minimum_payment_shortfall?(as_of: today, balance: summary.balance, remaining: summary.remaining) %>
     <div class="mt-2">
       <%= render DS::Alert.new(variant: :warning) do %>
         <%= t(".above_minimum",

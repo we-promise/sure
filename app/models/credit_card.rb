@@ -18,11 +18,13 @@ class CreditCard < ApplicationRecord
   # daily periodic rate.
   DAY_COUNT_BASES = { "actual_365" => 365, "actual_360" => 360 }.freeze
 
-  # credit_limit is decimal(10, 2), which holds values below 10**8.
+  # credit_limit, available_credit, apr and annual_fee are decimal(10, 2),
+  # which holds values strictly between -10**8 and 10**8.
   CREDIT_LIMIT_CEILING = 10**8
 
   validates :day_count_convention, inclusion: { in: DAY_COUNT_BASES.keys }
   validates :credit_limit, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
+  validates :available_credit, :apr, :annual_fee, numericality: { greater_than: -CREDIT_LIMIT_CEILING, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
 
   # How far an uploaded statement's close may fall from the card's fixed
   # close day and still be that cycle's close. Banks that move the close
@@ -332,8 +334,11 @@ class CreditCard < ApplicationRecord
   end
 
   # Takes the closed balance when the caller already has it, so the Overview
-  # does not build the statement cycle a second time.
-  def minimum_payment_shortfall?(as_of: Date.current, balance: last_statement_balance_money(as_of: as_of))
+  # does not build the statement cycle a second time. A statement whose
+  # `remaining` is zero is paid, so paying only its minimum no longer applies.
+  def minimum_payment_shortfall?(as_of: Date.current, balance: last_statement_balance_money(as_of: as_of), remaining: nil)
+    return false if remaining&.zero?
+
     minimum = minimum_payment_for(balance, as_of: as_of)
     return false if balance.nil? || minimum.nil?
 

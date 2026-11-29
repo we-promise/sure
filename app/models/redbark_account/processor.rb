@@ -76,6 +76,8 @@ class RedbarkAccount::Processor
       return unless account.accountable_type == "CreditCard"
 
       card = account.accountable
+      return unless card
+
       if redbark_account.provider.presence&.downcase == "fiskil"
         available = redbark_account.available_balance
         return if owed.nil? || available.nil?
