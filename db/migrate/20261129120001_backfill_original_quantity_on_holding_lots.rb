@@ -207,23 +207,40 @@ class BackfillOriginalQuantityOnHoldingLots < ActiveRecord::Migration[8.1]
       [ hl_qty + opening_consumed, remaining + opening_consumed, hl_qty, BigDecimal("0") ].max
     end
 
+    # Without a linked provider baseline, count nil-source disposals only while the
+    # sale still leaves bought units open; once a sale exhausts all bought lots,
+    # opening consumption cannot be separated from shortfall from stored rows alone.
     def reconstruct_from_disposals(hl_qty, events, disposals_by_sale)
       opening_consumed = BigDecimal("0")
       opening_depleted = false
+      open_bought = BigDecimal("0")
 
       events.each do |_, _, _, kind, payload|
         if kind == :split
+          open_bought = scale_qty(open_bought, payload[:numerator], payload[:denominator])
           opening_consumed = scale_qty(opening_consumed, payload[:numerator], payload[:denominator])
-        elsif payload[:qty].negative?
+        elsif payload[:qty].positive?
+          open_bought += payload[:qty] unless opening_depleted
+        else
           next if opening_depleted
 
           disposals = disposals_by_sale.fetch(payload[:id], [])
           named_lot_id = payload[:lot_source_entry_id]
           nil_qty = disposals.sum(BigDecimal("0")) { |d| d[:lot_source_entry_id].nil? ? d[:qty] : BigDecimal("0") }
+          bought_disposed = if disposals.empty?
+            -payload[:qty]
+          else
+            disposals.sum(BigDecimal("0")) { |d| d[:lot_source_entry_id] ? d[:qty] : BigDecimal("0") }
+          end
           unnamed_buy_disposal = disposals.any? { |d| d[:lot_source_entry_id] && d[:lot_source_entry_id] != named_lot_id }
 
-          opening_consumed += nil_qty if nil_qty.positive?
-          opening_depleted = true if unnamed_buy_disposal
+          open_bought -= bought_disposed
+          if open_bought.positive?
+            opening_consumed += nil_qty if nil_qty.positive?
+            opening_depleted = true if unnamed_buy_disposal
+          else
+            opening_depleted = true
+          end
         end
       end
 

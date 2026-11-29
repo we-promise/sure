@@ -1,5 +1,5 @@
 require "test_helper"
-require Rails.root.join("db/migrate/20261127120001_backfill_original_quantity_on_holding_lots")
+require Rails.root.join("db/migrate/20261129120001_backfill_original_quantity_on_holding_lots")
 
 class BackfillOriginalQuantityOnHoldingLotsMigrationTest < ActiveSupport::TestCase
   include ActiveSupport::Testing::TimeHelpers
@@ -44,35 +44,71 @@ class BackfillOriginalQuantityOnHoldingLotsMigrationTest < ActiveSupport::TestCa
     end
   end
 
-  test "excludes shortfall disposals on unlinked 2 + 10 + 10 - 4 - 30 before and after forward sync" do
+  test "excludes shortfall disposals on unlinked 2 + 10 + 10 - 4 - 30 and seeds 2 on forward sync" do
     travel_to TODAY do
       account = create_account(method: "fifo")
-      provider = link_account(account)
       security = priced_security("MGSF")
 
-      trade_buy1 = create_trade(security, account: account, qty: 10, price: 100, date: d(3))
-      create_trade(security, account: account, qty: 10, price: 200, date: d(4))
-      create_trade(security, account: account, qty: -4, price: 300, date: d(5))
-      account.holdings.create!(security: security, date: d(10), qty: 18, price: 30, amount: 540, currency: "USD",
-        account_provider: provider)
+      buy1 = create_trade(security, account: account, qty: 10, price: 100, date: d(3))
+      buy2 = create_trade(security, account: account, qty: 10, price: 200, date: d(4))
+      sale1 = create_trade(security, account: account, qty: -4, price: 300, date: d(5))
+      sale2 = create_trade(security, account: account, qty: -30, price: 300, date: d(6))
 
-      Holding::Materializer.new(account.reload, strategy: :reverse).materialize_holdings
-      opening_lot = HoldingLot.where(account: account, security: security).opening.sole
-      assert_equal 2, opening_lot.original_quantity
+      opening_lot = create_opening_lot(account, security, qty: 0, updated_at: TODAY)
+      create_disposal(account, sale1, nil, 2)
+      create_disposal(account, sale1, buy1.id, 2)
+      create_disposal(account, sale2, buy1.id, 8)
+      create_disposal(account, sale2, buy2.id, 10)
+      create_disposal(account, sale2, nil, 12)
 
-      provider.destroy!
-      create_trade(security, account: account, qty: -30, price: 300, date: d(6))
-      Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
-
-      opening_lot.update_columns(original_quantity: nil, original_quantity_as_of: nil)
       run_backfill_up
 
       assert_equal 2, opening_lot.reload.original_quantity
 
       Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
-      assert_equal 2, opening_lot.reload.original_quantity
-      assert_equal 0, opening_lot.qty
-      assert_equal 0, HoldingLot.find_by!(account: account, source_entry: trade_buy1).qty
+      assert_equal [ [ nil, 2 ], [ buy1.id, 2 ] ],
+        HoldingLotDisposal.where(sale_entry: sale1).map { |r| [ r.lot_source_entry_id, r.qty ] }.sort_by { |id, _| id.to_s }
+      assert_nil Trade.find(sale1.entryable_id).realized_gain_loss
+      assert_equal 0, HoldingLot.find_by!(account: account, source_entry: buy1).qty
+    end
+  end
+
+  test "unlinked backfill bounds nil-source disposals to open remaining qty when a sale exhausts all bought lots" do
+    travel_to TODAY do
+      account = create_account(method: "fifo")
+
+      # Case 1: Buy 10 on d3, opening 2, Sell 20 on d6 after unlink ([nil 10, buy 10] from forward).
+      sec_exhaust_new = priced_security("MGEX1")
+      buy_new = create_trade(sec_exhaust_new, account: account, qty: 10, price: 100, date: d(3))
+      sale_new = create_trade(sec_exhaust_new, account: account, qty: -20, price: 300, date: d(6))
+      lot_exhaust_new = create_opening_lot(account, sec_exhaust_new, qty: 2, updated_at: TODAY)
+      create_disposal(account, sale_new, nil, 10)
+      create_disposal(account, sale_new, buy_new.id, 10)
+
+      # Case 2: Old-forward disposals ([buy 10, nil 10]) alongside retained opening qty 2.
+      sec_exhaust_old = priced_security("MGEX2")
+      buy_old = create_trade(sec_exhaust_old, account: account, qty: 10, price: 100, date: d(3))
+      sale_old = create_trade(sec_exhaust_old, account: account, qty: -20, price: 300, date: d(6))
+      lot_exhaust_old = create_opening_lot(account, sec_exhaust_old, qty: 2, updated_at: TODAY)
+      create_disposal(account, sale_old, buy_old.id, 10)
+      create_disposal(account, sale_old, nil, 10)
+
+      # Case 3: No buys, opening qty 2, Sell 5 ([nil 5]).
+      sec_no_buys = priced_security("MGNOB")
+      sale_no_buys = create_trade(sec_no_buys, account: account, qty: -5, price: 300, date: d(6))
+      lot_no_buys = create_opening_lot(account, sec_no_buys, qty: 2, updated_at: TODAY)
+      create_disposal(account, sale_no_buys, nil, 5)
+
+      run_backfill_up
+
+      assert_equal 2, lot_exhaust_new.reload.original_quantity
+      assert_equal 2, lot_exhaust_old.reload.original_quantity
+      assert_equal 2, lot_no_buys.reload.original_quantity
+
+      Holding::Materializer.new(account.reload, strategy: :forward).materialize_holdings
+      assert_equal [ [ nil, 2 ], [ nil, 8 ], [ buy_new.id, 10 ] ],
+        HoldingLotDisposal.where(sale_entry: sale_new).map { |r| [ r.lot_source_entry_id, r.qty ] }
+          .sort_by { |id, qty| [ id.to_s, qty ] }
     end
   end
 
