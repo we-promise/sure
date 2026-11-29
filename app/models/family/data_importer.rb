@@ -1258,7 +1258,12 @@ class Family::DataImporter
         entry = session_imported_entry(account, "Trade", old_id)
         # Under the lock the vest form takes, so a save there can't change the
         # vest or its sale for taxes between the checks below and this save.
-        (entry.trade.vest? ? entry : entry.vest_entry)&.lock! if entry&.trade?
+        # A sale is read again once its vest is locked.
+        if entry&.trade?
+          vest = entry.trade.vest? ? entry : entry.vest_entry
+          vest&.lock!
+          entry.reload if vest && vest != entry
+        end
         trade = entry&.entryable if entry&.entryable.is_a?(Trade)
         created = trade.blank?
 

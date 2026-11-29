@@ -130,8 +130,10 @@ class Holding::ForwardCalculator
           end
         else
           price = manual_cost || effective_trade_price(trade, date: trade_entry.date)
+          # A vest's sale for taxes sells from the vest's own lot, named or not,
+          # so an account switched to fifo after the sale still takes it there.
           @lot_books[security_id].apply(price, trade.qty, source_id: trade_entry.id, acquired_on: trade_entry.date,
-            lot_source_id: trade.lot_source_entry_id)
+            lot_source_id: trade.lot_source_entry_id || trade_entry.vest_entry_id)
         end
 
         portfolio[security_id] = previous_quantity + trade.qty

@@ -50,8 +50,11 @@ class Trade::VestForm
   validate :withheld_within_vested
   validate :price_kept
   validate :values_fit_columns
-  validates :sold_qty, :sold_fee, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
-  validates :sold_price, numericality: { greater_than: 0 }, allow_blank: true
+  validates :sold_qty, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
+  # A sale's price and fee count only with shares sold, so clearing the shares
+  # removes the sale whatever is left in them.
+  validates :sold_fee, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true, if: :sold?
+  validates :sold_price, numericality: { greater_than: 0 }, allow_blank: true, if: :sold?
   validate :sold_within_received
 
   # The form for a vest already recorded, filled in from its entries.
@@ -405,8 +408,8 @@ class Trade::VestForm
     end
 
     def stored_trade_values
-      [ [ :qty, received_qty ], [ :units_withheld, withheld_qty ], [ :price, vest_price ],
-        [ :qty, sale_qty ], [ :price, sale_price ], [ :fee, sale_fee ] ]
+      sale = sold? ? [ [ :qty, sale_qty ], [ :price, sale_price ], [ :fee, sale_fee ] ] : []
+      [ [ :qty, received_qty ], [ :units_withheld, withheld_qty ], [ :price, vest_price ], *sale ]
     end
 
     def stored_amounts

@@ -394,6 +394,19 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "clearing the shares sold removes the sale, whatever is left in its price and fee" do
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30)
+    form.save
+
+    [ { sold_qty: "", sold_price: "0" }, { sold_qty: "0", sold_price: "abc", sold_fee: "-1" } ].each do |attrs|
+      reopened = Trade::VestForm.for(form.entry.reload)
+      reopened.assign_attributes(attrs)
+      assert reopened.save, "#{attrs.inspect}: #{reopened.errors.full_messages.to_sentence}"
+      assert_nil Trade::VestForm.parts_of(form.entry.reload).third, attrs.inspect
+      Trade::VestForm.for(form.entry.reload).tap { |again| again.assign_attributes(sold_qty: 30) }.save
+    end
+  end
+
   test "a sale's quantity or price that rounds to zero as stored is refused, not dropped" do
     form = vest_form(vested_qty: 100, price: 10, sold_qty: 30)
     form.save
