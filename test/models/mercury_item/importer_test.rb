@@ -92,7 +92,29 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert_equal page_size + 2, mercury_account.reload.raw_transactions_payload.size
   end
 
-  test "logs a warning tied to the account provider when the page cap is reached" do
+  test "a failure on the second transaction page does not advance the sync timestamp" do
+    create_linked_account("acc_paged")
+    previous_sync = @item.syncs.create!(status: :completed, completed_at: 10.days.ago)
+    sync = @item.syncs.create!
+    page_size = MercuryItem::Importer::TRANSACTIONS_PAGE_SIZE
+    first_page = Array.new(page_size) { |i| tx_payload("tx_#{i}") }
+
+    @item.stubs(:mercury_provider).returns(@provider)
+    @item.stubs(:schedule_account_syncs)
+    @provider.expects(:get_account_transactions)
+             .with("acc_paged", has_entries(offset: 0, limit: page_size))
+             .returns({ transactions: first_page })
+    @provider.expects(:get_account_transactions)
+             .with("acc_paged", has_entries(offset: page_size, limit: page_size))
+             .raises(Provider::Mercury::MercuryError.new("Second page unavailable"))
+
+    sync.perform
+
+    assert_equal previous_sync.reload.completed_at, @item.reload.last_synced_at
+    assert_predicate sync.reload, :failed?
+  end
+
+  test "fails the import and logs an account warning when the page cap is reached" do
     _account, mercury_account = create_linked_account("acc_capped")
     page_size = MercuryItem::Importer::TRANSACTIONS_PAGE_SIZE
     full_page = Array.new(page_size) { |i| tx_payload("tx_#{i}") }
@@ -102,7 +124,12 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
              .times(MercuryItem::Importer::MAX_TRANSACTION_PAGES)
              .returns({ transactions: full_page })
 
-    run_import
+    result = run_import
+
+    assert_equal false, result[:success]
+    assert_equal 1, result[:transactions_failed]
+    assert_equal 0, result[:transactions_imported]
+    assert_empty mercury_account.reload.raw_transactions_payload
 
     entry = DebugLogEntry.where(level: "warn", provider_key: "mercury").last
     assert_not_nil entry

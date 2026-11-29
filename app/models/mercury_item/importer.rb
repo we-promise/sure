@@ -203,6 +203,10 @@ class MercuryItem::Importer
           return { success: false, transactions_count: 0, error: "Invalid response format" }
         end
 
+        if transactions_data[:error]
+          return { success: false, transactions_count: 0, error: transactions_data[:error] }
+        end
+
         transactions_count = transactions_data[:transactions]&.count || 0
         Rails.logger.info "MercuryItem::Importer - Fetched #{transactions_count} transactions for account #{mercury_account.account_id}"
 
@@ -309,7 +313,7 @@ class MercuryItem::Importer
         account_provider: mercury_account.account_provider,
         metadata: { account_id: mercury_account.account_id, fetched_count: transactions.count }
       )
-      { transactions: transactions }
+      { error: "Mercury transaction page limit reached" }
     end
 
     def determine_sync_start_date(mercury_account)

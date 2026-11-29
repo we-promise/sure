@@ -10,7 +10,10 @@ class MercuryItem::Syncer
   def perform_sync(sync)
     # Phase 1: Import data from Mercury API
     sync.update!(status_text: "Importing accounts from Mercury...") if sync.respond_to?(:status_text)
-    mercury_item.import_latest_mercury_data
+    import_result = mercury_item.import_latest_mercury_data
+    unless import_result[:success]
+      raise Sync::Error, import_result[:error] || "Mercury import failed"
+    end
 
     # Phase 2: Collect setup statistics using shared concern
     sync.update!(status_text: "Checking account configuration...") if sync.respond_to?(:status_text)
