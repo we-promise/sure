@@ -520,6 +520,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await CustomProxyHeadersService.instance.saveHeaders(draftHeaders);
       ApiConfig.setCustomProxyHeaders(draftHeaders);
+      // Responses for the old headers must not reach the widget any more.
+      WidgetBridgeService.instance.connectionChanged();
       // The widget sends the same headers when it refreshes on its own, and a
       // header change drops its saved balances, so reload them from the
       // server (which also shares the new headers). Without a session, at
