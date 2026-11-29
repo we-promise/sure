@@ -140,7 +140,7 @@ class Portfolio::ReturnScope
     Entry
       .where(account_id: records.map(&:id), entryable_type: "Trade")
       .joins(QUANTITY_TRADES_JOIN)
-      .where("COALESCE(entries.excluded, false) = false")
+      .where(excluded: false)
       .where("entries.date <= ?", history_end_date_for(period, nil))
       .where(
         "(CAST(:cutoffs AS jsonb) ->> entries.account_id::text) IS NULL " \
@@ -183,7 +183,7 @@ class Portfolio::ReturnScope
           WHERE entries.account_id = #{quoted_id}
             AND #{CASH_FLOW_ENTRY_SQL}
             AND entries.date <= #{quoted_end_date}
-            AND COALESCE(entries.excluded, false) = false
+            AND entries.excluded = false
             AND #{classifier.sql_case} IN ('external_inflow', 'external_outflow')
         )
       SQL
@@ -256,13 +256,11 @@ class Portfolio::ReturnScope
 
     # Every tracking check reads the same records: the account's live entries
     # up to `history_end_date`. Live means not excluded, as
-    # Portfolio::FlowClassifier reads it, and `entries.excluded` is nullable,
-    # so NULL counts as live through COALESCE. History before the period
-    # counts, because flows known from earlier are still known inside
-    # it.
+    # Portfolio::FlowClassifier reads it. History before the period counts,
+    # because flows known from earlier are still known inside it.
     def live_entries_through_history_end
       account.entries
-        .where("COALESCE(entries.excluded, false) = false")
+        .where(excluded: false)
         .where("entries.date <= ?", history_end_date)
     end
 
