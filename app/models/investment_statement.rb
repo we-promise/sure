@@ -583,6 +583,8 @@ class InvestmentStatement
     #   allow for.
     # - the history trim (every kind): it decides the series' first point, and
     #   nothing else in the key moves when only the trim does.
+    # - the date format and locale (every kind): a cached series holds its
+    #   formatted date strings.
     #
     # The family currency and the accounts' status version come from
     # family.build_cache_key.
@@ -598,6 +600,8 @@ class InvestmentStatement
         user&.id,
         ExchangeRate::CONVERSION_CACHE_VERSION,
         ExchangeRate.updated_at_version,
+        family.date_format,
+        I18n.locale,
         shares_version,
         holdings_version,
         period.start_date,
