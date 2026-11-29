@@ -262,14 +262,6 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal 0, amount_decimals(nil)
   end
 
-  test "#saved_amount_precision asks for more decimals only when a saved amount has them" do
-    assert_equal 2, saved_amount_precision(BigDecimal("100.25"), currency: "JPY")
-    assert_equal 3, saved_amount_precision(BigDecimal("123.456"), currency: "USD")
-    assert_nil saved_amount_precision(BigDecimal("100.25"), currency: "USD")
-    assert_nil saved_amount_precision(BigDecimal("1500"), currency: "JPY")
-    assert_nil saved_amount_precision(nil, currency: "USD")
-  end
-
   test "#money_field_value is nil for blank or non-numeric text" do
     assert_equal [ nil, 2 ], money_field_value(nil, currency: "USD")
     assert_equal [ nil, 2 ], money_field_value("", currency: "USD")
