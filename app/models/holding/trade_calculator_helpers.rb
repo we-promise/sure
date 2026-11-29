@@ -22,6 +22,7 @@ module Holding::TradeCalculatorHelpers
         scope = account.holdings.where(cost_basis_locked: true, cost_basis_carried: false)
           .where("COALESCE(holdings.cost_basis_locked_unit_cost, holdings.cost_basis) IS NOT NULL")
         scope = scope.where(security_id: @security_ids) if @security_ids
+        # Account-currency rows sort last, so on a date locked in two currencies they win.
         scope.order(Arel.sql("holdings.currency = #{ActiveRecord::Base.connection.quote(account.currency)}"))
           .pluck(:security_id, :date, stated, :currency, :cost_basis_locked_qty, :cost_basis_locked_at)
           .each_with_object(Hash.new { |h, k| h[k] = {} }) do |(security_id, date, cost, currency, qty, locked_at), bases|
