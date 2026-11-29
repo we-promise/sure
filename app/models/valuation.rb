@@ -31,7 +31,7 @@ class Valuation < ApplicationRecord
 
     # A reconciliation on a linked account was left by a sync, not typed in,
     # so it isn't called "manual" there.
-    return synced_name(name.synced_translation_key, entry.account) if reconciliation? && entry.account.linked?
+    return synced_name(name.synced_translation_key, entry) if reconciliation? && entry.account.linked?
 
     translation_key = "valuations.names.#{name.translation_key}"
     if opening_anchor? &&
@@ -46,9 +46,11 @@ class Valuation < ApplicationRecord
   private
     # Names the provider ("Value synced from SnapTrade") where this locale has
     # that wording, else the plain synced name rather than an English fallback.
-    def synced_name(key, account)
+    # No row records which provider wrote it, so the provider is named only
+    # when the account's link is known to predate the row.
+    def synced_name(key, entry)
       with_provider = "valuations.names.#{key}_from"
-      provider = account.provider_display_name
+      provider = entry.account.provider_display_name_at(entry.created_at || Time.current)
       if provider && I18n.exists?(with_provider, I18n.locale, fallback: false)
         I18n.t(with_provider, provider: provider)
       else

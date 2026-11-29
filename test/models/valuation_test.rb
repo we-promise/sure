@@ -33,6 +33,32 @@ class ValuationTest < ActiveSupport::TestCase
     assert_equal "Value synced from SnapTrade", Valuation.new(kind: "reconciliation").display_name(entry)
   end
 
+  # Unlinking keeps the balance history, so a row from before the current link
+  # may have come from another provider: it isn't credited to this one.
+  test "keeps the plain synced name on a row from before the account's link" do
+    account = accounts(:investment)
+    AccountProvider.create!(account: account, provider: snaptrade_accounts(:fidelity_401k))
+
+    entry = Entry.new(name: "Manual value update", account: account.reload, created_at: 1.day.ago)
+    assert_equal "Synced value", Valuation.new(kind: "reconciliation").display_name(entry)
+  end
+
+  test "keeps the plain synced name when the account has more than one link" do
+    account = accounts(:investment)
+    AccountProvider.create!(account: account, provider: snaptrade_accounts(:fidelity_401k))
+    AccountProvider.create!(account: account, provider: trading212_accounts(:main_account))
+
+    entry = Entry.new(name: "Manual value update", account: account.reload)
+    assert_equal "Synced value", Valuation.new(kind: "reconciliation").display_name(entry)
+  end
+
+  test "every provider has a brand name" do
+    Provider::Factory.registered_adapters.each do |adapter|
+      name = adapter.allocate.provider_name
+      assert I18n.exists?("providers.names.#{name}", :en), "providers.names.#{name} is missing"
+    end
+  end
+
   test "keeps the manual name on a manual account and the anchor names on a linked one" do
     assert_equal "Manual balance update",
       Valuation.new(kind: "reconciliation").display_name(Entry.new(name: "Manual balance update", account: accounts(:depository)))
