@@ -329,6 +329,13 @@ class Family::DataImporter
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
 
+      # A value its column cannot hold is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard)
+        %w[available_credit apr annual_fee].each do |attribute|
+          accountable[attribute] = nil if accountable[attribute] && accountable[attribute] >= CreditCard::CREDIT_LIMIT_CEILING
+        end
+      end
+
       # A limit the card would refuse is dropped, so it does not fail the whole import.
       if accountable.is_a?(CreditCard) && accountable.credit_limit && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.credit_limit)
         accountable.credit_limit = nil
