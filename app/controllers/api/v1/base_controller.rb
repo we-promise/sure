@@ -65,6 +65,9 @@ class Api::V1::BaseController < ApplicationController
       # Manually verify the token (bypassing doorkeeper_authorize! which had scope issues)
       token_string = request.authorization&.split(" ")&.last
       access_token = Doorkeeper::AccessToken.by_token(token_string)
+      # Presenting a refreshed token proves the client received it, so the
+      # refresh token it replaced is retired, as doorkeeper_authorize! would.
+      access_token&.revoke_previous_refresh_token!
 
       # Check token validity and scope (read_write includes read access)
       has_sufficient_scope = access_token&.scopes&.include?("read") || access_token&.scopes&.include?("read_write")
@@ -230,6 +233,32 @@ class Api::V1::BaseController < ApplicationController
       false
     end
 
+    # Account-level authorization for API writes. The token scope says what the
+    # KEY may do; this says what its owner may do to this account, which
+    # `Account.accessible_by` does not (it admits read-only shares). Renders a
+    # 403 { error: "forbidden", message: } and returns false when the owner of
+    # the credentials lacks `level` (:write, :annotate or :owner, see
+    # AccountPolicy#permits?); returns true otherwise. A visible-but-not-writable
+    # account is a 403, never a 404: the caller can already read it.
+    #
+    # `resource:` names the record being changed ("transaction", "trade") and
+    # yields "You do not have permission to delete|change this <resource>",
+    # choosing the verb from the action, so pass it only from update and
+    # destroy on an existing record. Without it the message is the
+    # account-level "You do not have write access to this account".
+    def require_api_account_permission!(account, level = :write, resource: nil)
+      return true if AccountPolicy.new(current_resource_owner, account).permits?(level)
+
+      message = if resource
+        "You do not have permission to #{action_name == 'destroy' ? 'delete' : 'change'} this #{resource}"
+      else
+        "You do not have write access to this account"
+      end
+
+      render_json({ error: "forbidden", message: message }, status: :forbidden)
+      false
+    end
+
     # Consistent JSON response method
     def render_json(data, status: :ok)
       render json: data, status: status
@@ -287,6 +316,15 @@ class Api::V1::BaseController < ApplicationController
       date = Date.iso8601(value)
       date if date.year.positive?
     rescue Date::Error
+      nil
+    end
+
+    # A finite decimal, or nil for anything else. String#to_d would read "abc"
+    # as 0 and "12abc" as 12. exception: false does not cover a NUL byte.
+    def parse_decimal(raw)
+      value = BigDecimal(raw.to_s.strip, exception: false)
+      value if value&.finite?
+    rescue ArgumentError
       nil
     end
 
