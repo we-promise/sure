@@ -11,6 +11,7 @@ const MODULE_URL = new URL(
 const {
   default: evaluateAmountExpression,
   amountBoundViolation,
+  fixedPlainNumberText,
   formatAmountForDisplay,
   hasWholeNumberGrouping,
   plainNumberText,
@@ -741,5 +742,24 @@ describe("long quantity tokens", () => {
       evaluateAmountExpression("-1234567890123456.123456789012345678", { limit }),
       -1234567890123456.1,
     )
+  })
+})
+
+describe("fixedPlainNumberText", () => {
+  it("pads and rounds the typed text without a JS number", () => {
+    assert.equal(fixedPlainNumberText("0.1", 18), "0.100000000000000000")
+    assert.equal(fixedPlainNumberText("0,123456789012345678", 18), "0.123456789012345678")
+    assert.equal(fixedPlainNumberText("0.1234567890123456789", 18), "0.123456789012345679")
+    assert.equal(fixedPlainNumberText("12.5", 2), "12.50")
+    assert.equal(fixedPlainNumberText("1.005", 2), "1.01")
+    assert.equal(fixedPlainNumberText("-1.005", 2), "-1.01")
+    assert.equal(fixedPlainNumberText("-0.001", 2), "0.00")
+    assert.equal(fixedPlainNumberText("37.5", 0), "38")
+  })
+
+  it("is null for anything but a plain number", () => {
+    assert.equal(fixedPlainNumberText("12+4", 2), null)
+    assert.equal(fixedPlainNumberText("1.234,56", 2), null)
+    assert.equal(fixedPlainNumberText("", 2), null)
   })
 })

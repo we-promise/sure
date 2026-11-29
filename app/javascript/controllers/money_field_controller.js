@@ -6,6 +6,7 @@ import evaluateAmountExpression, {
   formatAmountForDisplay,
   formatUnroundedAmount,
   hasWholeNumberGrouping,
+  fixedPlainNumberText,
   plainNumberText,
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
@@ -310,7 +311,7 @@ export default class extends Controller {
     const plain = plainNumberText(text);
     this.amountTarget.value =
       precision !== null
-        ? parsed.toFixed(precision)
+        ? this.#fixedText(text, parsed, precision)
         : plain !== null && Number(plain) === parsed
           ? text.trim()
           : formatUnroundedAmount(parsed);
@@ -348,7 +349,9 @@ export default class extends Controller {
     const formatted =
       precision === null && plainNumberText(raw) !== null
         ? raw
-        : formatAmountForDisplay(result, precision, raw);
+        : precision !== null
+          ? this.#withRawSeparator(this.#fixedText(raw, result, precision), raw)
+          : formatAmountForDisplay(result, precision, raw);
     // Leaving a field without editing it is not a change: an auto-submitting
     // field listening for "change" must not save on a plain blur.
     if (formatted === raw) return;
@@ -433,6 +436,20 @@ export default class extends Controller {
     return canonical === null ? null : Number(canonical);
   }
 
+  // The amount at the field's precision: a plain number is rounded on its
+  // text (exact at 18 decimals), anything else (an expression, grouping)
+  // through its JS number.
+  #fixedText(text, value, precision) {
+    const plain = plainNumberText(text);
+    const fixed =
+      plain !== null && Number(plain) === value ? fixedPlainNumberText(text, precision) : null;
+    return fixed ?? value.toFixed(precision);
+  }
+
+  #withRawSeparator(text, raw) {
+    return raw.includes(",") ? text.replace(".", ",") : text;
+  }
+
   #submittedText() {
     const raw = this.amountTarget.value;
     if (typeof raw !== "string" || raw.trim() === "") return null;
@@ -448,7 +465,7 @@ export default class extends Controller {
     const precision = this.#currencyPending() ? null : this.#fieldPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) return null;
-    if (precision !== null) return result.toFixed(precision);
+    if (precision !== null) return this.#fixedText(raw, result, precision);
 
     // A plain number is sent as typed: a JS number would shorten it to about
     // 16 significant digits (a quantity has up to 18 decimals). Text read

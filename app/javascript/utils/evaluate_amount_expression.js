@@ -313,6 +313,27 @@ export function formatUnroundedAmount(amount) {
 // "12,50" would flip back to "12.50" the instant the field is normalized —
 // exported as a pure function (no DOM) so the round trip is covered by a
 // plain unit test rather than only trusted to work inside a real browser.
+// A plain number rounded to `precision` decimals on its text, half away
+// from zero, as dot text; null for anything that is not a plain number.
+// toFixed on a JS number invents digits past about 16 significant ones
+// (0.1 at 18 decimals is "0.100000000000000006"), so a field that keeps
+// 18 decimals rounds what was typed instead.
+export function fixedPlainNumberText(text, precision) {
+  const plain = plainNumberText(text)
+  if (plain === null) return null
+
+  const negative = plain.startsWith("-")
+  const [whole, fraction = ""] = plain.replace(/^-/, "").split(".")
+  const padded = fraction.padEnd(precision + 1, "0")
+  let units = BigInt(`${whole}${padded.slice(0, precision)}`)
+  if (padded[precision] >= "5") units += 1n
+
+  const digits = units.toString().padStart(precision + 1, "0")
+  const fixed =
+    precision === 0 ? digits : `${digits.slice(0, -precision)}.${digits.slice(-precision)}`
+  return negative && units !== 0n ? `-${fixed}` : fixed
+}
+
 export function formatAmountForDisplay(amount, precision, raw) {
   const formatted =
     precision === null ? formatUnroundedAmount(amount) : amount.toFixed(precision)
