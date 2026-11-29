@@ -2,22 +2,22 @@
 ro:
   layouts:
     application:
-      disable_pin: "Dezactiveaz? blocarea cu PIN"
-      pin_disable_message: "Introdu PIN-ul actual pentru a dezactiva blocarea. Apoi po?i configura un PIN nou."
-      pin_status_enabled: "Blocarea cu PIN este activat? ?n acest browser."
-      pin_status_disabled: "Blocarea cu PIN nu este activat? ?n acest browser."
+      disable_pin: "Dezactivează blocarea cu PIN"
+      pin_disable_message: "Introduceți PIN-ul curent pentru a dezactiva blocarea. Apoi puteți configura un PIN nou."
+      pin_status_enabled: "Blocarea cu PIN este activată în acest browser."
+      pin_status_disabled: "Blocarea cu PIN nu este activată în acest browser."
       pin_lock: 'Blocare cu PIN'
-      pin_setup_title: 'Configureaz? un PIN'
-      pin_setup_message: 'Alege un PIN din 4?8 cifre pentru a bloca aplica?ia pe acest dispozitiv.'
+      pin_setup_title: 'Configurează un PIN'
+      pin_setup_message: 'Alegeți un PIN din 4-8 cifre pentru a bloca aplicația pe acest dispozitiv.'
       pin_label: 'PIN'
-      enable_pin: 'Activeaz? blocarea cu PIN'
-      unlock: 'Deblocheaz?'
-      pin_prompt: 'Introdu PIN-ul pentru a continua.'
-      pin_invalid: 'Introdu un PIN din 4?8 cifre.'
-      storage_error: 'Blocarea cu PIN nu a putut fi salvat? ?n acest browser.'
+      enable_pin: 'Activează blocarea cu PIN'
+      unlock: 'Deblochează'
+      pin_prompt: 'Introduceți PIN-ul pentru a continua.'
+      pin_invalid: 'Introduceți un PIN din 4-8 cifre.'
+      storage_error: 'Blocarea cu PIN nu a putut fi salvată în acest browser.'
       pin_incorrect: 'PIN incorect.'
-      pin_try_later: 'Prea multe ?ncerc?ri. ?ncearc? din nou peste 30 de secunde.'
-      cancel: 'Anuleaz?'
+      pin_try_later: 'Prea multe încercări. Încercați din nou peste 30 de secunde.'
+      cancel: 'Anulează'
       privacy_mode: Comutare mod confidențialitate
       skip_to_main: Sari la conținutul principal
       nav:

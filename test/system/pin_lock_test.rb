@@ -17,7 +17,7 @@ class PinLockTest < ApplicationSystemTestCase
       click_button "Enable PIN lock"
     end
     assert_no_selector "[data-pin-lock-target='overlay']:not(.hidden)"
-    assert_text "Enabled in this browser"
+    assert_text "PIN lock is enabled in this browser."
 
     page.driver.browser.navigate.refresh
     assert_no_selector "[data-pin-lock-target='overlay']:not(.hidden)"

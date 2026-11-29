@@ -2,6 +2,8 @@ import { Controller } from "@hotwired/stimulus"
 
 const STORAGE_KEY = "sure.pinLock.v1"
 const SESSION_KEY = "sure.pinLock.authenticated"
+const ATTEMPTS_KEY = "sure.pinLock.attempts"
+const LOCKOUT_KEY = "sure.pinLock.lockoutUntil"
 const MAX_ATTEMPTS = 5
 const LOCKOUT_MS = 30_000
 const MAX_PIN_LENGTH = 8
@@ -26,7 +28,15 @@ export default class extends Controller {
   connect() {
     this.mode = "unlock"
     this.locked = false
-    this.attempts = 0
+
+    try {
+      this.attempts = parseInt(sessionStorage.getItem(ATTEMPTS_KEY) || "0", 10)
+    } catch (_error) {
+      this.attempts = 0
+    }
+
+    const storedLockout = sessionStorage.getItem(LOCKOUT_KEY)
+    this.lockoutUntil = storedLockout ? parseInt(storedLockout, 10) : null
 
     try {
       this.config = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")
@@ -54,9 +64,9 @@ export default class extends Controller {
 
   manage() {
     if (this.locked) return
+    this._previousActiveElement = document.activeElement
     this.resetForm()
-    this.overlayTarget.classList.remove("hidden")
-    this.overlayTarget.classList.add("flex")
+    this.overlayTarget.showModal()
     if (!this.mobile) this.inputTarget.focus()
 
     if (this.enabled) {
@@ -89,7 +99,11 @@ export default class extends Controller {
       try {
         this.config = await this.createConfig(pin)
         localStorage.setItem(STORAGE_KEY, JSON.stringify(this.config))
-        if (!this.authenticateSession()) return
+        if (!this.authenticateSession()) {
+          localStorage.removeItem(STORAGE_KEY)
+          this.config = null
+          return
+        }
         this.refreshSettings()
         this.hide()
       } catch (_error) {
@@ -105,8 +119,11 @@ export default class extends Controller {
   async unlock(pin) {
     try {
       const hash = await this.hashPin(pin, this.config.salt)
-      if (hash === this.config.hash) {
+      if (this.constantTimeEqual(hash, this.config.hash)) {
         this.attempts = 0
+        this.lockoutUntil = null
+        sessionStorage.removeItem(ATTEMPTS_KEY)
+        sessionStorage.removeItem(LOCKOUT_KEY)
         if (!this.authenticateSession()) return
         this.hide()
       } else {
@@ -121,7 +138,7 @@ export default class extends Controller {
   async disable(pin) {
     try {
       const hash = await this.hashPin(pin, this.config.salt)
-      if (hash !== this.config.hash) {
+      if (!this.constantTimeEqual(hash, this.config.hash)) {
         this.recordAttempt()
         this.showError(this.text("pin_incorrect"))
         return
@@ -129,7 +146,11 @@ export default class extends Controller {
 
       localStorage.removeItem(STORAGE_KEY)
       sessionStorage.removeItem(SESSION_KEY)
+      sessionStorage.removeItem(ATTEMPTS_KEY)
+      sessionStorage.removeItem(LOCKOUT_KEY)
       this.config = null
+      this.attempts = 0
+      this.lockoutUntil = null
       this.refreshSettings()
       this.hide()
     } catch (_error) {
@@ -155,17 +176,19 @@ export default class extends Controller {
     this.inputLabelTarget.textContent = this.text("pin_label")
     this.submitLabelTarget.textContent = this.text("unlock")
     this.cancelTarget.classList.add("hidden")
-    this.overlayTarget.classList.remove("hidden")
-    this.overlayTarget.classList.add("flex")
+    this.overlayTarget.showModal()
     document.body.style.overflow = "hidden"
     if (!this.mobile) requestAnimationFrame(() => this.inputTarget.focus())
   }
 
   hide() {
     this.locked = false
-    this.overlayTarget.classList.add("hidden")
-    this.overlayTarget.classList.remove("flex")
+    this.overlayTarget.close()
     document.body.style.overflow = ""
+    if (this._previousActiveElement) {
+      this._previousActiveElement.focus()
+      this._previousActiveElement = null
+    }
   }
 
   resetForm() {
@@ -199,8 +222,11 @@ export default class extends Controller {
   async autoUnlock(pin) {
     try {
       const hash = await this.hashPin(pin, this.config.salt)
-      if (hash === this.config.hash) {
+      if (this.constantTimeEqual(hash, this.config.hash)) {
         this.attempts = 0
+        this.lockoutUntil = null
+        sessionStorage.removeItem(ATTEMPTS_KEY)
+        sessionStorage.removeItem(LOCKOUT_KEY)
         if (!this.authenticateSession()) return
         this.hide()
       }
@@ -265,6 +291,12 @@ export default class extends Controller {
   recordAttempt() {
     this.attempts = (this.attempts || 0) + 1
     if (this.attempts >= MAX_ATTEMPTS) this.lockoutUntil = Date.now() + LOCKOUT_MS
+    try {
+      sessionStorage.setItem(ATTEMPTS_KEY, String(this.attempts))
+      sessionStorage.setItem(LOCKOUT_KEY, String(this.lockoutUntil))
+    } catch (_error) {
+      // storage unavailable, continue in-memory only
+    }
   }
 
   lockedOut() {
@@ -281,5 +313,14 @@ export default class extends Controller {
 
   text(key) {
     return this.element.dataset[`pinLock${key.replace(/(^|_)(.)/g, (_match, _prefix, char) => char.toUpperCase())}Value`]
+  }
+
+  constantTimeEqual(a, b) {
+    if (a.length !== b.length) return false
+    let result = 0
+    for (let i = 0; i < a.length; i++) {
+      result |= a.charCodeAt(i) ^ b.charCodeAt(i)
+    }
+    return result === 0
   }
 }

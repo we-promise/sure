@@ -51,44 +51,6 @@
         </div>
       </div>
     </main>
-    <section class="hidden fixed inset-0 z-[100] flex items-center justify-center bg-surface px-4" data-pin-lock-target="overlay" aria-labelledby="pin-lock-title" aria-modal="true" role="dialog">
-      <div class="w-full max-w-sm rounded-xl bg-container p-6 shadow-border-xs">
-        <div class="mb-5 flex items-center gap-3">
-          <%= icon("lock-keyhole", class: "text-secondary") %>
-          <h1 id="pin-lock-title" class="text-lg font-medium text-primary" data-pin-lock-target="title"><%= t("layouts.application.pin_lock") %></h1>
-        </div>
-        <p class="mb-4 text-sm text-secondary" data-pin-lock-target="message"><%= t("layouts.application.pin_prompt") %></p>
-        <form class="space-y-4" data-action="submit->pin-lock#submit">
-          <label class="block space-y-1 text-sm text-primary">
-            <span data-pin-lock-target="inputLabel"><%= t("layouts.application.pin_label") %></span>
-            <input type="password" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{4,8}" maxlength="8" required class="w-full rounded-lg border border-primary bg-container px-3 py-2 text-primary focus-ring" data-pin-lock-target="input" data-action="input->pin-lock#onInput" />
-          </label>
-          <p class="hidden text-sm text-destructive" role="alert" data-pin-lock-target="error"></p>
-          <button type="submit" class="w-full rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary"><span data-pin-lock-target="submitLabel"><%= t("layouts.application.unlock") %></span></button>
-          <button type="button" class="hidden w-full text-sm text-secondary underline" data-pin-lock-target="cancel" data-action="click->pin-lock#cancel"><%= t("layouts.application.cancel") %></button>
-          <div data-pin-lock-target="numpad" class="hidden mt-6 grid grid-cols-3 gap-3 sm:gap-4">
-            <% (1..9).each do |digit| %>
-              <button type="button" data-pin-lock-target="digit" data-pin-lock-digit="<%= digit %>"
-                  class="flex items-center justify-center h-14 rounded-xl bg-transparent text-primary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
-                  data-action="click->pin-lock#appendDigit">
-                <%= digit %>
-              </button>
-            <% end %>
-            <button type="button" data-pin-lock-target="backspace"
-                class="flex items-center justify-center h-14 rounded-xl bg-transparent text-secondary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
-                data-action="click->pin-lock#deleteDigit"
-                aria-label="Backspace">
-              ←
-            </button>
-            <button type="button" data-pin-lock-target="digit" data-pin-lock-digit="0"
-                class="flex items-center justify-center h-14 rounded-xl bg-transparent text-primary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
-                data-action="click->pin-lock#appendDigit">
-              0
-            </button>
-            <div class="h-14 pointer-coarse:h-16" aria-hidden="true"></div>
-          </div>
-        </form>
-      </div>
-    </section>
+    <%= render DS::PinLockDialog.new %>
   </div>
 <% end %>

@@ -8,7 +8,7 @@ de:
       pin_status_disabled: "Die PIN-Sperre ist in diesem Browser nicht aktiviert."
       pin_lock: 'PIN-Sperre'
       pin_setup_title: 'PIN einrichten'
-      pin_setup_message: 'Wähle eine PIN mit 4 bis 8 Ziffern, um die App auf diesem Ger?t zu sperren.'
+      pin_setup_message: 'Wähle eine PIN mit 4 bis 8 Ziffern, um die App auf diesem Gerät zu sperren.'
       pin_label: 'PIN'
       enable_pin: 'PIN-Sperre aktivieren'
       unlock: 'Entsperren'

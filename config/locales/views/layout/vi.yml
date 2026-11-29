@@ -2,22 +2,22 @@
 vi:
   layouts:
     application:
-      disable_pin: "T?t kh?a b?ng m? PIN"
-      pin_disable_message: "Nh?p m? PIN hi?n t?i ?? t?t kh?a. Sau ??, b?n c? th? thi?t l?p m? PIN m?i."
-      pin_status_enabled: "?? b?t kh?a b?ng m? PIN trong tr?nh duy?t n?y."
-      pin_status_disabled: "Ch?a b?t kh?a b?ng m? PIN trong tr?nh duy?t n?y."
-      pin_lock: 'Kh?a b?ng m? PIN'
-      pin_setup_title: 'Thi?t l?p m? PIN'
-      pin_setup_message: 'Ch?n m? PIN g?m 4?8 ch? s? ?? kh?a ?ng d?ng tr?n thi?t b? n?y.'
-      pin_label: 'M? PIN'
-      enable_pin: 'B?t kh?a b?ng m? PIN'
-      unlock: 'M? kh?a'
-      pin_prompt: 'Nh?p m? PIN ?? ti?p t?c.'
-      pin_invalid: 'Nh?p m? PIN g?m 4?8 ch? s?.'
-      storage_error: 'Kh?ng th? l?u kh?a m? PIN trong tr?nh duy?t n?y.'
-      pin_incorrect: 'M? PIN kh?ng ??ng.'
-      pin_try_later: 'B?n ?? th? qu? nhi?u l?n. H?y th? l?i sau 30 gi?y.'
-      cancel: 'H?y'
+      disable_pin: "Tắt khóa bằng mã PIN"
+      pin_disable_message: "Nhập mã PIN hiện tại để tắt khóa. Sau đó, bạn có thể thiết lập mã PIN mới."
+      pin_status_enabled: "Đã bật khóa bằng mã PIN trong trình duyệt này."
+      pin_status_disabled: "Chưa bật khóa bằng mã PIN trong trình duyệt này."
+      pin_lock: 'Khóa bằng mã PIN'
+      pin_setup_title: 'Thiết lập mã PIN'
+      pin_setup_message: 'Chọn mã PIN gồm 4-8 chữ số để khóa ứng dụng trên thiết bị này.'
+      pin_label: 'Mã PIN'
+      enable_pin: 'Bật khóa bằng mã PIN'
+      unlock: 'Mở khóa'
+      pin_prompt: 'Nhập mã PIN để tiếp tục.'
+      pin_invalid: 'Nhập mã PIN gồm 4-8 chữ số.'
+      storage_error: 'Không thể lưu khóa mã PIN trong trình duyệt này.'
+      pin_incorrect: 'Mã PIN không đúng.'
+      pin_try_later: 'Bạn đã thử quá nhiều lần. Hãy thử lại sau 30 giây.'
+      cancel: 'Hủy'
       privacy_mode: Bật/tắt chế độ riêng tư
       skip_to_main: Chuyển đến nội dung chính
       nav:

@@ -3,17 +3,17 @@ es:
   layouts:
     application:
       disable_pin: "Desactivar bloqueo con PIN"
-      pin_disable_message: "Introduce tu PIN actual para desactivar el bloqueo. Despu?s podr?s configurar uno nuevo."
-      pin_status_enabled: "El bloqueo con PIN est? activado en este navegador."
-      pin_status_disabled: "El bloqueo con PIN no est? activado en este navegador."
+      pin_disable_message: "Introduce tu PIN actual para desactivar el bloqueo. Después podrás configurar uno nuevo."
+      pin_status_enabled: "El bloqueo con PIN está activado en este navegador."
+      pin_status_disabled: "El bloqueo con PIN no está activado en este navegador."
       pin_lock: 'Bloqueo con PIN'
       pin_setup_title: 'Configurar PIN'
-      pin_setup_message: 'Elige un PIN de 4 a 8 d?gitos para bloquear esta aplicaci?n en este dispositivo.'
+      pin_setup_message: 'Elige un PIN de 4 a 8 dígitos para bloquear esta aplicación en este dispositivo.'
       pin_label: 'PIN'
       enable_pin: 'Activar bloqueo con PIN'
       unlock: 'Desbloquear'
       pin_prompt: 'Introduce tu PIN para continuar.'
-      pin_invalid: 'Introduce un PIN de 4 a 8 d?gitos.'
+      pin_invalid: 'Introduce un PIN de 4 a 8 dígitos.'
       storage_error: 'No se pudo guardar el bloqueo con PIN en este navegador.'
       pin_incorrect: 'El PIN es incorrecto.'
       pin_try_later: 'Demasiados intentos. Vuelve a intentarlo en 30 segundos.'
