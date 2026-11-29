@@ -198,6 +198,16 @@ class Assistant::Function::GetHoldingsTest < ActiveSupport::TestCase
     assert_equal [ 20.0 ] * 3, rows.map { |row| row[:average_cost] }
   end
 
+  # The page's open lots feed both the lots listed and a fifo holding's cost,
+  # so they are read once for both.
+  test "get_holdings reads the page's open lots once" do
+    fifo_position
+    lot_reads = ->(&block) { capture_sql_queries(&block).count { |sql| sql.include?('FROM "holding_lots"') } }
+    once = lot_reads.call { Holding.open_lots_for([ @holding ]) }
+
+    assert_equal once, lot_reads.call { lot_row }
+  end
+
   test "get_holdings lists a position's open lots, oldest first" do
     fifo_position
     lots = lot_row[:lots]

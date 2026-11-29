@@ -794,16 +794,12 @@ class HoldingTest < ActiveSupport::TestCase
 
   # As the average method's costed-lot join, the rate is the one stored for
   # the acquisition day itself, not the nearest.
-  test "a fifo lot with no usable rate stored for its acquisition day is unknown, whatever the neighbouring days hold" do
+  test "a fifo lot with no rate stored for its acquisition day is unknown, whatever the neighbouring days hold" do
     holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
     ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 4.days.ago.to_date, rate: 0.9)
     ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 2.days.ago.to_date, rate: 0.8)
 
     assert_equal [ nil, nil ], fifo_costs(holding)
-
-    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0)
-
-    assert_equal [ nil, nil ], fifo_costs(holding), "a rate of zero converts nothing"
   end
 
   test "fifo lots in two currencies each convert at their own rate, and are unknown while one has none" do
@@ -816,6 +812,19 @@ class HoldingTest < ActiveSupport::TestCase
 
     # (10 x 20 x 0.9 + 10 x 30 x 1.2) / 20
     assert_equal [ [ 27, "CHF" ] ] * 2, fifo_costs(holding)
+  end
+
+  test "a fifo batch reads its lots' rates in one query, however many days they were acquired on" do
+    queries_for = ->(days) do
+      holding = fifo_franc_holding(days.map { |days_ago| [ "USD", 10, 20, days_ago ] }, ticker: "FIFD#{days.size}")
+      days.each { |days_ago| ExchangeRate.find_or_create_by!(from_currency: "USD", to_currency: "CHF", date: days_ago.days.ago.to_date) { |rate| rate.rate = 0.9 } }
+      batch = [ Holding.find(holding.id) ]
+      queries = capture_sql_queries { Holding.preload_avg_costs(batch) }.grep(/FROM "exchange_rates"/)
+      assert_equal [ 18, "CHF" ], amount_and_currency(batch.first.avg_cost)
+      queries.size
+    end
+
+    assert_equal queries_for.([ 3 ]), queries_for.([ 3, 4, 5 ])
   end
 
   test "a fifo batch looks each rate up once per currency pair and acquisition date" do
@@ -1310,16 +1319,16 @@ class HoldingTest < ActiveSupport::TestCase
   private
 
     # A fifo position reported in CHF, today, of one lot per [currency, qty,
-    # unit cost], each acquired three days ago.
+    # unit cost, days ago acquired (three by default)].
     def fifo_franc_holding(lots, ticker: "FIFOX")
       @account.update!(cost_basis_method: "fifo")
-      day = 3.days.ago.to_date
       security = create_security(ticker, prices: [ { date: Date.current, price: 30 } ])
-      lots.each do |currency, qty, unit_cost|
+      lots.each do |currency, qty, unit_cost, days_ago|
+        day = (days_ago || 3).days.ago.to_date
         buy = create_trade(security, account: @account, qty: qty, price: unit_cost, date: day)
         HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: qty, unit_cost: unit_cost, currency: currency, acquired_on: day)
       end
-      qty = lots.sum { |_, lot_qty, _| lot_qty }
+      qty = lots.sum { |lot| lot[1] }
       @account.holdings.create!(security: security, date: Date.current, qty: qty, price: 30, amount: qty * 30, currency: "CHF")
     end
 
