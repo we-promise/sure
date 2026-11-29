@@ -98,7 +98,9 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       WidgetKeyTestFailure.serverError => l10n.widgetSettingsServerError(test.statusCode ?? 0),
       WidgetKeyTestFailure.unreachable => l10n.widgetSettingsUnreachable,
     };
-    if (error == null) {
+    if (error == null && !_bridge.canSaveWidgetKey) {
+      error = l10n.widgetSettingsSaveFailed;
+    } else if (error == null) {
       try {
         if (await _bridge.setWidgetApiKey(key, sinceEpoch: epoch)) {
           // With a key saved the widget fetches fresh data itself; this only
@@ -114,9 +116,17 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       }
     }
 
+    // The key may be stored even if the widget couldn't be updated; show
+    // what is actually saved.
+    bool? stored;
+    try {
+      stored = await _bridge.getWidgetApiKey() != null;
+    } catch (_) {}
+
     if (!mounted) return;
     setState(() {
       _saving = false;
+      if (stored != null) _hasWidgetKey = stored;
       if (error == null) {
         _hasWidgetKey = true;
         _controller.clear();

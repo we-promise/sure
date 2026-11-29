@@ -100,7 +100,6 @@ class WidgetBridgeService {
     }
   }
 
-  /// The widget's own API key, unless logout couldn't delete it.
   /// The widget's own API key, unless logout couldn't delete it or it was
   /// saved while another account was signed in.
   Future<String?> getWidgetApiKey() async {
@@ -113,6 +112,10 @@ class WidgetBridgeService {
     }
     return key;
   }
+
+  /// Whether a widget key can be saved now: it is tied to the signed-in
+  /// account, so that account must be known.
+  bool get canSaveWidgetKey => _currentOwner() != null;
 
   /// Identifies the signed-in account: the user id, or for API-key logins a
   /// hash of the login key (the key itself is never stored twice).
@@ -289,6 +292,7 @@ class WidgetBridgeService {
       await _setPref(_cacheBlockedPref, true);
       try {
         await _storage.delete(key: _widgetApiKeyKey);
+        await _storage.delete(key: _widgetApiKeyOwnerKey);
         if (_keyRevoked) await _setKeyRevoked(false);
       } catch (e) {
         LogService.instance.warning('WidgetBridge', 'key delete failed: ${e.runtimeType}');
