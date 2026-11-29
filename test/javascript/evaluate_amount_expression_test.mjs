@@ -729,3 +729,17 @@ describe("evaluateAmountExpression limit", () => {
     assert.equal(evaluateAmountExpression("9007199254740992", { limit }), null)
   })
 })
+
+describe("long quantity tokens", () => {
+  it("reads a full decimal(34,18) quantity", () => {
+    const limit = 9007199254740991
+    assert.equal(
+      evaluateAmountExpression("10000000000000.000000000000000001", { limit }),
+      10000000000000,
+    )
+    assert.equal(
+      evaluateAmountExpression("-1234567890123456.123456789012345678", { limit }),
+      -1234567890123456.1,
+    )
+  })
+})

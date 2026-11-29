@@ -31,6 +31,23 @@ class TradesTest < ApplicationSystemTestCase
     assert_equal 2.5.to_d, Trade.order(:created_at).last.qty
   end
 
+  # A JS number keeps about 16 significant digits; a pasted plain quantity
+  # stays as pasted, so all 18 decimals reach the server.
+  test "a pasted quantity keeps every decimal" do
+    open_new_trade_modal
+
+    qty = find_field("Quantity")
+    page.execute_script(<<~JS, qty)
+      const [input] = arguments
+      const data = new DataTransfer()
+      data.setData("text/plain", "0.123456789012345678")
+      input.focus()
+      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+    JS
+
+    assert_equal "0.123456789012345678", qty.value
+  end
+
   test "can create buy transaction" do
     shares_qty = 25
 

@@ -11,9 +11,6 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
   # the label's asterisk and the input keeps the attribute.
   BUILDER_OPTIONS = [ :label, :label_tooltip, :inline, :container_class, :help_text ].freeze
 
-  # Number.MAX_SAFE_INTEGER: the largest whole number a browser holds exactly.
-  DECIMAL_FIELD_LIMIT = 9_007_199_254_740_991
-
   text_field_helpers.each do |selector|
     class_eval <<-RUBY_EVAL, __FILE__, __LINE__ + 1
       def #{selector}(method, options = {})
@@ -29,6 +26,11 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
 
   # Keep `form.text_area` styled after Rails 8 renamed the helper to `textarea`.
   alias_method :text_area, :textarea if method_defined?(:textarea)
+
+  # Number.MAX_SAFE_INTEGER: the largest whole number a browser holds exactly.
+  # Kept below the class_eval above, whose line number Brakeman's ignore
+  # entry records.
+  DECIMAL_FIELD_LIMIT = 9_007_199_254_740_991
 
   def radio_button(method, tag_value, options = {})
     merged_options = { class: "form-field__radio" }.merge(options)
@@ -261,11 +263,19 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       number = value.is_a?(String) ? BigDecimal(value, exception: false) : value
       return if decimals.nil? || !number.is_a?(Numeric) || !number.to_f.finite?
 
-      [ decimals, @template.amount_decimals(number) ].max
+      [ decimals, value_decimals(number) ].max
     end
 
-    # A decimal field's text, as normalizing it on blur would write it; text
-    # (a rate as entered) is shown as given.
+    # Every decimal of a saved value, up to 18 (the largest scale in the
+    # schema, trades.qty). amount_decimals stops at 10, which is enough for
+    # money but would cut a quantity or rate with more.
+    def value_decimals(number)
+      _sign, digits, _base, exponent = BigDecimal(number.to_s).split
+      (digits.sub(/0+\z/, "").length - exponent).clamp(0, 18)
+    rescue ArgumentError, TypeError
+      0
+    end
+
     # The language's decimal separator and grouping, when the amount parser
     # can read them. It reads only "." and "," (evaluate_amount_expression.js),
     # so a language with another separator (fa writes "٫") gets the dot, or
@@ -278,10 +288,16 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       [ separator, delimiter == separator ? "" : delimiter ]
     end
 
+    # A decimal field's text, as normalizing it on blur would write it; text
+    # (a rate as entered) is shown as given. Rounded as a decimal, half away
+    # from zero like the browser side, not through a float, which keeps only
+    # about 16 significant digits.
     def decimal_field_text(value, decimals)
       return @template.plain_decimal_text(value) if decimals.nil? || value.is_a?(String)
 
-      format("%.#{decimals}f", value)
+      rounded = BigDecimal(value.to_s).round(decimals, BigDecimal::ROUND_HALF_UP)
+      whole, fraction = (rounded.zero? ? rounded.abs : rounded).to_s("F").split(".")
+      decimals.zero? ? whole : "#{whole}.#{fraction.to_s.ljust(decimals, "0")}"
     end
 
     # 0.005 has 3 decimals and 100 has none; nil for "any" or a non-number.

@@ -95,6 +95,16 @@ class StyledFormBuilderTest < ActionView::TestCase
     end
   end
 
+  # amount_decimals stops at 10 (enough for money); a decimal field keeps
+  # every decimal, rounded as a decimal rather than through a float.
+  test "a decimal field keeps more than ten decimals of a saved value" do
+    builder = StyledFormBuilder.new(:trade, nil, self, {})
+    field = Nokogiri::HTML.fragment(builder.decimal_field(:qty, label: "Quantity", value: BigDecimal("0.123456789012345678"), step: 0.005))
+
+    assert_equal "0.123456789012345678", field.at("input[name='trade[qty]']")["value"]
+    assert_equal "18", field.at("[data-controller='money-field']")["data-money-field-min-precision-value"]
+  end
+
   # trades.qty is decimal(34,18); the money cap (99999999999999) does not apply.
   test "a decimal field without bounds is not held to the money cap" do
     builder = StyledFormBuilder.new(:trade, nil, self, {})

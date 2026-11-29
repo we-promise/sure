@@ -304,8 +304,16 @@ export default class extends Controller {
     if (parsed === null) return;
 
     event.preventDefault();
+    // An unrounded field keeps a pasted plain number as pasted, like a typed
+    // one (see normalizeAmount): a JS number keeps only about 16 significant
+    // digits, so "0.123456789012345678" would otherwise be shortened.
+    const plain = plainNumberText(text);
     this.amountTarget.value =
-      precision === null ? formatUnroundedAmount(parsed) : parsed.toFixed(precision);
+      precision !== null
+        ? parsed.toFixed(precision)
+        : plain !== null && Number(plain) === parsed
+          ? text.trim()
+          : formatUnroundedAmount(parsed);
 
     // auto_submit_form listens for "change" on number inputs while validation
     // and the goal form's suggestion listen for "input", and assigning .value

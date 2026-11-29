@@ -13,8 +13,9 @@ const NUMBER = /^[+-]?\d[\d.,]*$/
 // A sane upper bound on how long a single number token can be. Nothing
 // resembling a real amount needs more than this; without a cap a
 // pathological typed string (thousands of digits) would still be handed to
-// the regexes and Number.parseFloat for no legitimate reason.
-const MAX_TOKEN_LENGTH = 32
+// the regexes and Number.parseFloat for no legitimate reason. 40 covers a
+// full decimal(34,18) share quantity with its sign and decimal point.
+const MAX_TOKEN_LENGTH = 40
 
 // Matches the old type="number" field's min/max attributes (dropped when the
 // field became a text input, see the PR that introduced this file) — the
