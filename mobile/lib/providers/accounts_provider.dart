@@ -29,6 +29,8 @@ class AccountsProvider with ChangeNotifier {
   String? _familyCurrency;
   bool _isBalanceSheetStale = false;
   DateTime? _netWorthLoadedAt;
+  // Logout epoch the net worth was loaded in (see WidgetBridgeService.epoch).
+  int? _netWorthEpoch;
 
   List<Account> get accounts => _accounts;
   bool get isLoading => _isLoading;
@@ -40,6 +42,13 @@ class AccountsProvider with ChangeNotifier {
   String? get liabilitiesFormatted => _liabilitiesFormatted;
   String? get familyCurrency => _familyCurrency;
   bool get isBalanceSheetStale => _isBalanceSheetStale;
+
+  /// Net worth to share with the home screen widget: only a current value
+  /// loaded since the last logout, never one left over from another account.
+  String? get widgetNetWorth =>
+      !_isBalanceSheetStale && _netWorthEpoch == WidgetBridgeService.instance.epoch
+          ? _netWorthFormatted
+          : null;
 
   List<Account> get assetAccounts {
     final assets = _accounts.where((a) => a.isAsset).toList();
@@ -175,7 +184,7 @@ class AccountsProvider with ChangeNotifier {
 
       // Fetch balance sheet independently — works even with cached accounts
       if (isOnline) {
-        await _fetchBalanceSheet(accessToken);
+        await _fetchBalanceSheet(accessToken, epoch);
       }
 
       // Cached accounts are shared too, so the widget has data even when it
@@ -186,7 +195,7 @@ class AccountsProvider with ChangeNotifier {
         unawaited(WidgetBridgeService.instance.syncAccounts(
           _accounts,
           fromServer: fetchedFromServer,
-          netWorth: _isBalanceSheetStale ? null : _netWorthFormatted,
+          netWorth: widgetNetWorth,
           netWorthAt: _netWorthLoadedAt,
           sinceEpoch: epoch,
         ));
@@ -233,11 +242,13 @@ class AccountsProvider with ChangeNotifier {
 
   /// Fetches balance sheet data and updates formatted net worth, assets,
   /// and liabilities values for display. On failure, marks the existing
-  /// values as stale rather than clearing them.
-  Future<void> _fetchBalanceSheet(String accessToken) async {
+  /// values as stale rather than clearing them. A result that arrives after a
+  /// logout ([epoch] changed) is dropped, so it can't reach the next account.
+  Future<void> _fetchBalanceSheet(String accessToken, int epoch) async {
     try {
       final result =
           await _balanceSheetService.getBalanceSheet(accessToken: accessToken);
+      if (epoch != WidgetBridgeService.instance.epoch) return;
       if (result['success'] == true) {
         _familyCurrency = result['currency'] as String?;
         final netWorth = result['net_worth'] as Map<String, dynamic>?;
@@ -248,6 +259,7 @@ class AccountsProvider with ChangeNotifier {
         _liabilitiesFormatted = liabilities?['formatted'] as String?;
         _isBalanceSheetStale = false;
         _netWorthLoadedAt = DateTime.now();
+        _netWorthEpoch = epoch;
       } else {
         // Keep existing values but mark as stale
         if (_netWorthFormatted != null) {
@@ -277,6 +289,7 @@ class AccountsProvider with ChangeNotifier {
     _familyCurrency = null;
     _isBalanceSheetStale = false;
     _netWorthLoadedAt = null;
+    _netWorthEpoch = null;
     notifyListeners();
   }
 

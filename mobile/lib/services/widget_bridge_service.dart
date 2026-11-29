@@ -279,12 +279,17 @@ class WidgetBridgeService {
     if (!isSupported) return;
     final epoch = sinceEpoch ?? _epoch;
     if (!fromServer && await _isCacheBlocked()) return;
-    final updatedAt = fromServer ? DateTime.now() : _latestUpdate(accounts);
+    // The offline cache may not keep update times; then the widget is told
+    // the time is unknown instead of treating old balances as current.
+    final cachedAt = fromServer ? null : _latestUpdate(accounts);
+    final updatedAt = cachedAt ?? DateTime.now();
     final written = await _enqueue(() => _update(epoch, () async => {
       'config': await _config(),
       'replaceExisting': fromServer,
       'snapshot': {
         'updatedAt': _iso8601Seconds(updatedAt),
+        if (!fromServer) 'cached': true,
+        if (!fromServer && cachedAt == null) 'timeUnknown': true,
         if (netWorth != null) 'netWorth': netWorth,
         if (netWorth != null && netWorthAt != null)
           'netWorthUpdatedAt': _iso8601Seconds(netWorthAt),
@@ -467,7 +472,7 @@ class WidgetBridgeService {
     }
   }
 
-  static DateTime _latestUpdate(List<Account> accounts) {
+  static DateTime? _latestUpdate(List<Account> accounts) {
     DateTime? latest;
     for (final account in accounts) {
       final updated = account.updatedAt;
@@ -475,7 +480,7 @@ class WidgetBridgeService {
         latest = updated;
       }
     }
-    return latest ?? DateTime.now();
+    return latest;
   }
 
   /// The widget's decoder expects ISO 8601 without fractional seconds.
