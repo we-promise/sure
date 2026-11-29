@@ -59,6 +59,7 @@ export default class extends Controller {
 
     this.overlayTarget.addEventListener("keydown", this._onDialogKeydown, { capture: true })
     this.overlayTarget.addEventListener("cancel", this._onCancel)
+    window.addEventListener("storage", this._onStorage)
 
     this.refreshSettings()
     if (this.enabled && !this.authenticatedForSession()) this.lock()
@@ -69,6 +70,7 @@ export default class extends Controller {
     if (this.mobileQuery) this.mobileQuery.removeEventListener("change", this._onMobileChange)
     this.overlayTarget.removeEventListener("keydown", this._onDialogKeydown, { capture: true })
     this.overlayTarget.removeEventListener("cancel", this._onCancel)
+    window.removeEventListener("storage", this._onStorage)
   }
 
   get enabled() {
@@ -272,6 +274,17 @@ export default class extends Controller {
     if (this.locked && event.cancelable) {
       event.preventDefault()
     }
+  }
+
+  _onStorage = (event) => {
+    if (event.key !== STORAGE_KEY) return
+    try {
+      this.config = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")
+    } catch (_error) {
+      this.config = null
+    }
+    if (this.enabled && !this.authenticatedForSession()) this.lock()
+    this.refreshSettings()
   }
 
   deleteDigit() {

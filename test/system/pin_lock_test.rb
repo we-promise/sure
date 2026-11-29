@@ -154,4 +154,34 @@ class PinLockTest < ApplicationSystemTestCase
     """)
     assert_selector "[data-pin-lock-target='overlay'][open]"
   end
+
+  test "PIN enabled in another tab locks this tab via storage event" do
+    sign_in users(:family_admin)
+    visit transactions_path
+    page.execute_script("localStorage.removeItem('sure.pinLock.v1'); sessionStorage.removeItem('sure.pinLock.authenticated')")
+    page.driver.browser.navigate.refresh
+    visit settings_appearance_path
+
+    click_button "Enable PIN lock"
+    within "[data-pin-lock-target='overlay']" do
+      fill_in "PIN", with: "1234"
+      click_button "Enable PIN lock"
+    end
+    assert_no_selector "[data-pin-lock-target='overlay'][open]"
+    assert_text "PIN lock is enabled in this browser."
+
+    # Simulate another tab: clear session auth, write PIN config to localStorage,
+    # then dispatch a storage event as the other tab would.
+    page.execute_script("""
+      sessionStorage.removeItem('sure.pinLock.authenticated');
+      localStorage.setItem('sure.pinLock.v1', JSON.stringify({ salt: 'deadbeef', hash: 'deadbeef', iterations: 1000, pin_length: 4 }));
+      const event = new StorageEvent('storage', {
+        key: 'sure.pinLock.v1',
+        newValue: localStorage.getItem('sure.pinLock.v1'),
+      });
+      window.dispatchEvent(event);
+    """)
+
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+  end
 end
