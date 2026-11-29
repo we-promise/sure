@@ -140,6 +140,49 @@ class TransactionsTest < ApplicationSystemTestCase
     assert_text @transaction.name
   end
 
+  test "applying the filter menu keeps an account_ids filter from a drill-down link" do
+    other_account_transaction = create_transaction("card purchase", Date.current, 100, account: accounts(:credit_card))
+
+    visit transactions_url(per_page: @page_size, q: { account_ids: [ accounts(:depository).id ] })
+    assert_no_selector "#" + dom_id(other_account_transaction)
+
+    find("#transaction-filters-button").click
+
+    within "#transaction-filters-menu" do
+      click_button "Type"
+      check("Expense")
+      click_button "Apply"
+    end
+
+    within "#transaction-search-filters" do
+      assert_text "Expense"
+    end
+    assert_selector "#" + dom_id(@transaction)
+    assert_no_selector "#" + dom_id(other_account_transaction)
+  end
+
+  test "applying the filter menu keeps showing inactive accounts when asked to" do
+    inactive_account = accounts(:credit_card)
+    inactive_transaction = create_transaction("inactive card purchase", Date.current, 100, account: inactive_account)
+    inactive_account.update!(status: "disabled")
+
+    visit transactions_url(per_page: @page_size, q: { active_accounts_only: "false" })
+    assert_selector "#" + dom_id(inactive_transaction)
+
+    find("#transaction-filters-button").click
+
+    within "#transaction-filters-menu" do
+      click_button "Type"
+      check("Expense")
+      click_button "Apply"
+    end
+
+    within "#transaction-search-filters" do
+      assert_text "Expense"
+    end
+    assert_selector "#" + dom_id(inactive_transaction)
+  end
+
   test "keeps pending status beside the amount without crowding the name" do
     @user.update!(show_ai_sidebar: false)
     entry = create_transaction("Streaming subscription with a long merchant name", Date.current, 12.99)
