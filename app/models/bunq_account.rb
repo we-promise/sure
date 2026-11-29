@@ -71,6 +71,7 @@ class BunqAccount < ApplicationRecord
     update!(
       bunq_account_id: data[:id].to_s,
       name: data[:description].presence || iban_alias(data) || "bunq account",
+      account_number: iban_alias(data),
       current_balance: parse_decimal(balance[:value] || data[:balance]),
       currency: balance[:currency].presence || extract_currency(data, fallback: "EUR"),
       account_status: data[:status],

@@ -156,6 +156,14 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_path
   end
 
+  test "sync enqueues the connection's syncer" do
+    SyncJob.expects(:perform_later).with { |sync| sync.syncable.is_a?(BunqItem) }.once
+
+    post sync_bunq_item_url(@bunq_item)
+
+    assert_response :redirect
+  end
+
   test "preload_accounts starts a sync and reports the imported accounts" do
     SyncJob.expects(:perform_later).with { |sync| sync.syncable.is_a?(BunqItem) }.once
 
