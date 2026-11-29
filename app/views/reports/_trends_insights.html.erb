@@ -112,7 +112,8 @@
               ) do %>
             <%= render DS::Table.new(rows: trend_series.first[:values], inset: true, label: t("reports.trends.category_trend.data_table_caption"), row_class: ->(_point) { "text-secondary" }) do |table| %>
               <% table.with_column(t("reports.trends.category_trend.data_table_period"), row_header: true, class: "whitespace-nowrap") do |point| %>
-                <%= point[:label] %>
+                <%# Normal weight, like the Monthly Breakdown's month column below; DS::Table bolds row headers. %>
+                <span class="font-normal"><%= point[:label] %></span>
               <% end %>
               <% trend_series.each do |series| %>
                 <% table.with_column(series[:name], numeric: true, class: "privacy-sensitive") do |_point, index| %>
