@@ -23,10 +23,11 @@
 #    was held is not part of it, so it is not a home-currency cost basis gain
 #    and can differ from a tax figure computed that way.
 #
-# 3. A missing rate is not a rate of 1. ExchangeRate.rates_for ends in
-#    `rate&.rate || 1`, so it hands back parity for a pair it could not find
-#    and the caller cannot tell the two apart. Rates are read directly here,
-#    and a disposal that cannot be converted is reported in #excluded_trades.
+# 3. A missing rate is not a rate of 1, nor a rate from any date.
+#    ExchangeRate.rates_for falls back to a stored rate at any distance,
+#    earlier or later, so a sale far from its nearest rate would still
+#    convert. Rates are read directly here, and a disposal that cannot be
+#    converted is reported in #excluded_trades.
 #
 # 4. A disposal with no measurable gain is not a zero gain.
 #    Trade#realized_gain_loss returns nil when the cost basis is unknown or
