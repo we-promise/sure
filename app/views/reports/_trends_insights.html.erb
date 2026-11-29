@@ -110,13 +110,13 @@
                 title: t("reports.trends.category_trend.data_table"),
                 body_class: "mt-3"
               ) do %>
-            <%= render DS::Table.new(rows: trend_series.first[:values], label: t("reports.trends.category_trend.data_table_caption")) do |table| %>
+            <%= render DS::Table.new(rows: trend_series.first[:values], inset: true, label: t("reports.trends.category_trend.data_table_caption"), row_class: ->(_point) { "text-secondary" }) do |table| %>
               <% table.with_column(t("reports.trends.category_trend.data_table_period"), row_header: true, class: "whitespace-nowrap") do |point| %>
                 <%= point[:label] %>
               <% end %>
               <% trend_series.each do |series| %>
                 <% table.with_column(series[:name], numeric: true, class: "privacy-sensitive") do |_point, index| %>
-                  <%= format_money(Money.new(series[:values][index][:value], Current.family.currency)) %>
+                  <%= Money.new(series[:values][index][:value], Current.family.currency).format %>
                 <% end %>
               <% end %>
             <% end %>
