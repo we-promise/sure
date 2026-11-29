@@ -1256,6 +1256,9 @@ class Family::DataImporter
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
+        # Under the lock the vest form takes, so a save there can't change the
+        # vest or its sale for taxes between the checks below and this save.
+        (entry.trade.vest? ? entry : entry.vest_entry)&.lock! if entry&.trade?
         trade = entry&.entryable if entry&.entryable.is_a?(Trade)
         created = trade.blank?
 
@@ -1297,7 +1300,18 @@ class Family::DataImporter
         increment_summary("Trade", created ? :created : :updated)
       end
 
+      vest_sales_still_fit!(imported)
       import_lot_sources(records, imported)
+    end
+
+    # Each vest and sale for taxes the chunk replayed must still fit each
+    # other once every row has applied, whichever the file listed first.
+    def vest_sales_still_fit!(imported)
+      imported.each do |old_id, row|
+        vest = row.trade.vest? ? row : (Entry.find(row.vest_entry_id) if row.vest_entry_id)
+        sale = vest&.vest_parts&.reload&.find(&:trade?)
+        invalid_record!("Trade", "vest_trade_id", old_id) if sale && !vest_sale_for?(vest, sale)
+      end
     end
 
     # A vest's income and taxes are Transactions the export writes ahead of
@@ -1342,6 +1356,7 @@ class Family::DataImporter
       return if vest_trade_id.blank?
 
       vest = imported[vest_trade_id] || session_imported_entry(sale.account, "Trade", vest_trade_id)
+      vest&.lock!
       return invalid_record!("Trade", "vest_trade_id", vest_trade_id) unless vest_sale_for?(vest, sale)
 
       sale.update!(vest_entry: vest)

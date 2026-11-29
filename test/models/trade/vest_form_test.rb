@@ -306,11 +306,13 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal 0, form.entry.amount + form.entry.vest_parts.sum(:amount)
   end
 
-  test "a sale's fee is checked against what the shares sold for, before rounding" do
+  test "a sale's fee is checked against what the shares sold for, both as stored" do
     form = vest_form(vested_qty: 100, price: BigDecimal("10.00006"), sold_qty: 1, sold_fee: BigDecimal("10.00007"))
-
     assert_not form.save
     assert_includes form.errors[:base], I18n.t("vests.form.sold_fee_exceeds_proceeds")
+
+    form = vest_form(vested_qty: 100, price: 10, sold_qty: 1, sold_fee: BigDecimal("10.00004"))
+    assert form.save, "a fee stored as 10.0000 is the whole of 10 in proceeds: #{form.errors.full_messages.to_sentence}"
   end
 
   test "a sale's proceeds come from its values as stored, so saving again changes nothing" do

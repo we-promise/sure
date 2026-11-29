@@ -1851,6 +1851,26 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal(-10, Trade::VestForm.parts_of(vest).third.trade.qty, "the sale stays linked, at the size that fits")
   end
 
+  test "a replay that lists the sale before its vest still can't shrink the vest below it" do
+    export = vest_export(sold_qty: 10)
+    session = @family.import_sessions.create!(expected_chunks: 3)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    sale_first = ->(vest_qty) do
+      records = edit_trades(export) { |data| data["qty"] = vest_qty if data["investment_activity_label"] == Trade::VEST_LABEL }
+                .split("\n").map { |line| JSON.parse(line) }
+      sale = records.find { |record| record.dig("data", "vest_trade_id") }
+      ([ sale ] + (records - [ sale ])).map(&:to_json).join("\n")
+    end
+
+    Family::DataImporter.new(@family, sale_first.("50"), import_session: session).import!
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, sale_first.("5"), import_session: session).import!
+    end
+
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal [ 50, -10 ], [ vest.trade.qty, Trade::VestForm.parts_of(vest).third.trade.qty ]
+  end
+
   test "only a sale of shares can be a vest's sale for taxes" do
     export = vest_export(sold_qty: 10)
     buy = edit_trades(export) { |data| data.merge!("qty" => "10", "amount" => "100") if data["vest_trade_id"] }
@@ -1942,7 +1962,10 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     export = vest_export(sold_qty: 10)
     session = @family.import_sessions.create!(expected_chunks: 2)
     Family::DataImporter.new(@family, export, import_session: session).import!
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    sale_id = Trade::VestForm.parts_of(vest).third.id
     Family::DataImporter.new(@family, export, import_session: session).import!
+    assert_equal [ sale_id ], vest.reload.vest_parts.where(entryable_type: "Trade").ids, "the replay keeps the same sale linked"
 
     records = export.split("\n").map { |line| JSON.parse(line) }
     sale = records.find { |record| record.dig("data", "vest_trade_id") }
