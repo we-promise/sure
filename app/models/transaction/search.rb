@@ -102,7 +102,8 @@ class Transaction::Search
       when [ "income", "transfer" ]
         query.where("entries.amount < 0 OR transactions.kind IN (?)", Transaction::TRANSFER_KINDS)
       when [ "expense", "income" ]
-        query.where("#{expense_row_sql(family)} OR (entries.amount < 0 AND transactions.kind NOT IN (?))", Transaction::TRANSFER_KINDS)
+        query.where(expense_row_sql(family))
+          .or(query.where("entries.amount < 0").where.not(transactions: { kind: Transaction::TRANSFER_KINDS }))
       else
         query
       end
