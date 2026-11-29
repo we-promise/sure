@@ -24,18 +24,18 @@
 # below zero, and income beyond spending is reinvested as C.
 #
 # `expected_annual_return` is the compound annual return before inflation.
-# Amounts are in the money of a calendar year: the contribution in the
-# reference year's, a stream in its `base_year`'s (the reference year when
-# nil). Those marked `indexed` grow with `inflation_rate` from that year.
+# Amounts are in the money of a date: the contribution in the reference
+# date's, a stream in its `valued_on` date's (the reference date when nil).
+# Those marked `indexed` grow with `inflation_rate` from that date.
 # `end_value_real` is the end value in money of the reference date.
 class RetirementPlan::Simulation
   # A calendar-year span of spending or income. `start_year` nil runs from the
   # reference year; `end_year` nil runs to the end age. A one-off is paid once,
   # in its start year. `seeded` marks a stream seeded from today's spending
   # and loans, which the contribution already pays for until retirement.
-  Stream = Data.define(:kind, :annual_amount, :start_year, :end_year, :indexed, :base_year, :seeded) do
-    def initialize(kind:, annual_amount:, start_year: nil, end_year: nil, indexed: true, base_year: nil, seeded: false)
-      super(kind: kind.to_s, annual_amount: annual_amount.to_d, start_year:, end_year:, indexed:, base_year:, seeded:)
+  Stream = Data.define(:kind, :annual_amount, :start_year, :end_year, :indexed, :valued_on, :seeded) do
+    def initialize(kind:, annual_amount:, start_year: nil, end_year: nil, indexed: true, valued_on: nil, seeded: false)
+      super(kind: kind.to_s, annual_amount: annual_amount.to_d, start_year:, end_year:, indexed:, valued_on:, seeded:)
     end
 
     def active_in?(year, first_year)
@@ -45,6 +45,31 @@ class RetirementPlan::Simulation
         (start_year.nil? || year >= start_year) && (end_year.nil? || year <= end_year)
       end
     end
+  end
+
+  # The streams with each indexed amount carried from its valuation date to
+  # `as_of`, so the many simulations the solver and Monte Carlo build from
+  # one set of streams skip that step.
+  def self.value_streams_on(streams, as_of:, inflation_rate:)
+    factors = {}
+    streams.map do |stream|
+      next stream if !stream.indexed || stream.valued_on.nil? || stream.valued_on == as_of
+
+      factor = factors[stream.valued_on] ||= inflation_between(stream.valued_on, as_of, inflation_rate.to_d)
+      stream.with(annual_amount: stream.annual_amount * factor, valued_on: as_of)
+    end
+  end
+
+  # Inflation from one date to another, counting each year's days against
+  # that year's length, as #first_year_fraction does, so that 31 December
+  # to 1 January is a day either way.
+  def self.inflation_between(from, to, inflation_rate)
+    years = year_position(to) - year_position(from)
+    years.frac.zero? ? (1 + inflation_rate)**years.to_i : (1 + inflation_rate).power(years, 20)
+  end
+
+  def self.year_position(date)
+    date.year + BigDecimal(date.yday - 1) / date.end_of_year.yday
   end
 
   Row = Data.define(:year, :age, :start_value, :contribution, :withdrawal, :growth, :end_value, :end_value_real)
@@ -171,7 +196,16 @@ class RetirementPlan::Simulation
     def amount_in(stream, year)
       return stream.annual_amount unless stream.indexed
 
-      stream.annual_amount * inflation_factor(year - (stream.base_year || first_year))
+      stream.annual_amount * inflation_to_reference_date(stream.valued_on) * contribution_inflation(year - first_year)
+    end
+
+    # From the date a stream's amount is valued on to the reference date;
+    # from there the stream grows as the contribution does.
+    def inflation_to_reference_date(valued_on)
+      return 1 if valued_on.nil? || valued_on == as_of
+
+      @inflation_to_reference_date ||= {}
+      @inflation_to_reference_date[valued_on] ||= self.class.inflation_between(valued_on, as_of, @inflation_rate)
     end
 
     # The contribution is today's money, so it grows from the reference date
