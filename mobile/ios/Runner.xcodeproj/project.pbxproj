@@ -22,6 +22,7 @@
 		AFF08C5B56D926853400E447 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3EA20481B5941CD74CF0372C /* WidgetKit.framework */; };
 		D19BAAEDDC4AB57D0FE04B87 /* RefreshAccountsIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0582B86B352FE231DEBFD71C /* RefreshAccountsIntent.swift */; };
 		F76C6C72E33E685FA0A48F0F /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CA73FC2F767C1D3EE979829B /* SwiftUI.framework */; };
+		A0544F0BC8DBB751A5BD21A0 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 40D46D73BC6B36D487DC62B6 /* Localizable.xcstrings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -88,6 +89,7 @@
 		D7FDA696E21EBB2637B57B3A /* SureWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = SureWidget.entitlements; sourceTree = "<group>"; };
 		F6CE4F0F9634E07A65072858 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6F0E2C4B9A1D3E5F70812A3B /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		40D46D73BC6B36D487DC62B6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -199,6 +201,7 @@
 				F6CE4F0F9634E07A65072858 /* Assets.xcassets */,
 				A6E1631109399EF875E7E18E /* Info.plist */,
 				D7FDA696E21EBB2637B57B3A /* SureWidget.entitlements */,
+				40D46D73BC6B36D487DC62B6 /* Localizable.xcstrings */,
 			);
 			name = SureWidget;
 			path = SureWidget;
@@ -271,6 +274,7 @@
 			knownRegions = (
 				en,
 				Base,
+				sv,
 			);
 			mainGroup = 97C146E51CF9000F007C117D;
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
@@ -300,6 +304,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				5CF28C1DAE1DE7C7D32F7773 /* Assets.xcassets in Resources */,
+				A0544F0BC8DBB751A5BD21A0 /* Localizable.xcstrings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

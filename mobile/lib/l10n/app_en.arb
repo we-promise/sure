@@ -1330,5 +1330,92 @@
   "@transactionsListSplitDeleteBlocked": { "description": "Snackbar when deleting a split parent or child directly." },
 
 "transactionsListSplitStatusUnknown": "Couldn't check whether this transaction is split. Please try again.",
-  "@transactionsListSplitStatusUnknown": { "description": "Snackbar when a delete is blocked because the split lookup failed while online." }
+  "@transactionsListSplitStatusUnknown": { "description": "Snackbar when a delete is blocked because the split lookup failed while online." },
+
+  "moreWidget": "Home Screen Widget",
+  "@moreWidget": {"description": "Menu item title for the home screen widget settings in the More screen."},
+
+  "moreWidgetSubtitle": "Let the widget refresh balances on its own",
+  "@moreWidgetSubtitle": {"description": "Subtitle for the home screen widget menu item."},
+
+  "widgetSettingsTitle": "Home Screen Widget",
+  "@widgetSettingsTitle": {"description": "App bar title of the home screen widget settings."},
+
+  "widgetSettingsSaveNotShared": "The key was saved, but the widget couldn't be updated. Try again.",
+  "@widgetSettingsSaveNotShared": {"description": "Error when the widget API key was stored but the widget files couldn't be updated."},
+
+  "widgetSettingsLoggedOutNotSaved": "You were logged out, so the key wasn't saved.",
+  "@widgetSettingsLoggedOutNotSaved": {"description": "Error when a logout happened while the widget API key was being tested."},
+
+  "widgetSettingsSaveFailed": "Couldn't save the key on this device.",
+  "@widgetSettingsSaveFailed": {"description": "Error when the widget API key couldn't be written to secure storage."},
+
+  "widgetSettingsSaved": "Saved. The widget will refresh on its own now.",
+  "@widgetSettingsSaved": {"description": "Confirmation after saving the widget API key."},
+
+  "widgetSettingsRemoveNotShared": "The widget couldn't be updated, so it may still use the old key. Try again.",
+  "@widgetSettingsRemoveNotShared": {"description": "Error when the widget API key was deleted but the widget files couldn't be updated."},
+
+  "widgetSettingsLoggedOutCleared": "You were logged out, so the widget data was already cleared.",
+  "@widgetSettingsLoggedOutCleared": {"description": "Message when a logout happened while removing the widget API key."},
+
+  "widgetSettingsRemoveFailed": "Couldn't remove the key on this device. Try again.",
+  "@widgetSettingsRemoveFailed": {"description": "Error when the widget API key couldn't be deleted from secure storage."},
+
+  "widgetSettingsRemovedLoginKey": "Removed. The widget will keep refreshing using the API key you logged in with.",
+  "@widgetSettingsRemovedLoginKey": {"description": "Confirmation after removing the widget API key when the user is logged in with an API key."},
+
+  "widgetSettingsRemovedNoRefresh": "Removed. The widget will only show balances from when you last opened the app.",
+  "@widgetSettingsRemovedNoRefresh": {"description": "Confirmation after removing the widget API key when the widget can no longer refresh on its own."},
+
+  "widgetSettingsLoadFailed": "Couldn't read the widget settings on this device.",
+  "@widgetSettingsLoadFailed": {"description": "Error when the widget settings couldn't be read; shown with a Try Again button."},
+
+  "widgetSettingsHttpsOnly": "The widget can only reach this server over HTTPS. Plain HTTP works only for IP addresses, .local names and single-word hostnames such as http://myserver.",
+  "@widgetSettingsHttpsOnly": {"description": "Warning when the server URL uses plain HTTP that iOS App Transport Security blocks for the widget."},
+
+  "widgetSettingsInvalidUrl": "The server address isn't a valid http:// or https:// URL, so the widget can't connect to it.",
+  "@widgetSettingsInvalidUrl": {"description": "Warning when the saved server URL isn't a valid http(s) URL."},
+
+  "widgetSettingsNoAppGroup": "This build can't reach the widget's shared storage (App Group). Reinstall it with the App Group entitlement.",
+  "@widgetSettingsNoAppGroup": {"description": "Error when the app can't access the App Group shared with the widget."},
+
+  "widgetSettingsAutoRefresh": "Auto refresh",
+  "@widgetSettingsAutoRefresh": {"description": "Row title showing whether the widget refreshes on its own."},
+
+  "widgetSettingsAutoRefreshWidgetKey": "On, using the widget API key",
+  "@widgetSettingsAutoRefreshWidgetKey": {"description": "Auto refresh status when a widget API key is saved."},
+
+  "widgetSettingsAutoRefreshLoginKey": "On, using the API key you logged in with",
+  "@widgetSettingsAutoRefreshLoginKey": {"description": "Auto refresh status when the user logged in with an API key."},
+
+  "widgetSettingsAutoRefreshOff": "Off. Add an API key below",
+  "@widgetSettingsAutoRefreshOff": {"description": "Auto refresh status when the widget has no API key."},
+
+  "widgetSettingsServer": "Server",
+  "@widgetSettingsServer": {"description": "Row title for the server the widget connects to."},
+
+  "widgetSettingsRemoveKey": "Remove widget API key",
+  "@widgetSettingsRemoveKey": {"description": "Destructive row that removes the widget API key."},
+
+  "widgetSettingsInstructions": "Create an API key with Read access in Sure on the web (Settings → API Keys) and paste it here. The widget uses it to refresh balances without opening the app.",
+  "@widgetSettingsInstructions": {"description": "Explains how to get an API key for the widget."},
+
+  "widgetSettingsReplaceKey": "Replace widget API key",
+  "@widgetSettingsReplaceKey": {"description": "Text field label when a widget API key is already saved."},
+
+  "widgetSettingsKey": "Widget API key",
+  "@widgetSettingsKey": {"description": "Text field label for entering the widget API key."},
+
+  "widgetSettingsTestAndSave": "Test and save",
+  "@widgetSettingsTestAndSave": {"description": "Button that tests the API key against the server and saves it."},
+
+  "widgetSettingsKeyRejected": "The server rejected this API key.",
+  "@widgetSettingsKeyRejected": {"description": "Error when the server answers 401 or 403 to the API key test."},
+
+  "widgetSettingsServerError": "Server returned {status}.",
+  "@widgetSettingsServerError": {"description": "Error when the API key test gets another HTTP status.", "placeholders": {"status": {"type": "int"}}},
+
+  "widgetSettingsUnreachable": "Could not reach the server.",
+  "@widgetSettingsUnreachable": {"description": "Error when the API key test can't reach the server."}
 }

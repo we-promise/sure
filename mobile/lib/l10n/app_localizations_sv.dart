@@ -1409,4 +1409,111 @@ class AppLocalizationsSv extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Det gick inte att kontrollera om transaktionen är uppdelad. Försök igen.';
+
+  @override
+  String get moreWidget => 'Hemskärmswidget';
+
+  @override
+  String get moreWidgetSubtitle => 'Låt widgeten uppdatera saldon själv';
+
+  @override
+  String get widgetSettingsTitle => 'Hemskärmswidget';
+
+  @override
+  String get widgetSettingsSaveNotShared =>
+      'Nyckeln sparades, men widgeten kunde inte uppdateras. Försök igen.';
+
+  @override
+  String get widgetSettingsLoggedOutNotSaved =>
+      'Du loggades ut, så nyckeln sparades inte.';
+
+  @override
+  String get widgetSettingsSaveFailed =>
+      'Det gick inte att spara nyckeln på den här enheten.';
+
+  @override
+  String get widgetSettingsSaved =>
+      'Sparad. Widgeten uppdateras nu av sig själv.';
+
+  @override
+  String get widgetSettingsRemoveNotShared =>
+      'Widgeten kunde inte uppdateras, så den kan fortfarande använda den gamla nyckeln. Försök igen.';
+
+  @override
+  String get widgetSettingsLoggedOutCleared =>
+      'Du loggades ut, så widgetens data har redan rensats.';
+
+  @override
+  String get widgetSettingsRemoveFailed =>
+      'Det gick inte att ta bort nyckeln på den här enheten. Försök igen.';
+
+  @override
+  String get widgetSettingsRemovedLoginKey =>
+      'Borttagen. Widgeten fortsätter att uppdateras med API-nyckeln du loggade in med.';
+
+  @override
+  String get widgetSettingsRemovedNoRefresh =>
+      'Borttagen. Widgeten visar bara saldon från när du senast öppnade appen.';
+
+  @override
+  String get widgetSettingsLoadFailed =>
+      'Det gick inte att läsa widgetinställningarna på den här enheten.';
+
+  @override
+  String get widgetSettingsHttpsOnly =>
+      'Widgeten kan bara nå den här servern via HTTPS. Vanlig HTTP fungerar bara för IP-adresser, .local-namn och värdnamn med ett ord, till exempel http://myserver.';
+
+  @override
+  String get widgetSettingsInvalidUrl =>
+      'Serveradressen är inte en giltig http://- eller https://-adress, så widgeten kan inte ansluta till den.';
+
+  @override
+  String get widgetSettingsNoAppGroup =>
+      'Den här versionen kommer inte åt widgetens delade lagring (App Group). Installera om den med App Group-behörigheten.';
+
+  @override
+  String get widgetSettingsAutoRefresh => 'Automatisk uppdatering';
+
+  @override
+  String get widgetSettingsAutoRefreshWidgetKey =>
+      'På, med widgetens API-nyckel';
+
+  @override
+  String get widgetSettingsAutoRefreshLoginKey =>
+      'På, med API-nyckeln du loggade in med';
+
+  @override
+  String get widgetSettingsAutoRefreshOff =>
+      'Av. Lägg till en API-nyckel nedan';
+
+  @override
+  String get widgetSettingsServer => 'Server';
+
+  @override
+  String get widgetSettingsRemoveKey => 'Ta bort widgetens API-nyckel';
+
+  @override
+  String get widgetSettingsInstructions =>
+      'Skapa en API-nyckel med läsbehörighet i Sure på webben (Inställningar → API-nycklar) och klistra in den här. Widgeten använder den för att uppdatera saldon utan att öppna appen.';
+
+  @override
+  String get widgetSettingsReplaceKey => 'Ersätt widgetens API-nyckel';
+
+  @override
+  String get widgetSettingsKey => 'Widgetens API-nyckel';
+
+  @override
+  String get widgetSettingsTestAndSave => 'Testa och spara';
+
+  @override
+  String get widgetSettingsKeyRejected =>
+      'Servern avvisade den här API-nyckeln.';
+
+  @override
+  String widgetSettingsServerError(int status) {
+    return 'Servern svarade med $status.';
+  }
+
+  @override
+  String get widgetSettingsUnreachable => 'Det gick inte att nå servern.';
 }
