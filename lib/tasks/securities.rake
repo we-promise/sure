@@ -83,18 +83,18 @@ namespace :securities do
         .order(created_at: :asc)
 
       canonical = securities.first
-      duplicates = securities[1..]
+      group_duplicates = securities[1..]
 
       puts "\nProcessing #{ticker} (#{exchange_operating_mic}):"
       puts "  Canonical: #{canonical.id} (created: #{canonical.created_at})"
-      puts "  Duplicates: #{duplicates.map(&:id).join(', ')}"
+      puts "  Duplicates: #{group_duplicates.map(&:id).join(', ')}"
 
       # Count affected records
-      holdings_count = Holding.where(security_id: duplicates).count
-      trades_count = Trade.where(security_id: duplicates).count
-      prices_count = Security::Price.where(security_id: duplicates).count
-      lots_count = HoldingLot.where(security_id: duplicates).count
-      references_count = reference_count.call(duplicates.map(&:id))
+      holdings_count = Holding.where(security_id: group_duplicates).count
+      trades_count = Trade.where(security_id: group_duplicates).count
+      prices_count = Security::Price.where(security_id: group_duplicates).count
+      lots_count = HoldingLot.where(security_id: group_duplicates).count
+      references_count = reference_count.call(group_duplicates.map(&:id))
 
       total_holdings += holdings_count
       total_trades += trades_count
@@ -112,7 +112,7 @@ namespace :securities do
       unless dry_run
         begin
           # The whole group in one transaction: it merges whole or not at all.
-          counts = Security::Merger.merge_group!(duplicates, into: canonical, account_ids: account_ids)
+          counts = Security::Merger.merge_group!(group_duplicates, into: canonical, account_ids: account_ids)
           puts "  ✓ Successfully merged and removed duplicates: #{merge_summary.call(counts)}"
         rescue => e
           puts "  ✗ Error processing #{ticker}: #{e.message}"
