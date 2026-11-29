@@ -12,7 +12,9 @@ const {
   default: evaluateAmountExpression,
   amountBoundViolation,
   formatAmountForDisplay,
+  formatFixedAmount,
   hasWholeNumberGrouping,
+  isAmountExpression,
   precisionFromStep,
 } = await import(MODULE_URL)
 
@@ -672,5 +674,50 @@ describe("hasWholeNumberGrouping", () => {
     assert.equal(hasWholeNumberGrouping("1500,00*12"), false)
     assert.equal(hasWholeNumberGrouping("abc"), false)
     assert.equal(hasWholeNumberGrouping(null), false)
+  })
+})
+
+describe("isAmountExpression", () => {
+  it("is true for operands joined by an operator", () => {
+    assert.equal(isAmountExpression("12.50+4.30"), true)
+    assert.equal(isAmountExpression("12,50 * 3"), true)
+    assert.equal(isAmountExpression("100/3"), true)
+    assert.equal(isAmountExpression("-5-3"), true)
+  })
+
+  it("is false for a single amount, signed or not", () => {
+    assert.equal(isAmountExpression("16.80"), false)
+    assert.equal(isAmountExpression("-12,50"), false)
+    assert.equal(isAmountExpression("+7"), false)
+  })
+
+  it("is false for empty or missing text", () => {
+    assert.equal(isAmountExpression(""), false)
+    assert.equal(isAmountExpression("   "), false)
+    assert.equal(isAmountExpression(undefined), false)
+  })
+
+  it("is true while an operator still waits for its operand", () => {
+    assert.equal(isAmountExpression("12+"), true)
+  })
+})
+
+describe("formatFixedAmount", () => {
+  it("rounds a half up as written, though the float stores it a little below", () => {
+    assert.equal(formatFixedAmount(12.505 + 4.3, 2), "16.81")
+    assert.equal(formatFixedAmount(1.005, 2), "1.01")
+    assert.equal(formatFixedAmount(8.345, 2), "8.35")
+    assert.equal(formatFixedAmount(2.23456789, 3), "2.235")
+    assert.equal(formatFixedAmount(37.5, 0), "38")
+  })
+
+  it("rounds negative halves away from zero and never shows -0", () => {
+    assert.equal(formatFixedAmount(-1.005, 2), "-1.01")
+    assert.equal(formatFixedAmount(-0.004, 2), "0.00")
+  })
+
+  it("keeps float drift out of the result", () => {
+    assert.equal(formatFixedAmount(0.1 + 0.2, 2), "0.30")
+    assert.equal(formatFixedAmount(1e-7, 2), "0.00")
   })
 })

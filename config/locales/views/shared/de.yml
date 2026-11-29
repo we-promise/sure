@@ -7,14 +7,18 @@ de:
       cancel: Abbrechen
       title: Bist du sicher
     money_field:
+      above_max: Gib einen Betrag von höchstens %{max} ein.
+      below_min: Gib einen Betrag von mindestens %{min} ein.
+      calculator_hide: Rechner ausblenden
+      calculator_show: Rechner einblenden
+      expression_placeholder: z. B. %{example}
+      invalid_amount: Gib einen gültigen Betrag oder Rechenausdruck ein.
       label: Betrag
-      above_max: "Gib einen Betrag von höchstens %{max} ein."
-      below_min: "Gib einen Betrag von mindestens %{min} ein."
-      invalid_amount: "Gib einen gültigen Betrag oder Rechenausdruck ein."
-      operator_add: "Addieren"
-      operator_subtract: "Subtrahieren"
-      operator_multiply: "Multiplizieren"
-      operator_divide: "Dividieren"
+      operator_add: Addieren
+      operator_divide: Dividieren
+      operator_equals: Ausrechnen
+      operator_multiply: Multiplizieren
+      operator_subtract: Subtrahieren
     exchange_rate_tabs:
       calculate_rate_tab: FX-Kurs berechnen
       convert_tab: Mit FX-Kurs konvertieren
