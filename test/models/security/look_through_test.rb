@@ -158,6 +158,8 @@ class Security::LookThroughTest < ActiveSupport::TestCase
     other = Security.create!(ticker: "VXUS", name: "Total International")
     Security::Constituent.insert_all!([ { security_id: other.id, ticker: "MSFT", exchange: "", weight: 10 } ])
     assert_not other.constituents.new(ticker: "MSFT", exchange: nil, weight: 1).valid?
+    assert_equal [ [ "MSFT", nil ] ], other.look_through_weights.keys,
+      "the stored empty exchange must key like a missing one, as the index treats it"
 
     assert @security.constituents.new(ticker: "MSFT", exchange: "XNAS", weight: 1).valid?,
       "a named exchange is still a different holding"
@@ -184,6 +186,12 @@ class Security::LookThroughTest < ActiveSupport::TestCase
       end
     end
     assert_match "chk_security_constituents_weight_nonnegative", error.message
+    nan = assert_raises(ActiveRecord::StatementInvalid) do
+      Security::Constituent.transaction(requires_new: true) do
+        Security::Constituent.insert_all([ row.call("NAN", BigDecimal("NaN")) ])
+      end
+    end
+    assert_match "chk_security_constituents_weight_nonnegative", nan.message
     assert_difference -> { @security.constituents.count }, 2 do
       Security::Constituent.insert_all([ row.call("ZERO", 0), row.call("UNKNOWN", nil) ])
     end
