@@ -100,6 +100,24 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name=?][value=?]", "selected_accounts[]", @bunq_account.id
   end
 
+  test "select_existing_account renders the dialog for an existing Sure account" do
+    account = accounts(:depository)
+
+    get select_existing_account_bunq_items_url(account_id: account.id)
+
+    assert_response :success
+    assert_match "bunq Main", response.body
+    assert_select "input[name=?][value=?]", "bunq_account_id", @bunq_account.id
+  end
+
+  test "setup_accounts finishes when every account is already linked" do
+    @bunq_account.ensure_account_provider!(accounts(:depository))
+
+    get setup_accounts_bunq_item_url(@bunq_item)
+
+    assert_redirected_to accounts_path
+  end
+
   test "complete_account_setup creates accounts from the ids the dialog posts" do
     assert_difference [ "Account.count", "AccountProvider.count" ], 1 do
       post complete_account_setup_bunq_item_url(@bunq_item),
