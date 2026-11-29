@@ -64,6 +64,27 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "9.99", metadata["fx_amount"]
   end
 
+  # The payload below is a verbatim recording of the bunq sandbox response for the
+  # Sugar Daddy request-inquiry the provider was verified against, so this replays the
+  # same case the live run proved.
+  test "imports a recorded sandbox payment" do
+    account = link
+    recorded = JSON.parse(Rails.root.join("test/fixtures/files/bunq/payments.json").read)
+    @bunq_account.update!(raw_transactions_payload: recorded)
+
+    result = BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert result[:success]
+    entry = account.reload.entries.sole
+    assert_equal "37039672", entry.external_id
+    assert_equal "bunq", entry.source
+    assert_equal(-88.0, entry.amount.to_f)
+    assert_equal "EUR", entry.currency
+    assert_equal "Sure sandbox probe", entry.name
+    assert_equal "Sugar Daddy", entry.transaction.extra.dig("bunq", "counterparty_name")
+    assert_equal "88.00", entry.transaction.extra.dig("bunq", "balance_after_mutation")
+  end
+
   test "re-syncing the same payments does not duplicate them" do
     account = link
     @bunq_account.update!(raw_transactions_payload: [ payment ])
