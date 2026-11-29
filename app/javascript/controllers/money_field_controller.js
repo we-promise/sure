@@ -470,7 +470,21 @@ export default class extends Controller {
     if (this.#currencyPending() && this.#editedSinceSwitch()) {
       return { precision: null, delimiter: "" };
     }
-    return { precision: this.#fieldPrecision(), delimiter: this.delimiterValue };
+    return {
+      precision: this.#fieldPrecision(),
+      delimiter: this.delimiterValue,
+      limit: this.#limit(),
+    };
+  }
+
+  // The largest magnitude the field's bounds allow. Amounts of money keep
+  // the parser's own cap; a quantity field (decimal_field) may go higher.
+  #limit() {
+    const bounds = [
+      this.hasMinValue ? this.minValue : 0,
+      this.hasMaxValue ? this.maxValue : 0,
+    ].filter(Number.isFinite);
+    return Math.max(0, ...bounds.map(Math.abs));
   }
 
   #pasteReadsBothWays(text) {

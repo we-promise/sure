@@ -24,6 +24,15 @@ const MAX_TOKEN_LENGTH = 32
 // expression that multiplies its way past this bound reaches the server.
 const MAX_AMOUNT = 99999999999999
 
+// A field that is not an amount of money (a share quantity, see
+// decimal_field) can allow more through `limit`, up to the largest integer
+// a JavaScript number holds exactly. A lower limit never applies: the field's
+// own max is checked separately (amountBoundViolation), with its own message.
+function amountLimit(limit) {
+  if (!Number.isFinite(limit)) return MAX_AMOUNT
+  return Math.min(Math.max(MAX_AMOUNT, Math.abs(limit)), Number.MAX_SAFE_INTEGER)
+}
+
 // Parses one number token typed by hand into this field (as opposed to one
 // pasted in from a bank statement — see parse_amount_paste.js/
 // parseLocaleFloat, which favor a thousands-grouping reading of an
@@ -124,7 +133,7 @@ export function hasWholeNumberGrouping(value) {
   })
 }
 
-function parseTypedNumber(token, { separator, precision } = {}) {
+function parseTypedNumber(token, { separator, precision, limit } = {}) {
   if (token.length > MAX_TOKEN_LENGTH) return null
 
   const negative = token.startsWith("-")
@@ -154,7 +163,7 @@ function parseTypedNumber(token, { separator, precision } = {}) {
   }
 
   const value = Number.parseFloat(normalized)
-  if (!Number.isFinite(value) || Math.abs(value) > MAX_AMOUNT) return null
+  if (!Number.isFinite(value) || Math.abs(value) > amountLimit(limit)) return null
 
   return negative ? -value : value
 }
@@ -254,7 +263,7 @@ export default function evaluateAmountExpression(value, options = {}) {
     result = additive[i] === "+" ? result + values[i + 1] : result - values[i + 1]
   }
 
-  if (!Number.isFinite(result) || Math.abs(result) > MAX_AMOUNT) return null
+  if (!Number.isFinite(result) || Math.abs(result) > amountLimit(options.limit)) return null
 
   return result
 }

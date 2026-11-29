@@ -11,6 +11,9 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
   # the label's asterisk and the input keeps the attribute.
   BUILDER_OPTIONS = [ :label, :label_tooltip, :inline, :container_class, :help_text ].freeze
 
+  # Number.MAX_SAFE_INTEGER: the largest whole number a browser holds exactly.
+  DECIMAL_FIELD_LIMIT = 9_007_199_254_740_991
+
   text_field_helpers.each do |selector|
     class_eval <<-RUBY_EVAL, __FILE__, __LINE__ + 1
       def #{selector}(method, options = {})
@@ -126,11 +129,17 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
     decimals = decimal_field_decimals(value, options[:step])
     options[:min_precision] ||= decimals if decimals && decimals > step_decimals(options[:step]).to_i
 
-    separator = I18n.t("number.format.separator", default: ".")
+    # Not an amount of money, so not the money cap: a share quantity can
+    # exceed 99999999999999 (trades.qty is decimal(34,18)). Up to the largest
+    # integer the browser holds exactly, as the parser allows (amountLimit).
+    options[:min] ||= -DECIMAL_FIELD_LIMIT
+    options[:max] ||= DECIMAL_FIELD_LIMIT
+
+    separator, delimiter = decimal_field_separators
     money_field(method, {
       raw_value: decimal_field_text(value, decimals).sub(".", separator),
       separator: separator,
-      delimiter: I18n.t("number.format.delimiter", default: ","),
+      delimiter: delimiter,
       placeholder: "",
       hide_currency: true,
       hide_symbol: true
@@ -257,6 +266,18 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
 
     # A decimal field's text, as normalizing it on blur would write it; text
     # (a rate as entered) is shown as given.
+    # The language's decimal separator and grouping, when the amount parser
+    # can read them. It reads only "." and "," (evaluate_amount_expression.js),
+    # so a language with another separator (fa writes "٫") gets the dot, or
+    # every saved value would be shown as invalid.
+    def decimal_field_separators
+      separator = I18n.t("number.format.separator", default: ".")
+      return [ ".", "," ] unless [ ".", "," ].include?(separator)
+
+      delimiter = I18n.t("number.format.delimiter", default: ",")
+      [ separator, delimiter == separator ? "" : delimiter ]
+    end
+
     def decimal_field_text(value, decimals)
       return @template.plain_decimal_text(value) if decimals.nil? || value.is_a?(String)
 

@@ -714,3 +714,18 @@ describe("plainNumberText", () => {
     assert.equal(plainNumberText(undefined), null)
   })
 })
+
+describe("evaluateAmountExpression limit", () => {
+  it("keeps the money cap by default and never lowers it", () => {
+    assert.equal(evaluateAmountExpression("100000000000000"), null)
+    assert.equal(evaluateAmountExpression("5", { limit: 1 }), 5)
+    assert.equal(evaluateAmountExpression("99999999999999", { limit: 1 }), 99999999999999)
+  })
+
+  it("lets a quantity field read values above the money cap", () => {
+    const limit = 9007199254740991
+    assert.equal(evaluateAmountExpression("500000000000000", { limit }), 500000000000000)
+    assert.equal(evaluateAmountExpression("250000000000000*2", { limit }), 500000000000000)
+    assert.equal(evaluateAmountExpression("9007199254740992", { limit }), null)
+  })
+})

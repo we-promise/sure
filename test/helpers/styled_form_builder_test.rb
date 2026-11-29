@@ -83,6 +83,29 @@ class StyledFormBuilderTest < ActionView::TestCase
     end
   end
 
+  # The amount parser reads only "." and ","; Persian writes "٫".
+  test "a decimal field falls back to the dot where the language's separator cannot be parsed" do
+    I18n.with_locale(:fa) do
+      builder = StyledFormBuilder.new(:loan, nil, self, {})
+      field = Nokogiri::HTML.fragment(builder.decimal_field(:interest_rate, label: "Rate", value: 6, step: 0.005))
+
+      assert_equal "6.000", field.at("input[name='loan[interest_rate]']")["value"]
+      assert_equal ".", field.at("[data-controller='money-field']")["data-money-field-separator-value"]
+      assert_equal ",", field.at("[data-controller='money-field']")["data-money-field-delimiter-value"]
+    end
+  end
+
+  # trades.qty is decimal(34,18); the money cap (99999999999999) does not apply.
+  test "a decimal field without bounds is not held to the money cap" do
+    builder = StyledFormBuilder.new(:trade, nil, self, {})
+    field = Nokogiri::HTML.fragment(builder.decimal_field(:qty, label: "Quantity", value: 500_000_000_000_000))
+    container = field.at("[data-controller='money-field']")
+
+    assert_equal "500000000000000", field.at("input[name='trade[qty]']")["value"]
+    assert_equal "9007199254740991", container["data-money-field-max-value"]
+    assert_equal "-9007199254740991", container["data-money-field-min-value"]
+  end
+
   test "a saved amount is shown with its currency's decimal separator" do
     builder = StyledFormBuilder.new(:entry, Entry.new(amount: 12.5, currency: "EUR"), self, {})
     field = Nokogiri::HTML.fragment(builder.money_field(:amount, label: "Amount"))
