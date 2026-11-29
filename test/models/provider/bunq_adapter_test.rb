@@ -39,11 +39,23 @@ class Provider::BunqAdapterTest < ActiveSupport::TestCase
     assert_empty Provider::BunqAdapter.connection_configs(family: @family)
   end
 
+  # docs/llm-guides/providers.md requires a registry entry with a brand domain, and the
+  # provider card renders ProviderLogo with provider_key :bunq, so a missing entry means
+  # a blank "BU" badge with no brand icon.
+  test "has a brand registry entry for the provider card" do
+    metadata = Provider::Metadata.for(:bunq)
+
+    assert_equal "bunq.com", metadata[:domain]
+    assert_equal "BQ", metadata[:logo_text]
+    assert_includes %i[alpha beta stable], metadata[:maturity]
+    assert_includes metadata[:kinds], "Bank"
+  end
+
   test "exposes the provider name and supported account types" do
     adapter = Provider::BunqAdapter.new(bunq_accounts(:one))
 
     assert_equal "bunq", adapter.provider_name
-    assert_equal %w[Depository], Provider::BunqAdapter.supported_account_types
+    assert_equal %w[Depository CreditCard Loan], Provider::BunqAdapter.supported_account_types
     assert_equal "bunq.com", adapter.institution_domain
   end
 end

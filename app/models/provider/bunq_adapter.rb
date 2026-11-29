@@ -14,10 +14,12 @@ class Provider::BunqAdapter < Provider::Base
 
   # Define which account types this provider supports
   def self.supported_account_types
-    # bunq holds money in monetary accounts: bank (current), savings and joint.
-    # All three behave as depository accounts in Sure; a negative balance is what
-    # the user turns into a liability by linking the account differently.
-    %w[Depository]
+    # bunq holds money in monetary accounts: bank (current), savings and joint, which
+    # behave as depository accounts in Sure. CreditCard and Loan are listed because an
+    # overdrawn bunq account is a liability: Provider::Factory filters the provider
+    # picker by this list, so leaving them out would give the docs' liability advice no
+    # path through the UI.
+    %w[Depository CreditCard Loan]
   end
 
   # Returns connection configurations for this provider
