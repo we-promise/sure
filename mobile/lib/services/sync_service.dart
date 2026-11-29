@@ -8,6 +8,7 @@ import 'accounts_service.dart';
 import 'connectivity_service.dart';
 import 'log_service.dart';
 import 'telemetry_service.dart';
+import 'widget_bridge_service.dart';
 
 class SyncService with ChangeNotifier {
   final OfflineStorageService _offlineStorage = OfflineStorageService();
@@ -492,9 +493,15 @@ class SyncService with ChangeNotifier {
 
   /// Sync accounts from server and update local cache
   Future<SyncResult> syncAccounts(String accessToken) async {
+    // A request that was in flight across a logout must not refill the cache
+    // with the previous account's data (the widget may share that cache).
+    final epoch = WidgetBridgeService.instance.epoch;
     try {
       final result =
           await _accountsService.getAllAccounts(accessToken: accessToken);
+      if (epoch != WidgetBridgeService.instance.epoch) {
+        return SyncResult(success: false, error: 'Signed out during sync');
+      }
 
       if (result['success'] == true) {
         final accountsList = result['accounts'] as List<dynamic>? ?? [];

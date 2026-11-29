@@ -134,6 +134,13 @@ class AccountsProvider with ChangeNotifier {
         final result = await _accountsService.getAllAccounts(
           accessToken: accessToken,
         );
+        // Started before a logout: drop it, so it can't refill the cache or
+        // the widget with the previous account's data.
+        if (epoch != WidgetBridgeService.instance.epoch) {
+          _isLoading = false;
+          notifyListeners();
+          return false;
+        }
 
         if (result['success'] == true && result.containsKey('accounts')) {
           final serverAccounts =
