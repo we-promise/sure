@@ -41,7 +41,7 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
   # retry_on's block runs only once the attempts are spent, so a retry while the
   # sync is still running defers again rather than materialising mid-sync.
   # retry_on counts attempts per exception, in exception_executions.
-  test "a retry while the sync is still running defers again, and the last attempt materialises" do
+  test "a retry while the sync is still running defers again, and so does the last attempt" do
     @account.syncs.create!.update_columns(status: "syncing")
 
     retry_job = SecuritySplitRematerializeJob.new(@account, @security)
@@ -51,8 +51,10 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
 
     last_job = SecuritySplitRematerializeJob.new(@account, @security)
     last_job.exception_executions = { "[SecuritySplitRematerializeJob::SyncInProgress]" => 19 }
-    assert_no_enqueued_jobs(only: SecuritySplitRematerializeJob) { last_job.perform_now }
-    assert_equal [ 10, 20 ], quantities, "with the attempts spent the account is materialised anyway"
+    freeze_time do
+      assert_enqueued_with(job: SecuritySplitRematerializeJob, args: [ @account, @security ], at: 5.minutes.from_now) { last_job.perform_now }
+    end
+    assert_equal [ 10, 10 ], quantities, "with the attempts spent the job starts again rather than materialise mid-sync"
   end
 
   # A sync can run past Sync::VISIBLE_FOR, and one still running would

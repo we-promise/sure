@@ -11,11 +11,11 @@
 class SecuritySplitRematerializeJob < ApplicationJob
   SyncInProgress = Class.new(StandardError)
 
-  # About ten minutes. A sync still running past that is waited out no
-  # further: the account is materialised anyway rather than left on the old
-  # figures.
+  # Once the attempts are spent the job starts again, later: a sync still
+  # running would overwrite holdings rebuilt underneath it, and Sync.clean
+  # marks one whose worker was lost stale, which ends the wait.
   retry_on SyncInProgress, wait: 30.seconds, attempts: 20 do |job, _error|
-    job.materialize(*job.arguments)
+    job.class.set(wait: 5.minutes).perform_later(*job.arguments)
   end
 
   def perform(account, security)
@@ -24,20 +24,20 @@ class SecuritySplitRematerializeJob < ApplicationJob
     materialize(account, security)
   end
 
-  # In the account's own family zone: the write that enqueued this ran in
-  # whichever family's zone recorded the split, and the holding calculators
-  # end their walk on Date.current. An unknown zone keeps the current one,
-  # as Localize#resolved_timezone does.
-  def materialize(account, security)
-    zone = ActiveSupport::TimeZone[account.family.timezone.to_s] || Time.zone
-
-    Time.use_zone(zone) do
-      strategy = account.linked? ? :reverse : :forward
-      Balance::Materializer.new(account, strategy: strategy, security_ids: [ security.id ]).materialize_balances
-    end
-  end
-
   private
+    # In the account's own family zone: the write that enqueued this ran in
+    # whichever family's zone recorded the split, and the holding calculators
+    # end their walk on Date.current. An unknown zone keeps the current one,
+    # as Localize#resolved_timezone does.
+    def materialize(account, security)
+      zone = ActiveSupport::TimeZone[account.family.timezone.to_s] || Time.zone
+
+      Time.use_zone(zone) do
+        strategy = account.linked? ? :reverse : :forward
+        Balance::Materializer.new(account, strategy: strategy, security_ids: [ security.id ]).materialize_balances
+      end
+    end
+
     # Any sync in progress, however old: one can run past Sync::VISIBLE_FOR,
     # and Sync.clean marks one whose worker was lost stale. A sync asked to
     # cancel still finishes its work (Sync#request_cancel!), so it is waited
