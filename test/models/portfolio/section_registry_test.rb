@@ -75,6 +75,21 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
                     unrealized_unconvertible period_return period_return_unconvertible net_contributions income], kpis.keys
   end
 
+  # A balance the database holds as NULL (validations keep it out of forms,
+  # not out of the column) adds zero to the value rather than failing the page.
+  test "the KPI row counts an account with no balance as zero" do
+    before = registry.sections.find { |s| s[:key] == "kpis" }[:locals][:kpis][:value]
+
+    empty = @family.accounts.create!(name: "Empty brokerage", balance: 100, currency: "USD", accountable: Investment.new, owner: @user)
+    empty.update_column(:balance, nil)
+    @statement = InvestmentStatement.new(@family, user: @user)
+    assert_includes @statement.investment_accounts, empty, "the premise: the statement reads the account with no balance"
+
+    kpis = registry.sections.find { |s| s[:key] == "kpis" }[:locals][:kpis]
+
+    assert_equal before, kpis[:value]
+  end
+
   # Created in reverse name order, so the cards come back by name only if the
   # query asks for it.
   test "the accounts section lists the cards in name order" do
