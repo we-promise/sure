@@ -21,7 +21,9 @@
   <p class="text-xs text-secondary -mt-2 privacy-sensitive">
     <%= t(".savings_rate_hint", income: Money.new(projection.annual_income, Current.family.currency).format(precision: 0)) %>
   </p>
-  <% if projection.spending_uses_all_income? %>
+  <% if projection.no_tracked_income? %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".no_tracked_income")) %>
+  <% elsif projection.spending_uses_all_income? %>
     <%= render DS::Alert.new(variant: :warning, message: t(".savings_rate_zero")) %>
   <% end %>
 

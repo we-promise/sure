@@ -11,6 +11,7 @@ en:
       savings_rate_placeholder: Worked out from your income and spending
       savings_rate_hint: "Leave blank to use what you actually save, from your median monthly income and spending. The rate applies to your tracked income of %{income} a year."
       savings_rate_zero: Your tracked spending is at or above your tracked income, so the derived savings rate is 0% and the plan adds nothing from your income. Set a savings rate to plan with one.
+      no_tracked_income: No income is tracked yet, so the plan adds nothing from your income, whatever the savings rate. It counts income that lands in your accounts.
       retirement_date: Retirement date
       retirement_date_hint: The plan runs in calendar years, so you count as retired from 1 January of this date's year.
       save: Save

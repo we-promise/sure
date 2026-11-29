@@ -66,6 +66,20 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: /#{Regexp.escape(I18n.t("retirement_plans.form.savings_rate_zero"))}/, count: 0
   end
 
+  # With no tracked income the plan adds nothing whatever the rate, which
+  # the spending warning would misstate.
+  test "the settings say when no income is tracked" do
+    stub_projection(annual_income: 0, annual_expenses: 1_000)
+    get edit_retirement_plan_url
+
+    assert_select "p", text: /#{Regexp.escape(I18n.t("retirement_plans.form.no_tracked_income"))}/, count: 1
+    assert_select "p", text: /#{Regexp.escape(I18n.t("retirement_plans.form.savings_rate_zero"))}/, count: 0
+
+    stub_projection(annual_income: 1, annual_expenses: 0)
+    get edit_retirement_plan_url
+    assert_select "p", text: /#{Regexp.escape(I18n.t("retirement_plans.form.no_tracked_income"))}/, count: 0
+  end
+
   test "the retirement date says the plan runs in calendar years" do
     get edit_retirement_plan_url
 

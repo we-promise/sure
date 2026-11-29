@@ -65,7 +65,12 @@ class RetirementPlan::Projection
   # tracked income, so the derived rate is 0 and the plan saves nothing from
   # income.
   def spending_uses_all_income?
-    savings_rate.nil? && annual_expenses.positive? && annual_expenses >= annual_income
+    savings_rate.nil? && annual_income.positive? && annual_expenses >= annual_income
+  end
+
+  # With no tracked income the contribution is 0 whatever the rate.
+  def no_tracked_income?
+    !annual_income.positive?
   end
 
   def annual_contribution
