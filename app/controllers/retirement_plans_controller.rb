@@ -1,6 +1,7 @@
 class RetirementPlansController < ApplicationController
   before_action :require_preview_features!
   before_action :set_retirement_plan
+  helper_method :ticked_funding_account_ids
 
   # One reference date for every figure on the page.
   def show
@@ -64,8 +65,9 @@ class RetirementPlansController < ApplicationController
 
     # Seeded after a save, never on a page view, and only the first time. The
     # settings, the funding accounts and the seeding commit together, so a
-    # failure part-way leaves none of them behind. Two first saves at once race on the one-plan-per-user
-    # index; the one that loses saves onto the plan the other created.
+    # failure part-way leaves none of them behind. Two first saves at once
+    # race on the one-plan-per-user index; the one that loses saves onto the
+    # plan the other created.
     def save_settings
       RetirementPlan.transaction do
         @retirement_plan.update(retirement_plan_params) || raise(ActiveRecord::Rollback)
@@ -102,6 +104,13 @@ class RetirementPlansController < ApplicationController
       @retirement_plan.eligible_funding_accounts.where(id: ids.compact_blank).find_each do |account|
         @retirement_plan.funding_links.create!(account: account)
       end
+    end
+
+    # The accounts the form shows ticked: the submitted ones when a refused
+    # save re-renders it, otherwise the linked ones.
+    def ticked_funding_account_ids
+      submitted = params.dig(:retirement_plan, :funding_account_ids)
+      submitted.is_a?(Array) ? submitted.compact_blank : @retirement_plan.funding_links.map(&:account_id)
     end
 
     def retirement_plan_params

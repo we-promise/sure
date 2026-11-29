@@ -68,4 +68,16 @@ class RetirementPlans::FundingAccountsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
     assert_empty @plan.funding_links
   end
+
+  # The form comes back with what was ticked, not what is saved, so the
+  # user does not lose the choice while fixing the refused field.
+  test "a refused save shows the accounts that were ticked" do
+    @plan.funding_links.create!(account: accounts(:investment))
+
+    patch retirement_plan_url, params: { retirement_plan: { end_age: "30", funding_account_ids: [ "", accounts(:depository).id ] } }
+
+    assert_response :unprocessable_entity
+    assert_select "input[type=checkbox][value='#{accounts(:depository).id}'][checked]"
+    assert_select "input[type=checkbox][value='#{accounts(:investment).id}']:not([checked])"
+  end
 end
