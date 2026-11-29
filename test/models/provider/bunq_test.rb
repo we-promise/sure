@@ -8,7 +8,7 @@ class Provider::BunqTest < ActiveSupport::TestCase
     end
   end
 
-  BASE = Provider::Bunq::PRODUCTION_BASE_URL
+  BASE = Provider::Bunq::SANDBOX_BASE_URL
 
   setup do
     @item = bunq_items(:one)
