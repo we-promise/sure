@@ -117,10 +117,6 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     assert_equal "level_term", loan.insurance_rate_type
   end
 
-  # The type select's blank option is the form's "None": no type recorded, read
-  # as decreasing. It submits an empty string, which must clear the type rather
-  # than fail validation (and the column's check constraint, which admits NULL
-  # but not '').
   # A loan carries no currency of its own: its principal and down payment are
   # read in the account's currency. A currency picker on those two fields was
   # submitted but never stored, so the form reverted to the family currency
@@ -140,6 +136,10 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # The type select's blank option is the form's "None": no type recorded, read
+  # as decreasing. It submits an empty string, which must clear the type rather
+  # than fail validation (and the column's check constraint, which admits NULL
+  # but not '').
   test "the insurance type's blank option clears a recorded type" do
     @account.loan.update!(insurance_rate: 0.36, insurance_rate_type: "level_term")
 

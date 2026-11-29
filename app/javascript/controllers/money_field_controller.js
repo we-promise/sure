@@ -22,6 +22,7 @@ export default class extends Controller {
     maxMessage: String,
     separator: String,
     separatorCurrency: String,
+    currencySource: String,
   };
 
   requestSequence = 0;
@@ -33,6 +34,11 @@ export default class extends Controller {
     this.form = this.element.closest("form");
     this.canonicalizeForSubmit = this.canonicalizeForSubmit.bind(this);
     this.form?.addEventListener("formdata", this.canonicalizeForSubmit);
+
+    if (this.hasCurrencySourceValue) {
+      this.currencySource = this.form?.elements.namedItem(this.currencySourceValue);
+      this.currencySource?.addEventListener("change", this.handleCurrencyChange);
+    }
 
     // The field is a plain text input (not type="number"), so nothing else
     // stops a second decimal separator from being typed — and an amount
@@ -65,6 +71,7 @@ export default class extends Controller {
 
   disconnect() {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
+    this.currencySource?.removeEventListener("change", this.handleCurrencyChange);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.updateValidity);
   }
@@ -130,49 +137,55 @@ export default class extends Controller {
     event.preventDefault();
   }
 
-  handleCurrencyChange(e) {
-    const selectedCurrency = e.target.value;
-    this.updateAmount(selectedCurrency);
-  }
+  handleCurrencyChange = (event) => {
+    const select = event.target;
+    const currencyData = select.selectedOptions[0]?.dataset;
+    if (currencyData?.step) {
+      this.applyCurrency(select.value, currencyData);
+    } else {
+      this.updateAmount(select.value);
+    }
+  };
 
   updateAmount(currency) {
     const requestId = ++this.requestSequence;
     new CurrenciesService().get(currency).then((currencyData) => {
       if (requestId !== this.requestSequence) return;
-
-      this.amountTarget.step =
-        this.hasStepValue &&
-        this.stepValue !== "" &&
-        (this.stepValue === "any" || Number.isFinite(Number(this.stepValue)))
-          ? this.stepValue
-          : currencyData.step;
-
-      const rawValue = this.amountTarget.value.trim();
-      if (rawValue !== "") {
-        const parsedAmount = evaluateAmountExpression(rawValue);
-        if (parsedAmount !== null) {
-          const precision =
-            this.hasPrecisionValue && Number.isInteger(this.precisionValue)
-              ? this.precisionValue
-              : currencyData.default_precision;
-          this.amountTarget.value = formatAmountForDisplay(
-            parsedAmount,
-            precision,
-            rawValue,
-          );
-        }
-      }
-
-      this.symbolTarget.innerText = currencyData.symbol;
-      this.separatorValue = currencyData.separator;
-      this.separatorCurrencyValue = currency;
-      // The new currency's step can change the rounding the bounds are
-      // checked against, and assigning .value above fires no "input".
-      this.updateValidity();
+      this.applyCurrency(currency, currencyData);
     }).catch(() => {
       // Catch prevents Unhandled Promise Rejection for network failures.
       // Silently ignored as they are unactionable by the user.
     });
+  }
+
+  applyCurrency(currency, currencyData) {
+    this.amountTarget.step =
+      this.hasStepValue &&
+      this.stepValue !== "" &&
+      (this.stepValue === "any" || Number.isFinite(Number(this.stepValue)))
+        ? this.stepValue
+        : currencyData.step;
+
+    const rawValue = this.amountTarget.value.trim();
+    if (rawValue !== "") {
+      const parsedAmount = evaluateAmountExpression(rawValue);
+      if (parsedAmount !== null) {
+        const precision =
+          this.hasPrecisionValue && Number.isInteger(this.precisionValue)
+            ? this.precisionValue
+            : (currencyData.default_precision ?? precisionFromStep(currencyData.step));
+        this.amountTarget.value = formatAmountForDisplay(
+          parsedAmount,
+          precision,
+          rawValue,
+        );
+      }
+    }
+
+    this.symbolTarget.textContent = currencyData.symbol;
+    this.separatorValue = currencyData.separator;
+    this.separatorCurrencyValue = currency;
+    this.updateValidity();
   }
 
   // Number inputs silently reject pasted formatted values ("20,000 ",
@@ -277,7 +290,8 @@ export default class extends Controller {
   // is not the selected currency, so the paste falls back to the unhinted
   // heuristic instead of settling it with another currency's separator.
   #pasteSeparator() {
-    if (this.hasCurrencyTarget && this.currencyTarget.value !== this.separatorCurrencyValue) {
+    const select = this.currencySource || (this.hasCurrencyTarget ? this.currencyTarget : null);
+    if (select && select.value !== this.separatorCurrencyValue) {
       return undefined;
     }
 
