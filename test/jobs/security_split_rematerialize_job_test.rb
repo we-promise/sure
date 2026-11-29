@@ -27,8 +27,11 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
     sync = @account.syncs.create!
     sync.update_columns(status: "syncing")
 
-    assert_enqueued_with(job: SecuritySplitRematerializeJob) do
-      SecuritySplitRematerializeJob.perform_now(@account, @security)
+    freeze_time do
+      assert_enqueued_with(job: SecuritySplitRematerializeJob, args: [ @account, @security ]) do
+        SecuritySplitRematerializeJob.perform_now(@account, @security)
+      end
+      assert_retried_in_30_seconds
     end
     assert_equal [ 10, 10 ], quantities
 
@@ -46,8 +49,18 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
 
     retry_job = SecuritySplitRematerializeJob.new(@account, @security)
     retry_job.exception_executions = { "[SecuritySplitRematerializeJob::SyncInProgress]" => 5 }
-    assert_enqueued_with(job: SecuritySplitRematerializeJob) { retry_job.perform_now }
+    freeze_time do
+      assert_enqueued_with(job: SecuritySplitRematerializeJob, args: [ @account, @security ]) { retry_job.perform_now }
+      assert_retried_in_30_seconds
+    end
     assert_equal [ 10, 10 ], quantities, "attempt 6 of 20 must not materialise while the sync runs"
+
+    second_last_job = SecuritySplitRematerializeJob.new(@account, @security)
+    second_last_job.exception_executions = { "[SecuritySplitRematerializeJob::SyncInProgress]" => 18 }
+    freeze_time do
+      assert_enqueued_with(job: SecuritySplitRematerializeJob, args: [ @account, @security ]) { second_last_job.perform_now }
+      assert_retried_in_30_seconds
+    end
 
     last_job = SecuritySplitRematerializeJob.new(@account, @security)
     last_job.exception_executions = { "[SecuritySplitRematerializeJob::SyncInProgress]" => 19 }
@@ -113,6 +126,12 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
   end
 
   private
+    # retry_on adds up to 15% jitter to the 30-second wait.
+    def assert_retried_in_30_seconds
+      delay = enqueued_jobs.last[:at] - Time.current.to_f
+      assert_in_delta 32.25, delay, 2.25, "expected a retry 30 to 34.5 seconds out, got #{delay.round(2)}"
+    end
+
     # The share count the day before the ex-date and on it.
     def quantities
       [ @ex_date - 1, @ex_date ].map { |date| @account.holdings.find_by!(security: @security, date: date).qty.to_i }

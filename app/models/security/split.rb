@@ -71,15 +71,16 @@ class Security::Split < ApplicationRecord
       where(security_id: Array(from).map(&:id)).find_each do |split|
         existing = to.splits.find_by(ex_date: split.ex_date)
 
+        # Re-pointed without validations: a row whose source is no longer
+        # listed is still the instrument's split, and a merge must not roll
+        # back over a row today's validations would refuse.
         if existing.nil?
-          # Re-pointed without validations: a row whose source is no longer
-          # listed is still the instrument's split.
           split.update_columns(security_id: to.id, updated_at: Time.current)
           counts[:moved] += 1
         elsif split.manual? && !existing.manual?
           report_dropped(kept: split, dropped: existing, into: to)
           existing.destroy!
-          split.update!(security: to)
+          split.update_columns(security_id: to.id, updated_at: Time.current)
           counts[:moved] += 1
         else
           report_dropped(kept: existing, dropped: split, into: to)

@@ -194,6 +194,20 @@ class Security::SplitTest < ActiveSupport::TestCase
     assert_empty @security.splits.reload
   end
 
+  # A merge must not roll back over a row its own validations would now refuse,
+  # so the manual row is re-pointed unvalidated, as an unmatched one is.
+  test "on a collision a manual split that no longer validates still replaces the provider one" do
+    canonical = Security.create!(ticker: "CANO", name: "Canonical")
+    canonical.splits.create!(ex_date: @ex_date, numerator: 3, denominator: 1, source: "snaptrade")
+    record(2, 1, "manual")
+    Security::Split.any_instance.stubs(:valid?).returns(false)
+
+    Security::Split.move!(from: @security, to: canonical)
+
+    assert_equal [ 2, 1, "manual" ], canonical.splits.sole.values_at(:numerator, :denominator, :source)
+    assert_empty @security.splits.reload
+  end
+
   test "on a collision between equals the canonical row stays" do
     canonical = Security.create!(ticker: "CANO", name: "Canonical")
     canonical.splits.create!(ex_date: @ex_date, numerator: 3, denominator: 1, source: "manual")
