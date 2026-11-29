@@ -4,7 +4,7 @@ import parseAmountPaste from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
   formatAmountForDisplay,
-  formatFixedAmount,
+  fixedAmountText,
   formatUnroundedAmount,
   hasWholeNumberGrouping,
   isAmountExpression,
@@ -308,7 +308,7 @@ export default class extends Controller {
 
     event.preventDefault();
     this.amountTarget.value =
-      precision === null ? formatUnroundedAmount(parsed) : formatFixedAmount(parsed, precision);
+      precision === null ? formatUnroundedAmount(parsed) : fixedAmountText(parsed, precision, text);
 
     // auto_submit_form listens for "change" on number inputs while validation
     // and the goal form's suggestion listen for "input", and assigning .value
@@ -562,7 +562,7 @@ export default class extends Controller {
     if (result === null) return;
 
     const canonical =
-      precision === null ? formatUnroundedAmount(result) : formatFixedAmount(result, precision);
+      precision === null ? formatUnroundedAmount(result) : fixedAmountText(result, precision, raw);
     event.formData.set(this.amountTarget.name, canonical);
   }
 

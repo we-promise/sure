@@ -12,6 +12,7 @@ const {
   default: evaluateAmountExpression,
   amountBoundViolation,
   formatAmountForDisplay,
+  fixedAmountText,
   formatFixedAmount,
   hasWholeNumberGrouping,
   isAmountExpression,
@@ -785,5 +786,22 @@ describe("terminating quotients", () => {
   it("leaves a quotient that does not terminate as computed", () => {
     assert.equal(evaluateAmountExpression("100/3"), 100 / 3)
     assert.equal(evaluateAmountExpression("1/3"), 1 / 3)
+  })
+})
+
+describe("fixedAmountText", () => {
+  it("rounds a typed plain number on its own digits", () => {
+    const raw = "1.00499999999999999999999"
+    const amount = evaluateAmountExpression(raw)
+    assert.equal(amount, 1.005)
+    assert.equal(fixedAmountText(amount, 2, raw), "1.00")
+    assert.equal(formatAmountForDisplay(amount, 2, raw), "1.00")
+    assert.equal(fixedAmountText(1.005, 2, "1.005"), "1.01")
+    assert.equal(fixedAmountText(1.005, 2, "1,005"), "1.01")
+  })
+
+  it("rounds an expression or a grouped amount through its value", () => {
+    assert.equal(fixedAmountText(16.805, 2, "12.505+4.3"), "16.81")
+    assert.equal(fixedAmountText(150000, 0, "150.000"), "150000")
   })
 })

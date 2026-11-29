@@ -356,23 +356,28 @@ export function formatUnroundedAmount(amount) {
   return fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed
 }
 
-// Formats a parsed amount back into field text, matching whichever decimal
-// separator the raw text the user typed actually used. `toFixed` always
-// renders a dot (it isn't locale-aware), so without this a comma typed as
-// "12,50" would flip back to "12.50" the instant the field is normalized —
-// exported as a pure function (no DOM) so the round trip is covered by a
-// plain unit test rather than only trusted to work inside a real browser.
-// toFixed rounds the binary value, so a half that the float stores a little
-// below (16.805 is 16.80499...) rounds down: 12,505+4,3 gave 16,80. This
-// rounds the number's shortest decimal text instead ("16.805"), digit by
-// digit, so the amount is rounded as written, halves away from zero. Working
-// on the digits (not by shifting the point through Number) keeps amounts
-// with many digits exact, e.g. 50000000000000.125 to 50000000000000.13.
-// A result that rounds to zero is "0.00", never "-0.00".
-export function formatFixedAmount(amount, precision) {
-  if (!Number.isFinite(amount)) return amount.toFixed(precision)
+// A single plain number ("0.123456789012345678", "12,5") as dot text, or null
+// for anything else (an expression, grouping).
+const PLAIN_NUMBER = /^([+-]?)(\d+)(?:[.,](\d+))?$/
 
-  const [whole, fraction = ""] = plainDecimalText(Math.abs(amount)).split(".")
+export function plainNumberText(text) {
+  const match = typeof text === "string" ? text.trim().match(PLAIN_NUMBER) : null
+  if (!match) return null
+
+  const sign = match[1] === "-" ? "-" : ""
+  return match[3] === undefined ? `${sign}${match[2]}` : `${sign}${match[2]}.${match[3]}`
+}
+
+// Rounds a plain number's text to `precision` decimals, digit by digit, so
+// the amount is rounded as written, halves away from zero. toFixed rounds
+// the binary value instead: a half the float stores a little below (16.805
+// is 16.80499...) rounds down, so 12,505+4,3 gave 16,80; and past about 16
+// significant digits it invents digits (0.1 at 18 decimals is
+// "0.100000000000000006"). A result that rounds to zero is "0.00", never
+// "-0.00".
+function roundDecimalText(plain, precision) {
+  const negative = plain.startsWith("-")
+  const [whole, fraction = ""] = plain.replace(/^[+-]/, "").split(".")
   const padded = fraction.padEnd(precision + 1, "0")
   let units = BigInt(`${whole}${padded.slice(0, precision)}`)
   if (padded[precision] >= "5") units += 1n
@@ -380,7 +385,35 @@ export function formatFixedAmount(amount, precision) {
   const digits = units.toString().padStart(precision + 1, "0")
   const text =
     precision === 0 ? digits : `${digits.slice(0, -precision)}.${digits.slice(-precision)}`
-  return amount < 0 && units !== 0n ? `-${text}` : text
+  return negative && units !== 0n ? `-${text}` : text
+}
+
+// A parsed amount rounded to `precision` decimals, as dot text. Rounds the
+// number's shortest decimal text ("16.805"), which keeps amounts with many
+// digits exact, e.g. 50000000000000.125 to 50000000000000.13.
+export function formatFixedAmount(amount, precision) {
+  if (!Number.isFinite(amount)) return amount.toFixed(precision)
+
+  const text = plainDecimalText(Math.abs(amount))
+  return roundDecimalText(amount < 0 ? `-${text}` : text, precision)
+}
+
+// A plain number rounded to `precision` decimals on its text, as dot text;
+// null for anything that is not a plain number.
+export function fixedPlainNumberText(text, precision) {
+  const plain = plainNumberText(text)
+  return plain === null ? null : roundDecimalText(plain, precision)
+}
+
+// The amount at `precision` decimals as dot text, rounded as it was typed:
+// a plain number on its own digits, so text with more digits than a JS
+// number keeps ("1.00499999999999999999999" reads as 1.005) still rounds to
+// 1.00; anything else (an expression, grouping) through its parsed value.
+export function fixedAmountText(amount, precision, raw) {
+  const plain = plainNumberText(raw)
+  return plain !== null && Number(plain) === amount
+    ? roundDecimalText(plain, precision)
+    : formatFixedAmount(amount, precision)
 }
 
 // The shortest decimal text of a non-negative finite number, without the
@@ -398,9 +431,15 @@ function plainDecimalText(magnitude) {
   return `${digits.slice(0, point)}.${digits.slice(point)}`
 }
 
+// Formats a parsed amount back into field text, matching whichever decimal
+// separator the raw text the user typed actually used. `toFixed` always
+// renders a dot (it isn't locale-aware), so without this a comma typed as
+// "12,50" would flip back to "12.50" the instant the field is normalized —
+// exported as a pure function (no DOM) so the round trip is covered by a
+// plain unit test rather than only trusted to work inside a real browser.
 export function formatAmountForDisplay(amount, precision, raw) {
   const formatted =
-    precision === null ? formatUnroundedAmount(amount) : formatFixedAmount(amount, precision)
+    precision === null ? formatUnroundedAmount(amount) : fixedAmountText(amount, precision, raw)
   return typeof raw === "string" && raw.includes(",")
     ? formatted.replace(".", ",")
     : formatted
