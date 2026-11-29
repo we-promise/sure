@@ -180,13 +180,13 @@ class WidgetBridgeService {
   }
 
   /// Payday schedules per Sure account id (see [PaySchedule]), from the App
-  /// Group. Empty if there are none or they can't be read.
-  Future<Map<String, PaySchedule>> getPaydays() async {
+  /// Group: empty if there are none, null if they can't be read.
+  Future<Map<String, PaySchedule>?> getPaydays() async {
     if (!isSupported) return {};
     try {
       final json = await _channel.invokeMethod<String>('getPaydays') ?? '{}';
       final decoded = jsonDecode(json);
-      if (decoded is! Map) return {};
+      if (decoded is! Map) return null;
       return {
         for (final entry in decoded.entries)
           if (PaySchedule.fromJson(entry.value) case final schedule?)
@@ -194,7 +194,7 @@ class WidgetBridgeService {
       };
     } catch (e) {
       LogService.instance.warning('WidgetBridge', 'paydays read failed: ${e.runtimeType}');
-      return {};
+      return null;
     }
   }
 

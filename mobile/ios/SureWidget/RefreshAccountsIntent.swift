@@ -57,18 +57,20 @@ struct WidgetAccountEntity: AppEntity {
     }
 
     /// The subtitle tells apart accounts with the same name (e.g. two "Savings").
+    /// It never includes the balance: Edit Widget isn't masked by privacy mode.
     init(_ account: SureWidgetAccount) {
-        let kind = account.isLiability ? "Liability" : (account.accountType.map(Self.prettyType) ?? "")
-        let parts = [account.institutionName ?? "", kind, account.balance]
+        let kind = account.isLiability ? String(localized: "Liability")
+                                       : (account.accountType.map(Self.prettyType) ?? "")
+        let parts = [account.institutionName ?? "", kind]
         self.init(id: account.id, name: account.name, detail: parts.filter { !$0.isEmpty }.joined(separator: " · "))
     }
 
     private static func prettyType(_ raw: String) -> String {
         switch raw.lowercased() {
-        case "depository": return "Cash"
-        case "creditcard", "credit_card": return "Credit card"
-        case "otherasset", "other_asset": return "Other asset"
-        case "otherliability", "other_liability": return "Other liability"
+        case "depository": return String(localized: "Cash")
+        case "creditcard", "credit_card": return String(localized: "Credit card")
+        case "otherasset", "other_asset": return String(localized: "Other asset")
+        case "otherliability", "other_liability": return String(localized: "Other liability")
         default: return raw.prefix(1).uppercased() + raw.dropFirst()
         }
     }
@@ -81,7 +83,7 @@ struct WidgetAccountQuery: EntityQuery {
         let known = Self.all()
         return identifiers.map { id in
             // An account that's gone from Sure stays selectable so the setting isn't silently lost.
-            known.first { $0.id == id } ?? WidgetAccountEntity(id: id, name: "Account no longer in Sure", detail: "")
+            known.first { $0.id == id } ?? WidgetAccountEntity(id: id, name: String(localized: "Account no longer in Sure"), detail: "")
         }
     }
 

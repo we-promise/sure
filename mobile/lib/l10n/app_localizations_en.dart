@@ -1590,4 +1590,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get paydaysSaveFailed => 'Couldn\'t save paydays for the widget.';
+
+  @override
+  String get paydaysLoadFailed =>
+      'Couldn\'t read the paydays saved on this device.';
 }

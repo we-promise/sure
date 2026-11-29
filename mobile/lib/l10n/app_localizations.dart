@@ -2857,6 +2857,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t save paydays for the widget.'**
   String get paydaysSaveFailed;
+
+  /// Shown with a Try Again button when saved payday schedules can't be read.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read the paydays saved on this device.'**
+  String get paydaysLoadFailed;
 }
 
 class _AppLocalizationsDelegate
