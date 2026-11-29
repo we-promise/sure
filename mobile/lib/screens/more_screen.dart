@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../l10n/app_localizations.dart';
+import '../services/widget_bridge_service.dart';
 import '../theme/sure_colors.dart';
 import '../theme/sure_tokens.dart';
 import '../widgets/sure_list_group.dart';
@@ -8,7 +9,6 @@ import 'calendar_screen.dart';
 import 'cash_flow_screen.dart';
 import 'recent_transactions_screen.dart';
 import 'widget_settings_screen.dart';
-import '../services/widget_bridge_service.dart';
 
 class MoreScreen extends StatelessWidget {
   const MoreScreen({super.key});
