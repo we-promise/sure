@@ -183,6 +183,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   test "imports a credit card without an available credit, APR or annual fee its column cannot hold" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "card-overflow", name: "Overflowing Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "6000", available_credit: "100000000", apr: "100000000", annual_fee: "100000000" } } },
+      { type: "Account", data: { id: "card-underflow", name: "Underflowing Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-100000000", apr: "-100000000", annual_fee: "-100000000" } } },
+      { type: "Account", data: { id: "card-fits-low", name: "Low Fitting Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-99999999.99", apr: "-99999999.99", annual_fee: "-99999999.99" } } },
       { type: "Account", data: { id: "card-fits", name: "Fitting Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "99999999.99", apr: "99999999.99", annual_fee: "99999999.99" } } }
     ])
 
@@ -193,6 +195,16 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_nil overflowing.apr
     assert_nil overflowing.annual_fee
     assert_equal BigDecimal("6000"), overflowing.credit_limit
+
+    underflowing = @family.accounts.find_by!(name: "Underflowing Card").accountable
+    assert_nil underflowing.available_credit
+    assert_nil underflowing.apr
+    assert_nil underflowing.annual_fee
+
+    low = @family.accounts.find_by!(name: "Low Fitting Card").accountable
+    assert_equal BigDecimal("-99999999.99"), low.available_credit
+    assert_equal BigDecimal("-99999999.99"), low.apr
+    assert_equal BigDecimal("-99999999.99"), low.annual_fee
 
     fitting = @family.accounts.find_by!(name: "Fitting Card").accountable
     assert_equal BigDecimal("99999999.99"), fitting.available_credit

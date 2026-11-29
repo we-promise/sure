@@ -332,7 +332,7 @@ class Family::DataImporter
       # A value its column cannot hold is dropped, so it does not fail the whole import.
       if accountable.is_a?(CreditCard)
         %w[available_credit apr annual_fee].each do |attribute|
-          accountable[attribute] = nil if accountable[attribute] && accountable[attribute] >= CreditCard::CREDIT_LIMIT_CEILING
+          accountable[attribute] = nil if accountable[attribute] && accountable[attribute].abs >= CreditCard::CREDIT_LIMIT_CEILING
         end
       end
 

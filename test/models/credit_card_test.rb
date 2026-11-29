@@ -98,6 +98,13 @@ class CreditCardTest < ActiveSupport::TestCase
       assert_not card.valid?, "#{attribute} at the ceiling"
       assert card.errors[attribute].present?, attribute
 
+      card[attribute] = BigDecimal("-99999999.99")
+      assert card.valid?, "#{attribute} just above the floor"
+
+      card[attribute] = -100_000_000
+      assert_not card.valid?, "#{attribute} at the floor"
+      assert card.errors[attribute].present?, attribute
+
       card[attribute] = nil
     end
   end
