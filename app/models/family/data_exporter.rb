@@ -271,13 +271,16 @@ class Family::DataExporter
       }.merge(extra)
     end
 
-    # Every record is read in one snapshot, so a change committed while the
-    # export runs is not half in the file: the trades' order, their rows and
-    # their lot costs come from separate queries.
+    # all.ndjson is read in one snapshot, so a change committed while it is
+    # built is not half in it: the trades' order, their rows and their lot
+    # costs come from separate queries. The CSV entries are read before it,
+    # outside the snapshot.
     def generate_ndjson
-      ActiveRecord::Base.transaction(isolation: :repeatable_read) do
-        ActiveRecord::Base.connection.execute("SET TRANSACTION READ ONLY")
-        ndjson_lines
+      ActiveRecord::Base.with_connection do |connection|
+        connection.transaction(isolation: :repeatable_read) do
+          connection.execute("SET TRANSACTION READ ONLY")
+          ndjson_lines
+        end
       end
     end
 
@@ -525,9 +528,7 @@ class Family::DataExporter
       trade_ids.each_slice(trade_export_batch_size) do |ids|
         batch = Trade.includes(:security, :lot_source_entry, entry: :account).where(id: ids).index_by(&:id)
         ids.each do |id|
-          # Deleted since the ids were read.
-          next unless (trade = batch[id])
-
+          trade = batch[id]
           lines << {
             type: "Trade",
             data: {

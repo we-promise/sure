@@ -57,7 +57,7 @@ class Family::DataExporterSnapshotTest < ActiveSupport::TestCase
   test "the export opens a read-only repeatable read transaction before its first read" do
     create_trades
     statements = []
-    callback = ->(*, payload) { statements << payload[:sql] }
+    callback = ->(*, payload) { statements << payload[:sql] unless payload[:name] == "SCHEMA" }
     ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
       Family::DataExporter.new(@family).send(:generate_ndjson)
     end
