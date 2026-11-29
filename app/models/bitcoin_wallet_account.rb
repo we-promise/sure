@@ -36,7 +36,8 @@ class BitcoinWalletAccount < ApplicationRecord
       skipped = full_scan ? 0 : [ source.gap_limit - ROUTINE_LOOKAHEAD, 0 ].max
       state = [ 0, 1 ].to_h do |branch|
         highest = bitcoin_wallet_addresses.where(bitcoin_wallet_source: source, branch: branch, used: true).maximum(:address_index)
-        [ branch.to_s, { "index" => full_scan || highest.nil? ? 0 : highest + 1, "gap" => skipped, "gap_limit" => source.gap_limit } ]
+        start_index = full_scan || highest.nil? ? 0 : highest + 1
+        [ branch.to_s, { "start_index" => start_index, "index" => start_index, "gap" => skipped, "gap_limit" => source.gap_limit } ]
       end
       state["full_scan_at"] = full_scan ? Time.current.iso8601 : source.discovery["full_scan_at"]
       source.update!(discovery: state)

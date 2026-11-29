@@ -5,8 +5,6 @@ class BitcoinWalletAccount::Discovery
   class Conflict < StandardError; end
   class AddressMismatch < StandardError; end
 
-  attr_reader :probed_addresses
-
   # Allocate a per-run HD address budget and use the supplied explorer client.
   # Address derivation remains local to the wallet's public keys.
   def initialize(wallet, provider:, tip: nil)
@@ -14,7 +12,6 @@ class BitcoinWalletAccount::Discovery
     @provider = provider
     @remaining = MAX_ADDRESSES
     @tip = tip
-    @probed_addresses = Set.new
   end
 
   # Remember manual sources and resume HD scans from saved checkpoints.
@@ -28,6 +25,20 @@ class BitcoinWalletAccount::Discovery
       end
     end
     wallet.bitcoin_wallet_sources.reload.all?(&:discovery_complete?)
+  end
+
+  # Pending payments can reach unused addresses between discovery jobs.
+  # Include the saved scan window. The snapshot already reads used addresses.
+  def probed_addresses
+    wallet.bitcoin_wallet_sources.where(kind: "bip84").each_with_object(Set.new) do |source, addresses|
+      source.discovery.values_at("0", "1").each_with_index do |cursor, branch|
+        next unless cursor
+
+        scanned = cursor.fetch("start_index", 0)...cursor.fetch("index")
+        addresses.merge(wallet.bitcoin_wallet_addresses.where(bitcoin_wallet_source: source, branch: branch,
+          address_index: scanned, used: false).pluck(:address))
+      end
+    end
   end
 
   # Extend only branches where a new block shortened the trailing unused gap.
@@ -93,11 +104,10 @@ class BitcoinWalletAccount::Discovery
         state[branch.to_s] = cursor
       end
       invalid_claim = false
-      published = publish(source, original, found, gap_limit: gap_limit) do
+      publish(source, original, found, gap_limit: gap_limit) do
         source.update!(discovery: state)
         invalid_claim = !@tip && source.discovery_complete? && !valid_claim?(source)
       end
-      probed_addresses.merge(found.map(&:first)) if published
 
       if invalid_claim
         raise AddressMismatch, "The receive address does not match this BIP84 account within the selected gap limit"

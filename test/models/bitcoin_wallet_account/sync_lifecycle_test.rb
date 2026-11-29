@@ -48,6 +48,28 @@ class BitcoinWalletAccount::SyncLifecycleTest < ActiveSupport::TestCase
     end
   end
 
+  test "a continuation rereads unused addresses from earlier discovery jobs at the same tip" do
+    @wallet.bitcoin_wallet_sources.destroy_all
+    source = @wallet.bitcoin_wallet_sources.create!(kind: "bip84", extended_public_key: ZPUB, receive_address: RECEIVE)
+    pending_address = source.public_key.address(0, 1)
+    @provider.fund(source.public_key.address(0, 2), 100)
+
+    stub_const(BitcoinWalletAccount::Discovery, :MAX_ADDRESSES, 22) do
+      parent = @wallet.syncs.create!
+      parent.perform
+      assert_includes @provider.reads, pending_address
+      assert_equal 20_000_000, @wallet.reload.balance_sats
+      pending = bitcoin_transaction(confirmed: false, outputs: [ [ pending_address, 200 ] ])
+      @provider.transactions[pending_address] = [ pending ]
+
+      parent.children.find_by!(syncable: @wallet).perform
+
+      assert parent.reload.completed?
+      assert_equal 30_000_300, @wallet.reload.balance_sats
+      assert @wallet.bitcoin_wallet_addresses.find_by!(address: pending_address).used?
+    end
+  end
+
   test "a reorg queues a delayed retry in the same sync tree" do
     @provider.blocks = { "old" => { "height" => 100 },
       "reorg" => { "height" => 101, "previousblockhash" => "different" } }

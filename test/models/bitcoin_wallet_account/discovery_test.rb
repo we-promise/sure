@@ -65,7 +65,9 @@ class BitcoinWalletAccount::DiscoveryTest < ActiveSupport::TestCase
     rescan = lambda do
       @wallet.reload.restart_discovery!
       @provider.reads.clear
-      assert BitcoinWalletAccount::Discovery.new(@wallet, provider: @provider).perform
+      discovery = BitcoinWalletAccount::Discovery.new(@wallet, provider: @provider)
+      assert discovery.perform
+      assert_equal @provider.reads.to_set - [ RECEIVE ], discovery.probed_addresses
       @provider.reads.size
     end
 

@@ -13,7 +13,7 @@ class BitcoinWalletAccount::Snapshot
   end
 
   # Reconcile a normal chain extension by rereading only addresses affected by
-  # its blocks. Reread the current discovery batch for pending activity that
+  # its blocks. Reread the saved discovery window for pending activity that
   # can arrive while the tip is unchanged.
   def fetch(before: provider.tip_hash, discovery_tips: [], lookahead_addresses: Set.new)
     known = wallet.bitcoin_wallet_sources.pluck(:receive_address)
