@@ -410,6 +410,29 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "a vest's income or tax isn't deleted on its own, whatever the path" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    form.save
+    income = Trade::VestForm.parts_of(form.entry).first
+
+    assert_not income.destroy
+    assert_raises(ActiveRecord::RecordNotDestroyed) { income.reload.destroy! }
+    assert_no_difference -> { Entry.count } do
+      Entry.where(id: income.id).destroy_all
+    end
+  end
+
+  test "a vest's parts say, in the locale, that they change only with the vest" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    form.save
+    income = Trade::VestForm.parts_of(form.entry).first
+
+    assert_not income.update(amount: -900)
+    assert_includes income.errors[:base], I18n.t("activerecord.errors.models.entry.attributes.base.vest_part_edited_with_vest")
+    assert_not income.entryable.update(kind: "one_time")
+    assert_includes income.entryable.errors[:kind], I18n.t("activerecord.errors.messages.changes_only_with_vest")
+  end
+
   test "deleting a vest deletes its income and taxes" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save

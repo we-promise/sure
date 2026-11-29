@@ -114,6 +114,7 @@ class Entry < ApplicationRecord
   }
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
+  before_destroy :prevent_individual_vest_part_deletion, if: :vest_entry_id?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
@@ -1178,7 +1179,7 @@ class Entry < ApplicationRecord
       return unless vest_entry_id_was.present? || (trade? && entryable.vest?)
       return if (changed & VEST_ENTRY_ATTRIBUTES).none?
 
-      errors.add(:base, new_record? ? "A vest is recorded on its own screen." : "This entry is part of a vest. Edit it from the vest instead.")
+      errors.add(:base, new_record? ? :vest_recorded_on_its_screen : :vest_part_edited_with_vest)
     end
 
     def split_child_date_matches_parent
@@ -1191,6 +1192,15 @@ class Entry < ApplicationRecord
 
     def prevent_individual_child_deletion
       return if destroyed_by_association || unsplitting
+
+      throw :abort
+    end
+
+    # A vest's income or tax goes with the vest, or through Trade::VestForm,
+    # whatever path calls destroy; on its own it would leave the vest's totals
+    # out of step.
+    def prevent_individual_vest_part_deletion
+      return if destroyed_by_association || vest_write
 
       throw :abort
     end

@@ -8,3 +8,9 @@ en:
             base:
               invalid_sell_quantity: cannot sell %{sell_qty} shares of %{ticker} because
                 you only own %{current_qty} shares
+              vest_recorded_on_its_screen: A vest is recorded on its own screen.
+              vest_part_edited_with_vest: This entry is part of a vest. Edit it from the vest instead.
+      # A vest's income, taxes, and trade columns, refused on a Transaction or
+      # Trade saved without the vest (Entryable).
+      messages:
+        changes_only_with_vest: changes only with its vest, on the vest's own screen

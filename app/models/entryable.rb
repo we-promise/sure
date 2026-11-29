@@ -49,6 +49,6 @@ module Entryable
       labels = [ investment_activity_label_was, investment_activity_label ]
       return unless entry.vest_entry_id_was.present? || labels.include?(Trade::VEST_LABEL)
 
-      changed_attributes.each { |attribute| errors.add(attribute, "changes only with its vest, on the vest's own screen") }
+      changed_attributes.each { |attribute| errors.add(attribute, :changes_only_with_vest) }
     end
 end
