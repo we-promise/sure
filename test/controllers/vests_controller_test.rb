@@ -93,6 +93,15 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[name='vest[tax_lines][0][amount]'][value='300.1234']"
   end
 
+  test "the vest screen shows the sale's fee to the places it's stored" do
+    form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, price: 10,
+                               sold_qty: 30, sold_fee: BigDecimal("1.2345"))
+    assert form.save, form.errors.full_messages.to_sentence
+
+    get vest_url(form.entry)
+    assert_select "[name='vest[sold_fee]'][value='1.2345']"
+  end
+
   test "opening a vest's sale for taxes opens the vest screen" do
     form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, price: 10, sold_qty: 30)
     assert form.save, form.errors.full_messages.to_sentence
@@ -121,6 +130,15 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_difference -> { @account.entries.count }, -3 do
       delete vest_url(vest)
     end
+  end
+
+  test "deleting a vest deletes its sale for taxes too" do
+    form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, price: 10, sold_qty: 30)
+    assert form.save, form.errors.full_messages.to_sentence
+    sale = Trade::VestForm.parts_of(form.entry).last
+
+    delete vest_url(form.entry)
+    assert_not Entry.exists?(sale.id)
   end
 
   test "a vest whose income or tax is part of a transfer is not deleted" do

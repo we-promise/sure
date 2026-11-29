@@ -19,7 +19,7 @@ en:
       delete: Delete
       delete_resource: vest
       delete_title: Delete vest
-      delete_subtitle: Deletes the shares, the income, and the taxes recorded with it. This cannot be undone.
+      delete_subtitle: Deletes the shares, the income, the taxes, and any sale for taxes recorded with it. This cannot be undone.
     form:
       ticker: Ticker symbol
       date: Vest date

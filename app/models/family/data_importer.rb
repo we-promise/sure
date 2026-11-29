@@ -1357,11 +1357,15 @@ class Family::DataImporter
       sale.present? && !vest_sale_for?(entry, sale)
     end
 
-    # A vest has at most one sale for taxes: a sale of its own shares, no more
-    # than it received, in its account. Replaying the same sale still matches.
+    # A vest has at most one sale for taxes: a sale, not a transfer out, of
+    # its own shares, no more than it received, in its account, that replays
+    # after it, so the vest's lot can be the one it sells from. Replaying the
+    # same sale still matches.
     def vest_sale_for?(vest, sale)
       vest&.trade&.vest? && vest != sale && vest.account_id == sale.account_id &&
-        sale.trade.qty.negative? && sale.trade.qty.abs <= vest.trade.qty && sale.trade.security_id == vest.trade.security_id &&
+        sale.trade.qty.negative? && !sale.trade.internal_movement? && sale.trade.qty.abs <= vest.trade.qty &&
+        sale.trade.security_id == vest.trade.security_id &&
+        ([ vest.date, vest.created_at ] <=> [ sale.date, sale.created_at ]) <= 0 &&
         vest.vest_parts.where(entryable_type: "Trade").where.not(id: sale.id).none?
     end
 
@@ -1398,7 +1402,8 @@ class Family::DataImporter
     # security, in its account, that replays before it: an earlier date, or
     # the same date and entered no later. Entries are stamped in file order,
     # so a same-day lot listed after its sale is refused. A file without one
-    # clears an earlier import's choice.
+    # clears an earlier import's choice, except that a vest's sale for taxes
+    # in an account that sells by fifo names the vest, as the form does.
     def import_lot_sources(records, imported)
       unnamed = []
 
@@ -1408,12 +1413,13 @@ class Family::DataImporter
         next unless row
 
         source_id = data["lot_source_trade_id"]
-        if source_id.blank?
+        vest_lot = source_id.blank? && row.vest_entry_id && row.account.cost_basis_fifo?
+        if source_id.blank? && !vest_lot
           unnamed << row.entryable_id
           next
         end
 
-        source = imported[source_id] || session_imported_entry(row.account, "Trade", source_id)
+        source = vest_lot ? row.vest_entry : imported[source_id] || session_imported_entry(row.account, "Trade", source_id)
         if source && lot_source_for?(row, source)
           Trade.where(id: row.entryable_id).update_all(lot_source_entry_id: source.id)
         else

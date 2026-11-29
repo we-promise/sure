@@ -337,13 +337,24 @@ class Trade::VestForm
       errors.add(:base, I18n.t("vests.form.sold_fee_exceeds_proceeds")) if sale_fee > sale_qty * sale_price
     end
 
-    # Shares other sales take from this vest's own lot, which its sale for
-    # taxes can't take as well.
+    # Shares other sales take from this vest's own lot between the vest and
+    # its sale for taxes, which the sale can't take as well. The replay runs
+    # by date, then entry time, a sale after a purchase entered at the same
+    # time, then id (Holding::PortfolioCache#trades), so a sale before the
+    # vest finds no lot to take from and a later one takes what's left.
     def sold_from_lot_elsewhere
-      return BigDecimal("0") unless entry
+      day = ActiveModel::Type::Date.new.cast(date)
+      return BigDecimal("0") unless entry && day
 
       sale = self.class.parts_of(entry).third
-      Trade.where(lot_source_entry_id: entry.id).where.not(id: sale&.entryable_id).sum("ABS(qty)").to_d
+      before_sale = if sale
+        [ "(entries.date, entries.created_at, entries.id) < (?, ?, ?)", day, sale.created_at, sale.id ]
+      else
+        [ "(entries.date, entries.created_at) < (?, ?)", day, Time.current ]
+      end
+      between = Entry.where(entryable_type: "Trade")
+        .where("(entries.date, entries.created_at) >= (?, ?)", day, entry.created_at).where(*before_sale)
+      Trade.where(lot_source_entry_id: entry.id, id: between.select(:entryable_id)).sum("ABS(qty)").to_d
     end
 
     def sale_qty
@@ -352,11 +363,6 @@ class Trade::VestForm
 
     def sale_fee
       in_trade(:fee, sold_fee.to_d)
-    end
-
-    # A value as the sale's trade column keeps it.
-    def in_trade(column, value)
-      value.round(Trade.columns_hash[column.to_s].scale)
     end
 
     # Some shares must reach the account, or there is no lot to record.
