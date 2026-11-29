@@ -5,103 +5,72 @@ require "test_helper"
 class BunqAccount::ProcessorTest < ActiveSupport::TestCase
   setup do
     @family = families(:empty)
-    # TODO: Create or reference your bunq_item fixture
-    # @bunq_item = bunq_items(:configured_item)
-    # @bunq_account = bunq_accounts(:test_account)
+    @bunq_item = BunqItem.create!(family: @family, name: "bunq", api_key: "sandbox_key")
+    @bunq_account = BunqAccount.create!(
+      bunq_item: @bunq_item,
+      bunq_account_id: "3869952",
+      name: "Bank Account",
+      currency: "EUR",
+      current_balance: 88.0
+    )
+  end
 
-    # Create a linked Sure account for the provider account
-    @account = @family.accounts.create!(
-      name: "Test Account",
-      balance: 10000,
-      currency: "USD",
-      accountable: Depository.new
+  test "does nothing for an account the user has not linked" do
+    assert_nil BunqAccount::Processor.new(@bunq_account).process
+  end
+
+  test "writes the balance and currency bunq reported onto the linked account" do
+    account = link(accountable: Depository.new(subtype: "checking"), currency: "USD", balance: 0)
+    @bunq_account.update!(current_balance: 1500.25, currency: "EUR")
+
+    BunqAccount::Processor.new(@bunq_account).process
+
+    account.reload
+    assert_equal 1500.25, account.balance.to_f
+    assert_equal 1500.25, account.cash_balance.to_f
+    assert_equal "EUR", account.currency
+  end
+
+  # bunq reports a drawn balance as negative; Sure holds a liability as positive, so the
+  # same number would otherwise show as a debt of minus several hundred.
+  test "stores a liability's drawn balance as a positive amount" do
+    account = link(accountable: Loan.new, currency: "EUR", balance: 0)
+    @bunq_account.update!(current_balance: -1250.0)
+
+    BunqAccount::Processor.new(@bunq_account).process
+
+    assert_equal 1250.0, account.reload.balance.to_f
+  end
+
+  test "imports the stored payments into the linked account" do
+    account = link(accountable: Depository.new(subtype: "checking"), currency: "EUR", balance: 0)
+    @bunq_account.update!(
+      raw_transactions_payload: [ JSON.parse(Rails.root.join("test/fixtures/files/bunq/payments.json").read).first ]
     )
 
-    # TODO: Link the provider account to the Sure account
-    # @bunq_account.ensure_account_provider!(@account)
-    # @bunq_account.reload
+    result = BunqAccount::Processor.new(@bunq_account).process
+
+    assert result[:transactions_processed]
+    assert_equal 1, account.reload.entries.where(source: "bunq").count
   end
 
-  # ==========================================================================
-  # Processor tests
-  # ==========================================================================
+  test "reports no transactions for an empty payload" do
+    link(accountable: Depository.new(subtype: "checking"), currency: "EUR", balance: 0)
+    @bunq_account.update!(raw_transactions_payload: [])
 
-  test "processor initializes with bunq_account" do
-    skip "TODO: Set up bunq_account fixture"
+    result = BunqAccount::Processor.new(@bunq_account).process
 
-    # processor = BunqAccount::Processor.new(@bunq_account)
-    # assert_not_nil processor
+    refute result[:transactions_processed]
   end
 
-  test "processor skips processing when no linked account" do
-    skip "TODO: Set up bunq_account fixture"
+  private
 
-    # Remove the account provider link
-    # @bunq_account.account_provider&.destroy
-    # @bunq_account.reload
-
-    # processor = BunqAccount::Processor.new(@bunq_account)
-    # assert_nothing_raised { processor.process }
-  end
-
-  test "processor updates account balance" do
-    skip "TODO: Set up bunq_account fixture"
-
-    # @bunq_account.update!(current_balance: 15000)
-    #
-    # processor = BunqAccount::Processor.new(@bunq_account)
-    # processor.process
-    #
-    # @account.reload
-    # assert_equal 15000, @account.balance.to_f
-  end
-
-  # ==========================================================================
-  # TransactionsProcessor tests
-  # ==========================================================================
-
-  test "transactions processor creates entries from raw payload" do
-    skip "TODO: Set up bunq_account fixture and transactions payload"
-
-    # @bunq_account.update!(raw_transactions_payload: [
-    #   {
-    #     "id" => "txn_001",
-    #     "amount" => 50.00,
-    #     "date" => Date.current.to_s,
-    #     "name" => "Coffee Shop",
-    #     "pending" => false
-    #   }
-    # ])
-    #
-    # processor = BunqAccount::Transactions::Processor.new(@bunq_account)
-    # result = processor.process
-    #
-    # assert result[:success]
-    # assert_equal 1, result[:imported]
-  end
-
-  test "transactions processor handles missing transaction id gracefully" do
-    skip "TODO: Set up bunq_account fixture"
-
-    # @bunq_account.update!(raw_transactions_payload: [
-    #   { "id" => nil, "amount" => 50.00, "date" => Date.current.to_s }
-    # ])
-    #
-    # processor = BunqAccount::Transactions::Processor.new(@bunq_account)
-    # result = processor.process
-    #
-    # assert_equal 1, result[:failed]
-  end
-
-  test "transactions processor returns empty result when no transactions" do
-    skip "TODO: Set up bunq_account fixture"
-
-    # @bunq_account.update!(raw_transactions_payload: [])
-    #
-    # processor = BunqAccount::Transactions::Processor.new(@bunq_account)
-    # result = processor.process
-    #
-    # assert result[:success]
-    # assert_equal 0, result[:total]
-  end
+    def link(accountable:, currency:, balance:)
+      account = Account.create!(
+        family: @family, name: "bunq", accountable: accountable, balance: balance, currency: currency
+      )
+      AccountProvider.create!(account: account, provider: @bunq_account)
+      @bunq_account.reload
+      account
+    end
 end
