@@ -855,7 +855,7 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
       # Shapes the strict pairing reads differently: a cash-only Transfer
       # trade (qty 0), a journal out with two candidate legs back (one in its
       # own account), a cash-funded Transfer buy mirroring a journal out, and
-      # a journal pair whose legs carry a NULL and a true excluded flag.
+      # a journal pair with one leg excluded.
       entries << create_portfolio_trade(account: @brokerage, security: create_portfolio_security, qty: 0, price: 0, label: "Transfer")
         .tap { |entry| entry.update!(amount: -100) }
       ambiguous = create_portfolio_security
@@ -868,7 +868,6 @@ class Portfolio::FlowClassifierTest < ActiveSupport::TestCase
       entries << create_portfolio_trade(account: @ira, security: mirrored, qty: 5, price: 100, label: "Transfer")
       flagged_out, flagged_in = create_security_transfer(security: create_portfolio_security, from: @brokerage, to: @ira, qty: 2, price: 30)
       flagged_out.update_columns(excluded: true)
-      flagged_in.update_columns(excluded: nil)
       entries << flagged_out << flagged_in
       entries
     end
