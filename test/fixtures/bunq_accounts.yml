@@ -1,0 +1,10 @@
+one:
+  bunq_item: one
+  bunq_account_id: "2428053"
+  name: "bunq Main"
+  account_number: "NL51BUNQ2093937468"
+  currency: EUR
+  current_balance: 1500.25
+  account_status: ACTIVE
+  account_type: checking
+  provider: bunq

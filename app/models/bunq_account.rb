@@ -1,0 +1,136 @@
+# frozen_string_literal: true
+
+class BunqAccount < ApplicationRecord
+  include CurrencyNormalizable, Encryptable
+  include BunqAccount::DataHelpers
+
+  # Encrypt raw provider payloads if ActiveRecord encryption is configured
+  if encryption_ready?
+    encrypts :raw_payload
+    encrypts :raw_transactions_payload
+  end
+
+  belongs_to :bunq_item
+
+  # Association through account_providers
+  has_one :account_provider, as: :provider, dependent: :destroy
+  has_one :account, through: :account_provider, source: :account
+  has_one :linked_account, through: :account_provider, source: :account
+
+  validates :name, :currency, presence: true
+
+  # The provider kit reads an account payload through these three class methods
+  # when it links or lists accounts; bunq's rows are already stored snapshots, so
+  # each reads the row rather than a raw API payload.
+  def self.name_for(account_data)
+    account_data.with_indifferent_access[:name]
+  end
+
+  # Only a fallback: linking uses the currency the snapshot upsert settled on.
+  def self.currency_for(account_data)
+    account_data.with_indifferent_access[:currency].presence || "EUR"
+  end
+
+  def self.default_accountable_attributes(_accountable_type)
+    {}
+  end
+
+  # Scopes
+  scope :with_linked, -> { joins(:account_provider) }
+  scope :without_linked, -> { left_joins(:account_provider).where(account_providers: { id: nil }) }
+  scope :ordered, -> { order(created_at: :desc) }
+
+  # Callbacks
+  after_destroy :enqueue_connection_cleanup
+
+  # Helper to get account using account_providers system
+  def current_account
+    account
+  end
+
+  # Idempotently create or update AccountProvider link
+  # CRITICAL: After creation, reload association to avoid stale nil
+  def ensure_account_provider!(linked_account)
+    return nil unless linked_account
+
+    provider = account_provider || build_account_provider
+    provider.account = linked_account
+    provider.save!
+
+    # Reload to clear cached nil value
+    reload_account_provider
+    account_provider
+  end
+
+  def upsert_from_bunq!(account_data)
+    # Convert SDK object to hash if needed
+    data = sdk_object_to_hash(account_data).with_indifferent_access
+
+    balance = data[:balance].is_a?(Hash) ? data[:balance] : {}
+
+    update!(
+      bunq_account_id: data[:id].to_s,
+      name: data[:description].presence || iban_alias(data) || "bunq account",
+      current_balance: parse_decimal(balance[:value] || data[:balance]),
+      currency: balance[:currency].presence || extract_currency(data, fallback: "EUR"),
+      account_status: data[:status],
+      account_type: account_type_for(data[:type]),
+      provider: "bunq",
+      institution_metadata: {
+        "name" => "bunq",
+        "domain" => "bunq.com",
+        "url" => "https://www.bunq.com"
+      },
+      raw_payload: account_data
+    )
+  end
+
+  def upsert_bunq_transactions_snapshot!(transactions_snapshot)
+    assign_attributes(
+      raw_transactions_payload: transactions_snapshot
+    )
+
+    save!
+  end
+
+  private
+
+    # bunq wraps each monetary account in its own object type, which the client
+    # flattens into the payload's "type" key. All three are money-holding accounts;
+    # the label is what the setup screen shows the user.
+    def account_type_for(type)
+      case type.to_s
+      when "MonetaryAccountSavings" then "savings"
+      when "MonetaryAccountJoint" then "joint"
+      when "MonetaryAccountBank" then "checking"
+      else type.to_s.presence
+      end
+    end
+
+    # bunq offers many aliases per account (phone, email, IBAN); the IBAN is the
+    # one a person recognises on a statement.
+    def iban_alias(data)
+      Array(data[:alias]).filter_map { |a| a[:value] if a[:type] == "IBAN" }.first
+    end
+
+    def extract_institution_metadata(data)
+      {
+        name: data[:institution_name] || data.dig(:institution, :name),
+        logo: data[:institution_logo] || data.dig(:institution, :logo),
+        domain: data[:institution_domain] || data.dig(:institution, :domain)
+      }.compact
+    end
+
+    def enqueue_connection_cleanup
+      return unless bunq_item
+
+      BunqConnectionCleanupJob.perform_later(
+        bunq_item_id: bunq_item.id,
+        account_id: id
+      )
+    end
+
+    def log_invalid_currency(currency_value)
+      Rails.logger.warn("Invalid currency code '#{currency_value}' for Bunq account #{id}, defaulting to USD")
+    end
+end

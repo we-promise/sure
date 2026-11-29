@@ -41,6 +41,7 @@ When you arrive at the main dashboard, showing **No accounts yet**, you're all s
 > - [**TrueLayer**](../providers/truelayer.md) (UK banks and cards, alpha)
 > - [**Monobank**](../providers/monobank.md) (Ukrainian cards and jars)
 > - [**Fio banka**](../providers/fio.md) (Czech bank)
+> - [**bunq**](../providers/bunq.md) (Dutch bank, bring your own API key)
 > - [**Redbark**](../providers/redbark.md) (Australian banks)
 > - [**Up**](https://up.com.au/) (Australian bank)
 > - [**Akahu**](https://www.akahu.nz/) (New Zealand banks)

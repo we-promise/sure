@@ -1,0 +1,179 @@
+# frozen_string_literal: true
+
+class BunqItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater, ProviderDisconnectable
+  # bunq's own unlinking, which refuses a `discard` disposition it cannot honour
+  # instead of silently retaining the data it was asked to remove.
+  include BunqItem::Unlinking
+
+  # Set to true once this provider implements removal of the data it imported, so
+  # a client may disconnect with disposition "discard". Left false until then:
+  # the capability is advertised to API clients, and claiming it without the
+  # implementation would tell a family their data was deleted when it was not.
+  # See Unlinking#unlink_all! and Financekit::Purge for the worked example.
+  self.supports_discard = false
+
+  enum :status, { good: "good", requires_update: "requires_update" }, default: :good
+
+  # Encrypt sensitive credentials and raw provider payloads if ActiveRecord
+  # encryption is configured
+  if encryption_ready?
+    encrypts :api_key, deterministic: true
+    # The bunq API context: the RSA private key signs the session request and the
+    # two tokens are bearer credentials, so all three are encrypted at rest.
+    encrypts :private_key
+    encrypts :installation_token
+    encrypts :session_token
+    encrypts :raw_payload
+    encrypts :raw_institution_payload
+  end
+
+  validates :name, presence: true
+  validates :api_key, presence: true, on: :create
+
+  belongs_to :family
+  has_one_attached :logo, dependent: :purge_later
+
+  has_many :bunq_accounts, dependent: :destroy
+  has_many :accounts, through: :bunq_accounts
+
+  scope :active, -> { where(scheduled_for_deletion: false) }
+  scope :ordered, -> { order(created_at: :desc) }
+  scope :needs_update, -> { where(status: :requires_update) }
+  # Family::Syncer discovers provider items reflectively and calls `syncable` on every
+  # `*_items` association whose model includes Syncable. Omitting this scope breaks the
+  # whole nightly family sync, not just this provider.
+  scope :syncable, -> { active }
+
+  def syncer
+    BunqItem::Syncer.new(self)
+  end
+
+
+  # Import data from provider API
+  def import_latest_bunq_data(sync: nil)
+    provider = bunq_provider
+    unless provider
+      Rails.logger.error "BunqItem #{id} - Cannot import: provider is not configured"
+      raise StandardError, I18n.t("bunq_items.errors.provider_not_configured")
+    end
+
+    BunqItem::Importer.new(self, bunq_provider: provider, sync: sync).import
+  rescue => e
+    Rails.logger.error "BunqItem #{id} - Failed to import data: #{e.message}"
+    raise
+  end
+
+  # Process linked accounts after data import
+  def process_accounts
+    return [] if bunq_accounts.empty?
+
+    results = []
+    linked_bunq_accounts.includes(account_provider: :account).each do |bunq_account|
+      begin
+        result = BunqAccount::Processor.new(bunq_account).process
+        results << { bunq_account_id: bunq_account.id, success: true, result: result }
+      rescue => e
+        Rails.logger.error "BunqItem #{id} - Failed to process account #{bunq_account.id}: #{e.message}"
+        results << { bunq_account_id: bunq_account.id, success: false, error: e.message }
+      end
+    end
+
+    results
+  end
+
+  # Schedule sync jobs for all linked accounts
+  def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
+    return [] if accounts.empty?
+
+    results = []
+    accounts.visible.each do |account|
+      begin
+        account.sync_later(
+          parent_sync: parent_sync,
+          window_start_date: window_start_date,
+          window_end_date: window_end_date
+        )
+        results << { account_id: account.id, success: true }
+      rescue => e
+        Rails.logger.error "BunqItem #{id} - Failed to schedule sync for account #{account.id}: #{e.message}"
+        results << { account_id: account.id, success: false, error: e.message }
+      end
+    end
+
+    results
+  end
+
+  def upsert_bunq_snapshot!(accounts_snapshot)
+    assign_attributes(
+      raw_payload: accounts_snapshot
+    )
+
+    save!
+  end
+
+  def has_completed_initial_setup?
+    accounts.any?
+  end
+
+  # Linked accounts (have AccountProvider association)
+  def linked_bunq_accounts
+    bunq_accounts.joins(:account_provider)
+  end
+
+  # Unlinked accounts (no AccountProvider association)
+  def unlinked_bunq_accounts
+    bunq_accounts.left_joins(:account_provider).where(account_providers: { id: nil })
+  end
+
+  def sync_status_summary
+    total_accounts = total_accounts_count
+    linked_count = linked_accounts_count
+    unlinked_count = unlinked_accounts_count
+
+    if total_accounts == 0
+      I18n.t("bunq_items.sync_status.no_accounts")
+    elsif unlinked_count == 0
+      I18n.t("bunq_items.sync_status.synced", count: linked_count)
+    else
+      I18n.t("bunq_items.sync_status.synced_with_setup", linked: linked_count, unlinked: unlinked_count)
+    end
+  end
+
+  def linked_accounts_count
+    bunq_accounts.joins(:account_provider).count
+  end
+
+  def unlinked_accounts_count
+    bunq_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).count
+  end
+
+  def total_accounts_count
+    bunq_accounts.count
+  end
+
+  def institution_display_name
+    institution_name.presence || institution_domain.presence || name
+  end
+
+  def connected_institutions
+    bunq_accounts.includes(:account)
+                  .where.not(institution_metadata: nil)
+                  .map { |acc| acc.institution_metadata }
+                  .uniq { |inst| inst["name"] || inst["institution_name"] }
+  end
+
+  def institution_summary
+    institutions = connected_institutions
+    case institutions.count
+    when 0
+      I18n.t("bunq_items.institution_summary.none")
+    else
+      I18n.t("bunq_items.institution_summary.count", count: institutions.count)
+    end
+  end
+
+  def credentials_configured?
+    api_key.present?
+  end
+end

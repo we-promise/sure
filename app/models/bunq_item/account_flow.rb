@@ -1,0 +1,78 @@
+# frozen_string_literal: true
+
+# bunq's connection flow on the provider kit.
+#
+# The accounts bunq offers for linking are the monetary accounts a sync has
+# already imported, so the flow reads the stored rows instead of calling the API
+# again. That keeps a wizard step off bunq's rate limit (its endpoints allow a
+# handful of calls per few seconds) and lets a connection keep linking while the
+# API is unreachable. A sync is only requested when the stored list is empty,
+# which is what the first wizard step needs.
+#
+# Only an ACTIVE monetary account is offered (BunqAccount.linkable?): a cancelled
+# one never moves again, a pending acceptance is not ours yet and an inactive one
+# is closed for now.
+class BunqItem::AccountFlow < ProviderItem::AccountFlow
+  def self.cache_sensitive_params
+    %i[api_key api_base_url]
+  end
+
+  def initialize(family:, bunq_item_id: nil, bunq_item: nil, item_id: nil, item: nil)
+    super(family: family, item_id: bunq_item_id || item_id, item: bunq_item || item)
+  end
+
+  alias_method :bunq_item, :item
+  alias_method :bunq_item_id, :item_id
+  alias_method :unlinked_bunq_accounts, :unlinked_provider_accounts
+
+  def link_existing_account_result(account:, bunq_account_id: nil, provider_account_id: nil)
+    super(account: account, provider_account_id: bunq_account_id || provider_account_id)
+  end
+
+  def link_existing_account!(account:, bunq_account_id: nil, provider_account_id: nil)
+    super(account: account, provider_account_id: bunq_account_id || provider_account_id)
+  end
+
+  private
+
+    def provider_error_class
+      Provider::Bunq::Error
+    end
+
+    def resolve_item(id)
+      normalized_id = id.to_s.strip.presence
+      return family.bunq_items.active.find_by(id: normalized_id) if normalized_id.present?
+
+      family.bunq_items.active.ordered.first
+    end
+
+    # A sync, not a fetch: the account rows the wizard lists are what the sync
+    # imported, and asking bunq twice for the same accounts only burns quota.
+    def import_accounts_from_api
+      raise NoApiTokenError unless bunq_item&.credentials_configured?
+
+      bunq_item.sync_later unless bunq_item.syncing?
+      nil
+    end
+
+    # The stored monetary accounts, in the shape ProviderItem::AccountFlow reads.
+    def fetch_accounts
+      bunq_item.bunq_accounts.without_linked.linkable.ordered.map do |bunq_account|
+        {
+          "id" => bunq_account.id,
+          "name" => bunq_account.name,
+          "currency" => bunq_account.currency
+        }
+      end
+    end
+
+    def upsert_provider_account!(account_id, _account_data)
+      # The sync already stored the row this account came from.
+      bunq_item.bunq_accounts.find(account_id)
+    end
+
+    def provider_account_snapshot_changed?(_bunq_account, _account_data)
+      # No API payload to compare against here; the sync owns the snapshots.
+      false
+    end
+end

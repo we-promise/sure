@@ -1,0 +1,7 @@
+<%= render ProviderItem::AccountSelectionComponent.new(
+      item: @bunq_item,
+      options: bunq_account_options(@available_accounts),
+      return_to: @return_to,
+      accountable_type: @accountable_type,
+      variant: :classic
+    ) %>
