@@ -17,15 +17,15 @@ struct AccountsEntry: TimelineEntry {
         AccountsEntry(
             date: Date(),
             snapshot: SureWidgetSnapshot(updatedAt: Date(), accounts: [
-                SureWidgetAccount(id: "1", name: "Checking", balance: "$2,450.12", balanceCents: 245012,
-                                  currency: "USD", classification: "asset", accountType: "depository",
-                                  institutionName: "Credit Union"),
-                SureWidgetAccount(id: "2", name: "Savings", balance: "$8,100.00", balanceCents: 810000,
-                                  currency: "USD", classification: "asset", accountType: "depository",
-                                  institutionName: "Credit Union"),
-                SureWidgetAccount(id: "3", name: "Roth IRA", balance: "$15,320.44", balanceCents: 1532044,
-                                  currency: "USD", classification: "asset", accountType: "investment",
-                                  institutionName: "Brokerage"),
+                SureWidgetAccount(id: "1", name: String(localized: "Checking"), balance: "$2,450.12",
+                                  balanceCents: 245012, currency: "USD", classification: "asset",
+                                  accountType: "depository", institutionName: String(localized: "Credit Union")),
+                SureWidgetAccount(id: "2", name: String(localized: "Savings"), balance: "$8,100.00",
+                                  balanceCents: 810000, currency: "USD", classification: "asset",
+                                  accountType: "depository", institutionName: String(localized: "Credit Union")),
+                SureWidgetAccount(id: "3", name: String(localized: "Retirement"), balance: "$15,320.44",
+                                  balanceCents: 1532044, currency: "USD", classification: "asset",
+                                  accountType: "investment", institutionName: String(localized: "Brokerage")),
             ]),
             isLive: true,
             needsSetup: false,
@@ -297,7 +297,8 @@ private struct EmptyStateView: View {
                 Image(systemName: "creditcard")
                     .font(.title3)
             }
-            Text(needsSetup ? "Open Sure, then More → Home Screen Widget" : "Couldn't reach your Sure server")
+            Text(needsSetup ? LocalizedStringKey("Open Sure, then More → Home Screen Widget")
+                            : LocalizedStringKey("Couldn't reach your Sure server"))
                 .font(.caption)
             if !needsSetup && !compact {
                 Button(intent: RefreshAccountsIntent()) {

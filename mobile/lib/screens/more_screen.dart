@@ -90,8 +90,8 @@ class MoreScreen extends StatelessWidget {
                 children: [
                   SureListRow(
                     leading: _iconBadge(context, Icons.widgets_outlined),
-                    title: 'Home Screen Widget',
-                    subtitle: 'Let the widget refresh balances on its own',
+                    title: l.moreWidget,
+                    subtitle: l.moreWidgetSubtitle,
                     showChevron: true,
                     onTap: () {
                       Navigator.push(

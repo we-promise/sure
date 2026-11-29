@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_localizations.dart';
+
 import '../providers/accounts_provider.dart';
 import '../services/api_config.dart';
 import '../services/widget_bridge_service.dart';
@@ -88,7 +90,14 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       _message = null;
     });
 
-    var error = await _bridge.testApiKey(key);
+    final l10n = AppLocalizations.of(context);
+    final test = await _bridge.testApiKey(key);
+    String? error = switch (test.failure) {
+      null => null,
+      WidgetKeyTestFailure.rejected => l10n.widgetSettingsKeyRejected,
+      WidgetKeyTestFailure.serverError => l10n.widgetSettingsServerError(test.statusCode ?? 0),
+      WidgetKeyTestFailure.unreachable => l10n.widgetSettingsUnreachable,
+    };
     if (error == null) {
       try {
         if (await _bridge.setWidgetApiKey(key, sinceEpoch: epoch)) {
@@ -97,11 +106,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
           await _shareAppBalances(epoch);
         } else {
           error = epoch == _bridge.epoch
-              ? 'The key was saved, but the widget couldn\'t be updated. Try again.'
-              : 'You were logged out, so the key wasn\'t saved.';
+              ? l10n.widgetSettingsSaveNotShared
+              : l10n.widgetSettingsLoggedOutNotSaved;
         }
       } catch (_) {
-        error = 'Couldn\'t save the key on this device.';
+        error = l10n.widgetSettingsSaveFailed;
       }
     }
 
@@ -111,7 +120,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       if (error == null) {
         _hasWidgetKey = true;
         _controller.clear();
-        _message = 'Saved. The widget will refresh on its own now.';
+        _message = l10n.widgetSettingsSaved;
         _messageIsError = false;
       } else {
         _message = error;
@@ -121,6 +130,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   }
 
   Future<void> _remove() async {
+    final l10n = AppLocalizations.of(context);
     final epoch = _bridge.epoch;
     setState(() {
       _removing = true;
@@ -131,11 +141,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       if (!await _bridge.setWidgetApiKey(null, sinceEpoch: epoch)) {
         // The key is gone from this device, but the widget may still have it.
         error = epoch == _bridge.epoch
-            ? 'The widget couldn\'t be updated, so it may still use the old key. Try again.'
-            : 'You were logged out, so the widget data was already cleared.';
+            ? l10n.widgetSettingsRemoveNotShared
+            : l10n.widgetSettingsLoggedOutCleared;
       }
     } catch (_) {
-      error = 'Couldn\'t remove the key on this device. Try again.';
+      error = l10n.widgetSettingsRemoveFailed;
     }
     if (error != null) {
       if (!mounted) return;
@@ -155,8 +165,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       _removing = false;
       _hasWidgetKey = false;
       _message = stillRefreshing
-          ? 'Removed. The widget will keep refreshing using the API key you logged in with.'
-          : 'Removed. The widget will only show balances from when you last opened the app.';
+          ? l10n.widgetSettingsRemovedLoginKey
+          : l10n.widgetSettingsRemovedNoRefresh;
       _messageIsError = false;
     });
   }
@@ -164,10 +174,11 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = AppLocalizations.of(context);
     final usingLoginKey = !_hasWidgetKey && ApiConfig.isApiKeyAuth;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Home Screen Widget')),
+      appBar: AppBar(title: Text(l10n.widgetSettingsTitle)),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -179,12 +190,12 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'Couldn\'t read the widget settings on this device.',
+                        l10n.widgetSettingsLoadFailed,
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodyMedium,
                       ),
                       const SizedBox(height: 12),
-                      ElevatedButton(onPressed: _load, child: const Text('Try again')),
+                      ElevatedButton(onPressed: _load, child: Text(l10n.commonTryAgain)),
                     ],
                   ),
                 ),
@@ -197,11 +208,8 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(
                         WidgetBridgeService.isValidServerUrl(ApiConfig.baseUrl)
-                            ? 'The widget can only reach this server over HTTPS. Plain HTTP '
-                                'works only for IP addresses, .local names and single-word '
-                                'hostnames such as http://myserver.'
-                            : 'The server address isn\'t a valid http:// or https:// URL, '
-                                'so the widget can\'t connect to it.',
+                            ? l10n.widgetSettingsHttpsOnly
+                            : l10n.widgetSettingsInvalidUrl,
                         style: theme.textTheme.bodyMedium
                             ?.copyWith(color: theme.colorScheme.error),
                       ),
@@ -210,8 +218,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(
-                        'This build can\'t reach the widget\'s shared storage (App Group). '
-                        'Reinstall it with the App Group entitlement.',
+                        l10n.widgetSettingsNoAppGroup,
                         style: theme.textTheme.bodyMedium
                             ?.copyWith(color: theme.colorScheme.error),
                       ),
@@ -219,17 +226,17 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   SureListGroup(
                     children: [
                       SureListRow(
-                        title: 'Auto refresh',
+                        title: l10n.widgetSettingsAutoRefresh,
                         subtitle: _hasWidgetKey
-                            ? 'On, using the widget API key'
+                            ? l10n.widgetSettingsAutoRefreshWidgetKey
                             : usingLoginKey
-                                ? 'On, using the API key you logged in with'
-                                : 'Off. Add an API key below',
+                                ? l10n.widgetSettingsAutoRefreshLoginKey
+                                : l10n.widgetSettingsAutoRefreshOff,
                       ),
-                      SureListRow(title: 'Server', subtitle: ApiConfig.baseUrl),
+                      SureListRow(title: l10n.widgetSettingsServer, subtitle: ApiConfig.baseUrl),
                       if (_hasWidgetKey)
                         SureListRow(
-                          title: 'Remove widget API key',
+                          title: l10n.widgetSettingsRemoveKey,
                           destructive: true,
                           // Not while a replacement is being tested and saved:
                           // that save would put a key back after the removal.
@@ -239,9 +246,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Create an API key with Read access in Sure on the web '
-                    '(Settings → API Keys) and paste it here. The widget uses it '
-                    'to refresh balances without opening the app.',
+                    l10n.widgetSettingsInstructions,
                     style: theme.textTheme.bodyMedium,
                   ),
                   const SizedBox(height: 12),
@@ -251,7 +256,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                     autocorrect: false,
                     enableSuggestions: false,
                     decoration: InputDecoration(
-                      labelText: _hasWidgetKey ? 'Replace widget API key' : 'Widget API key',
+                      labelText: _hasWidgetKey ? l10n.widgetSettingsReplaceKey : l10n.widgetSettingsKey,
                       border: const OutlineInputBorder(),
                     ),
                   ),
@@ -264,7 +269,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                             width: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text('Test and save'),
+                        : Text(l10n.widgetSettingsTestAndSave),
                   ),
                   if (_message != null) ...[
                     const SizedBox(height: 12),

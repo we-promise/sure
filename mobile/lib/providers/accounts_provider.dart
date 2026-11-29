@@ -123,14 +123,20 @@ class AccountsProvider with ChangeNotifier {
         notifyListeners();
       }
 
-      // If online and (force sync, no cached data, or a cache that may be the
-      // truncated first page older versions saved), fetch from server
+      // If online and (force sync, no cached data, a cache that may be the
+      // truncated first page older versions saved, or a widget that only
+      // takes server data after a logout), fetch from server
       final isOnline = _connectivityService?.isOnline ?? false;
       final maybeTruncated =
           cachedAccounts.length == AccountsService.legacyPageSize;
+      final widgetNeedsServer =
+          await WidgetBridgeService.instance.wantsServerAccounts();
       if (isOnline &&
           !cacheIsFresh &&
-          (forceSync || cachedAccounts.isEmpty || maybeTruncated)) {
+          (forceSync ||
+              cachedAccounts.isEmpty ||
+              maybeTruncated ||
+              widgetNeedsServer)) {
         final result = await _accountsService.getAllAccounts(
           accessToken: accessToken,
         );

@@ -14,6 +14,18 @@ import 'api_config.dart';
 import 'log_service.dart';
 import 'preferences_service.dart';
 
+/// Why [WidgetBridgeService.testApiKey] rejected a key.
+enum WidgetKeyTestFailure { rejected, serverError, unreachable }
+
+/// Result of [WidgetBridgeService.testApiKey]: [failure] is null on success;
+/// [statusCode] is set for [WidgetKeyTestFailure.serverError].
+class WidgetKeyTestResult {
+  const WidgetKeyTestResult(this.failure, [this.statusCode]);
+  final WidgetKeyTestFailure? failure;
+  final int? statusCode;
+  bool get ok => failure == null;
+}
+
 /// Shares account balances and connection details with the iOS home screen
 /// widget through the App Group.
 ///
@@ -187,7 +199,7 @@ class WidgetBridgeService {
   }
 
   /// Checks that [apiKey] can read accounts from the configured server.
-  Future<String?> testApiKey(String apiKey) async {
+  Future<WidgetKeyTestResult> testApiKey(String apiKey) async {
     try {
       final response = await http
           .get(
@@ -199,13 +211,13 @@ class WidgetBridgeService {
             },
           )
           .timeout(const Duration(seconds: 15));
-      if (response.statusCode == 200) return null;
+      if (response.statusCode == 200) return const WidgetKeyTestResult(null);
       if (response.statusCode == 401 || response.statusCode == 403) {
-        return 'The server rejected this API key.';
+        return const WidgetKeyTestResult(WidgetKeyTestFailure.rejected);
       }
-      return 'Server returned ${response.statusCode}.';
+      return WidgetKeyTestResult(WidgetKeyTestFailure.serverError, response.statusCode);
     } catch (_) {
-      return 'Could not reach the server.';
+      return const WidgetKeyTestResult(WidgetKeyTestFailure.unreachable);
     }
   }
 
@@ -324,6 +336,11 @@ class WidgetBridgeService {
   }
 
   Future<bool> _isCacheBlocked() async => _cacheBlocked || await _readPref(_cacheBlockedPref);
+
+  /// Whether the widget is waiting for accounts loaded from the server (it
+  /// won't take the offline cache after a logout), so the app should fetch
+  /// them instead of only reading its cache.
+  Future<bool> wantsServerAccounts() async => isSupported && await _isCacheBlocked();
 
   /// Reads a flag, treating a read failure as set (fail closed).
   Future<bool> _readPref(String key) async {
