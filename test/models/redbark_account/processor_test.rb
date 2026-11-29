@@ -370,15 +370,14 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "an account whose card record is missing syncs without a limit" do
-    [ "fiskil", "plaid" ].each do |provider|
+    { "fiskil" => BigDecimal("533.10"), "plaid" => BigDecimal("-533.10") }.each do |provider, stored_balance|
       account, ra = link(CreditCard, provider: provider, balance: "-533.10", available: "5466.90")
-      card_id = account.accountable_id
-      CreditCard.where(id: card_id).delete_all
+      CreditCard.where(id: account.accountable_id).delete_all
       ra.reload
 
-      assert_nothing_raised { RedbarkAccount::Processor.new(ra).process }
-      assert_not CreditCard.exists?(card_id), "provider #{provider.inspect}"
-      assert_nil account.reload.accountable, "provider #{provider.inspect}"
+      assert_changes -> { account.reload.balance }, from: 0, to: stored_balance do
+        RedbarkAccount::Processor.new(ra).process
+      end
     end
   end
 
