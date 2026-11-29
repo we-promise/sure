@@ -11,9 +11,9 @@
 class SecuritySplitRematerializeJob < ApplicationJob
   SyncInProgress = Class.new(StandardError)
 
-  # Longer than Sync::VISIBLE_FOR: past that a sync is no longer visible, so the
-  # job stops waiting for one whose worker was lost. If retries still run out,
-  # the account is materialised anyway rather than left on the old figures.
+  # About ten minutes. A sync still running past that is waited out no
+  # further: the account is materialised anyway rather than left on the old
+  # figures.
   retry_on SyncInProgress, wait: 30.seconds, attempts: 20 do |job, _error|
     job.materialize(*job.arguments)
   end
@@ -38,11 +38,11 @@ class SecuritySplitRematerializeJob < ApplicationJob
   end
 
   private
-    # Sync.visible also hides a sync asked to cancel, but one already running
-    # finishes its work after the request (Sync#request_cancel!), so it is
-    # still waited for. The VISIBLE_FOR bound stays: past it, the worker is
-    # taken as lost.
+    # Any sync in progress, however old: one can run past Sync::VISIBLE_FOR,
+    # and Sync.clean marks one whose worker was lost stale. A sync asked to
+    # cancel still finishes its work (Sync#request_cancel!), so it is waited
+    # for too.
     def sync_running?(account)
-      account.syncs.where(status: "syncing").where("syncs.created_at > ?", Sync::VISIBLE_FOR.ago).exists?
+      account.syncs.where(status: "syncing").exists?
     end
 end

@@ -55,6 +55,17 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
     assert_equal [ 10, 20 ], quantities, "with the attempts spent the account is materialised anyway"
   end
 
+  # A sync can run past Sync::VISIBLE_FOR, and one still running would
+  # overwrite holdings rebuilt underneath it.
+  test "a sync started seven minutes ago and still running holds the job back" do
+    @account.syncs.create!.update_columns(status: "syncing", created_at: 7.minutes.ago)
+
+    assert_enqueued_with(job: SecuritySplitRematerializeJob) do
+      SecuritySplitRematerializeJob.perform_now(@account, @security)
+    end
+    assert_equal [ 10, 10 ], quantities
+  end
+
   # A cancel request does not stop a sync that has started: it finishes its
   # work, and would overwrite holdings rebuilt underneath it.
   test "a running sync asked to cancel still holds the job back" do

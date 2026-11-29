@@ -51,7 +51,7 @@ class Security::Split < ApplicationRecord
         next split unless split.changed?
 
         split.save!
-        split.send(:rematerialize_holders)
+        rematerialize_holders_of(security)
         split
       end
     end
@@ -72,7 +72,9 @@ class Security::Split < ApplicationRecord
         existing = to.splits.find_by(ex_date: split.ex_date)
 
         if existing.nil?
-          split.update!(security: to)
+          # Re-pointed without validations: a row whose source is no longer
+          # listed is still the instrument's split.
+          split.update_columns(security_id: to.id, updated_at: Time.current)
           counts[:moved] += 1
         elsif split.manual? && !existing.manual?
           report_dropped(kept: split, dropped: existing, into: to)

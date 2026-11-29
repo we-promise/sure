@@ -115,6 +115,18 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_not Security::Split.exists?(provided.id)
   end
 
+  # A row written before the sources were listed, or by hand, still belongs
+  # to the instrument, so it moves rather than rolling the merge back.
+  test "a split whose source is not listed still moves onto the target" do
+    split = Security::Split.new(security: @placeholder, ex_date: 10.days.ago.to_date, numerator: 2, denominator: 1, source: "yahoo")
+    split.save!(validate: false)
+
+    Security::Merger.new(from: @placeholder, into: @listed).merge!
+
+    assert_not Security.exists?(@placeholder.id)
+    assert_equal [ split.id ], @listed.splits.ids
+  end
+
   # A split changes the share count of every account holding the target, not
   # only of the accounts that referenced the source.
   test "a split moved onto the target rebuilds an account that only held the target" do
