@@ -35,8 +35,6 @@ class MoneyFieldOperatorsTest < ApplicationSystemTestCase
 
   test "the operator row stays reachable by Tab from the new transaction's amount" do
     visit new_transaction_url
-
-    fill_in "Description", with: "Groceries"
     assert_no_selector OPERATOR_ROW
 
     find_field("entry[amount]").click
