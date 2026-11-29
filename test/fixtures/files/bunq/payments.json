@@ -1,0 +1,27 @@
+[
+  {
+    "id": 37039672,
+    "created": "2026-11-29 13:09:59.484750",
+    "updated": "2026-11-29 13:09:59.484750",
+    "monetary_account_id": 3869952,
+    "amount": { "value": "88.00", "currency": "EUR" },
+    "payment_fee": null,
+    "description": "Sure sandbox probe",
+    "type": "Payment",
+    "sub_type": "REQUEST",
+    "merchant_reference": null,
+    "alias": {
+      "iban": "NL00BUNQ0000000001",
+      "is_light": false,
+      "display_name": "Sandbox User",
+      "country": "NL"
+    },
+    "counterparty_alias": {
+      "iban": "NL32BUNQ2025313705",
+      "is_light": false,
+      "display_name": "Sugar Daddy",
+      "country": "NL"
+    },
+    "balance_after_mutation": { "value": "88.00", "currency": "EUR" }
+  }
+]

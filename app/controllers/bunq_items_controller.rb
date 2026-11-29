@@ -188,7 +188,7 @@ class BunqItemsController < ApplicationController
   end
 
   def complete_account_setup
-    account_configs = params[:accounts] || {}
+    account_configs = account_configs_from_params
 
     if account_configs.empty?
       redirect_to setup_accounts_bunq_item_path(@bunq_item), alert: t(".no_accounts")
@@ -235,6 +235,22 @@ class BunqItemsController < ApplicationController
 
   private
 
+    # The setup dialog posts a flat `selected_accounts[]` list of ids; the per-account
+    # form posts `accounts[id][account_type]`. Accept both, because a wizard that only
+    # understood one of them would silently create nothing from the other.
+    def account_configs_from_params
+      configs = params[:accounts].respond_to?(:to_unsafe_h) ? params[:accounts].to_unsafe_h : {}
+      configs = configs.to_h { |id, config| [ id.to_s, config ] }
+
+      Array(params[:selected_accounts]).each do |bunq_account_id|
+        next if bunq_account_id.blank?
+
+        configs[bunq_account_id.to_s] ||= { "account_type" => "depository" }
+      end
+
+      configs
+    end
+
     def set_bunq_item
       @bunq_item = Current.family.bunq_items.find(params[:id])
     end
@@ -260,13 +276,12 @@ class BunqItemsController < ApplicationController
     # is where a subtype lives) and skips the initial sync, because the connection's own
     # sync is what imports the first batch of payments.
     def create_sure_account_from_bunq(bunq_account, accountable_type, config)
-      accountable_class = validated_accountable_class(accountable_type)
-
       balance = config[:balance].presence ? config[:balance].to_d : (bunq_account.current_balance || 0)
       # bunq reports a drawn balance as negative; Sure holds a liability as positive.
       balance = balance.abs if %w[Loan CreditCard OtherLiability].include?(accountable_type)
 
-      accountable_attributes = config[:subtype].presence ? { subtype: config[:subtype] } : {}
+      subtype = config[:subtype].presence || suggested_subtype(bunq_account, accountable_type)
+      accountable_attributes = subtype ? { subtype: subtype } : {}
 
       account = Account.create_and_sync(
         {
@@ -318,5 +333,13 @@ class BunqItemsController < ApplicationController
       end
 
       accountable_type.constantize
+    end
+
+    # The setup dialog does not ask for a subtype: the bunq account already says whether
+    # it is a savings account, so a depository account inherits it.
+    def suggested_subtype(bunq_account, accountable_type)
+      return nil unless accountable_type == "Depository"
+
+      bunq_account.account_type == "savings" ? "savings" : "checking"
     end
 end

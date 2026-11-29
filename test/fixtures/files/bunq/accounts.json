@@ -1,0 +1,18 @@
+[
+  {
+    "id": 3869952,
+    "created": "2026-11-29 13:08:59.000000",
+    "updated": "2026-11-29 13:09:59.484750",
+    "description": "Bank Account",
+    "status": "ACTIVE",
+    "sub_status": "NONE",
+    "type": "MonetaryAccountBank",
+    "balance": { "value": "88.00", "currency": "EUR" },
+    "alias": [
+      { "type": "EMAIL", "value": "sandbox@bunq.com", "name": "Sandbox User" },
+      { "type": "IBAN", "value": "NL00BUNQ0000000001", "name": "Sandbox User" }
+    ],
+    "country": "NL",
+    "currency": "EUR"
+  }
+]

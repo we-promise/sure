@@ -91,25 +91,55 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_path(account)
   end
 
-  test "complete_account_setup creates accounts from the wizard's configuration" do
-    assert_difference "Account.count", 1 do
-      post complete_account_setup_bunq_item_url(@bunq_item), params: {
-        accounts: {
-          @bunq_account.id => { account_type: "depository", subtype: "savings", balance: "1500.25" }
-        }
-      }
+  test "the setup dialog posts the account ids the controller reads" do
+    get setup_accounts_bunq_item_url(@bunq_item)
+
+    assert_response :success
+    # The dialog submits a flat selected_accounts[] list; complete_account_setup must
+    # read exactly that, or the wizard creates nothing.
+    assert_select "input[name=?][value=?]", "selected_accounts[]", @bunq_account.id
+  end
+
+  test "complete_account_setup creates accounts from the ids the dialog posts" do
+    assert_difference [ "Account.count", "AccountProvider.count" ], 1 do
+      post complete_account_setup_bunq_item_url(@bunq_item),
+        params: { selected_accounts: [ @bunq_account.id ] }
     end
 
     @bunq_account.reload
-    assert_equal "savings", @bunq_account.account.accountable.subtype
+    assert @bunq_account.account.present?, "expected the dialog to link the account"
+    assert_equal "bunq Main", @bunq_account.account.name
+    assert_equal "checking", @bunq_account.account.accountable.subtype
     assert_redirected_to accounts_path
+  end
+
+  test "complete_account_setup inherits a savings subtype from the bunq account" do
+    @bunq_account.update!(account_type: "savings")
+
+    post complete_account_setup_bunq_item_url(@bunq_item),
+      params: { selected_accounts: [ @bunq_account.id ] }
+
+    assert_equal "savings", @bunq_account.reload.account.accountable.subtype
+  end
+
+  test "complete_account_setup still honours the per-account form shape" do
+    assert_difference "Account.count", 1 do
+      post complete_account_setup_bunq_item_url(@bunq_item),
+        params: {
+          accounts: {
+            @bunq_account.id => { account_type: "depository", subtype: "savings", balance: "1500.25" }
+          }
+        }
+    end
+
+    assert_equal "savings", @bunq_account.reload.account.accountable.subtype
+    assert_equal 1500.25, @bunq_account.account.balance
   end
 
   test "complete_account_setup skips a service the user marked as skip" do
     assert_no_difference "Account.count" do
-      post complete_account_setup_bunq_item_url(@bunq_item), params: {
-        accounts: { @bunq_account.id => { account_type: "skip" } }
-      }
+      post complete_account_setup_bunq_item_url(@bunq_item),
+        params: { accounts: { @bunq_account.id => { account_type: "skip" } } }
     end
 
     assert_redirected_to accounts_path
