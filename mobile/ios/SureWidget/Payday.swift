@@ -38,13 +38,13 @@ struct PaySchedule: Codable, Equatable, Hashable, Sendable {
     }
 
     /// Whole days until the next payday: 0 = today.
-    func daysUntilPayday(from date: Date, calendar: Calendar = .current) -> Int? {
+    func daysUntilPayday(from date: Date, calendar: Calendar = .gregorianLocal) -> Int? {
         guard let next = nextPayday(from: date, calendar: calendar) else { return nil }
         return calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: next).day
     }
 
     /// The next day money arrives (today counts), or nil if the schedule can't be worked out.
-    func nextPayday(from date: Date, calendar: Calendar = .current) -> Date? {
+    func nextPayday(from date: Date, calendar: Calendar = .gregorianLocal) -> Date? {
         let today = calendar.startOfDay(for: date)
         let early = max(0, min(daysEarly, 6))
         let arrival = { (scheduled: Date) in calendar.date(byAdding: .day, value: -early, to: scheduled)! }
@@ -104,19 +104,29 @@ enum PaydayStore {
     }
 }
 
+extension Calendar {
+    /// Payday dates are Gregorian ("yyyy-MM-dd", as the app writes them) in the
+    /// local time zone, whatever calendar the phone displays.
+    static var gregorianLocal: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .current
+        return calendar
+    }
+}
+
 extension Date {
-    /// "yyyy-MM-dd" in the current calendar and time zone.
+    /// "yyyy-MM-dd" in the Gregorian calendar and local time zone.
     var isoDay: String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: self)
+        let c = Calendar.gregorianLocal.dateComponents([.year, .month, .day], from: self)
         return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
     }
 
     /// Parses "yyyy-MM-dd" (anything after the first 10 characters is ignored)
-    /// as the start of that day in the current time zone.
+    /// as the start of that Gregorian day in the local time zone.
     init?(isoDay: String) {
         let parts = isoDay.prefix(10).split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3,
-              let date = Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
+              let date = Calendar.gregorianLocal.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2])) else {
             return nil
         }
         self = date

@@ -462,5 +462,6 @@
   "paydaysArrival": "{days, plural, =0{Kommer på lönedagen} =1{Kommer 1 dag tidigare} other{Kommer {days} dagar tidigare}}",
   "paydaysNextPayday": "Nästa lönedag",
   "paydaysCountdown": "{days, plural, =0{Lönedag idag} =1{Lönedag imorgon} other{Lönedag om {days} dagar}}",
-  "paydaysSaveFailed": "Det gick inte att spara lönedagar för widgeten."
+  "paydaysSaveFailed": "Det gick inte att spara lönedagar för widgeten.",
+  "paydaysLoadFailed": "Det gick inte att läsa lönedagarna som sparats på den här enheten."
 }

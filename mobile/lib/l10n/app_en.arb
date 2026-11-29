@@ -1486,5 +1486,8 @@
   "@paydaysCountdown": {"description": "Countdown to the next payday.", "placeholders": {"days": {"type": "int"}}},
 
   "paydaysSaveFailed": "Couldn't save paydays for the widget.",
-  "@paydaysSaveFailed": {"description": "Error when the schedules can't be written to the App Group."}
+  "@paydaysSaveFailed": {"description": "Error when the schedules can't be written to the App Group."},
+
+  "paydaysLoadFailed": "Couldn't read the paydays saved on this device.",
+  "@paydaysLoadFailed": {"description": "Shown with a Try Again button when saved payday schedules can't be read."}
 }

@@ -22,30 +22,53 @@ class _PaydaysScreenState extends State<PaydaysScreen> {
   final _bridge = WidgetBridgeService.instance;
   Map<String, PaySchedule> _schedules = {};
   bool _loading = true;
+  bool _loadFailed = false;
+  // Saves run one after another, each starting from the previous result, so
+  // quick edits to different accounts can't overwrite each other.
+  Future<void> _saving = Future.value();
 
   @override
   void initState() {
     super.initState();
-    _bridge.getPaydays().then((schedules) {
-      if (!mounted) return;
+    _load();
+  }
+
+  Future<void> _load() async {
+    if (_loadFailed) {
       setState(() {
-        _schedules = schedules;
-        _loading = false;
+        _loading = true;
+        _loadFailed = false;
       });
+    }
+    final schedules = await _bridge.getPaydays();
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      // On a failed read, nothing can be edited, so saved schedules aren't
+      // replaced by an empty set.
+      _loadFailed = schedules == null;
+      _schedules = schedules ?? {};
     });
   }
 
   /// Saves one account's schedule (null removes it). Returns whether it was written.
-  Future<bool> _save(String accountId, PaySchedule? schedule) async {
-    final updated = Map<String, PaySchedule>.of(_schedules);
-    if (schedule == null) {
-      updated.remove(accountId);
-    } else {
-      updated[accountId] = schedule;
-    }
-    final ok = await _bridge.setPaydays(updated);
-    if (ok && mounted) setState(() => _schedules = updated);
-    return ok;
+  Future<bool> _save(String accountId, PaySchedule? schedule) {
+    final result = _saving.then((_) async {
+      final updated = Map<String, PaySchedule>.of(_schedules);
+      if (schedule == null) {
+        updated.remove(accountId);
+      } else {
+        updated[accountId] = schedule;
+      }
+      final ok = await _bridge.setPaydays(updated);
+      if (ok) {
+        _schedules = updated;
+        if (mounted) setState(() {});
+      }
+      return ok;
+    });
+    _saving = result.then((_) {}, onError: (Object _) {});
+    return result;
   }
 
   String _summary(AppLocalizations l, PaySchedule? schedule) {
@@ -71,6 +94,21 @@ class _PaydaysScreenState extends State<PaydaysScreen> {
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
+            : _loadFailed
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l.paydaysLoadFailed,
+                          textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+                      const SizedBox(height: 12),
+                      ElevatedButton(onPressed: _load, child: Text(l.commonTryAgain)),
+                    ],
+                  ),
+                ),
+              )
             : ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
