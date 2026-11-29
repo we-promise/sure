@@ -34,6 +34,9 @@ class Trade::VestForm
   # A tax the form generated rather than one typed in, as a line without its
   # amount, so a reopened vest works the amount out again and keeps the rest.
   attr_accessor :generated_tax
+  # The generated tax's entry as the form showed it, so a save from a page
+  # opened before another save typed over that tax still edits its entry.
+  attr_accessor :generated_tax_id
   attr_reader :entry, :tax_lines
 
   validates :date, presence: true
@@ -69,8 +72,12 @@ class Trade::VestForm
 
   # The vest's one tax, as a line without its amount, when the form generated it.
   def self.generated_tax_of(entry, taxes)
-    tax = taxes.first
-    TaxLine.new(id: tax.id, name: tax.name, category_id: tax.entryable.category_id) if entry.trade.taxes_generated? && taxes.one?
+    tax_line_of(taxes.first) if entry.trade.taxes_generated? && taxes.one?
+  end
+
+  # A tax entry as a line without its amount.
+  def self.tax_line_of(tax)
+    TaxLine.new(id: tax.id, name: tax.name, category_id: tax.entryable.category_id)
   end
 
   # The vest's income entry and its tax entries, oldest first, told apart by
@@ -102,8 +109,10 @@ class Trade::VestForm
     entry.present?
   end
 
+  # A vest keeps the currency it was recorded in, which an import can leave
+  # different from the account's.
   def currency
-    account.currency
+    entry&.currency || account.currency
   end
 
   # The quantities and price as the vest's trade keeps them, so a reopened
@@ -158,12 +167,20 @@ class Trade::VestForm
 
     Entry.transaction do
       # A tax-only save doesn't update the vest row, so lock it: a second save
-      # of the same vest waits here and then reads the first save's taxes.
-      entry&.lock!
+      # of the same vest waits here and then reads the first save's taxes. The
+      # parts are locked with it, in the order a bulk edit takes them.
+      if entry
+        Entry.lock_for_bulk_update!([ entry.id, *entry.vest_parts.ids ])
+        entry.reload
+      end
       income, old_taxes = entry ? self.class.parts_of(entry) : [ nil, [] ]
       # Read under the lock, so a save that waited takes over the tax the
-      # first save generated instead of replacing it.
-      self.generated_tax = self.class.generated_tax_of(entry, old_taxes) if entry
+      # first save generated instead of replacing it, or the tax this form
+      # showed as generated, which that save may have typed over since.
+      if entry
+        shown = old_taxes.find { |tax| tax.id == generated_tax_id } if generated_tax_id.present?
+        self.generated_tax = self.class.generated_tax_of(entry, old_taxes) || (self.class.tax_line_of(shown) if shown)
+      end
       vest = entry || account.entries.new(entryable: Trade.new(security: security))
       vest.assign_attributes(name: Trade.build_name("vest", received_qty, vest.trade.security.ticker), date: date, amount: shares_value, currency: currency)
       vest.trade.assign_attributes(

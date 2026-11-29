@@ -422,6 +422,58 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "a vest's tax isn't deleted through its transaction either, though its account takes it along" do
+    account = @family.accounts.create!(name: "Vest Account", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    form = Trade::VestForm.new(account: account, date: Date.current, manual_ticker: "AAPL", vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    tax = Trade::VestForm.parts_of(form.entry).second.first
+
+    assert_no_difference [ "Entry.count", "Transaction.count" ] do
+      assert_not tax.entryable.destroy
+    end
+    assert_difference -> { Entry.count }, -3 do
+      account.destroy!
+    end
+  end
+
+  test "a bulk date change leaves a vest and its parts, and still changes the other rows" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, date: 3.days.ago.to_date)
+    form.save
+    other = @account.entries.create!(name: "Coffee", date: 3.days.ago.to_date, amount: 5, currency: "USD", entryable: Transaction.new)
+
+    Entry.where(id: [ form.entry.id, *form.entry.vest_parts.ids, other.id ]).bulk_update!({ date: 1.day.ago.to_date })
+
+    assert_equal 1.day.ago.to_date, other.reload.date
+    assert_equal [ 3.days.ago.to_date ], [ form.entry, *form.entry.vest_parts ].map { |entry| entry.reload.date }.uniq
+  end
+
+  test "a vest recorded in another currency than its account's keeps it when saved again" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    form.save
+    vest = form.entry
+    [ vest, *vest.vest_parts ].each { |entry| entry.update_columns(currency: "EUR") }
+    vest.trade.update_columns(currency: "EUR")
+
+    assert Trade::VestForm.for(vest.reload).save
+    assert_equal [ "EUR" ], [ vest.reload, *vest.vest_parts ].map(&:currency).uniq
+    assert_equal "EUR", vest.trade.currency
+  end
+
+  test "a page opened while the tax was generated still edits that tax after another page typed over it" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    form.save
+    original = Trade::VestForm.parts_of(form.entry).second.first
+    first = Trade::VestForm.for(Entry.find(form.entry.id))
+    first.assign_attributes(tax_lines: [ { name: "Federal", category_id: @federal.id, amount: 280 } ])
+    assert first.save, first.errors.full_messages.to_sentence
+
+    second = Trade::VestForm.for(Entry.find(form.entry.id))
+    second.assign_attributes(tax_lines: [ { name: "Federal", category_id: @federal.id, amount: 290 } ], generated_tax_id: original.id)
+    assert second.save, second.errors.full_messages.to_sentence
+
+    assert_equal [ [ original.id, 290 ] ], Trade::VestForm.parts_of(form.entry.reload).second.map { |tax| [ tax.id, tax.amount ] }
+  end
+
   test "a vest's parts say, in the locale, that they change only with the vest" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save
@@ -497,13 +549,13 @@ class Trade::VestFormTest < ActiveSupport::TestCase
                          at: date.in_time_zone("America/Los_Angeles") + 5.minutes)
   end
 
-  test "saving an existing vest locks it first, so overlapping saves of its taxes queue up" do
+  test "saving an existing vest locks it and its parts first, in a bulk edit's order, so overlapping saves queue up" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save
     vest = form.entry.reload
 
     reopened = Trade::VestForm.for(vest)
-    vest.expects(:lock!).returns(vest)
+    Entry.expects(:lock_for_bulk_update!).with([ vest.id, *vest.vest_parts.ids ]).returns([])
 
     assert reopened.save, reopened.errors.full_messages.to_sentence
   end

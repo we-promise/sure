@@ -1024,8 +1024,9 @@ class Entry < ApplicationRecord
           # Update standard attributes
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
-            attrs.delete(:date) if entry.split_child? || entry.vest_entry_id?
-            attrs.delete(:excluded) if entry.vest_entry_id?
+            vest_aggregate = entry.vest_entry_id? || (entry.trade? && entry.entryable.vest?)
+            attrs.delete(:date) if entry.split_child? || vest_aggregate
+            attrs.delete(:excluded) if vest_aggregate
             attrs.delete(:entryable_attributes) unless entry.transaction?
             # reconciled_status is a manual-accounts-only concept — synced accounts
             # already have duplicate-matching + statement-level reconciliation.
@@ -1196,11 +1197,12 @@ class Entry < ApplicationRecord
       throw :abort
     end
 
-    # A vest's income or tax goes with the vest, or through Trade::VestForm,
-    # whatever path calls destroy; on its own it would leave the vest's totals
-    # out of step.
+    # A vest's income or tax goes with the vest, its account or import, or
+    # through Trade::VestForm, whatever path calls destroy; on its own,
+    # including through its Transaction's has_one, it would leave the vest's
+    # totals out of step.
     def prevent_individual_vest_part_deletion
-      return if destroyed_by_association || vest_write
+      return if vest_write || %w[Entry Account Import].include?(destroyed_by_association&.active_record&.name)
 
       throw :abort
     end

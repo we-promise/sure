@@ -35,6 +35,7 @@
     <div class="space-y-2">
       <h4 class="text-sm font-medium text-primary"><%= t("vests.form.taxes") %></h4>
       <p class="text-xs text-secondary"><%= t("vests.form.taxes_hint") %></p>
+      <%= form.hidden_field :generated_tax_id, value: form_model.generated_tax_id.presence || form_model.generated_tax&.id %>
       <% form_model.tax_lines_for_form.each_with_index do |line, index| %>
         <%= form.fields_for :tax_lines, line, index: index do |tax| %>
           <%= tax.hidden_field :id %>

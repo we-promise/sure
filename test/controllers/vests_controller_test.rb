@@ -66,6 +66,14 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[name='vest[vested_qty]'][value='100.0']"
   end
 
+  test "the vest screen carries a generated tax's entry, so a save from it edits that entry" do
+    form = Trade::VestForm.new(account: @account, manual_ticker: "AAPL", date: Date.current, vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+
+    get vest_url(form.entry)
+    assert_select "input[type=hidden][name='vest[generated_tax_id]'][value='#{Trade::VestForm.parts_of(form.entry).second.first.id}']"
+  end
+
   test "the vest screen shows a tax to the places it's stored, so saving it unchanged keeps it" do
     vest = create_vest(tax_amount: BigDecimal("300.1234"))
 
