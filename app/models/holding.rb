@@ -127,10 +127,10 @@ class Holding < ApplicationRecord
 
   # What an open lot cost, in `currency`. A provider can report a holding in
   # another currency than its lots, and a cost basis is what was paid then, so
-  # the lot converts at the rate for the day it was acquired, as a costed lot
-  # does in .avg_cost_lot_joins_sql, and is unknown without one. The rate
-  # comes from the stored table only (never the provider), since costs are
-  # read while a page renders; `rates` caches lookups, hits and misses, by
+  # the lot converts at the rate stored for the day it was acquired, as a
+  # costed lot does in .avg_cost_lot_joins_sql, and is unknown without one: a
+  # neighbouring day's rate is not used, nor is the provider, since costs are
+  # read while a page renders. `rates` caches lookups, hits and misses, by
   # currency pair and date.
   def self.lot_cost_in(lot, currency, rates)
     cost = lot.qty * lot.unit_cost
@@ -139,7 +139,7 @@ class Holding < ApplicationRecord
     return cost if from == to
 
     key = [ from, to, lot.acquired_on ]
-    rate = rates.fetch(key) { rates[key] = ExchangeRate.find_stored_rate(from: from, to: to, date: lot.acquired_on)&.rate }
+    rate = rates.fetch(key) { rates[key] = ExchangeRate.where(from_currency: from, to_currency: to, date: lot.acquired_on).where("rate > 0").pick(:rate) }
     cost * rate if rate
   end
   private_class_method :lot_cost_in

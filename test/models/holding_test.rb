@@ -792,6 +792,20 @@ class HoldingTest < ActiveSupport::TestCase
     assert_equal [ [ 18, "CHF" ] ] * 2, fifo_costs(holding)
   end
 
+  # As the average method's costed-lot join, the rate is the one stored for
+  # the acquisition day itself, not the nearest.
+  test "a fifo lot with no usable rate stored for its acquisition day is unknown, whatever the neighbouring days hold" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 4.days.ago.to_date, rate: 0.9)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 2.days.ago.to_date, rate: 0.8)
+
+    assert_equal [ nil, nil ], fifo_costs(holding)
+
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0)
+
+    assert_equal [ nil, nil ], fifo_costs(holding), "a rate of zero converts nothing"
+  end
+
   test "fifo lots in two currencies each convert at their own rate, and are unknown while one has none" do
     holding = fifo_franc_holding([ [ "USD", 10, 20 ], [ "EUR", 10, 30 ] ])
     ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
@@ -806,12 +820,12 @@ class HoldingTest < ActiveSupport::TestCase
 
   test "a fifo batch looks each rate up once per currency pair and acquisition date" do
     holdings = Array.new(3) { |i| fifo_franc_holding([ [ "USD", 10, 20 ] ], ticker: "FIFC#{i}") }
-    rate = ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
-    ExchangeRate.expects(:find_stored_rate).with(from: "USD", to: "CHF", date: 3.days.ago.to_date).once.returns(rate)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
 
     batch = Holding.where(id: holdings.map(&:id)).to_a
-    Holding.preload_avg_costs(batch)
+    rate_queries = capture_sql_queries { Holding.preload_avg_costs(batch) }.grep(/FROM "exchange_rates"/)
 
+    assert_equal 1, rate_queries.size, rate_queries.join("\n")
     assert_equal [ [ 18, "CHF" ] ] * 3, batch.map { |holding| amount_and_currency(holding.avg_cost) }
   end
 
