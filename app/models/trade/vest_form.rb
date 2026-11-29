@@ -40,7 +40,8 @@ class Trade::VestForm
 
   validates :date, presence: true
   validates :vested_qty, numericality: { greater_than: 0 }
-  validates :price, numericality: { greater_than: 0 }
+  validates :price, numericality: { greater_than: 0 }, allow_blank: true
+  validate :vest_price_known
   validates :units_withheld, numericality: { greater_than_or_equal_to: 0 }, allow_blank: true
   validate :account_holds_investments
   validate :security_present, unless: :entry
@@ -149,8 +150,24 @@ class Trade::VestForm
     in_trade(:units_withheld, units_withheld.to_d)
   end
 
+  # Left empty, the price is the security's close on the vest date.
   def vest_price
-    in_trade(:price, price.to_d)
+    in_trade(:price, price.present? ? price.to_d : vest_day_close.to_d)
+  end
+
+  # The security's close on the vest date, in the vest's currency, or nil;
+  # a provider's close for another day, as for a weekend, doesn't count.
+  # lookup_only, as the form showing it (VestsController#close) asks for,
+  # reads only securities and prices Sure already has, writing nothing.
+  def vest_day_close(lookup_only: false)
+    key = [ entry&.id, ticker, manual_ticker, date, currency, lookup_only ]
+    return @vest_day_close if @vest_day_close_key == key
+
+    @vest_day_close_key = key
+    day = ActiveModel::Type::Date.new.cast(date)
+    listed = listed_security(lookup_only: lookup_only) if day
+    close = listed&.find_or_fetch_price(date: day, cache: !lookup_only)
+    @vest_day_close = (close.price.to_d if close&.date == day && close.currency == currency)
   end
 
   def shares_value
@@ -405,6 +422,27 @@ class Trade::VestForm
     # worth nothing.
     def price_kept
       errors.add(:base, I18n.t("vests.form.price_too_small")) if price.to_d.positive? && vest_price.zero?
+    end
+
+    # A price left empty needs a close to stand in for it.
+    def vest_price_known
+      errors.add(:base, I18n.t("vests.form.price_unknown")) if price.blank? && vest_price.zero?
+    end
+
+    # The security whose close stands in for an empty price: the vest's own,
+    # or the one the ticker names. A save resolves it as the vest will record
+    # it; a lookup, and any typed ticker, finds it only if Sure already has it,
+    # the way Security::Resolver looks first, so a typo shown a close isn't
+    # saved as a security.
+    def listed_security(lookup_only:)
+      return entry.trade.security if entry
+      return security if ticker.present? && !lookup_only
+
+      parsed = ticker.present? ? Security.parse_combobox_id(ticker) : { ticker: manual_ticker }
+      return if parsed[:ticker].blank?
+
+      Security.find_by_ticker_and_exchange(ticker: parsed[:ticker].strip.upcase,
+                                           exchange_operating_mic: Security.canonical_exchange_operating_mic(parsed[:exchange_operating_mic]))
     end
 
     # A value with more whole digits than its column holds would fail the

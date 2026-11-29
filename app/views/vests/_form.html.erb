@@ -3,8 +3,17 @@
 <% categories = Current.family.categories.alphabetically_by_hierarchy %>
 <% url = form_model.persisted? ? vest_path(form_model.entry) : vests_path(account_id: form_model.account.id) %>
 
-<%= styled_form_with model: form_model, scope: :vest, url: url, method: form_model.persisted? ? :patch : :post,
-      data: { controller: "vest-form", action: "input->vest-form#refresh change->vest-form#refresh", vest_form_currency_value: form_model.currency } do |form| %>
+<%# A new vest also looks the vest-day close up for its price. %>
+<% form_data = { controller: "vest-form", action: "input->vest-form#refresh change->vest-form#refresh", vest_form_currency_value: form_model.currency } %>
+<% unless form_model.persisted?
+     form_data = form_data.merge(
+       controller: "vest-form vest-price",
+       action: "#{form_data[:action]} change->vest-price#refresh hw-combobox:selection->vest-price#refresh",
+       vest_price_url_value: close_vests_path, vest_price_account_id_value: form_model.account.id,
+       vest_price_found_text_value: t("vests.form.price_found"), vest_price_missing_text_value: t("vests.form.price_missing")
+     )
+   end %>
+<%= styled_form_with model: form_model, scope: :vest, url: url, method: form_model.persisted? ? :patch : :post, data: form_data do |form| %>
   <%# A user who can see the vest but not change it gets the fields read-only and no Save. %>
   <fieldset class="space-y-4" <%= "disabled" unless editable %>>
     <% if form_model.errors.any? %>
@@ -30,8 +39,14 @@
       <%= form.date_field :date, label: t("vests.form.date"), required: true %>
       <%= form.number_field :vested_qty, label: t("vests.form.vested_qty"), placeholder: t("vests.form.vested_qty_placeholder"), min: 0.000000000000000001, step: "any", required: true %>
       <%= form.number_field :units_withheld, label: t("vests.form.units_withheld"), placeholder: t("vests.form.units_withheld_placeholder"), min: 0, step: "any" %>
-      <%# A vest has one currency, picked here for a new vest, as on a buy. %>
-      <%= form.money_field :price, label: t("vests.form.price"), step: "any", precision: 10, required: true, disable_currency: form_model.persisted? %>
+      <%# A vest has one currency, picked here for a new vest, as on a buy. A saved
+          vest's form doesn't look the close up, so its price stays required. %>
+      <%= form.money_field :price, label: t("vests.form.price"), placeholder: (t("vests.form.price_placeholder") unless form_model.persisted?),
+                           step: "any", precision: 10, required: form_model.persisted?, disable_currency: form_model.persisted?,
+                           amount_data: ({ vest_price_target: "price", action: "input->vest-price#typed" } unless form_model.persisted?) %>
+      <% unless form_model.persisted? %>
+        <p class="text-xs text-secondary" data-vest-price-target="hint" hidden></p>
+      <% end %>
       <div class="category-select-container min-w-0">
         <%= form.collection_select :income_category_id, categories, :id, :display_name,
               { label: t("vests.form.income_category"), include_blank: t("vests.form.no_category"), variant: :badge, searchable: true } %>

@@ -205,6 +205,50 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{vest_path(vest)}'] input[name=_method][value=delete]", count: 1
   end
 
+  test "the form looks up the vest-day close, without saving a typed ticker as a security" do
+    security = Security.create!(ticker: "VCLOSE", name: "Vest close")
+    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: BigDecimal("12.34"), currency: "USD")
+
+    get close_vests_url(account_id: @account.id, date: 3.days.ago.to_date, manual_ticker: "vclose")
+    assert_equal "12.34", response.parsed_body["price"]
+
+    assert_no_difference -> { Security.count } do
+      get close_vests_url(account_id: @account.id, date: 3.days.ago.to_date, manual_ticker: "TYPO")
+    end
+    assert_nil response.parsed_body["price"]
+  end
+
+  test "the close lookup for a picked ticker reads what Sure has and writes nothing" do
+    security = Security.create!(ticker: "VPICK", name: "Vest pick", exchange_operating_mic: "XNAS")
+    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: BigDecimal("8.5"), currency: "USD")
+
+    assert_no_difference [ "Security.count", "Security::Price.count" ] do
+      get close_vests_url(account_id: @account.id, date: 3.days.ago.to_date, ticker: "VPICK|XNAS")
+      assert_equal "8.5", response.parsed_body["price"]
+
+      get close_vests_url(account_id: @account.id, date: 3.days.ago.to_date, ticker: "NOTYET|XNAS")
+      assert_nil response.parsed_body["price"]
+    end
+  end
+
+  test "the close lookup only reads the user's own accounts" do
+    foreign = families(:empty).accounts.create!(name: "Foreign", currency: "USD", balance: 0, accountable: Investment.new, owner: users(:empty))
+
+    get close_vests_url(account_id: foreign.id, date: Date.current, manual_ticker: "AAPL")
+    assert_response :not_found
+  end
+
+  test "the close lookup reads the close in the currency picked for the vest" do
+    security = Security.create!(ticker: "VCUR", name: "Vest currency")
+    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: BigDecimal("20"), currency: "EUR")
+
+    get close_vests_url(account_id: @account.id, date: 3.days.ago.to_date, manual_ticker: "VCUR")
+    assert_nil response.parsed_body["price"]
+
+    get close_vests_url(account_id: @account.id, date: 3.days.ago.to_date, manual_ticker: "VCUR", currency: "EUR")
+    assert_equal "20.0", response.parsed_body["price"]
+  end
+
   test "a trade that is not a vest has no vest screen" do
     get vest_url(entries(:trade))
 

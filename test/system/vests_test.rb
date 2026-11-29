@@ -9,6 +9,10 @@ class VestsTest < ApplicationSystemTestCase
     # The offline ticker field, as on the trade form's tests.
     Security.stubs(:provider).returns(nil)
     Security.stubs(:providers).returns([])
+
+    security = Security.create!(ticker: "VCLOSE", name: "Vest close")
+    Security::Price.create!(security: security, date: 3.days.ago.to_date, price: BigDecimal("12.34"), currency: "USD")
+    Security::Price.create!(security: security, date: 4.days.ago.to_date, price: BigDecimal("11.5"), currency: "USD")
   end
 
   # Picking Vest swaps the trade form for the vest form in the same modal, and
@@ -106,6 +110,91 @@ class VestsTest < ApplicationSystemTestCase
     within(tax_rows.first) { fill_tax_line("Federal", 300) }
     assert_summary gross_pay: "$1,000.00", taxes_total: "$300.00", cash_left: "$25.00"
     assert_text I18n.t("vests.form.cash_left_hint")
+  end
+
+  test "a filled-in close follows the date once the field has been reformatted" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_field "vest[price]", with: "12.34"
+
+    find_field("vest[price]").click
+    find_field("vest[price]").send_keys(:tab)
+    fill_in I18n.t("vests.form.date"), with: 4.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "11.5"
+  end
+
+  test "the vest form shows the vest-day close before the vest is saved, and keeps a typed price" do
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.vested_qty"), with: 10
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "12.34"
+    assert_text I18n.t("vests.form.price_found")
+    # The looked-up close counts in the totals, though nothing was typed after it.
+    assert_summary gross_pay: "$123.40"
+
+    fill_in "vest[price]", with: "12.75"
+    fill_in I18n.t("vests.form.date"), with: 2.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+
+    assert_field "vest[price]", with: "12.75"
+  end
+
+  test "a price typed while the vest-day close is still being looked up is kept" do
+    visit new_vest_path(account_id: @account.id)
+    # Hold the lookup's answer until the price has been typed.
+    page.execute_script(<<~JS)
+      const fetchNow = window.fetch;
+      window.fetch = (url, options) => {
+        if (!String(url).includes("/vests/close")) return fetchNow(url, options);
+        return new Promise((resolve) => {
+          window.answerClose = () => {
+            window.closeAnswer = fetchNow(url, options);
+            resolve(window.closeAnswer);
+          };
+        });
+      };
+    JS
+
+    fill_in I18n.t("vests.form.ticker"), with: "VCLOSE"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    Timeout.timeout(Capybara.default_max_wait_time) do
+      sleep 0.1 until page.evaluate_script("typeof window.answerClose === 'function'")
+    end
+
+    fill_in "vest[price]", with: "12.75"
+    page.execute_script("window.answerClose()")
+    page.evaluate_async_script(<<~JS)
+      const done = arguments[0];
+      window.closeAnswer.then((response) => response.clone().json()).then(() => setTimeout(done, 100));
+    JS
+
+    assert_field "vest[price]", with: "12.75"
+    assert_no_text I18n.t("vests.form.price_found")
+  end
+
+  test "picking another currency for the vest looks up the close in that currency" do
+    euro = Security.create!(ticker: "VEURO", name: "Vest euro")
+    Security::Price.create!(security: euro, date: 3.days.ago.to_date, price: BigDecimal("10.2"), currency: "EUR")
+    visit new_vest_path(account_id: @account.id)
+
+    fill_in I18n.t("vests.form.ticker"), with: "VEURO"
+    fill_in I18n.t("vests.form.date"), with: 3.days.ago.to_date
+    find_field(I18n.t("vests.form.date")).send_keys(:tab)
+    assert_text I18n.t("vests.form.price_missing")
+
+    find("select[name='vest[currency]']").find("option[value='EUR']").select_option
+
+    assert_field "vest[price]", with: "10.2"
   end
 
   private

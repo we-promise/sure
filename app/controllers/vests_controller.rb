@@ -32,6 +32,13 @@ class VestsController < ApplicationController
     @form = Trade::VestForm.for(@entry)
   end
 
+  # The vest-day close the form shows in its price field before it is saved.
+  def close
+    form = Trade::VestForm.new(account: accessible_accounts.find(params[:account_id]), **params.permit(:date, :ticker, :manual_ticker, :currency).to_h.symbolize_keys)
+
+    render json: { price: form.vest_day_close(lookup_only: true)&.to_s("F") }
+  end
+
   def update
     return unless require_account_permission!(@entry.account)
 
