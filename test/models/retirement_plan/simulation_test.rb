@@ -264,17 +264,48 @@ class RetirementPlan::SimulationTest < ActiveSupport::TestCase
     assert_equal [ 0, 0 ], sim.rows.first(2).map(&:withdrawal)
   end
 
-  # --- A stream's base year --------------------------------------------------
+  # --- A stream's valuation date ---------------------------------------------
 
-  # Entered as 10,000 in 2025's money and read in 2026 at 3% inflation, it is
-  # 10,300 in 2026: the year since it was entered is not lost.
-  test "an indexed stream grows from the year its amount is valued in" do
+  # Entered as 10,000 on 1 January 2025 and read a year later at 3%
+  # inflation, it is 10,300 in 2026: the year since it was entered is not lost.
+  test "an indexed stream grows from the date its amount is valued on" do
     sim = simulation(retirement_year: 2026, inflation_rate: BigDecimal("0.03"), streams: [
-      Stream.new(kind: "expense", annual_amount: 10_000, base_year: 2025),
-      Stream.new(kind: "expense", annual_amount: 1_000, base_year: 2025, indexed: false)
+      Stream.new(kind: "expense", annual_amount: 10_000, valued_on: Date.new(2025, 1, 1)),
+      Stream.new(kind: "expense", annual_amount: 1_000, valued_on: Date.new(2025, 1, 1), indexed: false)
     ])
 
     assert_equal [ BigDecimal("11300"), BigDecimal("11609") ], sim.rows.first(2).map(&:withdrawal)
+  end
+
+  # At 10% inflation and no return, 10,000 of income entered and read on
+  # 31 December 2026 pays what a 10,000 contribution read that day saves in
+  # 2027: a day's inflation, 10,002.61, not a whole year's 11,000. Entered
+  # and read on 1 January 2027, both are today's 10,000.
+  test "an indexed stream valued on the reference date grows as the contribution does" do
+    inputs = { annual_contribution: 0, inflation_rate: BigDecimal("0.1"), retirement_year: 2040 }
+    income = { kind: "income", annual_amount: 10_000 }
+    dec31 = Date.new(2026, 12, 31)
+    jan1 = Date.new(2027, 1, 1)
+
+    stream_dec31 = simulation(**inputs, as_of: dec31, streams: [ Stream.new(**income, valued_on: dec31) ])
+    contribution_dec31 = simulation(**inputs, as_of: dec31, annual_contribution: 10_000)
+    stream_jan1 = simulation(**inputs, as_of: jan1, streams: [ Stream.new(**income, valued_on: jan1) ])
+
+    assert_equal [ "10002.61", "10002.61", "10000.0" ],
+      [ stream_dec31, contribution_dec31, stream_jan1 ].map { _1.rows.find { |row| row.year == 2027 }.contribution.round(2).to_s("F") }
+  end
+
+  # Valued on 31 December 2026 and read the next morning, the stored stream
+  # pays the same in 2027 and 2028 as it did read the day before.
+  test "a stored stream reads the same on 31 December and 1 January" do
+    inputs = { annual_contribution: 0, inflation_rate: BigDecimal("0.1"), retirement_year: 2040,
+               streams: [ Stream.new(kind: "income", annual_amount: 10_000, valued_on: Date.new(2026, 12, 31)) ] }
+    dec31 = simulation(**inputs, as_of: Date.new(2026, 12, 31)).rows.index_by(&:year)
+    jan1 = simulation(**inputs, as_of: Date.new(2027, 1, 1)).rows.index_by(&:year)
+
+    assert_equal [ "10002.61", "11002.87" ], [ dec31[2027], dec31[2028] ].map { _1.contribution.round(2).to_s("F") }
+    assert_equal [ dec31[2027].contribution, dec31[2028].contribution ].map { _1.round(10) },
+      [ jan1[2027].contribution, jan1[2028].contribution ].map { _1.round(10) }
   end
 
   private
