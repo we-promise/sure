@@ -370,6 +370,7 @@ class SimplefinAccount::Investments::HoldingsProcessorTest < ActiveSupport::Test
       processor.stubs(:simplefin_account).returns(
         stub(id: "sfa-test", name: "Test Investment Account", account_provider: nil)
       )
+      processor.send(:simplefin_account).stubs(:with_lock).yields
 
       recorder = Class.new do
         attr_reader :calls
