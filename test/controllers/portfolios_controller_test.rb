@@ -569,6 +569,8 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-portfolio-issue-kind='negative_position']", text: /#{I18n.t("portfolios.data_quality.kinds.negative_position.title")}/
     assert_select "[data-portfolio-issue-kind='negative_position'] li", text: /MSFT.*#{Regexp.escape(account.name)}/m
+    went_below = 3.days.ago.to_date.strftime(account.family.date_format)
+    assert_select "[data-portfolio-issue-kind='negative_position'] li .privacy-sensitive", text: /#{Regexp.escape(went_below)}/
   end
 
   # A short position's quantity is a holding figure like any other, and its
