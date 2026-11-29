@@ -295,6 +295,25 @@ class RetirementPlan::SimulationTest < ActiveSupport::TestCase
       [ stream_dec31, contribution_dec31, stream_jan1 ].map { _1.rows.find { |row| row.year == 2027 }.contribution.round(2).to_s("F") }
   end
 
+  # The solver and Monte Carlo build many simulations from one set of
+  # streams, so the plan carries each indexed amount to the reference date
+  # once. The rows come out the same as from the streams as stored.
+  test "streams valued on the reference date up front give the same rows" do
+    as_of = Date.new(2026, 7, 2)
+    streams = [
+      Stream.new(kind: "expense", annual_amount: 10_000, valued_on: Date.new(2025, 3, 1)),
+      Stream.new(kind: "income", annual_amount: 4_000, valued_on: Date.new(2026, 1, 1)),
+      Stream.new(kind: "expense", annual_amount: 1_000, valued_on: Date.new(2025, 3, 1), indexed: false)
+    ]
+    valued = RetirementPlan::Simulation.value_streams_on(streams, as_of: as_of, inflation_rate: BigDecimal("0.03"))
+    inputs = { as_of: as_of, inflation_rate: BigDecimal("0.03"), retirement_year: 2026 }
+
+    assert_equal [ as_of, as_of, Date.new(2025, 3, 1) ], valued.map(&:valued_on)
+    assert_equal BigDecimal("1000"), valued.last.annual_amount
+    assert_equal simulation(**inputs, streams: streams).rows.map { _1.withdrawal.round(8) },
+      simulation(**inputs, streams: valued).rows.map { _1.withdrawal.round(8) }
+  end
+
   # Valued on 31 December 2026 and read the next morning, the stored stream
   # pays the same in 2027 and 2028 as it did read the day before.
   test "a stored stream reads the same on 31 December and 1 January" do

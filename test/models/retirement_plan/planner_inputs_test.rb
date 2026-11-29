@@ -452,6 +452,13 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal [ "10002.61", "10002.61" ], [ read_dec31, read_jan1 ].map { _1.round(2).to_s("F") }
   end
 
+  test "the solver's simulations take the streams already valued on the reference date" do
+    @plan.update!(end_age: 70)
+    RetirementPlan::Simulation.expects(:value_streams_on).once.returns([])
+
+    @plan.solve(as_of: AS_OF)
+  end
+
   test "without a birth year there is no simulation and no solution" do
     @plan.update!(birth_year: nil, retirement_date: Date.new(2040, 1, 1))
 

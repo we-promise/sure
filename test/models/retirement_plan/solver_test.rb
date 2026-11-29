@@ -74,10 +74,11 @@ class RetirementPlan::SolverTest < ActiveSupport::TestCase
   end
 
   # The reviewer's second case: the spending is valued on 31 December 2026,
-  # so it grows from that day whichever day the plan is read. The contribution is today's
-  # money, so it grows from the reference date too, not from the first
-  # calendar year of the run: otherwise 2027 saves 30,900 read on
-  # 31 December and 30,000 the next morning, and the answer moves a year.
+  # so it grows from that day whichever day the plan is read. The
+  # contribution is today's money, so it grows from the reference date too,
+  # not from the first calendar year of the run: otherwise 2027 saves 30,900
+  # read on 31 December and 30,000 the next morning, and the answer moves a
+  # year.
   test "the solved year does not move overnight when the spending carries its own valuation date" do
     inputs = { current_assets: 300_000, annual_contribution: 30_000, expected_annual_return: BigDecimal("0.07"),
                inflation_rate: BigDecimal("0.03"),
