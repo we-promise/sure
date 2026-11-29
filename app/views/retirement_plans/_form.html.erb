@@ -1,4 +1,4 @@
-<%# locals: (retirement_plan:) %>
+<%# locals: (retirement_plan:, projection:) %>
 
 <%= styled_form_with model: retirement_plan, url: retirement_plan_path, method: :patch, class: "space-y-4" do |f| %>
   <% if retirement_plan.errors.any? %>
@@ -18,9 +18,17 @@
                      label: t(".savings_rate"),
                      step: "0.1", min: "0", max: "100",
                      placeholder: t(".savings_rate_placeholder") %>
-  <p class="text-xs text-secondary -mt-2"><%= t(".savings_rate_hint") %></p>
+  <p class="text-xs text-secondary -mt-2 privacy-sensitive">
+    <%= t(".savings_rate_hint", income: Money.new(projection.annual_income, Current.family.currency).format(precision: 0)) %>
+  </p>
+  <% if projection.no_tracked_income? %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".no_tracked_income")) %>
+  <% elsif projection.spending_uses_all_income? %>
+    <%= render DS::Alert.new(variant: :warning, message: t(".savings_rate_zero")) %>
+  <% end %>
 
   <%= f.date_field :retirement_date, label: t(".retirement_date") %>
+  <p class="text-xs text-secondary -mt-2"><%= t(".retirement_date_hint") %></p>
 
   <h3 class="text-sm font-medium text-primary pt-2"><%= t(".planner_heading") %></h3>
 

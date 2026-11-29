@@ -385,45 +385,49 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     assert_equal 1, plan.unconverted_stream_count(as_of: AS_OF)
   end
 
-  # --- A stream's base year -------------------------------------------------
+  # --- A stream's valuation date --------------------------------------------
 
-  test "a seeded stream is valued in the year of the seed's reference date" do
+  test "a seeded stream is valued on the seed's reference date" do
     checking = own_account(amount: 1_000)
     create_transaction(account: checking, date: Date.new(2026, 2, 10), amount: 1_000)
+    own_loan(balance: 45_000, term_months: 60)
 
     travel_to Date.new(2027, 6, 1) do
       @plan.seed_streams!(as_of: AS_OF)
     end
 
-    assert_equal [ 2026 ], @plan.streams.pluck(:base_year)
+    assert_equal [ AS_OF, AS_OF ], @plan.streams.order(:source).pluck(:valued_on)
+    assert_equal [ "seeded_living_costs", "seeded_loan" ], @plan.streams.order(:source).pluck(:source)
   end
 
-  # Amounts are entered in the money of the year they are entered in. An
-  # edited amount is a new figure in that year's money; an edit that leaves
-  # the amount alone keeps the year.
-  test "a manual stream is valued in the year it is entered, and again in the year its amount is changed" do
+  # Amounts are entered in the money of the day they are entered on. An
+  # edited amount is a new figure in that day's money; an edit that leaves
+  # the amount alone keeps the date.
+  test "a manual stream is valued on the day it is entered, and again on the day its amount is changed" do
     stream = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "expense", name: "Rent", annual_amount: 12_000) }
-    assert_equal 2026, stream.base_year
+    assert_equal Date.new(2026, 5, 1), stream.valued_on
 
     travel_to(Date.new(2027, 5, 1)) { stream.update!(name: "Flat") }
-    assert_equal 2026, stream.reload.base_year
+    assert_equal Date.new(2026, 5, 1), stream.reload.valued_on
 
     travel_to(Date.new(2028, 5, 1)) { stream.update!(annual_amount: 13_000) }
-    assert_equal 2028, stream.reload.base_year
+    assert_equal Date.new(2028, 5, 1), stream.reload.valued_on
   end
 
   # An unindexed amount is a fixed nominal figure, not one valued in any
   # year's money. Ticking it indexed says the amount is today's, so it is
-  # valued in this year rather than inflated from the year it was entered.
-  test "a stream turned indexed is valued in the year it is turned" do
+  # valued today rather than inflated from the day it was entered.
+  test "a stream turned indexed is valued on the day it is turned" do
     stream = travel_to(Date.new(2026, 5, 1)) { @plan.streams.create!(kind: "expense", name: "Loan", annual_amount: 12_000, indexed: false) }
 
     travel_to(Date.new(2030, 5, 1)) { stream.update!(indexed: true) }
-    assert_equal 2030, stream.reload.base_year
+    assert_equal Date.new(2030, 5, 1), stream.reload.valued_on
   end
 
-  # Entered at 10,000 in 2026 and read a year later at 3% inflation, the
-  # stream is 10,300 in 2027, as it was when the plan was read in 2026.
+  # Entered at 10,000 on 15 March 2026 at 3% inflation, the stream has
+  # grown by the 292 days to 1 January 2027 by 2027: 10,000 x 1.03^(292/365)
+  # = 10,239.29, whether the plan is read on the day it was entered or on
+  # 1 January 2027.
   test "a plan read a year later keeps the inflation since a stream was entered" do
     @plan.update!(inflation_rate: BigDecimal("0.03"), end_age: 70, retirement_date: Date.new(2027, 1, 1))
     travel_to(AS_OF) { @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 10_000) }
@@ -431,7 +435,28 @@ class RetirementPlan::PlannerInputsTest < ActiveSupport::TestCase
     read_in_2026 = RetirementPlan.find(@plan.id).simulation(as_of: AS_OF).rows.find { _1.year == 2027 }.withdrawal
     read_in_2027 = RetirementPlan.find(@plan.id).simulation(as_of: Date.new(2027, 1, 1)).rows.first.withdrawal
 
-    assert_equal [ BigDecimal("10300"), BigDecimal("10300") ], [ read_in_2026, read_in_2027 ]
+    assert_equal [ "10239.29", "10239.29" ], [ read_in_2026, read_in_2027 ].map { _1.round(2).to_s("F") }
+  end
+
+  # 10,000 entered on 31 December 2026 at 10% inflation has a day of
+  # inflation on it by 2027, as the contribution read that day does:
+  # 10,000 x 1.1^(1/365) = 10,002.61, not a whole year's 11,000. Read the
+  # next morning, the same stored stream gives the same 2027 figure.
+  test "a stream entered on 31 December grows by a day into the next year, whichever day the plan is read" do
+    @plan.update!(inflation_rate: BigDecimal("0.1"), end_age: 70, retirement_date: Date.new(2027, 1, 1))
+    travel_to(Date.new(2026, 12, 31)) { @plan.streams.create!(kind: "expense", name: "Living costs", annual_amount: 10_000) }
+
+    read_dec31 = RetirementPlan.find(@plan.id).simulation(as_of: Date.new(2026, 12, 31)).rows.find { _1.year == 2027 }.withdrawal
+    read_jan1 = RetirementPlan.find(@plan.id).simulation(as_of: Date.new(2027, 1, 1)).rows.first.withdrawal
+
+    assert_equal [ "10002.61", "10002.61" ], [ read_dec31, read_jan1 ].map { _1.round(2).to_s("F") }
+  end
+
+  test "the solver's simulations take the streams already valued on the reference date" do
+    @plan.update!(end_age: 70)
+    RetirementPlan::Simulation.expects(:value_streams_on).once.returns([])
+
+    @plan.solve(as_of: AS_OF)
   end
 
   test "without a birth year there is no simulation and no solution" do

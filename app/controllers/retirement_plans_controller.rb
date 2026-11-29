@@ -24,6 +24,7 @@ class RetirementPlansController < ApplicationController
   end
 
   def edit
+    set_projection
   end
 
   # Saved from the modal: a refusal re-renders the form inside it, and a
@@ -38,6 +39,7 @@ class RetirementPlansController < ApplicationController
         end
       end
     else
+      set_projection
       render :edit, status: :unprocessable_entity
     end
   end
@@ -64,6 +66,11 @@ class RetirementPlansController < ApplicationController
 
       @retirement_plan = RetirementPlan.find_by!(user: Current.user)
       retry
+    end
+
+    # The figures behind the savings rate, which the form shows beside it.
+    def set_projection
+      @projection = @retirement_plan.savings_projection
     end
 
     def retirement_plan_params
