@@ -9,8 +9,10 @@ zh-CN:
       pin_lock: PIN 锁定
       pin_setup_title: 设置 PIN
       pin_setup_message: 选择 4 到 8 位数字的 PIN 以锁定本设备上的应用。
+      pin_setup_confirm_message: 请再次输入 PIN 以确认。
       pin_label: PIN
       enable_pin: 启用 PIN 锁定
+      confirm_pin: 确认 PIN
       unlock: 解锁
       pin_prompt: 输入您的 PIN 以继续。
       pin_invalid: 请输入 4 到 8 位数字的 PIN。

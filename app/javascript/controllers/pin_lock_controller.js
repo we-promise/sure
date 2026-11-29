@@ -93,6 +93,7 @@ export default class extends Controller {
       this.cancelTarget.classList.remove("hidden")
     } else {
       this.mode = "setup"
+      this.setupPin = null
       this.titleTarget.textContent = this.text("pin_setup_title")
       this.messageTarget.textContent = this.text("pin_setup_message")
       this.inputLabelTarget.textContent = this.text("pin_label")
@@ -112,19 +113,36 @@ export default class extends Controller {
     }
 
     if (this.mode === "setup") {
-      try {
-        const config = await this.createConfig(pin)
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(config))
-        this.config = config
-        if (!this.authenticateSession()) {
-          localStorage.removeItem(STORAGE_KEY)
-          this.config = null
+      if (this.setupPin) {
+        if (pin !== this.setupPin) {
+          this.showError(this.text("pin_incorrect"))
+          this.inputTarget.value = ""
+          this.setupPin = null
+          this.messageTarget.textContent = this.text("pin_setup_message")
+          this.submitLabelTarget.textContent = this.text("enable_pin")
           return
         }
-        this.refreshSettings()
-        this.hide()
-      } catch (_error) {
-        this.showError(this.text("storage_error"))
+        try {
+          const config = await this.createConfig(pin)
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(config))
+          this.config = config
+          if (!this.authenticateSession()) {
+            localStorage.removeItem(STORAGE_KEY)
+            this.config = null
+            this.setupPin = null
+            return
+          }
+          this.refreshSettings()
+          this.hide()
+        } catch (_error) {
+          this.showError(this.text("storage_error"))
+        }
+        this.setupPin = null
+      } else {
+        this.setupPin = pin
+        this.inputTarget.value = ""
+        this.messageTarget.textContent = this.text("pin_setup_confirm_message")
+        this.submitLabelTarget.textContent = this.text("confirm_pin")
       }
     } else if (this.mode === "manage") {
       await this.disable(pin)

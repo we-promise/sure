@@ -9,8 +9,10 @@ nb:
       pin_lock: PIN-lås
       pin_setup_title: Konfigurer PIN-kode
       pin_setup_message: Velg en PIN-kode på 4-8 sifre for å låse appen på denne enheten.
+      pin_setup_confirm_message: Skriv inn PIN-koden på nytt for å bekrefte.
       pin_label: PIN-kode
       enable_pin: Aktiver PIN-lås
+      confirm_pin: Bekreft PIN
       unlock: Lås opp
       pin_prompt: Skriv inn PIN-koden for å fortsette.
       pin_invalid: Skriv inn en PIN-kode på 4-8 sifre.

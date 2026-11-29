@@ -9,8 +9,10 @@ nl:
       pin_lock: Pincodevergrendeling
       pin_setup_title: Pincode instellen
       pin_setup_message: Kies een pincode van 4 tot 8 cijfers om deze app op dit apparaat te vergrendelen.
+      pin_setup_confirm_message: Voer je pincode nogmaals in om te bevestigen.
       pin_label: Pincode
       enable_pin: Pincodevergrendeling inschakelen
+      confirm_pin: Pincode bevestigen
       unlock: Ontgrendelen
       pin_prompt: Voer je pincode in om door te gaan.
       pin_invalid: Voer een pincode van 4 tot 8 cijfers in.

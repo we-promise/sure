@@ -396,5 +396,18 @@ end %>
 
 </script>
   <%= render DS::PinLockDialog.new %>
+  <script nonce="<%= content_security_policy_nonce %>">
+    try {
+      const pinLock = localStorage.getItem('sure.pinLock.v1')
+      const authenticated = sessionStorage.getItem('sure.pinLock.authenticated')
+      if (pinLock && authenticated !== 'true') {
+        const dialog = document.querySelector('[data-pin-lock-target="overlay"]')
+        if (dialog) {
+          dialog.setAttribute('open', '')
+          document.body.style.overflow = 'hidden'
+        }
+      }
+    } catch (_error) {}
+  </script>
   </div>
 <% end %>

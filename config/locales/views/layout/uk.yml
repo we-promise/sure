@@ -8,8 +8,10 @@
       pin_lock: Блокування PIN
       pin_setup_title: Налаштуйте PIN-код
       pin_setup_message: Оберіть PIN-код з 4-8 цифр, щоб заблокувати додаток на цьому пристрої.
+      pin_setup_confirm_message: Введіть PIN-код ще раз для підтвердження.
       pin_label: PIN-код
       enable_pin: Увімкнути блокування PIN
+      confirm_pin: Підтвердити PIN
       unlock: Розблокувати
       pin_prompt: Введіть PIN-код, щоб продовжити.
       pin_invalid: Введіть PIN-код з 4-8 цифр.

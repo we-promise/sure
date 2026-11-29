@@ -9,8 +9,10 @@ tr:
       pin_lock: PIN kilidi
       pin_setup_title: PIN belirle
       pin_setup_message: Bu cihazda uygulamayı kilitlemek için 4-8 haneli bir PIN seçin.
+      pin_setup_confirm_message: Onaylamak için PIN'inizi tekrar girin.
       pin_label: PIN
       enable_pin: PIN kilidini etkinleştir
+      confirm_pin: PIN'i onayla
       unlock: Kilidi aç
       pin_prompt: Devam etmek için PIN'inizi girin.
       pin_invalid: 4-8 haneli bir PIN girin.

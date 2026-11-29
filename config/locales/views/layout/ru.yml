@@ -9,8 +9,10 @@ ru:
       pin_lock: PIN-блокировка
       pin_setup_title: Настройте PIN-код
       pin_setup_message: Выберите PIN-код из 4-8 цифр, чтобы заблокировать приложение на этом устройстве.
+      pin_setup_confirm_message: Повторите PIN-код для подтверждения.
       pin_label: PIN-код
       enable_pin: Включить PIN-блокировку
+      confirm_pin: Подтвердить PIN
       unlock: Разблокировать
       pin_prompt: Введите PIN-код, чтобы продолжить.
       pin_invalid: Введите PIN-код из 4-8 цифр.

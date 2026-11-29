@@ -9,8 +9,10 @@ es:
       pin_lock: Bloqueo con PIN
       pin_setup_title: Configurar PIN
       pin_setup_message: Elige un PIN de 4 a 8 dígitos para bloquear esta aplicación en este dispositivo.
+      pin_setup_confirm_message: Vuelve a introducir tu PIN para confirmarlo.
       pin_label: PIN
       enable_pin: Activar bloqueo con PIN
+      confirm_pin: Confirmar PIN
       unlock: Desbloquear
       pin_prompt: Introduce tu PIN para continuar.
       pin_invalid: Introduce un PIN de 4 a 8 dígitos.

@@ -9,8 +9,10 @@ id:
       pin_lock: Kunci PIN
       pin_setup_title: Atur PIN
       pin_setup_message: Pilih PIN 4 hingga 8 digit untuk mengunci aplikasi ini di perangkat ini.
+      pin_setup_confirm_message: Masukkan ulang PIN Anda untuk konfirmasi.
       pin_label: PIN
       enable_pin: Aktifkan kunci PIN
+      confirm_pin: Konfirmasi PIN
       unlock: Buka kunci
       pin_prompt: Masukkan PIN untuk melanjutkan.
       pin_invalid: Masukkan PIN 4 hingga 8 digit.

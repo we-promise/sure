@@ -9,8 +9,10 @@ vi:
       pin_lock: Khóa bằng mã PIN
       pin_setup_title: Thiết lập mã PIN
       pin_setup_message: Chọn mã PIN gồm 4-8 chữ số để khóa ứng dụng trên thiết bị này.
+      pin_setup_confirm_message: Nhập lại mã PIN để xác nhận.
       pin_label: Mã PIN
       enable_pin: Bật khóa bằng mã PIN
+      confirm_pin: Xác nhận mã PIN
       unlock: Mở khóa
       pin_prompt: Nhập mã PIN để tiếp tục.
       pin_invalid: Nhập mã PIN gồm 4-8 chữ số.

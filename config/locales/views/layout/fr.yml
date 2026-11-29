@@ -9,8 +9,10 @@ fr:
       pin_lock: Verrouillage par code PIN
       pin_setup_title: Configurer un code PIN
       pin_setup_message: Choisissez un code PIN de 4 à 8 chiffres pour verrouiller l'application sur cet appareil.
+      pin_setup_confirm_message: Confirmez votre code PIN.
       pin_label: Code PIN
       enable_pin: Activer le verrouillage par code PIN
+      confirm_pin: Confirmer le code PIN
       unlock: Déverrouiller
       pin_prompt: Saisissez votre code PIN pour continuer.
       pin_invalid: Saisissez un code PIN de 4 à 8 chiffres.

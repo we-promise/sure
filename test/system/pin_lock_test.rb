@@ -184,4 +184,58 @@ class PinLockTest < ApplicationSystemTestCase
 
     assert_selector "[data-pin-lock-target='overlay'][open]"
   end
+
+  test "wrong PIN confirmation does not save and returns to entry step" do
+    sign_in users(:family_admin)
+    visit transactions_path
+    page.execute_script("localStorage.removeItem('sure.pinLock.v1'); sessionStorage.removeItem('sure.pinLock.authenticated')")
+    page.driver.browser.navigate.refresh
+    visit settings_appearance_path
+
+    click_button "Enable PIN lock"
+    within "[data-pin-lock-target='overlay']" do
+      fill_in "PIN", with: "1234"
+      click_button "Enable PIN lock"
+    end
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+
+    # Wrong confirmation
+    within "[data-pin-lock-target='overlay']" do
+      fill_in "PIN", with: "5678"
+      click_button "Confirm PIN"
+    end
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+    assert_text "That PIN is incorrect."
+
+    # Verify PIN was not saved
+    page.driver.browser.navigate.refresh
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+  end
+
+  test "correct PIN confirmation saves and locks on next visit" do
+    sign_in users(:family_admin)
+    visit transactions_path
+    page.execute_script("localStorage.removeItem('sure.pinLock.v1'); sessionStorage.removeItem('sure.pinLock.authenticated')")
+    page.driver.browser.navigate.refresh
+    visit settings_appearance_path
+
+    click_button "Enable PIN lock"
+    within "[data-pin-lock-target='overlay']" do
+      fill_in "PIN", with: "1234"
+      click_button "Enable PIN lock"
+    end
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+
+    # Correct confirmation
+    within "[data-pin-lock-target='overlay']" do
+      fill_in "PIN", with: "1234"
+      click_button "Confirm PIN"
+    end
+    assert_no_selector "[data-pin-lock-target='overlay'][open]"
+    assert_text "PIN lock is enabled in this browser."
+
+    # Next visit requires unlock
+    page.driver.browser.navigate.refresh
+    assert_selector "[data-pin-lock-target='overlay'][open]"
+  end
 end

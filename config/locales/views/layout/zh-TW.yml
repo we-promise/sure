@@ -9,8 +9,10 @@ zh-TW:
       pin_lock: PIN 鎖定
       pin_setup_title: 設定 PIN
       pin_setup_message: 選擇 4 到 8 位數字的 PIN 以鎖定本裝置上的應用程式。
+      pin_setup_confirm_message: 請再次輸入 PIN 以確認。
       pin_label: PIN
       enable_pin: 啟用 PIN 鎖定
+      confirm_pin: 確認 PIN
       unlock: 解鎖
       pin_prompt: 輸入您的 PIN 以繼續。
       pin_invalid: 請輸入 4 到 8 位數字的 PIN。

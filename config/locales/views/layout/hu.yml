@@ -9,8 +9,10 @@ hu:
       pin_lock: PIN-zár
       pin_setup_title: PIN-kód beállítása
       pin_setup_message: Válassz 4-8 számjegyű PIN-kódot az alkalmazás zárásához ezen az eszközön.
+      pin_setup_confirm_message: Írja be újra a PIN-kódot megerősítéshez.
       pin_label: PIN-kód
       enable_pin: PIN-zár bekapcsolása
+      confirm_pin: PIN-kód megerősítése
       unlock: Feloldás
       pin_prompt: A folytatáshoz add meg a PIN-kódodat.
       pin_invalid: Adj meg egy 4-8 számjegyű PIN-kódot.

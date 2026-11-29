@@ -9,8 +9,10 @@ de:
       pin_lock: PIN-Sperre
       pin_setup_title: PIN einrichten
       pin_setup_message: Wähle eine PIN mit 4 bis 8 Ziffern, um die App auf diesem Gerät zu sperren.
+      pin_setup_confirm_message: PIN zur Bestätigung erneut eingeben.
       pin_label: PIN
       enable_pin: PIN-Sperre aktivieren
+      confirm_pin: PIN bestätigen
       unlock: Entsperren
       pin_prompt: Gib deine PIN ein, um fortzufahren.
       pin_invalid: Gib eine PIN mit 4 bis 8 Ziffern ein.
