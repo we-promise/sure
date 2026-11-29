@@ -308,8 +308,11 @@ class CreditCard < ApplicationRecord
   end
 
   # Takes the closed balance when the caller already has it, so the Overview
-  # does not build the statement cycle a second time.
-  def minimum_payment_shortfall?(as_of: Date.current, balance: last_statement_balance_money(as_of: as_of))
+  # does not build the statement cycle a second time. A statement whose
+  # `remaining` is zero is paid, so paying only its minimum no longer applies.
+  def minimum_payment_shortfall?(as_of: Date.current, balance: last_statement_balance_money(as_of: as_of), remaining: nil)
+    return false if remaining&.zero?
+
     minimum = minimum_payment_for(balance, as_of: as_of)
     return false if balance.nil? || minimum.nil?
 
