@@ -209,6 +209,10 @@ class Trade::VestForm
         shown = old_taxes.find { |tax| tax.id == generated_tax_id } if generated_tax_id.present?
         self.generated_tax = self.class.generated_tax_of(entry, old_taxes) || (self.class.tax_line_of(shown) if shown)
       end
+      # Checked again against the sale read under the lock: a save that went
+      # first may have removed it, and a new one replays after other sales.
+      raise ActiveRecord::Rollback unless lot_left_for_sale?(sale)
+
       vest = entry || account.entries.new(entryable: Trade.new(security: security))
       vest.assign_attributes(name: Trade.build_name("vest", received_qty, vest.trade.security.ticker), date: date, amount: shares_value, currency: currency)
       vest.trade.assign_attributes(
@@ -242,6 +246,7 @@ class Trade::VestForm
       end
       @entry = vest
     end
+    return false if errors.any?
 
     account.sync_later
     EntryScheduledSyncJob.schedule_for(@entry)
@@ -330,11 +335,23 @@ class Trade::VestForm
 
       if sale_qty > received_qty
         errors.add(:base, I18n.t("vests.form.sold_exceeds_received"))
-      elsif account&.cost_basis_fifo? && sale_qty > received_qty - (elsewhere = sold_from_lot_elsewhere)
-        # Only fifo sales name a lot; under average every lot is relieved pro rata.
-        errors.add(:base, I18n.t("vests.form.sold_exceeds_lot", qty: elsewhere.to_s("F")))
+      else
+        lot_left_for_sale?(entry && self.class.parts_of(entry).third)
       end
       errors.add(:base, I18n.t("vests.form.sold_fee_exceeds_proceeds")) if sale_fee > sale_qty * sale_price
+    end
+
+    # Under fifo the sale for taxes names the vest's lot, so it has to fit in
+    # what the sales before it leave there; under average every lot is
+    # relieved pro rata. Adds the error when it doesn't fit.
+    def lot_left_for_sale?(sale)
+      return true unless sold? && account&.cost_basis_fifo?
+
+      elsewhere = sold_from_lot_elsewhere(sale)
+      return true if sale_qty <= received_qty - elsewhere
+
+      errors.add(:base, I18n.t("vests.form.sold_exceeds_lot", qty: elsewhere.to_s("F")))
+      false
     end
 
     # Shares other sales take from this vest's own lot between the vest and
@@ -342,11 +359,10 @@ class Trade::VestForm
     # by date, then entry time, a sale after a purchase entered at the same
     # time, then id (Holding::PortfolioCache#trades), so a sale before the
     # vest finds no lot to take from and a later one takes what's left.
-    def sold_from_lot_elsewhere
+    def sold_from_lot_elsewhere(sale)
       day = ActiveModel::Type::Date.new.cast(date)
       return BigDecimal("0") unless entry && day
 
-      sale = self.class.parts_of(entry).third
       before_sale = if sale
         [ "(entries.date, entries.created_at, entries.id) < (?, ?, ?)", day, sale.created_at, sale.id ]
       else
@@ -389,11 +405,12 @@ class Trade::VestForm
     end
 
     def stored_trade_values
-      [ [ :qty, received_qty ], [ :units_withheld, withheld_qty ], [ :price, vest_price ] ]
+      [ [ :qty, received_qty ], [ :units_withheld, withheld_qty ], [ :price, vest_price ],
+        [ :qty, sale_qty ], [ :price, sale_price ], [ :fee, sale_fee ] ]
     end
 
     def stored_amounts
-      [ shares_value, gross_pay, *taxes.map(&:amount) ]
+      [ shares_value, gross_pay, sale_proceeds, *taxes.map(&:amount) ]
     end
 
     def fits?(model, column, value)

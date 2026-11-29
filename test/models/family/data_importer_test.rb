@@ -1836,6 +1836,21 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal(-10, Trade::VestForm.parts_of(vest).third&.trade&.qty)
   end
 
+  test "a replayed sale for taxes the file doesn't link still has to fit the vest it stays linked to" do
+    export = vest_export(sold_qty: 10)
+    session = @family.import_sessions.create!(expected_chunks: 3)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    replay = ->(qty) { edit_trades(export) { |data| data.merge!("qty" => qty, "vest_trade_id" => nil) if data["vest_trade_id"] } }
+
+    Family::DataImporter.new(@family, replay.("-10"), import_session: session).import!
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, replay.("-71"), import_session: session).import!
+    end
+
+    vest = @family.entries.where(entryable_type: "Trade").find { |entry| entry.trade.vest? }
+    assert_equal(-10, Trade::VestForm.parts_of(vest).third.trade.qty, "the sale stays linked, at the size that fits")
+  end
+
   test "only a sale of shares can be a vest's sale for taxes" do
     export = vest_export(sold_qty: 10)
     buy = edit_trades(export) { |data| data.merge!("qty" => "10", "amount" => "100") if data["vest_trade_id"] }
