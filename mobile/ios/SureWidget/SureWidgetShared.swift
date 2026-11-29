@@ -36,6 +36,10 @@ struct SureWidgetSnapshot: Codable, Sendable {
     /// When the app loaded `netWorth`, if it came from the app's cache rather
     /// than the widget's own fetch.
     var netWorthUpdatedAt: Date?
+    /// Shared by the app from its offline cache rather than fetched just now.
+    var cached: Bool?
+    /// The cache had no update times, so `updatedAt` is only when it was shared.
+    var timeUnknown: Bool?
     var generation: Int?
 }
 
