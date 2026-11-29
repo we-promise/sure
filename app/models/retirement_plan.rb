@@ -284,7 +284,7 @@ class RetirementPlan < ApplicationRecord
         annual_contribution: projection(as_of: as_of).annual_contribution,
         expected_annual_return: expected_annual_return,
         inflation_rate: inflation_rate,
-        streams: streams_as_of(as_of).streams,
+        streams: RetirementPlan::Simulation.value_streams_on(streams_as_of(as_of).streams, as_of: as_of, inflation_rate: inflation_rate),
         birth_year: birth_year,
         end_age: end_age
       }
@@ -330,7 +330,7 @@ class RetirementPlan < ApplicationRecord
       annual = annual_living_costs(as_of)
       return unless annual.positive?
 
-      streams.create!(kind: "expense", source: "seeded_living_costs", indexed: true, base_year: as_of.year,
+      streams.create!(kind: "expense", source: "seeded_living_costs", indexed: true, valued_on: as_of,
                       name: I18n.t("retirement_plans.streams.seeded.living_costs"), annual_amount: annual)
     end
 
@@ -354,7 +354,7 @@ class RetirementPlan < ApplicationRecord
 
         end_date = projection.payoff_date || schedule.payoff_date
         # Twelve: AmortizationSchedule#payment_schedule is monthly.
-        streams.create!(kind: "expense", source: "seeded_loan", indexed: false, base_year: as_of.year, account: account, name: account.name,
+        streams.create!(kind: "expense", source: "seeded_loan", indexed: false, valued_on: as_of, account: account, name: account.name,
                         annual_amount: payment.amount * 12, currency: payment.currency.iso_code, end_year: end_date.year)
       end
     end
