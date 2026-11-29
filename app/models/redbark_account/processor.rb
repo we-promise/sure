@@ -73,9 +73,9 @@ class RedbarkAccount::Processor
     # one follows every sync. A refused save is logged once per window and
     # undone in memory.
     def update_credit_limit(account, owed)
-      return unless account.accountable_type == "CreditCard"
-
       card = account.accountable
+      return unless card.is_a?(CreditCard)
+
       if redbark_account.provider.presence&.downcase == "fiskil"
         available = redbark_account.available_balance
         return if owed.nil? || available.nil?
