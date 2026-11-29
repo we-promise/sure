@@ -65,6 +65,9 @@ class Api::V1::BaseController < ApplicationController
       # Manually verify the token (bypassing doorkeeper_authorize! which had scope issues)
       token_string = request.authorization&.split(" ")&.last
       access_token = Doorkeeper::AccessToken.by_token(token_string)
+      # Presenting a refreshed token proves the client received it, so the
+      # refresh token it replaced is retired, as doorkeeper_authorize! would.
+      access_token&.revoke_previous_refresh_token!
 
       # Check token validity and scope (read_write includes read access)
       has_sufficient_scope = access_token&.scopes&.include?("read") || access_token&.scopes&.include?("read_write")
@@ -313,6 +316,15 @@ class Api::V1::BaseController < ApplicationController
       date = Date.iso8601(value)
       date if date.year.positive?
     rescue Date::Error
+      nil
+    end
+
+    # A finite decimal, or nil for anything else. String#to_d would read "abc"
+    # as 0 and "12abc" as 12. exception: false does not cover a NUL byte.
+    def parse_decimal(raw)
+      value = BigDecimal(raw.to_s.strip, exception: false)
+      value if value&.finite?
+    rescue ArgumentError
       nil
     end
 
