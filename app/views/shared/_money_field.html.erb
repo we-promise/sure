@@ -158,7 +158,8 @@
         "mousedown"/"touchstart" (not "click") so preventDefault in the
         controller keeps focus in the input, which would otherwise dismiss
         the on-screen keyboard; "keydown.enter"/"keydown.space" cover
-        keyboard activation. %>
+        keyboard activation, and "click" (detail 0 only) assistive
+        technology that activates a button with a click alone. %>
     <%# -mt-1 takes back the field body's gap, so the closed row adds no height. %>
     <div class="-mt-1 grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 motion-reduce:transition-none data-[expanded]:grid-rows-[1fr]"
          data-money-field-target="operators"
@@ -167,7 +168,7 @@
         <div class="flex items-center gap-1 pt-3">
           <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ] ].each do |label, operator, aria_label| %>
             <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
-                  data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator", "money-field-operator-param": operator },
+                  data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator click->money-field#insertOperator", "money-field-operator-param": operator },
                   aria: { label: aria_label }) %>
           <% end %>
           <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",

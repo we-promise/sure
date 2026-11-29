@@ -233,9 +233,12 @@ export default function evaluateAmountExpression(value, options = {}) {
   // Each operand's decimal places, so a sum or product can be cleaned of
   // float drift: 1.005+0.2 adds to 1.2049999999999998 in binary, but is
   // exactly 1.205, which then rounds to 1.21 like a typed 1.205 would.
+  // Trailing zeros add no decimal places ("1.005000" counts 3).
   // A quotient has no fixed number of decimals and is left as computed.
   const decimals = numberTokens.map((t, i) =>
-    options.precision === 0 && !isFactor(i) ? 0 : (t.trim().match(/[.,](\d*)$/)?.[1].length ?? 0),
+    options.precision === 0 && !isFactor(i)
+      ? 0
+      : (t.trim().match(/[.,](\d*)$/)?.[1].replace(/0+$/, "").length ?? 0),
   )
   const settle = (value, places) =>
     places === null || places > 20 ? value : Number(value.toFixed(places))

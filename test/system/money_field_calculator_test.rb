@@ -203,6 +203,22 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "16.80" }
   end
 
+  test "operators insert once on a click without a press, and once on a real click" do
+    amount = find("[data-money-field-target='amount']")
+    amount.click
+    find("button[aria-label='Show calculator']").click
+    amount.send_keys "12"
+
+    # Assistive technology: a click alone, with detail 0.
+    execute_script("document.querySelector(\"button[aria-label='Add']\").click()")
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+" }
+
+    amount.send_keys "4"
+    # A pointer press inserts on mousedown; its click must not insert again.
+    find("button[aria-label='Multiply']").click
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+4*" }
+  end
+
   test "a held press keeps the row and the result in place until its click" do
     amount = find("[data-money-field-target='amount']")
     amount.click

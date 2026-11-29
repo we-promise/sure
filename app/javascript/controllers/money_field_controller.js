@@ -336,8 +336,13 @@ export default class extends Controller {
   // from blurring (which would otherwise dismiss the on-screen keyboard).
   // Also bound to "keydown.enter"/"keydown.space" for keyboard activation;
   // preventDefault there is harmless (DS::Button is type="button", and the
-  // only other default it'd stop is page scroll on Space).
+  // only other default it'd stop is page scroll on Space) and keeps the key
+  // from also activating the button as a click.
+  // And bound to "click" for assistive technology, which can activate a
+  // button with a click alone (detail 0). A click that follows a press has
+  // detail > 0 and is skipped, so the operator is inserted once.
   insertOperator(event) {
+    if (event.type === "click" && event.detail !== 0) return;
     event.preventDefault();
     // Never change a disabled amount, whatever reached the button.
     if (this.amountTarget.disabled) return;

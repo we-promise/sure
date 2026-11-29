@@ -750,6 +750,9 @@ describe("formatFixedAmount", () => {
     assert.equal(formatFixedAmount(evaluateAmountExpression("-1.005-0.2"), 2), "-1.21")
     assert.equal(formatFixedAmount(evaluateAmountExpression("0.335*3"), 2), "1.01")
     assert.equal(evaluateAmountExpression("0.1+0.2"), 0.3)
+    // Trailing zeros add no decimal places, so they do not change the result.
+    assert.equal(evaluateAmountExpression("1.005000000000000000000+0.2"), 1.205)
+    assert.equal(formatFixedAmount(evaluateAmountExpression("1,00500+0,20"), 2), "1.21")
     assert.equal(evaluateAmountExpression("100/3+1"), 100 / 3 + 1)
   })
 })
