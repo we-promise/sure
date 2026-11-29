@@ -307,36 +307,69 @@ export function formatUnroundedAmount(amount) {
   return fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed
 }
 
+// Rounds a plain number's text to `precision` decimals, digit by digit, so
+// the amount is rounded as written, halves away from zero. toFixed rounds
+// the binary value instead: a half the float stores a little below (16.805
+// is 16.80499...) rounds down, so 12,505+4,3 gave 16,80; and past about 16
+// significant digits it invents digits (0.1 at 18 decimals is
+// "0.100000000000000006"). A result that rounds to zero is "0.00", never
+// "-0.00".
+function roundDecimalText(plain, precision) {
+  const negative = plain.startsWith("-")
+  const [whole, fraction = ""] = plain.replace(/^[+-]/, "").split(".")
+  const padded = fraction.padEnd(precision + 1, "0")
+  let units = BigInt(`${whole}${padded.slice(0, precision)}`)
+  if (padded[precision] >= "5") units += 1n
+
+  const digits = units.toString().padStart(precision + 1, "0")
+  const text =
+    precision === 0 ? digits : `${digits.slice(0, -precision)}.${digits.slice(-precision)}`
+  return negative && units !== 0n ? `-${text}` : text
+}
+
+// A parsed amount rounded to `precision` decimals, as dot text. Rounds the
+// number's shortest decimal text ("16.805"), which keeps amounts with many
+// digits exact, e.g. 50000000000000.125 to 50000000000000.13.
+export function formatFixedAmount(amount, precision) {
+  if (!Number.isFinite(amount)) return amount.toFixed(precision)
+
+  const text = plainDecimalText(Math.abs(amount))
+  return roundDecimalText(amount < 0 ? `-${text}` : text, precision)
+}
+
+// A plain number rounded to `precision` decimals on its text, as dot text;
+// null for anything that is not a plain number. A field that keeps 18
+// decimals rounds what was typed, since a JS number keeps only about 16
+// significant digits.
+export function fixedPlainNumberText(text, precision) {
+  const plain = plainNumberText(text)
+  return plain === null ? null : roundDecimalText(plain, precision)
+}
+
+// The shortest decimal text of a non-negative finite number, without the
+// exponent String() uses below 1e-6 and from 1e21 ("1e-7" is "0.0000001").
+function plainDecimalText(magnitude) {
+  const [coefficient, exponentText] = String(magnitude).split("e")
+  if (exponentText === undefined) return coefficient
+
+  const exponent = Number(exponentText)
+  const [lead, rest = ""] = coefficient.split(".")
+  const digits = `${lead}${rest}`
+  const point = lead.length + exponent
+  if (point <= 0) return `0.${"0".repeat(-point)}${digits}`
+  if (point >= digits.length) return `${digits}${"0".repeat(point - digits.length)}`
+  return `${digits.slice(0, point)}.${digits.slice(point)}`
+}
+
 // Formats a parsed amount back into field text, matching whichever decimal
 // separator the raw text the user typed actually used. `toFixed` always
 // renders a dot (it isn't locale-aware), so without this a comma typed as
 // "12,50" would flip back to "12.50" the instant the field is normalized —
 // exported as a pure function (no DOM) so the round trip is covered by a
 // plain unit test rather than only trusted to work inside a real browser.
-// A plain number rounded to `precision` decimals on its text, half away
-// from zero, as dot text; null for anything that is not a plain number.
-// toFixed on a JS number invents digits past about 16 significant ones
-// (0.1 at 18 decimals is "0.100000000000000006"), so a field that keeps
-// 18 decimals rounds what was typed instead.
-export function fixedPlainNumberText(text, precision) {
-  const plain = plainNumberText(text)
-  if (plain === null) return null
-
-  const negative = plain.startsWith("-")
-  const [whole, fraction = ""] = plain.replace(/^-/, "").split(".")
-  const padded = fraction.padEnd(precision + 1, "0")
-  let units = BigInt(`${whole}${padded.slice(0, precision)}`)
-  if (padded[precision] >= "5") units += 1n
-
-  const digits = units.toString().padStart(precision + 1, "0")
-  const fixed =
-    precision === 0 ? digits : `${digits.slice(0, -precision)}.${digits.slice(-precision)}`
-  return negative && units !== 0n ? `-${fixed}` : fixed
-}
-
 export function formatAmountForDisplay(amount, precision, raw) {
   const formatted =
-    precision === null ? formatUnroundedAmount(amount) : amount.toFixed(precision)
+    precision === null ? formatUnroundedAmount(amount) : formatFixedAmount(amount, precision)
   return typeof raw === "string" && raw.includes(",")
     ? formatted.replace(".", ",")
     : formatted
@@ -371,7 +404,7 @@ export function precisionFromStep(step) {
 // "min" or "max" for the bound that is violated, or null when the amount is
 // within bounds (a missing/non-finite bound is not enforced).
 export function amountBoundViolation(amount, { min, max, precision = null } = {}) {
-  const submitted = precision === null ? amount : Number(amount.toFixed(precision))
+  const submitted = precision === null ? amount : Number(formatFixedAmount(amount, precision))
   if (Number.isFinite(min) && submitted < min) return "min"
   if (Number.isFinite(max) && submitted > max) return "max"
   return null

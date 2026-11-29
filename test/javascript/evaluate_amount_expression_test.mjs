@@ -12,6 +12,7 @@ const {
   default: evaluateAmountExpression,
   amountBoundViolation,
   fixedPlainNumberText,
+  formatFixedAmount,
   formatAmountForDisplay,
   hasWholeNumberGrouping,
   plainNumberText,
@@ -761,5 +762,38 @@ describe("fixedPlainNumberText", () => {
     assert.equal(fixedPlainNumberText("12+4", 2), null)
     assert.equal(fixedPlainNumberText("1.234,56", 2), null)
     assert.equal(fixedPlainNumberText("", 2), null)
+  })
+})
+
+describe("formatFixedAmount", () => {
+  it("rounds a half up as written, though the float stores it a little below", () => {
+    assert.equal(formatFixedAmount(12.505 + 4.3, 2), "16.81")
+    assert.equal(formatFixedAmount(1.005, 2), "1.01")
+    assert.equal(formatFixedAmount(2.675, 2), "2.68")
+    assert.equal(formatFixedAmount(37.5, 0), "38")
+  })
+
+  it("rounds negative halves away from zero and never shows -0", () => {
+    assert.equal(formatFixedAmount(-1.005, 2), "-1.01")
+    assert.equal(formatFixedAmount(-0.004, 2), "0.00")
+  })
+
+  it("keeps float drift out and rounds many digits exactly", () => {
+    assert.equal(formatFixedAmount(0.1 + 0.2, 2), "0.30")
+    assert.equal(formatFixedAmount(50000000000000.125, 2), "50000000000000.13")
+    assert.equal(formatFixedAmount(1.5e-7, 8), "0.00000015")
+    assert.equal(formatFixedAmount(1e21, 2), "1000000000000000000000.00")
+  })
+
+  it("rounds a plain number and the same value typed as an expression alike", () => {
+    assert.equal(fixedPlainNumberText("2.675", 2), "2.68")
+    assert.equal(formatFixedAmount(evaluateAmountExpression("2,675+0"), 2), "2.68")
+    assert.equal(formatAmountForDisplay(12.505 + 4.3, 2, "12,505+4,3"), "16,81")
+  })
+
+  it("is what the bound check compares", () => {
+    // 1.005 is submitted as 1.01, so it meets min 1.01 and exceeds max 1.
+    assert.equal(amountBoundViolation(1.005, { min: 1.01, precision: 2 }), null)
+    assert.equal(amountBoundViolation(1.005, { max: 1, precision: 2 }), "max")
   })
 })

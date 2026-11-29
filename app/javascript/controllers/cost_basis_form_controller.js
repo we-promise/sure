@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus"
+import { formatFixedAmount } from "utils/evaluate_amount_expression"
 import submittedAmount from "utils/submitted_amount"
 
 // cost_basis stores the per-share cost with four decimals.
@@ -39,7 +40,7 @@ export default class extends Controller {
     const perShare = submittedAmount(this.application, this.perShareTarget)
     if (perShare === null) return
     const qty = this.qtyValue || 1
-    this.totalTarget.value = (perShare * qty).toFixed(2)
+    this.totalTarget.value = formatFixedAmount(perShare * qty, 2)
   }
 
   // At least two decimals, more only when the value needs them.

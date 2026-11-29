@@ -8,6 +8,20 @@ class LoansControllerTest < ActionDispatch::IntegrationTest
     @account = accounts(:loan)
   end
 
+  test "rate change rows of a fixed loan disable their calculator operators" do
+    @account.loan.update!(start_date: Date.new(2024, 1, 1), variable_rate_schedule: { "2026-01-01" => "6" })
+
+    { "fixed" => 4, "variable" => 0 }.each do |rate_type, disabled_operators|
+      @account.loan.update!(rate_type: rate_type)
+      get edit_loan_path(@account)
+
+      assert_response :success
+      operators = "[data-loan-rate-changes-target=rows] [data-rate-change-row] button[data-money-field-operator-param]"
+      assert_select operators, count: 4
+      assert_select "#{operators}[disabled]", count: disabled_operators
+    end
+  end
+
   test "old forms without a schedule snapshot cannot overwrite provider rows or account fields" do
     @account.loan.update!(rate_type: "variable", start_date: Date.new(2024, 1, 1),
                           variable_rate_schedule: { "2026-01-01" => "6" })

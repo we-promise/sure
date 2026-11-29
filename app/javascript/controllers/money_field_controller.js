@@ -7,6 +7,7 @@ import evaluateAmountExpression, {
   formatUnroundedAmount,
   hasWholeNumberGrouping,
   fixedPlainNumberText,
+  formatFixedAmount,
   plainNumberText,
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
@@ -443,7 +444,7 @@ export default class extends Controller {
     const plain = plainNumberText(text);
     const fixed =
       plain !== null && Number(plain) === value ? fixedPlainNumberText(text, precision) : null;
-    return fixed ?? value.toFixed(precision);
+    return fixed ?? formatFixedAmount(value, precision);
   }
 
   #withRawSeparator(text, raw) {
