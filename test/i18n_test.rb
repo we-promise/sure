@@ -145,6 +145,21 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty missing, "bills.index.notices_heading is missing for: #{missing.join(", ")}"
   end
 
+  # The lot picker reads the shares left in a lot wherever it knows them.
+  # Fallbacks would show that label in English in a locale that translates
+  # the plain one, so each such locale carries both, with the same
+  # placeholders as English.
+  def test_lot_option_left_exists_wherever_lot_option_is_translated
+    locales = Dir[File.expand_path("../config/locales/views/trades/*.yml", __dir__)].map { |file| File.basename(file, ".yml") }
+    expected = I18n.t("trades.show.lot_option_left", locale: :en).scan(/%\{(\w+)\}/).sort
+    wrong = locales.sort.select { |locale| I18n.t("trades.show.lot_option", locale: locale, fallback: false, default: nil) }.reject do |locale|
+      label = I18n.t("trades.show.lot_option_left", locale: locale, fallback: false, default: nil)
+      label && label.scan(/%\{(\w+)\}/).sort == expected
+    end
+
+    assert_empty wrong, "trades.show.lot_option_left is missing or has other placeholders for: #{wrong.join(", ")}"
+  end
+
   # The Auto Matches date cell adds "N days apart" under the date. Fallbacks
   # would show it in English inside an otherwise translated table.
   def test_auto_matches_days_apart_exists_for_each_auto_matches_locale
