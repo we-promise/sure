@@ -90,17 +90,6 @@ class Security::Split < ApplicationRecord
       counts
     end
 
-    # The product of the splits after `from` and on or before `to`: a split on
-    # its ex-date is already in that day's shares. Every reader of a split
-    # range goes through here, whether its splits are preloaded or not.
-    def factor_between(splits, from, to)
-      return Rational(1) if from.nil? || to.nil? || from >= to
-
-      splits.reduce(Rational(1)) do |factor, split|
-        split.ex_date > from && split.ex_date <= to ? factor * split.ratio : factor
-      end
-    end
-
     # Every account with a holding or a trade in the security, in any family:
     # a split changes all of their share counts. One job each, enqueued after
     # the write commits (ApplicationJob.enqueue_after_transaction_commit).

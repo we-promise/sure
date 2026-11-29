@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Security::MergerTest < ActiveSupport::TestCase
-  include EntriesTestHelper
+  include EntriesTestHelper, ActiveJob::TestHelper
 
   setup do
     @account = accounts(:investment)
@@ -100,6 +100,31 @@ class Security::MergerTest < ActiveSupport::TestCase
     Security::Merger.new(from: @placeholder, into: @listed).merge!
 
     assert_equal @listed, Security::Merger.new(from: stale, into: @listed).merge!
+  end
+
+  test "a merge keeps the source's manual split over the target's provider split, and logs the dropped terms" do
+    ex_date = 10.days.ago.to_date
+    manual = Security::Split.create!(security: @placeholder, ex_date: ex_date, numerator: 2, denominator: 1, source: "manual")
+    provided = Security::Split.create!(security: @listed, ex_date: ex_date, numerator: 3, denominator: 1, source: "snaptrade")
+
+    assert_difference -> { DebugLogEntry.where(category: "security_split").count }, 1 do
+      Security::Merger.new(from: @placeholder, into: @listed).merge!
+    end
+
+    assert_equal [ [ manual.id, "manual", 2 ] ], @listed.splits.reload.map { |split| [ split.id, split.source, split.numerator ] }
+    assert_not Security::Split.exists?(provided.id)
+  end
+
+  # A split changes the share count of every account holding the target, not
+  # only of the accounts that referenced the source.
+  test "a split moved onto the target rebuilds an account that only held the target" do
+    other = families(:empty).accounts.create!(name: "Target only", balance: 0, cash_balance: 0, currency: "USD", accountable: Investment.new)
+    other.holdings.create!(security: @listed, date: 1.day.ago.to_date, qty: 5, price: 10, amount: 50, currency: "USD")
+    Security::Split.create!(security: @placeholder, ex_date: 10.days.ago.to_date, numerator: 2, denominator: 1, source: "manual")
+
+    assert_enqueued_with(job: SecuritySplitRematerializeJob, args: [ other, @listed ]) do
+      Security::Merger.new(from: @placeholder, into: @listed).merge!
+    end
   end
 
   private

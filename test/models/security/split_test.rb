@@ -54,22 +54,6 @@ class Security::SplitTest < ActiveSupport::TestCase
     assert_equal 1, @security.split_factor_between(@ex_date, @ex_date + 29)
     assert_equal 6, @security.split_factor_between(@ex_date - 1, @ex_date + 30)
   end
-  # One definition of "after the first date, on or before the second" for every
-  # reader, preloaded or not.
-  test "the shared factor takes the splits after the first date and on or before the second" do
-    splits = [
-      @security.splits.new(ex_date: @ex_date, numerator: 2, denominator: 1),
-      @security.splits.new(ex_date: @ex_date + 30, numerator: 3, denominator: 1)
-    ]
-
-    assert_equal 1, Security::Split.factor_between(splits, @ex_date - 10, @ex_date - 1)
-    assert_equal 2, Security::Split.factor_between(splits, @ex_date - 1, @ex_date)
-    assert_equal 1, Security::Split.factor_between(splits, @ex_date, @ex_date + 29)
-    assert_equal 6, Security::Split.factor_between(splits, @ex_date - 1, @ex_date + 30)
-    assert_equal 1, Security::Split.factor_between(splits, @ex_date + 30, @ex_date - 1), "a reversed range takes nothing"
-    assert_equal 1, Security::Split.factor_between(splits, nil, @ex_date)
-    assert_equal 1, Security::Split.factor_between(splits, @ex_date - 1, nil)
-  end
 
   test "an unknown source is refused" do
     assert_not @security.splits.new(ex_date: @ex_date, numerator: 2, denominator: 1, source: "yahoo").valid?
