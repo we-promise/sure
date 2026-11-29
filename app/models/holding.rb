@@ -111,36 +111,38 @@ class Holding < ApplicationRecord
   # and only while they add up to it (HoldingLot.in_partition). Any other
   # row, or an open lot with no cost, is unknown: the trades' pooled average
   # is the average method's figure, not this one.
-  def self.fifo_avg_costs(holdings, rates: {})
+  def self.fifo_avg_costs(holdings)
     open_lots = open_lots_for(holdings)
+    rates = {}
 
     holdings.to_h do |holding|
       open = open_lots[holding.id]&.reject(&:opening?)
-      value = if open&.any? && open.none? { |lot| lot.unit_cost.nil? } && open.map(&:currency).uniq.one?
-        mean = Money.new(open.sum { |lot| lot.qty * lot.unit_cost } / open.sum(&:qty), open.first.currency)
-        lots_mean_in(mean, holding, rates)
+      value = if open&.any? && open.none? { |lot| lot.unit_cost.nil? }
+        costs = open.map { |lot| lot_cost_in(lot, holding.currency, rates) }
+        Money.new(costs.sum / open.sum(&:qty), holding.currency) if costs.none?(&:nil?)
       end
       [ holding.id, value ]
     end
   end
 
-  # Lots and the average method are costed in the account's currency; a
-  # provider can report the holding in another, so a mean is converted at the
-  # holding's date, and is unknown without a stored rate. The rate comes from
-  # the stored table only (never the provider), since costs are read while a
-  # page renders. `rates` caches lookups, hits and misses, by currency pair
-  # and date; a batch shares one cache, so it looks each pair and date up once.
-  def self.lots_mean_in(mean, holding, rates = {})
-    from = mean.currency.iso_code
-    to = Money::Currency.new(holding.currency).iso_code
-    return mean if from == to
+  # What an open lot cost, in `currency`. A provider can report a holding in
+  # another currency than its lots, and a cost basis is what was paid then, so
+  # the lot converts at the rate for the day it was acquired, as a costed lot
+  # does in .avg_cost_lot_joins_sql, and is unknown without one. The rate
+  # comes from the stored table only (never the provider), since costs are
+  # read while a page renders; `rates` caches lookups, hits and misses, by
+  # currency pair and date.
+  def self.lot_cost_in(lot, currency, rates)
+    cost = lot.qty * lot.unit_cost
+    from = Money::Currency.new(lot.currency).iso_code
+    to = Money::Currency.new(currency).iso_code
+    return cost if from == to
 
-    key = [ from, to, holding.date ]
-    rate = rates.fetch(key) { rates[key] = ExchangeRate.find_stored_rate(from: from, to: to, date: holding.date)&.rate }
-    rate && mean.exchange_to(to, date: holding.date, custom_rate: rate)
-  rescue Money::ConversionError
-    nil
+    key = [ from, to, lot.acquired_on ]
+    rate = rates.fetch(key) { rates[key] = ExchangeRate.find_stored_rate(from: from, to: to, date: lot.acquired_on)&.rate }
+    cost * rate if rate
   end
+  private_class_method :lot_cost_in
 
   # Each holding's open lots, by holding id, the opening lot first and then by
   # acquisition: an array for the position's latest row while its stored lots
