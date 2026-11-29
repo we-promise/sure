@@ -825,6 +825,9 @@ class HoldingTest < ActiveSupport::TestCase
     end
 
     assert_equal queries_for.([ 3 ]), queries_for.([ 3, 4, 5 ])
+
+    own_currency = [ Holding.find(fifo_franc_holding([ [ "CHF", 10, 20 ] ], ticker: "FIFDC").id) ]
+    assert_empty capture_sql_queries { Holding.preload_avg_costs(own_currency) }.grep(/FROM "exchange_rates"/), "lots in the holding's currency need no rate"
   end
 
   test "a fifo batch looks each rate up once per currency pair and acquisition date" do
