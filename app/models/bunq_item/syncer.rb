@@ -1,0 +1,80 @@
+# frozen_string_literal: true
+
+class BunqItem::Syncer
+  include SyncStats::Collector
+
+  attr_reader :bunq_item
+
+  def initialize(bunq_item)
+    @bunq_item = bunq_item
+  end
+
+  def perform_sync(sync)
+    Rails.logger.info "BunqItem::Syncer - Starting sync for item #{bunq_item.id}"
+
+    # Phase 1: Import data from provider API
+    sync.update!(status_text: I18n.t("bunq_items.sync.status.importing")) if sync.respond_to?(:status_text)
+    bunq_item.import_latest_bunq_data(sync: sync)
+
+    # Phase 2: Collect setup statistics
+    finalize_setup_counts(sync)
+
+    # Phase 3: Process data for linked accounts
+    linked_bunq_accounts = bunq_item.linked_bunq_accounts.includes(account_provider: :account)
+    if linked_bunq_accounts.any?
+      sync.update!(status_text: I18n.t("bunq_items.sync.status.processing")) if sync.respond_to?(:status_text)
+      mark_import_started(sync)
+      bunq_item.process_accounts
+
+      # Phase 4: Schedule balance calculations
+      sync.update!(status_text: I18n.t("bunq_items.sync.status.calculating")) if sync.respond_to?(:status_text)
+      bunq_item.schedule_account_syncs(
+        parent_sync: sync,
+        window_start_date: sync.window_start_date,
+        window_end_date: sync.window_end_date
+      )
+
+      # Phase 5: Collect statistics
+      account_ids = linked_bunq_accounts.filter_map { |pa| pa.current_account&.id }
+      collect_transaction_stats(sync, account_ids: account_ids, source: "bunq")
+    end
+
+    # Mark sync health
+    collect_health_stats(sync, errors: nil)
+  rescue Provider::Bunq::AuthenticationError => e
+    bunq_item.update!(status: :requires_update)
+    collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])
+    raise
+  rescue => e
+    collect_health_stats(sync, errors: [ { message: e.message, category: "sync_error" } ])
+    raise
+  end
+
+  # Public: called by Sync after finalization
+  def perform_post_sync
+    # Override for post-sync cleanup if needed
+  end
+
+  private
+
+    def mark_import_started(sync)
+      # Mark that we're now processing imported data
+      sync.update!(status_text: I18n.t("bunq_items.sync.status.importing_data")) if sync.respond_to?(:status_text)
+    end
+
+    def finalize_setup_counts(sync)
+      sync.update!(status_text: I18n.t("bunq_items.sync.status.checking_setup")) if sync.respond_to?(:status_text)
+
+      unlinked_count = bunq_item.unlinked_accounts_count
+
+      if unlinked_count > 0
+        bunq_item.update!(pending_account_setup: true)
+        sync.update!(status_text: I18n.t("bunq_items.sync.status.needs_setup", count: unlinked_count)) if sync.respond_to?(:status_text)
+      else
+        bunq_item.update!(pending_account_setup: false)
+      end
+
+      # Collect setup stats
+      collect_setup_stats(sync, provider_accounts: bunq_item.bunq_accounts)
+    end
+end

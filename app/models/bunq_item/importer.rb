@@ -1,0 +1,174 @@
+# frozen_string_literal: true
+
+class BunqItem::Importer
+  include SyncStats::Collector
+  include BunqAccount::DataHelpers
+
+  attr_reader :bunq_item, :bunq_provider, :sync
+
+  def initialize(bunq_item, bunq_provider:, sync: nil)
+    @bunq_item = bunq_item
+    @bunq_provider = bunq_provider
+    @sync = sync
+  end
+
+  class CredentialsError < StandardError; end
+
+  def import
+    Rails.logger.info "BunqItem::Importer - Starting import for item #{bunq_item.id}"
+
+    credentials = bunq_item.bunq_credentials
+    unless credentials
+      raise CredentialsError, "No Bunq credentials configured for item #{bunq_item.id}"
+    end
+
+    # Step 1: Fetch and store all accounts
+    import_accounts(credentials)
+
+    # Step 2: For LINKED accounts only, fetch data
+    # Unlinked accounts just need basic info (name, balance) for the setup modal
+    linked_accounts = BunqAccount
+      .where(bunq_item_id: bunq_item.id)
+      .joins(:account_provider)
+
+    Rails.logger.info "BunqItem::Importer - Found #{linked_accounts.count} linked accounts to process"
+
+    linked_accounts.each do |bunq_account|
+      Rails.logger.info "BunqItem::Importer - Processing linked account #{bunq_account.id}"
+      import_account_data(bunq_account, credentials)
+    end
+
+    # Update raw payload on the item
+    bunq_item.upsert_bunq_snapshot!(stats)
+  rescue Provider::Bunq::AuthenticationError => e
+    bunq_item.update!(status: :requires_update)
+    raise
+  end
+
+  private
+
+    def stats
+      @stats ||= {}
+    end
+
+    def persist_stats!
+      return unless sync&.respond_to?(:sync_stats)
+      merged = (sync.sync_stats || {}).merge(stats)
+      sync.update_columns(sync_stats: merged)
+    end
+
+    def import_accounts(credentials)
+      Rails.logger.info "BunqItem::Importer - Fetching accounts"
+
+      accounts_data = bunq_provider.list_monetary_accounts
+
+      stats["api_requests"] = stats.fetch("api_requests", 0) + 1
+      stats["total_accounts"] = accounts_data.size
+
+      # Track upstream account IDs to detect removed accounts
+      upstream_account_ids = []
+
+      accounts_data.each do |account_data|
+        begin
+          bunq_account = import_account(account_data, credentials)
+          upstream_account_ids << bunq_account.bunq_account_id if bunq_account&.bunq_account_id.present?
+        rescue => e
+          Rails.logger.error "BunqItem::Importer - Failed to import account: #{e.message}"
+          stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
+          register_error(e, account_data: account_data)
+        end
+      end
+
+      persist_stats!
+
+      # Clean up accounts that no longer exist upstream
+      prune_removed_accounts(upstream_account_ids)
+    end
+
+    def import_account(account_data, credentials)
+      data = account_data.with_indifferent_access
+      bunq_account_id = data[:id].to_s
+      return nil if bunq_account_id.blank?
+
+      bunq_account = bunq_item.bunq_accounts.find_or_initialize_by(
+        bunq_account_id: bunq_account_id
+      )
+      bunq_account.upsert_from_bunq!(account_data)
+
+      stats["accounts_imported"] = stats.fetch("accounts_imported", 0) + 1
+      bunq_account
+    end
+
+    def import_account_data(bunq_account, credentials)
+      # Import transactions
+      import_transactions(bunq_account, credentials)
+    end
+
+    def import_transactions(bunq_account, credentials)
+      Rails.logger.info "BunqItem::Importer - Fetching transactions for account #{bunq_account.id}"
+
+      begin
+        # bunq has no date filter on the payment listing, so the window is what
+        # stops the paging: pages are newest-first and stop at the first one that
+        # holds nothing newer than the start date.
+        start_date = calculate_transaction_start_date(bunq_account)
+
+        transactions_data = bunq_provider.list_payments(
+          bunq_account.bunq_account_id,
+          since: start_date
+        )
+
+        stats["api_requests"] = stats.fetch("api_requests", 0) + 1
+
+        if transactions_data.any?
+          # The payload is the current snapshot of the sync window, not an
+          # append-only log: the processor deduplicates on bunq's payment id, and
+          # keeping only the window stops an encrypted jsonb column growing forever.
+          transactions_hashes = transactions_data.map { |t| sdk_object_to_hash(t) }
+          bunq_account.upsert_bunq_transactions_snapshot!(transactions_hashes)
+          stats["transactions_found"] = stats.fetch("transactions_found", 0) + transactions_data.size
+        end
+      rescue => e
+        Rails.logger.warn "BunqItem::Importer - Failed to fetch transactions: #{e.message}"
+        register_error(e, context: "transactions", account_id: bunq_account.id)
+      end
+    end
+
+    def calculate_transaction_start_date(bunq_account)
+      # Use user-specified start date if available
+      user_start = bunq_account.sync_start_date
+      return user_start if user_start.present?
+
+      # For accounts with existing transactions, use incremental sync
+      existing_count = (bunq_account.raw_transactions_payload || []).size
+      if existing_count >= 10 && bunq_item.last_synced_at.present?
+        # Incremental: go back 7 days from last sync to catch updates
+        (bunq_item.last_synced_at - 7.days).to_date
+      else
+        # Full sync: go back 90 days
+        90.days.ago.to_date
+      end
+    end
+
+    def prune_removed_accounts(upstream_account_ids)
+      return if upstream_account_ids.empty?
+
+      # Find accounts that exist locally but not upstream
+      removed = bunq_item.bunq_accounts
+        .where.not(bunq_account_id: upstream_account_ids)
+
+      if removed.any?
+        Rails.logger.info "BunqItem::Importer - Pruning #{removed.count} removed accounts"
+        removed.destroy_all
+      end
+    end
+
+    def register_error(error, **context)
+      stats["errors"] ||= []
+      stats["errors"] << {
+        message: error.message,
+        context: context.to_s,
+        timestamp: Time.current.iso8601
+      }
+    end
+end

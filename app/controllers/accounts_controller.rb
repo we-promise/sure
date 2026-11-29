@@ -860,5 +860,12 @@ class AccountsController < ApplicationController
         latest_sync = item.latest_sync_record
         @fio_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
       end
+
+      # Bunq sync stats
+      @bunq_sync_stats_map = {}
+      @bunq_items.each do |item|
+        latest_sync = item.syncs.ordered.first
+        @bunq_sync_stats_map[item.id] = latest_sync&.sync_stats || {}
+      end
     end
 end

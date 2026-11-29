@@ -1,0 +1,299 @@
+# frozen_string_literal: true
+
+class BunqItemsController < ApplicationController
+  ALLOWED_ACCOUNTABLE_TYPES = %w[Depository CreditCard Investment Loan OtherAsset OtherLiability Crypto Property Vehicle].freeze
+
+  before_action :set_bunq_item, only: [ :show, :edit, :update, :destroy, :sync, :setup_accounts, :complete_account_setup ]
+
+  def index
+    @bunq_items = Current.family.bunq_items.ordered
+  end
+
+  def show
+  end
+
+  def new
+    @bunq_item = Current.family.bunq_items.build
+  end
+
+  def edit
+  end
+
+  def create
+    @bunq_item = Current.family.bunq_items.build(bunq_item_params)
+    @bunq_item.name ||= "Bunq Connection"
+
+    if @bunq_item.save
+      redirect_to settings_providers_path, notice: t(".success"), status: :see_other
+    else
+      render_provider_panel("bunq", alert: @bunq_item.errors.full_messages.join(", "))
+    end
+  end
+
+  def update
+    if @bunq_item.update(bunq_item_params)
+      render_provider_panel("bunq", notice: t(".success"))
+    else
+      render_provider_panel("bunq", alert: @bunq_item.errors.full_messages.join(", "))
+    end
+  end
+
+  def destroy
+    @bunq_item.destroy_later
+    redirect_to settings_providers_path, notice: t(".success", default: "Scheduled Bunq connection for deletion.")
+  end
+
+  def sync
+    unless @bunq_item.syncing?
+      @bunq_item.sync_later
+    end
+
+    respond_to do |format|
+      format.html { redirect_back_or_to accounts_path }
+      format.json { head :ok }
+    end
+  end
+
+  # Collection actions for account linking flow
+
+  def preload_accounts
+    # Trigger a sync to fetch accounts from the provider
+    bunq_item = Current.family.bunq_items.first
+    unless bunq_item&.credentials_configured?
+      frame_redirect_to settings_providers_path, alert: t(".no_credentials_configured")
+      return
+    end
+
+    bunq_item.sync_later unless bunq_item.syncing?
+    redirect_to select_accounts_bunq_items_path(accountable_type: params[:accountable_type], return_to: params[:return_to])
+  end
+
+  def select_accounts
+    @accountable_type = params[:accountable_type]
+    @return_to = params[:return_to]
+
+    bunq_item = Current.family.bunq_items.first
+    unless bunq_item&.credentials_configured?
+      frame_redirect_to settings_providers_path, alert: t(".no_credentials_configured")
+      return
+    end
+
+    @bunq_accounts = bunq_item.bunq_accounts
+                                                .left_joins(:account_provider)
+                                                .where(account_providers: { id: nil })
+                                                .order(:name)
+  end
+
+  def link_accounts
+    bunq_item = Current.family.bunq_items.first
+    unless bunq_item&.credentials_configured?
+      redirect_to settings_providers_path, alert: t(".no_api_key")
+      return
+    end
+
+    selected_ids = params[:selected_account_ids] || []
+    if selected_ids.empty?
+      redirect_to select_accounts_bunq_items_path, alert: t(".no_accounts_selected")
+      return
+    end
+
+    accountable_type = params[:accountable_type] || "Depository"
+    created_count = 0
+    already_linked_count = 0
+    invalid_count = 0
+
+    bunq_item.bunq_accounts.where(id: selected_ids).find_each do |bunq_account|
+      # Skip if already linked
+      if bunq_account.account_provider.present?
+        already_linked_count += 1
+        next
+      end
+
+      # Skip if invalid name
+      if bunq_account.name.blank?
+        invalid_count += 1
+        next
+      end
+
+      # Create Sure account and link
+      link_bunq_account(bunq_account, accountable_type)
+      created_count += 1
+    rescue => e
+      Rails.logger.error "BunqItemsController#link_accounts - Failed to link account: #{e.message}"
+    end
+
+    if created_count > 0
+      bunq_item.sync_later unless bunq_item.syncing?
+      redirect_to accounts_path, notice: t(".success", count: created_count)
+    else
+      redirect_to select_accounts_bunq_items_path, alert: t(".link_failed")
+    end
+  end
+
+  def select_existing_account
+    @account = Current.family.accounts.find(params[:account_id])
+    @bunq_item = Current.family.bunq_items.first
+
+    unless @bunq_item&.credentials_configured?
+      frame_redirect_to settings_providers_path, alert: t(".no_credentials_configured")
+      return
+    end
+
+    @bunq_accounts = @bunq_item.bunq_accounts
+                                                      .left_joins(:account_provider)
+                                                      .where(account_providers: { id: nil })
+                                                      .order(:name)
+  end
+
+  def link_existing_account
+    account = Current.family.accounts.find(params[:account_id])
+    bunq_item = Current.family.bunq_items.first
+
+    unless bunq_item&.credentials_configured?
+      redirect_to settings_providers_path, alert: t(".no_api_key")
+      return
+    end
+
+    bunq_account = bunq_item.bunq_accounts.find(params[:bunq_account_id])
+
+    if bunq_account.account_provider.present?
+      redirect_to account_path(account), alert: t(".provider_account_already_linked")
+      return
+    end
+
+    bunq_account.ensure_account_provider!(account)
+    bunq_item.sync_later unless bunq_item.syncing?
+
+    redirect_to account_path(account), notice: t(".success", account_name: account.name)
+  end
+
+  def setup_accounts
+    @unlinked_accounts = @bunq_item.unlinked_bunq_accounts.order(:name)
+
+    if @unlinked_accounts.empty?
+      redirect_to accounts_path, notice: t(".all_accounts_linked")
+    end
+  end
+
+  def complete_account_setup
+    account_configs = params[:accounts] || {}
+
+    if account_configs.empty?
+      redirect_to setup_accounts_bunq_item_path(@bunq_item), alert: t(".no_accounts")
+      return
+    end
+
+    created_count = 0
+    skipped_count = 0
+
+    account_configs.each do |bunq_account_id, config|
+      next if config[:account_type] == "skip"
+
+      bunq_account = @bunq_item.bunq_accounts.find_by(id: bunq_account_id)
+      next unless bunq_account
+      next if bunq_account.account_provider.present?
+
+      accountable_type = infer_accountable_type(config[:account_type], config[:subtype])
+      account = create_account_from_bunq(bunq_account, accountable_type, config)
+
+      if account&.persisted?
+        bunq_account.ensure_account_provider!(account)
+        bunq_account.update!(sync_start_date: config[:sync_start_date]) if config[:sync_start_date].present?
+        created_count += 1
+      else
+        skipped_count += 1
+      end
+    rescue => e
+      Rails.logger.error "BunqItemsController#complete_account_setup - Error: #{e.message}"
+      skipped_count += 1
+    end
+
+    if created_count > 0
+      @bunq_item.sync_later unless @bunq_item.syncing?
+      redirect_to accounts_path, notice: t(".success", count: created_count)
+    elsif skipped_count > 0 && created_count == 0
+      redirect_to accounts_path, notice: t(".all_skipped")
+    else
+      redirect_to setup_accounts_bunq_item_path(@bunq_item), alert: t(".creation_failed", error: "Unknown error")
+    end
+  end
+
+  private
+
+    def set_bunq_item
+      @bunq_item = Current.family.bunq_items.find(params[:id])
+    end
+
+    def bunq_item_params
+      params.require(:bunq_item).permit(
+        :name,
+        :sync_start_date,
+        :api_key,
+        :api_base_url
+      )
+    end
+
+    def link_bunq_account(bunq_account, accountable_type)
+      accountable_class = validated_accountable_class(accountable_type)
+
+      account = Current.family.accounts.create!(
+        name: bunq_account.name,
+        balance: bunq_account.current_balance || 0,
+        currency: bunq_account.currency || "USD",
+        accountable: accountable_class.new
+      )
+
+      bunq_account.ensure_account_provider!(account)
+      account
+    end
+
+    def create_account_from_bunq(bunq_account, accountable_type, config)
+      accountable_class = validated_accountable_class(accountable_type)
+      accountable_attrs = {}
+
+      # Set subtype if the accountable supports it
+      if config[:subtype].present? && accountable_class.respond_to?(:subtypes)
+        accountable_attrs[:subtype] = config[:subtype]
+      end
+
+      Current.family.accounts.create!(
+        name: bunq_account.name,
+        balance: config[:balance].present? ? config[:balance].to_d : (bunq_account.current_balance || 0),
+        currency: bunq_account.currency || "USD",
+        accountable: accountable_class.new(accountable_attrs)
+      )
+    end
+
+    def infer_accountable_type(account_type, subtype = nil)
+      case account_type&.downcase
+      when "depository"
+        "Depository"
+      when "credit_card"
+        "CreditCard"
+      when "investment"
+        "Investment"
+      when "loan"
+        "Loan"
+      when "other_asset"
+        "OtherAsset"
+      when "other_liability"
+        "OtherLiability"
+      when "crypto"
+        "Crypto"
+      when "property"
+        "Property"
+      when "vehicle"
+        "Vehicle"
+      else
+        "Depository"
+      end
+    end
+
+    def validated_accountable_class(accountable_type)
+      unless ALLOWED_ACCOUNTABLE_TYPES.include?(accountable_type)
+        raise ArgumentError, "Invalid accountable type: #{accountable_type}"
+      end
+
+      accountable_type.constantize
+    end
+end

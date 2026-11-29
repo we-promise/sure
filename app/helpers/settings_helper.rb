@@ -137,6 +137,9 @@ module SettingsHelper
     when "sharesight"
       return { status: :off } unless @sharesight_items&.any?
       sync_based_summary(key)
+    when "bunq"
+      return { status: :off } unless @bunq_items&.any?
+      sync_based_summary(key)
     else
       { status: :off }
     end
