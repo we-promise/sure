@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Trade::VestFormTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   setup do
     @account = accounts(:investment)
     @family = @account.family
@@ -450,11 +452,14 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal 80, expenses.find { |ct| ct.category.id == @state.id }.total
   end
 
-  test "saving schedules the fallback sync for the vest's date" do
-    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, date: 1.week.from_now.to_date)
-    EntryScheduledSyncJob.expects(:schedule_for).with { |entry| entry.trade&.vest? }
+  test "saving schedules the fallback sync for just after midnight on the vest's date, in the family's zone" do
+    @family.update!(timezone: "America/Los_Angeles")
+    date = 1.week.from_now.to_date
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, date: date)
 
     assert form.save, form.errors.full_messages.to_sentence
+    assert_enqueued_with(job: EntryScheduledSyncJob, args: [ form.entry.id, @account.id ],
+                         at: date.in_time_zone("America/Los_Angeles") + 5.minutes)
   end
 
   test "saving an existing vest locks it first, so overlapping saves of its taxes queue up" do

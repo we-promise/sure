@@ -41,7 +41,7 @@
           <div class="grid grid-cols-3 gap-2">
             <%= tax.text_field :name, label: t("vests.form.tax_name"), placeholder: t("vests.form.tax_name_placeholder") %>
             <%= tax.select :category_id, categories, { label: t("vests.form.tax_category"), include_blank: t("vests.form.no_category") } %>
-            <%= tax.money_field :amount, label: t("vests.form.tax_amount"), step: "any", min: 0, disable_currency: true, default_currency: form_model.currency %>
+            <%= tax.money_field :amount, label: t("vests.form.tax_amount"), step: "any", precision: 4, min: 0, disable_currency: true, default_currency: form_model.currency %>
           </div>
         <% end %>
       <% end %>

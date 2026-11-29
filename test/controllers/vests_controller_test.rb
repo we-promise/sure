@@ -59,6 +59,13 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[name='vest[vested_qty]'][value='100.0']"
   end
 
+  test "the vest screen shows a tax to the places it's stored, so saving it unchanged keeps it" do
+    vest = create_vest(tax_amount: BigDecimal("300.1234"))
+
+    get vest_url(vest)
+    assert_select "[name='vest[tax_lines][0][amount]'][value='300.1234']"
+  end
+
   test "saving the vest screen updates the shares, the income, and the taxes together" do
     vest = create_vest
     part_ids = vest.vest_parts.pluck(:id).sort
@@ -108,8 +115,9 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
-    def create_vest
-      form = Trade::VestForm.new(account: @account, **vest_params.merge(tax_lines: vest_params[:tax_lines].values))
+    def create_vest(**overrides)
+      params = vest_params(**overrides)
+      form = Trade::VestForm.new(account: @account, **params.merge(tax_lines: params[:tax_lines].values))
       assert form.save, form.errors.full_messages.to_sentence
       form.entry
     end
