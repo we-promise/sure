@@ -1234,6 +1234,7 @@ class Family::DataImporter
       # would otherwise leave it with whichever came last.
       parts_listed_twice = records.flat_map { |record| Array(record.dig("data", "vest_part_transaction_ids")) }
                                   .tally.select { |_, count| count > 1 }.keys.to_set
+      vests_with_sales = records.filter_map { |record| record.dig("data", "vest_trade_id").presence }.to_set
 
       records.each do |record|
         data = record["data"]
@@ -1291,7 +1292,7 @@ class Family::DataImporter
           entry.source = session_entry_source
         end
 
-        next invalid_record!("Trade", "vest_trade_id", old_id) if kept_sale_no_longer_fits?(entry, trade, old_id, records)
+        next invalid_record!("Trade", "vest_trade_id", old_id) if kept_link_no_longer_fits?(entry, data, vests_with_sales)
 
         entry.save!
         imported[old_id] = entry
@@ -1362,15 +1363,21 @@ class Family::DataImporter
       sale.update!(vest_entry: vest)
     end
 
-    # A replayed vest has to still fit its sale for taxes: enough shares, the
-    # same security and account. A sale in the same file is checked when it
-    # links; one kept from before is checked here.
-    def kept_sale_no_longer_fits?(entry, trade, old_id, records)
-      return false unless entry.persisted? && trade.vest?
-      return false if records.any? { |record| record.dig("data", "vest_trade_id") == old_id }
+    # A replayed vest and its sale for taxes have to still fit each other:
+    # enough shares, the same security and account. A link the file names is
+    # checked when the sale links; one kept from before, which the file
+    # leaves out, is checked here, before the replay is saved.
+    def kept_link_no_longer_fits?(entry, data, vests_with_sales)
+      return false unless entry.persisted?
 
-      sale = entry.vest_parts.find(&:trade?)
-      sale.present? && !vest_sale_for?(entry, sale)
+      if entry.trade.vest?
+        return false if vests_with_sales.include?(data["id"])
+
+        sale = entry.vest_parts.find(&:trade?)
+        sale.present? && !vest_sale_for?(entry, sale)
+      else
+        data["vest_trade_id"].blank? && entry.vest_entry.present? && !vest_sale_for?(entry.vest_entry, entry)
+      end
     end
 
     # A vest has at most one sale for taxes: a sale, not a transfer out, of
