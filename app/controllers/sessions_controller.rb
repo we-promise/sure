@@ -594,7 +594,7 @@ class SessionsController < ApplicationController
     def log_unverified_jit_block(auth, email_verified)
       email = auth.info&.email
       return if email.blank? || email_verified
-      return if User.exists?(email: email)
+      return if User.find_by_email_with_legacy_fallback(email)
       return unless Invitation.pending.exists?(email: email) ||
         (!AuthConfig.jit_link_only? && AuthConfig.allowed_oidc_domain?(email))
 

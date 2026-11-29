@@ -1236,6 +1236,36 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
     assert Rails.cache.read("mobile_sso_link:#{linking_code}").present?, "Expected linking code to survive a rejected create account attempt"
   end
 
+  # The invitation made account creation available at the callback; it must not
+  # keep doing so once it is gone.
+  { "revoked" => ->(invitation) { invitation.destroy! },
+    "consumed" => ->(invitation) { invitation.update!(accepted_at: Time.current) } }.each do |state, change|
+    test "sso_create_account rejects a link_only code whose invitation was #{state} after the callback" do
+      invitation = families(:dylan_family).invitations.create!(
+        email: "#{state}-invitee@example.com", role: "member", inviter: users(:family_admin)
+      )
+      linking_code = SecureRandom.urlsafe_base64(32)
+      Rails.cache.write("mobile_sso_link:#{linking_code}", {
+        provider: "openid_connect",
+        uid: "#{state}-invitee-uid",
+        email: invitation.email,
+        issuer: "https://test.example.com",
+        device_info: @device_info.stringify_keys,
+        email_verified: true,
+        allow_account_creation: true
+      }, expires_in: 10.minutes)
+      change.call(invitation)
+      AuthConfig.stubs(:jit_link_only?).returns(true)
+
+      assert_no_difference [ "User.count", "Family.count", "OidcIdentity.count" ] do
+        post "/api/v1/auth/sso_create_account", params: { linking_code: linking_code }
+      end
+
+      assert_response :forbidden
+      assert_match(/disabled/, JSON.parse(response.body)["error"])
+    end
+  end
+
   test "sso_create_account does not redeem an invitation for an unverified email" do
     invitation = families(:dylan_family).invitations.create!(
       email: "unverified-api@example.com", role: "admin", inviter: users(:family_admin)

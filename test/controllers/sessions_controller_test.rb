@@ -1210,6 +1210,20 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "does not log a blocked JIT attempt when the existing account's email row is still legacy plaintext" do
+    AuthConfig.stubs(:jit_link_only?).returns(false)
+    AuthConfig.stubs(:allowed_oidc_domain?).returns(true)
+    email = store_legacy_plaintext_email(users(:new_email))
+    setup_omniauth_mock(
+      provider: "openid_connect", uid: "blocked-uid-legacy", email: email,
+      name: "Legacy User", email_verified: false
+    )
+
+    assert_no_difference -> { SsoAuditLog.by_event("jit_blocked").count } do
+      get "/auth/openid_connect/callback"
+    end
+  end
+
   test "does not log a blocked JIT attempt when account creation would not have been offered" do
     AuthConfig.stubs(:jit_link_only?).returns(true)
     setup_omniauth_mock(

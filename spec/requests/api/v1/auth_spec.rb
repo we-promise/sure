@@ -469,7 +469,8 @@ RSpec.describe 'API V1 Auth', type: :request do
                   'via OidcIdentity, logs the JIT account creation via SsoAuditLog, and issues mobile OAuth tokens. ' \
                   'The provider must remain enabled and its trusted issuer must match the linking code. ' \
                   'The linking code must have allow_account_creation enabled and an email address the identity provider ' \
-                  'reported as verified. The first user on a fresh instance is ' \
+                  'reported as verified. Without a pending invitation, the JIT mode and allowed domains must still permit account ' \
+                  'creation when the code is redeemed. The first user on a fresh instance is ' \
                   'assigned the super_admin role; later family creators are assigned an admin-capable role.'
       parameter name: :body, in: :body, required: true, schema: {
         type: :object,

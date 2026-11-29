@@ -308,7 +308,10 @@ module Api
         # Check for a pending invitation for this email
         invitation = Invitation.pending.find_by(email: email)
 
-        unless invitation.present? || cached[:allow_account_creation]
+        # The cached flag may rest on an invitation that has since been revoked or
+        # used, so without a pending one the JIT policy has to allow it now.
+        unless invitation.present? ||
+            (cached[:allow_account_creation] && !AuthConfig.jit_link_only? && AuthConfig.allowed_oidc_domain?(email))
           render json: { error: "SSO account creation is disabled. Please contact an administrator." }, status: :forbidden
           return
         end
