@@ -2426,7 +2426,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_24_120100) do
     t.decimal "weight", precision: 9, scale: 6
     t.index "security_id, ticker, COALESCE(exchange, ''::character varying)", name: "index_security_constituents_on_security_ticker_exchange", unique: true
     t.index ["security_id"], name: "index_security_constituents_on_security_id"
-    t.check_constraint "weight IS NULL OR weight >= 0::numeric", name: "chk_security_constituents_weight_nonnegative"
+    t.check_constraint "weight IS NULL OR weight >= 0::numeric AND weight <> 'NaN'::numeric", name: "chk_security_constituents_weight_nonnegative"
   end
 
   create_table "security_prices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

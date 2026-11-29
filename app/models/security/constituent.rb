@@ -19,8 +19,9 @@ class Security::Constituent < ApplicationRecord
   PERCENT = BigDecimal("100")
 
   # `listed` maps each holding, as [ticker, exchange], to its fraction of the
-  # fund; `unlisted` is the fraction no row names: zero for a whole-fund list,
-  # and the whole fund when no row carries a usable weight.
+  # fund, with a blank exchange keyed as nil, as the unique index reads it;
+  # `unlisted` is the fraction no row names: zero for a whole-fund list, and
+  # the whole fund when no row carries a usable weight.
   FundShares = Data.define(:listed, :unlisted)
 
   # The two columns `.fund_shares` reads, so a reader can pass plucked values
@@ -59,7 +60,7 @@ class Security::Constituent < ApplicationRecord
     return FundShares.new(listed: {}, unlisted: BigDecimal("1")) unless total.positive?
 
     divisor = total >= WHOLE_FUND_FROM ? total : PERCENT
-    listed = weighted.each_with_object({}) { |row, map| map[[ row.ticker, row.exchange ]] = row.weight / divisor }
+    listed = weighted.each_with_object({}) { |row, map| map[[ row.ticker, row.exchange.presence ]] = row.weight / divisor }
     FundShares.new(listed: listed, unlisted: 1 - total / divisor)
   end
 
