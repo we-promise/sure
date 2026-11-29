@@ -62,8 +62,9 @@ class PrivacyProvider extends ChangeNotifier {
     notifyListeners();
     try {
       await PreferencesService.instance.setMoneyHidden(value);
-      // The home screen widget masks balances the same way.
-      unawaited(WidgetBridgeService.instance.pushConfig());
+      // The home screen widget masks balances the same way. Every later widget
+      // update also carries the setting, should all retries fail.
+      unawaited(WidgetBridgeService.instance.pushPrivacy());
     } catch (e) {
       _hidden = previous;
       notifyListeners();

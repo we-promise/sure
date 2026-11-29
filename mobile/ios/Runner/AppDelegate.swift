@@ -59,9 +59,13 @@ enum WidgetBridge {
         if let old = readObject(at: dir.appendingPathComponent(configFile)),
            (old["generation"] as? Int ?? 0) == generation,
            !sameConnection(old, config) {
-          if write(["generation": generation + 1], to: dir.appendingPathComponent(generationFile)) {
-            generation += 1
+          // Without the new generation an old fetch could save its result
+          // under the new connection, so change nothing and report failure.
+          guard write(["generation": generation + 1], to: dir.appendingPathComponent(generationFile)) else {
+            result(false)
+            return
           }
+          generation += 1
           try? FileManager.default.removeItem(at: snapshotURL)
         }
         config["generation"] = generation

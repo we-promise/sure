@@ -139,10 +139,25 @@ class WidgetBridgeService {
     });
   }
 
-  /// Re-shares the server URL and key, e.g. after login or a server change.
-  Future<void> pushConfig({int? sinceEpoch}) async {
-    if (!isSupported) return;
-    await _send(sinceEpoch ?? _epoch, () async => {'config': await _config()});
+  /// Re-shares the server URL, key and privacy setting, e.g. after login or a
+  /// server change. Returns whether the widget files were written (true when
+  /// there is no widget on this device).
+  Future<bool> pushConfig({int? sinceEpoch}) async {
+    if (!isSupported) return true;
+    final epoch = sinceEpoch ?? _epoch;
+    return _enqueue(() => _update(epoch, () async => {'config': await _config()}));
+  }
+
+  /// Shares a privacy-mode change, retrying a few times if the widget can't
+  /// be updated, so the widget doesn't keep showing balances the app hides.
+  Future<void> pushPrivacy() async {
+    const delays = [Duration(seconds: 2), Duration(seconds: 10), Duration(seconds: 30)];
+    if (await pushConfig()) return;
+    for (final delay in delays) {
+      await Future<void>.delayed(delay);
+      if (await pushConfig()) return;
+    }
+    LogService.instance.warning('WidgetBridge', 'privacy setting not shared with the widget');
   }
 
   /// Whether the widget can connect to [baseUrl]. The widget extension
@@ -368,14 +383,6 @@ class WidgetBridgeService {
     final next = _queue.then((_) => operation());
     _queue = next.then<void>((_) {}, onError: (Object _) {});
     return next;
-  }
-
-  Future<void> _send(
-    int epoch,
-    Future<Map<String, dynamic>> Function() buildPayload,
-  ) async {
-    if (!isSupported) return;
-    await _enqueue(() => _update(epoch, buildPayload));
   }
 
   /// Sends an update unless [clear] ran since [epoch] was read. Must run inside
