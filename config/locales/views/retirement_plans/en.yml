@@ -31,7 +31,9 @@ en:
       independent: "Financially independent · %{percent}%"
       progress_aria: Progress towards your financial independence number
       savings_rate: Savings rate
+      of_income: "of %{income} a year"
       derived: from your income and spending
+      savings_rate_zero: Your tracked spending is at or above your tracked income, so the plan adds nothing from your income. Set a savings rate in settings to plan with one.
       no_expenses: Add some spending to see your financial independence number. It is worked out from your median monthly spending over the last 12 whole months, leaving out loan payments and money you invest.
       unconverted:
         one: 1 account is not counted because it has no exchange rate for today.
