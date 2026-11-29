@@ -1802,7 +1802,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
-      assert_no_match I18n.l(Date.new(2026, 11, 26), format: :long), response.body
+      # Scoped to the summary, since the activity list also shows fixture
+      # entries dated from the real clock.
+      assert_select "[data-testid='credit-card-summary-grid']", text: /#{I18n.l(Date.new(2026, 11, 26), format: :long)}/, count: 0
     end
   end
 
