@@ -98,6 +98,9 @@ class Assistant::Function::SuggestSecurityClassification < Assistant::Function
   def call(params = {})
     recorded = 0
     skipped = []
+    # A repeat would replace this request's own pending proposal and be
+    # counted twice; the first entry stands.
+    proposed_ids = Set.new
     entries = Array(params["proposals"])
     if entries.size > MAX_PROPOSALS
       return { recorded: 0, skipped: [ { ticker: nil, reason: "send at most #{MAX_PROPOSALS} proposals per call" } ] }
@@ -160,6 +163,11 @@ class Assistant::Function::SuggestSecurityClassification < Assistant::Function
 
       security = matches.first
 
+      if proposed_ids.include?(security.id)
+        skipped << { ticker: ticker, reason: "already proposed in this request" }
+        next
+      end
+
       unless security.classification_source.in?(OPEN_SOURCES)
         skipped << { ticker: ticker, reason: CLASSIFIED_BY.fetch(security.classification_source) }
         next
@@ -183,6 +191,7 @@ class Assistant::Function::SuggestSecurityClassification < Assistant::Function
           skipped << { ticker: ticker, reason: CLASSIFIED_BY.fetch(security.reload.classification_source, "already classified") }
         elsif proposal.pending?
           recorded += 1
+          proposed_ids << security.id
         else
           skipped << { ticker: ticker, reason: "already reviewed (#{proposal.status})" }
         end
