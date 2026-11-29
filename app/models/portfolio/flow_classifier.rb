@@ -412,9 +412,7 @@ class Portfolio::FlowClassifier
     # A security moved between accounts has no Transfer row; its other leg is
     # the opposite-quantity Transfer trade on the same security and date, in
     # another account inside the scope on that date. An excluded leg does not
-    # count unless include_excluded says to read it as live. entries.excluded
-    # is nullable, and a NULL leg is live here as it is to #classify, hence
-    # IS NOT TRUE rather than = false.
+    # count unless include_excluded says to read it as live.
     #
     # Under strict_leg_pairing only journal legs count (a cash-settled one is
     # a purchase or a sale), and the pairing has to be one to one: exactly one
@@ -440,7 +438,7 @@ class Portfolio::FlowClassifier
         .where(date: entry.date)
         .where(counterpart_trades: { security_id: security_id, qty: qty, investment_activity_label: TRANSFER_LABEL })
       legs = legs.where("counterpart_trades.qty * entries.amount <= 0") if strict_leg_pairing
-      include_excluded ? legs : legs.where("entries.excluded IS NOT TRUE")
+      include_excluded ? legs : legs.where(excluded: false)
     end
 
     # Inside the scope on `date`: one of its accounts, and not past its cut-off.
@@ -554,9 +552,8 @@ class Portfolio::FlowClassifier
     # Grouped and hash-joined, the cost stays proportional to the rows read.
     #
     # A leg counts only inside the scope on its own date, and an excluded one
-    # only under include_excluded. entries.excluded is nullable, and a NULL
-    # leg is live here as it is to #classify, hence IS NOT TRUE rather than
-    # = false. uuid has no MIN or MAX, so the ids are compared as text.
+    # only under include_excluded. uuid has no MIN or MAX, so the ids are
+    # compared as text.
     def security_transfer_legs_sql
       <<~SQL.squish
         SELECT
@@ -598,7 +595,7 @@ class Portfolio::FlowClassifier
           ON counterpart_trades.id = counterpart_entries.entryable_id
           AND counterpart_entries.entryable_type = 'Trade'
         WHERE #{in_scope_sql('counterpart_entries.account_id', date_expression: 'counterpart_entries.date')}
-          #{"AND counterpart_entries.excluded IS NOT TRUE" unless include_excluded}
+          #{"AND counterpart_entries.excluded = false" unless include_excluded}
           AND counterpart_trades.investment_activity_label = '#{TRANSFER_LABEL}'
       SQL
     end
