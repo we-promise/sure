@@ -18,11 +18,13 @@ class CreditCard < ApplicationRecord
   # daily periodic rate.
   DAY_COUNT_BASES = { "actual_365" => 365, "actual_360" => 360 }.freeze
 
-  # credit_limit is decimal(10, 2), which holds values below 10**8.
+  # credit_limit, available_credit, apr and annual_fee are decimal(10, 2),
+  # which holds values strictly between -10**8 and 10**8.
   CREDIT_LIMIT_CEILING = 10**8
 
   validates :day_count_convention, inclusion: { in: DAY_COUNT_BASES.keys }
   validates :credit_limit, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
+  validates :available_credit, :apr, :annual_fee, numericality: { greater_than: -CREDIT_LIMIT_CEILING, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
 
   validates :statement_close_day, :due_day,
             numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 31 },
