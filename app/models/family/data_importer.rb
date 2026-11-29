@@ -1261,7 +1261,9 @@ class Family::DataImporter
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
-        lock_vest_and_parts!(entry, account, data["vest_part_transaction_ids"]) if data.key?("vest_part_transaction_ids")
+        # Under the locks the vest form and a delete take, so neither can change
+        # the vest, its parts, or its sale for taxes between the checks below and this save.
+        lock_vest_and_parts!(entry, account, data["vest_part_transaction_ids"]) if entry&.vest || data.key?("vest_part_transaction_ids")
         trade = entry&.entryable if entry&.entryable.is_a?(Trade)
         created = trade.blank?
 
@@ -1303,17 +1305,30 @@ class Family::DataImporter
         increment_summary("Trade", created ? :created : :updated)
       end
 
+      vest_sales_still_fit!(imported)
       import_lot_sources(records, imported)
     end
 
-    # Locks the vest, the parts it has, and the transactions the file lists for
-    # it, in the order deleting the vest takes them. A delete or transfer match
-    # at the same time waits, and import_vest_parts reads the parts as committed.
+    # Locks the vest the entry is or belongs to, its parts, and the transactions
+    # the file lists for it, in the order deleting or saving the vest takes them.
+    # A delete, vest save, or transfer match at the same time waits, and
+    # import_vest_parts reads the parts as committed.
     def lock_vest_and_parts!(entry, account, transaction_ids)
       listed = Array(transaction_ids).filter_map { |old_id| mapped_id(:transactions, old_id, record_type: "Trade", required: false) }
       part_ids = account.entries.where(entryable_type: "Transaction", entryable_id: listed).ids
-      Entry.lock_with_transfers!([ entry&.id, *entry&.vest_parts&.ids, *part_ids ])
+      vest = entry&.vest
+      Entry.lock_with_transfers!([ entry&.id, vest&.id, *vest&.vest_parts&.ids, *part_ids ])
       entry&.reload
+    end
+
+    # Each vest and sale for taxes the chunk replayed must still fit each
+    # other once every row has applied, whichever the file listed first.
+    def vest_sales_still_fit!(imported)
+      imported.each do |old_id, row|
+        vest = row.trade.vest? ? row : (Entry.find(row.vest_entry_id) if row.vest_entry_id)
+        sale = vest&.vest_parts&.reload&.find(&:trade?)
+        invalid_record!("Trade", "vest_trade_id", old_id) if sale && !vest_sale_for?(vest, sale)
+      end
     end
 
     # A vest's income and taxes are Transactions the export writes ahead of
@@ -1358,6 +1373,7 @@ class Family::DataImporter
       return if vest_trade_id.blank?
 
       vest = imported[vest_trade_id] || session_imported_entry(sale.account, "Trade", vest_trade_id)
+      vest&.lock!
       return invalid_record!("Trade", "vest_trade_id", vest_trade_id) unless vest_sale_for?(vest, sale)
 
       sale.update!(vest_entry: vest)
