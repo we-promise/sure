@@ -182,8 +182,23 @@ export default class extends Controller {
     if (input.value.length >= MAX_PIN_LENGTH) return
     input.value = input.value + digit
     this.clearError()
-    if (input.value.length === 4 || input.value.length === 6) {
-      this.submit({ preventDefault: () => {} })
+    if (this.mode === "unlock" && (input.value.length === 4 || input.value.length === 6)) {
+      this.autoUnlock(input.value)
+    }
+  }
+
+  async autoUnlock(pin) {
+    try {
+      const hash = await this.hashPin(pin, this.config.salt)
+      if (hash === this.config.hash) {
+        this.attempts = 0
+        if (!this.authenticateSession()) return
+        this.hide()
+      }
+      // A wrong PIN at 4 or 6 digits is intentionally silent: the code may
+      // simply be longer. Validation errors only surface on explicit submit.
+    } catch (_error) {
+      // silently ignore
     }
   }
 
