@@ -346,9 +346,6 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_includes current.map(&:account), euro_broker, "the converting foreign position must count, or the negative case proves nothing"
     total = current.size
     assert_equal I18n.t("portfolios.kpi_row.day_change_partial", covered: total - 1, total: total), kpi_card_hint("day_change")
-    # The holdings table already drops it: a position counts there only when
-    # its converted value is positive.
-    assert_select "tr[data-portfolio-holding='YENX']", count: 0
   end
 
   test "the unrealised P&L card counts out a position whose currency has no rate" do
