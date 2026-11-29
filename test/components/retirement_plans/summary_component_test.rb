@@ -80,6 +80,35 @@ class RetirementPlans::SummaryComponentTest < ViewComponent::TestCase
     assert_text "10%"
   end
 
+  # The rate is a share of tracked income, so the card names that income.
+  test "the savings rate names the yearly income it applies to" do
+    render_inline(RetirementPlans::SummaryComponent.new(projection: projection(annual_income: 48_000, annual_expenses: 36_000), currency: "USD"))
+
+    assert_selector ".privacy-sensitive[data-savings-income]", text: "of $48,000 a year"
+    assert_text "25%"
+    assert_no_text I18n.t("retirement_plans.summary.savings_rate_zero")
+  end
+
+  # Spending that meets tracked income clamps the derived rate to 0, so the
+  # plan adds nothing; a saved rate is used as given and needs no warning.
+  test "warns when tracked spending leaves a derived savings rate of 0" do
+    render_inline(RetirementPlans::SummaryComponent.new(projection: projection(annual_income: 48_000, annual_expenses: 48_000), currency: "USD"))
+    assert_text "0%"
+    assert_text I18n.t("retirement_plans.summary.savings_rate_zero")
+
+    render_inline(RetirementPlans::SummaryComponent.new(
+      projection: projection(annual_income: 48_000, annual_expenses: 48_000, savings_rate: BigDecimal("0.1")), currency: "USD"
+    ))
+    assert_no_text I18n.t("retirement_plans.summary.savings_rate_zero")
+  end
+
+  test "says when no income is tracked, instead of the spending warning" do
+    render_inline(RetirementPlans::SummaryComponent.new(projection: projection(annual_income: 0, annual_expenses: 40_000), currency: "USD"))
+
+    assert_text I18n.t("retirement_plans.summary.no_tracked_income")
+    assert_no_text I18n.t("retirement_plans.summary.savings_rate_zero")
+  end
+
   test "says how many accounts were left out for want of a rate" do
     render_inline(RetirementPlans::SummaryComponent.new(projection: projection, currency: "USD", unconverted_count: 2))
 
