@@ -2,22 +2,22 @@
 hu:
   layouts:
     application:
-      disable_pin: "PIN-zár kikapcsolása"
-      pin_disable_message: "Add meg a jelenlegi PIN-kódodat a PIN-zár kikapcsolásához. Ezután új PIN-kódot állíthatsz be."
-      pin_status_enabled: "A PIN-zár be van kapcsolva ebben a böngészőben."
-      pin_status_disabled: "A PIN-zár nincs bekapcsolva ebben a böngészőben."
-      pin_lock: 'PIN-zár'
-      pin_setup_title: 'PIN-kód beállítása'
-      pin_setup_message: 'Válassz 4-8 számjegyű PIN-kódot az alkalmazás zárásához ezen az eszközön.'
-      pin_label: 'PIN-kód'
-      enable_pin: 'PIN-zár bekapcsolása'
-      unlock: 'Feloldás'
-      pin_prompt: 'A folytatáshoz add meg a PIN-kódodat.'
-      pin_invalid: 'Adj meg egy 4-8 számjegyű PIN-kódot.'
-      storage_error: 'A PIN-zár nem menthető ebben a böngészőben.'
-      pin_incorrect: 'Hibás PIN-kód.'
-      pin_try_later: 'Túl sok próbálkozás. Próbáld újra 30 másodperc múlva.'
-      cancel: 'Mégse'
+      disable_pin: PIN-zár kikapcsolása
+      pin_disable_message: Add meg a jelenlegi PIN-kódodat a PIN-zár kikapcsolásához. Ezután új PIN-kódot állíthatsz be.
+      pin_status_enabled: A PIN-zár be van kapcsolva ebben a böngészőben.
+      pin_status_disabled: A PIN-zár nincs bekapcsolva ebben a böngészőben.
+      pin_lock: PIN-zár
+      pin_setup_title: PIN-kód beállítása
+      pin_setup_message: Válassz 4-8 számjegyű PIN-kódot az alkalmazás zárásához ezen az eszközön.
+      pin_label: PIN-kód
+      enable_pin: PIN-zár bekapcsolása
+      unlock: Feloldás
+      pin_prompt: A folytatáshoz add meg a PIN-kódodat.
+      pin_invalid: Adj meg egy 4-8 számjegyű PIN-kódot.
+      storage_error: A PIN-zár nem menthető ebben a böngészőben.
+      pin_incorrect: Hibás PIN-kód.
+      pin_try_later: Túl sok próbálkozás. Próbáld újra 30 másodperc múlva.
+      cancel: Mégse
       privacy_mode: Adatvédelmi mód váltása
       skip_to_main: Ugrás a fő tartalomhoz
       nav:

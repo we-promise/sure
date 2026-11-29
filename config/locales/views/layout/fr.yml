@@ -2,22 +2,22 @@
 fr:
   layouts:
     application:
-      disable_pin: "Désactiver le verrouillage par code PIN"
-      pin_disable_message: "Saisissez votre code PIN actuel pour désactiver le verrouillage. Vous pourrez ensuite en configurer un nouveau."
-      pin_status_enabled: "Le verrouillage par code PIN est activé dans ce navigateur."
-      pin_status_disabled: "Le verrouillage par code PIN n'est pas activé dans ce navigateur."
-      pin_lock: 'Verrouillage par code PIN'
-      pin_setup_title: 'Configurer un code PIN'
-      pin_setup_message: 'Choisissez un code PIN de 4 à 8 chiffres pour verrouiller l'application sur cet appareil.'
-      pin_label: 'Code PIN'
-      enable_pin: 'Activer le verrouillage par code PIN'
-      unlock: 'Déverrouiller'
-      pin_prompt: 'Saisissez votre code PIN pour continuer.'
-      pin_invalid: 'Saisissez un code PIN de 4 à 8 chiffres.'
-      storage_error: 'Impossible d'enregistrer le verrouillage par code PIN dans ce navigateur.'
-      pin_incorrect: 'Ce code PIN est incorrect.'
-      pin_try_later: 'Trop de tentatives. Réessayez dans 30 secondes.'
-      cancel: 'Annuler'
+      disable_pin: Désactiver le verrouillage par code PIN
+      pin_disable_message: Saisissez votre code PIN actuel pour désactiver le verrouillage. Vous pourrez ensuite en configurer un nouveau.
+      pin_status_enabled: Le verrouillage par code PIN est activé dans ce navigateur.
+      pin_status_disabled: Le verrouillage par code PIN n'est pas activé dans ce navigateur.
+      pin_lock: Verrouillage par code PIN
+      pin_setup_title: Configurer un code PIN
+      pin_setup_message: Choisissez un code PIN de 4 à 8 chiffres pour verrouiller l'application sur cet appareil.
+      pin_label: Code PIN
+      enable_pin: Activer le verrouillage par code PIN
+      unlock: Déverrouiller
+      pin_prompt: Saisissez votre code PIN pour continuer.
+      pin_invalid: Saisissez un code PIN de 4 à 8 chiffres.
+      storage_error: Impossible d'enregistrer le verrouillage par code PIN dans ce navigateur.
+      pin_incorrect: Ce code PIN est incorrect.
+      pin_try_later: Trop de tentatives. Réessayez dans 30 secondes.
+      cancel: Annuler
       insights: Analyses
       nav:
         assistant: Assistant

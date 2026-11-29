@@ -2,22 +2,22 @@
 tr:
   layouts:
     application:
-      disable_pin: "PIN kilidini devre dışı bırak"
-      pin_disable_message: "PIN kilidini kapatmak için mevcut PIN'inizi girin. Ardından yeni bir PIN belirleyebilirsiniz."
-      pin_status_enabled: "PIN kilidi bu tarayıcıda etkin."
-      pin_status_disabled: "PIN kilidi bu tarayıcıda etkin değil."
-      pin_lock: 'PIN kilidi'
-      pin_setup_title: 'PIN belirle'
-      pin_setup_message: 'Bu cihazda uygulamayı kilitlemek için 4-8 haneli bir PIN seçin.'
-      pin_label: 'PIN'
-      enable_pin: 'PIN kilidini etkinleştir'
-      unlock: 'Kilidi aç'
-      pin_prompt: 'Devam etmek için PIN'inizi girin.'
-      pin_invalid: '4-8 haneli bir PIN girin.'
-      storage_error: 'PIN kilidi bu tarayıcıya kaydedilemedi.'
-      pin_incorrect: 'PIN yanlış.'
-      pin_try_later: 'Çok fazla deneme. 30 saniye sonra tekrar deneyin.'
-      cancel: 'İptal'
+      disable_pin: PIN kilidini devre dışı bırak
+      pin_disable_message: PIN kilidini kapatmak için mevcut PIN'inizi girin. Ardından yeni bir PIN belirleyebilirsiniz.
+      pin_status_enabled: PIN kilidi bu tarayıcıda etkin.
+      pin_status_disabled: PIN kilidi bu tarayıcıda etkin değil.
+      pin_lock: PIN kilidi
+      pin_setup_title: PIN belirle
+      pin_setup_message: Bu cihazda uygulamayı kilitlemek için 4-8 haneli bir PIN seçin.
+      pin_label: PIN
+      enable_pin: PIN kilidini etkinleştir
+      unlock: Kilidi aç
+      pin_prompt: Devam etmek için PIN'inizi girin.
+      pin_invalid: 4-8 haneli bir PIN girin.
+      storage_error: PIN kilidi bu tarayıcıya kaydedilemedi.
+      pin_incorrect: PIN yanlış.
+      pin_try_later: Çok fazla deneme. 30 saniye sonra tekrar deneyin.
+      cancel: İptal
       insights: İçgörüler
       nav:
         assistant: Asistan

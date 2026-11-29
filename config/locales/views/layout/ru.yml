@@ -2,22 +2,22 @@
 ru:
   layouts:
     application:
-      disable_pin: "Отключить PIN-блокировку"
-      pin_disable_message: "Введите текущий PIN-код, чтобы отключить блокировку. Затем вы сможете задать новый PIN-код."
-      pin_status_enabled: "PIN-блокировка включена в этом браузере."
-      pin_status_disabled: "PIN-блокировка выключена в этом браузере."
-      pin_lock: 'PIN-блокировка'
-      pin_setup_title: 'Настройте PIN-код'
-      pin_setup_message: 'Выберите PIN-код из 4-8 цифр, чтобы заблокировать приложение на этом устройстве.'
-      pin_label: 'PIN-код'
-      enable_pin: 'Включить PIN-блокировку'
-      unlock: 'Разблокировать'
-      pin_prompt: 'Введите PIN-код, чтобы продолжить.'
-      pin_invalid: 'Введите PIN-код из 4-8 цифр.'
-      storage_error: 'Не удалось сохранить PIN-блокировку в этом браузере.'
-      pin_incorrect: 'Неверный PIN-код.'
-      pin_try_later: 'Слишком много попыток. Попробуйте снова через 30 секунд.'
-      cancel: 'Отмена'
+      disable_pin: Отключить PIN-блокировку
+      pin_disable_message: Введите текущий PIN-код, чтобы отключить блокировку. Затем вы сможете задать новый PIN-код.
+      pin_status_enabled: PIN-блокировка включена в этом браузере.
+      pin_status_disabled: PIN-блокировка выключена в этом браузере.
+      pin_lock: PIN-блокировка
+      pin_setup_title: Настройте PIN-код
+      pin_setup_message: Выберите PIN-код из 4-8 цифр, чтобы заблокировать приложение на этом устройстве.
+      pin_label: PIN-код
+      enable_pin: Включить PIN-блокировку
+      unlock: Разблокировать
+      pin_prompt: Введите PIN-код, чтобы продолжить.
+      pin_invalid: Введите PIN-код из 4-8 цифр.
+      storage_error: Не удалось сохранить PIN-блокировку в этом браузере.
+      pin_incorrect: Неверный PIN-код.
+      pin_try_later: Слишком много попыток. Попробуйте снова через 30 секунд.
+      cancel: Отмена
       nav:
         assistant: Ассистент
         budgets: Бюджеты

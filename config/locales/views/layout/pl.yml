@@ -2,22 +2,22 @@
 pl:
   layouts:
     application:
-      disable_pin: "Wyłącz blokadę PIN"
-      pin_disable_message: "Wpisz obecny PIN, aby wyłączyć blokadę. Potem możesz ustawić nowy PIN."
-      pin_status_enabled: "Blokada PIN jest włączona w tej przeglądarce."
-      pin_status_disabled: "Blokada PIN nie jest włączona w tej przeglądarce."
-      pin_lock: 'Blokada kodem PIN'
-      pin_setup_title: 'Ustaw kod PIN'
-      pin_setup_message: 'Wybierz PIN składający się z 4-8 cyfr, aby zablokować aplikację na tym urządzeniu.'
-      pin_label: 'PIN'
-      enable_pin: 'Włącz blokadę kodem PIN'
-      unlock: 'Odblokuj'
-      pin_prompt: 'Wpisz PIN, aby kontynuować.'
-      pin_invalid: 'Wpisz PIN składający się z 4-8 cyfr.'
-      storage_error: 'Nie udało się zapisać blokady PIN w tej przeglądarce.'
-      pin_incorrect: 'Nieprawidłowy PIN.'
-      pin_try_later: 'Zbyt wiele prób. Spróbuj ponownie za 30 sekund.'
-      cancel: 'Anuluj'
+      disable_pin: Wyłącz blokadę PIN
+      pin_disable_message: Wpisz obecny PIN, aby wyłączyć blokadę. Potem możesz ustawić nowy PIN.
+      pin_status_enabled: Blokada PIN jest włączona w tej przeglądarce.
+      pin_status_disabled: Blokada PIN nie jest włączona w tej przeglądarce.
+      pin_lock: Blokada kodem PIN
+      pin_setup_title: Ustaw kod PIN
+      pin_setup_message: Wybierz PIN składający się z 4-8 cyfr, aby zablokować aplikację na tym urządzeniu.
+      pin_label: PIN
+      enable_pin: Włącz blokadę kodem PIN
+      unlock: Odblokuj
+      pin_prompt: Wpisz PIN, aby kontynuować.
+      pin_invalid: Wpisz PIN składający się z 4-8 cyfr.
+      storage_error: Nie udało się zapisać blokady PIN w tej przeglądarce.
+      pin_incorrect: Nieprawidłowy PIN.
+      pin_try_later: Zbyt wiele prób. Spróbuj ponownie za 30 sekund.
+      cancel: Anuluj
       insights: Analizy
       nav:
         assistant: Asystent
