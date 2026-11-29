@@ -36,9 +36,10 @@ class InvestmentStatement
     t.contributions - t.withdrawals
   end
 
-  # Total portfolio value across all investment accounts
+  # Total portfolio value across all investment accounts. A balance stored as
+  # NULL counts as zero.
   def portfolio_value
-    investment_accounts.sum { |a| convert_to_family_currency(a.balance, a.currency) }
+    investment_accounts.sum { |a| convert_to_family_currency(a.balance || 0, a.currency) }
   end
 
   def portfolio_value_money
