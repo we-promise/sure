@@ -283,10 +283,12 @@ private struct LockScreenView: View {
                 }
                 .font(.caption)
             }
-            if let statusIcon, let updated = entry.updatedTime {
+            if let statusIcon {
                 HStack(spacing: 4) {
                     Image(systemName: statusIcon)
-                    Text(updated, style: .time)
+                    if let updated = entry.updatedTime {
+                        Text(updated, style: .time)
+                    }
                 }
                 .font(.caption2)
                 .foregroundStyle(.secondary)
