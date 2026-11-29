@@ -66,6 +66,27 @@
           <p class="hidden text-sm text-destructive" role="alert" data-pin-lock-target="error"></p>
           <button type="submit" class="w-full rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary"><span data-pin-lock-target="submitLabel"><%= t("layouts.application.unlock") %></span></button>
           <button type="button" class="hidden w-full text-sm text-secondary underline" data-pin-lock-target="cancel" data-action="click->pin-lock#cancel"><%= t("layouts.application.cancel") %></button>
+          <div data-pin-lock-target="numpad" class="hidden mt-6 grid grid-cols-3 gap-3 sm:gap-4">
+            <% (1..9).each do |digit| %>
+              <button type="button" data-pin-lock-target="digit" data-pin-lock-digit="<%= digit %>"
+                  class="flex items-center justify-center h-14 rounded-xl bg-transparent text-primary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
+                  data-action="click->pin-lock#appendDigit">
+                <%= digit %>
+              </button>
+            <% end %>
+            <button type="button" data-pin-lock-target="backspace"
+                class="flex items-center justify-center h-14 rounded-xl bg-transparent text-secondary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
+                data-action="click->pin-lock#deleteDigit"
+                aria-label="Backspace">
+              ←
+            </button>
+            <button type="button" data-pin-lock-target="digit" data-pin-lock-digit="0"
+                class="flex items-center justify-center h-14 rounded-xl bg-transparent text-primary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
+                data-action="click->pin-lock#appendDigit">
+              0
+            </button>
+            <div class="h-14 pointer-coarse:h-16" aria-hidden="true"></div>
+          </div>
         </form>
       </div>
     </section>

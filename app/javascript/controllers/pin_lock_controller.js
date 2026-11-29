@@ -4,6 +4,7 @@ const STORAGE_KEY = "sure.pinLock.v1"
 const SESSION_KEY = "sure.pinLock.authenticated"
 const MAX_ATTEMPTS = 5
 const LOCKOUT_MS = 30_000
+const MAX_PIN_LENGTH = 8
 
 export default class extends Controller {
   static targets = [
@@ -17,6 +18,9 @@ export default class extends Controller {
     "cancel",
     "settingsButton",
     "settingsStatus",
+    "numpad",
+    "digit",
+    "backspace",
   ]
 
   connect() {
@@ -30,8 +34,18 @@ export default class extends Controller {
       this.config = null
     }
 
+    this.mobile = window.matchMedia("(pointer: coarse)").matches
+    this._onMobileChange = () => this.updateNumpadVisibility()
+    this.mobileQuery = window.matchMedia("(pointer: coarse)")
+    this.mobileQuery.addEventListener("change", this._onMobileChange)
+
     this.refreshSettings()
     if (this.enabled && !this.authenticatedForSession()) this.lock()
+    this.updateNumpadVisibility()
+  }
+
+  disconnect() {
+    if (this.mobileQuery) this.mobileQuery.removeEventListener("change", this._onMobileChange)
   }
 
   get enabled() {
@@ -43,7 +57,7 @@ export default class extends Controller {
     this.resetForm()
     this.overlayTarget.classList.remove("hidden")
     this.overlayTarget.classList.add("flex")
-    this.inputTarget.focus()
+    if (!this.mobile) this.inputTarget.focus()
 
     if (this.enabled) {
       this.mode = "manage"
@@ -144,7 +158,7 @@ export default class extends Controller {
     this.overlayTarget.classList.remove("hidden")
     this.overlayTarget.classList.add("flex")
     document.body.style.overflow = "hidden"
-    requestAnimationFrame(() => this.inputTarget.focus())
+    if (!this.mobile) requestAnimationFrame(() => this.inputTarget.focus())
   }
 
   hide() {
@@ -158,6 +172,28 @@ export default class extends Controller {
     this.inputTarget.value = ""
     this.errorTarget.classList.add("hidden")
     this.cancelTarget.classList.add("hidden")
+  }
+
+  appendDigit(event) {
+    if (this.lockedOut()) return
+    const digit = event.currentTarget.dataset.pinLockDigit
+    if (!digit) return
+    const input = this.inputTarget
+    if (input.value.length >= MAX_PIN_LENGTH) return
+    input.value = input.value + digit
+    this.clearError()
+  }
+
+  deleteDigit() {
+    if (this.lockedOut()) return
+    this.inputTarget.value = this.inputTarget.value.slice(0, -1)
+    this.clearError()
+  }
+
+  updateNumpadVisibility() {
+    if (!this.hasNumpadTarget) return
+    if (this.mobile) this.numpadTarget.classList.remove("hidden")
+    else this.numpadTarget.classList.add("hidden")
   }
 
   async createConfig(pin) {
