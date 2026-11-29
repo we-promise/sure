@@ -7,7 +7,7 @@
 # day's trades (#249).
 class Security::Split < ApplicationRecord
   # Who said the split happened. A user's own entry outranks a provider's, so a
-  # sync never overwrites what someone recorded by hand (#3781). Each provider
+  # sync never overwrites what someone recorded by hand. Each provider
   # that writes splits adds itself here.
   SOURCES = %w[manual snaptrade].freeze
 
