@@ -34,6 +34,7 @@ en:
       of_income: "of %{income} a year"
       derived: from your income and spending
       savings_rate_zero: Your tracked spending is at or above your tracked income, so the plan adds nothing from your income. Set a savings rate in settings to plan with one.
+      no_tracked_income: No income is tracked yet, so the plan adds nothing from your income, whatever the savings rate. It counts income that lands in your accounts.
       no_expenses: Add some spending to see your financial independence number. It is worked out from your median monthly spending over the last 12 whole months, leaving out loan payments and money you invest.
       unconverted:
         one: 1 account is not counted because it has no exchange rate for today.

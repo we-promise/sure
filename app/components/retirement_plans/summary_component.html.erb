@@ -35,7 +35,9 @@
       </div>
     </dl>
 
-    <% if projection.spending_uses_all_income? %>
+    <% if projection.no_tracked_income? %>
+      <%= render DS::Alert.new(variant: :warning, message: t("retirement_plans.summary.no_tracked_income")) %>
+    <% elsif projection.spending_uses_all_income? %>
       <%= render DS::Alert.new(variant: :warning, message: t("retirement_plans.summary.savings_rate_zero")) %>
     <% end %>
   <% else %>

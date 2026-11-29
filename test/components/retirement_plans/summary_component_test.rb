@@ -102,6 +102,13 @@ class RetirementPlans::SummaryComponentTest < ViewComponent::TestCase
     assert_no_text I18n.t("retirement_plans.summary.savings_rate_zero")
   end
 
+  test "says when no income is tracked, instead of the spending warning" do
+    render_inline(RetirementPlans::SummaryComponent.new(projection: projection(annual_income: 0, annual_expenses: 40_000), currency: "USD"))
+
+    assert_text I18n.t("retirement_plans.summary.no_tracked_income")
+    assert_no_text I18n.t("retirement_plans.summary.savings_rate_zero")
+  end
+
   test "says how many accounts were left out for want of a rate" do
     render_inline(RetirementPlans::SummaryComponent.new(projection: projection, currency: "USD", unconverted_count: 2))
 
