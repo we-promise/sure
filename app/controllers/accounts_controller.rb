@@ -29,6 +29,7 @@ class AccountsController < ApplicationController
     @up_items = visible_provider_items(family.up_items.ordered.with_attached_logo.includes(:up_accounts))
     @monobank_items = visible_provider_items(family.monobank_items.ordered.with_attached_logo.includes(:monobank_accounts))
     @fio_items = visible_provider_items(family.fio_items.active.ordered.with_attached_logo.includes(:fio_accounts))
+    @bunq_items = visible_provider_items(family.bunq_items.active.ordered.with_attached_logo.includes(:bunq_accounts))
     @enable_banking_items = visible_provider_items(family.enable_banking_items.ordered.with_attached_logo)
     @truelayer_items = visible_provider_items(family.truelayer_items.connected.ordered.with_attached_logo.includes(:truelayer_accounts))
     @coinstats_items = visible_provider_items(family.coinstats_items.ordered.with_attached_logo.includes(:coinstats_accounts, :accounts))
@@ -566,6 +567,7 @@ class AccountsController < ApplicationController
         @up_items,
         @monobank_items,
         @fio_items,
+        @bunq_items,
         @enable_banking_items,
         @truelayer_items,
         @coinstats_items,
