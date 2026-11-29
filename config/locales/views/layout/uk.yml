@@ -1,4 +1,4 @@
-uk:
+﻿uk:
   layouts:
     application:
       disable_pin: Відключити блокування PIN
@@ -17,6 +17,7 @@ uk:
       pin_incorrect: Невірний PIN-код.
       pin_try_later: Занадто багато спроб. Спробуйте ще раз через 30 секунд.
       cancel: Скасувати
+      backspace: Ð’Ð¸Ð´Ð°Ð»Ð¸Ñ‚Ð¸
       insights: Аналітика
       privacy_mode: Переключити режим конфіденційності
       resize_left_sidebar: Змінити розмір лівої бічної панелі рахунків

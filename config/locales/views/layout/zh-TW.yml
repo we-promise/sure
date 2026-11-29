@@ -1,4 +1,4 @@
----
+﻿---
 zh-TW:
   layouts:
     application:
@@ -18,6 +18,7 @@ zh-TW:
       pin_incorrect: PIN 不正確。
       pin_try_later: 嘗試次數過多，請 30 秒後再試。
       cancel: 取消
+      backspace: é€€æ ¼
       insights: 洞察
       privacy_mode: 切換隱私模式
       resize_left_sidebar: 調整帳戶側邊欄寬度

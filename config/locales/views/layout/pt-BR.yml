@@ -1,4 +1,4 @@
----
+﻿---
 pt-BR:
   layouts:
     application:
@@ -18,6 +18,7 @@ pt-BR:
       pin_incorrect: PIN incorreto.
       pin_try_later: Muitas tentativas. Tente novamente em 30 segundos.
       cancel: Cancelar
+      backspace: Apagar
       insights: Insights
       privacy_mode: Alternar modo de privacidade
       resize_left_sidebar: Redimensionar a barra lateral de contas

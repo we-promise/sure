@@ -1,4 +1,4 @@
----
+﻿---
 it:
   layouts:
     application:
@@ -18,6 +18,7 @@ it:
       pin_incorrect: Il PIN non è corretto.
       pin_try_later: Troppi tentativi. Riprova tra 30 secondi.
       cancel: Annulla
+      backspace: Indietro
       privacy_mode: Attiva/disattiva modalità privacy
       resize_left_sidebar: Ridimensiona la barra laterale dei conti
       resize_right_sidebar: Ridimensiona la barra laterale dell'assistente

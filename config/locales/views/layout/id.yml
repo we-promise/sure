@@ -1,4 +1,4 @@
----
+﻿---
 id:
   layouts:
     application:
@@ -18,6 +18,7 @@ id:
       pin_incorrect: PIN salah.
       pin_try_later: Terlalu banyak percobaan. Coba lagi dalam 30 detik.
       cancel: Batal
+      backspace: Hapus
       insights: Wawasan
       privacy_mode: Beralih mode privasi
       resize_left_sidebar: Ubah ukuran bilah samping rekening

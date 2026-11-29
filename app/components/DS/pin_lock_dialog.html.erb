@@ -36,23 +36,29 @@
       ) %>
       <div data-pin-lock-target="numpad" class="hidden mt-6 grid grid-cols-3 gap-3 sm:gap-4">
         <% (1..9).each do |digit| %>
-          <button type="button" data-pin-lock-target="digit" data-pin-lock-digit="<%= digit %>"
-              class="flex items-center justify-center h-14 rounded-xl bg-transparent text-primary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
-              data-action="click->pin-lock#appendDigit">
-            <%= digit %>
-          </button>
+          <%= render DS::Button.new(
+            text: digit,
+            variant: :ghost,
+            size: :lg,
+            class: "h-14 pointer-coarse:h-16",
+            data: { pin_lock_target: "digit", pin_lock_digit: digit, action: "click->pin-lock#appendDigit" }
+          ) %>
         <% end %>
-        <button type="button" data-pin-lock-target="backspace"
-            class="flex items-center justify-center h-14 rounded-xl bg-transparent text-secondary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
-            data-action="click->pin-lock#deleteDigit"
-            aria-label="Backspace">
-          ←
-        </button>
-        <button type="button" data-pin-lock-target="digit" data-pin-lock-digit="0"
-            class="flex items-center justify-center h-14 rounded-xl bg-transparent text-primary font-medium hover:bg-surface-hover active:bg-container-inset-hover focus-ring pointer-coarse:h-16"
-            data-action="click->pin-lock#appendDigit">
-          0
-        </button>
+        <%= render DS::Button.new(
+          text: "←",
+          variant: :ghost,
+          size: :lg,
+          class: "h-14 text-secondary pointer-coarse:h-16",
+          data: { pin_lock_target: "backspace", action: "click->pin-lock#deleteDigit" },
+          aria_label: t("layouts.application.backspace")
+        ) %>
+        <%= render DS::Button.new(
+          text: 0,
+          variant: :ghost,
+          size: :lg,
+          class: "h-14 pointer-coarse:h-16",
+          data: { pin_lock_target: "digit", pin_lock_digit: 0, action: "click->pin-lock#appendDigit" }
+        ) %>
         <div class="h-14 pointer-coarse:h-16" aria-hidden="true"></div>
       </div>
     </form>

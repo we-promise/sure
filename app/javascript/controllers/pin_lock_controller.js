@@ -35,8 +35,12 @@ export default class extends Controller {
       this.attempts = 0
     }
 
-    const storedLockout = sessionStorage.getItem(LOCKOUT_KEY)
-    this.lockoutUntil = storedLockout ? parseInt(storedLockout, 10) : null
+    try {
+      const storedLockout = sessionStorage.getItem(LOCKOUT_KEY)
+      this.lockoutUntil = storedLockout ? parseInt(storedLockout, 10) : null
+    } catch (_error) {
+      this.lockoutUntil = null
+    }
 
     try {
       this.config = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null")
@@ -45,9 +49,14 @@ export default class extends Controller {
     }
 
     this.mobile = window.matchMedia("(pointer: coarse)").matches
-    this._onMobileChange = () => this.updateNumpadVisibility()
+    this._onMobileChange = (event) => {
+      this.mobile = event.matches
+      this.updateNumpadVisibility()
+    }
     this.mobileQuery = window.matchMedia("(pointer: coarse)")
     this.mobileQuery.addEventListener("change", this._onMobileChange)
+
+    this.overlayTarget.addEventListener("keydown", this._onDialogKeydown, { capture: true })
 
     this.refreshSettings()
     if (this.enabled && !this.authenticatedForSession()) this.lock()
@@ -56,6 +65,7 @@ export default class extends Controller {
 
   disconnect() {
     if (this.mobileQuery) this.mobileQuery.removeEventListener("change", this._onMobileChange)
+    this.overlayTarget.removeEventListener("keydown", this._onDialogKeydown, { capture: true })
   }
 
   get enabled() {
@@ -215,7 +225,10 @@ export default class extends Controller {
 
   maybeAutoUnlock(pin) {
     if (this.mode !== "unlock") return
-    if (pin.length !== 4 && pin.length !== 6) return
+    if (this.lockedOut()) return
+    const expectedLength = this.config?.pin_length
+    const isComplete = expectedLength !== undefined ? pin.length === expectedLength : pin.length === 4 || pin.length === 6
+    if (!isComplete) return
     this.autoUnlock(pin)
   }
 
@@ -229,11 +242,21 @@ export default class extends Controller {
         sessionStorage.removeItem(LOCKOUT_KEY)
         if (!this.authenticateSession()) return
         this.hide()
+      } else {
+        this.recordAttempt()
       }
-      // A wrong PIN at 4 or 6 digits is intentionally silent: the code may
-      // simply be longer. Validation errors only surface on explicit submit.
+      // A wrong PIN at the configured length is recorded so repeated guesses
+      // reach the existing five-attempt lockout. Incomplete prefixes stay
+      // silent; validation errors only surface on explicit submit.
     } catch (_error) {
       // silently ignore
+    }
+  }
+
+  _onDialogKeydown = (event) => {
+    if (this.locked && event.key === "Escape") {
+      event.preventDefault()
+      event.stopImmediatePropagation()
     }
   }
 
@@ -253,7 +276,7 @@ export default class extends Controller {
     const salt = crypto.getRandomValues(new Uint8Array(16))
     const saltHex = Array.from(salt, (byte) => byte.toString(16).padStart(2, "0")).join("")
     const iterations = 210_000
-    return { salt: saltHex, hash: await this.hashPin(pin, saltHex, iterations), iterations }
+    return { salt: saltHex, hash: await this.hashPin(pin, saltHex, iterations), iterations, pin_length: pin.length }
   }
 
   async hashPin(pin, saltHex, iterations = this.config?.iterations || 210_000) {
