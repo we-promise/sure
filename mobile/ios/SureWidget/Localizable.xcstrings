@@ -171,6 +171,166 @@
           }
         }
       }
+    },
+    "Payday today": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönedag idag"
+          }
+        }
+      }
+    },
+    "Payday tomorrow": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönedag imorgon"
+          }
+        }
+      }
+    },
+    "Payday in %lld days": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönedag om %lld dagar"
+          }
+        }
+      }
+    },
+    "Pay today": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lön idag"
+          }
+        }
+      }
+    },
+    "Pay in %lldd": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lön om %lldd"
+          }
+        }
+      }
+    },
+    "Payday Countdown": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nedräkning till lönedag"
+          }
+        }
+      }
+    },
+    "Accounts that show days until payday. Set paydays in the Sure app: More → Home Screen Widget → Paydays.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konton som visar dagar kvar till lönedag. Ställ in lönedagar i Sure-appen: Mer → Hemskärmswidget → Lönedagar."
+          }
+        }
+      }
+    },
+    "Pick the accounts to show. Leave empty to show all of them.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Välj vilka konton som ska visas. Lämna tomt för att visa alla."
+          }
+        }
+      }
+    },
+    "Only used when no accounts are picked.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Används bara när inga konton är valda."
+          }
+        }
+      }
+    },
+    "Account": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto"
+          }
+        }
+      }
+    },
+    "Account no longer in Sure": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontot finns inte längre i Sure"
+          }
+        }
+      }
+    },
+    "Liability": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skuld"
+          }
+        }
+      }
+    },
+    "Cash": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontanter"
+          }
+        }
+      }
+    },
+    "Credit card": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kreditkort"
+          }
+        }
+      }
+    },
+    "Other asset": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Övrig tillgång"
+          }
+        }
+      }
+    },
+    "Other liability": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Övrig skuld"
+          }
+        }
+      }
     }
   }
 }

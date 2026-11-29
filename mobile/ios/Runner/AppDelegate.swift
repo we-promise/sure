@@ -32,6 +32,7 @@ enum WidgetBridge {
   private static let configFile = "sure-widget-config.json"
   private static let snapshotFile = "sure-widget-snapshot.json"
   private static let generationFile = "sure-widget-generation.json"
+  private static let paydaysFile = "paydays.json"
 
   static func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
@@ -90,6 +91,28 @@ enum WidgetBridge {
           ok = write(existing, to: snapshotURL) && ok
         }
       }
+      WidgetCenter.shared.reloadAllTimelines()
+      result(ok)
+
+    case "getPaydays":
+      // Payday schedules per account (JSON object), as saved by setPaydays.
+      guard let dir = containerURL(),
+            let data = try? Data(contentsOf: dir.appendingPathComponent(paydaysFile)) else {
+        result("{}")
+        return
+      }
+      result(String(data: data, encoding: .utf8) ?? "{}")
+
+    case "setPaydays":
+      // Not account data, so logout leaves it; the widget only uses it for
+      // accounts it can see.
+      guard let json = call.arguments as? String,
+            let object = try? JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any],
+            let dir = containerURL() else {
+        result(false)
+        return
+      }
+      let ok = write(object, to: dir.appendingPathComponent(paydaysFile))
       WidgetCenter.shared.reloadAllTimelines()
       result(ok)
 

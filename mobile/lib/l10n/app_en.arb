@@ -1417,5 +1417,74 @@
   "@widgetSettingsServerError": {"description": "Error when the API key test gets another HTTP status.", "placeholders": {"status": {"type": "int"}}},
 
   "widgetSettingsUnreachable": "Could not reach the server.",
-  "@widgetSettingsUnreachable": {"description": "Error when the API key test can't reach the server."}
+  "@widgetSettingsUnreachable": {"description": "Error when the API key test can't reach the server."},
+
+  "widgetSettingsPaydays": "Paydays",
+  "@widgetSettingsPaydays": {"description": "Row in widget settings that opens the payday schedules."},
+
+  "widgetSettingsPaydaysSubtitle": "Payday countdown on the widget",
+  "@widgetSettingsPaydaysSubtitle": {"description": "Subtitle of the Paydays row."},
+
+  "paydaysTitle": "Paydays",
+  "@paydaysTitle": {"description": "Title of the payday schedules screen."},
+
+  "paydaysNoAccounts": "No bank accounts yet. Refresh your accounts, then come back.",
+  "@paydaysNoAccounts": {"description": "Shown on the Paydays screen when there are no depository accounts."},
+
+  "paydaysHowToShow": "To see the countdown on your Home Screen, touch and hold the Sure widget, tap Edit Widget, and pick accounts under Payday Countdown.",
+  "@paydaysHowToShow": {"description": "Footer explaining how to turn on the countdown in the widget."},
+
+  "paydaysNotSet": "No paydays set",
+  "@paydaysNotSet": {"description": "Account row summary when it has no payday schedule."},
+
+  "paydaysGetsPaid": "Gets paid into this account",
+  "@paydaysGetsPaid": {"description": "Switch that turns a payday schedule on for an account."},
+
+  "paydaysHowOften": "How often",
+  "@paydaysHowOften": {"description": "Label for the payday frequency picker."},
+
+  "paydaysWeekly": "Every week",
+  "@paydaysWeekly": {"description": "Payday frequency."},
+
+  "paydaysBiweekly": "Every 2 weeks",
+  "@paydaysBiweekly": {"description": "Payday frequency."},
+
+  "paydaysSemimonthly": "Twice a month",
+  "@paydaysSemimonthly": {"description": "Payday frequency."},
+
+  "paydaysMonthly": "Once a month",
+  "@paydaysMonthly": {"description": "Payday frequency."},
+
+  "paydaysAnyPayday": "A payday",
+  "@paydaysAnyPayday": {"description": "Label for the date of any one payday (weekly schedules)."},
+
+  "paydaysAnchorHint": "Pick any payday, past or upcoming; the rest are counted from it.",
+  "@paydaysAnchorHint": {"description": "Hint under the payday date."},
+
+  "paydaysPayday": "Payday",
+  "@paydaysPayday": {"description": "Label for the day of the month (monthly)."},
+
+  "paydaysFirstPayday": "First payday",
+  "@paydaysFirstPayday": {"description": "Label for the first day of the month (twice a month)."},
+
+  "paydaysSecondPayday": "Second payday",
+  "@paydaysSecondPayday": {"description": "Label for the second day of the month (twice a month)."},
+
+  "paydaysLastDay": "Last day",
+  "@paydaysLastDay": {"description": "Day-of-month option meaning the last day of the month."},
+
+  "paydaysWeekendFriday": "Weekend paydays come the Friday before",
+  "@paydaysWeekendFriday": {"description": "Switch for monthly schedules."},
+
+  "paydaysArrival": "{days, plural, =0{Arrives on payday} =1{Arrives 1 day early} other{Arrives {days} days early}}",
+  "@paydaysArrival": {"description": "How many days before payday the deposit arrives.", "placeholders": {"days": {"type": "int"}}},
+
+  "paydaysNextPayday": "Next payday",
+  "@paydaysNextPayday": {"description": "Label for the computed next payday."},
+
+  "paydaysCountdown": "{days, plural, =0{Payday today} =1{Payday tomorrow} other{Payday in {days} days}}",
+  "@paydaysCountdown": {"description": "Countdown to the next payday.", "placeholders": {"days": {"type": "int"}}},
+
+  "paydaysSaveFailed": "Couldn't save paydays for the widget.",
+  "@paydaysSaveFailed": {"description": "Error when the schedules can't be written to the App Group."}
 }
