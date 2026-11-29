@@ -71,7 +71,8 @@ struct AccountsProvider: AppIntentTimelineProvider {
         let config = SureWidgetStore.loadConfig()
         // Fail closed like the app: mask unless the app said not to.
         let hideBalances = config?.hideBalances ?? true
-        if let saved = SureWidgetStore.loadSnapshot(),
+        // Reuse only data fetched from the server just now, not the app's cache.
+        if let saved = SureWidgetStore.loadSnapshot(), saved.cached != true,
            Date().timeIntervalSince(saved.updatedAt) < reuseWindow {
             // Fresh data from the app or a refresh just now. Without a key the
             // widget can't refresh it itself, so show that.
@@ -80,8 +81,10 @@ struct AccountsProvider: AppIntentTimelineProvider {
                                  hideBalances: hideBalances, configuration: configuration)
         }
         let result = await SureWidgetAPI.refreshSnapshot()
+        // Privacy mode may have been turned on while this was fetching.
+        let hideNow = SureWidgetStore.loadConfig()?.hideBalances ?? true
         return AccountsEntry(date: Date(), snapshot: result.snapshot, isLive: result.isLive,
-                             needsSetup: result.needsSetup, hideBalances: hideBalances,
+                             needsSetup: result.needsSetup, hideBalances: hideNow,
                              configuration: configuration)
     }
 }
@@ -102,6 +105,11 @@ extension AccountsEntry {
             if a.isLiability != b.isLiability { return !a.isLiability }
             return abs(a.balanceCents ?? 0) > abs(b.balanceCents ?? 0)
         }
+    }
+
+    /// When the balances were last updated, unless that isn't known.
+    var updatedTime: Date? {
+        snapshot?.timeUnknown == true ? nil : snapshot?.updatedAt
     }
 
     /// Net worth as computed by the server (in the family's currency), if loaded.
@@ -197,7 +205,7 @@ private struct ListLayout: View {
                 } else if !entry.isLive {
                     Image(systemName: "wifi.slash")
                 }
-                if let updated = entry.snapshot?.updatedAt {
+                if let updated = entry.updatedTime {
                     Text(updated, style: .time)
                 }
             }
@@ -324,7 +332,7 @@ private struct LockScreenView: View {
                 }
                 .font(.caption)
             }
-            if let statusIcon, let updated = entry.snapshot?.updatedAt {
+            if let statusIcon, let updated = entry.updatedTime {
                 HStack(spacing: 4) {
                     Image(systemName: statusIcon)
                     Text(updated, style: .time)

@@ -76,7 +76,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
     await _bridge.syncAccounts(
       provider.accounts,
       fromServer: false,
-      netWorth: provider.isBalanceSheetStale ? null : provider.netWorthFormatted,
+      netWorth: provider.widgetNetWorth,
       sinceEpoch: epoch,
     );
   }
