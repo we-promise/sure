@@ -536,25 +536,29 @@ docker compose up -d # Restart on the new version; database migrations run autom
 
 ### Upgrading an install that is already running: keep your `SECRET_KEY_BASE`
 
-Older example compose files shipped a built-in `SECRET_KEY_BASE` default. Current ones don't, so after refreshing `compose.yml` from the example, `docker compose up` stops with "Set SECRET_KEY_BASE in your .env file". **Do not generate a new value for an existing install.** Put the value your install already runs with into `.env` first (if you never set one, it is the old default shown below).
+Older example compose files shipped a built-in `SECRET_KEY_BASE` default. Current ones don't, so after refreshing `compose.yml` from the example, `docker compose up` stops with "Set SECRET_KEY_BASE in your .env file". **Do not generate a new value for an existing install.** Put the value your install already runs with into `.env` first (if you never set one, it is the old built-in default shown below).
 
-To read that value, run this while the old version is still running, before you refresh `compose.yml`:
+To check which value that is, see [Find the values in use](encryption.md#before-you-start-find-the-values-in-use). It also works after you have downloaded the new `compose.yml`, as long as the old `web` container still exists, so don't run `docker compose down` before you have the value.
 
-```bash
-docker compose exec web printenv SECRET_KEY_BASE
-```
+These values are public, so treat an install that runs on one of them as compromised:
 
-If it prints the old default below, your install ran on it. This value is public and must be treated as compromised: keep it only until you have moved your data to new keys as described below.
+- the old built-in default of the example compose files:
 
-```txt
-SECRET_KEY_BASE="a7523c3d0ae56415046ad8abae168d71074a79534a7062258f8d1d51ac2f76d3c3bc86d86b6b0b307df30d9a6a90a2066a3fa9e67c5e6f374dbd7dd4e0778e13"
-```
+  ```txt
+  SECRET_KEY_BASE="a7523c3d0ae56415046ad8abae168d71074a79534a7062258f8d1d51ac2f76d3c3bc86d86b6b0b307df30d9a6a90a2066a3fa9e67c5e6f374dbd7dd4e0778e13"
+  ```
+
+- `secret-value`, set by earlier copies of `.env.example`
+- the literal text `$(openssl rand -hex 64)`, if you pasted that line from an earlier version of the [Hetzner guide](hetzner.md) into `.env` (Compose does not run it)
+- a placeholder left unchanged from a hosting guide, such as `replacemewiththegeneratedstringfromthepriorstep`
+
+If yours is one of them, still put exactly that value into `.env` for now, because your data may be encrypted with keys derived from it. Then move off it as described below. The compose files accept any non-empty value, so a successful start does not mean your key is private.
 
 Don't download `.env.example` onto an existing install: its `POSTGRES_USER` and `POSTGRES_PASSWORD` (`postgres`) differ from the compose defaults (`sure_user` and `sure_password`) your database was created with. If the install has no `.env` yet, create an empty one with `(umask 077 && touch .env)`.
 
 Why: unless `ACTIVE_RECORD_ENCRYPTION_*` are set explicitly, your encryption keys are derived from `SECRET_KEY_BASE`. Changing it makes everything already encrypted under the old keys (provider tokens, API keys in settings, user emails and other encrypted fields) impossible to decrypt, which breaks logins and syncs. It also signs everyone out.
 
-If the value you have been running with is that old public default, the app logs a `[SECURITY]` warning at boot.
+Releases that recognize your public value log a `[SECURITY]` warning at boot. Older releases miss some or all of these values, so don't read a missing warning as proof that your key is private.
 
 If your `.env` already sets `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY` and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT`, your data is encrypted with those keys, not with keys derived from `SECRET_KEY_BASE`. Keep them unchanged and skip steps 1 and 2: change `SECRET_KEY_BASE` and re-encrypt the settings as described below. To rotate explicit keys as well, follow [Encryption key rotation](encryption.md), which keeps the replaced keys readable as a `previous` scheme.
 
