@@ -148,7 +148,7 @@ vi:
       link_account: Liên kết tài khoản
       no_accounts_found: "Không tìm thấy tài khoản SimpleFIN nào cho %{moniker} này."
       wait_for_sync: Nếu bạn vừa kết nối hoặc đồng bộ, hãy thử lại sau khi quá trình đồng bộ hoàn tất.
-      check_provider_health: Kiểm tra kết nối SimpleFIN của bạn khỏe trong Cài đặt → Nhà cung cấp.
+      check_provider_health: Kiểm tra trạng thái kết nối SimpleFIN trong Cài đặt → Nhà cung cấp.
       unlink_to_move: Để chuyển liên kết, trước tiên hãy hủy liên kết từ menu thao tác của tài khoản.
       all_accounts_already_linked: Tất cả tài khoản SimpleFIN có vẻ đã được liên kết.
       currently_linked_to: "Hiện đang liên kết với: %{account_name}"

@@ -43,7 +43,7 @@ vi:
         apr: APR
         balance_carried_label: Số dư mang sang
         balance_updates: Cập nhật số dư
-        charges: Khoản phí
+        charges: Khoản chi
         estimated_interest_label: Lãi ước tính
         monthly_rate_label: Tỷ lệ hàng tháng
         per_month: "%{amount}/tháng"

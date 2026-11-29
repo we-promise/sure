@@ -35,12 +35,12 @@ vi:
       dividend: Cổ tức
       interest: Lãi
       contribution: Đóng góp
-      exchange: Sàn
+      exchange: Hoán đổi
       fee: Phí
       other: Khác
       reinvestment: Tái đầu tư
-      sweep_in: Quét vào
-      sweep_out: Quét ra
+      sweep_in: Tự động chuyển vào
+      sweep_out: Tự động chuyển ra
       transfer: Chuyển khoản
       withdrawal: Rút tiền
       current_market_price_label: Giá thị trường hiện tại

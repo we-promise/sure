@@ -46,11 +46,11 @@ vi:
       date: Ngày
       category: Danh mục
       uncategorized: Chưa phân loại
-      total: '[Total]'
+      total: Tổng cộng
       bank_charges: Phí ngân hàng
       source_fee: Phí nguồn
       destination_fee: Phí đích
-      transfer_amount: '[Transfer amount]'
+      transfer_amount: Số tiền chuyển
       transaction: Giao dịch
     update:
       success: Chuyển khoản đã được cập nhật

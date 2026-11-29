@@ -103,7 +103,11 @@ vi:
         agent_discovery_error: "Không tải được agent: %{error}"
         external_info:
           title: Cấu hình AI ngoài
-          items: Không có
+          items:
+            - Nhập URL endpoint đầy đủ tương thích OpenAI, kết thúc bằng /v1/chat/completions.
+            - Sure khám phá các agent khả dụng từ /v1/models sau khi endpoint và token được lưu.
+            - Dịch vụ bên ngoài chọn mô hình đằng sau mỗi agent; Sure chỉ chọn tuyến agent.
+            - Lỗi xác thực, endpoint hoặc agent do dịch vụ bên ngoài trả về. Kiểm tra log của dịch vụ khi một yêu cầu thất bại.
         disconnect_title: Kết nối bên ngoài
         disconnect_description: Xóa kết nối trợ lý bên ngoài và chuyển về trợ lý tích hợp sẵn.
         disconnect_button: Ngắt kết nối

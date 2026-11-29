@@ -33,9 +33,9 @@ vi:
         other: "%{count} nhà cung cấp dịch vụ đang thiếu thông tin trang web. Cải thiện với AI để phát hiện trang web, hiển thị logo và hợp nhất các nhà cung cấp trùng lặp."
       enhance_button: Cải thiện với AI
       search_family_merchants: Tìm nhà cung cấp hộ gia đình...
-      search_provider_merchants: Tìm nhà cung cấp của nhà cung cấp...
+      search_provider_merchants: Tìm nhà cung cấp dịch vụ...
       no_family_merchants_found: Không tìm thấy nhà cung cấp hộ gia đình khớp
-      no_provider_merchants_found: Không tìm thấy nhà cung cấp của nhà cung cấp khớp
+      no_provider_merchants_found: Không tìm thấy nhà cung cấp dịch vụ khớp
       per_page: mỗi trang
       unlinked_title: Vừa hủy liên kết
       unlinked_info: Các nhà cung cấp này vừa được xóa khỏi giao dịch của bạn. Họ sẽ biến mất khỏi danh sách này sau 30 ngày trừ khi được gán lại cho một giao dịch.
