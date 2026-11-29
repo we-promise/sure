@@ -23,6 +23,7 @@
 		D19BAAEDDC4AB57D0FE04B87 /* RefreshAccountsIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0582B86B352FE231DEBFD71C /* RefreshAccountsIntent.swift */; };
 		F76C6C72E33E685FA0A48F0F /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CA73FC2F767C1D3EE979829B /* SwiftUI.framework */; };
 		A0544F0BC8DBB751A5BD21A0 /* Localizable.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = 40D46D73BC6B36D487DC62B6 /* Localizable.xcstrings */; };
+		64EEA4ED96E6C3FFD4622ECE /* Payday.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A9B4EFA63C600C2A3C0AFED /* Payday.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -90,6 +91,7 @@
 		F6CE4F0F9634E07A65072858 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6F0E2C4B9A1D3E5F70812A3B /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		40D46D73BC6B36D487DC62B6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		7A9B4EFA63C600C2A3C0AFED /* Payday.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Payday.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -197,6 +199,7 @@
 			children = (
 				1B05226EB2633890B806147A /* SureAccountsWidget.swift */,
 				4DD777F27EBDA9E6E658244F /* SureWidgetShared.swift */,
+				7A9B4EFA63C600C2A3C0AFED /* Payday.swift */,
 				0582B86B352FE231DEBFD71C /* RefreshAccountsIntent.swift */,
 				F6CE4F0F9634E07A65072858 /* Assets.xcassets */,
 				A6E1631109399EF875E7E18E /* Info.plist */,
@@ -399,6 +402,7 @@
 			files = (
 				3818D2F7CFAE7D6407F47AB0 /* SureAccountsWidget.swift in Sources */,
 				A2356FFF4212F9820E52AA86 /* SureWidgetShared.swift in Sources */,
+				64EEA4ED96E6C3FFD4622ECE /* Payday.swift in Sources */,
 				D19BAAEDDC4AB57D0FE04B87 /* RefreshAccountsIntent.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

@@ -12,6 +12,8 @@ struct AccountsEntry: TimelineEntry {
     /// The app's privacy mode: balances and net worth are masked.
     let hideBalances: Bool
     let configuration: AccountsWidgetIntent
+    /// Payday schedules per account, set in the app.
+    var paydays: [String: PaySchedule] = PaydayStore.load()
 
     static func placeholder(_ configuration: AccountsWidgetIntent = AccountsWidgetIntent()) -> AccountsEntry {
         AccountsEntry(
@@ -54,7 +56,15 @@ struct AccountsProvider: AppIntentTimelineProvider {
         // iOS treats this as a request; it may refresh less often on low battery
         // or when the widget is rarely seen.
         let next = Date().addingTimeInterval(15 * 60)
-        return Timeline(entries: [entry], policy: .after(next))
+        // A second entry at midnight keeps the payday countdown right even if
+        // iOS skips the next refresh.
+        var entries = [entry]
+        if let midnight = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: Date())) {
+            entries.append(AccountsEntry(date: midnight, snapshot: entry.snapshot, isLive: entry.isLive,
+                                         needsSetup: entry.needsSetup, hideBalances: entry.hideBalances,
+                                         configuration: configuration, paydays: entry.paydays))
+        }
+        return Timeline(entries: entries, policy: .after(next))
     }
 
     private func makeEntry(_ configuration: AccountsWidgetIntent) async -> AccountsEntry {
@@ -81,6 +91,11 @@ struct AccountsProvider: AppIntentTimelineProvider {
 extension AccountsEntry {
     var accounts: [SureWidgetAccount] {
         let all = snapshot?.accounts ?? []
+        // Accounts picked under "Edit Widget": show exactly those, in the picked order.
+        if let picked = configuration.accounts, !picked.isEmpty {
+            let byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return picked.compactMap { byID[$0.id] }
+        }
         let visible = configuration.showLiabilities ? all : all.filter { !$0.isLiability }
         // Assets first, then liabilities; largest balances first within each.
         return visible.sorted { a, b in
@@ -97,6 +112,19 @@ extension AccountsEntry {
 
     func balance(of account: SureWidgetAccount) -> String {
         hideBalances ? AccountsEntry.masked : account.balance
+    }
+
+    /// Days until payday for an account picked under Payday Countdown that has
+    /// a schedule, counted from this entry's date.
+    func daysUntilPayday(_ id: String) -> Int? {
+        guard configuration.countdownAccounts?.contains(where: { $0.id == id }) == true else { return nil }
+        return paydays[id]?.daysUntilPayday(from: date)
+    }
+
+    /// "Payday in 3 days" (short: "Pay in 3d"), or nil without a countdown.
+    func countdown(for account: SureWidgetAccount, short: Bool) -> (text: String, soon: Bool)? {
+        guard let days = daysUntilPayday(account.id) else { return nil }
+        return (PaySchedule.countdownText(days: days, short: short), days <= 1)
     }
 
     static let masked = "••••"
@@ -150,7 +178,8 @@ private struct ListLayout: View {
 
             VStack(alignment: .leading, spacing: compact ? 4 : 5) {
                 ForEach(shown) { account in
-                    AccountRow(account: account, balance: entry.balance(of: account), compact: compact)
+                    AccountRow(account: account, balance: entry.balance(of: account),
+                               countdown: entry.countdown(for: account, short: compact), compact: compact)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -214,6 +243,8 @@ private struct AccountRow: View {
     let account: SureWidgetAccount
     /// The balance to show (masked in privacy mode).
     let balance: String
+    /// Payday countdown line, if this account has one; `soon` = today or tomorrow.
+    let countdown: (text: String, soon: Bool)?
     let compact: Bool
 
     var body: some View {
@@ -225,16 +256,29 @@ private struct AccountRow: View {
                     .lineLimit(1)
                     .privacySensitive()
                 balanceText.font(.subheadline.weight(.semibold))
+                countdownText
             }
         } else {
             HStack(alignment: .firstTextBaseline) {
-                Text(account.name)
-                    .font(.footnote)
-                    .lineLimit(1)
-                    .privacySensitive()
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(account.name)
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .privacySensitive()
+                    countdownText
+                }
                 Spacer(minLength: 8)
                 balanceText.font(.footnote.weight(.semibold))
             }
+        }
+    }
+
+    @ViewBuilder private var countdownText: some View {
+        if let countdown {
+            Text(countdown.text)
+                .font(.caption2.weight(countdown.soon ? .semibold : .regular))
+                .foregroundStyle(countdown.soon ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                .lineLimit(1)
         }
     }
 
@@ -266,6 +310,11 @@ private struct LockScreenView: View {
                     Text(account.name)
                         .lineLimit(1)
                         .privacySensitive()
+                    if let countdown = entry.countdown(for: account, short: true) {
+                        Text("· " + countdown.text)
+                            .lineLimit(1)
+                            .foregroundStyle(.secondary)
+                    }
                     Spacer(minLength: 4)
                     Text(entry.balance(of: account))
                         .monospacedDigit()

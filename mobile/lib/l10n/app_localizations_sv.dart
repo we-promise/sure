@@ -1516,4 +1516,96 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String get widgetSettingsUnreachable => 'Det gick inte att nå servern.';
+
+  @override
+  String get widgetSettingsPaydays => 'Lönedagar';
+
+  @override
+  String get widgetSettingsPaydaysSubtitle =>
+      'Nedräkning till lönedag i widgeten';
+
+  @override
+  String get paydaysTitle => 'Lönedagar';
+
+  @override
+  String get paydaysNoAccounts =>
+      'Inga bankkonton ännu. Uppdatera dina konton och kom sedan tillbaka.';
+
+  @override
+  String get paydaysHowToShow =>
+      'För att se nedräkningen på hemskärmen: håll in Sure-widgeten, tryck på Redigera widget och välj konton under Nedräkning till lönedag.';
+
+  @override
+  String get paydaysNotSet => 'Inga lönedagar inställda';
+
+  @override
+  String get paydaysGetsPaid => 'Får lön till det här kontot';
+
+  @override
+  String get paydaysHowOften => 'Hur ofta';
+
+  @override
+  String get paydaysWeekly => 'Varje vecka';
+
+  @override
+  String get paydaysBiweekly => 'Varannan vecka';
+
+  @override
+  String get paydaysSemimonthly => 'Två gånger i månaden';
+
+  @override
+  String get paydaysMonthly => 'En gång i månaden';
+
+  @override
+  String get paydaysAnyPayday => 'En lönedag';
+
+  @override
+  String get paydaysAnchorHint =>
+      'Välj valfri lönedag, tidigare eller kommande; resten räknas från den.';
+
+  @override
+  String get paydaysPayday => 'Lönedag';
+
+  @override
+  String get paydaysFirstPayday => 'Första lönedagen';
+
+  @override
+  String get paydaysSecondPayday => 'Andra lönedagen';
+
+  @override
+  String get paydaysLastDay => 'Sista dagen';
+
+  @override
+  String get paydaysWeekendFriday => 'Lönedag på helgen kommer fredagen innan';
+
+  @override
+  String paydaysArrival(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Kommer $days dagar tidigare',
+      one: 'Kommer 1 dag tidigare',
+      zero: 'Kommer på lönedagen',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get paydaysNextPayday => 'Nästa lönedag';
+
+  @override
+  String paydaysCountdown(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Lönedag om $days dagar',
+      one: 'Lönedag imorgon',
+      zero: 'Lönedag idag',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get paydaysSaveFailed =>
+      'Det gick inte att spara lönedagar för widgeten.';
 }

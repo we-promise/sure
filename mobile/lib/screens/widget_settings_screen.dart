@@ -7,6 +7,7 @@ import '../providers/accounts_provider.dart';
 import '../services/api_config.dart';
 import '../services/widget_bridge_service.dart';
 import '../widgets/sure_list_group.dart';
+import 'paydays_screen.dart';
 
 /// Lets the user give the iOS home screen widget an API key so it can fetch
 /// balances on its own.
@@ -252,6 +253,20 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
                           // that save would put a key back after the removal.
                           onTap: _saving || _removing ? null : _remove,
                         ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SureListGroup(
+                    children: [
+                      SureListRow(
+                        title: l10n.widgetSettingsPaydays,
+                        subtitle: l10n.widgetSettingsPaydaysSubtitle,
+                        showChevron: true,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => const PaydaysScreen()),
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 24),

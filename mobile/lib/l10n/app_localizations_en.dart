@@ -1500,4 +1500,94 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get widgetSettingsUnreachable => 'Could not reach the server.';
+
+  @override
+  String get widgetSettingsPaydays => 'Paydays';
+
+  @override
+  String get widgetSettingsPaydaysSubtitle => 'Payday countdown on the widget';
+
+  @override
+  String get paydaysTitle => 'Paydays';
+
+  @override
+  String get paydaysNoAccounts =>
+      'No bank accounts yet. Refresh your accounts, then come back.';
+
+  @override
+  String get paydaysHowToShow =>
+      'To see the countdown on your Home Screen, touch and hold the Sure widget, tap Edit Widget, and pick accounts under Payday Countdown.';
+
+  @override
+  String get paydaysNotSet => 'No paydays set';
+
+  @override
+  String get paydaysGetsPaid => 'Gets paid into this account';
+
+  @override
+  String get paydaysHowOften => 'How often';
+
+  @override
+  String get paydaysWeekly => 'Every week';
+
+  @override
+  String get paydaysBiweekly => 'Every 2 weeks';
+
+  @override
+  String get paydaysSemimonthly => 'Twice a month';
+
+  @override
+  String get paydaysMonthly => 'Once a month';
+
+  @override
+  String get paydaysAnyPayday => 'A payday';
+
+  @override
+  String get paydaysAnchorHint =>
+      'Pick any payday, past or upcoming; the rest are counted from it.';
+
+  @override
+  String get paydaysPayday => 'Payday';
+
+  @override
+  String get paydaysFirstPayday => 'First payday';
+
+  @override
+  String get paydaysSecondPayday => 'Second payday';
+
+  @override
+  String get paydaysLastDay => 'Last day';
+
+  @override
+  String get paydaysWeekendFriday => 'Weekend paydays come the Friday before';
+
+  @override
+  String paydaysArrival(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Arrives $days days early',
+      one: 'Arrives 1 day early',
+      zero: 'Arrives on payday',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get paydaysNextPayday => 'Next payday';
+
+  @override
+  String paydaysCountdown(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Payday in $days days',
+      one: 'Payday tomorrow',
+      zero: 'Payday today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get paydaysSaveFailed => 'Couldn\'t save paydays for the widget.';
 }

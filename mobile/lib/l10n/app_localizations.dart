@@ -2719,6 +2719,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not reach the server.'**
   String get widgetSettingsUnreachable;
+
+  /// Row in widget settings that opens the payday schedules.
+  ///
+  /// In en, this message translates to:
+  /// **'Paydays'**
+  String get widgetSettingsPaydays;
+
+  /// Subtitle of the Paydays row.
+  ///
+  /// In en, this message translates to:
+  /// **'Payday countdown on the widget'**
+  String get widgetSettingsPaydaysSubtitle;
+
+  /// Title of the payday schedules screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Paydays'**
+  String get paydaysTitle;
+
+  /// Shown on the Paydays screen when there are no depository accounts.
+  ///
+  /// In en, this message translates to:
+  /// **'No bank accounts yet. Refresh your accounts, then come back.'**
+  String get paydaysNoAccounts;
+
+  /// Footer explaining how to turn on the countdown in the widget.
+  ///
+  /// In en, this message translates to:
+  /// **'To see the countdown on your Home Screen, touch and hold the Sure widget, tap Edit Widget, and pick accounts under Payday Countdown.'**
+  String get paydaysHowToShow;
+
+  /// Account row summary when it has no payday schedule.
+  ///
+  /// In en, this message translates to:
+  /// **'No paydays set'**
+  String get paydaysNotSet;
+
+  /// Switch that turns a payday schedule on for an account.
+  ///
+  /// In en, this message translates to:
+  /// **'Gets paid into this account'**
+  String get paydaysGetsPaid;
+
+  /// Label for the payday frequency picker.
+  ///
+  /// In en, this message translates to:
+  /// **'How often'**
+  String get paydaysHowOften;
+
+  /// Payday frequency.
+  ///
+  /// In en, this message translates to:
+  /// **'Every week'**
+  String get paydaysWeekly;
+
+  /// Payday frequency.
+  ///
+  /// In en, this message translates to:
+  /// **'Every 2 weeks'**
+  String get paydaysBiweekly;
+
+  /// Payday frequency.
+  ///
+  /// In en, this message translates to:
+  /// **'Twice a month'**
+  String get paydaysSemimonthly;
+
+  /// Payday frequency.
+  ///
+  /// In en, this message translates to:
+  /// **'Once a month'**
+  String get paydaysMonthly;
+
+  /// Label for the date of any one payday (weekly schedules).
+  ///
+  /// In en, this message translates to:
+  /// **'A payday'**
+  String get paydaysAnyPayday;
+
+  /// Hint under the payday date.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick any payday, past or upcoming; the rest are counted from it.'**
+  String get paydaysAnchorHint;
+
+  /// Label for the day of the month (monthly).
+  ///
+  /// In en, this message translates to:
+  /// **'Payday'**
+  String get paydaysPayday;
+
+  /// Label for the first day of the month (twice a month).
+  ///
+  /// In en, this message translates to:
+  /// **'First payday'**
+  String get paydaysFirstPayday;
+
+  /// Label for the second day of the month (twice a month).
+  ///
+  /// In en, this message translates to:
+  /// **'Second payday'**
+  String get paydaysSecondPayday;
+
+  /// Day-of-month option meaning the last day of the month.
+  ///
+  /// In en, this message translates to:
+  /// **'Last day'**
+  String get paydaysLastDay;
+
+  /// Switch for monthly schedules.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekend paydays come the Friday before'**
+  String get paydaysWeekendFriday;
+
+  /// How many days before payday the deposit arrives.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =0{Arrives on payday} =1{Arrives 1 day early} other{Arrives {days} days early}}'**
+  String paydaysArrival(int days);
+
+  /// Label for the computed next payday.
+  ///
+  /// In en, this message translates to:
+  /// **'Next payday'**
+  String get paydaysNextPayday;
+
+  /// Countdown to the next payday.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =0{Payday today} =1{Payday tomorrow} other{Payday in {days} days}}'**
+  String paydaysCountdown(int days);
+
+  /// Error when the schedules can't be written to the App Group.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save paydays for the widget.'**
+  String get paydaysSaveFailed;
 }
 
 class _AppLocalizationsDelegate
