@@ -1,0 +1,69 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t("bunq_items.select_accounts.title")) %>
+
+  <% dialog.with_body do %>
+    <div class="space-y-4">
+      <% if @bunq_accounts.empty? %>
+        <%# Nothing to pick: either the first sync has not reported the accounts yet, or
+            they are all linked already. %>
+        <p class="text-sm text-secondary"><%= t("bunq_items.select_accounts.no_accounts_found") %></p>
+
+        <div class="flex justify-end pt-4">
+          <%= render DS::Link.new(
+            text: t("bunq_items.select_accounts.cancel"),
+            href: @return_to || accounts_path,
+            variant: :secondary,
+            data: { turbo_frame: "_top", action: "DS--dialog#close" }
+          ) %>
+        </div>
+      <% else %>
+        <p class="text-sm text-secondary">
+          <%= t("bunq_items.select_accounts.description", product_name: "Sure") %>
+        </p>
+
+        <%= form_with url: link_accounts_bunq_items_path,
+                      method: :post,
+                      data: { turbo_frame: "_top" },
+                      class: "space-y-4" do %>
+          <%= hidden_field_tag :accountable_type, @accountable_type %>
+          <%= hidden_field_tag :return_to, @return_to %>
+
+          <div class="space-y-2">
+            <% @bunq_accounts.each do |bunq_account| %>
+              <label class="flex items-start gap-3 border border-primary rounded-lg p-3">
+                <%= check_box_tag "selected_account_ids[]", bunq_account.id, false, class: "mt-1" %>
+                <span class="min-w-0">
+                  <span class="block font-medium text-sm text-primary">
+                    <%= bunq_account.name.presence || t("bunq_items.select_accounts.no_name_placeholder") %>
+                  </span>
+                  <span class="mt-1 block text-xs text-secondary">
+                    <% details = [ bunq_account.account_number.presence || bunq_account.bunq_account_id,
+                                   bunq_account.currency,
+                                   bunq_account.current_balance && number_to_currency(bunq_account.current_balance, unit: bunq_account.currency || "") ] %>
+                    <%= details.compact_blank.join(" · ") %>
+                  </span>
+                </span>
+              </label>
+            <% end %>
+          </div>
+
+          <div class="flex gap-3">
+            <%= render DS::Button.new(
+              text: t("bunq_items.select_accounts.link_accounts"),
+              variant: "primary",
+              icon: "plus",
+              type: "submit",
+              class: "flex-1"
+            ) %>
+            <%= render DS::Link.new(
+              text: t("bunq_items.select_accounts.cancel"),
+              variant: "secondary",
+              href: @return_to || accounts_path,
+              data: { turbo_frame: "_top", action: "DS--dialog#close" }
+            ) %>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

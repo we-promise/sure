@@ -20,14 +20,21 @@ class BunqItemsController < ApplicationController
   end
 
   def create
-    @bunq_item = Current.family.bunq_items.build(bunq_item_params)
-    @bunq_item.name ||= "Bunq Connection"
+    attributes = bunq_item_params
 
-    if @bunq_item.save
-      redirect_to settings_providers_path, notice: t(".success"), status: :see_other
-    else
-      render_provider_panel("bunq", alert: @bunq_item.errors.full_messages.join(", "))
-    end
+    # The connectable also starts the first sync: without it the wizard opens on an
+    # empty account list, because nothing has been fetched from bunq yet.
+    @bunq_item = Current.family.create_bunq_item!(
+      api_key: attributes[:api_key],
+      api_base_url: attributes[:api_base_url].presence,
+      item_name: attributes[:name].presence,
+      sync_start_date: attributes[:sync_start_date].presence
+    )
+
+    redirect_to settings_providers_path, notice: t(".success"), status: :see_other
+  rescue ActiveRecord::RecordInvalid => e
+    @bunq_item = e.record
+    render_provider_panel("bunq", alert: e.record.errors.full_messages.join(", "))
   end
 
   def update
@@ -82,6 +89,9 @@ class BunqItemsController < ApplicationController
                                                 .left_joins(:account_provider)
                                                 .where(account_providers: { id: nil })
                                                 .order(:name)
+
+    # The wizard is a Turbo frame; the page itself is already rendered behind it.
+    render layout: false
   end
 
   def link_accounts
@@ -143,6 +153,8 @@ class BunqItemsController < ApplicationController
                                                       .left_joins(:account_provider)
                                                       .where(account_providers: { id: nil })
                                                       .order(:name)
+
+    render layout: false
   end
 
   def link_existing_account
@@ -187,7 +199,10 @@ class BunqItemsController < ApplicationController
     skipped_count = 0
 
     account_configs.each do |bunq_account_id, config|
-      next if config[:account_type] == "skip"
+      if config[:account_type] == "skip"
+        skipped_count += 1
+        next
+      end
 
       bunq_account = @bunq_item.bunq_accounts.find_by(id: bunq_account_id)
       next unless bunq_account
@@ -211,7 +226,7 @@ class BunqItemsController < ApplicationController
     if created_count > 0
       @bunq_item.sync_later unless @bunq_item.syncing?
       redirect_to accounts_path, notice: t(".success", count: created_count)
-    elsif skipped_count > 0 && created_count == 0
+    elsif skipped_count > 0
       redirect_to accounts_path, notice: t(".all_skipped")
     else
       redirect_to setup_accounts_bunq_item_path(@bunq_item), alert: t(".creation_failed", error: "Unknown error")
@@ -234,34 +249,42 @@ class BunqItemsController < ApplicationController
     end
 
     def link_bunq_account(bunq_account, accountable_type)
-      accountable_class = validated_accountable_class(accountable_type)
-
-      account = Current.family.accounts.create!(
-        name: bunq_account.name,
-        balance: bunq_account.current_balance || 0,
-        currency: bunq_account.currency || "USD",
-        accountable: accountable_class.new
-      )
-
-      bunq_account.ensure_account_provider!(account)
-      account
+      create_sure_account_from_bunq(bunq_account, accountable_type, {})
     end
 
     def create_account_from_bunq(bunq_account, accountable_type, config)
+      create_sure_account_from_bunq(bunq_account, accountable_type, config)
+    end
+
+    # Same shape Fio uses: Account.create_and_sync builds the accountable record (which
+    # is where a subtype lives) and skips the initial sync, because the connection's own
+    # sync is what imports the first batch of payments.
+    def create_sure_account_from_bunq(bunq_account, accountable_type, config)
       accountable_class = validated_accountable_class(accountable_type)
-      accountable_attrs = {}
 
-      # Set subtype if the accountable supports it
-      if config[:subtype].present? && accountable_class.respond_to?(:subtypes)
-        accountable_attrs[:subtype] = config[:subtype]
-      end
+      balance = config[:balance].presence ? config[:balance].to_d : (bunq_account.current_balance || 0)
+      # bunq reports a drawn balance as negative; Sure holds a liability as positive.
+      balance = balance.abs if %w[Loan CreditCard OtherLiability].include?(accountable_type)
 
-      Current.family.accounts.create!(
-        name: bunq_account.name,
-        balance: config[:balance].present? ? config[:balance].to_d : (bunq_account.current_balance || 0),
-        currency: bunq_account.currency || "USD",
-        accountable: accountable_class.new(accountable_attrs)
+      accountable_attributes = config[:subtype].presence ? { subtype: config[:subtype] } : {}
+
+      account = Account.create_and_sync(
+        {
+          family: Current.family,
+          name: bunq_account.name,
+          balance: balance,
+          cash_balance: balance,
+          currency: bunq_account.currency || "EUR",
+          accountable_type: accountable_type,
+          accountable_attributes: accountable_attributes
+        },
+        skip_initial_sync: true
       )
+
+      # create_and_sync builds the Sure account; the provider link is what makes the
+      # next sync feed entries into it.
+      bunq_account.ensure_account_provider!(account)
+      account
     end
 
     def infer_accountable_type(account_type, subtype = nil)
