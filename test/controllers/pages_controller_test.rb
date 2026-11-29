@@ -84,6 +84,21 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "dashboard investment summary shows the top holdings region only when there are holdings" do
+    get root_path
+    assert_select "#investment-summary [role='region'][aria-label='Top holdings']", count: 1
+    assert_select "#investment-summary [aria-label='Top holdings'] tbody tr" do |rows|
+      rows.each { |row| assert_select row, "th[scope='row']", count: 1 }
+    end
+
+    Holding.where(account: accounts(:investment)).delete_all
+    get root_path
+
+    assert_response :ok
+    assert_select "#investment-summary"
+    assert_select "#investment-summary [aria-label='Top holdings']", count: 0
+  end
+
   test "dashboard leaves hidden sections out" do
     @user.update_dashboard_section_hidden("net_worth_chart", true)
 
