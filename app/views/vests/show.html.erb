@@ -6,6 +6,16 @@
         <%= render "vests/form", form_model: @form %>
       </div>
     <% end %>
+    <% if @income %>
+      <% dialog.with_section(title: t(".notes")) do %>
+        <div class="pb-4">
+          <%= render "transactions/notes", entry: @income, can_annotate: can_annotate_vest? %>
+        </div>
+      <% end %>
+      <% dialog.with_section(title: t(".attachments")) do %>
+        <%= render "transactions/attachments", transaction: @income.transaction, can_upload: can_annotate_vest?, can_delete: can_edit_vest? %>
+      <% end %>
+    <% end %>
     <% dialog.with_section(title: t(".settings")) do %>
       <div class="flex items-center justify-between gap-2 p-3">
         <div class="text-sm space-y-1">

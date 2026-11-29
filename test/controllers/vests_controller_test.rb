@@ -43,6 +43,18 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(@account)
   end
 
+  test "a new vest's currency is picked with its price, and a saved vest's is shown but fixed" do
+    get new_vest_url(account_id: @account.id)
+    assert_select "select[name='vest[currency]']:not([disabled])"
+
+    post vests_url(account_id: @account.id), params: { vest: vest_params.merge(currency: "EUR") }
+    vest = @account.entries.order(:created_at).last.vest
+    assert_equal [ "EUR" ], [ vest, *vest.vest_parts ].map(&:currency).uniq
+
+    get vest_url(vest)
+    assert_select "select[name='vest[currency]'][disabled] option[selected][value=EUR]"
+  end
+
   test "a vest sent with an amount that isn't a number comes back with its errors and the amount as typed" do
     post vests_url(account_id: @account.id), params: { vest: vest_params.merge(price: "abc") }
 
@@ -114,6 +126,22 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
       delete vest_url(vest)
     end
     assert_equal I18n.t("vests.destroy.part_transferred"), flash[:alert]
+  end
+
+  test "the vest screen keeps the paystub's notes and attachments on the vest's income" do
+    vest = create_vest
+    income = Trade::VestForm.parts_of(vest).first
+
+    get vest_url(vest)
+    assert_select "form[action='#{transaction_path(income)}'] textarea[name='entry[notes]']"
+    assert_select "form[action='#{transaction_attachments_path(income.transaction)}'] input[type=file]"
+
+    patch transaction_url(income), params: { entry: { notes: "Paystub 2026-11" } }
+    assert_equal "Paystub 2026-11", income.reload.notes
+
+    assert_difference -> { income.transaction.attachments.count }, 1 do
+      post transaction_attachments_url(income.transaction), params: { attachment: fixture_file_upload("test.txt", "application/pdf") }
+    end
   end
 
   test "a trade that is not a vest has no vest screen" do

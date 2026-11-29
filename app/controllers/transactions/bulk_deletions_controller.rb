@@ -17,13 +17,16 @@ class Transactions::BulkDeletionsController < ApplicationController
       vest_parts << entry
       nil
     end
+    # A part of a vest also selected went with that vest, whichever came first.
+    removed_with_vest, vest_parts = vest_parts.partition { |part| !Entry.exists?(part.id) }
     destroyed.map(&:account).uniq.each(&:sync_later)
+    deleted = destroyed.count + removed_with_vest.size
 
     alerts = []
     alerts << t(".part_transferred", count: kept.size) if kept.any?
     alerts << t(".vest_part", count: vest_parts.size) if vest_parts.any?
     flash[:alert] = alerts.join(" ") if alerts.any?
-    redirect_back_or_to transactions_url, notice: "#{destroyed.count} transaction#{destroyed.count == 1 ? "" : "s"} deleted"
+    redirect_back_or_to transactions_url, notice: t(".success", count: deleted)
   end
 
   private

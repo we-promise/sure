@@ -2,6 +2,9 @@
 # (Trade::VestForm). Opening any of those entries lands here.
 class VestsController < ApplicationController
   before_action :set_vest, only: %i[show update destroy]
+  before_action :set_income, only: %i[show update]
+
+  helper_method :can_annotate_vest?, :can_edit_vest?
 
   def new
     @account = accessible_accounts.find(params[:account_id])
@@ -65,9 +68,27 @@ class VestsController < ApplicationController
       raise ActiveRecord::RecordNotFound unless @entry.trade? && @entry.trade.vest?
     end
 
+    # The paystub's notes and attachments go on the vest's income, the
+    # transaction a paystub records.
+    def set_income
+      @income = Trade::VestForm.parts_of(@entry).first
+    end
+
+    def vest_permission
+      @vest_permission ||= @entry.account.permission_for(Current.user)
+    end
+
+    def can_annotate_vest?
+      vest_permission.in?([ :owner, :full_control, :read_write ])
+    end
+
+    def can_edit_vest?
+      vest_permission.in?([ :owner, :full_control ])
+    end
+
     def vest_params
       params.require(:vest).permit(
-        :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price, :income_category_id, :generated_tax_id,
+        :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price, :currency, :income_category_id, :generated_tax_id,
         tax_lines: [ :id, :name, :category_id, :amount ]
       )
     end

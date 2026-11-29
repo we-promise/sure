@@ -28,7 +28,8 @@
       <%= form.date_field :date, label: t("vests.form.date"), required: true %>
       <%= form.number_field :vested_qty, label: t("vests.form.vested_qty"), placeholder: "100", min: 0.000000000000000001, step: "any", required: true %>
       <%= form.number_field :units_withheld, label: t("vests.form.units_withheld"), placeholder: "0", min: 0, step: "any" %>
-      <%= form.money_field :price, label: t("vests.form.price"), step: "any", precision: 10, required: true, disable_currency: true %>
+      <%# A vest has one currency, picked here for a new vest, as on a buy. %>
+      <%= form.money_field :price, label: t("vests.form.price"), step: "any", precision: 10, required: true, disable_currency: form_model.persisted? %>
       <%= form.select :income_category_id, categories, { label: t("vests.form.income_category"), include_blank: t("vests.form.no_category") } %>
     </div>
 
@@ -42,7 +43,8 @@
           <div class="grid grid-cols-3 gap-2">
             <%= tax.text_field :name, label: t("vests.form.tax_name"), placeholder: t("vests.form.tax_name_placeholder") %>
             <%= tax.select :category_id, categories, { label: t("vests.form.tax_category"), include_blank: t("vests.form.no_category") } %>
-            <%= tax.money_field :amount, label: t("vests.form.tax_amount"), step: "any", precision: 4, min: 0, disable_currency: true, default_currency: form_model.currency %>
+            <%= tax.money_field :amount, label: t("vests.form.tax_amount"), step: "any", precision: 4, min: 0, default_currency: form_model.currency,
+                  hide_currency: true, currency_source: "select[name='vest[currency]']" %>
           </div>
         <% end %>
       <% end %>

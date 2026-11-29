@@ -109,10 +109,18 @@ class Trade::VestForm
     entry.present?
   end
 
-  # A vest keeps the currency it was recorded in, which an import can leave
-  # different from the account's.
+  # A vest keeps the currency it was recorded in. A new one is in the currency
+  # picked for its price, as a buy is, so its lot, pay, and taxes read as the
+  # statement does, and the holdings convert them at the day's rate.
   def currency
-    entry&.currency || account.currency
+    entry&.currency || @currency || account.currency
+  end
+
+  # A code the picker doesn't offer leaves the account's currency.
+  def currency=(code)
+    @currency = Money::Currency.new(code.to_s).iso_code
+  rescue Money::Currency::UnknownCurrencyError
+    @currency = nil
   end
 
   # The quantities and price as the vest's trade keeps them, so a reopened

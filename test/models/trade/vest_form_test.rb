@@ -571,6 +571,40 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal 10, holding.cost_basis
   end
 
+  # A EUR account and a statement in USD, the stock's currency, at 0.90.
+  test "a new vest is recorded in the currency picked for its price, and its lot converts at the day's rate" do
+    @account.update!(currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, currency: "USD", manual_ticker: "VESTONLY")
+
+    assert form.save, form.errors.full_messages.to_sentence
+
+    vest = form.entry
+    assert_equal [ "USD" ], [ vest, *vest.vest_parts ].map(&:currency).uniq
+    assert_equal "USD", vest.trade.currency
+    assert_equal [ -1000, 300 ], vest.vest_parts.map(&:amount).sort
+    holding = Holding::ForwardCalculator.new(@account).calculate
+      .find { |h| h.security_id == vest.trade.security_id && h.date == Date.current }
+    assert_equal 9, holding.cost_basis
+  end
+
+  test "a currency the picker doesn't offer leaves a new vest in its account's currency" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, currency: "NOPE")
+
+    assert form.save, form.errors.full_messages.to_sentence
+    assert_equal [ @account.currency ], [ form.entry, *form.entry.vest_parts ].map(&:currency).uniq
+  end
+
+  test "a saved vest keeps its currency whatever currency is sent" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    form.save
+
+    reopened = Trade::VestForm.for(form.entry.reload)
+    reopened.assign_attributes(currency: "EUR")
+    assert reopened.save, reopened.errors.full_messages.to_sentence
+    assert_equal [ "USD" ], [ form.entry.reload, *form.entry.vest_parts ].map(&:currency).uniq
+  end
+
   private
     def vest_form(**attrs)
       Trade::VestForm.new(**{ account: @account, date: Date.current, manual_ticker: "AAPL" }.merge(attrs))

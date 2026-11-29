@@ -13,6 +13,8 @@ en:
     show:
       title: "%{ticker} vest"
       details: Details
+      notes: Notes
+      attachments: Attachments
       settings: Settings
       delete: Delete
       delete_resource: vest
@@ -27,7 +29,7 @@ en:
       income_category: Income category
       no_category: No category
       taxes: Taxes withheld
-      taxes_hint: One line per tax on your paystub. Left empty, the withheld shares' value is recorded as one line.
+      taxes_hint: One line per tax on your paystub. Left empty, the withheld shares' value is recorded as one line. Leave out taxes taken from your salary instead, which your bank account already shows.
       tax_name: Tax
       tax_name_placeholder: Federal income tax
       tax_category: Category
