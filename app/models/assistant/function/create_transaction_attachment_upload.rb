@@ -34,13 +34,27 @@ class Assistant::Function::CreateTransactionAttachmentUpload < Assistant::Functi
     return error("upload_url_unavailable", "Configure APP_URL or APP_DOMAIN with the public Sure address before creating uploads.") unless url_options
 
     pending = PendingTransactionAttachment.create!(user:, family:, filename:, expires_at: TTL.from_now)
-    PurgePendingTransactionAttachmentJob.set(wait: TTL).perform_later(pending)
+    schedule_purge(pending)
     { success: true, upload_id: pending.upload_id, upload_url: Rails.application.routes.url_helpers.transaction_attachment_upload_url(token: pending.upload_id, **url_options), expires_in_seconds: TTL.to_i, max_bytes: Transaction::MAX_ATTACHMENT_SIZE }
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.join("; "))
   end
 
   private
+    def schedule_purge(pending)
+      ActiveRecord.after_all_transactions_commit do
+        attempted_job = nil
+        PurgePendingTransactionAttachmentJob.set(wait: TTL).perform_later(pending) { |job| attempted_job = job }
+
+        unless attempted_job&.successfully_enqueued?
+          raise attempted_job&.enqueue_error || ActiveJob::EnqueueError.new("PurgePendingTransactionAttachmentJob was not enqueued")
+        end
+      rescue StandardError
+        pending.destroy! if pending.persisted?
+        raise
+      end
+    end
+
     def upload_url_options
       current_options = ActiveStorage::Current.url_options
       return current_options.slice(:host, :protocol, :port) if current_options&.dig(:host).present?
