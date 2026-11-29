@@ -63,7 +63,7 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
   test "letters and other text are not entered into the amount" do
     amount = find("[data-money-field-target='amount']")
     amount.click
-    amount.send_keys "12abc+4€x.5"
+    amount.send_keys "12abc+4€y.5"
 
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+4.5" }
     assert_selector "[data-money-field-target='preview']", exact_text: "= 16.50"
@@ -245,6 +245,14 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
       (function (input) { return new FormData(input.form).get(input.name) })(arguments[0])
     JS
     assert_equal "48.00", submitted
+  end
+
+  test "the letter x typed between numbers multiplies" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "12x4"
+
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12*4" }
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 48.00"
   end
 
   test "a click alone on the calculator button from outside the field opens the row" do

@@ -763,6 +763,8 @@ describe("operator glyphs", () => {
     assert.equal(evaluateAmountExpression("12÷4"), 3)
     assert.equal(evaluateAmountExpression("12−4"), 8)
     assert.equal(evaluateAmountExpression("12–4"), 8)
+    assert.equal(evaluateAmountExpression("12x4"), 48)
+    assert.equal(evaluateAmountExpression("12 X 4"), 48)
     assert.equal(isAmountExpression("12×4"), true)
   })
 

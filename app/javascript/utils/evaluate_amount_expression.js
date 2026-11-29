@@ -4,10 +4,11 @@
 const OPERATOR = /[+\-*/]/
 
 // The operator row shows ×, ÷ and a real minus sign (−); a keyboard layout
-// or a paste can produce them too. They mean the ASCII operators, so they
-// are read as such instead of being dropped ("12×4" must never become 124).
-const OPERATOR_GLYPHS = { "×": "*", "✕": "*", "÷": "/", "−": "-", "–": "-" }
-const OPERATOR_GLYPH = /[×✕÷−–]/g
+// or a paste can produce them too, and many people type the letter x for
+// times. They mean the ASCII operators, so they are read as such instead of
+// being dropped ("12×4" or "12x4" must never become 124).
+const OPERATOR_GLYPHS = { "×": "*", "✕": "*", x: "*", X: "*", "÷": "/", "−": "-", "–": "-" }
+const OPERATOR_GLYPH = /[×✕xX÷−–]/g
 
 export function normalizeOperators(value) {
   return typeof value === "string"

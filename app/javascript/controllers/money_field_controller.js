@@ -177,8 +177,9 @@ export default class extends Controller {
   guardSeparator(event) {
     // Only digits, separators, operators and spaces make an amount or an
     // expression; anything else typed or dropped in is not entered at all.
-    // The operator glyphs (×, ÷, −) are entered as the operator they mean,
-    // never dropped: dropping × from "12×4" would leave the amount 124.
+    // The operator glyphs (×, ÷, −) and the letter x are entered as the
+    // operator they mean, never dropped: dropping the × or x from "12×4" or
+    // "12x4" would leave the amount 124.
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
