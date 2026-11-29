@@ -78,6 +78,19 @@ class BackfillMaterializedHoldingsMigrationTest < ActiveSupport::TestCase
     assert_equal 3, holding.qty
   end
 
+  test "does not use a locked observation to classify an otherwise ambiguous row" do
+    holding = @account.holdings.find_by!(security: @security, date: Date.current)
+    observation = @account.holdings.find_by!(security: @security, date: Date.yesterday)
+    observation.update_columns(cost_basis_locked: true, cost_basis_source: "manual")
+    assert_equal observation.created_at, holding.created_at
+    assert_equal observation.updated_at, holding.updated_at
+
+    run_migration
+
+    refute_predicate observation.reload, :materialized?
+    refute_predicate holding.reload, :materialized?
+  end
+
   test "preserves an ambiguous legacy singleton after the last trade is deleted" do
     holding = @account.holdings.find_by!(security: @security, date: Date.current)
     @account.holdings.where(security: @security).where.not(id: holding.id).delete_all
