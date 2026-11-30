@@ -3,7 +3,21 @@ class Transfer::Creator
   # but that entry's transfer doesn't match the current request (different
   # destination/amount/date) — i.e. a stale key from a cached form rather
   # than a genuine double-submit. See #find_existing_transfer.
-  StaleIdempotencyKeyError = Class.new(StandardError)
+  #
+  # request_differs? is true only when the kept signature of the creating
+  # request proves this one is different. Without it (expired or evicted),
+  # a replay of the creating request after an edit looks the same, so the
+  # caller must keep the key, which blocks a second transfer.
+  class StaleIdempotencyKeyError < StandardError
+    def initialize(request_differs: false)
+      @request_differs = request_differs
+      super("stale idempotency key")
+    end
+
+    def request_differs?
+      @request_differs
+    end
+  end
 
   # How long the creating request's signature is kept under its key. Once
   # the transfer is edited, a replay of that request no longer matches the
@@ -97,7 +111,7 @@ class Transfer::Creator
     # resubmitted with a new destination/amount/date), not a genuine retry.
     # Surface that distinctly instead of re-raising the raw DB error.
     existing_transfer = idempotency_key && find_existing_transfer
-    raise StaleIdempotencyKeyError unless existing_transfer
+    raise StaleIdempotencyKeyError.new(request_differs: @request_differs) unless existing_transfer
 
     existing_transfer
   end
@@ -117,8 +131,10 @@ class Transfer::Creator
       return nil unless transfer
 
       original_signature = Rails.cache.read(request_signature_cache_key)
-      matched = original_signature ? original_signature == request_signature : matches_request?(transfer)
-      transfer if matched
+      return transfer if original_signature ? original_signature == request_signature : matches_request?(transfer)
+
+      @request_differs = original_signature.present?
+      nil
     end
 
     def remember_request_signature
@@ -134,8 +150,9 @@ class Transfer::Creator
     def request_signature
       Digest::SHA256.hexdigest([
         source_account.id, destination_account.id, date.iso8601,
-        amount, exchange_rate, source_fee_amount, destination_fee_amount
-      ].map { |value| value.is_a?(BigDecimal) ? value.to_s("F") : value.to_s }.join("|"))
+        amount, exchange_rate, source_fee_amount, destination_fee_amount,
+        tag_ids.map(&:to_s).sort.join(",")
+      ].map(&:to_s).join("|"))
     end
 
     # Compares against every persisted effect of #create, not just accounts

@@ -14,6 +14,22 @@ class Transfer::CreatorTest < ActiveSupport::TestCase
     @investment_category = ensure_investment_contributions_category(@family)
   end
 
+  test "the request signature stays short for a rate with a huge exponent" do
+    creator = Transfer::Creator.new(
+      family: @family,
+      source_account_id: @source_account.id,
+      destination_account_id: @destination_account.id,
+      date: @date,
+      amount: @amount,
+      exchange_rate: "1e5000000000",
+      idempotency_key: SecureRandom.uuid
+    )
+
+    # Plain notation would write out five billion digits.
+    signature = Timeout.timeout(5) { creator.send(:request_signature) }
+    assert_equal 64, signature.length
+  end
+
   test "creates investment contribution when transferring from depository to investment" do
     creator = Transfer::Creator.new(
       family: @family,
