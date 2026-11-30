@@ -40,7 +40,9 @@ class BunqItem::Importer
 
     # Update raw payload on the item
     bunq_item.upsert_bunq_snapshot!(stats)
-  rescue Provider::Bunq::AuthenticationError => e
+  rescue Provider::Bunq::AuthenticationError, Provider::Bunq::IpNotWhitelistedError
+    # Both need the user: a bad key, or a key that is not permitted from this address.
+    # The sync job surfaces the message; nothing is retried here.
     bunq_item.update!(status: :requires_update)
     raise
   end

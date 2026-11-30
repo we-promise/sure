@@ -46,6 +46,24 @@ class BunqItem::SyncerTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  # An address bunq will not accept needs the user, not a retry: the connection has to
+  # say so, otherwise the sync just looks broken.
+  test "marks the connection as needing an update when bunq refuses the address" do
+    @item.stubs(:import_latest_bunq_data).raises(
+      Provider::Bunq::IpNotWhitelistedError.new(
+        "User credentials are incorrect. Incorrect API key or IP address.", :ip_not_whitelisted
+      )
+    )
+    sync = Sync.create!(syncable: @item)
+
+    assert_raises Provider::Bunq::IpNotWhitelistedError do
+      BunqItem::Syncer.new(@item.reload).perform_sync(sync)
+    end
+
+    assert @item.reload.requires_update?
+    assert_includes sync.reload.sync_stats.to_s, "ip_not_whitelisted"
+  end
+
   private
 
     def run_sync
