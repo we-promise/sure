@@ -9,7 +9,7 @@ class McpAttachmentUploadsController < ApplicationController
     return head :not_found unless upload
     return head :payload_too_large if request.content_length.to_i > MAX_BYTES
 
-    bytes = request.body.read(MAX_BYTES + 1)
+    bytes = request.body.read(MAX_BYTES + 1) || ""
     return head :payload_too_large if bytes.bytesize > MAX_BYTES
     return head :unprocessable_entity if bytes.empty?
 

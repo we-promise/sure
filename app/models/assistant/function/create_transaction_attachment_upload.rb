@@ -1,5 +1,6 @@
 class Assistant::Function::CreateTransactionAttachmentUpload < Assistant::Function
   TTL = 10.minutes
+  PurgeSchedulingError = Class.new(StandardError)
 
   class << self
     def name = "create_transaction_attachment_upload"
@@ -36,6 +37,8 @@ class Assistant::Function::CreateTransactionAttachmentUpload < Assistant::Functi
     pending = PendingTransactionAttachment.create!(user:, family:, filename:, expires_at: TTL.from_now)
     schedule_purge(pending)
     { success: true, upload_id: pending.upload_id, upload_url: Rails.application.routes.url_helpers.transaction_attachment_upload_url(token: pending.upload_id, **url_options), expires_in_seconds: TTL.to_i, max_bytes: Transaction::MAX_ATTACHMENT_SIZE }
+  rescue PurgeSchedulingError
+    error("purge_scheduling_failed", "The upload could not be prepared. Please try again.")
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.join("; "))
   end
@@ -44,14 +47,14 @@ class Assistant::Function::CreateTransactionAttachmentUpload < Assistant::Functi
     def schedule_purge(pending)
       ActiveRecord.after_all_transactions_commit do
         attempted_job = nil
-        PurgePendingTransactionAttachmentJob.set(wait: TTL).perform_later(pending) { |job| attempted_job = job }
+        PurgePendingTransactionAttachmentJob.set(wait: TTL).perform_later(pending.id) { |job| attempted_job = job }
 
         unless attempted_job&.successfully_enqueued?
           raise attempted_job&.enqueue_error || ActiveJob::EnqueueError.new("PurgePendingTransactionAttachmentJob was not enqueued")
         end
       rescue StandardError
         pending.destroy! if pending.persisted?
-        raise
+        raise PurgeSchedulingError
       end
     end
 
