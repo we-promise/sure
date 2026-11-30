@@ -203,8 +203,17 @@ class Balance::BaseCalculator
       trade.priced_transfer_value(account.currency, date: entry.date)
     end
 
+    # The answer is the same for every transfer of a security on a day, so the
+    # day is reconciled once for all of them.
     def holdings_show_trades?(security_id, date)
-      trades = sync_cache.get_entries(date).select { |e| e.trade? && e.entryable.security_id == security_id }
+      @holdings_show_trades ||= {}
+      @holdings_show_trades.fetch([ security_id, date ]) do |key|
+        @holdings_show_trades[key] = reconcile_holdings_with_trades(security_id, date)
+      end
+    end
+
+    def reconcile_holdings_with_trades(security_id, date)
+      trades = sync_cache.get_security_trades(security_id, date)
       traded_qty = trades.sum { |e| e.entryable.qty }
       start_qty = sync_cache.valued_holding_qty(security_id, date.prev_day)
       end_qty = sync_cache.valued_holding_qty(security_id, date)

@@ -47,6 +47,14 @@ class Balance::SyncCache
     valued_holdings(security_id).fetch(date, []).sum(&:qty)
   end
 
+  # The trades of `security_id` on `date`. A day's trades are grouped once,
+  # on the first ask.
+  def get_security_trades(security_id, date)
+    @security_trades ||= {}
+    @security_trades[date] ||= get_entries(date).select(&:trade?).group_by { |e| e.entryable.security_id }
+    @security_trades[date].fetch(security_id, [])
+  end
+
   # The price the priced holdings value a unit of `security_id` at on `date`,
   # in the account's currency and converted as their value is, for moving
   # `qty` units of it. The amount is what the balance books, and the stored
@@ -67,11 +75,13 @@ class Balance::SyncCache
     row = held.first
     ratio = split_ratio(security_id, date) if row.date != date
     row_qty = ratio ? Security::Split.scale(row.qty, ratio) : row.qty
-    unit_price = row_qty >= qty.abs ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
-    price = Money.new(unit_price, row.currency).exchange_to(account.currency, date: row.date).amount
-    ratio ? Security::Split.unscale(price, ratio) : price
-  rescue Money::ConversionError
-    nil
+    covers = row_qty >= qty.abs
+
+    # Every transfer of the day asks, so each answer is converted once.
+    @valued_holding_prices ||= {}
+    @valued_holding_prices.fetch([ security_id, date, covers ]) do |key|
+      @valued_holding_prices[key] = unit_price_in_account_currency(row, covers: covers, ratio: ratio)
+    end
   end
 
   # The ratio of the split of `security_id` going ex on `date`, nil when there
@@ -145,6 +155,17 @@ class Balance::SyncCache
     # securities reads the holdings once.
     def holdings_by_security
       @holdings_by_security ||= account.holdings.group_by(&:security_id)
+    end
+
+    # The price of a unit of a holding `row`, from its amount when it `covers`
+    # the quantity moved, in the account's currency and in the shares after
+    # `ratio`. nil when no rate converts it.
+    def unit_price_in_account_currency(row, covers:, ratio:)
+      unit_price = covers ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
+      price = Money.new(unit_price, row.currency).exchange_to(account.currency, date: row.date).amount
+      ratio ? Security::Split.unscale(price, ratio) : price
+    rescue Money::ConversionError
+      nil
     end
 
     def converted_entries

@@ -654,6 +654,40 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal account.holdings.size, reads
   end
 
+  test "the day's trades are reconciled once however many transfers of a security there are" do
+    account = forward_account
+    10.times { add_trade(account, qty: 1, price: 0) }
+    calculator = Balance::ForwardCalculator.new(account)
+    reads = 0
+    calculator.send(:sync_cache).entries.select(&:trade?).each do |entry|
+      entry.entryable.define_singleton_method(:security_id) do
+        reads += 1
+        super()
+      end
+    end
+
+    day = flows_on(calculator.calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    # Once to group the day's trades, then twice per transfer to look it up.
+    assert_operator reads, :<=, 30
+  end
+
+  test "a holding's price is converted once however many transfers of the security there are" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      holdings: [ { date: transfer_day, ticker: "AAPL", qty: 10, price: 100, amount: 1000, currency: "EUR" } ]
+    )
+    10.times { add_trade(account, qty: 1, price: 0) }
+    # Once for the holding's value, once for the price of its ten transfers.
+    ExchangeRate.expects(:find_or_fetch_rate).twice.returns(ExchangeRate.new(rate: 1.2))
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1200, day.non_cash_inflows
+  end
+
   test "forward: a Kraken transfer priced at today's spot price for want of its own is no flow" do
     account = forward_account
     add_trade(account, qty: 10, price: 95, extra: { "kraken" => { "price_missing" => true } })
