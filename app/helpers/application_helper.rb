@@ -240,11 +240,20 @@ module ApplicationHelper
     [ nil, min_precision ]
   end
 
-  # A saved amount as the field's text, with the separator the field reads
-  # ("12,50" in a euro field), as amounts are shown everywhere else.
-  def money_field_text(value, precision:, separator:)
-    text = format("%.#{precision}f", value)
-    separator == "." ? text : text.sub(".", separator)
+  # A saved amount as the field's text with the given decimals and the
+  # separator the field reads ("12,50" in a euro field), rounded as a decimal
+  # (half away from zero, like the browser side) rather than through a Float,
+  # which keeps only about 16 significant digits and turns 0.125 into 0.12.
+  # Text that is not a number is shown as given.
+  def money_field_text(value, precision:, separator: ".")
+    amount = value.is_a?(BigDecimal) ? value : BigDecimal(value.to_s.strip)
+    return value.to_s unless amount.finite? && amount.exponent.abs <= MONEY_FIELD_MAX_EXPONENT
+
+    rounded = amount.round(precision, BigDecimal::ROUND_HALF_UP)
+    whole, fraction = (rounded.zero? ? rounded.abs : rounded).to_s("F").split(".")
+    precision.zero? ? whole : "#{whole}#{separator}#{fraction.to_s.ljust(precision, "0")}"
+  rescue ArgumentError, TypeError
+    value.to_s
   end
 
   # A number as plain decimal text ("0.000063", not Float#to_s's "6.3e-05"),

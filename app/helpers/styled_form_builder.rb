@@ -289,15 +289,11 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
     end
 
     # A decimal field's text, as normalizing it on blur would write it; text
-    # (a rate as entered) is shown as given. Rounded as a decimal, half away
-    # from zero like the browser side, not through a float, which keeps only
-    # about 16 significant digits.
+    # (a rate as entered) is shown as given.
     def decimal_field_text(value, decimals)
       return @template.plain_decimal_text(value) if decimals.nil? || value.is_a?(String)
 
-      rounded = BigDecimal(value.to_s).round(decimals, BigDecimal::ROUND_HALF_UP)
-      whole, fraction = (rounded.zero? ? rounded.abs : rounded).to_s("F").split(".")
-      decimals.zero? ? whole : "#{whole}.#{fraction.to_s.ljust(decimals, "0")}"
+      @template.money_field_text(value, precision: decimals)
     end
 
     # 0.005 has 3 decimals and 100 has none; nil for "any" or a non-number.

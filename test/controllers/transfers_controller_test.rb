@@ -397,6 +397,30 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal idempotency_key, rendered_key
   end
 
+  test "replaying the creating request after the transfer was edited does not create a second transfer" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_difference "Transfer.count", 1 do
+      post transfers_url, params: params
+    end
+    Transfer.order(:created_at).last.outflow_transaction.entry.update!(amount: 150)
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params
+    end
+    assert_redirected_to transactions_url
+  end
+
   test "reusing a key with a different fee does not silently return the old transfer" do
     idempotency_key = SecureRandom.uuid
     from_account = accounts(:depository)
