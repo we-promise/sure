@@ -212,14 +212,20 @@ class IbkrAccount::HoldingsProcessor
       end
     end
 
+    # The contract, currency and day a row reports, whatever its side, which a
+    # query can leave out of some rows.
+    def contract_day(row)
+      lot_owner(row).first(3)
+    end
+
     # The holdings leave a skipped position out, while the balance is IBKR's
     # figure, so whatever value it includes for one shows as cash. A position is
-    # counted once, its summary row covering its lot rows, and not at all when
-    # other rows of it are imported.
+    # counted once however many rows it has, and not at all when other rows of
+    # it are imported. A row with no conid cannot be matched to any other.
     def capture_skipped_positions
-      imported = position_rows.map { |row| lot_owner(row) }.to_set
-      skipped = without_covered_lots(raw_position_rows.select { |row| unsupported_kind(row) })
-        .reject { |row| imported.include?(lot_owner(row)) }
+      imported = position_rows.map { |row| contract_day(row) }.to_set
+      skipped = raw_position_rows.select { |row| unsupported_kind(row) && !imported.include?(contract_day(row)) }
+        .uniq { |row| row[:conid].present? ? contract_day(row) : row.object_id }
         .map { |row| unsupported_kind(row) }.tally
       return if skipped.empty?
 

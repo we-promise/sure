@@ -252,11 +252,25 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
       #{open_position_xml("LOT", position: "20", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "OPT", security_id: "")}
       #{open_position_xml("SUMMARY", position: "5", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "WAR", conid: "7")}
       #{open_position_xml("LOT", position: "5", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "WAR", conid: "7")}
+      #{open_position_xml("LOT", position: "1", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "FUT", conid: "8")}
+      #{open_position_xml("LOT", position: "2", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "FUT", conid: "8")}
     XML
 
     assert_empty @account.holdings
     entry = DebugLogEntry.find_by!(provider_key: "ibkr", message: "Skipped IBKR positions of unsupported types")
-    assert_equal({ "OPT" => 1, "WAR" => 1 }, entry.metadata["skipped_position_types"])
+    assert_equal({ "OPT" => 1, "WAR" => 1, "FUT" => 1 }, entry.metadata["skipped_position_types"])
+  end
+
+  test "a summary row with no side is not reported when its lot rows are imported" do
+    summary = open_position_xml("SUMMARY", position: "30", cost_basis_price: "100.00", mark_price: "150.00").sub(%( side="Long"), "")
+
+    process_report!(<<~XML)
+      #{summary}
+      #{open_position_xml("LOT", position: "10", cost_basis_price: "90.00", mark_price: "150.00")}
+    XML
+
+    assert_equal 10, holdings_by_ticker.fetch("AAPL").qty
+    assert_nil DebugLogEntry.find_by(provider_key: "ibkr", message: "Skipped IBKR positions of unsupported types")
   end
 
   # The zero summary row holds nothing, so only its lots say what was paid.
