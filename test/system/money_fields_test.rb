@@ -365,6 +365,28 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     end
   end
 
+  # A budget amount is 144 px wide: five padded operator buttons did not fit
+  # and "=" was cut off at the field's right edge.
+  test "the operator row fits inside a narrow budget amount field" do
+    visit budget_budget_categories_path(budgets(:one))
+
+    input = find("input[id^='budgeted_spending_budget_category']", match: :first)
+    field = input.ancestor("[data-controller='money-field']")
+    input.click
+    field.find("[data-money-field-target='toggle']").click
+    assert field.has_selector?("[data-money-field-target='operators'][data-expanded]")
+
+    outside = page.evaluate_script(<<~JS, field)
+      (function (field) {
+        const edge = field.getBoundingClientRect().right
+        return Array.from(field.querySelectorAll("[data-money-field-target='operators'] button"))
+          .filter((button) => button.getBoundingClientRect().right > edge + 0.5)
+          .map((button) => button.getAttribute("aria-label"))
+      })(arguments[0])
+    JS
+    assert_empty outside, "operator buttons past the field's edge"
+  end
+
   test "a budget allocation saves a typed comma expression when the field is left" do
     budget = budgets(:one)
     category = Category.create!(name: "Money field dining", family: @user.family, color: "#4da568", lucide_icon: "utensils")
