@@ -10,8 +10,8 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     1.day.ago.to_date
   end
 
-  def add_trade(account, qty:, price:, label: Trade::TRANSFER_LABEL, currency: "USD", exchange_rate: nil, extra: nil)
-    security = Security.find_by!(ticker: "AAPL")
+  def add_trade(account, qty:, price:, label: Trade::TRANSFER_LABEL, currency: "USD", exchange_rate: nil, extra: nil, ticker: "AAPL")
+    security = Security.find_by!(ticker: ticker)
     trade = Trade.new(qty: qty, security: security, price: price, currency: currency, investment_activity_label: label)
     trade.exchange_rate = exchange_rate if exchange_rate
     trade.extra = (trade.extra || {}).merge(extra) if extra
@@ -628,6 +628,30 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     calculator.calculate
     indexed = calculator.send(:sync_cache).instance_variable_get(:@valued_holdings)
     assert_equal [ Security.find_by!(ticker: "AAPL").id ], indexed.keys
+  end
+
+  test "the holdings are read once however many securities are transferred" do
+    tickers = %w[AAPL MSFT GOOG]
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      holdings: tickers.flat_map do |ticker|
+        [ transfer_day, Date.current ].map { |date| { date: date, ticker: ticker, qty: 10, price: 100, amount: 1000 } }
+      end
+    )
+    tickers.each { |ticker| add_trade(account, qty: 10, price: 0, ticker: ticker) }
+    reads = 0
+    account.holdings.load.each do |holding|
+      holding.define_singleton_method(:security_id) do
+        reads += 1
+        super()
+      end
+    end
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 3000, day.non_cash_inflows
+    assert_equal account.holdings.size, reads
   end
 
   test "forward: a Kraken transfer priced at today's spot price for want of its own is no flow" do

@@ -138,7 +138,13 @@ class Balance::SyncCache
 
     def valued_holdings(security_id)
       @valued_holdings ||= {}
-      @valued_holdings[security_id] ||= account.holdings.select { |h| h.security_id == security_id && h.price.to_d.positive? }.group_by(&:date)
+      @valued_holdings[security_id] ||= holdings_by_security.fetch(security_id, []).select { |h| h.price.to_d.positive? }.group_by(&:date)
+    end
+
+    # Grouped in one pass on the first ask, so a sync that moves many
+    # securities reads the holdings once.
+    def holdings_by_security
+      @holdings_by_security ||= account.holdings.group_by(&:security_id)
     end
 
     def converted_entries
