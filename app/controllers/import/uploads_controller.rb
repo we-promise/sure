@@ -116,9 +116,9 @@ class Import::UploadsController < ApplicationController
       database, password = files[:database_file], files[:password]
 
       error = if database.blank?
-        t("import.uploads.money_money.database_required", default: "Choose a MoneyMoney database file.")
+        t("import.uploads.update.money_money.database_required", default: "Choose a MoneyMoney database file.")
       elsif password.blank?
-        t("import.uploads.money_money.password_required", default: "Enter the database passphrase.")
+        t("import.uploads.update.money_money.password_required", default: "Enter the database passphrase.")
       elsif database.size > MoneyMoneyImport.max_database_size
         t("imports.create.file_too_large", max_size: MoneyMoneyImport.max_database_size / 1.megabyte)
       elsif !MoneyMoneyImport::ALLOWED_DATABASE_MIME_TYPES.include?(database.content_type)
@@ -128,7 +128,7 @@ class Import::UploadsController < ApplicationController
       unless error
         begin
           @import.attach_database!(io: database, password: password)
-          redirect_to import_configuration_path(@import), notice: t("import.uploads.money_money.uploaded", default: "Database read. Review the counts before importing.")
+          redirect_to import_configuration_path(@import), notice: t("import.uploads.update.money_money.uploaded", default: "Database read. Review the counts before importing.")
           return
         rescue MoneyMoneyImport::ConversionError => e
           error = e.message
