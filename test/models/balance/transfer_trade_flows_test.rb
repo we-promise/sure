@@ -389,14 +389,72 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal 0, day.net_market_flows
   end
 
-  # Holdings of a token at 0.00001, which the price column stores as 0 while the
-  # amount keeps the value. Each row is [ date, qty, amount ].
+  # Holdings of a token, by default at 0.00001, which the price column stores as
+  # 0 while the amount keeps the value. Each row is [ date, qty, amount, price ].
   def token_account(*rows)
     create_account_with_ledger(
       account: { type: Investment, currency: "USD" },
       entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
-      holdings: rows.map { |date, qty, amount| { date: date, ticker: "AAPL", qty: qty, price: BigDecimal("0.00001"), amount: amount } }
+      holdings: rows.map { |date, qty, amount, price = "0.00001"| { date: date, ticker: "AAPL", qty: qty, price: BigDecimal(price), amount: amount } }
     )
+  end
+
+  def token_day(account, *transfers)
+    transfers.each { |qty| add_trade(account, qty: qty, price: 0) }
+    flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+  end
+
+  test "forward: transfers netting to nothing are all valued when less is left than one of them moves" do
+    account = token_account([ 2.days.ago.to_date, 50_000_000, 500 ], [ transfer_day, 50_000_000, 500 ])
+
+    day = token_day(account, 100_000_000, -60_000_000, -40_000_000)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a position arriving and partly leaving on its first day is valued by the amount left" do
+    account = token_account([ transfer_day, 50_000_000, 500 ])
+
+    day = token_day(account, 100_000_000, -50_000_000)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 500, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: the day's amount prices a transfer bigger than what is left, not the day before's" do
+    # 150,000,000 at 0.00001 become 50,000,000 at 0.00002.
+    account = token_account([ 2.days.ago.to_date, 150_000_000, 1500 ], [ transfer_day, 50_000_000, 1000, "0.00002" ])
+
+    day = token_day(account, -100_000_000)
+
+    assert_equal 2000, day.non_cash_outflows
+    assert_equal 1500, day.net_market_flows
+  end
+
+  test "forward: a small price that isn't stored as 0 stays the day's, not the day before's" do
+    # 1,000,000 units at 0.009 leave on a day priced 0.005.
+    [ [ 0, 0 ], [ 100, BigDecimal("0.5") ] ].each do |left, amount|
+      account = token_account([ 2.days.ago.to_date, 1_000_000, 9000, "0.009" ], [ transfer_day, left, amount, "0.005" ])
+
+      day = token_day(account, 50, left - 1_000_050)
+
+      assert_equal BigDecimal("0.005") * 50, day.non_cash_inflows
+      assert_equal BigDecimal("0.005") * (1_000_050 - left), day.non_cash_outflows
+      assert_equal(-4000, day.net_market_flows)
+    end
+  end
+
+  test "forward: a price falling under the stored scale prices what arrives from the day's row" do
+    # 1,000 units at 0.001 the day before; 50,000 at 0.00001, worth 0.5, today.
+    account = token_account([ 2.days.ago.to_date, 1000, 1, "0.001" ], [ transfer_day, 50_000, BigDecimal("0.5") ])
+
+    day = token_day(account, 49_000)
+
+    assert_equal BigDecimal("0.49"), day.non_cash_inflows
+    assert_equal BigDecimal("-0.99"), day.net_market_flows
   end
 
   test "forward: a transfer in of a holding whose price is stored as 0 is valued by its amount" do
@@ -823,21 +881,28 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
       end
     end
 
+    reconciliations = 0
+    calculator.send(:sync_cache).define_singleton_method(:valued_holding_qtys) do |*args|
+      reconciliations += 1
+      super(*args)
+    end
+
     day = flows_on(calculator.calculate, transfer_day)
 
     assert_equal 1000, day.non_cash_inflows
+    assert_equal 1, reconciliations
     # Once to group the day's trades, then twice per transfer to look it up.
     assert_operator reads, :<=, 30
   end
 
-  test "a holding's price is converted once however many transfers of the security there are" do
+  test "a holding's rate is looked up once however many transfers of the security there are" do
     account = create_account_with_ledger(
       account: { type: Investment, currency: "USD" },
       entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
       holdings: [ { date: transfer_day, ticker: "AAPL", qty: 10, price: 100, amount: 1000, currency: "EUR" } ]
     )
     10.times { add_trade(account, qty: 1, price: 0) }
-    # The holding's value and the price of its ten transfers share the lookup.
+    # The holding's value and the prices of its ten transfers share the lookup.
     ExchangeRate.expects(:find_or_fetch_rate).once.returns(ExchangeRate.new(rate: 1.2))
 
     day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
