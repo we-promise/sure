@@ -26,6 +26,10 @@ es:
       above_max: Introduce un importe de como máximo %{max}.
       below_min: Introduce un importe de al menos %{min}.
       invalid_amount: Introduce un importe o una expresión válidos.
+      hint_rejected_character: "Solo números y + − × ÷"
+      hint_second_separator: "Un solo separador decimal por número"
+      hint_invalid_expression: "No es un importe válido"
+      hint_parentheses: "No se admiten paréntesis"
       label: Importe
       operator_add: Sumar
       operator_subtract: Restar

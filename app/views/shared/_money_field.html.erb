@@ -43,6 +43,10 @@
      data-money-field-show-label-value="<%= t(".calculator_show") %>"
      data-money-field-hide-label-value="<%= t(".calculator_hide") %>"
      data-money-field-invalid-message-value="<%= t(".invalid_amount") %>"
+     data-money-field-rejected-character-hint-value="<%= t(".hint_rejected_character") %>"
+     data-money-field-second-separator-hint-value="<%= t(".hint_second_separator") %>"
+     data-money-field-invalid-expression-hint-value="<%= t(".hint_invalid_expression") %>"
+     data-money-field-parentheses-hint-value="<%= t(".hint_parentheses") %>"
      data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
      data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>">
   <% if options[:label_tooltip] %>
@@ -104,12 +108,14 @@
           **options.slice(:name) %>
       </div>
 
-      <%# The result of a typed expression ("= 16.80"). Its width stays
+      <%# The result of a typed expression ("= 16.80"), or a short hint when
+          the text cannot be read or a keystroke was not taken. Its width stays
           reserved while empty so the toggle and currency don't move when a
           result appears. In a narrow field (a phone, or a narrow column) it
           takes its own line instead, so a long expression keeps the full
           width of the row. %>
-      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:basis-full @max-sm:empty:hidden"
+      <span class="min-w-20 text-right text-sm text-success data-hint:text-destructive tabular-nums privacy-sensitive @max-sm:order-last @max-sm:basis-full @max-sm:empty:hidden"
+            aria-live="polite"
             data-money-field-target="preview"></span>
 
       <%# Rendered (disabled) for a disabled field too, so a form that enables

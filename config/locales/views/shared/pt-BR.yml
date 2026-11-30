@@ -26,6 +26,10 @@ pt-BR:
       above_max: Insira um valor de no máximo %{max}.
       below_min: Insira um valor de pelo menos %{min}.
       invalid_amount: Insira um valor ou uma expressão válida.
+      hint_rejected_character: "Apenas números e + − × ÷"
+      hint_second_separator: "Um separador decimal por número"
+      hint_invalid_expression: "Não é um valor válido"
+      hint_parentheses: "Parênteses não são suportados"
       label: Valor
       operator_add: Somar
       operator_subtract: Subtrair
