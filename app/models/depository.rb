@@ -35,7 +35,7 @@ class Depository < ApplicationRecord
   end
 
   class << self
-    def supports_iban?
+    def supports_account_identifier?
       true
     end
 

@@ -147,7 +147,7 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
 
   test "new pre-selects a target account when the counterparty iban matches another account" do
     target_account = accounts(:investment)
-    target_account.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    target_account.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     outflow_entry = create_transaction(amount: 100, account: accounts(:depository))
     link_counterparty!(outflow_entry, "DE89 3704 0044 0532 0130 00")
@@ -172,7 +172,7 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
 
   test "new does not suggest an account once a real transfer candidate exists" do
     target_account = accounts(:investment)
-    target_account.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    target_account.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     outflow_entry = create_transaction(amount: 100, account: accounts(:depository))
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
@@ -188,7 +188,7 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
 
   test "dismiss_suggestion marks the suggestion dismissed and it does not reappear" do
     target_account = accounts(:investment)
-    target_account.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    target_account.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     outflow_entry = create_transaction(amount: 100, account: accounts(:depository))
     link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
@@ -270,7 +270,7 @@ class TransferMatchesControllerTest < ActionDispatch::IntegrationTest
     # import: only the last four IBAN characters, plus the family's own
     # account with that IBAN.
     def link_counterparty!(entry, iban, **attributes)
-      iban = IbanNormalizable.normalize(iban)
+      iban = BankAccountIdentifiable.normalize(iban)
       candidates = Account.own_accounts_by_iban(entry.account.family, excluding: entry.account)[iban]
       entry.entryable.update!(
         counterparty_iban_last4: iban.last(4),
