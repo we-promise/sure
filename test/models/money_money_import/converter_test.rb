@@ -246,9 +246,10 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
                       .where(entryable_type: "Transaction").sum(:amount).to_d
 
     # -50.25 is the balance before the first booking; the bookings are separate
-    # entries (-12.50 and -30.00 host), so nothing is counted twice.
+    # entries (12.50 and 30.00 out), so nothing is counted twice. Sure signs an
+    # outflow positive, which is why the sum is positive here.
     assert_equal BigDecimal("-50.25"), opening
-    assert_equal BigDecimal("-42.5"), bookings
+    assert_equal BigDecimal("42.5"), bookings
   end
 
   test "imports categories under their group" do
@@ -268,7 +269,8 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
 
     shop = @family.entries.find_by!(name: "Shop")
 
-    assert_equal BigDecimal("-12.5"), shop.amount.to_d
+    assert_equal BigDecimal("12.5"), shop.amount.to_d
+    assert_equal "expense", shop.classification
     assert_equal "Weekly shop", shop.notes
     assert_equal "Groceries", shop.entryable.category.name
     assert_equal @import.id, shop.import_id
@@ -276,6 +278,10 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     # present, so this path leaves it nil; the source id is carried in the
     # converted record instead.
     assert_nil shop.external_id
+    # The MoneyMoney rowid travels in extra, so a later import can recognise
+    # this booking without claiming it from provider sync.
+    assert_equal "10", shop.entryable.extra.dig("moneymoney", "transaction_id")
+    assert shop.import_locked
   end
 
   test "imports the split as a parent with children" do
@@ -285,8 +291,8 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     children = parent.child_entries.order(:name)
 
     assert_equal %w[Part\ A Part\ B], children.map(&:name)
-    assert_equal BigDecimal("-30"), parent.amount.to_d
-    assert_equal [ BigDecimal("-20"), BigDecimal("-10") ], children.map { |c| c.amount.to_d }
+    assert_equal BigDecimal("30"), parent.amount.to_d
+    assert_equal [ BigDecimal("20"), BigDecimal("10") ], children.map { |c| c.amount.to_d }
   end
 
   test "imports rules with their condition tree and category action" do
@@ -316,4 +322,125 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal 2, summary.dig("accounts", "created")
     assert_operator summary.dig("transactions", "created"), :>=, 2
   end
+
+  test "a liability balance flips sign, an asset balance does not" do
+    rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
+    rows[:accounts] = [
+      { "rowid" => 9, "name" => "Card", "currency" => "EUR", "type" => 5,
+        "portfolio" => 0, "iban" => nil, "bic" => nil, "account" => nil,
+        "owner" => nil, "bank_name" => nil, "opening_balance" => "-250.0",
+        "initial_balance" => "0.0" },
+      { "rowid" => 10, "name" => "Cash", "currency" => "EUR", "type" => 1,
+        "portfolio" => 0, "iban" => nil, "bic" => nil, "account" => nil,
+        "owner" => nil, "bank_name" => nil, "opening_balance" => "-50.25",
+        "initial_balance" => "0.0" }
+    ]
+    rows[:transactions] = []
+    rows[:split_children] = []
+
+    records = MoneyMoneyImport::Converter.new(
+      MoneyMoneyImport::ConverterTest::FakeSource.new(rows)
+    ).records
+    balances = records.select { |r| r["type"] == "Account" }.to_h { |r| [ r["data"]["name"], r["data"]["balance"] ] }
+
+    assert_equal "250.0", balances["Card"], "MoneyMoney stores what a card owes negative"
+    assert_equal "-50.25", balances["Cash"]
+  end
+
+  test "a second import of the same database adds no accounts and no bookings" do
+    @import.import!
+    account_count = @family.accounts.count
+    entry_count = @family.entries.count
+
+    second = @family.imports.create!(type: "MoneyMoneyImport")
+    second.update!(raw_file_str: @import.raw_file_str)
+    second.import!
+
+    assert_equal account_count, @family.accounts.count
+    assert_equal entry_count, @family.entries.count
+  end
+
+  test "a booking the family already has is updated instead of duplicated" do
+    checking = build_target_account
+    existing = build_existing_booking(checking, amount: 12.5, name: "Shop")
+    map_account_to(checking)
+
+    @import.import!
+
+    assert_equal 1, checking.entries.where(name: "Shop").count
+    existing.reload
+    assert_equal "bunq", existing.source
+    assert_equal "42", existing.external_id
+    assert_equal "Weekly shop", existing.notes
+    assert_equal "Groceries", existing.entryable.category.name
+    assert existing.import_locked, "a merged entry must be locked against a sync overwrite"
+    assert_nil existing.import_id, "the import must not take ownership of a provider entry"
+    assert_equal 1, @import.reload.summary.dig("records", "transactions", "matched")
+  end
+
+  test "two equal existing bookings are ambiguous, so nothing is adopted" do
+    checking = build_target_account
+    existing = [
+      build_existing_booking(checking, amount: 12.5, name: "Shop", external_id: "1"),
+      build_existing_booking(checking, amount: 12.5, name: "Shop", external_id: "2")
+    ]
+    map_account_to(checking)
+
+    @import.import!
+
+    # The two existing entries stay untouched and a third one is imported.
+    assert_equal 3, checking.entries.where(entryable_type: "Transaction", amount: 12.5).count
+    existing.each do |entry|
+      assert_nil entry.reload.import_id
+      assert_not entry.import_locked
+    end
+  end
+
+  test "reverting the import keeps an adopted booking and removes what it created" do
+    checking = build_target_account
+    existing = build_existing_booking(checking, amount: 12.5, name: "Shop")
+    map_account_to(checking)
+
+    @import.import!
+    assert @family.entries.where(import_id: @import.id).exists?, "the import created rows to remove"
+
+    @import.update!(status: :complete)
+    @import.revert
+
+    assert Entry.exists?(existing.id), "a provider entry must survive the revert"
+    assert Account.exists?(checking.id), "a pre-existing account must survive the revert"
+    assert_empty @family.entries.where(import_id: @import.id)
+    assert_nil @family.accounts.find_by(name: "Depot"), "the import's own account goes"
+  end
+
+  private
+    def build_target_account
+      @family.accounts.create!(
+        name: "Checking", currency: "EUR", balance: 0, accountable: Depository.new
+      )
+    end
+
+    # Stands in for what a bank sync would have imported: a provider-owned
+    # entry with its own source and external id, on the same day and for the
+    # same amount as the MoneyMoney booking in the fixture.
+    def build_existing_booking(account, amount:, name:, external_id: "42")
+      account.entries.create!(
+        entryable: Transaction.new,
+        date: Time.at(1_700_000_000).utc.to_date,
+        amount: amount,
+        currency: "EUR",
+        name: name,
+        source: "bunq",
+        external_id: external_id
+      )
+    end
+
+    def map_account_to(account)
+      @import.prepare_account_mappings!
+      mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+      @import.apply_account_choices!(
+        { mapping.id => { target_id: account.id.to_s, include: "1" } },
+        target_accounts: Account.where(family_id: @family.id)
+      )
+    end
 end

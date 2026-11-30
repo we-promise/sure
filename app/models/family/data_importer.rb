@@ -53,6 +53,11 @@ class Family::DataImporter
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
   end
 
+  # How many same-day, same-amount entries one row looks at before deciding it
+  # is ambiguous. A handful is normal; a long list only means many identical
+  # bookings, and those are ambiguous anyway.
+  CANDIDATE_SCAN_LIMIT = 21
+
   MAPPING_TYPES = {
     accounts: "Account",
     categories: "Category",
@@ -90,12 +95,20 @@ class Family::DataImporter
   }.freeze
 
   # account_targets maps source account IDs to existing accounts that the
-  # import's records go into instead of accounts it creates.
-  def initialize(family, ndjson_content, import_session: nil, import: nil, account_targets: {})
+  # import's records go into instead of accounts it creates. match_existing
+  # makes the transaction import reuse an entry the family already has (from a
+  # provider sync or another import) instead of creating a second copy of it.
+  def initialize(family, ndjson_content, import_session: nil, import: nil, account_targets: {}, match_existing: false, skip_account_source_ids: [])
     @family = family
     @ndjson_content = ndjson_content
     @import_session = import_session
     @import = import
+    @match_existing = match_existing
+    # Source ids of accounts the person left out of the import; their records
+    # are skipped instead of creating them.
+    @skip_account_source_ids = Set.new(Array(skip_account_source_ids))
+    # Entries this run already took over, so two identical source rows cannot
+    # claim the same existing entry.
     @strict_references = import_session.present?
     @id_mappings = {
       accounts: {},
@@ -116,6 +129,7 @@ class Family::DataImporter
     @created_entry_ids = []
     @rollover_user_ids = Set.new
     @summary = Hash.new { |hash, key| hash[key] = empty_summary_bucket }
+    @claimed_entry_ids = Set.new
   end
 
   def import!
@@ -346,6 +360,11 @@ class Family::DataImporter
 
         require_source_id!("Account", old_id)
 
+        if @skip_account_source_ids.include?(old_id)
+          increment_summary("Account", :skipped)
+          next
+        end
+
         accountable_class = self.class.accountable_class_for(accountable_type)
 
         unless accountable_class
@@ -354,6 +373,10 @@ class Family::DataImporter
         end
 
         account = mapped_record(:accounts, old_id, @family.accounts, record_type: "Account")
+        # The same source account arriving in a second import: same name, same
+        # currency. Without this, every upload would add another copy of the
+        # account and of everything in it.
+        account ||= same_named_account(data) if @match_existing
         created = account.blank?
 
         if account
@@ -378,25 +401,29 @@ class Family::DataImporter
           account = @family.accounts.build(accountable: accountable)
         end
 
-        account.assign_attributes(
-          name: data["name"],
-          balance: data["balance"].to_d,
-          cash_balance: data["cash_balance"]&.to_d || data["balance"].to_d,
-          currency: data["currency"] || @family.currency,
-          institution_name: data["institution_name"],
-          institution_domain: data["institution_domain"],
-          notes: data["notes"],
-          status: importable_account_status(data["status"])
-        )
-        # `Account#subtype=` writes through to the accountable, so assigning a
-        # nil top-level subtype would wipe the nested one. The nested value
-        # wins, matching SureImport::Preflight#validate_accountables.
-        imported_subtype = accountable_data["subtype"].presence || data["subtype"].presence
-        account.subtype = imported_subtype if imported_subtype
-        # A file from before the setting existed leaves the account's own.
-        account.cost_basis_method = data["cost_basis_method"] if Account.cost_basis_methods.key?(data["cost_basis_method"])
-        # Older exports predate the choice and keep the account's own.
-        account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
+        # A mapped account already exists: it has its own name, balance and
+        # status, and a MoneyMoney snapshot of them must not overwrite it.
+        if created
+          account.assign_attributes(
+            name: data["name"],
+            balance: data["balance"].to_d,
+            cash_balance: data["cash_balance"]&.to_d || data["balance"].to_d,
+            currency: data["currency"] || @family.currency,
+            institution_name: data["institution_name"],
+            institution_domain: data["institution_domain"],
+            notes: data["notes"],
+            status: importable_account_status(data["status"])
+          )
+          # `Account#subtype=` writes through to the accountable, so assigning a
+          # nil top-level subtype would wipe the nested one. The nested value
+          # wins, matching SureImport::Preflight#validate_accountables.
+          imported_subtype = accountable_data["subtype"].presence || data["subtype"].presence
+          account.subtype = imported_subtype if imported_subtype
+          # A file from before the setting existed leaves the account's own.
+          account.cost_basis_method = data["cost_basis_method"] if Account.cost_basis_methods.key?(data["cost_basis_method"])
+          # Older exports predate the choice and keep the account's own.
+          account.logo_selection = data["logo_selection"] if Account.logo_selections.key?(data["logo_selection"])
+        end
 
         account.save!
 
@@ -416,6 +443,17 @@ class Family::DataImporter
         @created_account_ids << account.id if created
         increment_summary("Account", created ? :created : :updated)
       end
+    end
+
+    # Matching is opt-in (see #initialize): only importers whose source is a
+    # snapshot of a whole family, rather than one file per account, adopt an
+    # account by name.
+    def same_named_account(data)
+      return if data["name"].blank?
+
+      scope = @family.accounts.where(name: data["name"])
+      scope = scope.where(currency: data["currency"]) if data["currency"].present?
+      scope.first
     end
 
     # What the property form edits. Provider links (avm_*) are left out: the
@@ -1027,49 +1065,91 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
+        adopted = false
+        if entry.blank? && @match_existing
+          entry = matched_entry(account, data)
+          adopted = entry.present?
+          @claimed_entry_ids << entry.id if adopted
+        end
+
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
         transaction ||= Transaction.new
-        transaction.assign_attributes(
-          category_id: new_category_id,
-          merchant_id: new_merchant_id,
-          kind: data["kind"] || "standard"
-        )
+        if adopted
+          # A matched entry keeps its own category and merchant; the import only
+          # fills what is still missing.
+          transaction.category_id ||= new_category_id
+          transaction.merchant_id ||= new_merchant_id
+        else
+          transaction.assign_attributes(
+            category_id: new_category_id,
+            merchant_id: new_merchant_id,
+            kind: data["kind"] || "standard"
+          )
+        end
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
-        transaction.extra = transaction.extra.merge(data["extra"]) if data["extra"].is_a?(Hash)
+        transaction.extra = transaction.extra.deep_merge(data["extra"]) if data["extra"].is_a?(Hash)
 
         entry ||= Entry.new(entryable: transaction)
-        entry.assign_attributes(
-          account: account,
-          date: Date.parse(data["date"].to_s),
-          amount: data["amount"].to_d,
-          name: data["name"] || "Imported transaction",
-          currency: data["currency"] || account.currency,
-          notes: data["notes"],
-          excluded: data["excluded"] || false
-        )
-        if @import_session
-          entry.external_id = session_entry_external_id("Transaction", old_id)
-          entry.source = session_entry_source
+        if adopted
+          # Ownership stays with whoever created the entry: no account, date,
+          # amount or name is rewritten, and the entry is not added to
+          # @created_entry_ids, so reverting this import cannot delete it.
+          entry.import_locked = true
+          notes = merge_notes(entry.notes, data["notes"])
+          entry.notes = notes if notes.present?
+        else
+          entry.assign_attributes(
+            account: account,
+            date: Date.parse(data["date"].to_s),
+            amount: data["amount"].to_d,
+            name: data["name"] || "Imported transaction",
+            currency: data["currency"] || account.currency,
+            notes: data["notes"],
+            excluded: data["excluded"] || false
+          )
+          if @import_session
+            entry.external_id = session_entry_external_id("Transaction", old_id)
+            entry.source = session_entry_source
+          end
+          # Records from another system may lock the entry against provider sync
+          # overwrites, as the CSV importer does.
+          entry.import_locked = true if truthy?(data["import_locked"])
         end
-        # Records from another system may lock the entry against provider sync
-        # overwrites, as the CSV importer does.
-        entry.import_locked = true if truthy?(data["import_locked"])
 
         entry.save!
+
+        # Nothing this run wrote — adopted or created — may be matched again by
+        # a later row: two genuinely identical bookings are two bookings, the
+        # same rule the CSV importer follows with its claimed_entry_ids.
+        @claimed_entry_ids << entry.id
 
         map_source!(:transactions, old_id, transaction)
         split_rows = importable_split_rows(data)
 
         if split_rows.any?
+          # A re-import meets the split it made last time. `Entry#split!` always
+          # appends parts, so the old ones go first — but only while they are
+          # still the import's own: a part someone else created or already
+          # paired with a transfer stays, and the split is left alone.
+          if entry.split_parent?
+            unless entry.child_entries.all? { |child| child.import_id.present? }
+              increment_summary("Transaction", :skipped)
+              next
+            end
+
+            entry.unsplit!
+          end
+
           @created_entry_ids << entry.id if created
           import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
-          transaction.taggings.destroy_all unless created
-          new_tag_ids.each do |tag_id|
+          transaction.taggings.destroy_all unless created || adopted
+          kept_tag_ids = transaction.taggings.pluck(:tag_id)
+          (new_tag_ids - kept_tag_ids).each do |tag_id|
             transaction.taggings.create!(tag_id: tag_id)
           end
 
@@ -1077,7 +1157,64 @@ class Family::DataImporter
         end
 
         increment_summary("Transaction", created ? :created : :updated)
+        increment_summary("Transaction", :matched) if adopted
       end
+    end
+
+    # An entry this import must reuse instead of creating a second copy: one a
+    # previous run of the same source created (its id rides in extra), or an
+    # unambiguous entry the family already has from another source.
+    def matched_entry(account, data)
+      by_source_id = entry_imported_from_source(account, data)
+      return by_source_id if by_source_id
+
+      candidates = unmatched_candidates(account, data)
+      candidates.one? ? candidates.first : nil
+    end
+
+    def entry_imported_from_source(account, data)
+      source_id = data.dig("extra", "moneymoney", "transaction_id")
+      return if source_id.blank?
+
+      # The id lives on the transaction's extra, which carries its own GIN
+      # index; the entry only links to it.
+      account.entries
+        .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id " \
+               "AND entries.entryable_type = 'Transaction'")
+        .find_by("transactions.extra @> ?", { moneymoney: { transaction_id: source_id.to_s } }.to_json)
+    end
+
+    # Same account, day, amount and currency — the fields every source agrees
+    # on (a bank's own description and MoneyMoney's payee rarely do). Split
+    # parents and children are never reused, and only a single candidate is
+    # accepted: two equal bookings are indistinguishable, so guessing would
+    # attach the wrong one.
+    #
+    # The claimed ids are filtered here rather than in SQL: this runs once per
+    # imported booking, and a NOT IN list that grows to thousands of ids would
+    # dominate the import's runtime.
+    def unmatched_candidates(account, data)
+      return [] if importable_split_rows(data).any?
+      return [] if data["date"].blank? || data["amount"].blank?
+
+      account.entries
+        .where(entryable_type: "Transaction", parent_entry_id: nil)
+        .excluding_split_parents
+        .where(date: Date.parse(data["date"].to_s),
+               amount: data["amount"].to_d,
+               currency: data["currency"].presence || account.currency)
+        .order(:id)
+        .limit(CANDIDATE_SCAN_LIMIT)
+        .reject { |entry| @claimed_entry_ids.include?(entry.id) }
+        .first(2)
+    end
+
+    def merge_notes(existing, imported)
+      return existing if imported.blank?
+      return imported if existing.blank?
+      return existing if existing.include?(imported)
+
+      "#{existing}\n#{imported}"
     end
 
     def mapped_tag_ids(old_tag_ids, record_type:)
@@ -1505,6 +1642,7 @@ class Family::DataImporter
 
         budget = mapped_record(:budgets, old_id, @family.budgets, record_type: "Budget")
         budget ||= untouched_household_budget(start_date, end_date) if data["user_id"].blank?
+        budget ||= matched_budget(start_date, end_date, data["user_id"]) if @match_existing
         created = budget.blank?
         budget ||= @family.budgets.build
 
@@ -1533,6 +1671,15 @@ class Family::DataImporter
       return if budget.budget_categories.any? { |budget_category| budget_category.budgeted_spending.to_d.nonzero? }
 
       budget
+    end
+
+    # A second import of the same source: a budget for this period already
+    # exists, so its allocations are updated rather than colliding with the
+    # uniqueness rule.
+    def matched_budget(start_date, end_date, user_id)
+      @family.budgets.find_by(
+        start_date: start_date, end_date: end_date, user_id: user_id.presence
+      )
     end
 
     def import_budget_categories(records)
@@ -1609,6 +1756,10 @@ class Family::DataImporter
         require_source_id!("Rule", old_id)
 
         rule = mapped_record(:rules, old_id, @family.rules, record_type: "Rule")
+        # A second import of the same source: a rule of the same name is the one
+        # this record describes, so its conditions and actions are refreshed
+        # instead of adding a second copy of every MoneyMoney rule.
+        rule ||= @family.rules.find_by(name: data["name"]) if @match_existing && data["name"].present?
         created = rule.blank?
         rule ||= @family.rules.build
 

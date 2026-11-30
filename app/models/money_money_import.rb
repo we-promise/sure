@@ -70,7 +70,66 @@ class MoneyMoneyImport < Import
     # to see what a MoneyMoney rule could not express, so keeping them in memory
     # only would hide them behind the job boundary.
     update!(raw_file_str: ndjson(records), summary: summary.merge("source" => source_summary))
+    prepare_account_mappings!
     records
+  end
+
+  # Where each MoneyMoney account's bookings go. An empty target means the
+  # import creates the account.
+  def account_mappings
+    mappings.where(type: "Import::MoneyMoneyAccountMapping")
+  end
+
+  def ordered_account_mappings
+    account_mappings.includes(:mappable).to_a
+  end
+
+  # One row per MoneyMoney account in the uploaded database. A fresh upload
+  # starts from the destination an earlier one chose, and keeps any choice
+  # already made on this import so a re-upload does not ask again.
+  def prepare_account_mappings!
+    accounts = parsed_records.select { |record| record["type"] == "Account" }
+
+    transaction do
+      keys = accounts.map { |record| record.dig("data", "id") }.compact
+      account_mappings.where.not(key: keys).destroy_all
+
+      accounts.each do |record|
+        data = record["data"]
+        mapping = account_mappings.find_or_initialize_by(key: data["id"])
+        mapping.choices = { "name" => data["name"] }
+        mapping.mappable ||= Import::MoneyMoneyAccountMapping.previous_target_for(self, data["id"])
+        mapping.save!
+      end
+    end
+  end
+
+  # Saves the person's choices, keyed by mapping ID: include the account or
+  # leave it out, and the account whose bookings it takes over.
+  def apply_account_choices!(choices, target_accounts:)
+    transaction do
+      account_mappings.includes(:mappable).each do |mapping|
+        choice = choices[mapping.id]
+        next if choice.nil?
+
+        target_id = choice[:target_id].to_s
+        mapping.choices = { "include" => choice[:include] == "1" }
+        mapping.mappable = target_id.empty? ? nil : target_accounts.find_by(id: target_id)
+        mapping.save!
+      end
+    end
+  end
+
+  # MoneyMoney accounts the person pointed at an account the family already
+  # has; the rest of the records create their own accounts.
+  def account_targets
+    account_mappings.includes(:mappable).each_with_object({}) do |mapping, targets|
+      targets[mapping.key] = mapping.mappable if mapping.include? && mapping.mappable
+    end
+  end
+
+  def excluded_account_source_ids
+    account_mappings.reject(&:include?).map(&:key)
   end
 
   def dry_run
@@ -84,7 +143,13 @@ class MoneyMoneyImport < Import
     return if data_committed?
 
     transaction do
-      imported = Family::DataImporter.new(family, raw_file_str, import: self).import!
+      imported = Family::DataImporter.new(
+        family, raw_file_str,
+        import: self,
+        account_targets: account_targets,
+        skip_account_source_ids: excluded_account_source_ids,
+        match_existing: true
+      ).import!
 
       Account.where(id: imported[:account_ids]).update_all(import_id: id)
       Entry.where(id: imported[:entry_ids]).update_all(import_id: id)
@@ -134,6 +199,18 @@ class MoneyMoneyImport < Import
 
     def ndjson(records)
       records.map(&:to_json).join("\n")
+    end
+
+    def parsed_records
+      raw_file_str.to_s.each_line.filter_map do |line|
+        next if line.strip.empty?
+
+        begin
+          JSON.parse(line)
+        rescue JSON::ParserError
+          nil
+        end
+      end
     end
 
     def each_record

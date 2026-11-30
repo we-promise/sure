@@ -53,6 +53,32 @@ en:
       update:
         success: Import configured successfully.
         monarch_success: Account choices saved.
+        money_money_success: Account mapping saved.
+      money_money:
+        title: Where should each MoneyMoney account go?
+        description: >-
+          Pick an account you already have to import its bookings into, or
+          leave it to create a new one.
+        help_title: How matching works
+        help_target: >-
+          Choose an existing account — a bank-synced one counts — to add
+          MoneyMoney's categories and notes to the bookings that are already
+          there instead of importing them a second time.
+        help_match: >-
+          A booking is only matched when exactly one entry in the chosen
+          account has the same date and amount. Anything ambiguous is imported
+          as a new entry, so nothing is guessed.
+        help_skip: >-
+          Turn the switch off to leave an account and all of its bookings out
+          of this import.
+        new_account: Add as a new account
+        table_label: MoneyMoney accounts
+        import_column: Import
+        import_label: Import %{name}
+        account_column: MoneyMoney account
+        destination_column: Import into
+        destination_label: Destination for %{name}
+        submit: Save account mapping
       monarch:
         title: Check each Monarch account
         description: Choose where each account goes, what type it is, and what to bring over.

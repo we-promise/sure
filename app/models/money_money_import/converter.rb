@@ -25,6 +25,12 @@ class MoneyMoneyImport::Converter
 
   DEFAULT_ACCOUNTABLE = "Depository".freeze
 
+  # MoneyMoney signs a booking from the account's point of view (an expense is
+  # negative); Sure signs it from the family's (an outflow is positive). Every
+  # amount therefore crosses the boundary with its sign flipped, transactions
+  # and balances alike.
+  LIABILITY_ACCOUNTABLES = %w[CreditCard Loan OtherLiability].freeze
+
   def self.source_id(kind, rowid)
     "mm-#{kind}-#{rowid}"
   end
@@ -170,6 +176,7 @@ class MoneyMoneyImport::Converter
         # booking, not the latest one: using the latest would count every
         # booking twice. Falls back to MoneyMoney's own opening value.
         balance = row["opening_balance"].presence || row["initial_balance"]
+        balance = sure_balance(balance, accountable)
 
         {
           "type" => "Account",
@@ -255,12 +262,16 @@ class MoneyMoneyImport::Converter
           "id" => self.class.source_id("transaction", row["rowid"]),
           "account_id" => self.class.source_id("account", row["local_account_key"]),
           "date" => date_for(row["timestamp"]),
-          "amount" => row["amount"],
+          "amount" => sure_amount(row["amount"]),
           "currency" => row["currency"].presence,
           "name" => row["name"].presence || "(ohne Namen)",
           "notes" => notes_for_transaction(row),
           "category_id" => category_source_id(row["category_key"]),
           "kind" => "standard",
+          # The rowid lets a later import find this booking again instead of
+          # importing a second copy of it.
+          "extra" => { "moneymoney" => { "transaction_id" => row["rowid"].to_s } },
+          "import_locked" => true,
           "split_key" => row["splitted"].to_i == 1 ? row["split_key"].to_s : nil
         }
       }
@@ -269,7 +280,7 @@ class MoneyMoneyImport::Converter
     def split_line(row)
       {
         "id" => self.class.source_id("transaction", row["rowid"]),
-        "amount" => row["amount"],
+        "amount" => sure_amount(row["amount"]),
         "currency" => row["currency"].presence,
         "name" => row["name"].presence || "(ohne Namen)",
         "notes" => notes_for_transaction(row),
@@ -284,6 +295,23 @@ class MoneyMoneyImport::Converter
       parts << "Referenz: #{row['eref']}" if row["eref"].present?
       parts << "Mandat: #{row['mref']}" if row["mref"].present?
       parts.empty? ? nil : parts.join("\n")
+    end
+
+    # Sure stores an outflow as a positive amount; MoneyMoney stores it negative.
+    # A string, because the record is JSON: a Float would lose cents on the way.
+    def sure_amount(value)
+      return value if value.blank?
+
+      (-BigDecimal(value.to_s)).to_s("F")
+    end
+
+    # MoneyMoney reports a liability as a negative balance (what is owed); Sure
+    # as a positive one. A missing balance stays missing, so the importer keeps
+    # the column default instead of anchoring at zero.
+    def sure_balance(value, accountable)
+      return value if value.blank?
+
+      LIABILITY_ACCOUNTABLES.include?(accountable) ? sure_amount(value) : value.to_s
     end
 
     def category_source_id(category_key)
