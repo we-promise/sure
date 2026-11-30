@@ -1030,6 +1030,25 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "time must be HH:MM or HH:MM:SS", JSON.parse(response.body)["message"]
   end
 
+  test "should accept a time with a single-digit hour" do
+    transaction_params = {
+      transaction: {
+        account_id: @account.id,
+        name: "Single digit hour",
+        amount: 5.00,
+        date: Date.current,
+        time: "9:30",
+        currency: "USD",
+        nature: "expense"
+      }
+    }
+
+    post api_v1_transactions_url, params: transaction_params, headers: api_headers(@api_key)
+
+    assert_response :created
+    assert_equal "09:30:00", JSON.parse(response.body)["time"]
+  end
+
   test "should clear the time when it is explicitly null" do
     entry = create_transaction(account: @account, name: "Timed", date: Date.current, time: "14:35")
 
