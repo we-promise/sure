@@ -40,21 +40,20 @@ class Account::ProviderImportAdapter
     raise ArgumentError, "external_id is required" if external_id.blank?
     raise ArgumentError, "source is required" if source.blank?
 
-    # counterparty_iban/counterparty_reference describe a third party's own
-    # bank account. Popped out of `extra` before any of the jsonb merging
-    # below, so they never land in a column: only their last four characters
-    # are stored, plus a link when the IBAN is another account of this family.
-    # A nil value from a caller that always sends the keys
-    # (EnableBankingEntry::Processor) means "no counterparty data in this
-    # payload" and never clears what an earlier sync captured; a caller that
-    # omits the keys (every other provider) leaves the columns untouched.
+    # counterparty_account describes a third party's own bank account
+    # (scheme, identifier and optional bank code). Popped out of `extra`
+    # before any of the jsonb merging below, so it never lands in a column:
+    # only the scheme and the last four characters are stored, plus a link
+    # when it is another account of this family. A nil value from a caller
+    # that always sends the key (EnableBankingEntry::Processor) means "no
+    # counterparty data in this payload" and never clears what an earlier
+    # sync captured; a caller that omits the key (every other provider)
+    # leaves the columns untouched.
     counterparty = nil
     if extra.is_a?(Hash)
       extra = extra.with_indifferent_access
-      if extra.key?(:counterparty_iban) || extra.key?(:counterparty_reference)
-        counterparty = counterparty_attributes(iban: extra[:counterparty_iban], reference: extra[:counterparty_reference], currency: currency)
-      end
-      extra = extra.except(:counterparty_iban, :counterparty_reference)
+      counterparty = counterparty_attributes(extra[:counterparty_account], currency: currency) if extra.key?(:counterparty_account)
+      extra = extra.except(:counterparty_account)
     end
 
     Account.transaction do
@@ -118,7 +117,8 @@ class Account::ProviderImportAdapter
             # not revert a user edit the way overwriting name/category/notes
             # would. Only blank columns are filled, unlike the unprotected path
             # below: a protected entry's stored value is never replaced.
-            if counterparty && !entry.import_locked?
+            # The link is only added to the same identifier, never to another.
+            if counterparty.present? && !entry.import_locked? && same_counterparty_or_blank?(entry.transaction, counterparty)
               counterparty.each do |attribute, value|
                 entry.transaction[attribute] = value if entry.transaction[attribute].blank?
               end
@@ -286,16 +286,15 @@ class Account::ProviderImportAdapter
       # Persist extra provider metadata on the transaction (non-enriched; always merged)
       apply_provider_extra(entry, extra, replace_extra_namespaces)
 
-      # Unlike the protected path above, a payload with an IBAN replaces all
-      # three columns, so a corrected IBAN wins. Without an IBAN only the
-      # reference is updated: some ASPSPs drop the IBAN once a pending
-      # transaction is booked and send only a non-IBAN account id, and
-      # clearing here would lose what an earlier sync captured.
-      if counterparty && entry.entryable.is_a?(Transaction)
-        if counterparty[:counterparty_iban_last4].present?
+      # Unlike the protected path above, a payload with an identifier
+      # replaces all three columns, so a corrected one wins. A non-IBAN
+      # identifier never replaces a stored IBAN: some ASPSPs drop the IBAN
+      # once a pending transaction is booked and send only another account
+      # id, and replacing it would lose what an earlier sync captured.
+      if counterparty.present? && entry.entryable.is_a?(Transaction)
+        stored_iban = entry.transaction.counterparty_identifier_scheme == "IBAN"
+        if counterparty[:counterparty_identifier_scheme] == "IBAN" || !stored_iban
           entry.transaction.assign_attributes(counterparty)
-        elsif counterparty[:counterparty_reference_last4].present?
-          entry.transaction.counterparty_reference_last4 = counterparty[:counterparty_reference_last4]
         end
         entry.transaction.save! if entry.transaction.changed?
       end
@@ -1228,19 +1227,37 @@ class Account::ProviderImportAdapter
   private
     COUNTERPARTY_LAST_CHARACTERS = 4
 
-    def counterparty_attributes(iban:, reference:, currency:)
-      iban = BankAccountIdentifiable.normalize(iban)
+    # Nil when the payload has no counterparty account.
+    def counterparty_attributes(identification, currency:)
+      return if identification.blank?
+
+      identification = identification.to_h.symbolize_keys
+      identifier = BankAccountIdentifiable.normalize(identification[:identifier])
+      scheme = identification[:scheme].to_s.upcase
+      return if identifier.nil? || !BankAccountIdentifiable::SCHEMES.include?(scheme)
+
+      identification = identification.merge(
+        scheme: scheme, identifier: identifier,
+        clearing_member_id: BankAccountIdentifiable.normalize(identification[:clearing_member_id])
+      )
       {
-        counterparty_iban_last4: iban&.last(COUNTERPARTY_LAST_CHARACTERS),
-        counterparty_reference_last4: reference.to_s.strip.last(COUNTERPARTY_LAST_CHARACTERS).presence,
-        counterparty_own_account_id: iban && Account.own_account_id_for(own_accounts_by_iban[iban], currency: currency)
+        counterparty_identifier_scheme: scheme,
+        counterparty_identifier_last4: identifier.last(COUNTERPARTY_LAST_CHARACTERS),
+        counterparty_own_account_id: Account.own_account_id_matching(own_accounts_with_identifier, identification, currency: currency)
       }
     end
 
-    # Account#account_identifier is encrypted without determinism, so it cannot be looked up
-    # by value; the family's few IBANs are decrypted once per adapter instead.
-    def own_accounts_by_iban
-      @own_accounts_by_iban ||= Account.own_accounts_by_iban(account.family, excluding: account)
+    def same_counterparty_or_blank?(transaction, counterparty)
+      transaction.counterparty_identifier_last4.blank? ||
+        transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4) ==
+          counterparty.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+    end
+
+    # Account#account_identifier is encrypted without determinism, so it
+    # cannot be looked up by value; the family's few identified accounts are
+    # loaded once per adapter instead.
+    def own_accounts_with_identifier
+      @own_accounts_with_identifier ||= Account.with_account_identifier(account.family, excluding: account)
     end
 
     # Folds `holding` into `existing`, a row of another security on the same
