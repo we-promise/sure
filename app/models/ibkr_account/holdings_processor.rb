@@ -251,13 +251,15 @@ class IbkrAccount::HoldingsProcessor
       unsupported_kind(row).nil? && supported_position?(row) && usable_figures?(row)
     end
 
-    # A row reporting a position of zero holds nothing.
+    # The three figures have to be finite numbers, and the mark price cannot be
+    # negative, as a holding with a negative value does not save. A row
+    # reporting a position of zero holds nothing.
     def usable_figures?(row)
       position, cost_basis_price, mark_price = row.values_at(:position, :cost_basis_price, :mark_price).map { |value| parse_decimal(value) }
-      return !position.zero? if position && cost_basis_price && mark_price
+      return !position.zero? if [ position, cost_basis_price, mark_price ].all? { |figure| figure&.finite? } && mark_price >= 0
 
       Rails.logger.warn(
-        "IbkrAccount::HoldingsProcessor - Skipping row with missing position, cost_basis_price " \
+        "IbkrAccount::HoldingsProcessor - Skipping row with missing or unusable position, cost_basis_price " \
         "or mark_price for conid=#{row[:conid].inspect}"
       )
       false

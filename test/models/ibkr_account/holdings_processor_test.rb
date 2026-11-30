@@ -270,6 +270,33 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ 100, 9_850, BigDecimal("97.25") ], [ holding.qty, holding.amount, holding.cost_basis ]
   end
 
+  # A holding takes no negative figure, and a figure that is not a finite
+  # number is no figure at all.
+  [ [ :mark_price, "-1" ], [ :mark_price, "NaN" ], [ :mark_price, "Infinity" ], [ :cost_basis_price, "NaN" ],
+    [ :cost_basis_price, "Infinity" ], [ :position, "NaN" ], [ :position, "Infinity" ] ].each do |figure, value|
+    test "lot rows are kept when their summary row reports #{figure} #{value}" do
+      summary = { position: "30", cost_basis_price: "100.00", mark_price: "150.00" }.merge(figure => value)
+
+      process_report!(<<~XML)
+        #{open_position_xml("SUMMARY", **summary)}
+        #{open_position_xml("LOT", position: "10", cost_basis_price: "90.00", mark_price: "150.00")}
+      XML
+
+      holding = holdings_by_ticker.fetch("AAPL")
+      assert_equal [ 10, 1_500, 90 ], [ holding.qty, holding.amount, holding.cost_basis ]
+    end
+  end
+
+  test "a row with a negative mark price does not stop the rest of the sync" do
+    process_report!(<<~XML, processor: IbkrAccount::Processor)
+      #{open_position_xml("SUMMARY", position: "30", cost_basis_price: "100.00", mark_price: "-1")}
+      #{open_position_xml("SUMMARY", position: "7", cost_basis_price: "50.00", mark_price: "20.00", conid: "272093", symbol: "MSFT", security_id: "US5949181045")}
+    XML
+
+    assert_equal [ "MSFT" ], holdings_by_ticker.keys
+    assert_equal 12_345, @account.reload.balance
+  end
+
   test "rows without a level of detail are all counted, as before" do
     process_report!(<<~XML)
       #{open_position_xml(nil, position: "10", cost_basis_price: "90.00", mark_price: "150.00")}
@@ -282,12 +309,15 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
   private
 
     # A report parsed and processed the way a sync does it.
-    def process_report!(open_positions)
+    def process_report!(open_positions, processor: IbkrAccount::HoldingsProcessor)
       xml = <<~XML
         <FlexQueryResponse queryName="Sure Test" type="AF">
           <FlexStatements count="1">
             <FlexStatement accountId="U1234567" fromDate="2025-05-08" toDate="2026-05-08" whenGenerated="2026-05-08;12:00:00">
               <AccountInformation accountId="U1234567" currency="USD" />
+              <EquitySummaryInBase>
+                <EquitySummaryByReportDateInBase currency="USD" reportDate="2026-05-08" total="12345" />
+              </EquitySummaryInBase>
               <OpenPositions>
                 #{open_positions}
               </OpenPositions>
@@ -298,7 +328,7 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
 
       statement = IbkrItem::ReportParser.new(xml).parse[:accounts].first
       @ibkr_account.upsert_from_ibkr_statement!(statement)
-      IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
+      processor.new(@ibkr_account).process
     end
 
     def open_position_xml(level, position:, cost_basis_price:, mark_price:, conid: "265598", symbol: "AAPL", security_id: "US0378331005", asset_category: "STK")
