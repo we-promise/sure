@@ -375,7 +375,11 @@ RSpec.describe 'API V1 Transactions', type: :request do
                 items: { type: :string, format: :uuid },
                 description: 'Array of tag IDs to assign. Omit to preserve existing tags; use [] to clear all tags.'
               },
-              user_modified: { type: :boolean, description: 'Whether provider syncs should preserve user-supplied transaction changes' }
+              user_modified: { type: :boolean, description: 'Whether provider syncs should preserve user-supplied transaction changes' },
+              investment_activity_label: {
+                type: :string, nullable: true, enum: Transaction::ACTIVITY_LABELS + [ nil ],
+                description: 'Investment activity type (Interest, Dividend, Fee…). Omit it (or send an empty string) to keep it; JSON null clears it. A label set here is kept by provider syncs.'
+              }
             }
           }
         }
@@ -412,7 +416,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
-      response '422', 'validation error - unknown nature, an amount or nature change on a transfer, malformed tag_ids, or a tag, category or merchant id the family cannot use' do
+      response '422', 'validation error - unknown nature or investment activity label, an amount or nature change on a transfer, malformed tag_ids, or a tag, category or merchant id the family cannot use' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:body) { { transaction: { tag_ids: [ SecureRandom.uuid ] } } }

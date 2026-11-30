@@ -6,6 +6,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
   NATURES = %w[income expense inflow outflow].freeze
   INVALID_NATURE_MESSAGE = "nature must be one of: #{NATURES.join(", ")}".freeze
+  INVALID_ACTIVITY_LABEL_MESSAGE = "investment_activity_label must be null or one of: #{Transaction::ACTIVITY_LABELS.join(", ")}".freeze
 
   # Ensure proper scope authorization for read vs write access
   before_action :ensure_read_scope, only: [ :index, :show ]
@@ -165,6 +166,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     return render_validation_error("Unknown tag id") if tags_provided? && unknown_tag_ids?
     return render_validation_error("Unknown category id") if unknown_category_id?
     return render_validation_error("Unknown merchant id") if unknown_merchant_id?
+    return render_validation_error(INVALID_ACTIVITY_LABEL_MESSAGE) if invalid_activity_label?
 
     rule_input = @entry.rule_input_snapshot
     updated = false
@@ -360,8 +362,24 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     def transaction_params
       params.require(:transaction).permit(
         :date, :amount, :name, :description, :notes, :currency,
-        :category_id, :merchant_id, :nature, :user_modified, tag_ids: []
+        :category_id, :merchant_id, :nature, :user_modified, :investment_activity_label, tag_ids: []
       )
+    end
+
+    # investment_activity_label changes only when the request names it: an
+    # explicit JSON null clears it, and "" keeps it, matching category_id.
+    def activity_label_provided?
+      params[:transaction].key?(:investment_activity_label) &&
+        (params[:transaction][:investment_activity_label].nil? || requested_activity_label.present?)
+    end
+
+    def requested_activity_label
+      transaction_params[:investment_activity_label].presence
+    end
+
+    def invalid_activity_label?
+      activity_label_provided? && requested_activity_label.present? &&
+        Transaction::ACTIVITY_LABELS.exclude?(requested_activity_label)
     end
 
     # An API client can opt a transaction it creates or updates into the
@@ -413,6 +431,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
           # "not provided" from "explicitly set to empty"
         }.compact_blank
       }
+      if activity_label_provided?
+        entry_params[:entryable_attributes][:investment_activity_label] = requested_activity_label
+      end
 
       # A nature without an amount applies to the stored amount.
       if transaction_params[:amount].present?
