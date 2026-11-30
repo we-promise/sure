@@ -143,8 +143,11 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     declared = Hash.new { |hash, key| hash[key] = [] }
     Dir[Rails.root.join("app/models/**/*.rb")].each do |path|
       File.read(path).scan(/^\s*encrypts\s+((?::\w+\s*,\s*)*:\w+)/) do |(names)|
-        model = path.delete_prefix("#{Rails.root.join("app/models")}/").delete_suffix(".rb").camelize.constantize
-        declared[model.base_class.table_name].concat(names.scan(/\w+/))
+        constant = path.delete_prefix("#{Rails.root.join("app/models")}/").delete_suffix(".rb").delete_prefix("concerns/").camelize.constantize
+        # A concern's `encrypts` lands on every model that includes it.
+        models = constant.is_a?(Class) ? [ constant ] : encrypted_models_for_backfill.select { |model| model.include?(constant) }
+        assert models.any?, "no encrypted model includes #{constant}"
+        models.each { |model| declared[model.base_class.table_name].concat(names.scan(/\w+/)) }
       end
     end
     assert_operator declared.size, :>=, 50, "the encrypts scan found too few models"
@@ -387,8 +390,8 @@ class SecurityBackfillTest < ActiveSupport::TestCase
     11 => "e706a4aba7b25ef1ec3d9dacbd6ca489e4abe577b54875ac377a48138890b450",
     12 => "4122d5a8520c242fb5bad505511319806da13ed45996b47df2cb2ee34a4c041f",
     13 => "72593348d2ae17c23317f826de2e65b983356766c09fa3bcf92af01c26d54aa0",
-    14 => "49b7b61d756a2bc9a1266b16dd932dff6d7efd3f3ad500baef29feddd202d185",
-    15 => "57666bcadc346070dcde577c4f46d0ea4c6700bb2b08fad3ee7655b1c3c01ddd"
+    14 => "45ea34e6fe49a8cb845ceb85173d27822ab39d7ce17ec16802ba495b92481754",
+    15 => "4a1f68fbf71e4e8e8592813f781cdae9a730a75dbc9b6ff96c4490b76f9a20f4"
   }.freeze
 
   test "backfill manifest changes come with a CURRENT_BACKFILL_VERSION bump" do

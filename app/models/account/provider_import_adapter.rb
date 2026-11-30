@@ -1238,7 +1238,7 @@ class Account::ProviderImportAdapter
     COUNTERPARTY_LAST_CHARACTERS = 4
 
     def counterparty_attributes(iban:, reference:, currency:)
-      iban = IbanNormalizable.normalize(iban)
+      iban = BankAccountIdentifiable.normalize(iban)
       {
         counterparty_iban_last4: iban&.last(COUNTERPARTY_LAST_CHARACTERS),
         counterparty_reference_last4: reference.to_s.strip.last(COUNTERPARTY_LAST_CHARACTERS).presence,
@@ -1250,7 +1250,7 @@ class Account::ProviderImportAdapter
     # then enters it on each of their merchants and the provider name picks
     # one. Without a name match none of them is taken.
     def family_merchant_for_iban(iban, name)
-      normalized_iban = IbanNormalizable.normalize(iban)
+      normalized_iban = BankAccountIdentifiable.normalize(iban)
       return nil if normalized_iban.blank?
 
       candidates = family_merchants_by_iban[normalized_iban]
@@ -1262,13 +1262,13 @@ class Account::ProviderImportAdapter
       named.first if named.one?
     end
 
-    # Merchant#iban is encrypted without determinism, like Account#iban, so
+    # Merchant#iban is encrypted without determinism, like Account#account_identifier, so
     # the family's few merchant IBANs are decrypted once per adapter instead.
     def family_merchants_by_iban
       @family_merchants_by_iban ||= account.family.merchants.where.not(iban: nil).to_a.group_by(&:iban)
     end
 
-    # Account#iban is encrypted without determinism, so it cannot be looked up
+    # Account#account_identifier is encrypted without determinism, so it cannot be looked up
     # by value; the family's few IBANs are decrypted once per adapter instead.
     def own_accounts_by_iban
       @own_accounts_by_iban ||= Account.own_accounts_by_iban(account.family, excluding: account)

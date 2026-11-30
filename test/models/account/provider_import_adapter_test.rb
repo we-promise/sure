@@ -3341,7 +3341,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
 
   test "links the counterparty to the family's own account with that iban" do
     own_account = accounts(:connected)
-    own_account.update!(iban: "AT61 1904 3002 3457 3201") # pipelock:ignore IBAN
+    own_account.update!(account_identifier: "AT61 1904 3002 3457 3201") # pipelock:ignore IBAN
 
     entry = @adapter.import_transaction(
       external_id: "eb_own_account_counterparty",
@@ -3358,9 +3358,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   end
 
   test "links the own sub-account in the transaction's currency when one iban backs several" do
-    accounts(:connected).update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    accounts(:connected).update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
     euro_account = @family.accounts.create!(name: "Euro pocket", balance: 0, currency: "EUR", accountable: Depository.new,
-      iban: "AT611904300234573201") # pipelock:ignore IBAN
+      account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     entry = @adapter.import_transaction(
       external_id: "eb_sub_account_counterparty",
@@ -3376,9 +3376,9 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   end
 
   test "does not link a counterparty iban shared by two own accounts in one currency" do
-    accounts(:connected).update!(iban: "AT611904300234573201", currency: "EUR") # pipelock:ignore IBAN
+    accounts(:connected).update!(account_identifier: "AT611904300234573201", currency: "EUR") # pipelock:ignore IBAN
     @family.accounts.create!(name: "Second savings", balance: 0, currency: "EUR", accountable: Depository.new,
-      iban: "AT611904300234573201") # pipelock:ignore IBAN
+      account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     entry = @adapter.import_transaction(
       external_id: "eb_ambiguous_own_account",
@@ -3395,7 +3395,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   end
 
   test "never links a transaction to the account it was imported into" do
-    @account.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    @account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     entry = @adapter.import_transaction(
       external_id: "eb_self_counterparty",
@@ -3411,7 +3411,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   end
 
   test "a corrected counterparty iban drops a stale own-account link" do
-    accounts(:connected).update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    accounts(:connected).update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
     entry = @adapter.import_transaction(
       external_id: "eb_corrected_own_account",
       amount: 200.0,

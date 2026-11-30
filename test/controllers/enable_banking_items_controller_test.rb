@@ -339,7 +339,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_path
     linked_account = enable_banking_account.reload.account
     assert_not_nil linked_account
-    assert_equal "DE89370400440532013000", linked_account.iban # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", linked_account.account_identifier # pipelock:ignore IBAN
   end
 
   test "complete_account_setup propagates the discovered iban to the newly linked account" do
@@ -359,7 +359,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
 
     linked_account = enable_banking_account.reload.account
     assert_not_nil linked_account
-    assert_equal "AT611904300234573201", linked_account.iban # pipelock:ignore IBAN
+    assert_equal "AT611904300234573201", linked_account.account_identifier # pipelock:ignore IBAN
   end
 
   test "link_existing_account propagates the discovered iban to the manual account" do
@@ -375,7 +375,7 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     post link_existing_account_enable_banking_items_url,
          params: { account_id: manual_account.id, enable_banking_account_id: enable_banking_account.id }
 
-    assert_equal "DE89370400440532013000", manual_account.reload.iban # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", manual_account.reload.account_identifier # pipelock:ignore IBAN
   end
 
   test "link_existing_account keeps a different iban the manual account already has" do
@@ -386,12 +386,12 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
       currency: "EUR",
       iban: "DE89370400440532013000" # pipelock:ignore IBAN
     )
-    manual_account = @family.accounts.create!(name: "Manual Checking", balance: 0, currency: "EUR", accountable: Depository.new, iban: "AT611904300234573201") # pipelock:ignore IBAN
+    manual_account = @family.accounts.create!(name: "Manual Checking", balance: 0, currency: "EUR", accountable: Depository.new, account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     post link_existing_account_enable_banking_items_url,
          params: { account_id: manual_account.id, enable_banking_account_id: enable_banking_account.id }
 
-    assert_equal "AT611904300234573201", manual_account.reload.iban # pipelock:ignore IBAN
+    assert_equal "AT611904300234573201", manual_account.reload.account_identifier # pipelock:ignore IBAN
   end
 
   test "link_existing_account moves the iban from the orphaned account to the chosen one" do
@@ -402,15 +402,15 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
       currency: "EUR",
       iban: "DE89370400440532013000" # pipelock:ignore IBAN
     )
-    previous_account = @family.accounts.create!(name: "Synced Checking", balance: 0, currency: "EUR", accountable: Depository.new, iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    previous_account = @family.accounts.create!(name: "Synced Checking", balance: 0, currency: "EUR", accountable: Depository.new, account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     AccountProvider.create!(account: previous_account, provider: enable_banking_account)
     manual_account = @family.accounts.create!(name: "Manual Checking", balance: 0, currency: "EUR", accountable: Depository.new)
 
     post link_existing_account_enable_banking_items_url,
          params: { account_id: manual_account.id, enable_banking_account_id: enable_banking_account.id }
 
-    assert_equal "DE89370400440532013000", manual_account.reload.iban # pipelock:ignore IBAN
-    assert_nil previous_account.reload.iban
+    assert_equal "DE89370400440532013000", manual_account.reload.account_identifier # pipelock:ignore IBAN
+    assert_nil previous_account.reload.account_identifier
   end
 
   test "authorize sends a random state instead of the item id" do
