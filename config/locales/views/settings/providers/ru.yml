@@ -158,7 +158,7 @@ ru:
           open_positions_fields: 'Поля: Класс активов, Conid, Цена по себестоимости, Валюта, Курс к базовой валюте, Рыночная цена, Количество, Дата отчёта, ID ценной бумаги, Тип ID ценной бумаги, Сторона, Символ, Cost Basis Money, Description, Level of Detail, Position Value'
           open_positions_options: 'Опции: Сводка (не отмечайте Lot)'
           trades: 'Сделки:'
-          trades_fields: 'Поля: Класс активов, Покупка/Продажа, Conid, Валюта, Курс к базовой валюте, Комиссия IB, Валюта комиссии IB, Количество, Символ, Дата сделки, ID сделки, Цена сделки, ID операции, Proceeds, Trade Money'
+          trades_fields: 'Поля: Класс активов, Покупка/Продажа, Conid, Валюта, Курс к базовой валюте, Комиссия IB, Валюта комиссии IB, Количество, Символ, Дата сделки, ID сделки, Цена сделки, ID операции, Description, Proceeds, Trade Money'
           trades_options: 'Опции: Исполнение'
         steps:
           step_1: В вашем клиентском портале IBKR перейдите в "Performance & Reports"

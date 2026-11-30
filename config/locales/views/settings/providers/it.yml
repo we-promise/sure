@@ -239,7 +239,7 @@ it:
           open_positions_fields: "Campi: Classe asset, Conid, Prezzo base costo, Valuta, Tasso FX alla base, Prezzo mark, Quantità, Data rapporto, ID titolo, Tipo ID titolo, Lato, Simbolo, Cost Basis Money, Description, Level of Detail, Position Value"
           trades: "Operazioni:"
           trades_options: "Opzioni: Esecuzione"
-          trades_fields: "Campi: Classe asset, Acquisto/Vendita, Conid, Valuta, Tasso FX alla base, Commissione IB, Valuta commissione IB, Quantità, Simbolo, Data operazione, ID operazione, Prezzo operazione, ID transazione, Proceeds, Trade Money"
+          trades_fields: "Campi: Classe asset, Acquisto/Vendita, Conid, Valuta, Tasso FX alla base, Commissione IB, Valuta commissione IB, Quantità, Simbolo, Data operazione, ID operazione, Prezzo operazione, ID transazione, Description, Proceeds, Trade Money"
         configuration:
           models: "Modelli: Opzionale"
           format: "Formato: XML"

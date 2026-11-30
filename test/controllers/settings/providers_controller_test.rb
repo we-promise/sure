@@ -796,9 +796,10 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Query ID/i, response.body)
   end
 
-  # A bond is valued from positionValue, proceeds and tradeMoney, and costed
-  # from costBasisMoney, and a position's lot rows are told from its summary row
-  # by levelOfDetail. A query without these fields imports, but at a worse price.
+  # A bond is valued from positionValue, proceeds and tradeMoney, costed from
+  # costBasisMoney and named from description, and a position's lot rows are told
+  # from its summary row by levelOfDetail. A query without these fields imports,
+  # but with worse prices or names.
   test "GET connect_form lists the Flex Query fields the import reads" do
     get connect_form_settings_providers_path(provider_key: "ibkr")
 
@@ -810,7 +811,7 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
       assert_includes open_positions, field
       assert_includes response.body, field
     end
-    [ "Proceeds", "Trade Money", "TradePrice", "Quantity" ].each do |field|
+    [ "Description", "Proceeds", "Trade Money", "TradePrice", "Quantity" ].each do |field|
       assert_includes trades, field
       assert_includes response.body, field
     end
@@ -823,10 +824,10 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
       sections = YAML.load_file(path, aliases: true).dig(locale, "settings", "providers", "ibkr_panel", "sections")
       next unless sections&.key?("open_positions_fields")
 
-      [ "Position Value", "Cost Basis Money", "Level of Detail" ].each do |field|
+      [ "Position Value", "Cost Basis Money", "Description", "Level of Detail" ].each do |field|
         assert_includes sections["open_positions_fields"], field, "#{locale} open positions"
       end
-      [ "Proceeds", "Trade Money" ].each do |field|
+      [ "Description", "Proceeds", "Trade Money" ].each do |field|
         assert_includes sections["trades_fields"], field, "#{locale} trades"
       end
     end

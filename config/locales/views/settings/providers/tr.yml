@@ -157,7 +157,7 @@ tr:
           open_positions_fields: 'Alanlar: Asset Class, Conid, Cost Basis Money, Cost Basis Price, Currency, Description, FX Rate To Base, Level of Detail, Mark Price, Position Value, Quantity, Report Date, Security ID, Security ID Type, Side, Symbol'
           open_positions_options: 'Seçenekler: Summary (Lot seçeneğini işaretlemeyin)'
           trades: 'İşlemler:'
-          trades_fields: 'Alanlar: Asset Class, Buy/Sell, Conid, Currency, FX Rate To Base, IB Commission, IB Commission Currency, Proceeds, Quantity, Symbol, Trade Date, Trade ID, Trade Money, TradePrice, Transaction ID'
+          trades_fields: 'Alanlar: Asset Class, Buy/Sell, Conid, Currency, Description, FX Rate To Base, IB Commission, IB Commission Currency, Proceeds, Quantity, Symbol, Trade Date, Trade ID, Trade Money, TradePrice, Transaction ID'
           trades_options: 'Seçenekler: Execution'
         steps:
           step_1: IBKR Client Portal'ınızda "Performance & Reports" > "Flex Queries"

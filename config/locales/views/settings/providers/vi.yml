@@ -229,7 +229,7 @@ vi:
           open_positions_fields: "Trường: Loại tài sản, Conid, Giá vốn, Tiền tệ, Tỷ giá FX, Giá đánh dấu, Số lượng, Ngày báo cáo, ID chứng khoán, Loại ID, Phía, Ký hiệu, Cost Basis Money, Description, Level of Detail, Position Value"
           trades: "Giao dịch:"
           trades_options: "Tùy chọn: Thực hiện"
-          trades_fields: "Trường: Loại tài sản, Mua/Bán, Conid, Tiền tệ, Tỷ giá FX, Hoa hồng IB, Tiền tệ hoa hồng, Số lượng, Ký hiệu, Ngày giao dịch, ID giao dịch, Giá giao dịch, ID giao dịch, Proceeds, Trade Money"
+          trades_fields: "Trường: Loại tài sản, Mua/Bán, Conid, Tiền tệ, Tỷ giá FX, Hoa hồng IB, Tiền tệ hoa hồng, Số lượng, Ký hiệu, Ngày giao dịch, ID giao dịch, Giá giao dịch, ID giao dịch, Description, Proceeds, Trade Money"
         configuration:
           models: "Mô hình: Tùy chọn"
           format: "Định dạng: XML"

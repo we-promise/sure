@@ -318,7 +318,7 @@ es:
           open_positions_fields: 'Campos: Asset Class, Conid, Cost Basis Money, Cost Basis Price, Currency, Description, FX Rate To Base, Level of Detail, Mark Price, Position Value, Quantity, Report Date, Security ID, Security ID Type, Side, Symbol'
           trades: 'Trades:'
           trades_options: 'Opciones: Execution'
-          trades_fields: 'Campos: Asset Class, Buy/Sell, Conid, Currency, FX Rate To Base, IB Commission, IB Commission Currency, Proceeds, Quantity, Symbol, Trade Date, Trade ID, Trade Money, TradePrice, Transaction ID'
+          trades_fields: 'Campos: Asset Class, Buy/Sell, Conid, Currency, Description, FX Rate To Base, IB Commission, IB Commission Currency, Proceeds, Quantity, Symbol, Trade Date, Trade ID, Trade Money, TradePrice, Transaction ID'
         configuration:
           models: 'Models: Optional'
           format: 'Formato: XML'
