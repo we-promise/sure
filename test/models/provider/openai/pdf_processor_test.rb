@@ -322,6 +322,28 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
     assert_equal "Synthetic PDF", processor.process.summary
   end
 
+  test "auto mode falls back to vision for a scanned PDF with no page text" do
+    expected = Provider::LlmConcept::PdfProcessingResult.new(
+      summary: "Synthetic PDF",
+      document_type: "other",
+      extracted_data: {}
+    )
+    client = mock
+    client.expects(:chat).never
+    processor = build_processor_for(client, processing_mode: :auto)
+    Pdf::TextExtractor.stubs(:pages).with(@pdf_content).returns([ "", " \n" ])
+    processor.expects(:process_with_vision).returns([ expected, nil ])
+
+    assert_equal expected, processor.process
+  end
+
+  test "text extraction keeps page markers when a page has text" do
+    processor = build_processor_for(mock)
+    Pdf::TextExtractor.stubs(:pages).with(@pdf_content).returns([ "", "Closing balance 10.00" ])
+
+    assert_equal "--- Page 1 ---\n\n\n\n--- Page 2 ---\n\nClosing balance 10.00", processor.send(:extract_text_from_pdf)
+  end
+
   private
     # Build a vision processor with synthetic images and a mocked API client.
     # @return [Provider::Openai::PdfProcessor] processor under test
