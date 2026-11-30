@@ -11361,6 +11361,10 @@ paths:
                       type: string
                       format: date
                       description: Transaction date
+                    time:
+                      type: string
+                      nullable: true
+                      description: Optional time of day; orders same-day entries.
                     amount:
                       type: number
                       description: Transaction amount
@@ -11503,6 +11507,10 @@ paths:
                     date:
                       type: string
                       format: date
+                    time:
+                      type: string
+                      nullable: true
+                      description: Optional time of day; null or blank clears it.
                     amount:
                       type: number
                     name:
