@@ -188,17 +188,204 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     api_key_without_read&.destroy
   end
 
+  test "match links two existing transactions as a transfer" do
+    outflow = create_transaction(@account, amount: 40, date: Date.current - 2.days, name: "To savings", kind: "standard")
+    inflow = create_transaction(@destination_account, amount: -40, date: Date.current - 1.day, name: "From checking", kind: "standard")
+
+    assert_difference "Transfer.count", 1 do
+      post match_api_v1_transfers_url,
+           params: { transaction_id: outflow.id, counterpart_transaction_id: inflow.id },
+           headers: api_headers(write_key)
+    end
+
+    assert_response :created
+    transfer = Transfer.find(JSON.parse(response.body)["id"])
+    assert_equal [ inflow.id, outflow.id ], [ transfer.inflow_transaction_id, transfer.outflow_transaction_id ]
+    assert transfer.confirmed?
+    assert_equal "funds_movement", inflow.reload.kind
+  end
+
+  test "match with a target account books the other side there" do
+    outflow = create_transaction(@account, amount: 25, date: Date.current, name: "Moved out", kind: "standard")
+
+    assert_difference [ "Transfer.count", "@destination_account.entries.count" ], 1 do
+      post match_api_v1_transfers_url,
+           params: { transaction_id: outflow.id, target_account_id: @destination_account.id },
+           headers: api_headers(write_key)
+    end
+
+    assert_response :created
+    inflow_entry = Transfer.find(JSON.parse(response.body)["id"]).inflow_transaction.entry
+    assert_equal @destination_account, inflow_entry.account
+    assert_equal(-25, inflow_entry.amount)
+  end
+
+  test "match confirms a pending auto-match of the same pair and is idempotent" do
+    outflow = create_transaction(@account, amount: 60, date: Date.current, name: "Out", kind: "standard")
+    inflow = create_transaction(@destination_account, amount: -60, date: Date.current, name: "In", kind: "standard")
+    pending = Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow, status: "pending")
+
+    2.times do
+      assert_no_difference "Transfer.count" do
+        post match_api_v1_transfers_url,
+             params: { transaction_id: inflow.id, counterpart_transaction_id: outflow.id },
+             headers: api_headers(write_key)
+      end
+      assert_response :ok
+      assert_equal pending.id, JSON.parse(response.body)["id"]
+    end
+    assert pending.reload.confirmed?
+  end
+
+  test "match refuses transactions that cannot form a transfer" do
+    outflow = create_transaction(@account, amount: 40, date: Date.current, name: "Out", kind: "standard")
+    mismatched = create_transaction(@destination_account, amount: -41, date: Date.current, name: "In", kind: "standard")
+
+    assert_no_difference "Transfer.count" do
+      post match_api_v1_transfers_url,
+           params: { transaction_id: outflow.id, counterpart_transaction_id: mismatched.id },
+           headers: api_headers(write_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "not_a_candidate", JSON.parse(response.body)["code"]
+  end
+
+  test "match refuses a transaction that is already in another transfer" do
+    other_inflow = create_transaction(@destination_account, amount: -100, date: Date.parse("2024-01-15"), name: "Other", kind: "standard")
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: @transfer.outflow_transaction_id, counterpart_transaction_id: other_inflow.id },
+         headers: api_headers(write_key)
+
+    assert_response :unprocessable_entity
+    assert_match "already part of a transfer", JSON.parse(response.body)["message"]
+  end
+
+  test "match needs exactly one of counterpart or target account" do
+    outflow = create_transaction(@account, amount: 10, date: Date.current, name: "Out", kind: "standard")
+
+    [ {}, { counterpart_transaction_id: SecureRandom.uuid, target_account_id: @destination_account.id } ].each do |extra|
+      post match_api_v1_transfers_url, params: { transaction_id: outflow.id, **extra }, headers: api_headers(write_key)
+      assert_response :unprocessable_entity
+    end
+  end
+
+  test "match returns not found for another family's transaction or account" do
+    outflow = create_transaction(@account, amount: 50, date: Date.parse("2024-01-15"), name: "Out", kind: "standard")
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: outflow.id, counterpart_transaction_id: @other_transfer.inflow_transaction_id },
+         headers: api_headers(write_key)
+    assert_response :not_found
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: outflow.id, target_account_id: @other_transfer.inflow_transaction.entry.account_id },
+         headers: api_headers(write_key)
+    assert_response :not_found
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: "not-a-uuid", target_account_id: @destination_account.id },
+         headers: api_headers(write_key)
+    assert_response :not_found
+  end
+
+  test "match and destroy need the read_write scope" do
+    outflow = create_transaction(@account, amount: 10, date: Date.current, name: "Out", kind: "standard")
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: outflow.id, target_account_id: @destination_account.id },
+         headers: api_headers(@api_key)
+    assert_response :forbidden
+
+    delete api_v1_transfer_url(@transfer), headers: api_headers(@api_key)
+    assert_response :forbidden
+    assert Transfer.exists?(@transfer.id)
+  end
+
+  test "match and destroy require authentication" do
+    post match_api_v1_transfers_url, params: { transaction_id: SecureRandom.uuid }
+    assert_response :unauthorized
+
+    delete api_v1_transfer_url(@transfer)
+    assert_response :unauthorized
+  end
+
+  test "match and destroy refuse an account shared with the caller read-only" do
+    member = users(:family_member)
+    member.api_keys.active.destroy_all
+    member_key = ApiKey.create!(user: member, name: "Member RW", scopes: %w[read_write], source: "web",
+                                display_key: "member_rw_#{SecureRandom.hex(8)}")
+    shared = @family.accounts.create!(name: "Read-only Shared", owner: @user, balance: 0, currency: "USD", accountable: Depository.new)
+    shared.account_shares.create!(user: member, permission: "read_only", include_in_finances: true)
+    own = @family.accounts.create!(name: "Member Checking", owner: member, balance: 0, currency: "USD", accountable: Depository.new)
+    shared_outflow = create_transaction(shared, amount: 30, date: Date.current, name: "Out", kind: "standard")
+    own_inflow = create_transaction(own, amount: -30, date: Date.current, name: "In", kind: "standard")
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: own_inflow.id, counterpart_transaction_id: shared_outflow.id },
+         headers: api_headers(member_key)
+    assert_response :not_found
+
+    transfer = Transfer.create!(outflow_transaction: shared_outflow, inflow_transaction: own_inflow, status: "confirmed")
+    delete api_v1_transfer_url(transfer), headers: api_headers(member_key)
+    assert_response :not_found
+    assert Transfer.exists?(transfer.id)
+  end
+
+  test "destroy unlinks a transfer and rejects the pair by default" do
+    outflow, inflow = @transfer.outflow_transaction, @transfer.inflow_transaction
+
+    assert_difference "RejectedTransfer.count", 1 do
+      delete api_v1_transfer_url(@transfer), headers: api_headers(write_key)
+    end
+
+    assert_response :no_content
+    assert_not Transfer.exists?(@transfer.id)
+    assert Transaction.exists?(outflow.id)
+    assert Transaction.exists?(inflow.id)
+    assert RejectedTransfer.exists?(inflow_transaction_id: inflow.id, outflow_transaction_id: outflow.id)
+  end
+
+  test "destroy with reject=false only unlinks" do
+    assert_no_difference "RejectedTransfer.count" do
+      delete api_v1_transfer_url(@transfer, reject: false), headers: api_headers(write_key)
+    end
+
+    assert_response :no_content
+    assert_not Transfer.exists?(@transfer.id)
+  end
+
+  test "destroy returns not found for another family's or a malformed transfer" do
+    delete api_v1_transfer_url(@other_transfer), headers: api_headers(write_key)
+    assert_response :not_found
+    assert Transfer.exists?(@other_transfer.id)
+
+    delete api_v1_transfer_url("not-a-uuid"), headers: api_headers(write_key)
+    assert_response :not_found
+  end
+
   private
 
-    def create_transaction(account, amount:, date:, name:)
+    def create_transaction(account, amount:, date:, name:, kind: "funds_movement")
       entry = account.entries.create!(
         date: date,
         amount: amount,
         name: name,
         currency: account.currency,
-        entryable: Transaction.new(kind: "funds_movement")
+        entryable: Transaction.new(kind: kind)
       )
       entry.entryable
+    end
+
+    def write_key
+      @write_key ||= ApiKey.create!(
+        user: @user,
+        name: "Test Write Key",
+        scopes: [ "read_write" ],
+        source: "mobile",
+        display_key: "test_rw_#{SecureRandom.hex(8)}"
+      )
     end
 
     def api_headers(api_key)
