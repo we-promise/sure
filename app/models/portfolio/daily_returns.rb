@@ -604,6 +604,15 @@ class Portfolio::DailyReturns
                                   OR (journal_holdings.price IS NULL AND trades.qty < 0 AND trades.price > 0
                                       AND unheld_day.net_qty < 0
                                       AND (entry_fx.rate IS NULL OR fx.rate IS NULL)))), false) AS traded_rate_missing,
+            -- A journal out at price 0 counts in the units the day moved but
+            -- adds no value to them when its security has no usable price
+            -- that day: no holdings row (its units then count in the net
+            -- sale), or a row priced at 0. What the first row opened holding
+            -- is then short of them, and says so.
+            COALESCE(BOOL_OR(#{fragment(:journal_predicate)} AND trades.qty < 0
+                             AND NOT COALESCE(trades.price > 0, false)
+                             AND ((journal_holdings.price IS NULL AND unheld_day.net_qty < 0)
+                                  OR journal_holdings.price <= 0)), false) AS traded_unpriced,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'income'
                               THEN -entries.amount * entry_fx.rate * fx.rate ELSE 0 END), 0) AS income,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'fee'
@@ -1020,7 +1029,8 @@ class Portfolio::DailyReturns
             -- Its holdings valued at 1:1 for want of a rate, so the value
             -- that opened is unknown. Kept apart from opening_rate_missing,
             -- which rate_missing already has from holdings_at_parity.
-            BOOL_OR(fb.holdings_valued_at_parity) AS opening_at_parity
+            BOOL_OR(fb.holdings_valued_at_parity) AS opening_at_parity,
+            BOOL_OR(COALESCE(fa.traded_unpriced, false)) AS opening_journal_unpriced
           FROM scoped_accounts sa
           JOIN LATERAL (
             SELECT b.date, b.start_non_cash_balance, b.non_cash_inflows, b.non_cash_outflows, b.net_market_flows, b.flows_factor,
@@ -1079,7 +1089,8 @@ class Portfolio::DailyReturns
            OR COALESCE(arr.arrival_rate_missing, false) OR COALESCE(dep.departure_rate_missing, false)
            OR COALESCE(o.opening_rate_missing, false) OR COALESCE(o.opening_at_parity, false)) AS contribution_rate_missing,
           (COALESCE(f.contribution_journal_unpriced, false)
-           OR COALESCE(cj.carry_contribution_incomplete, false)) AS contribution_journal_unpriced,
+           OR COALESCE(cj.carry_contribution_incomplete, false)
+           OR COALESCE(o.opening_journal_unpriced, false)) AS contribution_journal_unpriced,
           COALESCE(arr.arrived_value, 0)
             + CASE WHEN b.date > DATE :start_date THEN COALESCE(o.opened_value, 0) ELSE 0 END AS arrived_value,
           COALESCE(dep.departed_value, 0) AS departed_value,
