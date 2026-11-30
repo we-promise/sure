@@ -9,6 +9,12 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   # The index `type` filter, as Transaction::Search natures.
   TYPE_FILTER_NATURES = { "income" => "inflow", "expense" => "outflow" }.freeze
 
+  # `time` is optional metadata, not the moment the money moved. A value that
+  # is not a wall-clock time casts to nil, which would silently drop the stored
+  # time, so it is checked on the raw request value instead.
+  TIME_FORMAT = /\A(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\z/
+  INVALID_TIME_MESSAGE = "time must be HH:MM or HH:MM:SS".freeze
+
   # Ensure proper scope authorization for read vs write access
   before_action :ensure_read_scope, only: [ :index, :show ]
   before_action :ensure_write_scope, only: [ :create, :update, :destroy ]
@@ -97,6 +103,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     end
 
     return render_validation_error(INVALID_NATURE_MESSAGE) if invalid_nature?
+    return render_validation_error(INVALID_TIME_MESSAGE) if invalid_time?
     return render_validation_error("tag_ids must be an array of tag ids") if malformed_tag_ids?
     return render_validation_error("Unknown tag id") if unknown_tag_ids?
     return render_validation_error("Unknown category id") if unknown_category_id?
@@ -151,6 +158,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     end
 
     return render_validation_error(INVALID_NATURE_MESSAGE) if invalid_nature?
+    return render_validation_error(INVALID_TIME_MESSAGE) if invalid_time?
     # The web UI hides amount and nature on a transfer: one leg alone cannot
     # change them without breaking Transfer#transfer_has_opposite_amounts.
     if @entry.transaction.transfer && transfer_amount_changed?
@@ -336,7 +344,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       entry_params = {
         name: transaction_params[:name] || transaction_params[:description],
         date: transaction_params[:date],
-        time: transaction_params[:time],
+        time: transaction_params[:time].presence,
         amount: calculate_signed_amount,
         currency: transaction_params[:currency] || current_resource_owner.family.currency,
         notes: transaction_params[:notes],
@@ -359,7 +367,6 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       entry_params = {
         name: transaction_params[:name] || transaction_params[:description],
         date: transaction_params[:date],
-        time: transaction_params[:time],
         notes: transaction_params[:notes],
         entryable_attributes: {
           id: @entry.entryable_id,
@@ -377,7 +384,11 @@ class Api::V1::TransactionsController < Api::V1::BaseController
         entry_params[:amount] = calculate_signed_amount(@entry.amount)
       end
 
-      entry_params.compact
+      entry_params = entry_params.compact
+      # An explicit null or blank clears the stored time; leaving the key out
+      # keeps it. Assigned after compact so an intentional nil survives.
+      entry_params[:time] = transaction_params[:time].presence if transaction_params.key?(:time)
+      entry_params
     end
 
     # Check if tag_ids was explicitly provided in the request.
@@ -501,6 +512,12 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     def invalid_nature?
       nature = transaction_params[:nature]
       nature.present? && NATURES.exclude?(nature.to_s.downcase)
+    end
+
+    # Blank and null are valid: they mean "no time" and clear it on update.
+    def invalid_time?
+      time = transaction_params[:time]
+      time.present? && !TIME_FORMAT.match?(time.to_s.strip)
     end
 
     def transfer_amount_changed?

@@ -1071,6 +1071,11 @@ RSpec.configure do |config|
                 description: 'Id of the underlying entry. Web routes for a single transaction, such as /transactions/{entry_id}, use this id rather than id.'
               },
               date: { type: :string, format: :date },
+              time: {
+                type: :string,
+                nullable: true,
+                description: 'Optional time of day; orders same-day entries.'
+              },
               amount: { type: :string, description: 'Formatted amount, rounded to the currency display precision' },
               amount_decimal: {
                 type: :string,
