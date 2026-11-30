@@ -301,6 +301,13 @@ class Entry < ApplicationRecord
     excluded? && entryable.is_a?(Transaction) && entryable.extra&.dig(AUTO_EXCLUDED_PENDING_KEY) == true
   end
 
+  # Excluded by hand, not by Sure's pending cleanups. Excluding a transaction by
+  # hand locks the attribute and those cleanups never add a lock; the mark check
+  # covers a stale exclusion of an entry still locked from an earlier un-exclude.
+  def user_excluded?
+    excluded? && !auto_excluded_pending? && locked?(:excluded)
+  end
+
   # Retroactively reconcile pending transactions that have a matching posted version
   # This handles duplicates created before reconciliation code was deployed
   #
