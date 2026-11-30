@@ -84,8 +84,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     rule_input = entry.rule_input_snapshot
 
     Entry.transaction do
-      entry.lock!
       transaction.lock!
+      entry.lock!
 
       pending_uploads = if upload_ids.any?
         PendingTransactionAttachment.where(upload_id: upload_ids, user:, family:).order(:id).lock.to_a
