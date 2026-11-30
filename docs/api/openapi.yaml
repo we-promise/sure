@@ -11078,6 +11078,9 @@ paths:
                     category_id:
                       type: string
                       format: uuid
+                      nullable: true
+                      description: Omit (or send an empty string) to keep the category;
+                        JSON null makes the transaction uncategorized.
                     merchant_id:
                       type: string
                       format: uuid

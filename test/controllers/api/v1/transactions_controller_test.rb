@@ -904,6 +904,30 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "update with a null category_id makes the transaction uncategorized" do
+    category = @family.categories.first
+    @transaction.update!(category: category)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { category_id: nil } },
+        headers: api_headers(@api_key), as: :json
+    assert_response :success
+    assert_nil JSON.parse(response.body)["category"]
+    assert_nil @transaction.reload.category_id
+    assert @transaction.locked?(:category_id), "a cleared category is a user choice sync must keep"
+  end
+
+  test "update without category_id keeps the category" do
+    category = @family.categories.first
+    @transaction.update!(category: category)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { notes: "Keep my category" } },
+        headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal category.id, @transaction.reload.category_id
+  end
+
   test "should preserve tags when tag_ids not provided in update" do
     # Set up transaction with existing tags
     original_tags = [ Tag.first, Tag.second ]
