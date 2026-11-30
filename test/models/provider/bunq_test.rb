@@ -158,6 +158,31 @@ class Provider::BunqTest < ActiveSupport::TestCase
     end
   end
 
+  test "ignores a trailing slash in the configured base url" do
+    @item.update!(api_base_url: "https://api.bunq.com/v1/")
+
+    assert_equal "https://api.bunq.com/v1", Provider::Bunq.new(@item).base_url
+  end
+
+  # bunq answers device-server with 400, not 403, when the key is not permitted from this
+  # IP. That is the failure the deployed instance hit, and as a generic http_error it hid
+  # the one cause the user can fix in the bunq app.
+  test "reports bunq's IP-bound credential refusal as an IP error" do
+    @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+
+    stub_bunq(
+      "user/18221791/monetary-account" => [ error_response(
+        "User credentials are incorrect. Incorrect API key or IP address.", code: 400
+      ) ]
+    ) do
+      error = assert_raises(Provider::Bunq::IpNotWhitelistedError) do
+        Provider::Bunq.new(@item).list_monetary_accounts
+      end
+
+      assert_equal :ip_not_whitelisted, error.error_type
+    end
+  end
+
   test "reports an IP the installation was not created on as its own error" do
     @item.update!(session_token: "session-token", bunq_user_id: "18221791")
 

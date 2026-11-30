@@ -80,7 +80,9 @@ class Provider::Bunq
   end
 
   def base_url
-    item.api_base_url.presence || PRODUCTION_BASE_URL
+    # A trailing slash in the configured URL would produce //device-server, and the
+    # setup form lets the user paste whatever they copied from the docs.
+    (item.api_base_url.presence || PRODUCTION_BASE_URL).delete_suffix("/")
   end
 
   # The bunq user id every request path is scoped to.
@@ -280,6 +282,13 @@ class Provider::Bunq
 
       case response.code
       when 401 then raise AuthenticationError.new(message, :unauthorized)
+      when 400
+        # bunq answers 400, not 403, when device-server is called from an IP the key does
+        # not permit: "User credentials are incorrect. Incorrect API key or IP address."
+        # As a generic http_error it hides the one cause the user can fix in the bunq app.
+        raise IpNotWhitelistedError.new(message, :ip_not_whitelisted) if message.match?(/incorrect api key or ip address/i)
+
+        raise Error.new(message, :bad_request)
       when 403 then raise IpNotWhitelistedError.new(message, :ip_not_whitelisted)
       when 429 then raise RateLimitError.new(message, retry_after: retry_after(response))
       when 466 then raise Error.new(message, :signature_required)

@@ -40,6 +40,11 @@ class BunqItem < ProviderItem
   scope :active, -> { where(scheduled_for_deletion: false) }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  # bunq binds an installation token to the API key that created it, so a rotated key
+  # cannot reuse the old installation: device-server keeps answering 400 "Incorrect API
+  # key or IP address". Dropping the context makes the next sync handshake from scratch
+  # with the new key (and therefore the IP it is used from).
+  before_update :reset_bunq_api_context, if: :will_save_change_to_api_key?
   # Family::Syncer discovers provider items reflectively and calls `syncable` on every
   # `*_items` association whose model includes Syncable. Omitting this scope breaks the
   # whole nightly family sync, not just this provider.
@@ -176,4 +181,15 @@ class BunqItem < ProviderItem
   def credentials_configured?
     api_key.present?
   end
+
+  private
+
+    def reset_bunq_api_context
+      self.private_key = nil
+      self.installation_token = nil
+      self.installation_id = nil
+      self.device_server_id = nil
+      self.session_token = nil
+      self.bunq_user_id = nil
+    end
 end
