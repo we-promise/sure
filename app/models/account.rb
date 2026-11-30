@@ -10,7 +10,7 @@ class Account < ApplicationRecord
   before_destroy :cleanup_transfers
 
   after_destroy_commit :move_account_statements_to_inbox
-  # Transactions imported before this IBAN was known only kept the
+  # Transactions imported before this identifier was known only kept the
   # counterparty's last four characters; the raw rows still hold the full one.
   after_save_commit :rematch_counterparty_transactions_later, if: :saved_change_to_account_identifier?
 
@@ -289,17 +289,29 @@ class Account < ApplicationRecord
   end
 
   class << self
-    # The family's accounts by normalized IBAN, as [id, currency] pairs.
-    # Counterparties are matched by IBAN only so far; accounts identified by
-    # another scheme are left out rather than compared across schemes.
-    def own_accounts_by_iban(family, excluding: nil)
-      family.accounts.where(account_identifier_scheme: "IBAN").where.not(id: excluding)
-            .pluck(:id, :account_identifier, :currency)
-            .group_by { |_id, iban, _currency| iban }
-            .transform_values { |rows| rows.map { |id, _iban, currency| [ id, currency ] } }
+    # The family's accounts that carry an identifier, to match counterparties
+    # against. The identifier is encrypted without determinism, so the few
+    # accounts are loaded and compared in Ruby (same_bank_account_as?).
+    def with_account_identifier(family, excluding: nil)
+      family.accounts.where.not(account_identifier: nil).where.not(id: excluding).to_a
     end
 
-    # The one account a counterparty IBAN identifies. One IBAN can back
+    # The one account among +accounts+ that a counterparty identification
+    # (scheme, identifier and, when known, the bank code) names.
+    def own_account_id_matching(accounts, identification, currency:)
+      return if identification.blank?
+
+      identification = identification.to_h.symbolize_keys
+      candidates = accounts.select do |account|
+        account.same_bank_account_as?(
+          scheme: identification[:scheme], identifier: identification[:identifier],
+          clearing_system: identification[:clearing_system], clearing_member_id: identification[:clearing_member_id]
+        )
+      end
+      own_account_id_for(candidates.map { |account| [ account.id, account.currency ] }, currency: currency)
+    end
+
+    # The one account a counterparty identifier names. One IBAN can back
     # several currency sub-accounts (Revolut, Wise), so the one in the
     # transaction's currency wins; any other tie identifies none.
     def own_account_id_for(candidates, currency:)

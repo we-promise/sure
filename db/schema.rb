@@ -2913,9 +2913,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
 
   create_table "transactions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "category_id"
-    t.string "counterparty_iban_last4"
+    t.string "counterparty_identifier_last4"
+    t.string "counterparty_identifier_scheme"
     t.uuid "counterparty_own_account_id"
-    t.string "counterparty_reference_last4"
     t.datetime "created_at", null: false
     t.string "external_id"
     t.jsonb "extra", default: {}, null: false
