@@ -18,7 +18,7 @@ class InvestmentTest < ActiveSupport::TestCase
   end
 
   test "tax_treatment returns tax_advantaged for special accounts" do
-    %w[529_plan hsa].each do |subtype|
+    %w[529_plan hsa able].each do |subtype|
       investment = Investment.new(subtype: subtype)
       assert_equal :tax_advantaged, investment.tax_treatment, "Expected #{subtype} to be tax_advantaged"
     end

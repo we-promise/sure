@@ -51,6 +51,9 @@ en:
       hsa:
         short: HSA
         long: Health Savings Account
+      able:
+        short: ABLE
+        long: ABLE Account (529A)
       ugma:
         short: UGMA
         long: UGMA Custodial Account
