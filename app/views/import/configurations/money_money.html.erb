@@ -1,0 +1,54 @@
+<%= content_for :header_nav do %>
+  <%= render "imports/nav", import: @import %>
+<% end %>
+
+<%= content_for :previous_path, import_upload_path(@import) %>
+
+<% target_options = [ [ t(".new_account"), "" ] ] + @target_accounts.map { |account| [ account.name, account.id ] } %>
+
+<div class="space-y-6">
+  <div class="text-center space-y-2 mx-auto max-w-2xl">
+    <h1 class="text-3xl text-primary font-medium"><%= t(".title") %></h1>
+    <p class="text-secondary text-sm"><%= t(".description") %></p>
+  </div>
+
+  <div class="mx-auto max-w-2xl">
+    <%= render DS::Alert.new(variant: :info, title: t(".help_title")) do %>
+      <ul class="list-disc pl-4 space-y-1 text-sm">
+        <li><%= t(".help_target") %></li>
+        <li><%= t(".help_match") %></li>
+        <li><%= t(".help_skip") %></li>
+      </ul>
+    <% end %>
+  </div>
+
+  <%= styled_form_with url: import_configuration_path(@import), method: :patch, class: "space-y-4", data: { turbo: false } do %>
+    <%= render DS::Table.new(rows: @import.ordered_account_mappings, label: t(".table_label")) do |table| %>
+      <% table.with_column(t(".import_column")) do |mapping| %>
+        <%= render DS::Toggle.new(
+              id: dom_id(mapping, :include),
+              name: "accounts[#{mapping.id}][include]",
+              checked: mapping.include?,
+              aria: { label: t(".import_label", name: mapping.account_name) }
+            ) %>
+      <% end %>
+
+      <% table.with_column(t(".account_column"), row_header: true) do |mapping| %>
+        <p><%= mapping.account_name %></p>
+      <% end %>
+
+      <% table.with_column(t(".destination_column")) do |mapping| %>
+        <div class="form-field min-w-44">
+          <%= form.select "accounts[#{mapping.id}][target_id]", target_options,
+                { selected: mapping.mappable_id.to_s, label: false },
+                { id: dom_id(mapping, :target),
+                  aria: { label: t(".destination_label", name: mapping.account_name) } } %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <div class="flex justify-end">
+      <%= form.submit t(".submit") %>
+    </div>
+  <% end %>
+</div>
