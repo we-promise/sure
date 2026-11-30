@@ -104,6 +104,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.datetime "disabled_at"
     t.boolean "enable_category_matcher", default: true, null: false
     t.boolean "exclude_from_reports", default: false, null: false
+    t.decimal "fallback_cash_balance", precision: 19, scale: 4
     t.uuid "family_id", null: false
     t.uuid "import_id"
     t.string "institution_domain"
