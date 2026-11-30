@@ -413,7 +413,70 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_nil @family.accounts.find_by(name: "Depot"), "the import's own account goes"
   end
 
+  test "an ambiguous booking is counted and reported, not silently created" do
+    checking = build_target_account
+    build_existing_booking(checking, amount: 12.5, name: "Shop", external_id: "1")
+    build_existing_booking(checking, amount: 12.5, name: "Shop", external_id: "2")
+    map_account_to(checking)
+
+    @import.import!
+
+    records = @import.reload.summary.dig("records", "transactions")
+    assert_equal 1, records["ambiguous"], "the import must say that it could not decide"
+    reported = @import.summary["ambiguous_matches"]
+    assert_equal 1, reported.size
+    assert_equal "Checking", reported.first["account"]
+    assert_equal "12.5", reported.first["amount"]
+    assert_equal %w[1 2], reported.first["candidates"].sort
+  end
+
+  test "an account the person marked as new is created even when one shares its name" do
+    existing_account = build_target_account
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+    @import.apply_account_choices!(
+      { mapping.id => { target_id: "", include: "1" } },
+      target_accounts: Account.where(family_id: @family.id)
+    )
+
+    @import.import!
+
+    created = @family.accounts.where(name: "Checking")
+    assert_equal 2, created.count, "the explicit choice wins over the matching name"
+    assert_equal 1, created.where(id: existing_account.id).count, "the existing account is untouched"
+    assert_empty existing_account.entries, "its bookings went to the new account, not this one"
+  end
+
+  test "an adopted booking gains the source's tags and id without losing its own metadata" do
+    checking = build_target_account
+    existing = build_existing_booking(checking, amount: 12.5, name: "Shop")
+    existing.entryable.update!(extra: { "bunq" => { "payment_id" => "42" } })
+    add_tag_to_converted_record(@import, "mm-transaction-10", "mm-tag-1")
+    map_account_to(checking)
+
+    @import.import!
+
+    entry = existing.reload
+    assert_equal "Imported tag", entry.entryable.tags.sole.name
+    assert_equal "42", entry.entryable.extra.dig("bunq", "payment_id"), "the other source keeps its data"
+    assert_equal "10", entry.entryable.extra.dig("moneymoney", "transaction_id")
+  end
+
   private
+    # Appends a tag record and tags one booking with it, so the merge path that
+    # only other sources can exercise (MoneyMoney has no tags) is covered.
+    def add_tag_to_converted_record(import, transaction_source_id, tag_source_id)
+      records = import.raw_file_str.lines.filter_map do |line|
+        record = JSON.parse(line)
+        if record["data"]["id"] == transaction_source_id
+          record["data"]["tag_ids"] = [ tag_source_id ]
+        end
+        record.to_json
+      end
+      records << { type: "Tag", data: { id: tag_source_id, name: "Imported tag" } }.to_json
+      import.update!(raw_file_str: records.join("\n"))
+    end
+
     def build_target_account
       @family.accounts.create!(
         name: "Checking", currency: "EUR", balance: 0, accountable: Depository.new

@@ -439,6 +439,14 @@ en:
     success:
       title: Import successful
       description: Your imported data has been successfully added to the app and is now ready for use.
+      ambiguous_title:
+        one: 1 booking could not be matched
+        other: "%{count} bookings could not be matched"
+      ambiguous_body: >-
+        These bookings had more than one equally likely entry, so they were
+        imported as new entries instead of being merged into one that might be
+        the wrong one. Review them in the account.
+      ambiguous_row: "%{account} · %{date} · %{amount} · %{name}"
       back_to_dashboard: Back to dashboard
       verification:
         title: Readback verification

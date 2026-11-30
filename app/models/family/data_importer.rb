@@ -58,6 +58,11 @@ class Family::DataImporter
   # bookings, and those are ambiguous anyway.
   CANDIDATE_SCAN_LIMIT = 21
 
+  # How many ambiguous bookings the import reports back. The count in the
+  # summary is always exact; the list is capped so a pathological file cannot
+  # write an unbounded JSON document.
+  AMBIGUOUS_REPORT_LIMIT = 500
+
   MAPPING_TYPES = {
     accounts: "Account",
     categories: "Category",
@@ -98,7 +103,7 @@ class Family::DataImporter
   # import's records go into instead of accounts it creates. match_existing
   # makes the transaction import reuse an entry the family already has (from a
   # provider sync or another import) instead of creating a second copy of it.
-  def initialize(family, ndjson_content, import_session: nil, import: nil, account_targets: {}, match_existing: false, skip_account_source_ids: [])
+  def initialize(family, ndjson_content, import_session: nil, import: nil, account_targets: {}, match_existing: false, skip_account_source_ids: [], create_new_account_source_ids: [])
     @family = family
     @ndjson_content = ndjson_content
     @import_session = import_session
@@ -107,6 +112,11 @@ class Family::DataImporter
     # Source ids of accounts the person left out of the import; their records
     # are skipped instead of creating them.
     @skip_account_source_ids = Set.new(Array(skip_account_source_ids))
+    # Source ids of accounts that must become a new account even when one of
+    # the same name exists: the person said so in the mapping step.
+    @create_new_account_source_ids = Set.new(Array(create_new_account_source_ids))
+    # Bookings that had more than one candidate entry: reported, never guessed.
+    @ambiguous_matches = []
     # Entries this run already took over, so two identical source rows cannot
     # claim the same existing entry.
     @strict_references = import_session.present?
@@ -167,7 +177,7 @@ class Family::DataImporter
 
     recompute_rollover_chains
 
-    { account_ids: @created_account_ids, entry_ids: @created_entry_ids, summary: compact_summary }
+    { account_ids: @created_account_ids, entry_ids: @created_entry_ids, summary: compact_summary, ambiguous_matches: @ambiguous_matches }
   end
 
   # A session imports each chunk through its own importer, so a property can
@@ -376,7 +386,7 @@ class Family::DataImporter
         # The same source account arriving in a second import: same name, same
         # currency. Without this, every upload would add another copy of the
         # account and of everything in it.
-        account ||= same_named_account(data) if @match_existing
+        account ||= same_named_account(data) if @match_existing && @create_new_account_source_ids.exclude?(old_id)
         created = account.blank?
 
         if account
@@ -1067,7 +1077,12 @@ class Family::DataImporter
         entry = session_imported_entry(account, "Transaction", old_id)
         adopted = false
         if entry.blank? && @match_existing
-          entry = matched_entry(account, data)
+          entry = entry_imported_from_source(account, data)
+          if entry.blank?
+            candidates = unmatched_candidates(account, data)
+            entry = candidates.first if candidates.one?
+            record_ambiguous_match(account, data, candidates) if candidates.size > 1
+          end
           adopted = entry.present?
           @claimed_entry_ids << entry.id if adopted
         end
@@ -1161,15 +1176,20 @@ class Family::DataImporter
       end
     end
 
-    # An entry this import must reuse instead of creating a second copy: one a
-    # previous run of the same source created (its id rides in extra), or an
-    # unambiguous entry the family already has from another source.
-    def matched_entry(account, data)
-      by_source_id = entry_imported_from_source(account, data)
-      return by_source_id if by_source_id
+    # Two or more entries could be the booking this row describes. Nothing is
+    # adopted: the row is imported as its own entry and reported, so the person
+    # can decide which pair was meant.
+    def record_ambiguous_match(account, data, candidates)
+      increment_summary("Transaction", :ambiguous)
+      return if @ambiguous_matches.size >= AMBIGUOUS_REPORT_LIMIT
 
-      candidates = unmatched_candidates(account, data)
-      candidates.one? ? candidates.first : nil
+      @ambiguous_matches << {
+        "account" => account.name,
+        "date" => data["date"].to_s,
+        "amount" => data["amount"].to_s,
+        "name" => data["name"].to_s,
+        "candidates" => candidates.map { |entry| entry.external_id.presence || entry.id.to_s }
+      }
     end
 
     def entry_imported_from_source(account, data)

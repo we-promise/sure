@@ -113,7 +113,12 @@ class MoneyMoneyImport < Import
         next if choice.nil?
 
         target_id = choice[:target_id].to_s
-        mapping.choices = { "include" => choice[:include] == "1" }
+        mapping.choices = {
+          "include" => choice[:include] == "1",
+          # Remembered explicitly: "no target" chosen here means "create a new
+          # account", which must not silently become an existing one by name.
+          "target" => target_id.empty? ? "new" : "existing"
+        }
         mapping.mappable = target_id.empty? ? nil : target_accounts.find_by(id: target_id)
         mapping.save!
       end
@@ -126,6 +131,12 @@ class MoneyMoneyImport < Import
     account_mappings.includes(:mappable).each_with_object({}) do |mapping, targets|
       targets[mapping.key] = mapping.mappable if mapping.include? && mapping.mappable
     end
+  end
+
+  # Accounts the person explicitly wants as new accounts, even though one of
+  # the same name exists.
+  def new_account_source_ids
+    account_mappings.select { |mapping| mapping.include? && mapping.explicit_new_account? }.map(&:key)
   end
 
   def excluded_account_source_ids
@@ -148,12 +159,17 @@ class MoneyMoneyImport < Import
         import: self,
         account_targets: account_targets,
         skip_account_source_ids: excluded_account_source_ids,
+        create_new_account_source_ids: new_account_source_ids,
         match_existing: true
       ).import!
 
       Account.where(id: imported[:account_ids]).update_all(import_id: id)
       Entry.where(id: imported[:entry_ids]).update_all(import_id: id)
-      update!(summary: summary.merge("records" => imported[:summary]))
+      update!(summary: summary.merge(
+        "records" => imported[:summary],
+        # What the importer could not decide; the wizard and the summary show it.
+        "ambiguous_matches" => imported[:ambiguous_matches]
+      ))
     end
   end
 
