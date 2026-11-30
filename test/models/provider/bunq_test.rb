@@ -181,6 +181,10 @@ class Provider::BunqTest < ActiveSupport::TestCase
 
       assert_equal :ip_not_whitelisted, error.error_type
     end
+
+    # A refused credential cannot fix itself, so it must not be retried (and must not
+    # spend the setup-endpoint rate limit on a second handshake).
+    assert_equal 1, @calls.size
   end
 
   test "reports an IP the installation was not created on as its own error" do

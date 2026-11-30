@@ -45,6 +45,13 @@ class BunqItem::Syncer
     bunq_item.update!(status: :requires_update)
     collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])
     raise
+  rescue Provider::Bunq::IpNotWhitelistedError => e
+    # bunq refuses the key from this address (typically a moved server or a rotated key
+    # whose installation still belongs to the old one). Retrying cannot help: the user
+    # has to allow the IP in the bunq app or reconnect, so fail now and say so.
+    bunq_item.update!(status: :requires_update)
+    collect_health_stats(sync, errors: [ { message: e.message, category: "ip_not_whitelisted" } ])
+    raise
   rescue => e
     collect_health_stats(sync, errors: [ { message: e.message, category: "sync_error" } ])
     raise
