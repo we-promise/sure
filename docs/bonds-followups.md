@@ -89,6 +89,53 @@ A position needs to record the clean price, the settlement date and the
 accrued interest paid, and value from the instrument's dated date rather than
 from `purchased_on`.
 
+The form can't capture this today. For inflation-linked positions it requires
+`units` × `nominal_per_unit` and sets `amount` to that product, so the
+purchase entry records face value instead of the cash actually paid.
+
+## Importing bond purchases
+
+**Status:** open.
+
+Bond positions can only be created through the form. There is no import path,
+and the trade CSV import (`TradeImport`) is the wrong shape for bonds:
+
+- It computes each trade's amount as `qty × price`. Brokerages quote bonds per
+  100 of face value, so a $10,000-face purchase at 95.5 would import as
+  $955,000 instead of $9,550.
+- For TIPS, the quoted price applies to inflation-adjusted principal. The cash
+  paid is `face × price / 100 × index ratio`, plus accrued interest.
+- It needs a ticker. Bonds are identified by CUSIP/ISIN, which
+  `Security::Resolver` cannot look up.
+
+Brokerage statements already carry everything a position needs. A typical
+purchase row looks like:
+
+```text
+07/15  PURCHASE           10,000.00  US TREASURY INFLATION INDEX BONDS   95.5000  -12,415.00
+       ACCRUED INT                   CPN 1.000% DUE 02/15/40                            -53.87
+                                     DTD 02/15/10 FC 08/15/10
+                                     CUSIP 912810XX0
+```
+
+That is face, clean price, principal paid (here implying an index ratio of
+1.30), accrued interest, coupon, maturity, dated date, first coupon date and
+CUSIP. Options:
+
+1. A bond-purchase CSV import that creates `BondPosition` records, mapping
+   date, CUSIP/ISIN, face, clean price, principal paid, accrued interest,
+   coupon, maturity and dated date. Product and subtype could be inferred from
+   the description (e.g. "INFLATION INDEX" → inflation-linked).
+2. Teach `TradeImport` to recognise bond rows (a CUSIP/ISIN instead of a
+   ticker, or an explicit instrument-type column) and route them to bond
+   positions instead of trades.
+
+Either way it depends on the secondary-market fields above, so that principal
+paid and accrued interest are stored as reported rather than recomputed. Sell
+and maturity rows should map to closing a position, and coupon rows to the
+coupon cash entries described below. Imported positions must be skipped or
+matched by CUSIP on accounts where a provider already reports the bond.
+
 ## Coupon cash-flow accounting
 
 **Status:** open.
