@@ -176,13 +176,16 @@
          data-money-field-target="operators"
          inert>
       <div class="overflow-hidden">
+        <%# The buttons share the width equally (basis-0, min-w-0) and drop their
+            side padding in a narrow field (a 144 px budget amount), where
+            five padded buttons would not fit and "=" was cut off. %>
         <div class="flex items-center gap-1 pt-3">
           <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ] ].each do |label, operator, aria_label| %>
-            <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
+            <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow basis-0 min-w-0 justify-center @max-2xs:px-0 pointer-coarse:min-h-11",
                   data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator click->money-field#insertOperator", "money-field-operator-param": operator },
                   aria: { label: aria_label }) %>
           <% end %>
-          <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
+          <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow basis-0 min-w-0 justify-center @max-2xs:px-0 pointer-coarse:min-h-11",
                 data: { action: "mousedown->money-field#evaluateNow touchstart->money-field#evaluateNow keydown.enter->money-field#evaluateNow keydown.space->money-field#evaluateNow click->money-field#evaluateNow" },
                 aria: { label: t(".operator_equals") }) %>
         </div>

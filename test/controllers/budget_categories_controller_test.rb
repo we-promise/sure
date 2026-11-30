@@ -63,6 +63,10 @@ class BudgetCategoriesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input##{dom_id(@parent_budget_category, :budgeted_spending)}[data-autosubmit-trigger-event='change']"
     assert_select "#{parent_form_selector} p.text-secondary.privacy-sensitive", text: /\/m avg/
     assert_select "#{uncategorized_form_selector} .privacy-sensitive input[name='uncategorized']"
+    # The same read-only money field as the category rows (w-36, calculator
+    # button), so the uncategorized row is not narrower than the others.
+    assert_select "#{uncategorized_form_selector} [data-controller='money-field'].w-36 input[name='uncategorized'][disabled]"
+    assert_select "#{uncategorized_form_selector} button[data-money-field-target='toggle'][disabled]"
     assert_select "#{uncategorized_form_selector} p.text-secondary.privacy-sensitive", text: /\/m avg/
   end
 
