@@ -199,12 +199,12 @@ class EnableBankingItem::Importer
 
     linked_accounts_query.each do |enable_banking_account|
       # GET /sessions usually lists accounts as bare UIDs, so import_account
-      # above never runs for them; this fills the IBAN of accounts linked
-      # before they had one. Best-effort, like the balance refresh.
+      # above never runs for them; this fills the account identifier of
+      # accounts linked before they had one. Best-effort, like the balance refresh.
       begin
-        enable_banking_account.propagate_iban_to_account!
+        enable_banking_account.propagate_account_identifier_to_account!
       rescue => e
-        Rails.logger.error "EnableBankingItem::Importer - Failed to propagate IBAN for account #{enable_banking_account.uid}: #{e.class}"
+        Rails.logger.error "EnableBankingItem::Importer - Failed to propagate the account identifier for account #{enable_banking_account.uid}: #{e.class}"
       end
 
       begin
@@ -1419,7 +1419,7 @@ class EnableBankingItem::Importer
       # without this, two representations of the same duplicate transaction
       # with differently-formatted IBANs (spaces/punctuation vs none) would
       # produce different content keys and defeat the dedup this key exists for.
-      IbanNormalizable.normalize(tx.dig(account_key, :iban))
+      BankAccountIdentifiable.normalize(tx.dig(account_key, :iban))
     end
 
     # Mirrors EnableBankingEntry::Processor#counterparty_account_info's own
