@@ -1291,12 +1291,12 @@ class EnableBankingItem::Importer
       # Sorted so a blank-IBAN row in an already-split group (below) aliases
       # to a stable bucket regardless of array order.
       distinct_ibans_by_base_key = normalized.group_by { |tx| build_transaction_base_key(tx) }
-        .transform_values { |group| group.filter_map { |tx| counterparty_iban_for_content_key(tx, tx[:credit_debit_indicator]) }.uniq.sort }
+        .transform_values { |group| group.filter_map { |tx| counterparty_identifier_for_content_key(tx, tx[:credit_debit_indicator]) }.uniq.sort }
 
       keyed_with_index = normalized.each_with_index.group_by do |tx, _index|
         base_key = build_transaction_base_key(tx)
         if distinct_ibans_by_base_key[base_key].size >= 2
-          iban = counterparty_iban_for_content_key(tx, tx[:credit_debit_indicator])
+          iban = counterparty_identifier_for_content_key(tx, tx[:credit_debit_indicator])
           if iban
             "#{base_key}\x1F#{iban}"
           else
@@ -1413,13 +1413,14 @@ class EnableBankingItem::Importer
       [ date, amount, currency, creditor, debtor, remittance_key, tid, direction ].map(&:to_s).join("\x1F")
     end
 
-    def counterparty_iban_for_content_key(tx, direction)
-      account_key, = counterparty_field_keys(direction)
-      # Normalized the same way EnableBankingEntry::Processor stores it:
-      # without this, two representations of the same duplicate transaction
-      # with differently-formatted IBANs (spaces/punctuation vs none) would
-      # produce different content keys and defeat the dedup this key exists for.
-      BankAccountIdentifiable.normalize(tx.dig(account_key, :iban))
+    def counterparty_identifier_for_content_key(tx, direction)
+      account_key, agent_key, additional_key = counterparty_field_keys(direction)
+      # Read the way EnableBankingEntry::Processor stores it, normalized and
+      # with its scheme: differently formatted copies of one identifier must
+      # produce the same content key, and an IBAN never equals a national
+      # account number that happens to share its digits.
+      identification = EnableBankingEntry::Processor.counterparty_identification(tx[account_key], tx[agent_key], tx[additional_key])
+      identification && identification.values_at(:scheme, :clearing_member_id, :identifier).compact.join(":")
     end
 
     # Mirrors EnableBankingEntry::Processor#counterparty_account_info's own

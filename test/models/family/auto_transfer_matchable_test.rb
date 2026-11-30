@@ -767,7 +767,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     confirmed_outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
-    confirmed_outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
+    confirmed_outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
 
     create_transaction(date: Date.current, account: @depository, amount: 500)
 
@@ -783,7 +783,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
-    outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
+    outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
 
     # Same-day inflow on another account: by date alone it would win.
     closest_inflow = create_transaction(date: 1.day.ago.to_date, account: @loan, amount: -500)
@@ -799,7 +799,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   test "a confirmed iban does not widen the date window" do
     @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow = create_transaction(date: 10.days.ago.to_date, account: @depository, amount: 500)
-    outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
+    outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
     create_transaction(date: Date.current, account: @credit_card, amount: -500)
 
     assert_no_difference -> { Transfer.count } do
@@ -813,7 +813,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     closest_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
 
     mismatched_outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
-    mismatched_outflow.transaction.update!(counterparty_iban_last4: "3201")
+    mismatched_outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3201")
 
     inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500)
 
@@ -834,15 +834,31 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     closest_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
 
     iban_outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
-    iban_outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
+    iban_outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
 
     inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500)
-    inflow.transaction.update!(counterparty_iban_last4: "2606")
+    inflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "2606")
 
     @family.auto_match_transfers!
 
     transfer = Transfer.find_by!(inflow_transaction_id: inflow.entryable_id)
     assert_equal closest_outflow.entryable_id, transfer.outflow_transaction_id
+  end
+
+  test "an inflow counterparty under the same scheme but other last four blocks the tie-break for account numbers too" do
+    @credit_card.update!(account_identifier: "87654321", account_identifier_scheme: "BBAN", bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+    @depository.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN", bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+
+    closest_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
+    confirmed_outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    confirmed_outflow.transaction.update!(counterparty_identifier_scheme: "BBAN", counterparty_identifier_last4: "4321", counterparty_own_account: @credit_card)
+
+    inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    inflow.transaction.update!(counterparty_identifier_scheme: "BBAN", counterparty_identifier_last4: "9999")
+
+    @family.auto_match_transfers!
+
+    assert_equal closest_outflow.entryable_id, Transfer.find_by!(inflow_transaction_id: inflow.entryable_id).outflow_transaction_id
   end
 
   test "prefers a candidate when the inflow side's own counterparty iban agrees with the outflow account" do
@@ -852,10 +868,10 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     create_transaction(date: Date.current, account: @depository, amount: 500)
 
     iban_outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
-    iban_outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
+    iban_outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
 
     inflow = create_transaction(date: Date.current, account: @credit_card, amount: -500)
-    inflow.transaction.update!(counterparty_iban_last4: "3201", counterparty_own_account: @depository)
+    inflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3201", counterparty_own_account: @depository)
 
     @family.auto_match_transfers!
 

@@ -1,7 +1,8 @@
-# Links already imported transactions to the family's own account whose IBAN
-# matches the counterparty, once that IBAN is known. Only the last four
-# characters of a counterparty IBAN are stored on a transaction, so the full
-# IBAN is read again from the raw rows each Enable Banking account keeps.
+# Links already imported transactions to the family's own account whose
+# identifier matches the counterparty, once that identifier is known. Only
+# the scheme and the last four characters of a counterparty identifier are
+# stored on a transaction, so the full identifier is read again from the raw
+# rows each Enable Banking account keeps.
 class Account::CounterpartyRematcher
   attr_reader :family
 
@@ -23,16 +24,17 @@ class Account::CounterpartyRematcher
 
   private
     def rematch_account!(account, rows)
-      own_accounts = Account.own_accounts_by_iban(family, excluding: account)
+      own_accounts = Account.with_account_identifier(family, excluding: account)
       external_ids = EnableBankingEntry::Processor.external_ids_for(rows, account: account)
 
       targets = Hash.new { |hash, key| hash[key] = [] }
       rows.each_with_index do |row, index|
-        iban = EnableBankingEntry::Processor.counterparty_account_info(row)[:iban]
-        next if iban.blank? || external_ids[index].blank?
+        identification = EnableBankingEntry::Processor.counterparty_account_info(row)[:account]
+        next if identification.nil? || external_ids[index].blank?
 
         currency = row.with_indifferent_access.dig(:transaction_amount, :currency) || account.currency
-        targets[[ iban.last(4), Account.own_account_id_for(own_accounts[iban], currency: currency) ]] << external_ids[index]
+        own_account_id = Account.own_account_id_matching(own_accounts, identification, currency: currency)
+        targets[[ identification[:scheme], identification[:identifier].last(4), own_account_id ]] << external_ids[index]
       end
 
       # Same rules as the import (Account::ProviderImportAdapter): excluded and
@@ -41,16 +43,19 @@ class Account::CounterpartyRematcher
       entries = account.entries.where(source: "enable_banking", entryable_type: "Transaction", excluded: false, import_locked: false)
       now = Time.current
 
-      targets.each do |(iban_last4, own_account_id), ids|
+      targets.each do |(scheme, last4, own_account_id), ids|
+        attributes = { counterparty_identifier_scheme: scheme, counterparty_identifier_last4: last4, counterparty_own_account_id: own_account_id, updated_at: now }
         matching = entries.where(external_id: ids)
-        Transaction.where(id: matching.where(user_modified: false).select(:entryable_id))
-                   .where("counterparty_own_account_id IS DISTINCT FROM ? OR counterparty_iban_last4 IS DISTINCT FROM ?", own_account_id, iban_last4)
-                   .update_all(counterparty_iban_last4: iban_last4, counterparty_own_account_id: own_account_id, updated_at: now)
+        unmodified = Transaction.where(id: matching.where(user_modified: false).select(:entryable_id))
+                                .where("counterparty_own_account_id IS DISTINCT FROM ? OR counterparty_identifier_scheme IS DISTINCT FROM ? OR counterparty_identifier_last4 IS DISTINCT FROM ?", own_account_id, scheme, last4)
+        # A non-IBAN identifier never replaces a stored IBAN (see the import).
+        unmodified = unmodified.where("counterparty_identifier_scheme IS NULL OR counterparty_identifier_scheme <> 'IBAN'") unless scheme == "IBAN"
+        unmodified.update_all(attributes)
         next if own_account_id.nil?
 
         Transaction.where(id: matching.where(user_modified: true).select(:entryable_id), counterparty_own_account_id: nil)
-                   .where("counterparty_iban_last4 IS NULL OR counterparty_iban_last4 = ?", iban_last4)
-                   .update_all(counterparty_iban_last4: iban_last4, counterparty_own_account_id: own_account_id, updated_at: now)
+                   .where("counterparty_identifier_last4 IS NULL OR (counterparty_identifier_scheme = ? AND counterparty_identifier_last4 = ?)", scheme, last4)
+                   .update_all(attributes)
       end
     end
 end
