@@ -19,8 +19,9 @@ class EntrySearch
   attr_reader :family
 
   # `family` is required to scope the category-name lookup in
-  # Transaction::Search.apply_category_filter (see #1480) and the manual-account
-  # subquery in apply_reconcile_status_filter; every other filter here works
+  # Transaction::Search.apply_category_filter (see #1480), the manual-account
+  # subquery in apply_reconcile_status_filter and the transfer kinds
+  # apply_type_filter counts as expenses; every other filter here works
   # without it.
   def initialize(filters = {}, family: nil)
     @family = family
@@ -128,7 +129,7 @@ class EntrySearch
       query = query.joins("LEFT JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
       query = query.where(entries: { entryable_type: "Transaction" })
       query = Transaction::Search.apply_category_filter(query, categories, family)
-      query = Transaction::Search.apply_type_filter(query, types)
+      query = Transaction::Search.apply_type_filter(query, types, family)
       query = Transaction::Search.apply_reconcile_status_filter(query, reconcile_status, family)
       query = Transaction::Search.apply_merchant_filter(query, merchants)
       query = Transaction::Search.apply_tag_filter(query, tags)

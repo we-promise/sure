@@ -62,6 +62,33 @@ class TransactionsTest < ApplicationSystemTestCase
     end
   end
 
+  test "a search or filter change on a list opened with exclude_transfers keeps transfers out" do
+    accounts(:depository).entries.create!(name: "Notary fee", date: Date.current, amount: 120, currency: "USD", entryable: Transaction.new)
+    accounts(:depository).entries.create!(name: "Mortgage repayment", date: Date.current, amount: 500, currency: "USD", entryable: Transaction.new(kind: "loan_payment"))
+
+    visit transactions_url(q: { types: %w[expense income], exclude_transfers: true })
+    assert_text "Notary fee"
+    assert_no_text "Mortgage repayment"
+
+    within "form#transactions-search" do
+      fill_in "Search transactions ...", with: "e"
+      find("#q_search").send_keys(:tab)
+    end
+
+    assert_selector "#transaction-search-filters", text: '"e"'
+    assert_text "Notary fee"
+    assert_no_text "Mortgage repayment"
+
+    find("#transaction-filters-button").click
+    within "#transaction-filters-menu" do
+      click_button "Apply"
+    end
+
+    assert_text I18n.t("transactions.searches.filters.badge.exclude_transfers")
+    assert_text "Notary fee"
+    assert_no_text "Mortgage repayment"
+  end
+
   test "can filter uncategorized transactions" do
     find("#transaction-filters-button").click
 

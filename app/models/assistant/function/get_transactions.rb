@@ -22,7 +22,9 @@ class Assistant::Function::GetTransactions < Assistant::Function
         Filters take exact names: use the values returned by get_accounts,
         get_categories, get_merchants, and get_tags when unsure. Pass
         types: ["income", "expense"] to exclude transfers between the user's
-        own accounts. Use a small page_size when you only need a few rows.
+        own accounts; the loan payments and investment contributions counted
+        as expenses (see the note on totals below) stay in. Use a small
+        page_size when you only need a few rows.
 
         Reading a row:
 
@@ -52,7 +54,12 @@ class Assistant::Function::GetTransactions < Assistant::Function
         Note: `total_income` and `total_expenses` are computed over the whole
         filtered set, exclude tax-advantaged accounts, and leave excluded rows
         out (which still appear in the list with `excluded: true`), so they do
-        not always equal the sum of the rows on this page.
+        not always equal the sum of the rows on this page. `total_expenses`
+        counts "loan_payment" rows, and "investment_contribution" rows when
+        the family counts investing as spending, as expenses whatever their
+        `classification`, as get_income_statement counts those rows; the two
+        tools' other rules differ, so their totals can still differ.
+        types: ["expense"] and types: ["income", "expense"] keep those rows.
 
         Note on pagination:
 
@@ -120,7 +127,7 @@ class Assistant::Function::GetTransactions < Assistant::Function
         },
         types: {
           type: "array",
-          description: "Filter by kind; [\"income\", \"expense\"] excludes transfers between the user's own accounts",
+          description: "Filter by kind; [\"income\", \"expense\"] excludes transfers between the user's own accounts, except the loan payments and investment contributions counted as expenses",
           items: { enum: [ "income", "expense", "transfer" ] },
           minItems: 1,
           uniqueItems: true

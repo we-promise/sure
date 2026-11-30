@@ -1311,6 +1311,102 @@ end
     assert_select "p.text-secondary", text: I18n.t("transactions.summary.inflow"), count: 0
   end
 
+  test "shows the transfers left out of income and expenses in a mixed result" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 80, kind: "standard")
+    create_transaction(account: account, amount: 200, kind: "funds_movement")
+    create_transaction(account: account, amount: -30, kind: "funds_movement")
+
+    get transactions_url
+
+    assert_response :success
+    assert_select "#total-expense", text: Money.new(80, "USD").format
+    assert_select "#transfer-outflow-total", text: I18n.t("transactions.summary.transfers_out", amount: Money.new(200, "USD").format)
+    assert_select "#transfer-inflow-total", text: I18n.t("transactions.summary.transfers_in", amount: Money.new(30, "USD").format)
+  end
+
+  test "shows no transfers line when the result has no transfers" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 80, kind: "standard")
+
+    get transactions_url
+
+    assert_response :success
+    assert_select "#transfer-outflow-total", count: 0
+    assert_select "#transfer-inflow-total", count: 0
+  end
+
+  test "shows a loan-payment-only result as expenses" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 500, kind: "loan_payment")
+
+    get transactions_url(q: { types: [ "transfer" ] })
+
+    assert_response :success
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.expenses")
+    assert_select "p.text-secondary", text: I18n.t("transactions.summary.outflow"), count: 0
+    assert_select "#total-expense", text: Money.new(500, "USD").format
+    assert_select "#transfer-outflow-total", count: 0
+  end
+
+  test "the dashboard's Money flow Expenses link counts loan payments as the dashboard does" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 100, kind: "standard")
+    create_transaction(account: account, amount: 500, kind: "loan_payment")
+
+    get transactions_url(q: { types: [ "expense" ], status: [ "confirmed" ], start_date: Date.current - 1.day, end_date: Date.current })
+
+    assert_response :success
+    assert_select "#total-expense", text: Money.new(600, "USD").format
+  end
+
+  test "exclude_transfers leaves transfers out of the list and shows a badge" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 100, kind: "standard", name: "Notary fee")
+    create_transaction(account: account, amount: 500, kind: "loan_payment", name: "Mortgage repayment")
+
+    get transactions_url(q: { types: [ "expense", "income" ], exclude_transfers: true })
+
+    assert_response :success
+    assert_includes response.body, "Notary fee"
+    assert_not_includes response.body, "Mortgage repayment"
+    assert_select "#transaction-search-filters", text: /#{I18n.t("transactions.searches.filters.badge.exclude_transfers")}/
+  end
+
+  test "exclude_transfers set to false lists transfers with no badge and no hidden field" do
+    family = families(:empty)
+    sign_in users(:empty)
+    account = family.accounts.create! name: "Test", balance: 0, currency: "USD", accountable: Depository.new
+    create_transaction(account: account, amount: 100, kind: "standard", name: "Notary fee")
+    create_transaction(account: account, amount: 500, kind: "loan_payment", name: "Mortgage repayment")
+
+    get transactions_url(q: { types: [ "expense", "income" ], exclude_transfers: false })
+
+    assert_response :success
+    assert_includes response.body, "Mortgage repayment"
+    assert_select "form#transactions-search input[name='q[exclude_transfers]']", count: 0
+    assert_select "#transaction-search-filters", text: /#{I18n.t("transactions.searches.filters.badge.exclude_transfers")}/, count: 0
+  end
+
+  test "exclude_transfers set to true carries the flag in the search form" do
+    sign_in users(:empty)
+
+    get transactions_url(q: { exclude_transfers: true })
+
+    assert_response :success
+    assert_select "form#transactions-search input[type='hidden'][name='q[exclude_transfers]'][value='true']", count: 1
+  end
+
   test "mark_as_recurring creates a manual recurring transaction" do
     family = families(:empty)
     sign_in users(:empty)

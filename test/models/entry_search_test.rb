@@ -37,17 +37,42 @@ class EntrySearchTest < ActiveSupport::TestCase
     expense = create_transaction(account: @account, amount: 100, kind: "standard")
     valuation = create_valuation(account: @account)
 
-    result_ids = @account.entries.search({ types: [ "expense" ] }).pluck(:id)
+    result_ids = @account.entries.search({ types: [ "expense" ] }, @family).pluck(:id)
 
     assert_includes result_ids, expense.id
     assert_not_includes result_ids, valuation.id
+  end
+
+  test "type filter counts a loan payment as an expense like Transaction::Search" do
+    loan_payment = create_transaction(account: @account, amount: 500, kind: "loan_payment")
+    funds_movement = create_transaction(account: @account, amount: 200, kind: "funds_movement")
+
+    result_ids = @account.entries.search({ types: [ "expense" ] }, @family).pluck(:id)
+
+    assert_includes result_ids, loan_payment.id
+    assert_not_includes result_ids, funds_movement.id
+  end
+
+  test "income and expense type filter selects the expense rows plus the income rows like Transaction::Search" do
+    @family.update!(investment_contributions_as_spending: true)
+    standard = create_transaction(account: @account, amount: 100, kind: "standard")
+    loan_payment = create_transaction(account: @account, amount: 500, kind: "loan_payment")
+    contribution = create_transaction(account: @account, amount: 300, kind: "investment_contribution")
+    income = create_transaction(account: @account, amount: -50, kind: "standard")
+    create_transaction(account: @account, amount: 200, kind: "funds_movement")
+    create_transaction(account: @account, amount: -200, kind: "funds_movement")
+    create_valuation(account: @account)
+
+    result_ids = @account.entries.search({ types: [ "income", "expense" ] }, @family).pluck(:id)
+
+    assert_equal [ standard, loan_payment, contribution, income ].map(&:id).sort, result_ids.sort
   end
 
   test "type filter excludes non-Transaction entries even when every type is selected" do
     expense = create_transaction(account: @account, amount: 100, kind: "standard")
     valuation = create_valuation(account: @account)
 
-    result_ids = @account.entries.search({ types: [ "expense", "income", "transfer" ] }).pluck(:id)
+    result_ids = @account.entries.search({ types: [ "expense", "income", "transfer" ] }, @family).pluck(:id)
 
     assert_includes result_ids, expense.id
     assert_not_includes result_ids, valuation.id
