@@ -53,6 +53,10 @@ export default class extends Controller {
     min: Number,
     max: Number,
     invalidMessage: String,
+    rejectedCharacterHint: String,
+    secondSeparatorHint: String,
+    invalidExpressionHint: String,
+    parenthesesHint: String,
     minMessage: String,
     maxMessage: String,
     separator: String,
@@ -118,6 +122,7 @@ export default class extends Controller {
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.updateValidity);
     this.#cancelPendingCollapse();
+    clearTimeout(this.hintTimer);
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -188,6 +193,7 @@ export default class extends Controller {
     const inserted = normalizeOperators(raw);
     if (typedOrDropped && /[^\d.,+\-*/\s()]/.test(inserted)) {
       event.preventDefault();
+      this.#showHint(this.rejectedCharacterHintValue);
       return;
     }
     if (typedOrDropped && inserted !== raw) {
@@ -214,6 +220,7 @@ export default class extends Controller {
     if (selectionStart <= existingIndex && existingIndex < selectionEnd) return;
 
     event.preventDefault();
+    this.#showHint(this.secondSeparatorHintValue);
   }
 
   handleCurrencyChange(e) {
@@ -393,11 +400,13 @@ export default class extends Controller {
     this.normalizeAmount();
   }
 
-  // Shows the result of a typed expression next to the amount ("= 16.80").
-  // A single amount, an empty field or text that does not evaluate shows
-  // nothing; the invalid case is reported by updateValidity on submit.
+  // Shows the result of a typed expression next to the amount ("= 16.80"),
+  // or a hint when the text cannot be read: typed text should never be
+  // ignored or rejected without the user seeing why. A single amount or an
+  // empty field shows nothing.
   updatePreview() {
     if (!this.hasPreviewTarget) return;
+    this.#clearHint();
     // Leaving the field by a press evaluates the amount (see normalizeAmount),
     // which would empty the preview and, in a narrow field, remove its line.
     // Keep it until the press's click has landed; the collapse updates it.
@@ -413,13 +422,36 @@ export default class extends Controller {
     // its finished part, so the result does not blink out at each operator.
     const raw = this.amountTarget.value.replace(/[\s+\-*/.,]+$/, "");
     let text = "";
-    if (isAmountExpression(raw) && !this.#isUnreadAfterCurrencySwitch()) {
+    let hint = this.hint || "";
+    if (!hint && raw !== "" && !this.#isUnreadAfterCurrencySwitch()) {
       const result = evaluateAmountExpression(raw, this.#readOptions());
-      if (result !== null) {
+      if (result === null) {
+        hint = /[()]/.test(raw) ? this.parenthesesHintValue : this.invalidExpressionHintValue;
+      } else if (isAmountExpression(raw)) {
         text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
       }
     }
-    this.previewTarget.textContent = text;
+    this.previewTarget.textContent = hint || text;
+    this.previewTarget.toggleAttribute("data-hint", Boolean(hint));
+  }
+
+  // A keystroke the field does not take (a letter, a second decimal point in
+  // one number) shows why for a moment in the result slot, instead of
+  // nothing happening at all.
+  #showHint(message) {
+    if (!this.hasPreviewTarget || !message) return;
+    clearTimeout(this.hintTimer);
+    this.hint = message;
+    this.#renderPreview();
+    this.hintTimer = setTimeout(() => {
+      this.hint = null;
+      this.#renderPreview();
+    }, 2500);
+  }
+
+  #clearHint() {
+    clearTimeout(this.hintTimer);
+    this.hint = null;
   }
 
   // Fades the input's left edge while the start of a long expression is

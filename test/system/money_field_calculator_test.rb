@@ -262,6 +262,34 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     # Dropping them would leave 2*3+4, a valid expression worth 10.
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "2*(3+4)" }
     assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+    assert_selector "[data-money-field-target='preview'][data-hint]", exact_text: "Parentheses aren't supported"
+
+    # The hint goes away once the text can be read again.
+    amount.fill_in with: "2*7"
+    assert_selector "[data-money-field-target='preview']:not([data-hint])", exact_text: "= 14.00"
+  end
+
+  test "a character the field does not take shows why instead of nothing happening" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "12a"
+
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12" }
+    assert_selector "[data-money-field-target='preview'][data-hint]", exact_text: "Numbers and + − × ÷ only"
+
+    # The next accepted keystroke replaces the hint.
+    amount.send_keys "3"
+    assert_selector "[data-money-field-target='preview']:not([data-hint])", text: "", exact_text: true, visible: :all
+  end
+
+  test "a second decimal point in one number shows why it was not taken" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "12.5."
+
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12.5" }
+    assert_selector "[data-money-field-target='preview'][data-hint]", exact_text: "One decimal point per number"
+
+    # The hint fades on its own.
+    assert_selector "[data-money-field-target='preview']:not([data-hint])", text: "", exact_text: true, visible: :all, wait: 4
   end
 
   test "a click alone on the calculator button from outside the field opens the row" do
