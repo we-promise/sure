@@ -308,6 +308,13 @@ class Entry < ApplicationRecord
     excluded? && !auto_excluded_pending? && locked?(:excluded)
   end
 
+  # Whether a booking may take over this pending. One the user excluded is still
+  # the same charge, and keeps its exclusion once claimed. Pendings Sure excluded
+  # itself (a reconciled duplicate, a stale hold, a split parent) are left alone.
+  def claimable_by_booking?
+    !excluded? || user_excluded?
+  end
+
   # Retroactively reconcile pending transactions that have a matching posted version
   # This handles duplicates created before reconciliation code was deployed
   #
@@ -450,18 +457,17 @@ class Entry < ApplicationRecord
     stats
   end
 
-  # True when no other live pending could claim this posted entry: the same
-  # amount/currency lookup Account::ProviderImportAdapter#find_pending_transaction
-  # runs at import time, seen from the posted side.
+  # True when no other claimable pending (live, or excluded by the user) could
+  # claim this posted entry: the same amount/currency lookup
+  # Account::ProviderImportAdapter#find_pending_transaction runs at import time,
+  # seen from the posted side.
   def self.sole_pending_for?(posted_entry, date_window:)
     posted_entry.account.entries.pending
-      .where(excluded: false)
       .where(currency: posted_entry.currency)
       .where(amount: posted_entry.amount)
       .where(source: posted_entry.source)
       .where(date: (posted_entry.date - date_window.days)..posted_entry.date)
-      .limit(2)
-      .count == 1
+      .count(&:claimable_by_booking?) == 1
   end
   private_class_method :sole_pending_for?
 
