@@ -116,7 +116,8 @@ class Provider::Bunq
         payments.concat(page)
         break if since && page.none? { |payment| payment_date(payment)&.>=(since) }
 
-        older_id = collection.dig("pagination", "older_id")
+        older_id = collection.dig("pagination", "older_id") ||
+          older_id_from(collection.dig("pagination", "older_url"))
         break if older_id.blank?
       end
 
@@ -349,6 +350,18 @@ class Provider::Bunq
     def payment_date(payment)
       Time.zone.parse(payment["created"].to_s)&.to_date
     rescue ArgumentError, TypeError
+      nil
+    end
+
+    # bunq puts the cursor inside older_url rather than in its own field:
+    # {"older_url": "/v1/user/1/monetary-account/1/payment?count=200&older_id=224"}.
+    # Reading only a top-level `older_id` stops paging after the first page, which
+    # silently caps an account's history at PAGE_SIZE payments.
+    def older_id_from(url)
+      return nil if url.blank?
+
+      Rack::Utils.parse_query(URI.parse(url).query.to_s)["older_id"].presence
+    rescue URI::InvalidURIError
       nil
     end
 

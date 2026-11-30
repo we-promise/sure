@@ -102,7 +102,7 @@ class Provider::BunqTest < ActiveSupport::TestCase
         response(
           payment(id: 3, created: "2026-11-28 10:00:00.000000"),
           payment(id: 2, created: "2026-11-27 10:00:00.000000"),
-          "Pagination" => { "older_id" => 2 }
+          "Pagination" => { "older_url" => "/v1/user/18221791/monetary-account/2428053/payment?count=200&older_id=2" }
         ),
         response(
           payment(id: 1, created: "2026-01-04 10:00:00.000000"),
@@ -118,7 +118,9 @@ class Provider::BunqTest < ActiveSupport::TestCase
     end
 
     assert_equal 2, @calls.size
-    assert_equal 2, @calls.last[:query][:older_id]
+    # The cursor comes out of older_url; a missing top-level older_id used to stop
+    # paging after the first page and cap every account at 200 payments.
+    assert_equal "2", @calls.last[:query][:older_id]
   end
 
   test "retries a rate-limited request with the backoff bunq asked for" do
