@@ -1,14 +1,19 @@
 <%# locals: (index:, currency:, categories:, merchants:, tags:, name: nil, amount: nil, category_id: nil, merchant_id: nil, tag_ids: [], removable: true, min_precision: nil) %>
 
 <%# Styled builder fields and DS pickers, the same controls as the transaction form. %>
-<%# relative: the remove button sits on the card's top-right corner, so the
-    name and amount line spans the same width as the lines below it. %>
-<div class="relative p-3 rounded-lg border border-secondary bg-container space-y-2" data-split-transaction-target="row">
+<%# A removable row gets its remove button on a line of its own above the
+    fields, so the name and amount line spans the same width as the lines
+    below it in every row (an inline button, or the empty spacer the first
+    row had in its place, made that line shorter). %>
+<div class="p-3 rounded-lg border border-secondary bg-container space-y-2" data-split-transaction-target="row">
   <% if removable %>
-    <%= render DS::Button.new(variant: :icon, icon: "x", size: :sm,
-          class: "absolute -top-3 -right-3 z-10 rounded-full border border-secondary bg-container shadow-xs",
-          aria: { label: t("splits.new.remove_row") },
-          data: { action: "click->split-transaction#removeRow" }) %>
+    <div class="flex justify-end -mt-1 -mr-1">
+      <%= icon "x",
+                size: "sm",
+                as_button: true,
+                aria: { label: t("splits.new.remove_row") },
+                data: { action: "click->split-transaction#removeRow" } %>
+    </div>
   <% end %>
   <%= fields "split[splits][#{index}]", builder: StyledFormBuilder do |row| %>
     <div class="flex flex-wrap md:flex-nowrap items-center gap-2">
