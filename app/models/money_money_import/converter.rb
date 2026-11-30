@@ -1,0 +1,418 @@
+# Converts a MoneyMoney database into the records Family::DataImporter imports.
+#
+# MoneyMoney's schema is flat: `transactions` carries the account and category
+# as rowid keys, `categories` hangs off `category_groups`, and rules and budgets
+# are embedded in `categories` (see MoneyMoneyImport::Userdata and
+# MoneyMoneyImport::RuleParser). Everything is emitted as source ids prefixed
+# with "mm-", so a record can never be mistaken for one from another importer,
+# and the MoneyMoney rowid survives as the Sure external id.
+class MoneyMoneyImport::Converter
+  # MoneyMoney's account type codes. Codes 2, 4, 5 and 7 are pinned by the data
+  # in a real database (Bausparvertrag/Savings -> 2, Baudarlehen -> 4,
+  # PayPal -> 5, the securities depot with portfolio = 1 -> 7). Codes 0 and 1
+  # both appear on checking-style accounts and are mapped to Depository; see
+  # the plan's risk 1, which asks for this to be confirmed in the app UI.
+  ACCOUNTABLE_BY_TYPE = {
+    0 => "Depository",
+    1 => "Depository",
+    2 => "Depository",
+    3 => "Depository",
+    4 => "Loan",
+    5 => "CreditCard",
+    6 => "OtherAsset",
+    7 => "Investment"
+  }.freeze
+
+  DEFAULT_ACCOUNTABLE = "Depository".freeze
+
+  def self.source_id(kind, rowid)
+    "mm-#{kind}-#{rowid}"
+  end
+
+  def initialize(source)
+    @source = source
+  end
+
+  # Every record, in the order Family::DataImporter needs: accounts and
+  # categories first, then the records that reference them.
+  def records
+    categories = category_records
+    accounts = account_records
+    transactions = transaction_records
+    rules = rule_records
+    budgets = budget_records
+
+    accounts + categories + transactions + rules + budgets
+  end
+
+  def summary
+    # rule_records fills the counters below; call it first so they are current.
+    emitted_rules = rule_records.size
+
+    {
+      "accounts" => account_rows.size,
+      "categories" => category_rows.size,
+      "transactions" => transaction_rows.size,
+      # What is actually emitted, not what the source has: a rule commented out
+      # end to end produces no record.
+      "rules" => emitted_rules,
+      "budgets" => budget_rows.size,
+      # MoneyMoney's only planned-payment table (payments, 6 rows in the sample)
+      # stores a single due date and no recurrence interval, so there is no
+      # frequency to import. Counted so the gap is visible rather than silent.
+      "recurring_skipped" => recurring_row_count,
+      "rules_skipped_fields" => skipped_rule_field_count,
+      # Operands Sure cannot express: local_account patterns, and patterns that
+      # are only wildcards (Sure requires a value for every operator).
+      "rules_dropped" => rules_dropped_count,
+      # Sure forbids nested compounds, so a nested MoneyMoney expression is
+      # flattened to one level. Counted because that changes its meaning.
+      "rules_flattened" => rules_flattened_count
+    }
+  end
+
+  private
+    def account_rows
+      @account_rows ||= @source.rows(<<~SQL)
+        SELECT a.rowid AS rowid, a.name, a.currency, a.type, a.portfolio,
+               a.iban, a.bic, a.account, a.owner,
+               b.name AS bank_name,
+               (SELECT v.initial_balance FROM balances v
+                 WHERE v.account_key = a.rowid
+                   AND v.timestamp < (SELECT MIN(t.timestamp) FROM transactions t
+                                       WHERE t.local_account_key = a.rowid)
+                 ORDER BY v.timestamp DESC LIMIT 1) AS opening_balance,
+               a.initial_balance
+        FROM accounts a
+        LEFT JOIN banks b ON b.rowid = a.bank_key
+        ORDER BY a.sort, a.rowid
+      SQL
+    end
+
+    def category_rows
+      # c.userdata is a binary blob and c.rules is long text; neither is used
+      # here, and selecting a blob would put invalid UTF-8 into the CSV stream.
+      @category_rows ||= @source.rows(<<~SQL)
+        SELECT c.rowid AS rowid, c.name, c.color, c.type, c.group_key
+        FROM categories c
+        ORDER BY c.group_key, c.sort, c.rowid
+      SQL
+    end
+
+    def group_rows
+      @group_rows ||= @source.rows("SELECT rowid, name, color FROM category_groups ORDER BY sort, rowid")
+    end
+
+    def transaction_rows
+      @transaction_rows ||= @source.rows(<<~SQL)
+        SELECT rowid, local_account_key, amount, currency, timestamp, name,
+               unformatted_purpose AS purpose, comment, category_key, splitted,
+               split_key, booked, checkmark,
+               eref, mref, kref, cred, dept, rtcd, rtrn, pn, seq
+        FROM transactions
+        WHERE splitted <> 2
+        ORDER BY timestamp, rowid
+      SQL
+    end
+
+    def split_child_rows
+      @split_child_rows ||= @source.rows(<<~SQL)
+        SELECT rowid, local_account_key, amount, currency, timestamp, name,
+               unformatted_purpose AS purpose, comment, category_key, splitted,
+               split_key
+        FROM transactions
+        WHERE splitted = 2
+        ORDER BY split_key, rowid
+      SQL
+    end
+
+    def rule_rows
+      @rule_rows ||= @source.rows(<<~SQL)
+        SELECT c.rowid AS rowid, c.name, c.rules, c.sort, g.name AS group_name
+        FROM categories c
+        LEFT JOIN category_groups g ON g.rowid = c.group_key
+        WHERE length(c.rules) > 0
+        ORDER BY c.group_key, c.sort, c.rowid
+      SQL
+    end
+
+    def budget_rows
+      # userdata is a binary blob, so it is read as hex: CSV cannot carry the
+      # raw bytes (they are not valid UTF-8).
+      @budget_rows ||= @source.rows(<<~SQL)
+        SELECT c.rowid AS rowid, c.name, hex(c.userdata) AS userdata_hex
+        FROM categories c
+        WHERE c.userdata IS NOT NULL
+        ORDER BY c.rowid
+      SQL
+    end
+
+    def recurring_rows
+      # payments.data is a binary blob holding payee/IBAN/amount and a single
+      # scheduled date; no recurrence interval is stored anywhere, so a Sure
+      # recurrence_rules row cannot be derived from it (see the mapping).
+      @recurring_rows ||= @source.rows("SELECT rowid FROM payments ORDER BY rowid")
+    end
+
+    def recurring_row_count
+      recurring_rows.size
+    end
+
+    def skipped_rule_field_count
+      rule_rows.sum { |row| MoneyMoneyImport::RuleParser.unsupported_fields(row["rules"].to_s).size }
+    end
+
+    def account_records
+      account_rows.map do |row|
+        accountable = ACCOUNTABLE_BY_TYPE.fetch(row["type"].to_i, DEFAULT_ACCOUNTABLE)
+        # Sure writes this as an opening anchor and then adds the imported
+        # entries on top, so it must be the balance *before* the first imported
+        # booking, not the latest one: using the latest would count every
+        # booking twice. Falls back to MoneyMoney's own opening value.
+        balance = row["opening_balance"].presence || row["initial_balance"]
+
+        {
+          "type" => "Account",
+          "data" => {
+            "id" => self.class.source_id("account", row["rowid"]),
+            "name" => row["name"].presence || "(ohne Namen)",
+            "currency" => row["currency"].presence,
+            "balance" => balance.to_s,
+            "cash_balance" => balance.to_s,
+            "accountable_type" => accountable,
+            "accountable" => {},
+            "institution_name" => row["bank_name"].presence,
+            # The IBAN has no column of its own; notes is the only free text a
+            # Sure account has, and losing it would make the account
+            # unrecognisable in the bank's own terms.
+            "notes" => notes_for(row),
+            "status" => "active"
+          }
+        }
+      end
+    end
+
+    def notes_for(row)
+      details = [ row["iban"].presence && "IBAN #{row['iban']}",
+                  row["bic"].presence && "BIC #{row['bic']}",
+                  row["account"].presence && "Konto #{row['account']}",
+                  row["owner"].presence && "Inhaber #{row['owner']}" ].compact
+      details.empty? ? nil : details.join(" · ")
+    end
+
+    def category_records
+      records = group_rows.map do |group|
+        {
+          "type" => "Category",
+          "data" => {
+            "id" => self.class.source_id("group", group["rowid"]),
+            "name" => category_name(group),
+            # Sure's Category#inherit_color_from_parent overwrites a
+            # subcategory's colour with its parent's, so only the group's colour
+            # survives; MoneyMoney's per-category colours are lost by design.
+            "color" => group["color"].presence,
+            "classification_unused" => "expense"
+          }
+        }
+      end
+
+      records + category_rows.map do |row|
+        group_key = row["group_key"].to_i
+        {
+          "type" => "Category",
+          "data" => {
+            "id" => self.class.source_id("category", row["rowid"]),
+            "name" => category_name(row),
+            # MoneyMoney is exactly two levels deep, which is exactly what
+            # Sure allows, so a group is the parent and nothing is flattened.
+            "parent_id" => group_key.zero? ? nil : self.class.source_id("group", group_key),
+
+            "color" => row["color"].presence,
+            "classification_unused" => "expense"
+          }
+        }
+      end
+    end
+
+    def transaction_records
+      records = transaction_rows.map { |row| transaction_record(row) }
+
+      children = split_child_rows.group_by { |row| row["split_key"].to_s }
+      records.each do |record|
+        key = record.dig("data", "split_key")
+        next if key.blank?
+
+        lines = (children[key] || []).map { |row| split_line(row) }
+        record["data"]["split_lines"] = lines if lines.any?
+        record["data"].delete("split_key")
+      end
+    end
+
+    def transaction_record(row)
+      {
+        "type" => "Transaction",
+        "data" => {
+          "id" => self.class.source_id("transaction", row["rowid"]),
+          "account_id" => self.class.source_id("account", row["local_account_key"]),
+          "date" => date_for(row["timestamp"]),
+          "amount" => row["amount"],
+          "currency" => row["currency"].presence,
+          "name" => row["name"].presence || "(ohne Namen)",
+          "notes" => notes_for_transaction(row),
+          "category_id" => category_source_id(row["category_key"]),
+          "kind" => "standard",
+          "split_key" => row["splitted"].to_i == 1 ? row["split_key"].to_s : nil
+        }
+      }
+    end
+
+    def split_line(row)
+      {
+        "id" => self.class.source_id("transaction", row["rowid"]),
+        "amount" => row["amount"],
+        "currency" => row["currency"].presence,
+        "name" => row["name"].presence || "(ohne Namen)",
+        "notes" => notes_for_transaction(row),
+        "category_id" => category_source_id(row["category_key"])
+      }
+    end
+
+    def notes_for_transaction(row)
+      parts = []
+      parts << row["purpose"] if row["purpose"].present?
+      parts << "Kommentar: #{row['comment']}" if row["comment"].present?
+      parts << "Referenz: #{row['eref']}" if row["eref"].present?
+      parts << "Mandat: #{row['mref']}" if row["mref"].present?
+      parts.empty? ? nil : parts.join("\n")
+    end
+
+    def category_source_id(category_key)
+      key = category_key.to_i
+      key.zero? ? nil : self.class.source_id("category", key)
+    end
+
+    # MoneyMoney stores the booking date as a unix timestamp.
+    def date_for(timestamp)
+      seconds = timestamp.to_i
+      return nil if seconds.zero?
+
+      Time.at(seconds).utc.to_date.iso8601
+    end
+
+    def rule_records
+      @rule_records ||= begin
+        @rules_dropped = 0
+        @rules_flattened = 0
+
+        rule_rows.filter_map do |row|
+          expression = row["rules"].to_s
+          next if expression.strip.empty?
+
+          disabled = MoneyMoneyImport::RuleParser.disabled?(expression)
+
+          # A rule commented out end to end has no condition left to import.
+          next if MoneyMoneyImport::RuleParser.strip_comments(expression).strip.empty?
+
+          begin
+            conditions = MoneyMoneyImport::RuleParser.conditions(expression)
+          rescue MoneyMoneyImport::RuleParser::SyntaxError => error
+            raise RuleError, "#{row['name']}: #{error.message}"
+          end
+
+          # Nothing expressible survived (e.g. only a local_account pattern or
+          # only wildcards), so there is no usable rule.
+          if conditions.empty?
+            @rules_dropped += 1
+            next
+          end
+
+          @rules_flattened += 1 if MoneyMoneyImport::RuleParser.nested_compound?(expression)
+
+          {
+            "type" => "Rule",
+            "data" => {
+              "id" => self.class.source_id("rule", row["rowid"]),
+              # MoneyMoney names the rule after the category it assigns.
+              "name" => "MoneyMoney: #{row['name']}",
+              "resource_type" => "transaction",
+              # A commented-out expression is MoneyMoney's "rule disabled".
+              "active" => !disabled,
+              "effective_date" => nil,
+              "position" => row["sort"].to_i,
+              "conditions" => conditions,
+              "actions" => [
+                { "action_type" => "set_transaction_category", "value" => row["name"] }
+              ]
+            }
+          }
+        end
+      end
+    end
+
+    def rules_dropped_count = @rules_dropped.to_i
+
+    def rules_flattened_count = @rules_flattened.to_i
+
+    def budget_records
+      period = current_period
+      budget_id = self.class.source_id("budget", period.first.iso8601)
+
+      budget = {
+        "type" => "Budget",
+        "data" => {
+          "id" => budget_id,
+          "start_date" => period.first.iso8601,
+          "end_date" => period.last.iso8601,
+          "currency" => nil
+        }
+      }
+
+      lines = budget_rows.filter_map do |row|
+        # Named apart from the Budget record above: assigning the same local
+        # inside this block would overwrite it.
+        parsed = MoneyMoneyImport::Userdata.budget(decode_hex(row["userdata_hex"]))
+        next if parsed.nil?
+        # Only a monthly interval is confirmed against the real database; any
+        # other value would silently become a monthly amount otherwise.
+        next unless [ nil, 0 ].include?(parsed[:interval])
+
+        {
+          "type" => "BudgetCategory",
+          "data" => {
+            "id" => self.class.source_id("budget_category", row["rowid"]),
+            "budget_id" => budget_id,
+            "category_id" => self.class.source_id("category", row["rowid"]),
+            "budgeted_spending" => format("%.2f", parsed[:amount]),
+            "rollover_enabled" => false
+          }
+        }
+      end
+
+      return [] if lines.empty?
+
+      [ budget ] + lines
+    end
+
+    # MoneyMoney can store a category with no name at all (rowid 1 in a real
+    # database, referenced by 884 bookings). Sure rejects a blank name, so the
+    # whole import would abort; it needs a name to land at all.
+    def category_name(row)
+      row["name"].presence || "(ohne Kategorie)"
+    end
+
+    # SQLite's hex() renders bytes as ASCII pairs, which survives CSV.
+    def decode_hex(value)
+      return nil if value.blank?
+
+      [ value ].pack("H*")
+    end
+
+    # Sure budgets are calendar months, so the current one is the only period
+    # MoneyMoney's single stored value can describe.
+    def current_period
+      today = Date.current
+      today.beginning_of_month..today.end_of_month
+    end
+
+    class RuleError < StandardError; end
+end
