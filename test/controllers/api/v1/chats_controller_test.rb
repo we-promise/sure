@@ -77,7 +77,15 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "list reports last_message_at from the most recent message" do
-    get "/api/v1/chats", headers: bearer_auth_header(@read_token)
+    api_key = ApiKey.create!(
+      user: @user,
+      name: "Read Key",
+      scopes: [ "read" ],
+      source: "web",
+      display_key: "test_r_#{SecureRandom.hex(8)}"
+    )
+
+    get "/api/v1/chats", headers: api_headers(api_key)
     assert_response :success
 
     response_body = JSON.parse(response.body)
