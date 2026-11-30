@@ -44,7 +44,7 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
     Account::CounterpartyRematcher.new(@family).rematch!
 
     assert_equal @own_account, @transaction.reload.counterparty_own_account
-    assert_equal "3201", @transaction.counterparty_iban_last4
+    assert_equal "3201", @transaction.counterparty_identifier_last4
   end
 
   test "drops the link when the own account's iban changes" do
@@ -53,7 +53,24 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
     Account::CounterpartyRematcher.new(@family).rematch!
 
     assert_nil @transaction.reload.counterparty_own_account_id
-    assert_equal "3201", @transaction.counterparty_iban_last4
+    assert_equal "3201", @transaction.counterparty_identifier_last4
+  end
+
+  test "links an earlier import by account number and bank code" do
+    row = @row.merge(entry_reference: "ref_rematch_bban",
+      creditor_account: { other: { identification: "12345678", scheme_name: "BBAN" } },
+      creditor_agent: { clearing_system_member_id: { clearing_system_id: "GBDSC", member_id: "404784" } })
+    @enable_banking_account.update!(raw_transactions_payload: [ @row, row ])
+    EnableBankingEntry::Processor.new(row, enable_banking_account: @enable_banking_account).process
+    transaction = @account.entries.find_by!(external_id: "enable_banking_ref_rematch_bban").transaction
+    assert_equal [ "BBAN", "5678" ], transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+
+    @own_account.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+                         bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+    Account::CounterpartyRematcher.new(@family).rematch!
+
+    assert_equal @own_account, transaction.reload.counterparty_own_account
+    assert_nil @transaction.reload.counterparty_own_account_id
   end
 
   test "saving an account iban rematches the family in the background" do

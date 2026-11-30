@@ -81,7 +81,7 @@ class EntrySplitTest < ActiveSupport::TestCase
   end
 
   test "split! children inherit the parent's counterparty identifiers" do
-    @entry.transaction.update!(counterparty_iban_last4: "3201", counterparty_reference_last4: "NT-1", counterparty_own_account_id: accounts(:connected).id)
+    @entry.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3201", counterparty_own_account_id: accounts(:connected).id)
 
     children = @entry.split!([
       { name: "Part 1", amount: 60, category_id: nil },
@@ -89,8 +89,8 @@ class EntrySplitTest < ActiveSupport::TestCase
     ])
 
     children.each do |child|
-      assert_equal "3201", child.transaction.reload.counterparty_iban_last4
-      assert_equal "NT-1", child.transaction.counterparty_reference_last4
+      assert_equal "3201", child.transaction.reload.counterparty_identifier_last4
+      assert_equal "IBAN", child.transaction.counterparty_identifier_scheme
       assert_equal accounts(:connected), child.transaction.counterparty_own_account
     end
   end
