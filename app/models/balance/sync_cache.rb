@@ -2,6 +2,10 @@ class Balance::SyncCache
   # Significant digits of a unit price taken from a holding's amount and quantity.
   UNIT_PRICE_DIGITS = 30
 
+  # A holding's price and amount are stored at four places, so a position worth
+  # less than this can be stored as 0 in both.
+  SMALLEST_STORED_VALUE = BigDecimal("0.0001")
+
   # start_date skips entries before it; only safe when the caller seeds balances from a persisted prior day.
   def initialize(account, start_date: nil)
     @account = account
@@ -41,11 +45,19 @@ class Balance::SyncCache
     holdings_value_by_date[date] || 0
   end
 
-  # The quantity of `security_id` in the priced holdings of `date`: 0 when
-  # they hold none or have no price for it. Indexed per security on first
-  # ask, so a sync that never asks builds no index.
-  def valued_holding_qty(security_id, date)
-    valued_holdings(security_id).fetch(date, []).sum(&:qty)
+  # The quantities of `security_id` in the priced holdings of the day before
+  # `date` and of `date`: 0 when they hold none or have no price for it. A
+  # position too small to show in either column still counts beside a day whose
+  # price is itself stored as 0 (all but a few units of such a security can
+  # leave in a day). Indexed per security on first ask, so a sync that never
+  # asks builds no index.
+  def valued_holding_qtys(security_id, date)
+    before, on = [ date.prev_day, date ].map { |day| valued_holdings(security_id).fetch(day, []) }
+
+    [
+      before.sum(&:qty) + qty_too_small_to_value(security_id, date.prev_day, beside: on),
+      on.sum(&:qty) + qty_too_small_to_value(security_id, date, beside: before)
+    ]
   end
 
   # The trades of `security_id` on `date`. A day's trades are grouped once,
@@ -63,26 +75,26 @@ class Balance::SyncCache
   # its amount over its quantity: the amount's rounding, over a row at least as
   # big as `qty`, costs the flow no more than its own. A row that holds less
   # (the amount of what is left says little of the price of what went) gives
-  # its price. A day with no
-  # priced row (a position that left whole, with nothing recorded after it)
-  # takes the day before's if that held shares, in the shares of `date`: a
-  # split going ex that day leaves the position worth what it was. Where no
-  # rate converts the row it is 1:1, as the holdings value books it. nil when
-  # they have no price for it.
+  # its price. A day with no priced row (a position that left whole, with
+  # nothing recorded after it) takes the day before's if that held shares, in
+  # the shares of `date`: a split going ex that day leaves the position worth
+  # what it was. So does a day whose row holds less than `qty` and has its
+  # price stored as 0. Where no rate converts the row it is 1:1, as the holdings
+  # value books it. nil when neither row can give a price.
   def valued_holding_price(security_id, date, qty:)
     rows = valued_holdings(security_id)
-    held = rows[date] || rows[date.prev_day]&.select { |h| h.qty.positive? }.presence
-    return nil unless held
+    candidates = [ rows[date]&.first, rows[date.prev_day]&.find { |h| h.qty.positive? } ].compact
+    covers = ->(h) { qty_in_shares_of(h, security_id, date) >= qty.abs }
+    row = candidates.find { |h| h.price.positive? || covers.(h) }
+    return nil unless row
 
-    row = held.first
-    ratio = split_ratio(security_id, date) if row.date != date
-    row_qty = ratio ? Security::Split.scale(row.qty, ratio) : row.qty
-    covers = row_qty >= qty.abs
+    from_amount = covers.(row)
 
     # Every transfer of the day asks, so each answer is converted once.
     @valued_holding_prices ||= {}
-    @valued_holding_prices.fetch([ security_id, date, covers ]) do |key|
-      @valued_holding_prices[key] = unit_price_in_account_currency(row, covers: covers, ratio: ratio)
+    @valued_holding_prices.fetch([ row.id, date, from_amount ]) do |key|
+      ratio = split_ratio(security_id, date) if row.date != date
+      @valued_holding_prices[key] = unit_price_in_account_currency(row, from_amount: from_amount, ratio: ratio)
     end
   end
 
@@ -149,9 +161,40 @@ class Balance::SyncCache
       end
     end
 
+    # The rows that give the position a value: a price, or, where the price is
+    # under the stored scale and reads 0, an amount for a quantity held.
     def valued_holdings(security_id)
       @valued_holdings ||= {}
-      @valued_holdings[security_id] ||= holdings_by_security.fetch(security_id, []).select { |h| h.price.to_d.positive? }.group_by(&:date)
+      @valued_holdings[security_id] ||= holdings_by_security.fetch(security_id, []).select { |h| valued?(h) }.group_by(&:date)
+    end
+
+    def valued?(holding)
+      holding.price.positive? || (holding.price.zero? && holding.qty.positive? && holding.amount.positive?)
+    end
+
+    # The quantity of the rows of `date` with neither price nor amount, when a
+    # row `beside` them (the other day of the pair) has its price stored as 0
+    # and its amount per unit puts them under the smallest stored value too.
+    def qty_too_small_to_value(security_id, date, beside:)
+      reference = beside.find { |h| h.price.zero? }
+      return 0 unless reference
+
+      qty = blank_holdings(security_id).fetch(date, []).sum(&:qty)
+      qty * reference.amount < SMALLEST_STORED_VALUE * reference.qty ? qty : 0
+    end
+
+    # The rows that hold a quantity with neither price nor amount.
+    def blank_holdings(security_id)
+      @blank_holdings ||= {}
+      @blank_holdings[security_id] ||= holdings_by_security.fetch(security_id, [])
+        .select { |h| h.qty.positive? && h.price.zero? && h.amount.zero? }
+        .group_by(&:date)
+    end
+
+    # A holding `row`'s quantity in the shares of `date`.
+    def qty_in_shares_of(row, security_id, date)
+      ratio = split_ratio(security_id, date) if row.date != date
+      ratio ? Security::Split.scale(row.qty, ratio) : row.qty
     end
 
     # Grouped in one pass on the first ask, so a sync that moves many
@@ -160,11 +203,11 @@ class Balance::SyncCache
       @holdings_by_security ||= account.holdings.group_by(&:security_id)
     end
 
-    # The price of a unit of a holding `row`, from its amount when it `covers`
-    # the quantity moved, in the account's currency and in the shares after
+    # The price of a unit of a holding `row`, its amount over its quantity or
+    # its stored price, in the account's currency and in the shares after
     # `ratio`.
-    def unit_price_in_account_currency(row, covers:, ratio:)
-      unit_price = covers ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
+    def unit_price_in_account_currency(row, from_amount:, ratio:)
+      unit_price = from_amount ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
       price = convert_as_booked(unit_price, row)
       ratio ? Security::Split.unscale(price, ratio) : price
     end

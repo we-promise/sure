@@ -374,6 +374,99 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal 0, day.net_market_flows
   end
 
+  # Holdings of a token at 0.00001, which the price column stores as 0 while the
+  # amount keeps the value. Each row is [ date, qty, amount ].
+  def token_account(*rows)
+    create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      holdings: rows.map { |date, qty, amount| { date: date, ticker: "AAPL", qty: qty, price: BigDecimal("0.00001"), amount: amount } }
+    )
+  end
+
+  test "forward: a transfer in of a holding whose price is stored as 0 is valued by its amount" do
+    account = token_account([ transfer_day, 100_000_000, 1000 ], [ Date.current, 100_000_000, 1000 ])
+    assert_equal 0, account.holdings.first.reload.price
+    add_trade(account, qty: 100_000_000, price: 0)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "reverse: a whole position out whose price is stored as 0 is valued by the day before's amount" do
+    account = create_account_with_ledger(
+      account: { type: Investment, balance: 5000, cash_balance: 5000, currency: "USD" },
+      entries: [ { type: "current_anchor", date: Date.current, balance: 5000 } ],
+      holdings: [ { date: 2.days.ago.to_date, ticker: "AAPL", qty: 100_000_000, price: BigDecimal("0.00001"), amount: 1000 } ]
+    )
+    add_trade(account, qty: -100_000_000, price: 0)
+
+    day = flows_on(Balance::ReverseCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: all but a few units of a holding priced under the stored scale can leave" do
+    # The 3 units left are worth 0.00003: price and amount are both stored as 0.
+    account = token_account([ 2.days.ago.to_date, 100_000_003, 1000 ], [ transfer_day, 3, 0 ], [ Date.current, 3, 0 ])
+    add_trade(account, qty: -100_000_000, price: 0)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: units arriving beside a few too small to value are a flow" do
+    account = token_account([ 2.days.ago.to_date, 3, 0 ], [ transfer_day, 100_000_003, 1000 ], [ Date.current, 100_000_003, 1000 ])
+    add_trade(account, qty: 100_000_000, price: 0)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a small remainder's amount, mostly rounding, doesn't price what left" do
+    # The 7 units left are stored at 0.0001, 43% over their 0.00007.
+    account = token_account([ 2.days.ago.to_date, 100_000_007, BigDecimal("1000.0001") ], [ transfer_day, 7, BigDecimal("0.0001") ], [ Date.current, 7, BigDecimal("0.0001") ])
+    add_trade(account, qty: -100_000_000, price: 0)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: units sent the day they arrive are valued at the trade's price when only a few are left to price them" do
+    # No row before; the 7 units left can't price 100,000,000.
+    account = token_account([ transfer_day, 7, BigDecimal("0.0001") ], [ Date.current, 7, BigDecimal("0.0001") ])
+    account.entries.create!(
+      name: "Buy", date: transfer_day, amount: BigDecimal("1000.0001"), currency: "USD",
+      entryable: Trade.new(qty: 100_000_007, price: BigDecimal("0.00001"), security: Security.find_by!(ticker: "AAPL"), currency: "USD")
+    )
+    add_trade(account, qty: -100_000_000, price: BigDecimal("0.00001"))
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a large holding stored with no amount is not taken for a few units too small to value" do
+    # 150,000,000 units would be worth 1500: a row at 0 for them has no price.
+    account = token_account([ 2.days.ago.to_date, 100_000_000, 1000 ], [ transfer_day, 150_000_000, 0 ])
+    add_trade(account, qty: 50_000_000, price: 0)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 0, day.non_cash_inflows
+    assert_equal(-1000, day.net_market_flows)
+  end
+
   test "forward: a transfer out of part of a position is valued at the day's price" do
     # 20 shares at 98 become 10 at 100 on the transfer day, 10 of them leaving.
     account = create_account_with_ledger(

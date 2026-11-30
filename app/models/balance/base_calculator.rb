@@ -182,7 +182,8 @@ class Balance::BaseCalculator
     # where no holding gives one. It is a flow only where the holdings value
     # show the day's trades of that security: its priced quantity changes from
     # the day before by exactly what the day's trades add up to (a day without
-    # a price counting as none held). Otherwise (no price, a persisted provider
+    # a price counting as none held; see `SyncCache#valued_holding_qtys` for a
+    # price under the stored scale). Otherwise (no price, a persisted provider
     # row that does not show the move) the holdings value does not change with
     # it, and a flow would only turn into market movement of its own size.
     #
@@ -214,8 +215,7 @@ class Balance::BaseCalculator
     def reconcile_holdings_with_trades(security_id, date)
       trades = sync_cache.get_security_trades(security_id, date)
       traded_qty = trades.sum { |e| e.entryable.qty }
-      start_qty = sync_cache.valued_holding_qty(security_id, date.prev_day)
-      end_qty = sync_cache.valued_holding_qty(security_id, date)
+      start_qty, end_qty = sync_cache.valued_holding_qtys(security_id, date)
       # Trades that moved no cash (the transfers) and income booked as a trade
       # (quantity zero) do not count against the cancel-out; a buy and a sale
       # that net to no shares leave it standing.
