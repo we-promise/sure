@@ -12,7 +12,6 @@ class Balance::SyncCache
     @start_date = start_date
     @unconvertible_entry_count = 0
     @unconvertible_holding_count = 0
-    @one_to_one_rates = Set.new
   end
 
   # How many entries were left out of the balance calculation because no exchange rate was
@@ -134,17 +133,17 @@ class Balance::SyncCache
         missing_rate_pairs = []
 
         totals = account.holdings.each_with_object(Hash.new(0)) do |h, acc|
-          begin
-            converted = Money.new(h.amount, h.currency).exchange_to(account.currency, date: h.date).amount
-          rescue Money::ConversionError => error
+          rate = holding_rate(h.currency, h.date)
+          if rate.is_a?(Money::ConversionError)
             # Fall back to a 1:1 rate, which misstates the holding by the FX gap. Excluding it
             # instead would be worse here: `BaseCalculator#derive_cash_balance_on_date_from_total`
             # derives cash as `total_balance - holdings_value`, so a dropped holding reappears
             # as phantom cash. Report it rather than silently accepting the wrong number.
             converted = h.amount
-            @one_to_one_rates << [ h.currency, h.date ]
             @unconvertible_holding_count += 1
-            missing_rate_pairs |= [ [ error.from_currency, error.to_currency ] ]
+            missing_rate_pairs |= [ [ rate.from_currency, rate.to_currency ] ]
+          else
+            converted = h.amount * rate
           end
           acc[h.date] += converted
         end
@@ -158,6 +157,18 @@ class Balance::SyncCache
         end
 
         totals
+      end
+    end
+
+    # The rate holdings in `currency` on `date` are converted at, or the error
+    # where there is none (they count 1:1). Looked up once, so the holdings
+    # value and a transfer of the position can't disagree.
+    def holding_rate(currency, date)
+      @holding_rates ||= {}
+      @holding_rates[[ currency, date ]] ||= begin
+        Money.new(1, currency).exchange_to(account.currency, date: date).amount
+      rescue Money::ConversionError => error
+        error
       end
     end
 
@@ -204,23 +215,13 @@ class Balance::SyncCache
     end
 
     # The price of a unit of a holding `row`, its amount over its quantity or
-    # its stored price, in the account's currency and in the shares after
-    # `ratio`.
+    # its stored price, in the account's currency at the rate the holdings value
+    # uses and in the shares after `ratio`.
     def unit_price_in_account_currency(row, from_amount:, ratio:)
       unit_price = from_amount ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
-      price = convert_as_booked(unit_price, row)
+      rate = holding_rate(row.currency, row.date)
+      price = rate.is_a?(Money::ConversionError) ? unit_price : unit_price * rate
       ratio ? Security::Split.unscale(price, ratio) : price
-    end
-
-    # `value` of a holding `row` in the account's currency, at the rate the
-    # holdings value uses for it: 1:1 where that found none.
-    def convert_as_booked(value, row)
-      holdings_value_by_date
-      return value if @one_to_one_rates.include?([ row.currency, row.date ])
-
-      Money.new(value, row.currency).exchange_to(account.currency, date: row.date).amount
-    rescue Money::ConversionError
-      value
     end
 
     def converted_entries

@@ -157,19 +157,34 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal 0, day.net_market_flows
   end
 
-  test "forward: a day booked 1:1 stays 1:1 for the transfer though a later lookup finds a rate" do
-    # The provider fails for the holding's value and answers afterwards.
+  # Two securities held in GBP on one day, both transferred in.
+  def two_gbp_transfers
     account = create_account_with_ledger(
       account: { type: Investment, currency: "USD" },
       entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
-      holdings: [ { date: transfer_day, ticker: "AAPL", qty: 10, price: 100, amount: 1000, currency: "GBP" } ]
+      holdings: %w[AAPL MSFT].map { |ticker| { date: transfer_day, ticker: ticker, qty: 10, price: 100, amount: 1000, currency: "GBP" } }
     )
-    add_trade(account, qty: 10, price: 0)
+    %w[AAPL MSFT].each { |ticker| add_trade(account, qty: 10, price: 0, ticker: ticker) }
+    account
+  end
+
+  test "forward: a day booked 1:1 stays 1:1 for its transfers though a later lookup would find a rate" do
+    account = two_gbp_transfers
     ExchangeRate.stubs(:find_or_fetch_rate).returns(nil).then.returns(ExchangeRate.new(rate: 1.3))
 
     day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
 
-    assert_equal 1000, day.non_cash_inflows
+    assert_equal 2000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a day booked at a rate keeps it for its transfers though a later lookup would fail" do
+    account = two_gbp_transfers
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(ExchangeRate.new(rate: 1.3)).then.returns(nil)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 2600, day.non_cash_inflows
     assert_equal 0, day.net_market_flows
   end
 
@@ -822,8 +837,8 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
       holdings: [ { date: transfer_day, ticker: "AAPL", qty: 10, price: 100, amount: 1000, currency: "EUR" } ]
     )
     10.times { add_trade(account, qty: 1, price: 0) }
-    # Once for the holding's value, once for the price of its ten transfers.
-    ExchangeRate.expects(:find_or_fetch_rate).twice.returns(ExchangeRate.new(rate: 1.2))
+    # The holding's value and the price of its ten transfers share the lookup.
+    ExchangeRate.expects(:find_or_fetch_rate).once.returns(ExchangeRate.new(rate: 1.2))
 
     day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
 
