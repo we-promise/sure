@@ -44,9 +44,11 @@
       </div>
     <% end %>
 
+    <%# The count is exact even when the stored list is capped. %>
+    <% ambiguous_count = import.summary.dig("records", "transactions", "ambiguous").to_i %>
     <% ambiguous = Array(import.summary["ambiguous_matches"]) %>
-    <% if ambiguous.any? %>
-      <%= render DS::Alert.new(variant: :warning, title: t(".ambiguous_title", count: ambiguous.size)) do %>
+    <% if ambiguous_count.positive? %>
+      <%= render DS::Alert.new(variant: :warning, title: t(".ambiguous_title", count: ambiguous_count)) do %>
         <p class="text-sm"><%= t(".ambiguous_body") %></p>
         <ul class="list-disc pl-4 space-y-1 text-xs mt-2">
           <% ambiguous.first(10).each do |match| %>
