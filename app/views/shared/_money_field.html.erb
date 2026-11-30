@@ -92,10 +92,10 @@
           placeholder: amount_placeholder,
           inputmode: "decimal",
           value: if options[:value]
-            sprintf("%.#{display_precision}f", options[:value])
+            money_field_text(options[:value], precision: display_precision)
           elsif form.object && form.object.respond_to?(amount_method)
             val = form.object.public_send(amount_method)
-            sprintf("%.#{display_precision}f", val) if val.present?
+            money_field_text(val, precision: display_precision) if val.present?
           end,
           step: options[:step] || currency.step,
           disabled: options[:disabled],
