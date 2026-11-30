@@ -195,7 +195,7 @@ module Family::AutoTransferMatchable
     end
 
     # True when the import linked the outflow's counterparty to the inflow's
-    # account (its IBAN is that account's own IBAN, see
+    # account (its identifier is that account's own, see
     # Account::ProviderImportAdapter). No link on either side always resolves
     # to false -- this is an additive signal, never a requirement.
     def iban_confirmed?(match, transactions_by_id)
@@ -215,14 +215,15 @@ module Family::AutoTransferMatchable
         return inflow.counterparty_own_account_id == outflow.entry.account_id
       end
 
-      # The counterparty's last four come from an IBAN, so only an IBAN on
-      # the source account is compared; another scheme proves nothing.
+      # Otherwise the inflow's stored scheme and last four must fit the source
+      # account's identifier. Only the same scheme is compared; an identifier
+      # under another scheme proves nothing.
       source_account = outflow.entry.account
-      source_iban = source_account.account_identifier if source_account.account_identifier_iban?
-      inflow_iban_last4 = inflow.counterparty_iban_last4
-      return false if source_iban.present? && inflow_iban_last4.present? && source_iban.last(4) != inflow_iban_last4
+      inflow_scheme, inflow_last4 = inflow.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
+      return true if inflow_last4.blank? || source_account.account_identifier.blank?
+      return true unless source_account.account_identifier_scheme == inflow_scheme
 
-      true
+      source_account.account_identifier_last4 == inflow_last4
     end
 
     # A principal-only loan replays a linked transfer as principal. The balance
