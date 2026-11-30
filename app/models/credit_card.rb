@@ -541,9 +541,10 @@ class CreditCard < ApplicationRecord
       )
     end
 
-    # The latest uploaded statement for this card whose period ends in the
-    # range. Of two for the same close, the one with a printed balance wins,
-    # then the later upload. A failed upload, or a statement in another
+    # The uploaded statement for this card whose period ends in the range.
+    # One with a printed balance wins over one without, wherever in the range
+    # each ends, since a cycle has one close; then the later close, then the
+    # later upload. A failed upload, or a statement in another
     # currency, is not this card's statement; one with no currency is. Within
     # one statement summary each range is looked up once.
     def stored_statement_between(from, to)
@@ -558,8 +559,8 @@ class CreditCard < ApplicationRecord
         .stored
         .where(currency: [ account.currency, nil, "" ])
         .where(period_end_on: from..to)
-        .order(period_end_on: :desc)
         .order(Arel.sql("closing_balance IS NULL"))
+        .order(period_end_on: :desc)
         .order(created_at: :desc)
         .first
     end

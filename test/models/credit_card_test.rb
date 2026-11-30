@@ -1104,6 +1104,8 @@ class CreditCardTest < ActiveSupport::TestCase
     card = statement_card(close_day: 13, due_day: 27)
     stored_statement(card, period_end_on: Date.new(2026, 6, 9), closing_balance: 900)
     assert_equal Date.new(2026, 6, 9), card.last_statement_close_date(as_of: Date.new(2026, 6, 20))
+    assert_equal Date.new(2026, 5, 13), card.previous_statement_close_date(as_of: Date.new(2026, 6, 20)),
+      "the window before a close 4 days early ends the day before it opens"
 
     card = statement_card(close_day: 13, due_day: 27)
     stored_statement(card, period_end_on: Date.new(2026, 6, 17), closing_balance: 900)
@@ -1154,6 +1156,17 @@ class CreditCardTest < ActiveSupport::TestCase
     stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1000)
     assert_equal Date.new(2026, 7, 15), card.last_statement_close_date(as_of: as_of)
     assert_equal Date.new(2026, 6, 12), card.previous_statement_close_date(as_of: as_of)
+  end
+
+  test "a printed statement is the close over a later one without a balance in the same window" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 2000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 11), closing_balance: nil)
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal Date.new(2026, 7, 10), card.last_statement_close_date(as_of: as_of)
+    assert_equal Money.new(1000, "USD"), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).balance
   end
 
   test "the previous close is the uploaded statement before the last one" do
