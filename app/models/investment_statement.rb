@@ -1322,9 +1322,10 @@ class InvestmentStatement
     # Balance::SyncCache convert the entry: at the rate the entry stores when
     # it stores one (`stored_rate`; an account with one that is not positive
     # is left out, see #period_return_unconvertible_trade_account_ids), else
-    # at the table's. A buy with no holdings row is in neither the close's
-    # holdings nor here. Binds :account_ids, :start_date and :end_date; the
-    # caller splices the stored rate in with #splice_opening_trade_rate.
+    # at the table's. A buy with no holdings row is not valued itself, only
+    # offsets that day's sales of the same security. Binds :account_ids,
+    # :start_date and :end_date; the caller splices the stored rate in with
+    # #splice_opening_trade_rate.
     def period_return_opening_trades_sql
       <<~SQL.squish
         SELECT b.account_id, b.date, a.currency AS account_currency,
