@@ -447,6 +447,18 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_empty existing_account.entries, "its bookings went to the new account, not this one"
   end
 
+  # The "no target account" case: nothing is mapped and no account shares the
+  # name, so the import has to create the account and keep its bookings.
+  test "an unmapped account with no namesake is created with its bookings" do
+    @import.import!
+
+    checking = @family.accounts.find_by!(name: "Checking")
+    assert_equal @import.id, checking.import_id
+    assert_equal 1, checking.entries.where(name: "Shop").count
+    assert @family.accounts.exists?(name: "Depot"), "the second account is created too"
+    assert_empty @family.entries.where(source: "bunq"), "nothing was adopted"
+  end
+
   test "an adopted booking gains the source's tags and id without losing its own metadata" do
     checking = build_target_account
     existing = build_existing_booking(checking, amount: 12.5, name: "Shop")
