@@ -26,6 +26,8 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     item = BunqItem.order(:created_at).last
     assert_equal "sandbox_key", item.api_key
     assert_equal Provider::Bunq::SANDBOX_BASE_URL, item.api_base_url
+    # The form's Sandbox choice stores the endpoint, and the client then uses it.
+    assert_equal Provider::Bunq::SANDBOX_BASE_URL, Provider::Bunq.new(item).base_url
     assert_redirected_to accounts_path
   end
 
@@ -41,6 +43,40 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     post bunq_items_url, params: { bunq_item: { api_key: "production_key", api_base_url: "production" } }
 
     assert_nil BunqItem.order(:created_at).last.api_base_url
+  end
+
+  test "create leaves the endpoint blank so production stays the default" do
+    assert_difference "BunqItem.count", 1 do
+      post bunq_items_url, params: { bunq_item: { name: "bunq current", api_key: "production_key", api_base_url: "" } }
+    end
+
+    item = BunqItem.order(:created_at).last
+    assert_nil item.api_base_url
+    assert_equal Provider::Bunq::PRODUCTION_BASE_URL, Provider::Bunq.new(item).base_url
+  end
+
+  test "the setup form offers the endpoint as a choice, production by default" do
+    get connect_form_settings_providers_url(provider_key: "bunq")
+
+    assert_response :success
+    assert_select "select[name=?]", "bunq_item[api_base_url]" do
+      assert_select "option[value='']", text: "Production", count: 1
+      assert_select "option[value=?]", Provider::Bunq::SANDBOX_BASE_URL, text: "Sandbox", count: 1
+      assert_select "option[value=''][selected]", count: 1
+    end
+  end
+
+  # A row from before the endpoint became a choice can hold any URL. The form keeps it
+  # as its own selected option, so saving the form cannot repoint the connection.
+  test "the setup form keeps a stored custom endpoint as its own choice" do
+    @bunq_item.update!(api_base_url: "https://bunq-proxy.example.com/v1")
+
+    get connect_form_settings_providers_url(provider_key: "bunq")
+
+    assert_response :success
+    assert_select "select[name=?]", "bunq_item[api_base_url]" do
+      assert_select "option[value=?][selected]", "https://bunq-proxy.example.com/v1", count: 1
+    end
   end
 
   test "select_accounts lists the accounts that are not linked yet" do

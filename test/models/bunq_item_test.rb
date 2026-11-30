@@ -37,4 +37,20 @@ class BunqItemTest < ActiveSupport::TestCase
     assert_equal "176363167", @item.installation_id
     assert_equal "3853364", @item.bunq_user_id
   end
+
+  # The setup form offers the endpoint as a Production/Sandbox choice, so the column
+  # only ever holds a sandbox URL or nothing. Anything else was typed in before the
+  # choice existed and must stay a choice of its own, and pure production keeps
+  # resolving the client's constant rather than a value stored here.
+  test "the stored endpoint maps to the setup form's choice" do
+    assert_nil @item.api_base_url
+    assert_equal :production, @item.api_base_url_choice
+    assert_equal Provider::Bunq::PRODUCTION_BASE_URL, Provider::Bunq.new(@item).base_url
+
+    @item.update!(api_base_url: Provider::Bunq::SANDBOX_BASE_URL)
+    assert_equal :sandbox, @item.api_base_url_choice
+
+    @item.update!(api_base_url: "https://bunq-proxy.example.com/v1")
+    assert_equal :custom, @item.api_base_url_choice
+  end
 end

@@ -182,6 +182,18 @@ class BunqItem < ProviderItem
     api_key.present?
   end
 
+  # The setup form offers the endpoint as a Production/Sandbox choice, so this column
+  # is expected to hold either nothing (production, which Provider::Bunq resolves as
+  # the default) or the sandbox URL. A row written before that choice existed can hold
+  # any other endpoint; it is kept as a choice of its own so saving the form cannot
+  # silently repoint the connection at production.
+  def api_base_url_choice
+    return :production if api_base_url.blank?
+    return :sandbox if api_base_url.delete_suffix("/") == Provider::Bunq::SANDBOX_BASE_URL
+
+    :custom
+  end
+
   private
 
     def reset_bunq_api_context
