@@ -23,8 +23,8 @@ class AssistantMessage < Message
     update_while_status(%w[pending streaming], content: content + text, status: "streaming")
   end
 
-  def finish_streaming!
-    update_while_status(%w[streaming], status: "complete")
+  def finish_streaming!(**attributes)
+    update_while_status(%w[streaming], status: "complete", **attributes)
   end
 
   def responding?
@@ -43,13 +43,17 @@ class AssistantMessage < Message
 
   private
 
+    # The UPDATE holds the row lock until the broadcast is sent, so a concurrent
+    # cancel! (which takes the same lock) always broadcasts after this one and
+    # the browser ends on the cancelled state.
     def update_while_status(statuses, attributes)
-      updated = self.class.where(id: id, status: statuses).update_all(attributes.merge(updated_at: Time.current)).positive?
-      return false unless updated
+      self.class.transaction do
+        next false unless self.class.where(id: id, status: statuses).update_all(attributes.merge(updated_at: Time.current)).positive?
 
-      assign_attributes(attributes)
-      clear_changes_information
-      broadcast_update_to chat
-      true
+        assign_attributes(attributes)
+        clear_changes_information
+        broadcast_update_to chat
+        true
+      end
     end
 end

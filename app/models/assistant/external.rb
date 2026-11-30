@@ -80,26 +80,27 @@ class Assistant::External < Assistant::Base
     client = build_client
     messages = build_conversation_messages
 
-    respond_unless_cancelled do
-      model = client.chat(
-        messages: messages,
-        user: "sure-family-#{chat.user.family_id}"
-      ) do |text|
-        stop_cancelled_response unless assistant_message.append_text!(text)
-      end
-
-      if assistant_message.content.blank?
-        raise Assistant::Error, "External assistant returned an empty response."
-      end
-
-      response_completed = true
-      assistant_message.update!(ai_model: model) if model.present?
-      assistant_message.finish_streaming!
+    model = client.chat(
+      messages: messages,
+      user: "sure-family-#{chat.user.family_id}"
+    ) do |text|
+      stop_cancelled_response unless assistant_message.append_text!(text)
     end
+
+    if assistant_message.content.blank?
+      raise Assistant::Error, "External assistant returned an empty response."
+    end
+
+    response_completed = true
+    assistant_message.finish_streaming!(ai_model: model.presence || assistant_message.ai_model)
   rescue Assistant::Error, ActiveRecord::ActiveRecordError => e
+    return unless assistant_message.responding?
+
     cleanup_partial_response(assistant_message) unless response_completed
     chat.add_error(e)
   rescue => e
+    return unless assistant_message.responding?
+
     Rails.logger.error("[Assistant::External] Unexpected error: #{e.class} - #{e.message}")
     cleanup_partial_response(assistant_message) unless response_completed
     chat.add_error(Assistant::Error.new("Something went wrong with the external assistant. Check server logs for details."))

@@ -46,9 +46,12 @@ class Assistant::Builtin < Assistant::Base
       stop_cancelled_response unless appended
     end
 
+    responder.on(:function_requests) do
+      stop_cancelled_response unless assistant_message.responding?
+    end
+
     responder.on(:response) do |data|
       if data[:function_tool_calls].present?
-        stop_cancelled_response unless assistant_message.responding?
         assistant_message.tool_calls.concat(data[:function_tool_calls])
         latest_response_id = data[:id]
       else
@@ -56,17 +59,17 @@ class Assistant::Builtin < Assistant::Base
       end
     end
 
-    respond_unless_cancelled do
-      responder.respond(previous_response_id: latest_response_id)
-      assistant_message.finish_streaming!
-    end
+    responder.respond(previous_response_id: latest_response_id)
+    assistant_message.finish_streaming!
   rescue => e
+    return unless assistant_message.responding?
+
     if assistant_message&.persisted?
       if assistant_message.content.blank?
         assistant_message.destroy
       else
         # Demote partially-streamed turns to `failed` so the responder's history builders (`#openai_messages_payload`, `#chat_message_records`) exclude them.
-        assistant_message.update_columns(status: "failed")
+        assistant_message.update!(status: "failed")
       end
     end
     chat.add_error(e)

@@ -1,4 +1,6 @@
 class Assistant::Base
+  ResponseStopped = Class.new(StandardError)
+
   attr_reader :chat
 
   def initialize(chat)
@@ -11,14 +13,10 @@ class Assistant::Base
 
   private
 
-    # Stops running the block when it calls stop_cancelled_response. This uses
-    # throw rather than raise so that the providers' `rescue => e` blocks can't
-    # turn a cancellation into an error.
-    def respond_unless_cancelled(&)
-      catch(:assistant_response_cancelled, &)
-    end
-
+    # Raised from inside the provider's stream, so the provider's rescue still
+    # records the call's usage and closes its trace. The caller's rescue then
+    # sees the response is no longer active and reports nothing.
     def stop_cancelled_response
-      throw :assistant_response_cancelled
+      raise ResponseStopped
     end
 end
