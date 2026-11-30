@@ -3,7 +3,7 @@
 Work deliberately left out of the initial bond-positions change, tracked here
 so it is not lost. Bonds are `BondPosition` records held inside investment
 accounts, with tax treatment read from the account's wrapper; the design is in
-[`docs/bonds-redesign.md`](bonds-redesign.md).
+[`docs/bonds-design.md`](bonds-design.md).
 
 The current accrual engine was built around Polish retail treasury bonds
 (EDO/COI-style: a yearly rate of inflation plus a margin). Fixed-coupon bonds
@@ -135,9 +135,10 @@ exist and the given assumption after that. This is the building block for:
 **Status:** open.
 
 Settlement models one tax event: a percentage of the gain withheld at
-maturity, skipped inside any non-taxable wrapper. That matches Poland's
-capital gains tax (Belka) on retail bonds. It does not describe US Treasuries,
-where nothing is withheld, and:
+maturity, skipped inside any non-taxable wrapper. It defaults to Poland's 19%
+capital gains tax (Belka) for Polish products and to no withholding for
+everything else. That is right for cash, but it does not describe how US
+Treasuries are taxed:
 
 - in a taxable account, the yearly TIPS inflation adjustment to principal is
   taxable as income in the year it accrues, even though it is only paid at
@@ -149,13 +150,11 @@ where nothing is withheld, and:
 Rather than encode jurisdiction rules in the position, expose the yearly
 components (coupons paid, inflation accretion, discount or premium accrual)
 so reports and external tax or planning tools can apply their own rules.
-Revisit the default `tax_rate` (19%) for non-Polish products as part of this,
-if it has not been changed already.
 
 ## Mark-to-market valuation
 
 **Status:** open. Out of scope for the initial change; see "Valuation: accrued
-book value vs. mark-to-market" in [`docs/bonds-redesign.md`](bonds-redesign.md).
+book value vs. mark-to-market" in [`docs/bonds-design.md`](bonds-design.md).
 
 Positions show accrued book value (what the bond is worth held to maturity on
 its own terms), not a secondary-market price. Market valuation needs a
