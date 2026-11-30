@@ -102,4 +102,46 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
     refute account.same_bank_account_as?(scheme: "BBAN", identifier: "12345678", clearing_system: "AUBSB", clearing_member_id: "062001")
     refute account.same_bank_account_as?(scheme: "OTHER", identifier: "12345678")
   end
+
+  test "checks ABA routing number check digits" do
+    assert BankAccountIdentifiable.valid_aba_routing_number?("021000021")
+    refute BankAccountIdentifiable.valid_aba_routing_number?("021000022")
+    refute BankAccountIdentifiable.valid_aba_routing_number?("02100002")
+  end
+
+  test "an account number needs a bank code that passes its system's check" do
+    account = accounts(:depository)
+
+    refute account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN")
+    assert account.errors.added?(:bank_clearing_member_id, :blank)
+
+    refute account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+                          bank_clearing_system: "USABA", bank_clearing_member_id: "021000022")
+    assert account.errors.added?(:bank_clearing_member_id, :invalid)
+
+    assert account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+                          bank_clearing_system: "USABA", bank_clearing_member_id: "021000021")
+  end
+
+  test "an account number follows the format of its bank code system" do
+    account = accounts(:depository)
+
+    refute account.update(account_identifier: "1234567", account_identifier_scheme: "BBAN",
+                          bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+    assert account.errors.added?(:account_identifier, :invalid)
+
+    refute account.update(account_identifier: "ABC12345", account_identifier_scheme: "BBAN",
+                          bank_clearing_system: "AUBSB", bank_clearing_member_id: "062000")
+    assert account.errors.added?(:account_identifier, :invalid)
+
+    assert account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+                          bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+  end
+
+  test "another identifier takes letters and digits without a bank code" do
+    account = accounts(:depository)
+
+    assert account.update(account_identifier: "ab-1234", account_identifier_scheme: "OTHER")
+    assert_equal "AB1234", account.reload.account_identifier
+  end
 end
