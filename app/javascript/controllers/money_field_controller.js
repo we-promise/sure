@@ -154,6 +154,7 @@ export default class extends Controller {
       min: this.hasMinValue ? this.minValue : undefined,
       max: this.hasMaxValue ? this.maxValue : undefined,
       precision: this.#fieldPrecision(),
+      raw,
     });
     const messages = { min: this.minMessageValue, max: this.maxMessageValue };
     this.amountTarget.setCustomValidity(
@@ -179,11 +180,13 @@ export default class extends Controller {
     // expression; anything else typed or dropped in is not entered at all.
     // The operator glyphs (×, ÷, −) and the letter x are entered as the
     // operator they mean, never dropped: dropping the × or x from "12×4" or
-    // "12x4" would leave the amount 124.
+    // "12x4" would leave the amount 124. For the same reason parentheses are
+    // entered as typed: "2*(3+4)" without them is 10, so it shows as invalid
+    // instead (grouping is not supported).
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
-    if (typedOrDropped && /[^\d.,+\-*/\s]/.test(inserted)) {
+    if (typedOrDropped && /[^\d.,+\-*/\s()]/.test(inserted)) {
       event.preventDefault();
       return;
     }

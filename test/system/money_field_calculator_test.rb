@@ -255,6 +255,15 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='preview']", exact_text: "= 48.00"
   end
 
+  test "parentheses stay in the amount and mark it invalid" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "2*(3+4)"
+
+    # Dropping them would leave 2*3+4, a valid expression worth 10.
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "2*(3+4)" }
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+  end
+
   test "a click alone on the calculator button from outside the field opens the row" do
     # Focus starts on the field before the amount, as after a Tab.
     page.execute_script(<<~JS)
