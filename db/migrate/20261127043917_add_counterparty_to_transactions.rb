@@ -2,11 +2,11 @@ class AddCounterpartyToTransactions < ActiveRecord::Migration[8.1]
   disable_ddl_transaction!
 
   def up
-    # Only the last 4 characters of a counterparty's account identifiers are
-    # kept, for display. The full IBAN is matched against the family's own
-    # accounts at import and then dropped.
-    add_column :transactions, :counterparty_iban_last4, :string, if_not_exists: true
-    add_column :transactions, :counterparty_reference_last4, :string, if_not_exists: true
+    # Only the scheme and the last 4 characters of a counterparty's account
+    # identifier are kept, for display. The full identifier is matched
+    # against the family's own accounts at import and then dropped.
+    add_column :transactions, :counterparty_identifier_scheme, :string, if_not_exists: true
+    add_column :transactions, :counterparty_identifier_last4, :string, if_not_exists: true
     add_column :transactions, :counterparty_own_account_id, :uuid, if_not_exists: true
     add_index :transactions, :counterparty_own_account_id, algorithm: :concurrently, if_not_exists: true
     # Added unvalidated, then validated, so the check of existing rows does
@@ -18,7 +18,7 @@ class AddCounterpartyToTransactions < ActiveRecord::Migration[8.1]
 
   def down
     remove_column :transactions, :counterparty_own_account_id, if_exists: true
-    remove_column :transactions, :counterparty_reference_last4, if_exists: true
-    remove_column :transactions, :counterparty_iban_last4, if_exists: true
+    remove_column :transactions, :counterparty_identifier_last4, if_exists: true
+    remove_column :transactions, :counterparty_identifier_scheme, if_exists: true
   end
 end

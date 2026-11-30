@@ -1,5 +1,5 @@
 class FamilyMerchantsController < ApplicationController
-  include WriteOnlyIbanParams
+  include WriteOnlyAccountIdentifierParams
   include AiFeatureGuard
 
   before_action :require_non_guest!, except: %i[index]
@@ -67,7 +67,7 @@ class FamilyMerchantsController < ApplicationController
       # A ProviderMerchant is shared by every family whose transactions use it,
       # so changing its name or website converts it to a FamilyMerchant for
       # this family only; editing the shared row would change it for all of
-      # them. An IBAN edit takes the same path: the IBAN is a per-family
+      # them. An account number edit takes the same path: it is a per-family
       # identity (Account::ProviderImportAdapter matches it only against the
       # importing family's own merchants), and on the shared row it would be
       # visible to every other family using this merchant.
@@ -178,9 +178,10 @@ class FamilyMerchantsController < ApplicationController
       name_changed = attrs[:name].present? && attrs[:name] != @merchant.name
       website_changed = attrs.key?(:website_url) &&
         attrs[:website_url].to_s.strip != @merchant.website_url.to_s
-      iban_changed = attrs.key?(:iban) && normalize_iban(attrs[:iban]) != @merchant.iban
+      identifier_changed = attrs.key?(:account_identifier) &&
+        BankAccountIdentifiable.normalize(attrs[:account_identifier]) != @merchant.account_identifier
 
-      name_changed || website_changed || iban_changed
+      name_changed || website_changed || identifier_changed
     end
 
     def updated_merchant_return_path
@@ -190,21 +191,17 @@ class FamilyMerchantsController < ApplicationController
     def merchant_params
       # Handle both family_merchant and provider_merchant param keys
       key = params.key?(:family_merchant) ? :family_merchant : :provider_merchant
-      params.require(key).permit(:name, :color, :website_url, :iban, :remove_iban, :logo, :remove_logo)
+      params.require(key).permit(:name, :color, :website_url, :logo, :remove_logo,
+        *BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES, WriteOnlyAccountIdentifierParams::REMOVE_FLAG)
     end
 
-    # iban is write-only (see family_merchants/_form.html.erb) -- a blank
-    # submit means "unchanged", not "clear it". Every place that writes
-    # merchant_params to a model should go through this instead, or a form
-    # submit that doesn't retype the IBAN would silently wipe it.
+    # The account identification is write-only (see
+    # bank_account_identification/_fields.html.erb): a blank number means
+    # "unchanged", not "clear it". Every place that writes merchant_params to
+    # a model goes through this, or a submit that doesn't retype the number
+    # would wipe it.
     def effective_merchant_params
-      @effective_merchant_params ||= resolve_write_only_iban(merchant_params, clear_flag: merchant_params[:remove_iban]).except(:remove_iban)
-    end
-
-    # So a submitted value can be compared against the persisted
-    # (already-normalized) iban without saving first.
-    def normalize_iban(value)
-      BankAccountIdentifiable.normalize(value)
+      @effective_merchant_params ||= resolve_write_only_account_identifier(merchant_params)
     end
 
     def render_create_error
@@ -225,7 +222,7 @@ class FamilyMerchantsController < ApplicationController
     # ProviderMerchant after a failed conversion attempt (see the #update
     # rescue), instead of an unpersisted FamilyMerchant that would break
     # the re-rendered form's submit target. Restores every attribute the
-    # form could have submitted, including :name/:website_url/:iban --
+    # form could have submitted, including :name/:website_url and the account identification --
     # merchant_params permits them and convert_to_family_merchant_for
     # receives them, so omitting them here would silently revert the failed
     # attempt's edits.
@@ -236,7 +233,7 @@ class FamilyMerchantsController < ApplicationController
     # would silently no-op. The edit view falls back to @selected_color when
     # the model attribute can't hold the submitted value.
     def restore_merchant_after_failed_conversion!
-      @merchant.assign_attributes(effective_merchant_params.slice(:name, :website_url, :iban))
+      @merchant.assign_attributes(effective_merchant_params.slice(:name, :website_url, *BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES))
       @selected_color = effective_merchant_params[:color]
     end
 

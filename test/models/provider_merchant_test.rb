@@ -25,27 +25,27 @@ class ProviderMerchantTest < ActiveSupport::TestCase
   test "convert_to_family_merchant_for does not inherit the shared merchant's iban" do
     # A ProviderMerchant is shared across families, so an iban on it may come
     # from another family's data and must not be copied into this family.
-    @provider_merchant.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @provider_merchant.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     family_merchant = @provider_merchant.convert_to_family_merchant_for(@family)
 
-    assert_nil family_merchant.iban
+    assert_nil family_merchant.account_identifier
   end
 
   test "convert_to_family_merchant_for uses the submitted iban override" do
-    @provider_merchant.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @provider_merchant.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
-    family_merchant = @provider_merchant.convert_to_family_merchant_for(@family, iban: "AT611904300234573201") # pipelock:ignore IBAN
+    family_merchant = @provider_merchant.convert_to_family_merchant_for(@family, account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
-    assert_equal "AT611904300234573201", family_merchant.iban # pipelock:ignore IBAN
+    assert_equal "AT611904300234573201", family_merchant.account_identifier # pipelock:ignore IBAN
   end
 
   test "convert_to_family_merchant_for preserves an explicitly cleared iban" do
-    @provider_merchant.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @provider_merchant.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
-    family_merchant = @provider_merchant.convert_to_family_merchant_for(@family, iban: "")
+    family_merchant = @provider_merchant.convert_to_family_merchant_for(@family, account_identifier: "")
 
-    assert_nil family_merchant.iban
+    assert_nil family_merchant.account_identifier
   end
 
   # Regression: issue #1977. Unlinking a synced merchant nulls merchant_id;

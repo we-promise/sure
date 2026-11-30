@@ -172,11 +172,15 @@ class EnableBankingAccount < ApplicationRecord
 
     clearing = servicer.is_a?(Hash) ? servicer["clearing_system_member_id"] : nil
     clearing_system = clearing.is_a?(Hash) ? clearing["clearing_system_id"].to_s.upcase.presence : nil
+    clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
+    # A BBAN is only checked against its bank code, so without one it is kept
+    # as another identifier.
+    bban = other["scheme_name"].to_s.upcase == "BBAN" && clearing_system.present?
     {
       account_identifier: identifier,
-      account_identifier_scheme: other["scheme_name"].to_s.upcase == "BBAN" ? "BBAN" : "OTHER",
+      account_identifier_scheme: bban ? "BBAN" : "OTHER",
       bank_bic: bic,
-      bank_clearing_system: (clearing_system if BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)),
+      bank_clearing_system: clearing_system,
       bank_clearing_member_id: (clearing["member_id"] if clearing_system)
     }.compact
   end

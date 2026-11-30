@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_30_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1683,10 +1683,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
   end
 
   create_table "merchants", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "account_identifier"
+    t.string "account_identifier_scheme"
+    t.string "bank_bic"
+    t.string "bank_clearing_member_id"
+    t.string "bank_clearing_system"
     t.string "color"
     t.datetime "created_at", null: false
     t.uuid "family_id"
-    t.string "iban"
     t.string "logo_url"
     t.string "name", null: false
     t.string "provider_merchant_id"
@@ -2914,9 +2918,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_220000) do
 
   create_table "transactions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "category_id"
-    t.string "counterparty_iban_last4"
+    t.string "counterparty_identifier_last4"
+    t.string "counterparty_identifier_scheme"
     t.uuid "counterparty_own_account_id"
-    t.string "counterparty_reference_last4"
     t.datetime "created_at", null: false
     t.string "external_id"
     t.jsonb "extra", default: {}, null: false

@@ -14,53 +14,53 @@ class MerchantTest < ActiveSupport::TestCase
   end
 
   test "normalizes iban by stripping spaces and upcasing" do
-    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), iban: "de89 3704 0044 0532 0130 00")
+    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), account_identifier: "de89 3704 0044 0532 0130 00")
     merchant.valid?
 
-    assert_equal "DE89370400440532013000", merchant.iban # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", merchant.account_identifier # pipelock:ignore IBAN
   end
 
   test "normalizes iban by stripping tabs and newlines" do
-    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), iban: "de89\t3704\n0044 0532 0130 00")
+    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), account_identifier: "de89\t3704\n0044 0532 0130 00")
     merchant.valid?
 
-    assert_equal "DE89370400440532013000", merchant.iban # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", merchant.account_identifier # pipelock:ignore IBAN
   end
 
   test "normalizes iban by stripping dots, dashes, and other punctuation" do
-    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), iban: "de89.3704-0044/0532:0130'00")
+    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), account_identifier: "de89.3704-0044/0532:0130'00")
     merchant.valid?
 
-    assert_equal "DE89370400440532013000", merchant.iban # pipelock:ignore IBAN
+    assert_equal "DE89370400440532013000", merchant.account_identifier # pipelock:ignore IBAN
   end
 
   test "leaves a blank iban as nil" do
-    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), iban: "")
+    merchant = FamilyMerchant.new(name: "Landlord", family: families(:dylan_family), account_identifier: "")
     merchant.valid?
 
-    assert_nil merchant.iban
+    assert_nil merchant.account_identifier
   end
 
   test "allows the same iban across different sources for provider merchants" do
-    ProviderMerchant.create!(name: "Existing Payee", source: "enable_banking", provider_merchant_id: "pm_1", iban: "AT611904300234573201") # pipelock:ignore IBAN
+    ProviderMerchant.create!(name: "Existing Payee", source: "enable_banking", provider_merchant_id: "pm_1", account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
-    other_source = ProviderMerchant.new(name: "Other Source Payee", source: "plaid", provider_merchant_id: "pm_2", iban: "AT611904300234573201") # pipelock:ignore IBAN
+    other_source = ProviderMerchant.new(name: "Other Source Payee", source: "plaid", provider_merchant_id: "pm_2", account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     assert other_source.valid?
   end
 
   test "allows the same iban across different families for family merchants" do
-    FamilyMerchant.create!(name: "Landlord", family: families(:dylan_family), iban: "AT611904300234573201") # pipelock:ignore IBAN
+    FamilyMerchant.create!(name: "Landlord", family: families(:dylan_family), account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
-    other_family = FamilyMerchant.new(name: "Landlord", family: families(:empty), iban: "AT611904300234573201") # pipelock:ignore IBAN
+    other_family = FamilyMerchant.new(name: "Landlord", family: families(:empty), account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     assert other_family.valid?
   end
 
   test "allows the same iban on two merchants of one family" do
-    FamilyMerchant.create!(name: "Alice Example", family: families(:dylan_family), iban: "AT611904300234573201") # pipelock:ignore IBAN
+    FamilyMerchant.create!(name: "Alice Example", family: families(:dylan_family), account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
-    joint_account_payer = FamilyMerchant.new(name: "Bob Example", family: families(:dylan_family), color: "#4da568", iban: "AT611904300234573201") # pipelock:ignore IBAN
+    joint_account_payer = FamilyMerchant.new(name: "Bob Example", family: families(:dylan_family), color: "#4da568", account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     assert joint_account_payer.valid?
   end

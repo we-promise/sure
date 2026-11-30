@@ -1,5 +1,5 @@
 class Merchant < ApplicationRecord
-  include Encryptable
+  include BankAccountIdentifiable
 
   TYPES = %w[FamilyMerchant ProviderMerchant].freeze
 
@@ -11,17 +11,11 @@ class Merchant < ApplicationRecord
   # merchant can never collide with it, regardless of name or locale.
   NO_MERCHANT_FILTER_VALUE = "__no_merchant__"
 
-  # Entered by the family on its own merchants only (see
-  # FamilyMerchantsController); a ProviderMerchant is shared by every family
-  # and never holds one. Not deterministic: an IBAN is never looked up by
-  # value in SQL, Account::ProviderImportAdapter compares the family's few
-  # merchant IBANs in Ruby.
-  if encryption_ready?
-    encrypts :iban
-  end
-
-  # The same IBAN pasted with spaces or dashes compares equal.
-  before_validation { self.iban = BankAccountIdentifiable.normalize(iban) }
+  # The account identification (BankAccountIdentifiable) is entered by the
+  # family on its own merchants only (see FamilyMerchantsController); a
+  # ProviderMerchant is shared by every family and never holds one.
+  # Account::ProviderImportAdapter compares the family's few merchants in
+  # Ruby.
 
   has_many :transactions, dependent: :nullify
   has_many :recurring_transactions, dependent: :destroy

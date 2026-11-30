@@ -198,10 +198,40 @@ class EnableBankingEntry::Processor
     end
 
     {
-      iban: BankAccountIdentifiable.normalize(data.dig(account_key, :iban)),
-      other_id: data.dig(additional_key, :identification).presence,
+      account: counterparty_identification(data[account_key], data[agent_key], data[additional_key]),
       bank_name: data.dig(agent_key, :name).presence
     }
+  end
+
+  # The counterparty's account as ISO 20022 sends it (AccountIdentification
+  # plus the agent's clearing code), with its scheme: the IBAN, else the
+  # "other" identifier, else the additional identification. A BBAN without a
+  # usable bank code is kept as OTHER, the way Account stores it. Nil when
+  # the bank sent none.
+  def self.counterparty_identification(account, agent, additional)
+    account = account.is_a?(Hash) ? account.with_indifferent_access : {}
+    agent = agent.is_a?(Hash) ? agent.with_indifferent_access : {}
+
+    if (iban = BankAccountIdentifiable.normalize(account[:iban]))
+      return { scheme: "IBAN", identifier: iban }
+    end
+
+    other = account[:other].is_a?(Hash) ? account[:other] : (additional.is_a?(Hash) ? additional.with_indifferent_access : {})
+    identifier = BankAccountIdentifiable.normalize(other[:identification])
+    return if identifier.nil?
+
+    clearing = agent[:clearing_system_member_id].is_a?(Hash) ? agent[:clearing_system_member_id] : {}
+    clearing_system = clearing[:clearing_system_id].to_s.upcase.presence
+    clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
+    clearing_member_id = BankAccountIdentifiable.normalize(clearing[:member_id]) if clearing_system
+    bban = other[:scheme_name].to_s.upcase == "BBAN" && clearing_member_id.present?
+
+    {
+      scheme: bban ? "BBAN" : "OTHER",
+      identifier: identifier,
+      clearing_system: clearing_system,
+      clearing_member_id: clearing_member_id
+    }.compact
   end
 
   def self.party_name(data, key)
@@ -548,7 +578,7 @@ class EnableBankingEntry::Processor
           provider_merchant_id: "enable_banking_merchant_#{merchant_id}",
           name: merchant_name,
           source: "enable_banking",
-          iban: counterparty_account_info[:iban]
+          identification: counterparty_account_info[:account]
         )
       rescue ActiveRecord::RecordInvalid => e
         Rails.logger.error "EnableBankingEntry::Processor - Failed to create merchant '#{merchant_name}': #{e.message}"
@@ -618,15 +648,14 @@ class EnableBankingEntry::Processor
       result = eb.empty? ? {} : { enable_banking: eb }
 
       # Top-level, not namespaced under enable_banking: who the transaction was
-      # with is a provider-neutral fact. These keys never reach the jsonb
-      # column: Account::ProviderImportAdapter#import_transaction pops them and
-      # keeps only the last four characters, plus a link when the IBAN is one
-      # of the family's own accounts. Always sent, even as nil; a nil value
-      # never clears what an earlier sync captured, because some ASPSPs drop
-      # the account data on the booked re-delivery of a pending transaction.
-      cp = counterparty_account_info
-      result[:counterparty_iban] = cp[:iban]
-      result[:counterparty_reference] = cp[:iban].blank? ? cp[:other_id] : nil
+      # with is a provider-neutral fact. This key never reaches the jsonb
+      # column: Account::ProviderImportAdapter#import_transaction pops it and
+      # keeps only the scheme and the last four characters, plus a link when
+      # the account is one of the family's own. Always sent, even as nil; a
+      # nil value never clears what an earlier sync captured, because some
+      # ASPSPs drop the account data on the booked re-delivery of a pending
+      # transaction.
+      result[:counterparty_account] = counterparty_account_info[:account]
 
       result.presence
     end
