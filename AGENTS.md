@@ -16,9 +16,15 @@
 ## Tests and pull requests
 
 - Use Minitest and fixtures for behavioral tests, with Mocha and VCR where needed. RSpec/rswag is for OpenAPI documentation only. Follow the [testing guide](docs/llm-guides/testing.md).
-- Run `bin/rails test` and ensure it is green before pushing. Before opening a PR, run **all** checks in the [pre-PR checklist](docs/llm-guides/development.md#before-opening-a-pull-request): full Rails tests, applicable system tests, Ruby and ERB lint, Biome and Brakeman. Only create the PR when all required checks pass.
+- **While working a task, run only the tests for what you changed**: the test files mirroring each changed `app/` file, plus test files that grep shows call the changed method or class (e.g. `bin/rails test test/models/foo_test.rb test/controllers/foo_controller_test.rb`). Never run the bare `bin/rails test`, `bin/rails test test/models`, or another whole-directory run, and never sleep or poll on a background test run. The full suite takes longer than a task session allows; CI and the pre-PR step run it. This overrides "full suite always required" wording in `docs/llm-guides/development.md`. Lint only changed files (`bin/rubocop <files>`, `bundle exec erb_lint <files>`).
+- Run the full [pre-PR checklist](docs/llm-guides/development.md#before-opening-a-pull-request) (full Rails tests, system tests, lint, Biome, Brakeman) only when you are explicitly asked to push or open a PR. Only create the PR when all required checks pass.
 - Commits use imperative subjects of at most 72 characters, with rationale and issue references where relevant. Target `main` with small, cohesive changes.
 - PRs explain the problem, resulting behavior and validation; link issues and include screenshots for UI changes and migration notes when applicable. Ensure CI passes and the branch is up to date before requesting review; see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Finishing a task
+
+- Before finishing, reread the issue and list every symptom, impact, side effect and expected behavior it names, including the "possible fix" and effects on data already stored. Each needs a code change and a test, or a concrete reason it is out of scope. If your summary would say "not addressed", "not migrated" or "not covered" about something the issue describes, go fix it instead. Fix the root cause on every path the issue names: grep for the callers and consumers of the code you change and fix those too, not only the first function you found.
+- When the issue names a parameter, field, method, message or URL shape, use exactly that name. Otherwise copy the naming of the sibling code you extend (its params, log messages, route params).
 
 ## UI changes
 
