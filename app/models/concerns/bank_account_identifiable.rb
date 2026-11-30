@@ -33,6 +33,24 @@ module BankAccountIdentifiable
     "OTHER" => /\A[A-Z0-9]{1,35}\z/
   }.freeze
 
+  # The account number that goes with each clearing system's bank code
+  # (BBAN), after normalization. OTHER takes any letters and digits.
+  ACCOUNT_NUMBER_FORMATS = {
+    "USABA" => /\A\d{4,17}\z/,
+    "CACPA" => /\A\d{5,12}\z/,
+    "AUBSB" => /\A\d{4,10}\z/,
+    "NZNCC" => /\A\d{9,10}\z/,             # account (7) + suffix (2-3)
+    "GBDSC" => /\A\d{8}\z/,
+    "INFSC" => /\A\d{9,18}\z/,
+    "ZANCC" => /\A\d{7,11}\z/,
+    "HKNCC" => /\A\d{6,12}\z/,             # branch (3) + account
+    "JPZGN" => /\A\d{7}\z/,
+    "DEBLZ" => /\A\d{1,10}\z/,
+    "ATBLZ" => /\A\d{4,11}\z/,
+    "CHBCC" => /\A[A-Z0-9]{1,12}\z/,
+    "OTHER" => /\A[A-Z0-9]{1,34}\z/
+  }.freeze
+
   # The clearing system a family in this country most likely uses for a
   # domestic account number. Countries not listed use IBAN.
   CLEARING_SYSTEM_BY_COUNTRY = {
@@ -59,6 +77,13 @@ module BankAccountIdentifiable
 
       rearranged = value[4..] + value[0, 4]
       rearranged.gsub(/[A-Z]/) { |letter| (letter.ord - 55).to_s }.to_i % 97 == 1
+    end
+
+    # ABA routing numbers carry a weighted check digit (3, 7, 1).
+    def valid_aba_routing_number?(value)
+      return false unless value.to_s.match?(/\A\d{9}\z/)
+
+      value.chars.map(&:to_i).each_slice(3).sum { |a, b, c| 3 * a + 7 * b + c } % 10 == 0
     end
 
     def default_clearing_system_for(country)
@@ -124,24 +149,44 @@ module BankAccountIdentifiable
       end
     end
 
+    # Each scheme has its own rules: an IBAN its check digits, an account
+    # number (BBAN) the format of its bank code system and a bank code, any
+    # other identifier only letters and digits.
     def bank_account_identification_is_well_formed
       return if account_identifier.blank?
 
-      if account_identifier_iban?
+      case account_identifier_scheme
+      when "IBAN"
         errors.add(:account_identifier, :invalid) unless BankAccountIdentifiable.valid_iban?(account_identifier)
-      elsif account_identifier.length > 34
-        errors.add(:account_identifier, :too_long, count: 34)
+      when "BBAN"
+        validate_bank_account_number
+      else
+        errors.add(:account_identifier, :too_long, count: 34) if account_identifier.length > 34
       end
 
       errors.add(:bank_bic, :invalid) if bank_bic.present? && !bank_bic.match?(BIC_FORMAT)
 
-      if bank_clearing_member_id.present?
-        format = CLEARING_SYSTEMS[bank_clearing_system]
-        if format.nil?
-          errors.add(:bank_clearing_system, :blank)
-        elsif !bank_clearing_member_id.match?(format)
-          errors.add(:bank_clearing_member_id, :invalid)
-        end
+      validate_bank_clearing_code if bank_clearing_member_id.present?
+    end
+
+    def validate_bank_account_number
+      if bank_clearing_member_id.blank?
+        errors.add(:bank_clearing_member_id, :blank)
+        return
+      end
+
+      format = ACCOUNT_NUMBER_FORMATS[bank_clearing_system]
+      errors.add(:account_identifier, :invalid) if format && !account_identifier.match?(format)
+    end
+
+    def validate_bank_clearing_code
+      format = CLEARING_SYSTEMS[bank_clearing_system]
+      if format.nil?
+        errors.add(:bank_clearing_system, :blank)
+      elsif !bank_clearing_member_id.match?(format)
+        errors.add(:bank_clearing_member_id, :invalid)
+      elsif bank_clearing_system == "USABA" && !BankAccountIdentifiable.valid_aba_routing_number?(bank_clearing_member_id)
+        errors.add(:bank_clearing_member_id, :invalid)
       end
     end
 end
