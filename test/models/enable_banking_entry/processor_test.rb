@@ -1223,6 +1223,26 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "OTHER", "8877" ], entry.transaction.values_at(:counterparty_identifier_scheme, :counterparty_identifier_last4)
   end
 
+  test "reads the counterparty from a list of additional identifications" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { scheme_name: "BBAN" } }, nil,
+      [ { scheme_name: "CUID" }, { identification: "acc-998877", scheme_name: "BBAN" } ]
+    )
+
+    assert_equal({ scheme: "OTHER", identifier: "ACC998877" }, identification)
+  end
+
+  test "ignores counterparty identifiers that are not strings" do
+    assert_nil EnableBankingEntry::Processor.counterparty_identification(
+      { iban: { "id" => "1" }, other: { identification: [ "12345678" ] } }, "Some Bank", { identification: 42 }
+    )
+    info = EnableBankingEntry::Processor.counterparty_account_info(
+      credit_debit_indicator: "DBIT", creditor_account: { iban: "DE89370400440532013000" }, creditor_agent: "Some Bank" # pipelock:ignore IBAN
+    )
+    assert_equal({ scheme: "IBAN", identifier: "DE89370400440532013000" }, info[:account]) # pipelock:ignore IBAN
+    assert_nil info[:bank_name]
+  end
+
   test "does not store counterparty iban for a wallet-paid card transaction with no account data" do
     tx = {
       entry_reference: "ref_wallet",

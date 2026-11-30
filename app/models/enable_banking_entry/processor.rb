@@ -197,42 +197,50 @@ class EnableBankingEntry::Processor
       account_key, agent_key, additional_key = :creditor_account, :creditor_agent, :creditor_account_additional_identification
     end
 
+    agent = data[agent_key]
     {
-      account: counterparty_identification(data[account_key], data[agent_key], data[additional_key]),
-      bank_name: data.dig(agent_key, :name).presence
+      account: counterparty_identification(data[account_key], agent, data[additional_key]),
+      bank_name: (agent[:name].presence if agent.is_a?(Hash) && agent[:name].is_a?(String))
     }
   end
 
   # The counterparty's account as ISO 20022 sends it (AccountIdentification
   # plus the agent's clearing code), with its scheme: the IBAN, else the
-  # "other" identifier, else the additional identification. A BBAN without a
-  # usable bank code is kept as OTHER, the way Account stores it. Nil when
-  # the bank sent none.
+  # "other" identifier, else the first additional identification (sent as a
+  # list, or as one object by some ASPSPs). A BBAN without a usable bank code
+  # is kept as OTHER, the way Account stores it. Only string values count.
+  # Nil when the bank sent none.
   def self.counterparty_identification(account, agent, additional)
     account = account.is_a?(Hash) ? account.with_indifferent_access : {}
     agent = agent.is_a?(Hash) ? agent.with_indifferent_access : {}
 
-    if (iban = BankAccountIdentifiable.normalize(account[:iban]))
+    if (iban = identification_string(account[:iban]))
       return { scheme: "IBAN", identifier: iban }
     end
 
-    other = account[:other].is_a?(Hash) ? account[:other] : (additional.is_a?(Hash) ? additional.with_indifferent_access : {})
-    identifier = BankAccountIdentifiable.normalize(other[:identification])
-    return if identifier.nil?
+    candidates = [ account[:other], *Array.wrap(additional) ].select { |value| value.is_a?(Hash) }.map(&:with_indifferent_access)
+    other = candidates.find { |value| identification_string(value[:identification]) }
+    return if other.nil?
 
-    clearing = agent[:clearing_system_member_id].is_a?(Hash) ? agent[:clearing_system_member_id] : {}
-    clearing_system = clearing[:clearing_system_id].to_s.upcase.presence
+    identifier = identification_string(other[:identification])
+    clearing = agent[:clearing_system_member_id].is_a?(Hash) ? agent[:clearing_system_member_id].with_indifferent_access : {}
+    clearing_system = clearing[:clearing_system_id].to_s.upcase.presence if clearing[:clearing_system_id].is_a?(String)
     clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
-    clearing_member_id = BankAccountIdentifiable.normalize(clearing[:member_id]) if clearing_system
+    clearing_member_id = identification_string(clearing[:member_id]) if clearing_system
     bban = other[:scheme_name].to_s.upcase == "BBAN" && clearing_member_id.present?
 
     {
       scheme: bban ? "BBAN" : "OTHER",
       identifier: identifier,
-      clearing_system: clearing_system,
+      clearing_system: (clearing_system if clearing_member_id),
       clearing_member_id: clearing_member_id
     }.compact
   end
+
+  def self.identification_string(value)
+    BankAccountIdentifiable.normalize(value) if value.is_a?(String)
+  end
+  private_class_method :identification_string
 
   def self.party_name(data, key)
     value = data[key]
