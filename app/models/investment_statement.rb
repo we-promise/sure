@@ -414,7 +414,7 @@ class InvestmentStatement
             SELECT ot.account_id, ot.date,
                    SUM(ot.local_value * CASE WHEN ot.stored_rate IS NOT NULL
                                              THEN ot.stored_rate
-                                             ELSE #{ExchangeRate.rate_sql(from: "ot.price_currency", to: "ot.account_currency", on: "ot.date")}
+                                             ELSE #{Portfolio::DailyReturns.entry_rate_lookup("ot.price_currency", "ot.date", to: "ot.account_currency")}
                                         END) AS value
             FROM (#{period_return_opening_trades_sql}) ot
             GROUP BY ot.account_id, ot.date
@@ -1269,25 +1269,24 @@ class InvestmentStatement
 
     # Accounts whose first-row traded units (#period_return_trend) are worth
     # something and do not convert into the account's currency: a sale whose
-    # stored rate is not positive, or units in a currency with no stored rate
-    # and no rate in the table.
+    # stored rate is not positive, or units with no stored rate and no table
+    # rate the balance could have used (Portfolio::DailyReturns.entry_rate_lookup).
     def period_return_unconvertible_trade_account_ids(period)
-      rows = ActiveRecord::Base.connection.select_rows(
+      ActiveRecord::Base.connection.select_values(
         splice_opening_trade_rate(ActiveRecord::Base.sanitize_sql_array([
-          "SELECT DISTINCT ot.account_id, ot.account_currency, ot.price_currency, ot.stored_rate " \
-            "FROM (#{period_return_opening_trades_sql}) ot " \
-            "WHERE ot.price_currency <> ot.account_currency AND ot.local_value <> 0",
+          <<~SQL.squish,
+            SELECT DISTINCT ot.account_id
+            FROM (#{period_return_opening_trades_sql}) ot
+            WHERE ot.price_currency <> ot.account_currency
+              AND ot.local_value <> 0
+              AND CASE WHEN ot.stored_rate IS NOT NULL
+                       THEN ot.stored_rate <= 0
+                       ELSE #{Portfolio::DailyReturns.entry_rate_lookup("ot.price_currency", "ot.date", to: "ot.account_currency")} IS NULL
+                  END
+          SQL
           { account_ids: investment_account_ids, start_date: period.date_range.begin, end_date: period.date_range.end }
         ]))
       )
-
-      stored, unstored = rows.partition { |*, stored_rate| !stored_rate.nil? }
-      refused = stored.reject { |*, stored_rate| stored_rate.to_d.positive? }.map(&:first)
-
-      unstored.group_by { |_, account_currency, _, _| account_currency }.flat_map do |account_currency, group|
-        missing = ExchangeRate.currencies_without_rate(group.map { |row| row[2] }, to: account_currency)
-        group.select { |row| missing.include?(row[2]) }.map(&:first)
-      end + refused
     end
 
     OPENING_TRADE_RATE_MARKER = "/* opening_trade_stored_rate */".freeze
@@ -1316,19 +1315,22 @@ class InvestmentStatement
     # The trades on each such row in the period, each with its units at the
     # day's price in the currency that price is in: the holdings row the trade
     # moved (the one in the trade's own currency when a security holds rows in
-    # several), or, for a sale with no holdings row that day (it emptied the
-    # position), the trade's own price, converted from the entry's currency as
-    # Portfolio::DailyReturns and Balance::SyncCache convert the entry: at the
-    # rate the entry stores when it stores one (`stored_rate`; an account with
-    # one that is not positive is left out, see
-    # #period_return_unconvertible_trade_account_ids), else at the table's. A buy with no holdings row is in
-    # neither the close's holdings nor here. Binds :account_ids, :start_date
-    # and :end_date; the caller splices the stored rate in with
-    # #splice_opening_trade_rate.
+    # several), or, for a sale of a security with no holdings row that day
+    # (its sales emptied the position), its share of the units that day's
+    # trades in the security sold on net, at the sale's own price, converted
+    # from the entry's currency as Portfolio::DailyReturns and
+    # Balance::SyncCache convert the entry: at the rate the entry stores when
+    # it stores one (`stored_rate`; an account with one that is not positive
+    # is left out, see #period_return_unconvertible_trade_account_ids), else
+    # at the table's. A buy with no holdings row is in neither the close's
+    # holdings nor here. Binds :account_ids, :start_date and :end_date; the
+    # caller splices the stored rate in with #splice_opening_trade_rate.
     def period_return_opening_trades_sql
       <<~SQL.squish
         SELECT b.account_id, b.date, a.currency AS account_currency,
-               t.qty * CASE WHEN h.price IS NOT NULL THEN h.price WHEN t.qty < 0 THEN t.price END AS local_value,
+               CASE WHEN h.price IS NOT NULL THEN t.qty * h.price
+                    WHEN t.qty < 0 THEN t.qty * t.price * LEAST(unheld_day.net_qty, 0) / unheld_day.sold_qty
+               END AS local_value,
                CASE WHEN h.price IS NOT NULL THEN h.currency ELSE COALESCE(e.currency, a.currency) END AS price_currency,
                CASE WHEN h.price IS NULL AND COALESCE(e.currency, a.currency) <> a.currency
                     THEN #{OPENING_TRADE_RATE_MARKER} END AS stored_rate
@@ -1345,6 +1347,18 @@ class InvestmentStatement
           ORDER BY (h.currency = COALESCE(e.currency, a.currency)) DESC, h.currency
           LIMIT 1
         ) h ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT SUM(dt.qty) AS net_qty, SUM(dt.qty) FILTER (WHERE dt.qty < 0) AS sold_qty
+          FROM entries de
+          JOIN trades dt ON dt.id = de.entryable_id
+          WHERE h.price IS NULL
+            AND t.qty < 0
+            AND de.account_id = e.account_id
+            AND de.date = e.date
+            AND de.entryable_type = 'Trade'
+            AND dt.security_id = t.security_id
+            AND NOT EXISTS (SELECT 1 FROM entries c WHERE c.parent_entry_id = de.id)
+        ) unheld_day ON TRUE
         WHERE b.account_id IN (:account_ids)
           AND b.date BETWEEN :start_date AND :end_date
           AND #{period_return_first_row_sql}
