@@ -1773,9 +1773,9 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1.5"), card.statement_summary(as_of: Date.new(2026, 10, 1), viewer: users(:family_admin)).monthly_rate
   end
 
-  # The next statement: what is still owed on the closed one, what has been
-  # charged since, and, once the bill has missed its due date, the interest
-  # the open cycle will add by its close. 1,200 carried and 412 charged on
+  # The next statement if nothing more is paid: what is still owed on the
+  # closed one, what has been charged since, and the interest the open cycle
+  # will add by its close. 1,200 carried and 412 charged on
   # 12 Oct at 12%: 11 Oct at 1,200 and the 30 days from 12 Oct at 1,612 come
   # to 16.29 by the 10 Nov close.
   test "the next statement forecast carries the unpaid bill, the new charges and the cycle's interest" do
@@ -1787,7 +1787,6 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: Date.new(2026, 10, 27), viewer: users(:family_admin))
 
     assert_equal Money.new(1628.29, "USD"), summary.forecast
-    assert_not summary.forecast_excludes_interest
     assert_equal Date.new(2026, 11, 26), summary.next_due_date
   end
 
@@ -1802,9 +1801,10 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(1628.29, "USD"), summary.forecast
   end
 
-  # Until the due date the open bill can still be paid in time, which waives
-  # the open cycle's interest, so the forecast leaves it out and says so.
-  test "up to the due date the forecast leaves out the interest an open bill would add" do
+  # The forecast is the statement if nothing more is paid. Paying the bill by
+  # its due date waives the interest, which the grace line says; the forecast
+  # still adds it, so it matches the statement that comes if the bill is not.
+  test "up to the due date the forecast adds the interest an unpaid bill would bring" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: 12)
     charge(card.account, Date.new(2026, 9, 20), 1200)
@@ -1812,8 +1812,27 @@ class CreditCardTest < ActiveSupport::TestCase
 
     summary = card.statement_summary(as_of: Date.new(2026, 10, 26), viewer: users(:family_admin))
 
-    assert_equal Money.new(1612, "USD"), summary.forecast
-    assert summary.forecast_excludes_interest
+    assert_equal Money.new(1628.29, "USD"), summary.forecast
+  end
+
+  # Before the due date too, a forecast without its interest would be the
+  # bill plus the new charges, a statement no path reaches, so none is given.
+  test "up to the due date the forecast is unknown when the cycle's interest is" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 12)
+    charge(card.account, Date.new(2026, 9, 20), 1200)
+    charge(card.account, Date.new(2026, 10, 12), 412)
+    # Posted after the last sync built the balance records.
+    card.account.entries.create!(
+      name: "Unsynced charge", date: Date.new(2026, 10, 14), amount: 50, currency: "USD", entryable: Transaction.new
+    )
+
+    summary = card.reload.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
+
+    assert_nil summary.estimated_interest
+    assert_not_nil summary.remaining
+    assert_not_nil summary.accrued
+    assert_nil summary.forecast
   end
 
   test "without a due date the forecast keeps the interest of an unpaid bill" do
@@ -1825,7 +1844,6 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
 
     assert_equal Money.new(1628.29, "USD"), summary.forecast
-    assert_not summary.forecast_excludes_interest
   end
 
   test "a bill paid in full leaves only the new charges, with no interest" do
@@ -1838,7 +1856,6 @@ class CreditCardTest < ActiveSupport::TestCase
     summary = card.statement_summary(as_of: Date.new(2026, 10, 16), viewer: users(:family_admin))
 
     assert_equal Money.new(412, "USD"), summary.forecast
-    assert_not summary.forecast_excludes_interest
   end
 
   test "a part-paid bill carries its remainder, the new charges and the cycle's interest" do
@@ -1910,7 +1927,6 @@ class CreditCardTest < ActiveSupport::TestCase
     assert summary.residual_interest
     assert_equal Money.new(600, "USD"), summary.remaining
     assert_equal Money.new(BigDecimal("609.17"), "USD"), summary.forecast
-    assert_not summary.forecast_excludes_interest
   end
 
   test "without an APR the forecast adds no interest, and without a due rule there is no next due date" do

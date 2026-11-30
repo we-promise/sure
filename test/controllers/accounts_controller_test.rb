@@ -1441,10 +1441,8 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       get account_url(account, tab: "overview")
 
-      assert_select "[data-testid='next-statement']", text: /\$1,612\.00/
-      assert_select "[data-testid='next-statement']", text: /#{Regexp.escape(I18n.l(Date.new(2026, 11, 26), format: :long))}/
       assert_select "[data-testid='next-statement']",
-                    text: /Includes the \$1,200\.00 still owed; no interest is added if it's paid by #{Regexp.escape(I18n.l(Date.new(2026, 10, 26), format: :long))}/
+                    text: I18n.t("credit_cards.tabs.overview.next_statement_forecast", amount: "$1,628.29", date: I18n.l(Date.new(2026, 11, 26), format: :long))
       assert_select "[data-testid='next-statement']", text: /Assumes/, count: 0
       assert_select "[data-testid='grace-line']", text: /\$1,200\.00.*#{Regexp.escape(I18n.l(Date.new(2026, 10, 26), format: :long))}/m
 
@@ -1461,7 +1459,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "credit card overview forecast adds the interest only once the due date has passed unpaid" do
+  # The forecast is the statement if nothing more is paid, so it carries the
+  # open cycle's interest before the due date as well as after it.
+  test "credit card overview forecasts the same unpaid statement on the due date and after it" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
@@ -1473,7 +1473,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       materialize_balances(account)
 
       get account_url(account, tab: "overview")
-      assert_select "[data-testid='next-statement']", text: /\$1,612\.00/
+      assert_select "[data-testid='next-statement']", text: plain
     end
 
     travel_to Date.new(2026, 10, 27) do
@@ -1499,6 +1499,50 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     travel_to Date.new(2026, 10, 27) do
       get account_url(account, tab: "overview")
       assert_select "[data-testid='grace-line']", count: 0
+    end
+  end
+
+  # August's 1,000 was carried, so October accrues interest however
+  # September's 600 is paid by its 25 Oct due date: no grace to promise.
+  test "credit card overview shows no grace line in a residual interest cycle" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 10) do
+      account.entries.create!(name: "August charge", date: Date.new(2026, 8, 15), amount: 1000, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Part payment", date: Date.new(2026, 9, 20), amount: -400, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+      assert_response :success
+      assert_select "[data-testid='next-statement']", count: 1
+      assert_select "[data-testid='grace-line']", count: 0
+    end
+  end
+
+  # An 800 bill and a balance update 200 below it since the close: a credit
+  # toward the next statement, which still comes to 600.
+  test "credit card overview forecasts the next statement beside a credit toward it" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 16, due_day: 6, apr: nil, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(name: "Old charge", date: Date.new(2026, 10, 1), amount: 800, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Balance update", date: Date.new(2026, 10, 25), amount: 600, currency: "USD", entryable: Valuation.new(kind: "reconciliation"))
+      materialize_balances(account)
+
+      get account_url(account, tab: "overview")
+      assert_select "span", text: I18n.t("credit_cards.tabs.overview.credit_toward_next")
+      assert_select "[data-testid='next-statement']",
+                    text: I18n.t("credit_cards.tabs.overview.next_statement_forecast", amount: "$600.00", date: I18n.l(Date.new(2026, 12, 6), format: :long))
+
+      account.entries.create!(name: "Payment", date: Date.new(2026, 10, 28), amount: -700, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+      assert_select "span", text: I18n.t("credit_cards.tabs.overview.credit_toward_next")
+      assert_select "[data-testid='next-statement']", { count: 0 }, "a forecast of a credit is not shown"
     end
   end
 

@@ -10,8 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :monthly_rate, :minimum, :next_due_date, :forecast,
-    :forecast_excludes_interest
+    :estimated_interest, :residual_interest, :monthly_rate, :minimum, :next_due_date, :forecast
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -287,11 +286,6 @@ class CreditCard < ApplicationRecord
     next_close = next_statement_close_date(as_of: as_of)
     interest = cycle_interest(last_close: last_close, as_of: as_of, accrue_to: next_close)
     residual = interest&.last == :residual
-    # Up to its due date the bill can still be paid in time, which waives the
-    # open cycle's interest, so the forecast leaves that interest out. A cycle
-    # after a carried statement accrues however the bill is paid.
-    deferred = last_due_date.present? && as_of <= last_due_date && !residual
-    forecast_interest = deferred ? Money.new(0, account.currency) : interest&.second
 
     StatementSummary.new(
       balance: balance,
@@ -312,8 +306,7 @@ class CreditCard < ApplicationRecord
       monthly_rate: monthly_rate(as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
-      forecast: next_statement_forecast(remaining, accrued, forecast_interest),
-      forecast_excludes_interest: deferred && interest&.second&.positive? == true
+      forecast: next_statement_forecast(remaining, accrued, interest&.second)
     )
   ensure
     @statement_lookups = nil

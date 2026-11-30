@@ -65,10 +65,11 @@
           <%# Grace: paying the closed bill in full by its due date keeps the
               open cycle's purchases free of interest. Only worth saying while
               there is an APR above zero today or by the next close (an intro
-              rate can end mid-cycle), something is owed, and the date is
-              still ahead. %>
+              rate can end mid-cycle), something is owed, the date is still
+              ahead, and the cycle does not accrue residual interest from an
+              earlier carried statement however this one is paid. %>
           <% cycle_rate_positive = card.effective_apr(on: today)&.positive? || card.effective_apr(on: summary.next_close)&.positive? %>
-          <% if card.apr.present? && cycle_rate_positive && summary.remaining&.positive? && due_for_last_balance && summary.due_date >= today %>
+          <% if card.apr.present? && cycle_rate_positive && !summary.residual_interest && summary.remaining&.positive? && due_for_last_balance && summary.due_date >= today %>
             <span class="block" data-testid="grace-line">
               <%= t(".grace_line", amount: format_money(summary.remaining), date: l(summary.due_date, format: :long)) %>
             </span>
@@ -99,11 +100,13 @@
           reduces the next statement. Labelling it as such keeps the two cards
           summing to the debt in the header instead of appearing to contradict it.
 
-          The credit is checked before the due date rather than after it. A due
-          date that has already rolled past the last statement belongs to the
-          statement still building, and when the cardholder holds a credit that
-          statement may not produce a bill at all -- quoting a due date there
-          would promise a payment the credit may well cancel. %>
+          The credit is checked before the due and close lines rather than
+          after them. A due date that has already rolled past the last statement
+          belongs to the statement still building, and when the cardholder holds
+          a credit that statement may not produce a bill at all, so those lines
+          are left out. The next-statement forecast still shows, with its due
+          date, when what is still owed outweighs the credit: then a bill is
+          coming. %>
       <%= summary_card title: t(".since_last_statement") do %>
         <%= summary.accrued ? format_money(summary.accrued) : t(".unknown") %>
         <span class="mt-2 block space-y-1 text-sm text-secondary">
@@ -120,19 +123,11 @@
                 <%= t(".closes_on_days", date: l(summary.next_close, format: :long), count: (summary.next_close - today).to_i) %>
               </span>
             <% end %>
-            <% if summary.forecast&.positive? && summary.next_due_date %>
-              <span class="block privacy-sensitive" data-testid="next-statement">
-                <% if summary.forecast_excludes_interest %>
-                  <%= t(".next_statement_forecast_without_interest",
-                        amount: format_money(summary.forecast),
-                        date: l(summary.next_due_date, format: :long),
-                        remaining: format_money(summary.remaining),
-                        due_date: l(summary.last_due_date, format: :long)) %>
-                <% else %>
-                  <%= t(".next_statement_forecast", amount: format_money(summary.forecast), date: l(summary.next_due_date, format: :long)) %>
-                <% end %>
-              </span>
-            <% end %>
+          <% end %>
+          <% if summary.forecast&.positive? && summary.next_due_date %>
+            <span class="block privacy-sensitive" data-testid="next-statement">
+              <%= t(".next_statement_forecast", amount: format_money(summary.forecast), date: l(summary.next_due_date, format: :long)) %>
+            </span>
           <% end %>
           <% if summary.charges && summary.payments_applied %>
             <span class="flex items-center justify-between gap-4">
