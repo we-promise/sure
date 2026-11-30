@@ -65,8 +65,11 @@ class MoneyMoneyImport < Import
   # Reads the encrypted database and stores the converted records, so the
   # passphrase is never needed after this call.
   def attach_database!(io:, password:)
-    records = convert(io, password)
-    update!(raw_file_str: ndjson(records))
+    records, source_summary = convert(io, password)
+    # The counters are persisted, not just computed: they are what the user reads
+    # to see what a MoneyMoney rule could not express, so keeping them in memory
+    # only would hide them behind the job boundary.
+    update!(raw_file_str: ndjson(records), summary: summary.merge("source" => source_summary))
     records
   end
 
@@ -101,7 +104,8 @@ class MoneyMoneyImport < Import
 
       with_database_file(io) do |path|
         source = MoneyMoneyImport::Source.new(path: path, password: password)
-        MoneyMoneyImport::Converter.new(source).records
+        converter = MoneyMoneyImport::Converter.new(source)
+        [ converter.records, converter.summary ]
       end
     rescue MoneyMoneyImport::Source::WrongPassword
       raise ConversionError, I18n.t("money_money_import.errors.wrong_password",

@@ -76,6 +76,14 @@ class MoneyMoneyImport::DecryptTest < ActiveSupport::TestCase
                             password: File.binread(password_file).strip)
     assert import.publishable?, "the upload should have been converted"
 
+    # The conversion's counters must survive the job boundary, not live only in
+    # memory: they are how the user sees what a MoneyMoney rule could not say.
+    source = import.summary["source"]
+    assert source.present?, "the conversion counters must be persisted"
+    assert_operator source["rules"], :>, 0
+    assert source.key?("rules_flattened")
+    assert source.key?("rules_dropped")
+
     import.import!
 
     assert_operator family.accounts.count, :>, 0, "accounts"
