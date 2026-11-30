@@ -10,7 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :monthly_rate, :minimum, :next_due_date, :forecast
+    :estimated_interest, :residual_interest, :daily_rate, :minimum, :next_due_date, :forecast
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -260,6 +260,13 @@ class CreditCard < ApplicationRecord
     accrued_after_bill_settlement(statement_ledger(as_of: as_of, last_close: last_close))
   end
 
+  # The daily periodic rate, in percent: the APR in force on `on` over the
+  # basis days.
+  def daily_rate(on: Date.current)
+    rate = effective_apr(on: on)
+    rate / DAY_COUNT_BASES.fetch(day_count_convention) if rate.present?
+  end
+
   # The interest the cycle that opened after `last_close` has accrued through
   # `as_of`, or through the cycle's own close once that has passed, by the
   # rules of cycle_interest.
@@ -303,7 +310,7 @@ class CreditCard < ApplicationRecord
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: interest&.first,
       residual_interest: residual,
-      monthly_rate: monthly_rate(as_of),
+      daily_rate: daily_rate(on: as_of),
       minimum: minimum_payment_for(balance, as_of: as_of),
       next_due_date: payment_due_date_for(next_close),
       forecast: next_statement_forecast(remaining, accrued, interest&.second)
@@ -513,11 +520,6 @@ class CreditCard < ApplicationRecord
 
       self.apr = after_intro_apr
       self.after_intro_apr = nil
-    end
-
-    def monthly_rate(as_of)
-      rate = effective_apr(on: as_of)
-      rate / 12 if rate.present?
     end
 
     # Whether the cycle after `last_close` has grace (:grace), accrues however
