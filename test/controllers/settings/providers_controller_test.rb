@@ -818,18 +818,23 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_includes I18n.t("settings.providers.ibkr_panel.sections.open_positions_options"), "Summary only"
   end
 
+  # Read as the app resolves them: a locale's checklist is not always in the
+  # same file.
   test "every locale's Flex Query checklist lists the fields the import reads" do
-    Dir[Rails.root.join("config/locales/views/settings/providers/*.yml")].sort.each do |path|
-      locale = File.basename(path, ".yml")
-      sections = YAML.load_file(path, aliases: true).dig(locale, "settings", "providers", "ibkr_panel", "sections")
-      next unless sections&.key?("open_positions_fields")
+    sections = I18n.available_locales.to_h do |locale|
+      [ locale, I18n.t("settings.providers.ibkr_panel.sections", locale: locale, fallback: false, default: {}) ]
+    end.select { |_, checklist| checklist[:open_positions_fields] }
 
+    assert_includes sections.keys, :en
+    assert_includes sections.keys, :nb
+    sections.each do |locale, checklist|
       [ "Position Value", "Cost Basis Money", "Description", "Level of Detail" ].each do |field|
-        assert_includes sections["open_positions_fields"], field, "#{locale} open positions"
+        assert_includes checklist[:open_positions_fields], field, "#{locale} open positions"
       end
       [ "Description", "Proceeds", "Trade Money" ].each do |field|
-        assert_includes sections["trades_fields"], field, "#{locale} trades"
+        assert_includes checklist[:trades_fields], field, "#{locale} trades"
       end
+      assert_includes checklist[:open_positions_options], "Lot", "#{locale} open positions options"
     end
   end
 
