@@ -12,7 +12,10 @@ class Api::V1::TransactionsController < Api::V1::BaseController
   # `time` is optional metadata, not the moment the money moved. A value that
   # is not a wall-clock time casts to nil, which would silently drop the stored
   # time, so it is checked on the raw request value instead.
-  TIME_FORMAT = /\A(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\z/
+  #
+  # Accepts the same hour and minute forms as Setting::AUTO_SYNC_TIME_FORMAT
+  # (single-digit hours included), plus optional seconds.
+  TIME_FORMAT = /\A(?:[01]?\d|2[0-3]):[0-5]\d(?::[0-5]\d)?\z/
   INVALID_TIME_MESSAGE = "time must be HH:MM or HH:MM:SS".freeze
 
   # Ensure proper scope authorization for read vs write access
