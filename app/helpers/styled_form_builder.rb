@@ -144,7 +144,11 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       delimiter: delimiter,
       placeholder: "",
       hide_currency: true,
-      hide_symbol: true
+      hide_symbol: true,
+      # Not an amount copied from a statement: a pasted plain decimal is read
+      # as typed ("0.125" in German is 0.125, not 125); a grouped paste such
+      # as "1.234,56" is still read by the paste parser. Callers may override.
+      paste_hint: false
     }.merge(options))
   end
 

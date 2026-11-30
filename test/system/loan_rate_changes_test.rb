@@ -27,6 +27,27 @@ class LoanRateChangesTest < ApplicationSystemTestCase
     end
   end
 
+  # The paste parser reads "0.125" as grouping (125) in a German amount
+  # field; a decimal field reads a pasted plain decimal as typed.
+  test "a pasted plain decimal rate is read as typed, not as grouping" do
+    visit edit_loan_url(@account)
+    rate = find("input[name='account[accountable_attributes][interest_rate]']")
+    rate.set("")
+    page.execute_script(<<~JS, rate)
+      const [input] = arguments
+      const data = new DataTransfer()
+      data.setData("text/plain", "0.125")
+      input.focus()
+      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      if (input.value === "") input.value = "0.125"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    submitted = page.evaluate_script(<<~JS, rate)
+      (function (input) { return new FormData(input.form).get(input.name) })(arguments[0])
+    JS
+    assert_equal 0.125, submitted.to_d.to_f
+  end
+
   private
     def submitted_rate_rows
       page.evaluate_script(<<~JS)

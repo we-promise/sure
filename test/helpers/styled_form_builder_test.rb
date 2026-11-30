@@ -49,6 +49,8 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_equal "change", input["data-autosubmit-trigger-event"]
     assert_nil field.at("select")
     assert_includes field.at("[data-money-field-target='symbol']")["class"].split, "hidden"
+    # A pasted plain decimal is read as typed, not by the statement paste parser.
+    assert_equal "false", container["data-money-field-paste-hint-value"]
   end
 
   test "a decimal field without a step keeps every decimal of the value" do
