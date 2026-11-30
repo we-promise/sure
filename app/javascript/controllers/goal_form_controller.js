@@ -217,7 +217,7 @@ export default class extends Controller {
     if (precision === null) return result;
 
     // Rounded the way the money field submits it (fixedAmountText).
-    return precision === null ? result : Number(fixedAmountText(result, precision, raw));
+    return Number(fixedAmountText(result, precision, raw));
   }
 
   #money(value) {
