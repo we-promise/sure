@@ -250,6 +250,15 @@ class CreditCardsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a step-up rate beyond its column is refused, not a server error" do
+    patch credit_card_path(@account), params: {
+      account: { accountable_attributes: { id: @account.accountable_id, apr: 0, intro_apr_expires_on: "2027-01-05", after_intro_apr: 100_000_000 } }
+    }
+
+    assert_response :unprocessable_entity
+    assert_nil @account.reload.credit_card.after_intro_apr
+  end
+
   test "a minimum floor beyond its column is refused, not a server error" do
     patch credit_card_path(@account), params: {
       account: { accountable_attributes: { id: @account.accountable_id, minimum_payment_floor: 100_000_000 } }

@@ -42,7 +42,7 @@ class CreditCard < ApplicationRecord
   # from it. Either half alone says nothing, so each needs the other.
   validates :after_intro_apr, presence: { message: :required_with_expiry }, if: -> { intro_apr_expires_on.present? }
   validates :intro_apr_expires_on, presence: { message: :required_with_rate }, if: -> { after_intro_apr.present? }
-  validates :after_intro_apr, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :after_intro_apr, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
   validates :apr, presence: { message: :required_with_intro }, if: -> { intro_apr_expires_on.present? }
 
   # Clearing the end date removes the intro: the rate after it becomes the

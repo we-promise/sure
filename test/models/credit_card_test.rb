@@ -1651,15 +1651,18 @@ class CreditCardTest < ActiveSupport::TestCase
     assert card.valid?
   end
 
-  test "the step-up rate cannot be negative" do
+  test "the step-up rate is not negative and fits its column" do
     card = statement_card(close_day: 10, due_day: 26)
 
     card.assign_attributes(after_intro_apr: BigDecimal("-0.01"), intro_apr_expires_on: Date.new(2027, 1, 5))
     assert_not card.valid?
     assert card.errors.of_kind?(:after_intro_apr, :greater_than_or_equal_to)
 
-    card.assign_attributes(after_intro_apr: 0)
-    assert card.valid?
+    card.assign_attributes(after_intro_apr: 100_000_000)
+    assert_not card.valid?
+    assert card.errors.of_kind?(:after_intro_apr, :less_than)
+
+    [ 0, BigDecimal("99999999.99") ].each { |rate| card.assign_attributes(after_intro_apr: rate); assert card.valid?, "#{rate} should be valid" }
   end
 
   # 1,000 owed over the 30-day cycle 11 Sep - 10 Oct, the intro ending on
