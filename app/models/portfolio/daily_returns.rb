@@ -581,9 +581,10 @@ class Portfolio::DailyReturns
             -- position the provider no longer reports) was held at the open
             -- only for the units its trades sold on net, valued at the price
             -- they sold at, as each entry converts: every sale contributes
-            -- its share of that net (unheld_day). A buy is in neither the
-            -- close's holdings nor here. A rate missing for a priced trade
-            -- leaves its units out, and says so.
+            -- its share of that net (unheld_day). A buy with no holdings row
+            -- is not valued itself, only offsets that day's sales of the same
+            -- security. A rate missing for a priced trade leaves its units
+            -- out, and says so.
             COALESCE(SUM(CASE WHEN entries.entryable_type = 'Trade' AND trades.qty <> 0
                               THEN CASE WHEN journal_holdings.price IS NOT NULL
                                         THEN trades.qty * journal_holdings.price * journal_fx.rate
@@ -716,7 +717,8 @@ class Portfolio::DailyReturns
           ) journal_holdings ON TRUE
           -- For a sale of a security with no holdings row that day, the units
           -- all of that day's trades in it moved on net and the units its
-          -- sales moved, both negative when it sold more than it bought.
+          -- sales moved, both negative when it sold more than it bought. Read
+          -- only on the account's first row, as openings_by_date reads it.
           LEFT JOIN LATERAL (
             SELECT SUM(day_trades.qty) AS net_qty,
                    SUM(day_trades.qty) FILTER (WHERE day_trades.qty < 0) AS sold_qty
@@ -725,6 +727,9 @@ class Portfolio::DailyReturns
             WHERE entries.entryable_type = 'Trade'
               AND journal_holdings.price IS NULL
               AND trades.qty < 0
+              AND entries.date = (SELECT MIN(first_b.date) FROM balances first_b
+                                  WHERE first_b.account_id = entries.account_id
+                                    AND first_b.currency = entry_accounts.currency)
               AND day_entries.entryable_type = 'Trade'
               AND day_entries.account_id = entries.account_id
               AND day_entries.date = entries.date
