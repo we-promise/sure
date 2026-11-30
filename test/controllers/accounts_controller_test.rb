@@ -1449,10 +1449,29 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_match I18n.t("credit_cards.tabs.overview.estimated_interest_label"), response.body
       assert_match "$2.37 if not paid in full by Oct 26, 2026", response.body
-      assert_match I18n.t("credit_cards.tabs.overview.monthly_rate_label"), response.body
       assert_match I18n.t("credit_cards.tabs.overview.balance_carried_label"), response.body
-      assert_match "1.000%", response.body
+      # 12% / 365, the rate the interest line uses.
+      assert_match I18n.t("credit_cards.tabs.overview.daily_rate_label"), response.body
+      assert_match "0.03288%", response.body
+      assert_no_match "Monthly rate", response.body
+      I18n.available_locales.each do |locale|
+        refute I18n.exists?("credit_cards.tabs.overview.monthly_rate_label", locale), "#{locale} still has the monthly rate label"
+      end
+      assert_no_match "1.000%", response.body
     end
+  end
+
+  test "credit card overview shows the daily rate on the card's interest basis" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil, day_count_convention: "actual_360")
+
+    materialize_balances(account)
+    get account_url(account, tab: "overview")
+
+    assert_response :success
+    assert_match "0.03333%", response.body
+    assert_no_match "0.03288%", response.body
   end
 
   test "credit card overview dates the interest by the closed statement's due date after a late payment" do
@@ -1696,6 +1715,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26)
 
+    # Keep an activity date equal to the upcoming due date, regardless of
+    # when fixtures were loaded. It is valid outside the billing summary.
+    entries(:transfer_in).update!(date: Date.new(2026, 11, 26))
+
     # Read after the 26th: the due date has rolled to the statement still
     # building, and the cardholder has paid down more than that statement has
     # accrued. The credit is the fact worth stating; a due date here would
@@ -1714,10 +1737,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
-      # Scoped to the summary, since the activity list also shows fixture
-      # entries dated from the real clock.
-      assert_select "[data-testid='credit-card-summary-grid']", text: /#{I18n.l(Date.new(2026, 11, 26), format: :long)}/, count: 0
+      due_date_label = I18n.l(Date.new(2026, 11, 26), format: :long)
+      assert_match due_date_label, response.body
+      assert_select '[data-testid="credit-card-summary-grid"]', count: 1 do |summary|
+        assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), summary.text
+        assert_no_match due_date_label, summary.text
+      end
     end
   end
 
