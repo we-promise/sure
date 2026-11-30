@@ -375,9 +375,10 @@ class InvestmentStatement
 
   # How many investment accounts #period_return_trend leaves out of the
   # period because what a first row opened holding is unknown: a journal out
-  # at price 0 with no usable price that day.
+  # with nothing to price it that day. One already counted by
+  # #period_return_unconvertible_count is not counted again.
   def period_return_unpriced_count(period: Period.current_month)
-    period_return_unpriced_journal_account_ids(period).length
+    (period_return_unpriced_journal_account_ids(period) - period_return_unconvertible_account_ids(period)).length
   end
 
   # An account with a balance in a currency that has no rate into the family
@@ -1281,8 +1282,8 @@ class InvestmentStatement
       )
     end
 
-    # Accounts whose first row journals units out at price 0 with no usable
-    # price that day (`unpriced_journal`, #period_return_opening_trades_sql):
+    # Accounts whose first row journals units out with nothing to price them
+    # that day (`unpriced_journal`, #period_return_opening_trades_sql):
     # those units count in what the day moved at no value, so what the row
     # opened holding is short of them.
     def period_return_unpriced_journal_account_ids(period)
@@ -1334,8 +1335,8 @@ class InvestmentStatement
     # is left out, see #period_return_unconvertible_trade_account_ids), else
     # at the table's. A buy with no holdings row is not valued itself, only
     # offsets that day's sales of the same security. `unpriced_journal` marks
-    # a journal out at price 0 with no usable price that day (no holdings row,
-    # or one at 0), whose units are valued at nothing (see
+    # a journal out with nothing to price it that day (no holdings row and no
+    # price on the trade, or a row at 0), whose units are valued at nothing (see
     # #period_return_unpriced_journal_account_ids). Binds :account_ids,
     # :start_date and :end_date; the caller splices the stored rate in with
     # #splice_opening_trade_rate.
@@ -1349,8 +1350,9 @@ class InvestmentStatement
                CASE WHEN h.price IS NULL AND COALESCE(e.currency, a.currency) <> a.currency
                     THEN #{OPENING_TRADE_RATE_MARKER} END AS stored_rate,
                (t.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' AND e.amount = 0
-                AND t.qty < 0 AND NOT COALESCE(t.price > 0, false)
-                AND ((h.price IS NULL AND unheld_day.net_qty < 0) OR h.price <= 0)) AS unpriced_journal
+                AND t.qty < 0
+                AND ((h.price IS NULL AND NOT COALESCE(t.price > 0, false) AND unheld_day.net_qty < 0)
+                     OR h.price <= 0)) AS unpriced_journal
         FROM balances b
         JOIN accounts a ON a.id = b.account_id
         JOIN entries e ON e.account_id = b.account_id AND e.date = b.date AND e.entryable_type = 'Trade'

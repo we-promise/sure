@@ -598,14 +598,15 @@ class Portfolio::DailyReturns
                                   OR (journal_holdings.price IS NULL AND trades.qty < 0 AND trades.price > 0
                                       AND unheld_day.net_qty < 0
                                       AND (entry_fx.rate IS NULL OR fx.rate IS NULL)))), false) AS traded_rate_missing,
-            -- A journal out at price 0 counts in the units the day moved but
-            -- adds no value to them when its security has no usable price
-            -- that day: no holdings row (its units then count in the net
-            -- sale), or a row priced at 0. What the first row opened holding
-            -- is then short of them, and says so.
+            -- A journal out counts in the units the day moved but adds no
+            -- value to them when nothing prices it that day: no holdings row
+            -- and no price on the trade (its units then count in the net
+            -- sale), or a row priced at 0, which values it whatever the trade
+            -- says. What the first row opened holding is then short of them,
+            -- and says so.
             COALESCE(BOOL_OR(#{fragment(:journal_predicate)} AND trades.qty < 0
-                             AND NOT COALESCE(trades.price > 0, false)
-                             AND ((journal_holdings.price IS NULL AND unheld_day.net_qty < 0)
+                             AND ((journal_holdings.price IS NULL AND NOT COALESCE(trades.price > 0, false)
+                                   AND unheld_day.net_qty < 0)
                                   OR journal_holdings.price <= 0)), false) AS traded_unpriced,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'income'
                               THEN -entries.amount * entry_fx.rate * fx.rate ELSE 0 END), 0) AS income,
