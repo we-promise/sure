@@ -62,10 +62,14 @@ class RedbarkAccount::Processor
   private
 
     # A Fiskil card's limit is what it owes plus what it can still spend.
-    # CDR's current balance includes pending charges, so the sum holds while
-    # one is pending. Plaid's available balance excludes them, and a blank or
-    # unrecognised provider's sign convention is unconfirmed, so neither gets
-    # a limit, and a limit Redbark wrote on such a card is cleared. `owed` is
+    # CDR defines currentBalance as the balance owing at this time and
+    # availableBalance as the funds available for transfer, and says nothing
+    # of pending charges; the sum has been checked against one live card.
+    # Plaid documents a credit account's available balance as the limit less
+    # the current balance and any pending outflows, so its sum falls short
+    # while a charge is pending. A blank or unrecognised provider's sign
+    # convention is unconfirmed. Neither gets a limit, and a limit Redbark
+    # wrote on such a card is cleared. `owed` is
     # the balance update_account_balance already normalised, positive when
     # owing and negative when in credit. The sum is rounded to the column's
     # cents, so the stored limit and its enrichment row agree. Written through
