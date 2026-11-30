@@ -26,8 +26,11 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
 
-      - name: Scan for security vulnerabilities in Ruby dependencies
+      - name: Scan Ruby application code for security vulnerabilities
         run: bin/brakeman --no-pager
+
+      - name: Audit Ruby dependencies against current advisories
+        run: bundle exec bundler-audit check --update
 
   scan_js:
     runs-on: ubuntu-24.04
