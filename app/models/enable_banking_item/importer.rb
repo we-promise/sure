@@ -1415,12 +1415,12 @@ class EnableBankingItem::Importer
 
     def counterparty_identifier_for_content_key(tx, direction)
       account_key, agent_key, additional_key = counterparty_field_keys(direction)
-      # Read the way EnableBankingEntry::Processor stores it, normalized and
-      # with its scheme: differently formatted copies of one identifier must
-      # produce the same content key, and an IBAN never equals a national
-      # account number that happens to share its digits.
+      # Only an IBAN tells copies apart: some ASPSPs send the IBAN on one copy
+      # and only another account id on the next, which must still collapse.
+      # Normalized the way EnableBankingEntry::Processor reads it, so
+      # differently formatted copies produce the same key.
       identification = EnableBankingEntry::Processor.counterparty_identification(tx[account_key], tx[agent_key], tx[additional_key])
-      identification && identification.values_at(:scheme, :clearing_member_id, :identifier).compact.join(":")
+      identification[:identifier] if identification&.dig(:scheme) == "IBAN"
     end
 
     # Mirrors EnableBankingEntry::Processor#counterparty_account_info's own

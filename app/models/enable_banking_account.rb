@@ -167,21 +167,24 @@ class EnableBankingAccount < ApplicationRecord
     end
 
     other = raw_account_id_hash["other"]
-    identifier = BankAccountIdentifiable.normalize(other.is_a?(Hash) ? other["identification"] : nil)
+    raw_identifier = other.is_a?(Hash) ? other["identification"] : nil
+    identifier = BankAccountIdentifiable.normalize(raw_identifier) if raw_identifier.is_a?(String)
     return if identifier.nil?
 
     clearing = servicer.is_a?(Hash) ? servicer["clearing_system_member_id"] : nil
     clearing_system = clearing.is_a?(Hash) ? clearing["clearing_system_id"].to_s.upcase.presence : nil
     clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
+    member_id = clearing["member_id"] if clearing_system && clearing["member_id"].is_a?(String)
+    member_id = BankAccountIdentifiable.normalize(member_id)
     # A BBAN is only checked against its bank code, so without one it is kept
     # as another identifier.
-    bban = other["scheme_name"].to_s.upcase == "BBAN" && clearing_system.present?
+    bban = other["scheme_name"].to_s.upcase == "BBAN" && member_id.present?
     {
       account_identifier: identifier,
       account_identifier_scheme: bban ? "BBAN" : "OTHER",
       bank_bic: bic,
-      bank_clearing_system: clearing_system,
-      bank_clearing_member_id: (clearing["member_id"] if clearing_system)
+      bank_clearing_system: (clearing_system if member_id),
+      bank_clearing_member_id: member_id
     }.compact
   end
 
@@ -208,8 +211,15 @@ class EnableBankingAccount < ApplicationRecord
 
       # A plain update, not enrich_attribute: that logs the value to
       # data_enrichments, which is not encrypted. An identifier that fails
-      # validation is left out rather than failing the sync.
-      target.update(identification)
+      # validation never fails the sync: an account number whose bank code or
+      # format doesn't check out is kept as another identifier, and anything
+      # still invalid is left out.
+      next if target.update(identification)
+
+      target.restore_attributes
+      if identification[:account_identifier_scheme] == "BBAN"
+        target.update(identification.merge(account_identifier_scheme: "OTHER").except(:bank_clearing_system, :bank_clearing_member_id))
+      end
     end
   end
 
