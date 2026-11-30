@@ -1,6 +1,6 @@
 class IncomeStatement::Totals
   # Bump when TotalsRow changes: persisted rows must deserialize with this shape.
-  CACHE_VERSION = "v3"
+  CACHE_VERSION = "v4"
 
   include IncomeStatement::ScopedTransactionsQuery
 
@@ -22,12 +22,17 @@ class IncomeStatement::Totals
     return [] if @included_account_ids&.empty?
 
     ActiveRecord::Base.connection.select_all(query_sql).map do |row|
+      # The query's total is NULL when no entry in the group had an exchange
+      # rate to the family currency, as opposed to a recorded 0.
+      total = row["total"]
+
       TotalsRow.new(
         parent_category_id: row["parent_category_id"],
         category_id: row["category_id"],
         classification: row["classification"],
-        total: row["total"],
+        total: total || BigDecimal("0"),
         transactions_count: row["transactions_count"],
+        any_converted: !total.nil?,
         is_uncategorized_investment: row["is_uncategorized_investment"],
         month: row["month"]&.to_date
       )
@@ -35,7 +40,9 @@ class IncomeStatement::Totals
   end
 
   private
-    TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :is_uncategorized_investment, :month) do
+    # any_converted is false when no entry in the group had an exchange rate to
+    # the family currency, so its total of 0 is not a recorded 0.
+    TotalsRow = Data.define(:parent_category_id, :category_id, :classification, :total, :transactions_count, :any_converted, :is_uncategorized_investment, :month) do
       def initialize(month: nil, **rest) = super
     end
 
@@ -73,7 +80,7 @@ class IncomeStatement::Totals
           c.id as category_id,
           c.parent_id as parent_category_id,
           #{classification_sql("at")} as classification,
-          ABS(COALESCE(SUM(#{converted_amount_sql("at")}), 0)) as total,
+          ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as transactions_count,
           false as is_uncategorized_investment
         FROM (#{@transactions_scope.to_sql}) at
@@ -97,7 +104,7 @@ class IncomeStatement::Totals
           c.id as category_id,
           c.parent_id as parent_category_id,
           #{classification_sql("at")} as classification,
-          ABS(COALESCE(SUM(#{converted_amount_sql("at")}), 0)) as total,
+          ABS(SUM(#{converted_amount_sql("at")})) as total,
           COUNT(ae.id) as entry_count,
           false as is_uncategorized_investment#{",\n          date_trunc('month', ae.date)::date as month" if @group_by_month}
         FROM (#{@transactions_scope.to_sql}) at
