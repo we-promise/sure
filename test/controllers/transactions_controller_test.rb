@@ -21,6 +21,20 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
+  test "show disables the calculator and operator buttons of a locked amount" do
+    entry = create_transaction(amount: 100, name: "Linked", account: accounts(:depository))
+    entry.update!(external_id: "bank-123", source: "plaid")
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "input[data-money-field-target=amount][disabled]", count: 1
+    assert_select "button[data-money-field-target=toggle][disabled]", count: 1
+    # "+", "−", "×", "÷" and "=": none may change the disabled amount.
+    assert_select "[data-money-field-target=operators] button", count: 5
+    assert_select "[data-money-field-target=operators] button:not([disabled])", count: 0
+  end
+
   test "show lists split rows in the order they were entered" do
     entry = create_transaction(amount: 100, name: "Split parent", account: accounts(:depository))
     entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
