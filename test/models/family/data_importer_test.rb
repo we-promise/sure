@@ -958,6 +958,17 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "DE89370400440532013000", merchant.reload.account_identifier # pipelock:ignore IBAN
   end
 
+  test "imports a merchant whose account identification is invalid without it" do
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    Family::DataImporter.new(@family, build_ndjson([
+      { type: "Merchant", data: { id: "merchant-1", name: "Landlord", account_identifier: "12345678" } }
+    ]), import_session: session).import!
+
+    merchant = @family.merchants.find_by!(name: "Landlord")
+    assert_nil merchant.account_identifier
+  end
+
   test "imports recurring transactions with remapped account and merchant references" do
     ndjson = build_ndjson([
       {
