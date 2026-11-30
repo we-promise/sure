@@ -234,6 +234,28 @@ class Portfolio::DailyReturns
     SQL
   end
 
+  # A stored rate as Balance::SyncCache finds one for an entry, through
+  # ExchangeRate.find_or_fetch_rate: the entry's own date, else the nearest
+  # rate up to NEAREST_RATE_LOOKBACK_DAYS before it. Never carried further
+  # forward and never back, unlike #rate_lookup: past that window SyncCache
+  # asks the provider, and when the provider has nothing (or there is none,
+  # as on some self-hosted instances) it drops the entry from the balance.
+  # Whatever the provider did return it stored, so it is in the table.
+  # Money#exchange_to refuses a non-positive rate, so that is NULL too.
+  # InvestmentStatement#period_return_trend reads it too.
+  def self.entry_rate_lookup(currency_expression, date_expression, to:)
+    <<~SQL.squish
+      CASE
+        WHEN #{currency_expression} = #{to} THEN 1::numeric
+        ELSE (SELECT CASE WHEN r.rate > 0 THEN r.rate END FROM exchange_rates r
+               WHERE r.from_currency = #{currency_expression}
+                 AND r.to_currency = #{to}
+                 AND r.date BETWEEN #{date_expression} - #{ExchangeRate::Provided::NEAREST_RATE_LOOKBACK_DAYS} AND #{date_expression}
+               ORDER BY r.date DESC LIMIT 1)
+      END
+    SQL
+  end
+
   private
     def decimal(value)
       return BigDecimal(0) if value.nil?
@@ -554,22 +576,26 @@ class Portfolio::DailyReturns
             -- The units every trade moved (a buy, a sale, a journal), at the
             -- day's price from the same holdings row and in the same two steps
             -- as a journal's value: what openings_by_date takes out of a first
-            -- row's holdings to leave the units it held at the open. A sale
-            -- with no holdings row that day (it emptied a position the provider
-            -- no longer reports) is valued at its own price, as the entry
-            -- converts; a buy with none is in neither the close's holdings nor
-            -- here. A rate missing for a priced trade leaves its units out, and
-            -- says so.
+            -- row's holdings to leave the units it held at the open. A
+            -- security with no holdings row that day (its sales emptied a
+            -- position the provider no longer reports) was held at the open
+            -- only for the units its trades sold on net, valued at the price
+            -- they sold at, as each entry converts: every sale contributes
+            -- its share of that net (unheld_day). A buy is in neither the
+            -- close's holdings nor here. A rate missing for a priced trade
+            -- leaves its units out, and says so.
             COALESCE(SUM(CASE WHEN entries.entryable_type = 'Trade' AND trades.qty <> 0
                               THEN CASE WHEN journal_holdings.price IS NOT NULL
                                         THEN trades.qty * journal_holdings.price * journal_fx.rate
                                         WHEN trades.qty < 0
                                         THEN trades.qty * trades.price * entry_fx.rate * fx.rate
+                                             * LEAST(unheld_day.net_qty, 0) / unheld_day.sold_qty
                                    END
                          END), 0) AS traded_value,
             COALESCE(BOOL_OR(entries.entryable_type = 'Trade' AND trades.qty <> 0
                              AND ((journal_holdings.price > 0 AND journal_fx.rate IS NULL)
                                   OR (journal_holdings.price IS NULL AND trades.qty < 0 AND trades.price > 0
+                                      AND unheld_day.net_qty < 0
                                       AND (entry_fx.rate IS NULL OR fx.rate IS NULL)))), false) AS traded_rate_missing,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'income'
                               THEN -entries.amount * entry_fx.rate * fx.rate ELSE 0 END), 0) AS income,
@@ -688,6 +714,23 @@ class Portfolio::DailyReturns
             ORDER BY (h.currency = COALESCE(entries.currency, entry_accounts.currency)) DESC, h.currency
             LIMIT 1
           ) journal_holdings ON TRUE
+          -- For a sale of a security with no holdings row that day, the units
+          -- all of that day's trades in it moved on net and the units its
+          -- sales moved, both negative when it sold more than it bought.
+          LEFT JOIN LATERAL (
+            SELECT SUM(day_trades.qty) AS net_qty,
+                   SUM(day_trades.qty) FILTER (WHERE day_trades.qty < 0) AS sold_qty
+            FROM entries day_entries
+            JOIN trades day_trades ON day_trades.id = day_entries.entryable_id
+            WHERE entries.entryable_type = 'Trade'
+              AND journal_holdings.price IS NULL
+              AND trades.qty < 0
+              AND day_entries.entryable_type = 'Trade'
+              AND day_entries.account_id = entries.account_id
+              AND day_entries.date = entries.date
+              AND day_trades.security_id = trades.security_id
+              AND NOT EXISTS (SELECT 1 FROM entries split_children WHERE split_children.parent_entry_id = day_entries.id)
+          ) unheld_day ON TRUE
           -- Converted from the HOLDING's currency, which is the one its price
           -- is quoted in, in the two steps the balance takes: into the
           -- account's currency at the holding's date, as Balance::SyncCache
@@ -962,10 +1005,15 @@ class Portfolio::DailyReturns
                          - COALESCE(fa.traded_value, 0) - COALESCE(fc.carried_flow, 0)), 0) AS opened_value,
             BOOL_OR((fb.net_market_flows + fb.non_cash_inflows - fb.non_cash_outflows <> 0
                      AND sa.currency <> :target_currency AND op.rate IS NULL)
-                    OR COALESCE(fa.traded_rate_missing, false)) AS opening_rate_missing
+                    OR COALESCE(fa.traded_rate_missing, false)) AS opening_rate_missing,
+            -- Its holdings valued at 1:1 for want of a rate, so the value
+            -- that opened is unknown. Kept apart from opening_rate_missing,
+            -- which rate_missing already has from holdings_at_parity.
+            BOOL_OR(fb.holdings_valued_at_parity) AS opening_at_parity
           FROM scoped_accounts sa
           JOIN LATERAL (
-            SELECT b.date, b.start_non_cash_balance, b.non_cash_inflows, b.non_cash_outflows, b.net_market_flows, b.flows_factor
+            SELECT b.date, b.start_non_cash_balance, b.non_cash_inflows, b.non_cash_outflows, b.net_market_flows, b.flows_factor,
+                   b.holdings_valued_at_parity
             FROM balances b
             WHERE b.account_id = sa.id
               AND b.currency = sa.currency
@@ -1013,11 +1061,12 @@ class Portfolio::DailyReturns
           -- what else it repriced from zero, only the external journals' own
           -- shortfall is. An account arriving or departing at no rate is one
           -- too: its value is the composition_flow the line adds. So are the
-          -- positions a first row opened holding, on the period's first day as
-          -- well, where they are the value_open the line starts from.
+          -- positions a first row opened holding, short of a rate or valued
+          -- at 1:1, on the period's first day as well, where they are the
+          -- value_open the line starts from.
           (COALESCE(f.contribution_rate_missing, false) OR COALESCE(cj.carry_rate_missing, false)
            OR COALESCE(arr.arrival_rate_missing, false) OR COALESCE(dep.departure_rate_missing, false)
-           OR COALESCE(o.opening_rate_missing, false)) AS contribution_rate_missing,
+           OR COALESCE(o.opening_rate_missing, false) OR COALESCE(o.opening_at_parity, false)) AS contribution_rate_missing,
           (COALESCE(f.contribution_journal_unpriced, false)
            OR COALESCE(cj.carry_contribution_incomplete, false)) AS contribution_journal_unpriced,
           COALESCE(arr.arrived_value, 0)
@@ -1108,25 +1157,8 @@ class Portfolio::DailyReturns
       SQL
     end
 
-    # A stored rate as Balance::SyncCache finds one for an entry, through
-    # ExchangeRate.find_or_fetch_rate: the entry's own date, else the nearest
-    # rate up to NEAREST_RATE_LOOKBACK_DAYS before it. Never carried further
-    # forward and never back, unlike #rate_lookup: past that window SyncCache
-    # asks the provider, and when the provider has nothing (or there is none,
-    # as on some self-hosted instances) it drops the entry from the balance.
-    # Whatever the provider did return it stored, so it is in the table.
-    # Money#exchange_to refuses a non-positive rate, so that is NULL too.
     def entry_rate_lookup(currency_expression, date_expression, to:)
-      <<~SQL.squish
-        CASE
-          WHEN #{currency_expression} = #{to} THEN 1::numeric
-          ELSE (SELECT CASE WHEN r.rate > 0 THEN r.rate END FROM exchange_rates r
-                 WHERE r.from_currency = #{currency_expression}
-                   AND r.to_currency = #{to}
-                   AND r.date BETWEEN #{date_expression} - #{ExchangeRate::Provided::NEAREST_RATE_LOOKBACK_DAYS} AND #{date_expression}
-                 ORDER BY r.date DESC LIMIT 1)
-        END
-      SQL
+      self.class.entry_rate_lookup(currency_expression, date_expression, to: to)
     end
 
     def entry_custom_rate_sql
