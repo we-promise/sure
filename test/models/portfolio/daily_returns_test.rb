@@ -1003,6 +1003,22 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
   end
 
+  # The row's zero values the journal, not the trade's price.
+  test "an internal journal out priced on the trade with a holdings row at price 0 on an arrival's first row makes contributions incomplete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 5)
+    sell_trade account: arriving, date: @day_two, qty: 5, price: 110
+    arriving.entries.create!(
+      name: "Journal", date: @day_two, amount: 0, currency: "USD",
+      entryable: Trade.new(security: security_under_test, qty: -5, price: 110, currency: "USD",
+                           investment_activity_label: "Transfer")
+    )
+    arriving.holdings.create!(security: security_under_test, date: @day_two, qty: 0, price: 0, amount: 0, currency: "USD")
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 550, market_flow: 550, sold: 550
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
   # More bought than journalled out: nothing left on net, so nothing opened.
   test "an internal zero-priced journal out beside a larger buy on an arrival's first row leaves contributions complete" do
     arriving = create_portfolio_account(family: @family)
