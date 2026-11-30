@@ -198,11 +198,13 @@ export default class extends Controller {
     // expression; anything else typed or dropped in is not entered at all.
     // The operator glyphs (×, ÷, −) and the letter x are entered as the
     // operator they mean, never dropped: dropping the × or x from "12×4" or
-    // "12x4" would leave the amount 124.
+    // "12x4" would leave the amount 124. For the same reason an exponent
+    // marker (e) is entered as typed, so "1e3" shows as invalid instead of
+    // being saved as 13.
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
-    if (typedOrDropped && /[^\d.,+\-*/\s]/.test(inserted)) {
+    if (typedOrDropped && /[^\d.,+\-*/\seE]/.test(inserted)) {
       event.preventDefault();
       return;
     }

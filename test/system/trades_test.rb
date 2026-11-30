@@ -48,6 +48,21 @@ class TradesTest < ApplicationSystemTestCase
     assert_equal "0.123456789012345678", qty.value
   end
 
+  # A number input read ".5" as 0.5 and rejected "1e3" only by showing it;
+  # filtering the e out would save 13 instead.
+  test "a quantity reads a leading decimal and keeps an exponent visible as invalid" do
+    open_new_trade_modal
+
+    qty = find_field("Quantity")
+    qty.send_keys ".5"
+    assert_equal "", qty.evaluate_script("this.validationMessage")
+
+    qty.fill_in with: ""
+    qty.send_keys "1e3"
+    assert_equal "1e3", qty.value
+    assert_not_equal "", qty.evaluate_script("this.validationMessage")
+  end
+
   test "can create buy transaction" do
     shares_qty = 25
 

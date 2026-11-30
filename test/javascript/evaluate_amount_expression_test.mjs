@@ -912,3 +912,22 @@ describe("fixedAmountText", () => {
     assert.equal(fixedAmountText(150000, 0, "150.000"), "150000")
   })
 })
+
+describe("leading separator and exponent", () => {
+  it("reads a decimal without a leading digit, as a number input did", () => {
+    assert.equal(evaluateAmountExpression(".5"), 0.5)
+    assert.equal(evaluateAmountExpression(",5"), 0.5)
+    assert.equal(evaluateAmountExpression("-.5"), -0.5)
+    assert.equal(evaluateAmountExpression("12+.5"), 12.5)
+    assert.equal(plainNumberText(".5"), "0.5")
+    assert.equal(plainNumberText("-,25"), "-0.25")
+    assert.equal(fixedPlainNumberText(".005", 2), "0.01")
+  })
+
+  it("still rejects a bare separator and exponent notation", () => {
+    assert.equal(evaluateAmountExpression("."), null)
+    assert.equal(evaluateAmountExpression("1e3"), null)
+    assert.equal(plainNumberText("."), null)
+    assert.equal(plainNumberText(""), null)
+  })
+})

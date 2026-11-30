@@ -17,11 +17,13 @@ export function normalizeOperators(value) {
 }
 
 // A valid number token: an optional sign, then a digit, then any run of
-// digits/dot/comma. Anything else (letters, an empty token, a bare sign) is
-// not a number, so the whole input is rejected rather than silently parsed
-// to 0. This is a coarse character-class check only — parseTypedNumber below
-// still validates that at most one separator is present.
-const NUMBER = /^[+-]?\d[\d.,]*$/
+// digits/dot/comma, or a separator followed by digits (".5", as a number
+// input accepted it). Anything else (letters, an empty token, a bare sign,
+// exponent notation) is not a number, so the whole input is rejected
+// rather than silently parsed to 0. This is a coarse character-class check
+// only — parseTypedNumber below still validates that at most one separator
+// is present.
+const NUMBER = /^[+-]?(?:\d[\d.,]*|[.,]\d+)$/
 
 // A sane upper bound on how long a single number token can be. Nothing
 // resembling a real amount needs more than this; without a cap a
@@ -170,7 +172,8 @@ function parseTypedNumber(token, { separator, precision, limit } = {}) {
     const decimalChar = separators[0]
     if (separator && decimalChar !== separator) return null
 
-    const shape = decimalChar === "." ? /^\d+\.\d*$/ : /^\d+,\d*$/
+    // "12.", "12.5" and ".5" (as a number input accepted it), not a bare ".".
+    const shape = decimalChar === "." ? /^(?:\d+\.\d*|\.\d+)$/ : /^(?:\d+,\d*|,\d+)$/
     if (!shape.test(unsigned)) return null
 
     normalized = unsigned.replace(decimalChar, ".")
@@ -383,14 +386,16 @@ export function formatUnroundedAmount(amount) {
 // for anything else (an expression, grouping). An unrounded field submits
 // such text as typed rather than through a JS number, which keeps only about
 // 16 significant digits, so a share quantity with 18 decimals is not shortened.
-const PLAIN_NUMBER = /^([+-]?)(\d+)(?:[.,](\d+))?$/
+const PLAIN_NUMBER = /^([+-]?)(\d*)(?:[.,](\d+))?$/
 
 export function plainNumberText(text) {
   const match = typeof text === "string" ? text.trim().match(PLAIN_NUMBER) : null
-  if (!match) return null
+  if (!match || (match[2] === "" && match[3] === undefined)) return null
 
   const sign = match[1] === "-" ? "-" : ""
-  return match[3] === undefined ? `${sign}${match[2]}` : `${sign}${match[2]}.${match[3]}`
+  // ".5" is 0.5.
+  const whole = match[2] === "" ? "0" : match[2]
+  return match[3] === undefined ? `${sign}${whole}` : `${sign}${whole}.${match[3]}`
 }
 
 // Rounds a plain number's text to `precision` decimals, digit by digit, so
