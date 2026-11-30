@@ -763,7 +763,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "prefers the iban-confirmed candidate when two equally-plausible options exist" do
-    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     confirmed_outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
     confirmed_outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
@@ -779,7 +779,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "prefers the iban-confirmed destination when one outflow fits two inflows" do
-    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
     outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
@@ -796,7 +796,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "a confirmed iban does not widen the date window" do
-    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow = create_transaction(date: 10.days.ago.to_date, account: @depository, amount: 500)
     outflow.transaction.update!(counterparty_iban_last4: "3000", counterparty_own_account: @credit_card)
     create_transaction(date: Date.current, account: @credit_card, amount: -500)
@@ -807,7 +807,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "does not prefer a candidate whose counterparty iban does not match" do
-    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
 
     closest_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
 
@@ -827,8 +827,8 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     # which alone would confirm the match. But the inflow transaction itself
     # recorded a DIFFERENT counterparty IBAN than the outflow account's own -- the destination bank says this money came
     # from somewhere else, so the IBAN signal must not override the date order.
-    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
-    @depository.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @depository.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     closest_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
 
@@ -845,8 +845,8 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "prefers a candidate when the inflow side's own counterparty iban agrees with the outflow account" do
-    @credit_card.update!(iban: "DE89370400440532013000") # pipelock:ignore IBAN
-    @depository.update!(iban: "AT611904300234573201") # pipelock:ignore IBAN
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    @depository.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
 
     create_transaction(date: Date.current, account: @depository, amount: 500)
 

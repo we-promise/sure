@@ -54,10 +54,10 @@ module Accountable
       subtype_label_for(subtype, format: :long)
     end
 
-    # Whether accounts of this type can have an IBAN. Only types that are
-    # held at a bank and can send or receive transfers do; assets such as a
-    # vehicle or a property have none.
-    def supports_iban?
+    # Whether accounts of this type can have a bank account identifier (IBAN or
+    # account number). Only types held at a bank that send or receive transfers
+    # do; assets such as a vehicle or a property have none.
+    def supports_account_identifier?
       false
     end
 
