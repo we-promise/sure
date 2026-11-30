@@ -18,6 +18,8 @@ class MonobankItem::Importer
     @monobank_item = monobank_item
     @monobank_provider = monobank_provider
     @statement_requests_remaining = self.class.max_statement_requests_per_sync
+    @skipped_accounts = []
+    @rate_limited_at = nil
   end
 
   # Maximum statement requests one sync may spend, across all of the item's accounts.
@@ -57,7 +59,9 @@ class MonobankItem::Importer
       accounts_failed: account_stats[:failed],
       transactions_imported: transaction_stats[:imported],
       transactions_failed: transaction_stats[:failed],
-      accounts_skipped: transaction_stats[:skipped]
+      accounts_skipped: @skipped_accounts.size,
+      skipped_accounts: @skipped_accounts,
+      rate_limited_at: @rate_limited_at
     }
   end
 
@@ -157,6 +161,7 @@ class MonobankItem::Importer
       accounts.each do |monobank_account|
         if statement_requests_remaining <= 0
           stats[:skipped] += 1
+          record_skip(monobank_account, "budget")
           Rails.logger.info(
             "MonobankItem::Importer - Statement request budget exhausted, deferring account " \
             "#{monobank_account.id} to the next sync"
@@ -169,6 +174,7 @@ class MonobankItem::Importer
           stats[:imported] += result[:transactions_count]
         elsif result[:skipped]
           stats[:skipped] += 1
+          record_skip(monobank_account, result[:reason])
         else
           stats[:failed] += 1
         end
@@ -326,7 +332,7 @@ class MonobankItem::Importer
     rescue Provider::Monobank::RateLimitError => e
       Rails.logger.warn "MonobankItem::Importer - Monobank rate limit hit for account #{monobank_account.id}"
       capture_sync_error("Rate limited while fetching statement", e, monobank_account: monobank_account, level: "warn")
-      { success: false, skipped: true, transactions_count: 0 }
+      { success: false, skipped: true, reason: "rate_limited", transactions_count: 0 }
     rescue Provider::Monobank::Error => e
       mark_requires_update!(monobank_account: monobank_account) if e.failure_code.in?([ :unauthorized, :access_forbidden ])
       Rails.logger.error "MonobankItem::Importer - Monobank API error for account #{monobank_account.id}: #{e.failure_code}"
@@ -529,6 +535,10 @@ class MonobankItem::Importer
     # legitimately. Like a throttled statement that is a skip, not a broken connection:
     # nothing was fetched, the connection stays healthy, the next sync picks it up.
     def throttled_result
+      monobank_item.monobank_accounts.joins(:account).merge(Account.visible).each do |monobank_account|
+        record_skip(monobank_account, "rate_limited")
+      end
+
       {
         success: true,
         accounts_updated: 0,
@@ -536,7 +546,9 @@ class MonobankItem::Importer
         accounts_failed: 0,
         transactions_imported: 0,
         transactions_failed: 0,
-        accounts_skipped: monobank_item.monobank_accounts.joins(:account).merge(Account.visible).count
+        accounts_skipped: @skipped_accounts.size,
+        skipped_accounts: @skipped_accounts,
+        rate_limited_at: @rate_limited_at
       }
     end
 
@@ -550,7 +562,21 @@ class MonobankItem::Importer
         accounts_failed: 0,
         transactions_imported: 0,
         transactions_failed: 0,
-        accounts_skipped: 0
+        accounts_skipped: 0,
+        skipped_accounts: [],
+        rate_limited_at: nil
+      }
+    end
+
+    # Note an account this sync did not refresh, and why, so the syncer can tell the
+    # user it is waiting for the next sync. +reason+ is "budget" or "rate_limited".
+    def record_skip(monobank_account, reason)
+      @rate_limited_at ||= Time.current if reason == "rate_limited"
+
+      @skipped_accounts << {
+        monobank_account_id: monobank_account.id,
+        name: monobank_account.current_account&.name || monobank_account.name,
+        reason: reason
       }
     end
 end
