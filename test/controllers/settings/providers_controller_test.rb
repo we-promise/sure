@@ -818,16 +818,14 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_includes I18n.t("settings.providers.ibkr_panel.sections.open_positions_options"), "Summary only"
   end
 
-  # Read as the app resolves them: a locale's checklist is not always in the
-  # same file.
+  # Read as the app resolves them, for every locale: a checklist is not always
+  # in the same file, and a locale can translate only some of its lines.
   test "every locale's Flex Query checklist lists the fields the import reads" do
-    sections = I18n.available_locales.to_h do |locale|
-      [ locale, I18n.t("settings.providers.ibkr_panel.sections", locale: locale, fallback: false, default: {}) ]
-    end.select { |_, checklist| checklist[:open_positions_fields] }
+    I18n.available_locales.each do |locale|
+      checklist = %i[open_positions_fields trades_fields open_positions_options].index_with do |key|
+        I18n.t("settings.providers.ibkr_panel.sections.#{key}", locale: locale)
+      end
 
-    assert_includes sections.keys, :en
-    assert_includes sections.keys, :nb
-    sections.each do |locale, checklist|
       [ "Position Value", "Cost Basis Money", "Description", "Level of Detail" ].each do |field|
         assert_includes checklist[:open_positions_fields], field, "#{locale} open positions"
       end
