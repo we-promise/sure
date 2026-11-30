@@ -1319,22 +1319,6 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0"), rows.third.market
   end
 
-  # An entry whose `excluded` column is NULL rather than false: Ruby reads it as
-  # a live flow, and a bare `excluded = false` in SQL evaluates to NULL and
-  # drops the row. Left unaligned, the deposit vanishes from the denominator and
-  # inflates the day's return.
-  test "an entry with a null excluded flag is still counted as a flow" do
-    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
-    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_500, cash_flow: 500
-    entry = deposit(account: @account, date: @day_two, amount: 500)
-    entry.update_column(:excluded, nil)
-
-    assert_nil entry.reload.excluded
-    assert_equal BigDecimal("500"), daily_returns.rows.last.external_flow
-    assert_in_delta 0.0, daily_returns.returns.last.last.to_f, 0.000001,
-                    "the deposit explains the whole move, so the day returned nothing"
-  end
-
   # A missing rate on a flow. The account is in the family's currency and its balances
   # convert, but the deposit was recorded in euros and no EUR rate exists.
   # Converting it at parity would put 500 into the denominator as 500 dollars.

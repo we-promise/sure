@@ -2362,6 +2362,36 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     end
   end
 
+  # Members of one family see different accounts, and two members with no
+  # shares have the same shares version, so the user is what keeps their
+  # cached series apart.
+  test "two members of one family get different series cache keys" do
+    period = Period.last_30_days
+    first, second = 2.times.map do |i|
+      @family.users.create!(email: "member-#{i}-#{SecureRandom.hex(4)}@example.com", password: "password123!A",
+        first_name: "Member", last_name: i.to_s, role: "member")
+    end
+
+    first_key = InvestmentStatement.new(@family, user: first).send(:series_cache_key, :value, period)
+    second_key = InvestmentStatement.new(@family, user: second).send(:series_cache_key, :value, period)
+
+    assert_not_equal first_key, second_key, "two members with no shares shared one cached series"
+  end
+
+  # A cached series holds its formatted date strings, so a change of date
+  # format or locale must not serve the old strings.
+  test "the series cache key moves with the family date format and the locale" do
+    period = Period.last_30_days
+    before = @statement.send(:series_cache_key, :value, period)
+
+    @family.update_columns(date_format: "%d.%m.%Y")
+    after_format = InvestmentStatement.new(@family, user: nil).send(:series_cache_key, :value, period)
+    assert_not_equal before, after_format, "a new date format kept the cached series"
+
+    after_locale = I18n.with_locale(:fr) { InvestmentStatement.new(@family, user: nil).send(:series_cache_key, :value, period) }
+    assert_not_equal after_format, after_locale, "a new locale kept the cached series"
+  end
+
   test "series cache key changes when a share is revoked" do
     shared_user = users(:new_email)
     account = create_investment_account(balance: 1000)
