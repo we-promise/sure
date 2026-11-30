@@ -204,6 +204,44 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal true, page.evaluate_script(validity)
   end
 
+  test "a paste kept for a lookup into a whole-number currency is read as that currency's paste" do
+    eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1_000, currency: "EUR", accountable: Depository.new)
+    clp_account = @user.family.accounts.create!(name: "CLP Savings", balance: 100_000, currency: "CLP", accountable: Depository.new)
+
+    visit new_transfer_url
+    amount_field = find_field("transfer[amount]").ancestor("[data-controller='money-field']")
+    select_ds("From", eur_account)
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "€" }
+
+    hold_currency_lookups
+    select_ds("From", clp_account)
+    paste_into_amount("1,234")
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+
+    # The same reading as a paste after the lookup: CLP has no decimals, so
+    # "1,234" is grouping (1234), not 1.234 rounded to 1.
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    assert_equal "1234", find_field("transfer[amount]").value
+  end
+
+  test "the bounds are checked on the amount the pending switch will submit" do
+    jpy_account = @user.family.accounts.create!(name: "JPY Savings", balance: 100_000, currency: "JPY", accountable: Depository.new)
+
+    visit new_transfer_url
+    amount_field = find_field("transfer[amount]").ancestor("[data-controller='money-field']")
+    select_ds("From", jpy_account)
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "¥" }
+
+    hold_currency_lookups
+    select_ds("From", accounts(:depository))
+    fill_in "transfer[amount]", with: "-0.1"
+
+    # Submitted unrounded (-0.1) while USD loads, so min 0 rejects it; at
+    # JPY's precision it would have been checked as 0.
+    validity = 'document.querySelector("input[name=\'transfer[amount]\']").validity.valid'
+    assert_equal false, page.evaluate_script(validity)
+  end
+
   test "a paste kept for a currency lookup that fails stays invalid until edited" do
     eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1_000, currency: "EUR", accountable: Depository.new)
 
@@ -341,4 +379,28 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     wait_until { budget_category.reload.budgeted_spending == 75.5.to_d }
     assert_equal 75.5.to_d, budget_category.budgeted_spending
   end
+
+  private
+
+    # Holds every currency lookup until the test releases them.
+    def hold_currency_lookups
+      page.execute_script(<<~JS)
+        const originalFetch = window.fetch;
+        window.heldCurrencyLookups = [];
+        window.fetch = (url, ...rest) => {
+          if (!String(url).includes("/currencies/")) return originalFetch(url, ...rest);
+          return new Promise((resolve) => window.heldCurrencyLookups.push(() => resolve(originalFetch(url, ...rest))));
+        };
+      JS
+    end
+
+    def paste_into_amount(text)
+      page.execute_script(<<~JS, find_field("transfer[amount]"), text)
+        const [input, text] = arguments
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        input.focus()
+        input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+    end
 end

@@ -130,12 +130,19 @@ class Transfer::Creator
       outflow_entry.account_id == source_account.id &&
         inflow_entry.account_id == destination_account.id &&
         outflow_entry.date == date &&
-        outflow_entry.amount == amount &&
-        inflow_entry.amount == inflow_converted_amount * -1 &&
-        transfer.derived_source_fee_amount == source_fee_amount &&
-        transfer.derived_destination_fee_amount == destination_fee_amount
+        outflow_entry.amount == as_persisted(amount) &&
+        inflow_entry.amount == as_persisted(inflow_converted_amount * -1) &&
+        transfer.derived_source_fee_amount == as_persisted(source_fee_amount) &&
+        transfer.derived_destination_fee_amount == as_persisted(destination_fee_amount)
     rescue Money::ConversionError
       false
+    end
+
+    # The request's amounts as the entries column stores them (scale 4):
+    # 100.01 at a rate of 1.0857 is 108.580857 in the request but 108.5809
+    # once saved, and an identical retry must still match.
+    def as_persisted(value)
+      value.to_d.round(Entry.columns_hash["amount"].scale || 4)
     end
 
     # Every leg gets a role-specific suffix except the outflow (find_existing_transfer

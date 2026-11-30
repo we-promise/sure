@@ -78,6 +78,36 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to transactions_path
   end
 
+  # The entries column keeps four decimals, so a converted inflow or a fee
+  # with more is stored rounded; an identical retry must still be found
+  # instead of being rejected as a stale key (which would issue a fresh key
+  # and let the redrawn form create a duplicate).
+  test "resubmitting a converted transfer with the same key does not create a duplicate" do
+    eur_account = users(:family_admin).family.accounts.create!(name: "EUR Savings", balance: 1000, currency: "EUR", accountable: Depository.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: eur_account.id,
+        date: Date.current,
+        amount: "100.01",
+        exchange_rate: "1.0857",
+        source_fee_amount: "1.23456",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_difference "Transfer.count", 1 do
+      post transfers_url, params: params
+    end
+    inflow = Transfer.order(:created_at).last.inflow_transaction.entry
+    assert_equal BigDecimal("-108.5809"), inflow.amount
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params
+    end
+    assert_redirected_to transactions_path
+  end
+
   test "the idempotency key does not mark either leg as provider-linked" do
     # Regression test: the key must not be stored in external_id/source
     # (Entry#linked? = external_id.present?), or an ordinary manual transfer

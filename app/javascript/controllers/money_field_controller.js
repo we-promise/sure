@@ -170,7 +170,9 @@ export default class extends Controller {
     const violation = amountBoundViolation(result, {
       min: this.hasMinValue ? this.minValue : undefined,
       max: this.hasMaxValue ? this.maxValue : undefined,
-      precision: this.#fieldPrecision(),
+      // The precision the amount is submitted with (see #submittedText), so
+      // the bounds are checked on the value that is sent.
+      precision: this.#submitPrecision(),
     });
     const messages = { min: this.minMessageValue, max: this.maxMessageValue };
     this.amountTarget.setCustomValidity(
@@ -282,9 +284,11 @@ export default class extends Controller {
         const wasUnread = this.#isUnreadAfterCurrencySwitch();
         let parsedAmount = null;
         if (pasted) {
+          // The step above is the new currency's, so this reads the paste as
+          // a paste after the lookup would: "1,234" is 1234 in CLP.
           parsedAmount = parseAmountPaste(rawValue, {
             separator: currencyData.separator,
-            precision: null,
+            precision: this.#fieldPrecision(),
           });
         } else if (!wasUnread) {
           parsedAmount = evaluateAmountExpression(rawValue, {
@@ -691,9 +695,7 @@ export default class extends Controller {
     // updateValidity, which holds the submit until it lands or is edited).
     if (this.#pasteAwaitingLookup()) return null;
 
-    // While a currency switch is still loading, the installed precision is
-    // the previous currency's; submit unrounded rather than round to it.
-    const precision = this.#currencyPending() ? null : this.#fieldPrecision();
+    const precision = this.#submitPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) return null;
     if (precision !== null) return fixedAmountText(result, precision, raw);
@@ -722,6 +724,13 @@ export default class extends Controller {
   // switch is loading was typed for the new currency, whose rules are not
   // known yet, so it is read as a plain decimal rather than by the previous
   // currency's grouping rules ("1,234" after JPY to USD is not 1234).
+  // While a currency switch is still loading, the installed precision is
+  // the previous currency's; the amount is then submitted (and its bounds
+  // checked) unrounded rather than rounded to it.
+  #submitPrecision() {
+    return this.#currencyPending() ? null : this.#fieldPrecision();
+  }
+
   #readOptions() {
     if (this.#currencyPending() && this.#editedSinceSwitch()) {
       return { precision: null, delimiter: "" };
