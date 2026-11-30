@@ -2404,7 +2404,81 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-sortable-list-target='item'][data-sortable-list-id=?]", @account.id
   end
 
+  test "a Monobank card shows accounts waiting for the next sync" do
+    monobank_card_with_skips(default_monobank_skip_stats)
+
+    get accounts_url
+
+    assert_response :success
+    assert_includes response.body, "1 account waiting for next sync"
+    # Managed mode: nobody here can change the server's environment.
+    assert_not_includes response.body, "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"
+  end
+
+  test "a self-hosted admin also gets the Monobank budget hint" do
+    with_self_hosting do
+      monobank_card_with_skips(default_monobank_skip_stats)
+
+      get accounts_url
+
+      assert_includes response.body, "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"
+    end
+  end
+
+  test "a member who sees every Monobank account gets the warning without the budget hint" do
+    with_self_hosting do
+      monobank_card_with_skips(default_monobank_skip_stats)
+      account = accounts(:depository)
+      account.update!(owner: users(:family_admin))
+      account.account_shares.destroy_all
+      account.account_shares.create!(user: users(:family_member), permission: "read_only")
+
+      sign_in users(:family_member)
+      get accounts_url
+
+      assert_includes response.body, "1 account waiting for next sync"
+      assert_not_includes response.body, "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"
+    end
+  end
+
+  test "no Monobank warning when the latest sync skipped nothing" do
+    # Stats as a sync written before skipped accounts were recorded.
+    monobank_card_with_skips({ "tx_seen" => 3 })
+
+    get accounts_url
+
+    assert_response :success
+    assert_not_includes response.body, "waiting for next sync"
+  end
+
+  test "a member who sees only some Monobank accounts gets no warning" do
+    item = monobank_items(:one)
+    link_two_accounts_to(item) do |mono_item, index|
+      mono_item.monobank_accounts.create!(name: "Mono #{index}", account_id: "mono_235_#{index}", currency: "UAH")
+    end
+    item.syncs.create!(status: "completed", completed_at: Time.current, sync_stats: default_monobank_skip_stats)
+
+    sign_in users(:family_member)
+    get accounts_url
+
+    assert_response :success
+    assert_not_includes response.body, "waiting for next sync"
+  end
+
   private
+    def default_monobank_skip_stats
+      { "accounts_skipped" => 1, "accounts_skipped_reasons" => { "budget" => 1 } }
+    end
+
+    # The fixture Monobank connection, with its card linked to a visible account and a
+    # completed sync carrying +stats+.
+    def monobank_card_with_skips(stats)
+      item = monobank_items(:one)
+      AccountProvider.create!(account: accounts(:depository), provider: monobank_accounts(:black_card))
+      item.syncs.create!(status: "completed", completed_at: Time.current, sync_stats: stats)
+      item
+    end
+
     # A manual (unsynced) account with no entries, so counts stay exact.
     def create_manual_account
       @user.family.accounts.create!(

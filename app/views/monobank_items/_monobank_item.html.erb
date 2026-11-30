@@ -1,5 +1,12 @@
 <%# locals: (monobank_item:, visible_accounts:) %>
 
+<% stats = if defined?(@monobank_sync_stats_map) && @monobank_sync_stats_map
+     @monobank_sync_stats_map[monobank_item.id] || {}
+   else
+     monobank_item.syncs.ordered.first&.sync_stats || {}
+   end %>
+<% all_accounts_visible = monobank_item.accounts.any? && visible_accounts.size == monobank_item.accounts.size %>
+
 <%= tag.div id: dom_id(monobank_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -19,7 +26,7 @@
 
             <%# The institution belongs to every account on the connection, so it is
                 shown only to a viewer who can see them all (#3630). %>
-            <% if monobank_item.accounts.any? && visible_accounts.size == monobank_item.accounts.size %>
+            <% if all_accounts_visible %>
               <p class="text-xs text-secondary"><%= monobank_item.institution_summary %></p>
             <% end %>
 
@@ -41,6 +48,23 @@
                   <%= t(".status_never") %>
                 <% end %>
               </p>
+              <%# Counts only, and only for a viewer who sees every account: the warning
+                  speaks for the whole connection. %>
+              <% if all_accounts_visible && stats["accounts_skipped"].to_i > 0 %>
+                <div class="flex items-center gap-1 mt-1">
+                  <%= render DS::Tooltip.new(
+                        text: monobank_skipped_accounts_tooltip(
+                          stats["accounts_skipped_reasons"],
+                          show_budget_hint: self_hosted? && Current.user&.admin?
+                        ),
+                        icon: "alert-triangle",
+                        size: "sm",
+                        color: "warning",
+                        as: :span
+                      ) %>
+                  <span class="text-xs text-warning"><%= t(".accounts_waiting", count: stats["accounts_skipped"].to_i) %></span>
+                </div>
+              <% end %>
             <% end %>
           </div>
         </div>
@@ -69,11 +93,6 @@
           <%= render "accounts/index/account_groups", accounts: visible_accounts %>
         <% end %>
 
-        <% stats = if defined?(@monobank_sync_stats_map) && @monobank_sync_stats_map
-             @monobank_sync_stats_map[monobank_item.id] || {}
-           else
-             monobank_item.syncs.ordered.first&.sync_stats || {}
-           end %>
         <%= render ProviderSyncSummary.new(
           stats: stats,
           provider_item: monobank_item, show_account_details: visible_accounts.size == monobank_item.accounts.size,
