@@ -86,6 +86,7 @@ A transaction response includes:
   "id": "uuid",
   "entry_id": "uuid",
   "date": "2024-01-15",
+  "time": "14:35:00",
   "amount": "$75.50",
   "amount_cents": 7550,
   "signed_amount_cents": -7550,
@@ -131,6 +132,14 @@ A transaction response includes:
 }
 ```
 
+### Dates and times
+
+`date` is the accounting date and the only field that drives balances, budgets and
+reports. `time` is an optional best-effort wall-clock time (`HH:MM:SS`) captured when
+the source knows it, and it is only used to order entries that share a date. Treat it
+as a sorting hint, not as the moment the money actually moved: transactions are often
+posted a day or two after they happen, and many sources send no time at all.
+
 ### Amounts, kind and exclusion
 
 | Field | Description |
@@ -174,6 +183,7 @@ Example request body:
   "transaction": {
     "account_id": "uuid",
     "date": "2024-01-15",
+    "time": "14:35",
     "amount": 75.50,
     "name": "Grocery shopping",
     "nature": "expense",

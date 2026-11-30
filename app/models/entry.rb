@@ -8,7 +8,7 @@ class Entry < ApplicationRecord
   # transfer matching never read them, so an edit limited to them doesn't need
   # an account sync. Reports and budgets pick such edits up through
   # Family#entries_cache_version, which the save itself bumps.
-  DESCRIPTIVE_ATTRIBUTES = %w[name notes updated_at].freeze
+  DESCRIPTIVE_ATTRIBUTES = %w[name notes time updated_at].freeze
   DESCRIPTIVE_TRANSACTION_ATTRIBUTES = %w[category_id merchant_id updated_at].freeze
 
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
@@ -113,9 +113,13 @@ class Entry < ApplicationRecord
     joins(:account).where(accounts: { status: [ "draft", "active" ] })
   }
 
+  # `time` is the best-effort wall-clock time captured for the entry (see
+  # AddTimeToEntries). It orders entries that share a date and is ignored when
+  # unknown: NULLS LAST keeps them at the bottom of their day in both
+  # directions instead of floating to the top of a reverse-chronological list.
   scope :chronological, -> {
     order(
-      date: :asc,
+      Arel.sql("entries.date ASC, entries.time ASC NULLS LAST"),
       Arel.sql("CASE WHEN entries.entryable_type = 'Valuation' THEN 1 ELSE 0 END") => :asc,
       created_at: :asc,
       id: :asc
@@ -124,7 +128,7 @@ class Entry < ApplicationRecord
 
   scope :reverse_chronological, -> {
     order(
-      date: :desc,
+      Arel.sql("entries.date DESC, entries.time DESC NULLS LAST"),
       Arel.sql("CASE WHEN entries.entryable_type = 'Valuation' THEN 1 ELSE 0 END") => :desc,
       created_at: :desc,
       id: :desc
