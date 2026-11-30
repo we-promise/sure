@@ -1,4 +1,5 @@
 import evaluateAmountExpression, {
+  fixedAmountText,
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
 
@@ -22,5 +23,5 @@ export default function submittedAmount(
   if (amount === null || precision === null || precision === undefined) {
     return amount;
   }
-  return Number(amount.toFixed(precision));
+  return Number(fixedAmountText(amount, precision, input.value));
 }
