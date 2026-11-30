@@ -1516,6 +1516,21 @@ end
     assert_response :forbidden
   end
 
+  test "destroying a transfer leg checks the counterpart again under the row lock" do
+    liability = accounts(:other_liability).tap { |account| account.update!(owner: users(:family_member)) }
+    outflow = create_transaction(account: accounts(:depository), amount: 250, kind: "funds_movement")
+    inflow = create_transaction(account: liability, amount: -250, kind: "funds_movement")
+    Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction, status: "confirmed")
+    # The first check still sees the transfer as it was before a confirm landed.
+    Transfer.any_instance.stubs(:accounts_changed_by_removal).returns([]).then.returns([ liability ])
+
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      delete api_v1_transaction_url(outflow.transaction), headers: api_headers(@api_key)
+    end
+
+    assert_response :forbidden
+  end
+
   test "destroying a transfer leg resyncs a counterpart that counts transfers" do
     outflow = create_transaction(account: accounts(:depository), amount: 250, kind: "funds_movement")
     inflow = create_transaction(account: accounts(:other_liability), amount: -250, kind: "funds_movement")

@@ -99,7 +99,12 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
     #    This is the exact record and the same refusal as the native destroy
     #    action: a split whose part is a transfer leg is not deleted.
     begin
-      entry.destroy_unless_split_part_transferred!
+      # Checked again under the lock: a confirm landing since then changes them.
+      changed_accounts = entry.destroy_checking_transfer_removal! do |accounts|
+        Account.writable_by(user).where(id: accounts.map(&:id)).count == accounts.size
+      end
+    rescue Entry::TransferRemovalNotPermittedError
+      return error("other_account_not_writable", "This transaction is part of a transfer that also changes an account you can't edit, so it was not deleted.")
     rescue Entry::SplitPartTransferredError
       return error("split_part_transferred", "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction.")
     rescue ActiveRecord::RecordNotDestroyed

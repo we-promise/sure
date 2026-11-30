@@ -9,13 +9,20 @@ class Transactions::BulkDeletionsController < ApplicationController
     changed_accounts = accounts_changed_by_transfer_removal(entries_scope)
     blocked_ids = changed_accounts.filter_map { |entry_id, accounts| entry_id if accounts.any? { |account| !writable_account_ids.include?(account.id) } }
     kept = []
+    synced_accounts = []
     destroyed = entries_scope.where.not(id: blocked_ids).where(id: bulk_delete_params[:entry_ids]).filter_map do |entry|
-      entry.destroy_unless_split_part_transferred!
+      # Checked again under the lock: a confirm landing since then changes them.
+      accounts = entry.destroy_checking_transfer_removal! { |changed| changed.all? { |account| writable_account_ids.include?(account.id) } }
+      synced_accounts.push(entry.account, *accounts)
+      entry
+    rescue Entry::TransferRemovalNotPermittedError
+      blocked_ids << entry.id
+      nil
     rescue Entry::SplitPartTransferredError
       kept << entry
       nil
     end
-    (destroyed.map(&:account) + destroyed.flat_map { |entry| changed_accounts.fetch(entry.id, []) }).uniq.each(&:sync_later)
+    synced_accounts.uniq.each(&:sync_later)
 
     alerts = []
     alerts << t(".part_transferred", count: kept.size) if kept.any?

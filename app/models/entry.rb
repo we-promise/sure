@@ -19,6 +19,7 @@ class Entry < ApplicationRecord
   # and leaves the other leg behind as a standalone entry, so the transfer has
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
+  class TransferRemovalNotPermittedError < StandardError; end
 
   attr_accessor :unsplitting
 
@@ -753,6 +754,22 @@ class Entry < ApplicationRecord
     end
   end
 
+  # Deletes this entry like #destroy_unless_split_part_transferred! once the
+  # block accepts the accounts that removing its transfer changes. The block
+  # runs under the transfer's row lock, which Transfer#confirm! takes too: a
+  # confirm landing after an earlier check makes the removal move a
+  # counterpart's balance. Raises TransferRemovalNotPermittedError when the
+  # block refuses; returns the accounts otherwise.
+  def destroy_checking_transfer_removal!
+    self.class.transaction do
+      changed_accounts = locked_transfer&.accounts_changed_by_removal || []
+      raise TransferRemovalNotPermittedError unless yield(changed_accounts)
+
+      destroy_unless_split_part_transferred!
+      changed_accounts
+    end
+  end
+
   def split_child?
     parent_entry_id.present?
   end
@@ -1088,6 +1105,18 @@ class Entry < ApplicationRecord
       if association(:entryable).loaded? && entryable.extra&.key?(AUTO_EXCLUDED_PENDING_KEY)
         entryable.extra = entryable.extra.except(AUTO_EXCLUDED_PENDING_KEY)
       end
+    end
+
+    # Read fresh under the row lock, and reloads the transaction so deleting it
+    # removes the transfer as it is now.
+    def locked_transfer
+      return unless entryable_type == "Transaction"
+
+      Transfer.where(inflow_transaction_id: entryable_id)
+              .or(Transfer.where(outflow_transaction_id: entryable_id))
+              .lock
+              .first
+              .tap { |transfer| entryable.reload if transfer }
     end
 
     # Takes FOR UPDATE on the transaction row, then on this entry (lock! also reloads both), always
