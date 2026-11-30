@@ -239,7 +239,8 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
   test "cost basis editor keeps the equation operators readable" do
     get holding_path(@holding)
 
-    assert_select "form[data-controller=cost-basis-form] [aria-hidden]", count: 0
+    # Decorative icons (an svg in a labelled button) may be hidden; text may not.
+    assert_select "form[data-controller=cost-basis-form] [aria-hidden]:not(svg)", count: 0
   end
 
   test "cost basis editor in the holdings list uses its own field ids" do
