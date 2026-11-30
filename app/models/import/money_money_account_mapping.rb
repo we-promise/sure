@@ -6,7 +6,7 @@
 # the same database finds the destination the first one wrote into instead of
 # creating a second account.
 class Import::MoneyMoneyAccountMapping < Import::Mapping
-  DEFAULTS = { "name" => nil, "include" => true }.freeze
+  DEFAULTS = { "name" => nil, "include" => true, "target" => nil }.freeze
 
   serialize :value, coder: JSON
 
@@ -54,6 +54,19 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
 
   def target
     mappable if mappable_type == "Account"
+  end
+
+  # The person chose "Add as a new account" for this row (or has not chosen at
+  # all yet, which creates one as well). An explicit choice wins over finding an
+  # account of the same name: that is the whole point of asking.
+  def creates_new?
+    target.nil?
+  end
+
+  # True when the person explicitly asked for a new account, as opposed to not
+  # having configured this row yet.
+  def explicit_new_account?
+    choices["target"] == "new"
   end
 
   def selectable_values

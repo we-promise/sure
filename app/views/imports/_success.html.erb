@@ -44,6 +44,18 @@
       </div>
     <% end %>
 
+    <% ambiguous = Array(import.summary["ambiguous_matches"]) %>
+    <% if ambiguous.any? %>
+      <%= render DS::Alert.new(variant: :warning, title: t(".ambiguous_title", count: ambiguous.size)) do %>
+        <p class="text-sm"><%= t(".ambiguous_body") %></p>
+        <ul class="list-disc pl-4 space-y-1 text-xs mt-2">
+          <% ambiguous.first(10).each do |match| %>
+            <li><%= t(".ambiguous_row", account: match["account"], date: match["date"], amount: match["amount"], name: match["name"]) %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% end %>
+
     <%= render DS::Link.new(
       text: t(".back_to_dashboard"),
       variant: "primary",
