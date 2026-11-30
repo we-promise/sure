@@ -61,21 +61,21 @@ class RedbarkAccount::Processor
 
   private
 
-    # A Fiskil card's limit is what it owes plus what it can still spend.
-    # CDR defines currentBalance as the balance owing at this time and
-    # availableBalance as the funds available for transfer, and says nothing
-    # of pending charges; the sum has been checked against one live card.
-    # Plaid documents a credit account's available balance as the limit less
-    # the current balance and any pending outflows, so its sum falls short
-    # while a charge is pending. A blank or unrecognised provider's sign
-    # convention is unconfirmed. Neither gets a limit, and a limit Redbark
-    # wrote on such a card is cleared. `owed` is
-    # the balance update_account_balance already normalised, positive when
-    # owing and negative when in credit. The sum is rounded to the column's
-    # cents, so the stored limit and its enrichment row agree. Written through
-    # enrich_attribute, so a limit the user set by hand is kept; an unlocked
-    # one follows every sync. A refused save is logged once per window and
-    # undone in memory.
+    # A Fiskil card's limit is what it owes plus what it can still spend, as
+    # Fiskil reports them. CDR defines currentBalance as the balance owing at
+    # this time and availableBalance as the funds available for transfer, and
+    # does not say whether availableBalance nets pending charges, so the sum
+    # is unverified while a charge is pending. Plaid documents a credit
+    # account's available balance as the limit less the current balance and
+    # any pending outflows, so its sum falls short while a charge is pending.
+    # A blank or unrecognised provider's sign convention is unconfirmed.
+    # Neither gets a limit, and a limit Redbark wrote on such a card is
+    # cleared. `owed` is the balance update_account_balance already
+    # normalised, positive when owing and negative when in credit. The sum is
+    # rounded to the column's cents, so the stored limit and its enrichment
+    # row agree. Written through enrich_attribute, so a limit the user set by
+    # hand is kept; an unlocked one follows every sync. A refused save is
+    # logged once per window and undone in memory.
     def update_credit_limit(account, owed)
       return unless account.accountable_type == "CreditCard"
 
