@@ -1495,7 +1495,7 @@ end
     loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = accounts(:depository).entries.create!(
       name: "Rent share", amount: 500, currency: "USD", date: Date.current,
-      entryable: Transaction.new(counterparty_iban_last4: "3000", counterparty_own_account: loan)
+      entryable: Transaction.new(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: loan)
     )
     @family.auto_create_missing_transfer_counterparts!
     fabricated_entry_id = Transfer.find_by!(outflow_transaction_id: outflow_entry.entryable_id).inflow_transaction.entry.id

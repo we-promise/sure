@@ -174,7 +174,7 @@ module Family::AutoTransferMatchable
   end
 
   # An outflow entry whose counterparty is another of this family's
-  # accounts (synced or manual, linked by IBAN at import) is a transfer whose destination
+  # accounts (synced or manual, linked by account identifier at import) is a transfer whose destination
   # account is known, even though the matching inflow transaction doesn't
   # exist yet -- e.g. the destination is a manually-tracked account the
   # user hasn't recorded this deposit on. Returns that account, or nil when
@@ -203,7 +203,7 @@ module Family::AutoTransferMatchable
     return nil if transaction.extra&.dig("counterparty_transfer_suggestion_dismissed") == true
 
     # The import links the counterparty to the family's own account with
-    # that IBAN, preferring the sub-account in the outflow's currency.
+    # that identifier, preferring the sub-account in the outflow's currency.
     own_account_id = transaction.counterparty_own_account_id
     return nil if own_account_id.blank? || own_account_id == entry.account_id
 

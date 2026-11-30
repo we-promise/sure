@@ -1679,14 +1679,15 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   private
 
     # Links the counterparty the way Account::ProviderImportAdapter does on
-    # import: only the last four IBAN characters, plus the family's own
-    # account with that IBAN.
+    # import: only the scheme and the last four characters, plus the family's
+    # own account with that IBAN.
     def link_counterparty!(entry, iban, **attributes)
       iban = BankAccountIdentifiable.normalize(iban)
-      candidates = Account.own_accounts_by_iban(entry.account.family, excluding: entry.account)[iban]
+      accounts = Account.with_account_identifier(entry.account.family, excluding: entry.account)
       entry.entryable.update!(
-        counterparty_iban_last4: iban.last(4),
-        counterparty_own_account_id: Account.own_account_id_for(candidates, currency: entry.currency),
+        counterparty_identifier_scheme: "IBAN",
+        counterparty_identifier_last4: iban.last(4),
+        counterparty_own_account_id: Account.own_account_id_matching(accounts, { scheme: "IBAN", identifier: iban }, currency: entry.currency),
         **attributes
       )
     end
