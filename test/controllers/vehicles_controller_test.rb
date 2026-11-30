@@ -95,19 +95,19 @@ class VehiclesControllerTest < ActionDispatch::IntegrationTest
     get new_vehicle_path
 
     assert_response :success
-    assert_select "input[name='account[iban]']", 0
+    assert_select "input[name='account[account_identifier]']", 0
   end
 
   test "create ignores an iban sent for a vehicle" do
     assert_difference "Account.count", 1 do
       post vehicles_path, params: {
-        account: { name: "IBAN Car", balance: 30000, currency: "USD", accountable_type: "Vehicle", iban: "DE89370400440532013000" } # pipelock:ignore IBAN
+        account: { name: "IBAN Car", balance: 30000, currency: "USD", accountable_type: "Vehicle", account_identifier: "DE89370400440532013000" } # pipelock:ignore IBAN
       }
     end
 
     created = Account.find_by!(name: "IBAN Car")
     assert_redirected_to created
-    assert_nil created.iban
+    assert_nil created.account_identifier
   end
 
   test "creates with a purchase price below the current value" do
