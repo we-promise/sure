@@ -2764,7 +2764,7 @@ end
   end
 
   test "shows the counterparty account when the setting is on and data is present" do
-    @entry.transaction.update!(counterparty_iban_last4: "3000")
+    @entry.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000")
 
     get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
 
@@ -2782,7 +2782,7 @@ end
   end
 
   test "names the family's own counterparty account" do
-    @entry.transaction.update!(counterparty_iban_last4: "3201", counterparty_own_account: accounts(:connected))
+    @entry.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3201", counterparty_own_account: accounts(:connected))
 
     get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
 
@@ -2809,7 +2809,7 @@ end
   end
 
   test "hides the counterparty account when the user has disabled the setting" do
-    @entry.transaction.update!(counterparty_iban_last4: "3000")
+    @entry.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000")
     @user.update!(preferences: { "show_counterparty_account" => false })
 
     get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
@@ -2820,7 +2820,7 @@ end
   end
 
   test "hides the counterparty account id when the user has disabled the setting" do
-    @entry.transaction.update!(counterparty_reference_last4: "8877")
+    @entry.transaction.update!(counterparty_identifier_scheme: "OTHER", counterparty_identifier_last4: "8877")
     @user.update!(preferences: { "show_counterparty_account" => false })
 
     get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
@@ -2831,7 +2831,7 @@ end
   end
 
   test "falls back to the account reference when no iban is present" do
-    @entry.transaction.update!(counterparty_reference_last4: "8877")
+    @entry.transaction.update!(counterparty_identifier_scheme: "OTHER", counterparty_identifier_last4: "8877")
 
     get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
 
