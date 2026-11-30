@@ -35,18 +35,20 @@ class Assistant::Builtin < Assistant::Base
     latest_response_id = chat.latest_assistant_response_id
 
     responder.on(:output_text) do |text|
-      if assistant_message.content.blank?
+      appended = if assistant_message.content.blank?
         Chat.transaction do
-          assistant_message.append_text!(text)
-          chat.update_latest_response!(latest_response_id)
+          assistant_message.append_text!(text) && chat.update_latest_response!(latest_response_id)
         end
       else
         assistant_message.append_text!(text)
       end
+
+      stop_cancelled_response unless appended
     end
 
     responder.on(:response) do |data|
       if data[:function_tool_calls].present?
+        stop_cancelled_response unless assistant_message.responding?
         assistant_message.tool_calls.concat(data[:function_tool_calls])
         latest_response_id = data[:id]
       else
@@ -54,7 +56,8 @@ class Assistant::Builtin < Assistant::Base
       end
     end
 
-    responder.respond(previous_response_id: latest_response_id)
+    completed = respond_unless_cancelled { responder.respond(previous_response_id: latest_response_id) }
+    assistant_message.finish_streaming! if completed
   rescue => e
     if assistant_message&.persisted?
       if assistant_message.content.blank?

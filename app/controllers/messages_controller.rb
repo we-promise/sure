@@ -44,6 +44,11 @@ class MessagesController < ApplicationController
     head :not_found
   end
 
+  def cancel
+    @chat.messages.where(type: "AssistantMessage").find(params[:id]).cancel!
+    head :ok
+  end
+
   private
     def set_chat
       @chat = Current.user.chats.find(params[:chat_id])

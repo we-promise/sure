@@ -80,12 +80,16 @@ class Assistant::External < Assistant::Base
     client = build_client
     messages = build_conversation_messages
 
-    model = client.chat(
-      messages: messages,
-      user: "sure-family-#{chat.user.family_id}"
-    ) do |text|
-      assistant_message.append_text!(text)
+    model = nil
+    completed = respond_unless_cancelled do
+      model = client.chat(
+        messages: messages,
+        user: "sure-family-#{chat.user.family_id}"
+      ) do |text|
+        stop_cancelled_response unless assistant_message.append_text!(text)
+      end
     end
+    return unless completed
 
     if assistant_message.content.blank?
       raise Assistant::Error, "External assistant returned an empty response."
@@ -93,6 +97,7 @@ class Assistant::External < Assistant::Base
 
     response_completed = true
     assistant_message.update!(ai_model: model) if model.present?
+    assistant_message.finish_streaming!
   rescue Assistant::Error, ActiveRecord::ActiveRecordError => e
     cleanup_partial_response(assistant_message) unless response_completed
     chat.add_error(e)
