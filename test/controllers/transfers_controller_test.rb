@@ -357,6 +357,7 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "reusing a key for a genuinely different request does not silently return the old transfer" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     idempotency_key = SecureRandom.uuid
     from_account = accounts(:depository)
     to_account = accounts(:credit_card)
@@ -419,6 +420,53 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
       post transfers_url, params: params
     end
     assert_redirected_to transactions_url
+  end
+
+  test "without the kept signature a replay after an edit keeps its key and cannot create a second transfer" do
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+    Transfer.order(:created_at).last.outflow_transaction.entry.update!(amount: 150)
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params
+      assert_response :unprocessable_entity
+      rendered_key = css_select("input[name='transfer[idempotency_key]']").first["value"]
+      assert_equal params[:transfer][:idempotency_key], rendered_key
+
+      post transfers_url, params: params.deep_merge(transfer: { idempotency_key: rendered_key })
+      assert_response :unprocessable_entity
+    end
+  end
+
+  test "a retry with different tags under the creating key is stale" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params.deep_merge(transfer: { tag_ids: [ tags(:one).id ] })
+    end
+    assert_response :unprocessable_entity
   end
 
   test "a request matching the edited transfer under the creating key is still stale" do
