@@ -16,6 +16,9 @@ class MercuryItem::Importer
       return { success: false, error: "Failed to fetch accounts data", accounts_imported: 0, transactions_imported: 0 }
     end
 
+    # The accounts came back, so the token works again: clear an earlier auth failure.
+    mercury_item.update!(status: :good) if mercury_item.requires_update?
+
     # Store raw payload
     begin
       mercury_item.upsert_mercury_snapshot!(accounts_data)

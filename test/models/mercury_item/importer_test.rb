@@ -123,6 +123,14 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.requires_update?
   end
 
+  test "clears requires_update once the accounts fetch succeeds again" do
+    @item.update!(status: :requires_update)
+
+    run_import
+
+    assert @item.reload.good?
+  end
+
   private
 
     def run_import
