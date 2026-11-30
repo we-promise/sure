@@ -50,9 +50,10 @@ class Balance::SyncCache
   # The quantities of `security_id` in the priced holdings of the day before
   # `date` and of `date`: 0 when they hold none or have no price for it. A
   # position too small to show in either column still counts beside a day whose
-  # price is itself stored as 0 (all but a few units of such a security can
-  # leave in a day). Indexed per security on first ask, so a sync that never
-  # asks builds no index.
+  # price is itself stored as 0, if at that day's amount per unit it is too
+  # small as well (all but a few units of such a security can leave in a day).
+  # Indexed per security on first ask, so a sync that never asks builds no
+  # index.
   def valued_holding_qtys(security_id, date)
     before, on = [ date.prev_day, date ].map { |day| valued_holdings(security_id).fetch(day, []) }
 
@@ -81,18 +82,23 @@ class Balance::SyncCache
   # short of it, so a row that holds all of `qty` gives its amount over its
   # quantity: the amount's rounding, over a row at least as big as `qty`, costs
   # the flow no more than its own. A row that holds less gives its price (the
-  # amount of what is left says little of the price of what went). A price
-  # stored as 0 says nothing, so such a row gives its amount over its quantity
-  # if it holds all of `qty` or the amount is precise enough; otherwise the
-  # day before's is asked. nil when neither row can give a price.
+  # amount of what is left says little of the price of what went).
+  #
+  # A price stored as 0 says nothing, so such a row gives its amount over its
+  # quantity, if the amount is precise enough or the row holds what the day's
+  # cashless transfers net to; otherwise the day before's is asked. Which row
+  # is asked never depends on `qty`, so a day's transfers share it. nil when
+  # neither row can give a price.
   def valued_holding_price(security_id, date, qty:)
     rows = valued_holdings(security_id)
     candidates = [ rows[date]&.first, rows[date.prev_day]&.find { |h| h.qty.positive? } ].compact
-    covers = ->(h) { qty_in_shares_of(h, security_id, date) >= qty.abs }
-    row = candidates.find { |h| h.price.positive? || h.amount >= PRECISE_AMOUNT || covers.(h) }
+    holds = ->(h, moved) { qty_in_shares_of(h, security_id, date) >= moved.abs }
+    row = candidates.find do |h|
+      h.price.positive? || h.amount >= PRECISE_AMOUNT || holds.(h, transferred_qty(security_id, date))
+    end
     return nil unless row
 
-    unit_price = row.price.zero? || covers.(row) ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
+    unit_price = row.price.zero? || holds.(row, qty) ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
     rate = holding_rate(row.currency, row.date)
     price = rate.is_a?(Money::ConversionError) ? unit_price : unit_price * rate
     ratio = split_ratio(security_id, date) if row.date != date
@@ -175,10 +181,21 @@ class Balance::SyncCache
     end
 
     # The rows that give the position a value: a price, or, where the price is
-    # under the stored scale and reads 0, an amount for a quantity held.
+    # under the stored scale and reads 0, an amount for a quantity held. A day
+    # with a price above 0 takes only such rows.
     def valued_holdings(security_id)
       @valued_holdings ||= {}
-      @valued_holdings[security_id] ||= holdings_by_security.fetch(security_id, []).select { |h| valued?(h) }.group_by(&:date)
+      @valued_holdings[security_id] ||= holdings_by_security.fetch(security_id, []).select { |h| valued?(h) }
+        .group_by(&:date)
+        .transform_values { |rows| rows.select { |h| h.price.positive? }.presence || rows }
+    end
+
+    # What the cashless transfers of `security_id` on `date` net to, summed once.
+    def transferred_qty(security_id, date)
+      @transferred_qtys ||= {}
+      @transferred_qtys[[ security_id, date ]] ||= get_security_trades(security_id, date)
+        .select { |e| e.amount.zero? && e.entryable.cashless_transfer? }
+        .sum { |e| e.entryable.qty }
     end
 
     def valued?(holding)

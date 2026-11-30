@@ -457,6 +457,52 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-0.99"), day.net_market_flows
   end
 
+  test "forward: the day's transfers share one row when little is left of a holding priced under the stored scale" do
+    # 1,000 units at 0.009 the day before; 50,000 at 0.00001, worth 0.5, today.
+    account = token_account([ 2.days.ago.to_date, 1000, 9, "0.009" ], [ transfer_day, 50_000, BigDecimal("0.5") ])
+
+    day = token_day(account, 99_000, -50_000)
+
+    assert_equal BigDecimal("0.99"), day.non_cash_inflows
+    assert_equal BigDecimal("0.5"), day.non_cash_outflows
+    assert_equal BigDecimal("-8.99"), day.net_market_flows
+  end
+
+  test "forward: legs bigger and smaller than a small row are all valued when it holds what they net to" do
+    account = token_account([ transfer_day, 90_000, BigDecimal("0.9") ])
+
+    day = token_day(account, 1_000_000, *Array.new(13, -70_000))
+
+    assert_equal 10, day.non_cash_inflows
+    assert_equal BigDecimal("9.1"), day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a row priced under the stored scale beside a priced one of the same day is left out" do
+    # The same security in two currencies on one day.
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      exchange_rates: [ { date: transfer_day, from: "EUR", to: "USD", rate: 1 } ],
+      holdings: [
+        { date: transfer_day, ticker: "AAPL", qty: 100, price: BigDecimal("0.00004"), amount: BigDecimal("0.004"), currency: "EUR" },
+        { date: transfer_day, ticker: "AAPL", qty: 100, price: 10, amount: 1000 }
+      ]
+    )
+
+    day = token_day(account, 100)
+
+    assert_equal 1000, day.non_cash_inflows
+  end
+
+  test "forward: units with no value are not counted beside a price stored above 0" do
+    account = token_account([ 2.days.ago.to_date, 100_000_001, BigDecimal("6000.0001"), "0.0001" ], [ transfer_day, 1, 0, "0" ])
+
+    day = token_day(account, -100_000_000)
+
+    assert_equal 0, day.non_cash_outflows
+  end
+
   test "forward: a transfer in of a holding whose price is stored as 0 is valued by its amount" do
     account = token_account([ transfer_day, 100_000_000, 1000 ], [ Date.current, 100_000_000, 1000 ])
     assert_equal 0, account.holdings.first.reload.price
@@ -870,8 +916,12 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
   end
 
   test "the day's trades are reconciled once however many transfers of a security there are" do
-    account = forward_account
-    10.times { add_trade(account, qty: 1, price: 0) }
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      holdings: %w[AAPL MSFT].map { |ticker| { date: transfer_day, ticker: ticker, qty: 10, price: 100, amount: 1000 } }
+    )
+    %w[AAPL MSFT].each { |ticker| 10.times { add_trade(account, qty: 1, price: 0, ticker: ticker) } }
     calculator = Balance::ForwardCalculator.new(account)
     reads = 0
     calculator.send(:sync_cache).entries.select(&:trade?).each do |entry|
@@ -889,10 +939,10 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
 
     day = flows_on(calculator.calculate, transfer_day)
 
-    assert_equal 1000, day.non_cash_inflows
-    assert_equal 1, reconciliations
+    assert_equal 2000, day.non_cash_inflows
+    assert_equal 2, reconciliations
     # Once to group the day's trades, then twice per transfer to look it up.
-    assert_operator reads, :<=, 30
+    assert_operator reads, :<=, 60
   end
 
   test "a holding's rate is looked up once however many transfers of the security there are" do
