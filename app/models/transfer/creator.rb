@@ -5,8 +5,13 @@ class Transfer::Creator
   # than a genuine double-submit. See #find_existing_transfer.
   StaleIdempotencyKeyError = Class.new(StandardError)
 
-  # How long a replay of a creating request is recognized after the transfer
-  # it created was edited; see #replays_original_request?.
+  # How long the creating request's signature is kept under its key. Once
+  # the transfer is edited, a replay of that request no longer matches the
+  # saved entries, and a request matching the edited transfer is not the
+  # creating one; the signature tells both apart, so the replay is answered
+  # with the transfer instead of a stale-form error whose redrawn form (with
+  # a fresh key) would create a second transfer. After it expires the saved
+  # entries are compared instead.
   REQUEST_SIGNATURE_TTL = 1.day
 
   def initialize(family:, source_account_id:, destination_account_id:, date:, amount:, exchange_rate: nil, source_fee_amount: nil, destination_fee_amount: nil, tag_ids: nil, idempotency_key: nil)
@@ -110,18 +115,10 @@ class Transfer::Creator
     def find_existing_transfer
       transfer = source_account.entries.find_by(idempotency_key: idempotency_key)&.entryable&.transfer
       return nil unless transfer
-      return nil unless matches_request?(transfer) || replays_original_request?
 
-      transfer
-    end
-
-    # Once the created transfer is edited, a replay of the very request that
-    # created it no longer matches the saved entries. The request's own
-    # signature, kept for a day under its key, still recognizes it, so the
-    # replay is answered with the transfer instead of a stale-form error whose
-    # redrawn form (with a fresh key) would create a second transfer.
-    def replays_original_request?
-      Rails.cache.read(request_signature_cache_key) == request_signature
+      original_signature = Rails.cache.read(request_signature_cache_key)
+      matched = original_signature ? original_signature == request_signature : matches_request?(transfer)
+      transfer if matched
     end
 
     def remember_request_signature

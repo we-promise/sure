@@ -421,6 +421,30 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to transactions_url
   end
 
+  test "a request matching the edited transfer under the creating key is still stale" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+    transfer = Transfer.order(:created_at).last
+    transfer.outflow_transaction.entry.update!(amount: 150)
+    transfer.inflow_transaction.entry.update!(amount: -150)
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params.deep_merge(transfer: { amount: 150 })
+    end
+    assert_response :unprocessable_entity
+  end
+
   test "reusing a key with a different fee does not silently return the old transfer" do
     idempotency_key = SecureRandom.uuid
     from_account = accounts(:depository)
