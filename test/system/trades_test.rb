@@ -63,6 +63,21 @@ class TradesTest < ApplicationSystemTestCase
     assert_not_equal "", qty.evaluate_script("this.validationMessage")
   end
 
+  # Saved as 0.5, not 5, which the field check alone would also accept.
+  test "a quantity with a leading decimal is saved as a fraction" do
+    open_new_trade_modal
+
+    fill_in "Ticker symbol", with: "AAPL"
+    fill_in "Date", with: Date.current
+    find_field("Quantity").send_keys ".5"
+    fill_in "model[price]", with: 100
+
+    click_button "Add transaction"
+
+    assert_text "Entry created"
+    assert_equal 0.5.to_d, Trade.order(:created_at).last.qty
+  end
+
   test "can create buy transaction" do
     shares_qty = 25
 
