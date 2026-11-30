@@ -47,8 +47,8 @@ class CreditCard < ApplicationRecord
             allow_nil: true, if: :minimum_payment_changed?
   # Checked only when the floor changes, so a stored row that predates the
   # rule still takes other edits and provider syncs.
-  validates :minimum_payment_floor, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true,
-            if: :minimum_payment_floor_changed?
+  validates :minimum_payment_floor, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING },
+            allow_nil: true, if: :minimum_payment_floor_changed?
 
   validates :due_days_after_close,
             numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 60 },
@@ -329,13 +329,16 @@ class CreditCard < ApplicationRecord
   end
 
   private
-    # Plaid's last_statement_issue_date dates the statement its minimum belongs to.
+    # The sync records Plaid's last_statement_issue_date with the minimum it
+    # wrote, dating the statement that minimum belongs to. A later sync with no
+    # minimum leaves that date alone.
     def plaid_minimum_current?(as_of)
-      reported = data_enrichments.find_by(attribute_name: "minimum_payment", source: "plaid")&.value
+      enrichment = data_enrichments.find_by(attribute_name: "minimum_payment", source: "plaid")
+      reported = enrichment&.value
       return false if minimum_payment.nil? || reported.nil? || BigDecimal(reported.to_s) != minimum_payment
+      return false unless account.plaid_account || account.provider_account_for("PlaidAccount")
 
-      plaid_account = account.plaid_account || account.provider_account_for("PlaidAccount")
-      issued_on = plaid_account&.raw_liabilities_payload&.dig("credit", "last_statement_issue_date")
+      issued_on = enrichment.metadata&.dig("last_statement_issue_date")
       return false if issued_on.blank?
 
       last_close = last_statement_close_date(as_of: as_of)
