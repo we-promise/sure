@@ -8,6 +8,7 @@ class Balance::SyncCache
     @start_date = start_date
     @unconvertible_entry_count = 0
     @unconvertible_holding_count = 0
+    @one_to_one_rates = Set.new
   end
 
   # How many entries were left out of the balance calculation because no exchange rate was
@@ -65,8 +66,9 @@ class Balance::SyncCache
   # its price. A day with no
   # priced row (a position that left whole, with nothing recorded after it)
   # takes the day before's if that held shares, in the shares of `date`: a
-  # split going ex that day leaves the position worth what it was. nil when
-  # they have no price for it, or no rate converts it.
+  # split going ex that day leaves the position worth what it was. Where no
+  # rate converts the row it is 1:1, as the holdings value books it. nil when
+  # they have no price for it.
   def valued_holding_price(security_id, date, qty:)
     rows = valued_holdings(security_id)
     held = rows[date] || rows[date.prev_day]&.select { |h| h.qty.positive? }.presence
@@ -128,6 +130,7 @@ class Balance::SyncCache
             # derives cash as `total_balance - holdings_value`, so a dropped holding reappears
             # as phantom cash. Report it rather than silently accepting the wrong number.
             converted = h.amount
+            @one_to_one_rates << [ h.currency, h.date ]
             @unconvertible_holding_count += 1
             missing_rate_pairs |= [ [ error.from_currency, error.to_currency ] ]
           end
@@ -159,13 +162,22 @@ class Balance::SyncCache
 
     # The price of a unit of a holding `row`, from its amount when it `covers`
     # the quantity moved, in the account's currency and in the shares after
-    # `ratio`. nil when no rate converts it.
+    # `ratio`.
     def unit_price_in_account_currency(row, covers:, ratio:)
       unit_price = covers ? row.amount.div(row.qty, UNIT_PRICE_DIGITS) : row.price
-      price = Money.new(unit_price, row.currency).exchange_to(account.currency, date: row.date).amount
+      price = convert_as_booked(unit_price, row)
       ratio ? Security::Split.unscale(price, ratio) : price
+    end
+
+    # `value` of a holding `row` in the account's currency, at the rate the
+    # holdings value uses for it: 1:1 where that found none.
+    def convert_as_booked(value, row)
+      holdings_value_by_date
+      return value if @one_to_one_rates.include?([ row.currency, row.date ])
+
+      Money.new(value, row.currency).exchange_to(account.currency, date: row.date).amount
     rescue Money::ConversionError
-      nil
+      value
     end
 
     def converted_entries

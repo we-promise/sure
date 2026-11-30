@@ -108,7 +108,7 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal 0, day.net_market_flows
   end
 
-  test "forward: a transfer is valued at its own price where no rate converts the holdings' currency" do
+  test "forward: a transfer is valued 1:1 where no rate converts the holdings' currency, as the balance books them" do
     account = create_account_with_ledger(
       account: { type: Investment, currency: "USD" },
       entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
@@ -121,7 +121,56 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
 
     day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
 
-    assert_equal 950, day.non_cash_inflows
+    assert_equal 6000, day.balance
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "reverse: a whole position out is valued at the day before's amount, 1:1 where no rate converts it" do
+    account = create_account_with_ledger(
+      account: { type: Investment, balance: 5000, cash_balance: 5000, currency: "USD" },
+      entries: [ { type: "current_anchor", date: Date.current, balance: 5000 } ],
+      holdings: [ { date: 2.days.ago.to_date, ticker: "AAPL", qty: 10, price: 100, amount: 1000, currency: "GBP" } ]
+    )
+    add_trade(account, qty: -10, price: 105)
+
+    day = flows_on(Balance::ReverseCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a transfer of more than the row holds is valued at its price, 1:1 where no rate converts it" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      holdings: [
+        { date: 2.days.ago.to_date, ticker: "AAPL", qty: 10, price: 100, amount: 1000, currency: "GBP" },
+        { date: transfer_day, ticker: "AAPL", qty: 2, price: 100, amount: 200, currency: "GBP" }
+      ]
+    )
+    add_trade(account, qty: -8, price: 105)
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 800, day.non_cash_outflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a day booked 1:1 stays 1:1 for the transfer though a later lookup finds a rate" do
+    # The provider fails for the holding's value and answers afterwards.
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      holdings: [ { date: transfer_day, ticker: "AAPL", qty: 10, price: 100, amount: 1000, currency: "GBP" } ]
+    )
+    add_trade(account, qty: 10, price: 0)
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil).then.returns(ExchangeRate.new(rate: 1.3))
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
   end
 
   test "reverse: a transfer in is a non-cash inflow at the holdings' price for the day" do

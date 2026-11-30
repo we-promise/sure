@@ -179,13 +179,12 @@ class Balance::BaseCalculator
     # the price of the day it arrives (the row's amount per unit, see
     # `SyncCache#valued_holding_price`), so that is its value here, and the
     # day's market movement is what is left. The trade's own price counts only
-    # where no holding gives one, or none converts. It is a flow only where
-    # the holdings value show the day's trades of that security: its priced
-    # quantity changes from the day before by exactly what the day's trades add
-    # up to (a day without a price counting as none held). Otherwise (no price,
-    # a persisted provider row that does not show the move) the holdings value
-    # does not change with it, and a flow would only turn into market movement
-    # of its own size.
+    # where no holding gives one. It is a flow only where the holdings value
+    # show the day's trades of that security: its priced quantity changes from
+    # the day before by exactly what the day's trades add up to (a day without
+    # a price counting as none held). Otherwise (no price, a persisted provider
+    # row that does not show the move) the holdings value does not change with
+    # it, and a flow would only turn into market movement of its own size.
     #
     # Transfers in and out that cancel out on a day the account holds none
     # before or after are left out too: the holdings never show them, and
