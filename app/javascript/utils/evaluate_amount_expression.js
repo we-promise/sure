@@ -472,9 +472,12 @@ export function precisionFromStep(step) {
 // after rounding to the field's precision — so "0.001" on a 2-decimal field
 // with min 0.01 is caught, since it would be submitted as "0.00". Returns
 // "min" or "max" for the bound that is violated, or null when the amount is
-// within bounds (a missing/non-finite bound is not enforced).
-export function amountBoundViolation(amount, { min, max, precision = null } = {}) {
-  const submitted = precision === null ? amount : Number(formatFixedAmount(amount, precision))
+// within bounds (a missing/non-finite bound is not enforced). Pass the
+// typed `raw` text so a plain number is rounded on its own digits, as the
+// field submits it (fixedAmountText): "0.0049999999999999999999" is about
+// 0.005 as a JS number, which would round to 0.01, but it is sent as 0.00.
+export function amountBoundViolation(amount, { min, max, precision = null, raw } = {}) {
+  const submitted = precision === null ? amount : Number(fixedAmountText(amount, precision, raw))
   if (Number.isFinite(min) && submitted < min) return "min"
   if (Number.isFinite(max) && submitted > max) return "max"
   return null

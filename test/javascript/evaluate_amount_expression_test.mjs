@@ -645,6 +645,16 @@ describe("amountBoundViolation", () => {
     assert.equal(amountBoundViolation(-5, { min: undefined, max: Number.NaN }), null)
   })
 
+  it("rounds a typed plain number on its own digits, as it is submitted", () => {
+    const raw = "0.0049999999999999999999"
+    const amount = evaluateAmountExpression(raw)
+    // As a JS number this is 0.005, which rounds to 0.01 ...
+    assert.equal(amountBoundViolation(amount, { min: 0.01, precision: 2 }), null)
+    // ... but the field submits the typed digits rounded: 0.00.
+    assert.equal(amountBoundViolation(amount, { min: 0.01, precision: 2, raw }), "min")
+    assert.equal(amountBoundViolation(1.005, { max: 1, precision: 2, raw: "1.005" }), "max")
+  })
+
   it("checks the amount as rounded to the field's precision", () => {
     // "0.001" on a 2-decimal field is submitted as "0.00", below a 0.01 min.
     assert.equal(amountBoundViolation(0.001, { min: 0.01, precision: 2 }), "min")
