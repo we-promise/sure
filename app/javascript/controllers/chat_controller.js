@@ -1,7 +1,15 @@
 import { Controller } from "@hotwired/stimulus";
 
 export default class extends Controller {
-  static targets = ["messages", "form", "input", "submit", "pendingResponse"];
+  static targets = [
+    "messages",
+    "form",
+    "input",
+    "submit",
+    "stop",
+    "pendingResponse",
+    "activeResponse",
+  ];
   static values = {
     // How long a pending "Thinking…" bubble may wait before we assume the
     // background worker never delivered a response. Generous so slow models or
@@ -60,11 +68,25 @@ export default class extends Controller {
     }, 200);
   }
 
+  activeResponseTargetConnected() {
+    this.#updateSubmitState();
+  }
+
+  activeResponseTargetDisconnected() {
+    this.#updateSubmitState();
+  }
+
+  cancelResponse() {
+    this.activeResponseTargets.forEach((el) => {
+      this.#post(el.dataset.activeResponseCancelUrl).catch(() => {});
+    });
+  }
+
   // Newlines require shift+enter, otherwise submit the form (same functionality as ChatGPT and others)
   handleInputKeyDown(e) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      if (this.#hasContent()) {
+      if (this.#hasContent() && !this.hasActiveResponseTarget) {
         this.formTarget.requestSubmit();
       }
     }
@@ -76,7 +98,23 @@ export default class extends Controller {
 
   #updateSubmitState() {
     if (!this.hasSubmitTarget) return;
-    this.submitTarget.disabled = !this.#hasContent();
+    const responding = this.hasActiveResponseTarget;
+    this.submitTarget.hidden = responding;
+    this.submitTarget.disabled = responding || !this.#hasContent();
+    if (this.hasStopTarget) this.stopTarget.hidden = !responding;
+  }
+
+  #post(url) {
+    const token = document.querySelector('meta[name="csrf-token"]')?.content;
+
+    return fetch(url, {
+      method: "POST",
+      headers: {
+        "X-CSRF-Token": token || "",
+        Accept: "text/vnd.turbo-stream.html, text/html",
+      },
+      credentials: "same-origin",
+    });
   }
 
   #configureAutoScroll() {
@@ -133,18 +171,9 @@ export default class extends Controller {
   }
 
   #reportUndelivered(url) {
-    const token = document.querySelector('meta[name="csrf-token"]')?.content;
-
     this.inFlightUrls.add(url);
 
-    fetch(url, {
-      method: "POST",
-      headers: {
-        "X-CSRF-Token": token || "",
-        Accept: "text/vnd.turbo-stream.html, text/html",
-      },
-      credentials: "same-origin",
-    })
+    this.#post(url)
       .then((response) => {
         // Only mark as reported on success. fetch resolves on HTTP 4xx/5xx
         // (it rejects only on network errors), so without this check a failed
