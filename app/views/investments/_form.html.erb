@@ -6,7 +6,7 @@
                        grouped_options_for_select(Investment.subtypes_grouped_for_select(currency: Current.family.currency), account.accountable.subtype),
                        { label: true, prompt: t("investments.form.subtype_prompt"), include_blank: t("investments.form.none") } %>
 
-    <% unless account.linked? %>
+    <% if account.offers_bond_auto_buy? %>
       <div class="flex items-center justify-between gap-3 py-2">
         <div class="space-y-1">
           <p class="text-sm text-primary" id="investment_auto_buy_new_bond_issues_label"><%= t("investments.form.auto_buy_new_bond_issues") %></p>

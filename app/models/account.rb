@@ -928,6 +928,16 @@ class Account < ApplicationRecord
     investment? && !linked?
   end
 
+  # Auto-buy rolls a matured inflation-linked position into a new issue, so the
+  # setting is only offered where one is held, or while it is on so it can be
+  # turned off.
+  def offers_bond_auto_buy?
+    return false unless supports_bond_positions?
+
+    accountable.try(:auto_buy_new_bond_issues?) ||
+      bond_positions.open.where(subtype: BondPosition::INFLATION_LINKED_SUBTYPES).exists?
+  end
+
   def traded_standard_securities
     Security.where(id: holdings.select(:security_id))
             .standard
