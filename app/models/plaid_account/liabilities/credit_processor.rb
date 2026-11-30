@@ -19,7 +19,8 @@ class PlaidAccount::Liabilities::CreditProcessor
     attr_reader :plaid_account
 
     # The bank's minimum replaces the stored one, a hand-typed one included, and
-    # is recorded as Plaid's so a percentage minimum gives way to it.
+    # is recorded as Plaid's, with the statement date it came with, so a
+    # percentage minimum gives way to it for that statement only.
     def write_minimum_payment(minimum)
       return if minimum.nil?
 
@@ -32,7 +33,8 @@ class PlaidAccount::Liabilities::CreditProcessor
       if card.errors.empty?
         # enrich_attribute records nothing for a value the card already holds,
         # so a minimum that matches Plaid's is recorded as Plaid's here.
-        card.data_enrichments.find_or_initialize_by(attribute_name: "minimum_payment", source: "plaid").update!(value: minimum)
+        card.data_enrichments.find_or_initialize_by(attribute_name: "minimum_payment", source: "plaid")
+          .update!(value: minimum, metadata: { "last_statement_issue_date" => credit_data["last_statement_issue_date"] })
         return
       end
 

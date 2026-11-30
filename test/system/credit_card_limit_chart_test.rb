@@ -131,13 +131,15 @@ class CreditCardLimitChartTest < ApplicationSystemTestCase
       assert_selector "#{CHART} svg path"
     end
 
+    # The line's y is in the plot group's coordinates, so it is checked against
+    # the plot's own height, not the svg's, which adds the top and bottom margins.
     def reference_line_geometry
       assert_selector "#{CHART} [data-chart-reference='line']", visible: :all
       page.evaluate_script(<<~JS)
         (() => {
           const line = document.querySelector("#{CHART} [data-chart-reference='line']");
-          const svg = line.ownerSVGElement;
-          return [Number(line.getAttribute("y1")), svg.getBoundingClientRect().height];
+          const chart = window.Stimulus.getControllerForElementAndIdentifier(line.closest("#{CHART}"), "time-series-chart");
+          return [Number(line.getAttribute("y1")), chart._d3ContainerHeight];
         })()
       JS
     end

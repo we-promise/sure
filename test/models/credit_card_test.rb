@@ -1119,6 +1119,8 @@ class CreditCardTest < ActiveSupport::TestCase
     card = statement_card(close_day: 13, due_day: 27)
     stored_statement(card, period_end_on: Date.new(2026, 6, 9), closing_balance: 900)
     assert_equal Date.new(2026, 6, 9), card.last_statement_close_date(as_of: Date.new(2026, 6, 20))
+    assert_equal Date.new(2026, 5, 13), card.previous_statement_close_date(as_of: Date.new(2026, 6, 20)),
+      "the window before a close 4 days early ends the day before it opens"
 
     card = statement_card(close_day: 13, due_day: 27)
     stored_statement(card, period_end_on: Date.new(2026, 6, 17), closing_balance: 900)
@@ -1169,6 +1171,17 @@ class CreditCardTest < ActiveSupport::TestCase
     stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1000)
     assert_equal Date.new(2026, 7, 15), card.last_statement_close_date(as_of: as_of)
     assert_equal Date.new(2026, 6, 12), card.previous_statement_close_date(as_of: as_of)
+  end
+
+  test "a printed statement is the close over a later one without a balance in the same window" do
+    card = statement_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 1), 2000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 10), closing_balance: 1000)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 11), closing_balance: nil)
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal Date.new(2026, 7, 10), card.last_statement_close_date(as_of: as_of)
+    assert_equal Money.new(1000, "USD"), card.statement_summary(as_of: as_of, viewer: users(:family_admin)).balance
   end
 
   test "the previous close is the uploaded statement before the last one" do
@@ -1391,12 +1404,15 @@ class CreditCardTest < ActiveSupport::TestCase
     [ BigDecimal("-0.01"), BigDecimal("100.01") ].each { |pct| card.minimum_payment_percent = pct; assert_not card.valid?, "#{pct} should be invalid" }
   end
 
-  test "the minimum floor is not negative" do
+  test "the minimum floor is not negative and fits its column" do
     card = statement_card(close_day: 13, due_day: 27)
 
-    [ 0, nil ].each { |floor| card.minimum_payment_floor = floor; assert card.valid?, "#{floor.inspect} should be valid" }
-    card.minimum_payment_floor = BigDecimal("-0.01")
-    assert_not card.valid?
+    [ 0, BigDecimal("99999999.99"), nil ].each { |floor| card.minimum_payment_floor = floor; assert card.valid?, "#{floor.inspect} should be valid" }
+    [ BigDecimal("-0.01"), 100_000_000 ].each do |floor|
+      card.minimum_payment_floor = floor
+      assert_not card.valid?, "#{floor} should be invalid"
+      assert card.errors[:minimum_payment_floor].present?
+    end
   end
 
   test "a minimum payment is not negative and fits its column" do
@@ -1438,8 +1454,8 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(44.84, "USD"), linked.reload.minimum_payment_for(statement)
     assert_equal Money.new(44.84, "USD"), legacy.reload.minimum_payment_for(statement)
 
-    linked.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
-    legacy.enrich_attribute(:minimum_payment, 130, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(linked, 120)
+    report_plaid_minimum(legacy, 130)
 
     assert_equal Money.new(120, "USD"), linked.reload.minimum_payment_for(statement)
     assert_equal Money.new(130, "USD"), legacy.reload.minimum_payment_for(statement)
@@ -1454,7 +1470,7 @@ class CreditCardTest < ActiveSupport::TestCase
     edited = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     edited.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     AccountProvider.create!(account: edited.account, provider: plaid_card_account("acc_card_edited"))
-    edited.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(edited, 120)
     edited.update!(minimum_payment: 90)
 
     assert_equal Money.new(44.84, "USD"), typed.reload.minimum_payment_for(statement)
@@ -1466,7 +1482,7 @@ class CreditCardTest < ActiveSupport::TestCase
     card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     link = AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unlinked"))
-    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(card, 120)
     link.destroy!
 
     assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
@@ -1476,12 +1492,12 @@ class CreditCardTest < ActiveSupport::TestCase
     card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_capped"))
-    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(card, 120)
 
     assert_equal Money.new(50, "USD"), card.reload.minimum_payment_for(Money.new(50, "USD"))
     assert_equal Money.new(120, "USD"), card.minimum_payment_for(Money.new(500, "USD"))
 
-    card.enrich_attribute(:minimum_payment, 0, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(card, 0)
 
     assert_nil card.reload.minimum_payment_for(Money.new(500, "USD"))
   end
@@ -1492,13 +1508,13 @@ class CreditCardTest < ActiveSupport::TestCase
     AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unknown"))
     plain = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
     plain.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
-    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(card, 120)
 
     assert_equal Money.new(120, "USD"), card.reload.minimum_payment_for(nil)
     assert_not card.minimum_payment_shortfall?(balance: nil)
     assert_nil plain.minimum_payment_for(nil)
 
-    card.enrich_attribute(:minimum_payment, 0, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(card, 0)
 
     assert_nil card.reload.minimum_payment_for(nil)
   end
@@ -1508,8 +1524,8 @@ class CreditCardTest < ActiveSupport::TestCase
     cards = { "2026-10-10" => nil, "2026-11-05" => nil, "2026-11-06" => nil }.to_h do |issued_on, _|
       card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
       card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
-      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_#{issued_on}", issued_on: Date.parse(issued_on)))
-      card.enrich_attribute(:minimum_payment, 25, source: "plaid", ignore_locks: true)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_#{issued_on}"))
+      report_plaid_minimum(card, 25, issued_on: Date.parse(issued_on))
       [ issued_on, card.reload ]
     end
     as_of = Date.new(2026, 11, 16)
@@ -1525,10 +1541,8 @@ class CreditCardTest < ActiveSupport::TestCase
     [ nil, "not-a-date" ].each_with_index do |issued_on, index|
       card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
       card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
-      plaid_account = plaid_card_account("acc_card_undated_#{index}")
-      plaid_account.update!(raw_liabilities_payload: { credit: { last_statement_issue_date: issued_on } })
-      AccountProvider.create!(account: card.account, provider: plaid_account)
-      card.enrich_attribute(:minimum_payment, 25, source: "plaid", ignore_locks: true)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_undated_#{index}"))
+      report_plaid_minimum(card, 25, issued_on: issued_on)
 
       assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(statement), "issue date #{issued_on.inspect}"
     end
@@ -1537,8 +1551,8 @@ class CreditCardTest < ActiveSupport::TestCase
   test "the statement summary and the shortfall judge Plaid's minimum on their own date" do
     card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
-    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_summary", issued_on: Date.new(2026, 10, 10)))
-    card.enrich_attribute(:minimum_payment, 2300, source: "plaid", ignore_locks: true)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_summary"))
+    report_plaid_minimum(card, 2300, issued_on: Date.new(2026, 10, 10))
     charge(card.account, Date.new(2026, 9, 20), 2242.12)
     card.reload
     as_of = Date.new(2026, 10, 16)
@@ -1551,7 +1565,7 @@ class CreditCardTest < ActiveSupport::TestCase
     card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_memo"))
-    card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    report_plaid_minimum(card, 120)
     card.reload
     statement = Money.new(BigDecimal("2242.12"), "USD")
 
@@ -1637,15 +1651,18 @@ class CreditCardTest < ActiveSupport::TestCase
     assert card.valid?
   end
 
-  test "the step-up rate cannot be negative" do
+  test "the step-up rate is not negative and fits its column" do
     card = statement_card(close_day: 10, due_day: 26)
 
     card.assign_attributes(after_intro_apr: BigDecimal("-0.01"), intro_apr_expires_on: Date.new(2027, 1, 5))
     assert_not card.valid?
     assert card.errors.of_kind?(:after_intro_apr, :greater_than_or_equal_to)
 
-    card.assign_attributes(after_intro_apr: 0)
-    assert card.valid?
+    card.assign_attributes(after_intro_apr: 100_000_000)
+    assert_not card.valid?
+    assert card.errors.of_kind?(:after_intro_apr, :less_than)
+
+    [ 0, BigDecimal("99999999.99") ].each { |rate| card.assign_attributes(after_intro_apr: rate); assert card.valid?, "#{rate} should be valid" }
   end
 
   # 1,000 owed over the 30-day cycle 11 Sep - 10 Oct, the intro ending on
@@ -1931,12 +1948,17 @@ class CreditCardTest < ActiveSupport::TestCase
       card.reload
     end
 
-    # Plaid dates the statement its minimum belongs to with last_statement_issue_date.
-    def plaid_card_account(plaid_id, issued_on: Date.current)
+    def plaid_card_account(plaid_id)
       plaid_items(:one).plaid_accounts.create!(
-        name: "Plaid Card", plaid_id: plaid_id, plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000,
-        raw_liabilities_payload: { credit: { last_statement_issue_date: issued_on.to_s } }
+        name: "Plaid Card", plaid_id: plaid_id, plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
       )
+    end
+
+    # A minimum as Plaid's sync records it, with the last_statement_issue_date
+    # that dates the statement it belongs to.
+    def report_plaid_minimum(card, minimum, issued_on: Date.current)
+      card.enrich_attribute(:minimum_payment, minimum, source: "plaid", ignore_locks: true,
+                            metadata: { "last_statement_issue_date" => issued_on&.to_s })
     end
 
     # 18% so the worked figures read as the usual card examples.

@@ -43,7 +43,7 @@ class CreditCard < ApplicationRecord
   # from it. Either half alone says nothing, so each needs the other.
   validates :after_intro_apr, presence: { message: :required_with_expiry }, if: -> { intro_apr_expires_on.present? }
   validates :intro_apr_expires_on, presence: { message: :required_with_rate }, if: -> { after_intro_apr.present? }
-  validates :after_intro_apr, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
+  validates :after_intro_apr, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
   validates :apr, presence: { message: :required_with_intro }, if: -> { intro_apr_expires_on.present? }
 
   # Clearing the end date removes the intro: the rate after it becomes the
@@ -59,8 +59,8 @@ class CreditCard < ApplicationRecord
             allow_nil: true, if: :minimum_payment_changed?
   # Checked only when the floor changes, so a stored row that predates the
   # rule still takes other edits and provider syncs.
-  validates :minimum_payment_floor, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true,
-            if: :minimum_payment_floor_changed?
+  validates :minimum_payment_floor, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING },
+            allow_nil: true, if: :minimum_payment_floor_changed?
 
   validates :due_days_after_close,
             numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 60 },
@@ -332,13 +332,16 @@ class CreditCard < ApplicationRecord
   end
 
   private
-    # Plaid's last_statement_issue_date dates the statement its minimum belongs to.
+    # The sync records Plaid's last_statement_issue_date with the minimum it
+    # wrote, dating the statement that minimum belongs to. A later sync with no
+    # minimum leaves that date alone.
     def plaid_minimum_current?(as_of)
-      reported = data_enrichments.find_by(attribute_name: "minimum_payment", source: "plaid")&.value
+      enrichment = data_enrichments.find_by(attribute_name: "minimum_payment", source: "plaid")
+      reported = enrichment&.value
       return false if minimum_payment.nil? || reported.nil? || BigDecimal(reported.to_s) != minimum_payment
+      return false unless account.plaid_account || account.provider_account_for("PlaidAccount")
 
-      plaid_account = account.plaid_account || account.provider_account_for("PlaidAccount")
-      issued_on = plaid_account&.raw_liabilities_payload&.dig("credit", "last_statement_issue_date")
+      issued_on = enrichment.metadata&.dig("last_statement_issue_date")
       return false if issued_on.blank?
 
       last_close = last_statement_close_date(as_of: as_of)
@@ -697,9 +700,10 @@ class CreditCard < ApplicationRecord
       )
     end
 
-    # The latest uploaded statement for this card whose period ends in the
-    # range. Of two for the same close, the one with a printed balance wins,
-    # then the later upload. A failed upload, or a statement in another
+    # The uploaded statement for this card whose period ends in the range.
+    # One with a printed balance wins over one without, wherever in the range
+    # each ends, since a cycle has one close; then the later close, then the
+    # later upload. A failed upload, or a statement in another
     # currency, is not this card's statement; one with no currency is. Within
     # one statement summary each range is looked up once.
     def stored_statement_between(from, to)
@@ -714,8 +718,8 @@ class CreditCard < ApplicationRecord
         .stored
         .where(currency: [ account.currency, nil, "" ])
         .where(period_end_on: from..to)
-        .order(period_end_on: :desc)
         .order(Arel.sql("closing_balance IS NULL"))
+        .order(period_end_on: :desc)
         .order(created_at: :desc)
         .first
     end

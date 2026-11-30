@@ -329,6 +329,17 @@ class Family::DataImporter
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
 
+      # An APR or step-up rate the card would refuse is dropped with the whole
+      # intro. The intro's parts need each other, and keeping the intro rate
+      # without its step-up would make it the card's rate for good.
+      if accountable.is_a?(CreditCard) &&
+          ((accountable.apr && accountable.apr.abs >= CreditCard::CREDIT_LIMIT_CEILING) ||
+           (accountable.after_intro_apr && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.after_intro_apr)))
+        accountable.apr = nil
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
+      end
+
       # A value its column cannot hold is dropped, so it does not fail the whole import.
       if accountable.is_a?(CreditCard)
         %w[available_credit apr annual_fee].each do |attribute|
@@ -346,9 +357,12 @@ class Family::DataImporter
         accountable.minimum_payment = nil
       end
 
-      # A floor the card would refuse is dropped, so it does not fail the whole import.
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor&.negative?
+      # A floor or percentage the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment_floor)
         accountable.minimum_payment_floor = nil
+      end
+      if accountable.is_a?(CreditCard) && accountable.minimum_payment_percent && !(0..100).cover?(accountable.minimum_payment_percent)
+        accountable.minimum_payment_percent = nil
       end
 
       # Through the form's own parser, so a schedule the loan could not read

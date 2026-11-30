@@ -224,6 +224,36 @@ class PlaidAccount::Liabilities::CreditProcessorTest < ActiveSupport::TestCase
     assert_nil card.minimum_payment
   end
 
+  test "a null minimum after a newer statement falls back to the percentage" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    as_of = Date.new(2025, 12, 20)
+
+    process_credit(minimum_payment_amount: 120, last_statement_issue_date: "2025-11-10")
+    process_credit(minimum_payment_amount: nil, last_statement_issue_date: "2025-12-11")
+
+    card.reload
+    assert_equal 120, card.minimum_payment
+    assert_not card.provider_reported_minimum?(as_of: as_of)
+    assert_equal Money.new(44.84, "USD"), card.minimum_payment_for(statement, as_of: as_of)
+  end
+
+  test "a minimum Plaid reports again, or anew, for the latest statement stays the bank's" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+
+    process_credit(minimum_payment_amount: 120, last_statement_issue_date: "2025-11-10")
+    process_credit(minimum_payment_amount: 120, last_statement_issue_date: "2025-11-10")
+    assert card.reload.provider_reported_minimum?(as_of: Date.new(2025, 11, 20))
+    assert_equal Money.new(120, "USD"), card.minimum_payment_for(statement, as_of: Date.new(2025, 11, 20))
+
+    process_credit(minimum_payment_amount: 130, last_statement_issue_date: "2025-12-10")
+    assert card.reload.provider_reported_minimum?(as_of: Date.new(2025, 12, 20))
+    assert_equal Money.new(130, "USD"), card.minimum_payment_for(statement, as_of: Date.new(2025, 12, 20))
+  end
+
   test "does nothing when liability data absent" do
     @plaid_account.update!(raw_liabilities_payload: {})
     processor = PlaidAccount::Liabilities::CreditProcessor.new(@plaid_account)
