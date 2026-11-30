@@ -1049,6 +1049,18 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "09:30:00", JSON.parse(response.body)["time"]
   end
 
+  test "should reject a non-string time and keep the stored one" do
+    entry = create_transaction(account: @account, name: "Typed", date: Date.current, time: "10:00")
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { time: false } },
+          headers: api_headers(@api_key),
+          as: :json
+
+    assert_response :unprocessable_entity
+    assert_equal "10:00:00", entry.reload.time.strftime("%H:%M:%S")
+  end
+
   test "should clear the time when it is explicitly null" do
     entry = create_transaction(account: @account, name: "Timed", date: Date.current, time: "14:35")
 

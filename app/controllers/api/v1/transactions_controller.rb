@@ -518,8 +518,13 @@ class Api::V1::TransactionsController < Api::V1::BaseController
     end
 
     # Blank and null are valid: they mean "no time" and clear it on update.
+    # JSON can also carry booleans or numbers, which are not times and which
+    # Rails would treat as blank and silently turn into a clear.
     def invalid_time?
       time = transaction_params[:time]
+      return false if time.nil?
+      return true unless time.is_a?(String)
+
       time.present? && !TIME_FORMAT.match?(time.to_s.strip)
     end
 

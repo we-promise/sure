@@ -135,8 +135,9 @@ A transaction response includes:
 ### Dates and times
 
 `date` is the accounting date and the only field that drives balances, budgets and
-reports. `time` is an optional best-effort wall-clock time (`HH:MM:SS`) captured when
-the source knows it, and it is only used to order entries that share a date. Treat it
+reports. `time` is an optional best-effort wall-clock time captured when the source
+knows it, sent as `HH:MM` or `HH:MM:SS` (`null` or an empty string clears it on
+update), and it is only used to order entries that share a date. Treat it
 as a sorting hint, not as the moment the money actually moved: transactions are often
 posted a day or two after they happen, and many sources send no time at all.
 

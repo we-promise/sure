@@ -1074,7 +1074,7 @@ RSpec.configure do |config|
               time: {
                 type: :string,
                 nullable: true,
-                description: 'Optional time of day; orders same-day entries.'
+                description: 'Optional time of day (HH:MM or HH:MM:SS).'
               },
               amount: { type: :string, description: 'Formatted amount, rounded to the currency display precision' },
               amount_decimal: {

@@ -2002,7 +2002,7 @@ components:
         time:
           type: string
           nullable: true
-          description: Optional time of day; orders same-day entries.
+          description: Optional time of day (HH:MM or HH:MM:SS).
         amount:
           type: string
           description: Formatted amount, rounded to the currency display precision
@@ -11364,7 +11364,7 @@ paths:
                     time:
                       type: string
                       nullable: true
-                      description: Optional time of day; orders same-day entries.
+                      description: Optional time of day (HH:MM or HH:MM:SS).
                     amount:
                       type: number
                       description: Transaction amount
@@ -11510,7 +11510,7 @@ paths:
                     time:
                       type: string
                       nullable: true
-                      description: Optional time of day; null or blank clears it.
+                      description: Optional time of day (HH:MM or HH:MM:SS).
                     amount:
                       type: number
                     name:
