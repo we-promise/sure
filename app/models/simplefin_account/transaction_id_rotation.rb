@@ -20,10 +20,21 @@
 #
 # Same pairing approach as the Enable Banking importer's rotated-id handling
 # (#4159), without its window replacement.
+#
+# With replaced_account: true the stored rows come from the account being
+# replaced, e.g. a reissued card whose new SimpleFIN account repeats recent
+# history under new ids. Rows also match on currency, and on memo when they
+# have no description or payee. Booked rows pair first, on the full key. A
+# transaction still pending on the old card then pairs with a remaining booking
+# on the new one by transaction date, amount, description and payee; its entry
+# moves only when the sync excluded it as stale and the import includes it again
+# on booking. Incoming pending rows are never paired: a booked transaction does
+# not turn pending again.
 class SimplefinAccount::TransactionIdRotation
-  def initialize(stored_rows, incoming_rows)
+  def initialize(stored_rows, incoming_rows, replaced_account: false)
     @stored_rows = stored_rows.to_a
     @incoming_rows = incoming_rows.to_a
+    @replaced_account = replaced_account
   end
 
   # The stored rows to keep, with superseded rows removed.
@@ -34,23 +45,35 @@ class SimplefinAccount::TransactionIdRotation
 
   # Moves each rotated entry to its new id. Run it in the transaction that saves
   # the payload: an entry whose id the payload no longer mentions is duplicated
-  # again by the next sync.
+  # again by the next sync. Returns how many entries moved.
   def rekey_entries!(account)
-    return if account.nil?
+    return 0 if account.nil?
 
     entries = account.entries.where(source: "simplefin")
     _superseded, rekeys = pairing
 
-    rekeys.each do |old_id, new_id|
-      next if entries.exists?(external_id: "simplefin_#{new_id}")
+    rekeys.sum do |old_id, new_id|
+      next 0 if entries.exists?(external_id: "simplefin_#{new_id}")
+
+      old_entries = entries.where(external_id: "simplefin_#{old_id}")
+      next 0 if replaced_account && !old_entries.all? { |entry| carry?(entry) }
 
       # One conditional UPDATE, so a concurrent sync cannot re-key the same entry twice.
-      entries.where(external_id: "simplefin_#{old_id}").update_all(external_id: "simplefin_#{new_id}", updated_at: Time.current)
+      old_entries.update_all(external_id: "simplefin_#{new_id}", updated_at: Time.current)
     end
   end
 
   private
-    attr_reader :stored_rows, :incoming_rows
+    attr_reader :stored_rows, :incoming_rows, :replaced_account
+
+    # A pending entry moves only when the sync excluded it as stale and the import
+    # includes it again on booking (Account::ProviderImportAdapter). A visible one
+    # could be excluded before its booking arrives and then hide it. Left alone, the
+    # booking imports as its own entry and the stale pass excludes the pending one.
+    def carry?(entry)
+      !entry.entryable.try(:pending?) ||
+        (entry.auto_excluded_pending? && (entry.user_modified? || !entry.import_locked?))
+    end
 
     # [stored rows superseded (an identity set), [old_id, new_id] pairs to re-key]
     def pairing
@@ -59,21 +82,34 @@ class SimplefinAccount::TransactionIdRotation
 
     def pair
       superseded = Set.new.compare_by_identity
+      paired = Set.new.compare_by_identity
       rekeys = []
 
       stored_ids = stored_rows.filter_map { |row| row_id(row) }.to_set
       incoming_ids = incoming_rows.filter_map { |row| row_id(row) }.to_set
-      incoming_by_content = with_ids(incoming_rows).group_by { |row| content_key(row) }
+      pairable_rows = with_ids(incoming_rows)
+      pairable_rows = pairable_rows.reject { |row| SimplefinEntry::Processor.pending?(row) } if replaced_account
 
-      with_ids(stored_rows).group_by { |row| content_key(row) }.each do |key, old_rows|
-        new_rows = incoming_by_content[key] or next
+      passes = [ [ with_ids(stored_rows), method(:content_key) ] ]
+      passes << [ with_ids(stored_rows).select { |row| SimplefinEntry::Processor.pending?(row) }, method(:pending_key) ] if replaced_account
 
-        unserved = old_rows.reject { |row| incoming_ids.include?(row_id(row)) }
-        unstored = new_rows.reject { |row| stored_ids.include?(row_id(row)) }
+      passes.each do |old_candidates, key_for|
+        incoming_by_content = pairable_rows.reject { |row| paired.include?(row) }.group_by(&key_for)
 
-        unserved.each_with_index do |old_row, index|
-          superseded << old_row
-          rekeys << [ row_id(old_row), row_id(unstored[index]) ] if unstored[index]
+        old_candidates.reject { |row| superseded.include?(row) }.group_by(&key_for).each do |key, old_rows|
+          next if key.nil?
+          new_rows = incoming_by_content[key] or next
+
+          unserved = old_rows.reject { |row| incoming_ids.include?(row_id(row)) }
+          unstored = new_rows.reject { |row| stored_ids.include?(row_id(row)) }
+
+          unserved.each_with_index do |old_row, index|
+            superseded << old_row
+            next unless unstored[index]
+
+            paired << unstored[index]
+            rekeys << [ row_id(old_row), row_id(unstored[index]) ]
+          end
         end
       end
 
@@ -92,7 +128,7 @@ class SimplefinAccount::TransactionIdRotation
 
     def content_key(row)
       t = row.with_indifferent_access
-      [
+      key = [
         epoch(t[:posted]),
         epoch(t[:transacted_at]),
         t[:amount].to_d,
@@ -100,6 +136,19 @@ class SimplefinAccount::TransactionIdRotation
         t[:payee].to_s,
         SimplefinEntry::Processor.pending?(t)
       ]
+      replaced_account ? key + account_key(t) : key
+    end
+
+    # An old pending row and its booking share the transaction date, not the posted one.
+    def pending_key(row)
+      t = row.with_indifferent_access
+      transacted_at = epoch(t[:transacted_at]) or return
+      [ transacted_at, t[:amount].to_d, t[:description].to_s, t[:payee].to_s ] + account_key(t)
+    end
+
+    # Two accounts' feeds can differ in currency, and invoices may differ only in memo.
+    def account_key(t)
+      [ t[:currency], (t[:memo].to_s if t[:description].blank? && t[:payee].blank?) ]
     end
 
     # Bridges send epoch seconds or ISO strings (see Simplefin::DateUtils).
