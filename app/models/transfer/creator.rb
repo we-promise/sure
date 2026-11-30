@@ -151,7 +151,7 @@ class Transfer::Creator
       Digest::SHA256.hexdigest([
         source_account.id, destination_account.id, date.iso8601,
         amount, exchange_rate, source_fee_amount, destination_fee_amount,
-        tag_ids.map(&:to_s).sort.join(",")
+        tag_ids.map(&:to_s).uniq.sort.join(",")
       ].map(&:to_s).join("|"))
     end
 

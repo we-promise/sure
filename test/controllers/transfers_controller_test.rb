@@ -469,6 +469,28 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "a retry repeating a tag id matches the creating request" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        tag_ids: [ tags(:one).id ],
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params.deep_merge(transfer: { tag_ids: [ tags(:one).id, tags(:one).id ] })
+    end
+    assert_redirected_to transactions_url
+  end
+
   test "a request matching the edited transfer under the creating key is still stale" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     params = {
