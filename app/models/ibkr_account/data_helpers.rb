@@ -146,11 +146,10 @@ module IbkrAccount::DataHelpers
       scale.finite? && scale.positive? ? scale : BigDecimal("1")
     end
 
-    # For each bond with rows of this kind (:positions or :trades) whose price
-    # was moved off the quoted one: its ticker, its unit and the factors the
-    # prices were multiplied by. What a debug entry reports.
-    def bond_unit_disagreements(kind, &summary_stands)
-      rows = kind == :positions ? without_covered_lots(raw_position_rows, &summary_stands).select { |row| row[:side].to_s == "Long" && (summary_stands.nil? || summary_stands.call(row)) } : raw_trade_rows
+    # For each bond among the rows whose price was moved off the quoted one: its
+    # ticker, its unit and the factors the prices were multiplied by. What a
+    # debug entry reports.
+    def bond_unit_disagreements(rows)
       factors = bond_rows(rows).map { |row| [ bond_ticker(row), price_scale(row) ] }
       factors.group_by(&:first).filter_map do |ticker, pairs|
         moved = pairs.map(&:last).reject { |scale| (scale - 1).abs <= BOND_PRICE_TOLERANCE }
@@ -166,11 +165,11 @@ module IbkrAccount::DataHelpers
     # row per lot (levelOfDetail LOT) besides the SUMMARY row that already holds
     # the whole position, so adding them up would count it twice. The lots of a
     # position that has no summary row are all it has, and a report that does
-    # not carry levelOfDetail has no lot rows to tell apart. The block says
-    # whether a summary row can stand for its lots, and a lot is kept when its
-    # summary row cannot.
+    # not carry levelOfDetail has no lot rows to tell apart. Every summary row
+    # given covers its lots, so a row that cannot stand for them is left out of
+    # the rows beforehand.
     def without_covered_lots(rows)
-      summarized = rows.select { |row| level_of_detail(row) == "SUMMARY" && (!block_given? || yield(row)) }
+      summarized = rows.select { |row| level_of_detail(row) == "SUMMARY" }
         .map { |row| lot_owner(row) }.to_set
       rows.reject { |row| level_of_detail(row) == "LOT" && summarized.include?(lot_owner(row)) }
     end

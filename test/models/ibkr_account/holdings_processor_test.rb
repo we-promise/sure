@@ -259,6 +259,17 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal({ "OPT" => 1, "WAR" => 1 }, entry.metadata["skipped_position_types"])
   end
 
+  # The zero summary row holds nothing, so only its lots say what was paid.
+  test "a zero summary row adds no cost to its lots" do
+    process_report!(<<~XML)
+      #{bond_position_xml("SUMMARY", position: "0", position_value: "0", cost_basis_money: "9725.00")}
+      #{bond_position_xml("LOT", position: "10000", position_value: "9850.00", cost_basis_money: "9725.00")}
+    XML
+
+    holding = holdings_by_ticker.fetch("BOND:SURCO 3 1/2 06/15/30:900003")
+    assert_equal [ 100, 9_850, BigDecimal("97.25") ], [ holding.qty, holding.amount, holding.cost_basis ]
+  end
+
   test "rows without a level of detail are all counted, as before" do
     process_report!(<<~XML)
       #{open_position_xml(nil, position: "10", cost_basis_price: "90.00", mark_price: "150.00")}

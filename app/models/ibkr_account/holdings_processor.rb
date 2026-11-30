@@ -51,11 +51,16 @@ class IbkrAccount::HoldingsProcessor
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
     end
 
-    def grouped_positions
-      @grouped_positions ||= without_covered_lots(raw_position_rows) { |row| importable?(row) }.each_with_object({}) do |data, groups|
-        next if unsupported_kind(data)
-        next unless supported_position?(data)
+    # The rows holdings are made of: those that can be imported on their own,
+    # less the lot rows whose summary row is one of them. Grouping, cost basis
+    # and the bond debug entry all read this list, so a row counts in all of
+    # them or in none.
+    def position_rows
+      @position_rows ||= without_covered_lots(raw_position_rows.select { |row| importable?(row) })
+    end
 
+    def grouped_positions
+      position_rows.each_with_object({}) do |data, groups|
         currency = extract_currency(data, fallback: @ibkr_account.currency)
         report_date = parse_date(data[:report_date]) || @ibkr_account.report_date || Date.current
         key = [ position_key(data), currency, report_date ]
@@ -64,7 +69,7 @@ class IbkrAccount::HoldingsProcessor
       end
     end
 
-    # conid, guaranteed present by supported_position?, identifies a listed
+    # conid, guaranteed present by importable?, identifies a listed
     # position. An unlisted one groups by the ticker it resolves to: IBKR can
     # report one asset under more than one conid, and a holding is keyed on
     # (security, date, currency), so a second group for the same security would
@@ -76,10 +81,6 @@ class IbkrAccount::HoldingsProcessor
     def process_group(rows, report_date)
       sample = rows.first
       aggregate = valid_lots(rows)
-      return unless aggregate
-
-      # Resolved after the lots, so a group with nothing importable in it does
-      # not leave a security behind with no holding on it.
       security = resolve_position_security(sample)
       return unless security
 
@@ -101,10 +102,9 @@ class IbkrAccount::HoldingsProcessor
       )
     end
 
-    # Aggregates only the lots carrying a parseable position, cost_basis_price and
-    # mark_price. Every returned figure comes from that one lot set, so a lot
-    # skipped here is out of the quantity as well — otherwise qty would cover
-    # more shares than the cost basis and the value were computed from.
+    # Aggregates a group's rows, all of them importable. Every returned figure
+    # comes from that one set, so the quantity covers the same units as the cost
+    # basis and the value.
     #
     # Each lot is valued at its own mark: a group holds every lot of one asset,
     # which for an unlisted position can span conids that IBKR marks separately.
@@ -121,22 +121,12 @@ class IbkrAccount::HoldingsProcessor
         row_cost_basis = parse_decimal(row[:cost_basis_price])
         row_price      = parse_decimal(row[:mark_price])
 
-        unless row_quantity && row_cost_basis && row_price
-          Rails.logger.warn(
-            "IbkrAccount::HoldingsProcessor - Skipping lot with missing position, cost_basis_price " \
-            "or mark_price for conid=#{row[:conid].inspect}"
-          )
-          next
-        end
-
         units = row_quantity.abs * quantity_multiplier(row)
         scale = price_scale(row)
         total_quantity += units
         total_cost     += lot_cost(row, units, row_cost_basis, scale)
         total_value    += units * row_price * scale
       end
-
-      return nil if total_quantity.zero?
 
       {
         quantity: total_quantity,
@@ -218,7 +208,7 @@ class IbkrAccount::HoldingsProcessor
     # counted once, its summary row covering its lot rows, and not at all when
     # other rows of it are imported.
     def capture_skipped_positions
-      imported = grouped_positions.values.flatten.map { |row| lot_owner(row) }.to_set
+      imported = position_rows.map { |row| lot_owner(row) }.to_set
       skipped = without_covered_lots(raw_position_rows.select { |row| unsupported_kind(row) })
         .reject { |row| imported.include?(lot_owner(row)) }
         .map { |row| unsupported_kind(row) }.tally
@@ -240,7 +230,7 @@ class IbkrAccount::HoldingsProcessor
     # unit, or principal-adjusted) has its price carried to the value, which
     # the holding's price shows.
     def capture_bond_unit_disagreements
-      disagreements = bond_unit_disagreements(:positions) { |row| importable?(row) }
+      disagreements = bond_unit_disagreements(position_rows)
       return if disagreements.empty?
 
       DebugLogEntry.capture(
@@ -255,10 +245,22 @@ class IbkrAccount::HoldingsProcessor
       )
     end
 
-    # A summary row stands for its lots only if it would be imported itself.
+    # Whether a row makes a holding on its own, which is also what lets a
+    # summary row stand for its lots.
     def importable?(row)
-      unsupported_kind(row).nil? && supported_position?(row) && %i[position cost_basis_price mark_price].all? { |key| parse_decimal(row[key]) } &&
-        !parse_decimal(row[:position]).zero?
+      unsupported_kind(row).nil? && supported_position?(row) && usable_figures?(row)
+    end
+
+    # A row reporting a position of zero holds nothing.
+    def usable_figures?(row)
+      position, cost_basis_price, mark_price = row.values_at(:position, :cost_basis_price, :mark_price).map { |value| parse_decimal(value) }
+      return !position.zero? if position && cost_basis_price && mark_price
+
+      Rails.logger.warn(
+        "IbkrAccount::HoldingsProcessor - Skipping row with missing position, cost_basis_price " \
+        "or mark_price for conid=#{row[:conid].inspect}"
+      )
+      false
     end
 
     def supported_position?(row)
