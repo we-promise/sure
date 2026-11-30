@@ -11,6 +11,9 @@ class Account::CounterpartyRematcher
   end
 
   def rematch!
+    # Loaded once: the identifier is encrypted, so each record is decrypted.
+    @own_accounts = Account.with_account_identifier(family)
+
     family.enable_banking_items.includes(enable_banking_accounts: :account).find_each do |item|
       item.enable_banking_accounts.each do |enable_banking_account|
         account = enable_banking_account.current_account
@@ -24,7 +27,7 @@ class Account::CounterpartyRematcher
 
   private
     def rematch_account!(account, rows)
-      own_accounts = Account.with_account_identifier(family, excluding: account)
+      own_accounts = @own_accounts.reject { |own_account| own_account.id == account.id }
       external_ids = EnableBankingEntry::Processor.external_ids_for(rows, account: account)
 
       targets = Hash.new { |hash, key| hash[key] = [] }

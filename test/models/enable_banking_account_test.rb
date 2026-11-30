@@ -210,6 +210,41 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
     assert_equal "200000", linked_account.bank_clearing_member_id
   end
 
+  test "keeps an account number whose bank code fails its check as another identifier" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "GBP",
+      cash_account_type: "CACC",
+      account_id: { other: { identification: "1234567", scheme_name: "BBAN" } },
+      account_servicer: { clearing_system_member_id: { clearing_system_id: "GBDSC", member_id: "20-00-00" } }
+    })
+
+    linked_account.reload
+    assert_equal [ "1234567", "OTHER", nil, nil ],
+      linked_account.values_at(:account_identifier, :account_identifier_scheme, :bank_clearing_system, :bank_clearing_member_id)
+  end
+
+  test "keeps a BBAN without a bank code as another identifier" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "GBP",
+      cash_account_type: "CACC",
+      account_id: { other: { identification: "12345678", scheme_name: "BBAN" } },
+      account_servicer: { clearing_system_member_id: { clearing_system_id: "GBDSC" } }
+    })
+
+    assert_equal [ "12345678", "OTHER", nil ],
+      linked_account.reload.values_at(:account_identifier, :account_identifier_scheme, :bank_clearing_system)
+  end
+
   test "propagates the BIC along with the IBAN" do
     linked_account = accounts(:depository)
     AccountProvider.create!(provider: @account, account: linked_account)
