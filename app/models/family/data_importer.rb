@@ -346,9 +346,12 @@ class Family::DataImporter
         accountable.minimum_payment = nil
       end
 
-      # A floor the card would refuse is dropped, so it does not fail the whole import.
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor&.negative?
+      # A floor or percentage the card would refuse is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment_floor)
         accountable.minimum_payment_floor = nil
+      end
+      if accountable.is_a?(CreditCard) && accountable.minimum_payment_percent && !(0..100).cover?(accountable.minimum_payment_percent)
+        accountable.minimum_payment_percent = nil
       end
 
       # Through the form's own parser, so a schedule the loan could not read

@@ -1601,11 +1601,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
     plaid_account = plaid_items(:one).plaid_accounts.create!(
-      name: "Plaid Card", plaid_id: "acc_overview_card", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000,
-      raw_liabilities_payload: { credit: { last_statement_issue_date: "2026-10-10" } }
+      name: "Plaid Card", plaid_id: "acc_overview_card", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
     )
     AccountProvider.create!(account: account, provider: plaid_account)
-    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true,
+                                         metadata: { "last_statement_issue_date" => "2026-10-10" })
 
     travel_to Date.new(2026, 10, 16) do
       account.entries.create!(
@@ -1665,11 +1665,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
     plaid_account = plaid_items(:one).plaid_accounts.create!(
-      name: "Plaid Card", plaid_id: "acc_overview_unknown", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000,
-      raw_liabilities_payload: { credit: { last_statement_issue_date: "2026-10-10" } }
+      name: "Plaid Card", plaid_id: "acc_overview_unknown", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
     )
     AccountProvider.create!(account: account, provider: plaid_account)
-    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true)
+    account.credit_card.enrich_attribute(:minimum_payment, 120, source: "plaid", ignore_locks: true,
+                                         metadata: { "last_statement_issue_date" => "2026-10-10" })
 
     travel_to Date.new(2026, 10, 16) do
       account.entries.create!(

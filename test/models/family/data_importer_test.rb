@@ -84,6 +84,27 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2"), card.minimum_payment_percent
   end
 
+  test "imports a credit card without a minimum floor or percentage beyond their bounds" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-huge-floor", name: "Huge Floor", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "2", minimum_payment_floor: "100000000", apr: "19.9" } } },
+      { type: "Account", data: { id: "card-huge-percent", name: "Huge Percent", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "150", minimum_payment_floor: "20" } } },
+      { type: "Account", data: { id: "card-top-percent", name: "Top Percent", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "100", minimum_payment_floor: "99999999.99" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    huge_floor = @family.accounts.find_by!(name: "Huge Floor").accountable
+    assert_nil huge_floor.minimum_payment_floor
+    assert_equal BigDecimal("2"), huge_floor.minimum_payment_percent
+    assert_equal BigDecimal("19.9"), huge_floor.apr
+    huge_percent = @family.accounts.find_by!(name: "Huge Percent").accountable
+    assert_nil huge_percent.minimum_payment_percent
+    assert_equal BigDecimal("20"), huge_percent.minimum_payment_floor
+    top = @family.accounts.find_by!(name: "Top Percent").accountable
+    assert_equal BigDecimal("100"), top.minimum_payment_percent
+    assert_equal BigDecimal("99999999.99"), top.minimum_payment_floor
+  end
+
   test "imports a credit card without a minimum payment it would refuse" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "card-negative-minimum", name: "Negative Minimum", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "-5", apr: "19.9" } } },
