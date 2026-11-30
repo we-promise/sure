@@ -318,6 +318,22 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  # The database rounds a figure to its column's scale before checking the size.
+  {
+    "mark price" => { position: "1", mark_price: "999999999999999.99999", cost_basis_price: "100.00" },
+    "quantity" => { position: "9999999999999999.9999999999999999999", mark_price: "0.01", cost_basis_price: "0.01" }
+  }.each do |figure, summary|
+    test "lot rows are kept when their summary row's #{figure} rounds past its column" do
+      process_report!(<<~XML)
+        #{open_position_xml("SUMMARY", **summary)}
+        #{open_position_xml("LOT", position: "10", cost_basis_price: "90.00", mark_price: "150.00")}
+      XML
+
+      holding = holdings_by_ticker.fetch("AAPL")
+      assert_equal [ 10, 1_500, 90 ], [ holding.qty, holding.amount, holding.cost_basis ]
+    end
+  end
+
   test "a row with a negative mark price does not stop the rest of the sync" do
     process_report!(<<~XML, processor: IbkrAccount::Processor)
       #{open_position_xml("SUMMARY", position: "30", cost_basis_price: "100.00", mark_price: "-1")}

@@ -284,10 +284,13 @@ class IbkrAccount::HoldingsProcessor
       false
     end
 
-    # A quantity too small for its column would be stored as zero.
+    # The figures are compared as the columns round them. A quantity too small
+    # for its column would be stored as zero.
     def storable?(units, cost, value)
-      units < QUANTITY_LIMIT && units.round(18).nonzero? &&
-        [ value, value / units, cost / units ].all? { |figure| figure.abs < MONEY_LIMIT }
+      quantity = units.round(18)
+
+      quantity.nonzero? && quantity < QUANTITY_LIMIT &&
+        [ value, value / units, cost / units ].all? { |figure| figure.round(4).abs < MONEY_LIMIT }
     end
 
     def supported_position?(row)
