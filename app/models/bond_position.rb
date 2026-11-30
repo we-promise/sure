@@ -116,7 +116,10 @@ class BondPosition < ApplicationRecord
   COUPON_FREQUENCIES = %w[monthly quarterly semi_annual annual at_maturity].freeze
 
   TAX_STRATEGIES = %w[standard reduced exempt].freeze
-  DEFAULT_TAX_RATE_PERCENT = 19
+  # Poland withholds capital gains tax (Belka) when retail treasury bonds are
+  # redeemed. Other markets do not withhold at maturity, so other products
+  # default to no withholding.
+  PL_WITHHOLDING_TAX_RATE_PERCENT = 19
 
   scope :open, -> { where(closed_on: nil) }
 
@@ -472,7 +475,7 @@ class BondPosition < ApplicationRecord
   def settlement_tax_rate_percent
     return 0.to_d if tax_strategy == "exempt"
 
-    rate = tax_rate.presence || DEFAULT_TAX_RATE_PERCENT
+    rate = tax_rate.presence || default_tax_rate_percent
     rate.to_d
   end
 
@@ -782,7 +785,15 @@ class BondPosition < ApplicationRecord
     end
 
     def deflation_floor_applies?
-      product_code&.start_with?("pl_")
+      polish_product?
+    end
+
+    def polish_product?
+      product_code.to_s.start_with?("pl_")
+    end
+
+    def default_tax_rate_percent
+      polish_product? ? PL_WITHHOLDING_TAX_RATE_PERCENT : 0
     end
 
 
@@ -923,7 +934,7 @@ class BondPosition < ApplicationRecord
       self.tax_rate = if tax_strategy == "exempt"
         0
       else
-        tax_rate.presence || DEFAULT_TAX_RATE_PERCENT
+        tax_rate.presence || default_tax_rate_percent
       end
     end
 

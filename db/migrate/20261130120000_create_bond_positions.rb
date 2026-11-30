@@ -26,7 +26,7 @@ class CreateBondPositions < ActiveRecord::Migration[8.1]
       t.decimal :settlement_amount, precision: 19, scale: 4
       t.decimal :tax_withheld, precision: 19, scale: 4
       t.string :tax_strategy, null: false, default: "standard"
-      t.decimal :tax_rate, precision: 6, scale: 3, null: false, default: 19.0
+      t.decimal :tax_rate, precision: 6, scale: 3, null: false
       t.boolean :requires_rate_review, null: false, default: false
 
       t.string :product_code

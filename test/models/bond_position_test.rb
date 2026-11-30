@@ -710,6 +710,38 @@ class BondPositionTest < ActiveSupport::TestCase
     assert_includes settlement_entry.notes, "Tax withheld:"
   end
 
+  test "non-Polish products default to no withholding in a taxable account" do
+    position = @account.bond_positions.create!(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      product_code: "us_t_bill_52w",
+      interest_rate: 5,
+      auto_close_on_maturity: true
+    )
+
+    assert_equal "standard", position.tax_strategy
+    assert_equal 0.to_d, position.tax_rate.to_d
+
+    assert position.settle_if_matured!(on: Date.new(2025, 2, 1))
+
+    position.reload
+    assert_equal 0.to_d, position.tax_withheld.to_d
+    assert_in_delta position.estimated_current_value(on: position.maturity_date).to_f, position.settlement_amount.to_d.to_f, 0.01
+  end
+
+  test "Polish products default to Polish withholding tax in a taxable account" do
+    position = @account.bond_positions.build(
+      purchased_on: Date.new(2024, 1, 1),
+      amount: 1000,
+      product_code: "pl_eod"
+    )
+
+    position.valid?
+
+    assert_equal "standard", position.tax_strategy
+    assert_equal BondPosition::PL_WITHHOLDING_TAX_RATE_PERCENT.to_d, position.tax_rate.to_d
+  end
+
   test "auto-settles position immediately when created already after maturity" do
     position = @account.bond_positions.build(
       purchased_on: Date.new(2013, 4, 7),

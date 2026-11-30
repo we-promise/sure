@@ -335,7 +335,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_30_120100) do
     t.boolean "requires_rate_review", default: false, null: false
     t.decimal "settlement_amount", precision: 19, scale: 4
     t.string "subtype", default: "other", null: false
-    t.decimal "tax_rate", precision: 6, scale: 3, default: "19.0", null: false
+    t.decimal "tax_rate", precision: 6, scale: 3, null: false
     t.string "tax_strategy", default: "standard", null: false
     t.decimal "tax_withheld", precision: 19, scale: 4
     t.integer "term_months", null: false
