@@ -34,7 +34,6 @@ class IbkrAccount::HoldingsProcessor
   def process
     return unless account.present?
 
-    @skipped_positions = Hash.new(0)
     grouped_positions.each do |(_, _, report_date), group|
       process_group(group, report_date)
     end
@@ -53,8 +52,8 @@ class IbkrAccount::HoldingsProcessor
     end
 
     def grouped_positions
-      without_covered_lots(raw_position_rows) { |row| importable?(row) }.each_with_object({}) do |data, groups|
-        next if unsupported_kind?(data)
+      @grouped_positions ||= without_covered_lots(raw_position_rows) { |row| importable?(row) }.each_with_object({}) do |data, groups|
+        next if unsupported_kind(data)
         next unless supported_position?(data)
 
         currency = extract_currency(data, fallback: @ibkr_account.currency)
@@ -204,25 +203,26 @@ class IbkrAccount::HoldingsProcessor
       }
     end
 
-    # A position of a category or side Sure does not import, counted so the
-    # sync can report it.
-    def unsupported_kind?(row)
+    # The category or side of a position Sure does not import, nil for one it does.
+    def unsupported_kind(row)
       category = asset_category(row)
-      kind = if !SUPPORTED_ASSET_CATEGORIES.include?(category)
+      if !SUPPORTED_ASSET_CATEGORIES.include?(category)
         category.presence || "unknown"
       elsif row[:side].to_s != "Long"
         "#{category} #{row[:side].to_s.strip.presence || "unknown"}"
       end
-      return false unless kind
-
-      @skipped_positions[kind] += 1
-      true
     end
 
     # The holdings leave a skipped position out, while the balance is IBKR's
-    # figure, so whatever value it includes for one shows as cash.
+    # figure, so whatever value it includes for one shows as cash. A position is
+    # counted once, its summary row covering its lot rows, and not at all when
+    # other rows of it are imported.
     def capture_skipped_positions
-      return if @skipped_positions.empty?
+      imported = grouped_positions.values.flatten.map { |row| lot_owner(row) }.to_set
+      skipped = without_covered_lots(raw_position_rows.select { |row| unsupported_kind(row) })
+        .reject { |row| imported.include?(lot_owner(row)) }
+        .map { |row| unsupported_kind(row) }.tally
+      return if skipped.empty?
 
       DebugLogEntry.capture(
         category: "provider_sync",
@@ -232,7 +232,7 @@ class IbkrAccount::HoldingsProcessor
         provider_key: "ibkr",
         account_provider: @ibkr_account.account_provider,
         family: @ibkr_account.ibkr_item&.family,
-        metadata: { ibkr_account_id: @ibkr_account.id, skipped_position_types: @skipped_positions }
+        metadata: { ibkr_account_id: @ibkr_account.id, skipped_position_types: skipped }
       )
     end
 
@@ -257,7 +257,7 @@ class IbkrAccount::HoldingsProcessor
 
     # A summary row stands for its lots only if it would be imported itself.
     def importable?(row)
-      supported_position?(row) && %i[position cost_basis_price mark_price].all? { |key| parse_decimal(row[key]) } &&
+      unsupported_kind(row).nil? && supported_position?(row) && %i[position cost_basis_price mark_price].all? { |key| parse_decimal(row[key]) } &&
         !parse_decimal(row[:position]).zero?
     end
 

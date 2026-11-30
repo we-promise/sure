@@ -233,6 +233,32 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 30, holdings_by_ticker.fetch("AAPL").qty
   end
 
+  # Without a category the summary row is skipped, so it cannot hide the lots.
+  test "lot rows are kept when their summary row has no asset category" do
+    process_report!(<<~XML)
+      #{bond_position_xml("SUMMARY", position: "10000", position_value: "9850.00", cost_basis_money: "9725.00", asset_category: nil)}
+      #{bond_position_xml("LOT", position: "10000", position_value: "9850.00", cost_basis_money: "9725.00")}
+    XML
+
+    holding = holdings_by_ticker.fetch("BOND:SURCO 3 1/2 06/15/30:900003")
+    assert_equal [ 100, 9_850 ], [ holding.qty, holding.amount ]
+    assert_nil DebugLogEntry.find_by(provider_key: "ibkr", message: "Skipped IBKR positions of unsupported types")
+  end
+
+  test "a skipped position with lot rows is reported once" do
+    process_report!(<<~XML)
+      #{open_position_xml("SUMMARY", position: "30", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "OPT", security_id: "")}
+      #{open_position_xml("LOT", position: "10", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "OPT", security_id: "")}
+      #{open_position_xml("LOT", position: "20", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "OPT", security_id: "")}
+      #{open_position_xml("SUMMARY", position: "5", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "WAR", conid: "7")}
+      #{open_position_xml("LOT", position: "5", cost_basis_price: "1.00", mark_price: "2.00", asset_category: "WAR", conid: "7")}
+    XML
+
+    assert_empty @account.holdings
+    entry = DebugLogEntry.find_by!(provider_key: "ibkr", message: "Skipped IBKR positions of unsupported types")
+    assert_equal({ "OPT" => 1, "WAR" => 1 }, entry.metadata["skipped_position_types"])
+  end
+
   test "rows without a level of detail are all counted, as before" do
     process_report!(<<~XML)
       #{open_position_xml(nil, position: "10", cost_basis_price: "90.00", mark_price: "150.00")}
@@ -264,13 +290,14 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
       IbkrAccount::HoldingsProcessor.new(@ibkr_account).process
     end
 
-    def open_position_xml(level, position:, cost_basis_price:, mark_price:, conid: "265598", symbol: "AAPL", security_id: "US0378331005")
+    def open_position_xml(level, position:, cost_basis_price:, mark_price:, conid: "265598", symbol: "AAPL", security_id: "US0378331005", asset_category: "STK")
       level_attribute = %( levelOfDetail="#{level}") if level
-      %(<OpenPosition assetCategory="STK" conid="#{conid}" securityID="#{security_id}" securityIDType="ISIN" symbol="#{symbol}" position="#{position}" markPrice="#{mark_price}" costBasisPrice="#{cost_basis_price}" currency="USD" fxRateToBase="1" reportDate="2026-05-08" side="Long"#{level_attribute} />)
+      %(<OpenPosition assetCategory="#{asset_category}" conid="#{conid}" securityID="#{security_id}" securityIDType="ISIN" symbol="#{symbol}" position="#{position}" markPrice="#{mark_price}" costBasisPrice="#{cost_basis_price}" currency="USD" fxRateToBase="1" reportDate="2026-05-08" side="Long"#{level_attribute} />)
     end
 
-    def bond_position_xml(level, position:, position_value:, cost_basis_money:)
-      %(<OpenPosition assetCategory="BOND" conid="900003" securityID="XX0000000037" securityIDType="ISIN" symbol="SURCO 3 1/2 06/15/30" description="SURCO 3 1/2 06/15/30" position="#{position}" multiplier="1" markPrice="98.50" positionValue="#{position_value}" costBasisPrice="97.25" costBasisMoney="#{cost_basis_money}" currency="USD" fxRateToBase="1" reportDate="2026-05-08" side="Long" levelOfDetail="#{level}" />)
+    def bond_position_xml(level, position:, position_value:, cost_basis_money:, asset_category: "BOND")
+      category_attribute = %( assetCategory="#{asset_category}") if asset_category
+      %(<OpenPosition#{category_attribute} conid="900003" securityID="XX0000000037" securityIDType="ISIN" symbol="SURCO 3 1/2 06/15/30" description="SURCO 3 1/2 06/15/30" position="#{position}" multiplier="1" markPrice="98.50" positionValue="#{position_value}" costBasisPrice="97.25" costBasisMoney="#{cost_basis_money}" currency="USD" fxRateToBase="1" reportDate="2026-05-08" side="Long" levelOfDetail="#{level}" />)
     end
 
     def process_and_find(ticker)
