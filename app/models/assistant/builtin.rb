@@ -56,8 +56,10 @@ class Assistant::Builtin < Assistant::Base
       end
     end
 
-    completed = respond_unless_cancelled { responder.respond(previous_response_id: latest_response_id) }
-    assistant_message.finish_streaming! if completed
+    respond_unless_cancelled do
+      responder.respond(previous_response_id: latest_response_id)
+      assistant_message.finish_streaming!
+    end
   rescue => e
     if assistant_message&.persisted?
       if assistant_message.content.blank?
