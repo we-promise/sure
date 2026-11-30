@@ -117,7 +117,10 @@ class BrexEntry::Processor
     end
 
     def amount
-      BrexAccount.money_to_decimal(data[:amount]) || BigDecimal("0")
+      value = BrexAccount.money_to_decimal(data[:amount]) || BigDecimal("0")
+      # The card ledger already stores spending as positive, like Sure does.
+      # The cash ledger is the account holder's view (money in is positive), so negate it.
+      brex_account.cash? ? -value : value
     rescue ArgumentError => e
       Rails.logger.error "Failed to parse Brex transaction amount: #{data[:amount].inspect} - #{e.message}"
       raise
