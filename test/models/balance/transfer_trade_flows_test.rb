@@ -688,6 +688,84 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal 1200, day.non_cash_inflows
   end
 
+  test "forward: a transfer in a currency no rate converts is still valued at the holdings' price" do
+    # It moved no cash, so there is nothing to convert: €0 is $0 at any rate.
+    account = forward_account
+    add_trade(account, qty: 10, price: 95, currency: "EUR")
+    calculator = Balance::ForwardCalculator.new(account)
+
+    day = flows_on(calculator.calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+    assert_equal 5000, day.cash_balance
+    assert_equal 0, calculator.send(:sync_cache).unconvertible_entry_count
+  end
+
+  test "reverse: a transfer in a currency no rate converts is still valued at the holdings' price" do
+    account = create_account_with_ledger(
+      account: { type: Investment, balance: 6000, cash_balance: 5000, currency: "USD" },
+      entries: [ { type: "current_anchor", date: Date.current, balance: 6000 } ],
+      holdings: [
+        { date: transfer_day, ticker: "AAPL", qty: 10, price: 100, amount: 1000 },
+        { date: Date.current, ticker: "AAPL", qty: 10, price: 100, amount: 1000 }
+      ]
+    )
+    add_trade(account, qty: 10, price: 0, currency: "EUR")
+
+    day = flows_on(Balance::ReverseCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+    assert_equal 5000, day.cash_balance
+  end
+
+  test "forward: a transfer in a currency no rate converts counts toward the day's quantity" do
+    account = forward_account
+    add_trade(account, qty: 6, price: 0)
+    add_trade(account, qty: 4, price: 0, currency: "EUR")
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "materialized: a transfer in a currency no rate converts is valued at the stored price" do
+    account = create_account_with_ledger(
+      account: { type: Investment, currency: "USD" },
+      entries: [ { type: "opening_anchor", date: 3.days.ago.to_date, balance: 5000 } ],
+      security_prices: [
+        { ticker: "AAPL", date: transfer_day, price: 100 },
+        { ticker: "AAPL", date: Date.current, price: 101 }
+      ]
+    )
+    add_trade(account, qty: 10, price: 95, currency: "EUR")
+
+    Balance::Materializer.new(account, strategy: :forward).materialize_balances
+    day = account.balances.find_by!(date: transfer_day)
+
+    assert_equal 1000, day.non_cash_inflows
+    assert_equal 0, day.net_market_flows
+  end
+
+  test "forward: a trade with cash that no rate converts is still left out, and the day's transfer with it" do
+    # The buy is not in the balance, so the day's quantity doesn't add up.
+    account = forward_account
+    add_trade(account, qty: 6, price: 0)
+    account.entries.create!(
+      name: "Buy", date: transfer_day, amount: 400, currency: "EUR",
+      entryable: Trade.new(qty: 4, price: 100, security: Security.find_by!(ticker: "AAPL"), currency: "EUR")
+    )
+    calculator = Balance::ForwardCalculator.new(account)
+
+    day = flows_on(calculator.calculate, transfer_day)
+
+    assert_equal 0, day.non_cash_inflows
+    assert_equal 1000, day.net_market_flows
+    assert_equal 1, calculator.send(:sync_cache).unconvertible_entry_count
+  end
+
   test "forward: a Kraken transfer priced at today's spot price for want of its own is no flow" do
     account = forward_account
     add_trade(account, qty: 10, price: 95, extra: { "kraken" => { "price_missing" => true } })

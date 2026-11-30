@@ -186,7 +186,9 @@ class Balance::SyncCache
           # to_a materializes independent instances; no AR identity map is active during sync,
           # so callers holding a reference to the same association will never see these mutations.
           begin
-            new_amount = e.amount_money.exchange_to(
+            # A trade that moved no cash is worth none at any rate. It stays
+            # even with no rate to look up: the holdings value what it moved.
+            new_amount = e.trade? && e.amount.zero? ? 0 : e.amount_money.exchange_to(
               account.currency,
               date: e.date,
               custom_rate: custom_rate
