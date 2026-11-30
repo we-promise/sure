@@ -86,12 +86,16 @@ class Balance::SyncCache
   #
   # A price stored as 0 says nothing, so such a row gives its amount over its
   # quantity, if the amount is precise enough or the row holds what the day's
-  # cashless transfers net to; otherwise the day before's is asked. Which row
-  # is asked never depends on `qty`, so a day's transfers share it. nil when
-  # neither row can give a price.
+  # cashless transfers net to; otherwise the day before's is asked, unless its
+  # price is above 0, which a day stored at 0 shows to be out of date. Which
+  # row is asked never depends on `qty`, so a day's transfers share it. nil
+  # when neither row can give a price.
   def valued_holding_price(security_id, date, qty:)
     rows = valued_holdings(security_id)
-    candidates = [ rows[date]&.first, rows[date.prev_day]&.find { |h| h.qty.positive? } ].compact
+    on = rows[date]&.first
+    before = rows[date.prev_day]&.find { |h| h.qty.positive? }
+    before = nil if on&.price&.zero? && before&.price&.positive?
+    candidates = [ on, before ].compact
     holds = ->(h, moved) { qty_in_shares_of(h, security_id, date) >= moved.abs }
     row = candidates.find do |h|
       h.price.positive? || h.amount >= PRECISE_AMOUNT || holds.(h, transferred_qty(security_id, date))

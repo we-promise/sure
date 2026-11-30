@@ -478,6 +478,21 @@ class Balance::TransferTradeFlowsTest < ActiveSupport::TestCase
     assert_equal 0, day.net_market_flows
   end
 
+  test "forward: the day before's price above 0 doesn't stand in for a day whose own price is stored as 0" do
+    # 0.0003 the day before, 0.00004 today: 20,000,000 arrive and are sold.
+    account = token_account([ 2.days.ago.to_date, 100, BigDecimal("0.03"), "0.0003" ], [ transfer_day, 100, BigDecimal("0.004"), "0.00004" ])
+    account.entries.create!(
+      name: "Sell", date: transfer_day, amount: -800, currency: "USD",
+      entryable: Trade.new(qty: -20_000_000, price: BigDecimal("0.00004"), security: Security.find_by!(ticker: "AAPL"), currency: "USD")
+    )
+    add_trade(account, qty: 20_000_000, price: BigDecimal("0.00004"))
+
+    day = flows_on(Balance::ForwardCalculator.new(account).calculate, transfer_day)
+
+    assert_equal 1600, day.non_cash_inflows + day.non_cash_outflows
+    assert_equal BigDecimal("-0.026"), day.net_market_flows
+  end
+
   test "forward: a row priced under the stored scale beside a priced one of the same day is left out" do
     # The same security in two currencies on one day.
     account = create_account_with_ledger(
