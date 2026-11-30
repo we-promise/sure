@@ -12,6 +12,9 @@ en:
       one: "Lunchflow import: transaction fetch failed for %{count} account"
       other: "Lunchflow import: transaction fetch failed for %{count} accounts"
     lunchflow_import_error: "Lunchflow import: %{error}"
+    monobank_account_skipped:
+      budget: "%{account}: waits for the next sync (this sync's request budget was used up)"
+      rate_limited: "%{account}: waits for the next sync (Monobank throttled the request)"
     truelayer_accounts_failed:
       one: "TrueLayer import: %{count} account failed to update"
       other: "TrueLayer import: %{count} accounts failed to update"

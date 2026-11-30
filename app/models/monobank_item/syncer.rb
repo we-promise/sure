@@ -27,6 +27,7 @@ class MonobankItem::Syncer
     sync.update!(status_text: I18n.t("monobank_item.sync.status.importing")) if sync.respond_to?(:status_text)
     import_result = monobank_item.import_latest_monobank_data
     raise_if_failed_result!(import_result, stage: "Monobank import")
+    collect_skipped_account_stats(sync, import_result)
 
     sync.update!(status_text: I18n.t("monobank_item.sync.status.checking_setup")) if sync.respond_to?(:status_text)
     collect_setup_stats(sync, provider_accounts: monobank_item.monobank_accounts)
@@ -61,9 +62,9 @@ class MonobankItem::Syncer
       Rails.logger.info "MonobankItem::Syncer - No linked accounts to process"
     end
 
-    collect_health_stats(sync, errors: nil)
+    collect_health_stats(sync, errors: nil, **rate_limit_stats)
   rescue SyncError => e
-    collect_health_stats(sync, errors: e.sync_errors)
+    collect_health_stats(sync, errors: e.sync_errors, **rate_limit_stats)
     raise
   rescue => e
     safe_message = I18n.t("monobank_item.errors.sync_failed")
@@ -86,6 +87,38 @@ class MonobankItem::Syncer
   end
 
   private
+
+    # Accounts the import left for the next sync (request budget used up, or Monobank
+    # throttled) still let the sync complete, so record them where the connection card
+    # and the sync summary can say so instead of reporting a plain success.
+    def collect_skipped_account_stats(sync, import_result)
+      skipped = Array(import_result.with_indifferent_access[:skipped_accounts]).map(&:with_indifferent_access)
+      return if skipped.empty?
+
+      @rate_limited_at = import_result.with_indifferent_access[:rate_limited_at]
+
+      merge_sync_stats(sync, {
+        "accounts_skipped" => skipped.size,
+        "accounts_skipped_reasons" => skipped.map { |entry| entry[:reason].to_s }.tally
+      })
+
+      collect_data_quality_stats(sync,
+        notices: skipped.size,
+        details: skipped.map do |entry|
+          {
+            message: I18n.t("provider_warnings.monobank_account_skipped.#{entry[:reason]}", account: entry[:name]),
+            severity: "info"
+          }
+        end
+      )
+    end
+
+    # Health-stat arguments flagging a throttled sync, empty when Monobank did not throttle.
+    def rate_limit_stats
+      return {} if @rate_limited_at.blank?
+
+      { rate_limited: true, rate_limited_at: @rate_limited_at }
+    end
 
     # Raise a SyncError if a single result hash indicates failure.
     def raise_if_failed_result!(result, stage:)
