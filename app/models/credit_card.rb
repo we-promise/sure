@@ -10,7 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :monthly_rate, :minimum
+    :estimated_interest, :residual_interest, :daily_rate, :minimum
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -237,6 +237,11 @@ class CreditCard < ApplicationRecord
     accrued_after_bill_settlement(statement_ledger(as_of: as_of, last_close: last_close))
   end
 
+  # The daily periodic rate, in percent: the APR over the basis days.
+  def daily_rate
+    apr / DAY_COUNT_BASES.fetch(day_count_convention) if apr.present?
+  end
+
   # The interest the cycle that opened after `last_close` has accrued through
   # `as_of`, or through the cycle's own close once that has passed. Each day
   # charges its balance at the daily rate of the card's basis: a charge counts
@@ -273,7 +278,7 @@ class CreditCard < ApplicationRecord
     balance_days = cycle_balance_days(scoped, first_day, last_day)
     return nil if balance_days.nil?
 
-    interest = balance_days * apr / 100 / DAY_COUNT_BASES.fetch(day_count_convention)
+    interest = balance_days * daily_rate / 100
     Money.new(interest.round(Money::Currency.new(currency).default_precision || 2), currency)
   end
 
@@ -309,7 +314,7 @@ class CreditCard < ApplicationRecord
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
       estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
       residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
-      monthly_rate: monthly_rate,
+      daily_rate: daily_rate,
       minimum: minimum_payment_for(balance, as_of: as_of)
     )
   ensure
@@ -497,10 +502,6 @@ class CreditCard < ApplicationRecord
       return occurrence.effective_due_on if occurrence
 
       payment.next_expected_date if payment.next_expected_date >= as_of
-    end
-
-    def monthly_rate
-      apr / 12 if apr.present?
     end
 
     # Whether the cycle after `last_close` has grace (:grace), accrues however
