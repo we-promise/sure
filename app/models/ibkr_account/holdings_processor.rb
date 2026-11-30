@@ -27,6 +27,11 @@ class IbkrAccount::HoldingsProcessor
   # reason says which flow decided that.
   COMMODITY_OFFLINE_REASON = "ibkr_commodity"
 
+  # A holding stores its price, amount and cost basis as decimal(19, 4) and its
+  # quantity as decimal(34, 18). Figures have to stay below these.
+  MONEY_LIMIT = BigDecimal("1e15")
+  QUANTITY_LIMIT = BigDecimal("1e16")
+
   def initialize(ibkr_account)
     @ibkr_account = ibkr_account
   end
@@ -117,15 +122,10 @@ class IbkrAccount::HoldingsProcessor
       total_value = BigDecimal("0")
 
       rows.each do |row|
-        row_quantity   = parse_decimal(row[:position])
-        row_cost_basis = parse_decimal(row[:cost_basis_price])
-        row_price      = parse_decimal(row[:mark_price])
-
-        units = row_quantity.abs * quantity_multiplier(row)
-        scale = price_scale(row)
+        units, cost, value = row_figures(row)
         total_quantity += units
-        total_cost     += lot_cost(row, units, row_cost_basis, scale)
-        total_value    += units * row_price * scale
+        total_cost     += cost
+        total_value    += value
       end
 
       {
@@ -134,6 +134,15 @@ class IbkrAccount::HoldingsProcessor
         amount: total_value,
         price: total_value / total_quantity
       }
+    end
+
+    # What one row adds to its holding: units, what they cost and what they are
+    # worth.
+    def row_figures(row)
+      units = parse_decimal(row[:position]).abs * quantity_multiplier(row)
+      scale = price_scale(row)
+
+      [ units, lot_cost(row, units, parse_decimal(row[:cost_basis_price]), scale), units * parse_decimal(row[:mark_price]) * scale ]
     end
 
     # What a lot cost. A bond's costBasisMoney is IBKR's own figure, so it is
@@ -251,18 +260,28 @@ class IbkrAccount::HoldingsProcessor
       unsupported_kind(row).nil? && supported_position?(row) && usable_figures?(row)
     end
 
-    # The three figures have to be finite numbers, and the mark price cannot be
-    # negative, as a holding with a negative value does not save. A row
-    # reporting a position of zero holds nothing.
+    # The three figures have to be finite numbers, the mark price cannot be
+    # negative, as a holding with a negative value does not save, and a holding
+    # of the row has to fit its columns. A row reporting a position of zero
+    # holds nothing.
     def usable_figures?(row)
       position, cost_basis_price, mark_price = row.values_at(:position, :cost_basis_price, :mark_price).map { |value| parse_decimal(value) }
-      return !position.zero? if [ position, cost_basis_price, mark_price ].all? { |figure| figure&.finite? } && mark_price >= 0
+      if [ position, cost_basis_price, mark_price ].all? { |figure| figure&.finite? }
+        return false if position.zero?
+        return true if mark_price >= 0 && storable?(*row_figures(row))
+      end
 
       Rails.logger.warn(
         "IbkrAccount::HoldingsProcessor - Skipping row with missing or unusable position, cost_basis_price " \
         "or mark_price for conid=#{row[:conid].inspect}"
       )
       false
+    end
+
+    # A quantity too small for its column would be stored as zero.
+    def storable?(units, cost, value)
+      units < QUANTITY_LIMIT && units.round(18).nonzero? &&
+        [ value, value / units, cost / units ].all? { |figure| figure.abs < MONEY_LIMIT }
     end
 
     def supported_position?(row)

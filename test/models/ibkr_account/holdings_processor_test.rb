@@ -270,10 +270,12 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ 100, 9_850, BigDecimal("97.25") ], [ holding.qty, holding.amount, holding.cost_basis ]
   end
 
-  # A holding takes no negative figure, and a figure that is not a finite
-  # number is no figure at all.
+  # A holding takes no negative mark price, a figure that is not a finite
+  # number is no figure at all, and one too large or too small for the holding's
+  # columns cannot be stored.
   [ [ :mark_price, "-1" ], [ :mark_price, "NaN" ], [ :mark_price, "Infinity" ], [ :cost_basis_price, "NaN" ],
-    [ :cost_basis_price, "Infinity" ], [ :position, "NaN" ], [ :position, "Infinity" ] ].each do |figure, value|
+    [ :cost_basis_price, "Infinity" ], [ :position, "NaN" ], [ :position, "Infinity" ], [ :mark_price, "1E15" ],
+    [ :cost_basis_price, "1E20" ], [ :position, "1E20" ], [ :position, "1E-30" ] ].each do |figure, value|
     test "lot rows are kept when their summary row reports #{figure} #{value}" do
       summary = { position: "30", cost_basis_price: "100.00", mark_price: "150.00" }.merge(figure => value)
 
@@ -284,6 +286,21 @@ class IbkrAccount::HoldingsProcessorTest < ActiveSupport::TestCase
 
       holding = holdings_by_ticker.fetch("AAPL")
       assert_equal [ 10, 1_500, 90 ], [ holding.qty, holding.amount, holding.cost_basis ]
+    end
+  end
+
+  # A bond is valued from positionValue and costed from costBasisMoney.
+  [ [ :position_value, "1E30" ], [ :cost_basis_money, "1E30" ] ].each do |figure, value|
+    test "lot rows are kept when their bond summary row reports #{figure} #{value}" do
+      summary = { position: "10000", position_value: "9850.00", cost_basis_money: "9725.00" }.merge(figure => value)
+
+      process_report!(<<~XML)
+        #{bond_position_xml("SUMMARY", **summary)}
+        #{bond_position_xml("LOT", position: "4000", position_value: "3940.00", cost_basis_money: "3880.00")}
+      XML
+
+      holding = holdings_by_ticker.fetch("BOND:SURCO 3 1/2 06/15/30:900003")
+      assert_equal [ 40, 3_940, 97 ], [ holding.qty, holding.amount, holding.cost_basis ]
     end
   end
 
