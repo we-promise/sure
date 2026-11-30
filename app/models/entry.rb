@@ -308,8 +308,9 @@ class Entry < ApplicationRecord
   # Excluded by hand, not by Sure's pending cleanups. Excluding a transaction by
   # hand locks the attribute and those cleanups never add a lock; the mark check
   # covers a stale exclusion of an entry still locked from an earlier un-exclude.
+  # The lock is checked first so the transaction is only loaded for a locked row.
   def user_excluded?
-    excluded? && !auto_excluded_pending? && locked?(:excluded)
+    excluded? && locked?(:excluded) && !auto_excluded_pending?
   end
 
   # Whether a booking may take over this pending. One the user excluded is still
