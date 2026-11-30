@@ -259,6 +259,10 @@ en:
         qif_account_required: Please select an account for the QIF import
         monarch_uploaded: Monarch exports uploaded.
         monarch_balances_required: Choose the Monarch balances export.
+        money_money:
+          database_required: Choose a MoneyMoney database file.
+          password_required: Enter the database passphrase.
+          uploaded: Database read. Review the counts before importing.
       show:
         monarch_title: Upload your Monarch exports
         monarch_description: Bring your accounts, transactions and balance history over from Monarch.
@@ -273,6 +277,20 @@ en:
         monarch_transactions_label: Transactions export
         monarch_transactions_hint: Leave the transactions export out to import balance history only.
         monarch_upload_button: Upload exports
+        money_money_title: Import your MoneyMoney database
+        money_money_description: >-
+          Bring your accounts, categories, bookings, rules and budgets over
+          from MoneyMoney.
+        money_money_hint_title: Where the database is
+        money_money_hint_body: >-
+          In MoneyMoney open Help → Show database in Finder and pick the
+          .sqlite file. It stays encrypted; the passphrase is only used to
+          read it once and is never stored.
+        money_money_database_label: MoneyMoney database (.sqlite)
+        money_money_password_label: Database passphrase
+        money_money_password_hint: >-
+          Used to open the database for this upload only. It is never saved.
+        money_money_upload_button: Read database
         csv_invalid: "Must be valid CSV with headers and at least one row of data"
         drop_csv_title: Drop CSV to upload
         drop_csv_subtitle: Your file will be uploaded automatically
@@ -495,6 +513,7 @@ en:
       tab_raw_data: Raw Data
       import_ynab: Import from YNAB
       import_monarch: Import from Monarch
+      import_money_money: Import from MoneyMoney
       import_accounts: Import accounts
       import_categories: Import categories
       import_merchants: Import merchants

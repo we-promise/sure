@@ -46,6 +46,31 @@
       </span>
     </div>
   </div>
+<% elsif @import.is_a?(MoneyMoneyImport) %>
+  <div class="space-y-4 mx-auto max-w-md">
+    <div class="text-center space-y-2">
+      <h1 class="text-3xl text-primary font-medium"><%= t(".money_money_title") %></h1>
+      <p class="text-secondary text-sm"><%= t(".money_money_description") %></p>
+    </div>
+
+    <%= render DS::Alert.new(variant: :info, title: t(".money_money_hint_title")) do %>
+      <p><%= t(".money_money_hint_body") %></p>
+    <% end %>
+
+    <%= styled_form_with model: @import, scope: :import, url: import_upload_path(@import), multipart: true, class: "space-y-4" do |form| %>
+      <%= form.file_field :database_file,
+                          label: t(".money_money_database_label"),
+                          accept: ".sqlite,.sqlite3,.db",
+                          required: true %>
+      <%= form.password_field :password,
+                              label: t(".money_money_password_label"),
+                              required: true,
+                              autocomplete: "off" %>
+      <p class="text-xs text-secondary"><%= t(".money_money_password_hint") %></p>
+
+      <%= form.submit t(".money_money_upload_button"), disabled: @import.complete? %>
+    <% end %>
+  </div>
 <% elsif @import.is_a?(MonarchImport) %>
   <div class="space-y-4 mx-auto max-w-md">
     <div class="text-center space-y-2">
