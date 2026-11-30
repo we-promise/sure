@@ -23,6 +23,20 @@ class EntryTest < ActiveSupport::TestCase
     assert_equal entry_ids.sort.reverse, Entry.where(id: entry_ids).reverse_chronological.pluck(:id)
   end
 
+  test "same-day ordering uses time when present and keeps entries without one last" do
+    account = accounts(:depository)
+    date = Date.new(2026, 5, 5)
+
+    early = create_transaction(account: account, name: "Early", date: date, time: "07:15")
+    late = create_transaction(account: account, name: "Late", date: date, time: "18:30")
+    unknown = create_transaction(account: account, name: "Unknown", date: date)
+
+    scope = Entry.where(id: [ early.id, late.id, unknown.id ])
+
+    assert_equal [ early.id, late.id, unknown.id ], scope.chronological.pluck(:id)
+    assert_equal [ late.id, early.id, unknown.id ], scope.reverse_chronological.pluck(:id)
+  end
+
   test "an entryable preloaded from its entry reads that entry without a query" do
     entry = create_transaction(account: accounts(:depository), name: "Preloaded", date: Date.new(2026, 5, 5))
 

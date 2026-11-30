@@ -977,6 +977,38 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "user_modified must be true or false", JSON.parse(response.body)["message"]
   end
 
+  test "should create a transaction with a time and return it" do
+    transaction_params = {
+      transaction: {
+        account_id: @account.id,
+        name: "Afternoon coffee",
+        amount: 4.25,
+        date: Date.current,
+        time: "14:35",
+        currency: "USD",
+        nature: "expense"
+      }
+    }
+
+    assert_difference("@account.entries.count", 1) do
+      post api_v1_transactions_url, params: transaction_params, headers: api_headers(@api_key)
+    end
+
+    assert_response :created
+    assert_equal "14:35:00", JSON.parse(response.body)["time"]
+  end
+
+  test "should update the time of a transaction" do
+    entry = create_transaction(account: @account, name: "Move me", date: Date.current)
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { time: "09:05" } },
+          headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal "09:05:00", entry.reload.time.strftime("%H:%M:%S")
+  end
+
   test "should use default source when external_id provided without source" do
     transaction_params = {
       transaction: {

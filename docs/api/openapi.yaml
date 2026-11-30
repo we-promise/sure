@@ -1999,6 +1999,14 @@ components:
         date:
           type: string
           format: date
+        time:
+          type: string
+          nullable: true
+          example: "14:35:00"
+          description: Best-effort wall-clock time on date, formatted HH:MM:SS.
+            Used only to order entries that share a date; date stays authoritative
+            for balances, budgets and reports. Null when the source did not
+            provide one.
         amount:
           type: string
           description: Formatted amount, rounded to the currency display precision
