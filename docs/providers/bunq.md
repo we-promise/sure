@@ -30,9 +30,8 @@ returns one, and `public-api.sandbox.bunq.com/v1` is the base URL to use for it.
 
 1. Go to **Settings → Providers** and find the **bunq** panel.
 2. Paste the API key and save.
-   - **API base URL** is optional. Leave it empty for production
-     (`https://api.bunq.com/v1`); set `https://public-api.sandbox.bunq.com/v1` to try a
-     sandbox key.
+   - **API endpoint** defaults to **Production** (`https://api.bunq.com/v1`). Pick
+     **Sandbox** (`https://public-api.sandbox.bunq.com/v1`) to try a sandbox key.
 3. The first sync registers the connection and lists your monetary accounts. Pick the
    account to link, or create a new Sure account from it.
 
@@ -119,14 +118,14 @@ carries a permit requirement. The connection therefore works exactly like the
 | `429` after a retry | Too many requests for this endpoint. Wait a minute; the next sync continues where this one stopped. |
 | `401` twice in a row, connection marked *needs update* | The session was revoked, or the API key was deleted in the app. Only an authentication failure sets that status. Create a new connection with a fresh key. |
 | `491` | bunq is in maintenance. Nothing is lost; sync later. |
-| Account list empty | The key belongs to a user without monetary accounts, or you pointed the base URL at the sandbox with a production key (or the reverse). |
+| Account list empty | The key belongs to a user without monetary accounts, or the endpoint (Production / Sandbox) does not match the key. |
 
 ## Verifying with your own key
 
 Sandbox steps are above; this is the production check.
 
 1. In the bunq app, create the API key (**Profile → Security & Settings → Developers →
-   API keys**). Leave the base URL empty in Sure so the client uses
+   API keys**). Leave **API endpoint** on **Production** in Sure so the client uses
    `https://api.bunq.com/v1`.
 2. Save the connection and let the first sync run. In the debug log
    (**Settings → Debug**) the handshake appears as `installation` → `device-server` →

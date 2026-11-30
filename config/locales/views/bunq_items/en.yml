@@ -94,10 +94,15 @@ en:
           placeholder_new: "Paste api key here"
           placeholder_update: "Enter new api key to update"
         api_base_url:
-          label: "Api Base Url"
-          description: "Your Bunq api base url"
-          placeholder_new: "Paste api base url here"
-          placeholder_update: "Enter new api base url to update"
+          label: "Api Endpoint"
+          description: >-
+            Production talks to https://api.bunq.com/v1, Sandbox to
+            https://public-api.sandbox.bunq.com/v1. Leave it on Production
+            unless the api key belongs to a sandbox user.
+          options:
+            production: "Production"
+            sandbox: "Sandbox"
+            custom: "Custom (%{url})"
 
     # CRUD success messages
     create:
