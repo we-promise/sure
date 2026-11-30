@@ -84,12 +84,14 @@ class TransfersController < ApplicationController
     @transfer ||= Transfer.new(amount: transfer_params[:amount].presence)
     @transfer.errors.add(:base, t(".amounts_invalid"))
     render_new_with_submitted_input
-  rescue Transfer::Creator::StaleIdempotencyKeyError
+  rescue Transfer::Creator::StaleIdempotencyKeyError => e
     @transfer ||= Transfer.new(amount: transfer_params[:amount].presence)
     @transfer.errors.add(:base, t(".stale_form"))
-    # The submitted key is taken, so the redrawn form gets a fresh one;
-    # otherwise resubmitting it would fail the same way every time.
-    @new_transfer_idempotency_key = SecureRandom.uuid
+    # A request proven different from the one that took the key gets a
+    # fresh key, so submitting the redrawn form can work. Otherwise it may
+    # replay the creating request after an edit, and keeping the key blocks
+    # a second transfer; the message asks to refresh the page.
+    @new_transfer_idempotency_key = SecureRandom.uuid if e.request_differs?
     render_new_with_submitted_input
   end
 
