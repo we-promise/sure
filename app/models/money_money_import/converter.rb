@@ -189,9 +189,15 @@ class MoneyMoneyImport::Converter
             "accountable_type" => accountable,
             "accountable" => {},
             "institution_name" => row["bank_name"].presence,
-            # The IBAN has no column of its own; notes is the only free text a
-            # Sure account has, and losing it would make the account
-            # unrecognisable in the bank's own terms.
+            # The IBAN is the only proof of identity shared with a bank-synced
+            # account: MoneyMoney names the same account differently
+            # (`Savings` vs `Sparkonto`), and matching on the name created
+            # duplicate accounts. `accounts` still has no column for it, so it
+            # travels in the record and is compared before an account is made.
+            "iban" => row["iban"].presence,
+            "account_number" => row["account"].presence,
+            "bic" => row["bic"].presence,
+            # `notes` keeps the same facts for humans reading the account.
             "notes" => notes_for(row),
             "status" => "active"
           }
