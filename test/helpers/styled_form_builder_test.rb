@@ -136,6 +136,16 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_nil without.at("[data-money-field-target=preview]")
   end
 
+  test "a field without the calculator words its bounds as a number" do
+    with = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Amount", min: 1, max: 9)).at("[data-controller~=money-field]")
+    assert_equal "Enter an amount of at most 9.", with["data-money-field-max-message-value"]
+
+    without = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Rate", calculator: false, min: 1, max: 9))
+                            .at("[data-controller~=money-field]")
+    assert_equal "Enter a number of at most 9.", without["data-money-field-max-message-value"]
+    assert_equal "Enter a number of at least 1.", without["data-money-field-min-message-value"]
+  end
+
   private
     def money_builder
       StyledFormBuilder.new(:transaction, Transaction.new, self, {})

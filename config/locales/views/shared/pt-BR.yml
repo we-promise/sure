@@ -25,6 +25,8 @@ pt-BR:
     money_field:
       above_max: Insira um valor de no máximo %{max}.
       below_min: Insira um valor de pelo menos %{min}.
+      number_above_max: "Insira um número de no máximo %{max}."
+      number_below_min: "Insira um número de pelo menos %{min}."
       invalid_amount: Insira um valor ou uma expressão válida.
       invalid_number: "Insira um número válido."
       hint_rejected_character: "Apenas números, + − × ÷ e ( )"

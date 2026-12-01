@@ -25,6 +25,8 @@ en:
     money_field:
       above_max: Enter an amount of at most %{max}.
       below_min: Enter an amount of at least %{min}.
+      number_above_max: "Enter a number of at most %{max}."
+      number_below_min: "Enter a number of at least %{min}."
       invalid_amount: Enter a valid amount or expression.
       invalid_number: Enter a valid number.
       hint_rejected_character: Numbers, + − × ÷ and ( ) only

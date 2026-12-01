@@ -10,6 +10,8 @@ de:
       label: Betrag
       above_max: "Gib einen Betrag von höchstens %{max} ein."
       below_min: "Gib einen Betrag von mindestens %{min} ein."
+      number_above_max: "Gib eine Zahl von höchstens %{max} ein."
+      number_below_min: "Gib eine Zahl von mindestens %{min} ein."
       invalid_amount: "Gib einen gültigen Betrag oder Rechenausdruck ein."
       invalid_number: "Gib eine gültige Zahl ein."
       hint_rejected_character: "Nur Zahlen, + − × ÷ und ( )"

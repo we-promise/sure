@@ -13,6 +13,8 @@ zh-CN:
     money_field:
       above_max: 输入的金额不能超过 %{max}。
       below_min: 输入的金额不能少于 %{min}。
+      number_above_max: "输入的数字不能超过 %{max}。"
+      number_below_min: "输入的数字不能少于 %{min}。"
       invalid_amount: 请输入有效的金额或算式。
       invalid_number: "请输入有效的数字。"
       hint_rejected_character: "仅限数字、+ − × ÷ 和 ( )"

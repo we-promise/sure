@@ -17,6 +17,8 @@ id:
     money_field:
       above_max: Masukkan jumlah maksimal %{max}.
       below_min: Masukkan jumlah minimal %{min}.
+      number_above_max: "Masukkan angka maksimal %{max}."
+      number_below_min: "Masukkan angka minimal %{min}."
       invalid_amount: Masukkan jumlah atau rumus yang valid.
       invalid_number: "Masukkan angka yang valid."
       hint_rejected_character: "Hanya angka, + − × ÷ dan ( )"

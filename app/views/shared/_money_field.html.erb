@@ -64,8 +64,8 @@
      <% unless calculator %> data-money-field-calculator-value="false" data-money-field-rejected-number-hint-value="<%= t(".hint_rejected_number") %>"<% end %>
      data-money-field-second-separator-hint-value="<%= t(".hint_second_separator") %>"
      data-money-field-invalid-expression-hint-value="<%= t(".hint_invalid_expression") %>"
-     data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"
-     data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>">
+     data-money-field-min-message-value="<%= calculator ? t(".below_min", min: amount_min) : t(".number_below_min", min: amount_min) %>"
+     data-money-field-max-message-value="<%= calculator ? t(".above_max", max: amount_max) : t(".number_above_max", max: amount_max) %>">
   <% if options[:label_tooltip] %>
     <div class="form-field__header">
       <%= form.label amount_method, label_options do %>

@@ -32,6 +32,8 @@ fr:
     money_field:
       above_max: Saisissez un montant inférieur ou égal à %{max}.
       below_min: Saisissez un montant supérieur ou égal à %{min}.
+      number_above_max: "Saisissez un nombre inférieur ou égal à %{max}."
+      number_below_min: "Saisissez un nombre supérieur ou égal à %{min}."
       invalid_amount: Saisissez un montant ou une expression valide.
       invalid_number: "Saisissez un nombre valide."
       hint_rejected_character: "Chiffres, + − × ÷ et ( ) uniquement"

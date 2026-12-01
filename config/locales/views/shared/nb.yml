@@ -11,6 +11,8 @@ nb:
       label: Beløp
       above_max: "Skriv inn et beløp på maks %{max}."
       below_min: "Skriv inn et beløp på minst %{min}."
+      number_above_max: "Skriv inn et tall på maks %{max}."
+      number_below_min: "Skriv inn et tall på minst %{min}."
       invalid_amount: "Skriv inn et gyldig beløp eller regnestykke."
       invalid_number: "Skriv inn et gyldig tall."
       hint_rejected_character: "Bare tall, + − × ÷ og ( )"
