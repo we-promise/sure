@@ -130,7 +130,7 @@ export function parseGroupedWholeNumber(input) {
 export function hasWholeNumberGrouping(value) {
   if (typeof value !== "string") return false
 
-  return normalizeOperators(value).split(OPERATOR).some((token) => {
+  return normalizeOperators(value).replace(/[()]/g, " ").split(OPERATOR).some((token) => {
     const unsigned = token.trim().replace(/^[+-]/, "")
     const lead = unsigned.replace(/[.,]0{1,2}$/, "")
     return /[.,]/.test(lead) && parseGroupedWholeNumber(unsigned) !== null

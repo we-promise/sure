@@ -48,6 +48,11 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
       assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
     end
     assert_equal closed_height, field.rect.height
+
+    # With the bar closed, the result and hints stay in the field.
+    execute_script("arguments[0].click()", find("button[aria-label='Hide calculator']"))
+    assert_no_selector "[data-money-field-target='operators'][data-expanded]", visible: :all
+    within(field) { assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00" }
   ensure
     browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
     browser&.manage&.window&.resize_to(1400, 1400)

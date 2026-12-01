@@ -736,6 +736,9 @@ describe("hasWholeNumberGrouping", () => {
   // grouping reading that a switch to a currency with decimals would change.
   it("is true when a number reads as thousands grouping", () => {
     assert.equal(hasWholeNumberGrouping("150.000*12"), true)
+    assert.equal(hasWholeNumberGrouping("(150.000)*12"), true)
+    assert.equal(hasWholeNumberGrouping("2*(1.500+3)"), true)
+    assert.equal(hasWholeNumberGrouping("(25.50)*2"), false)
     assert.equal(hasWholeNumberGrouping("12*-1.500"), true)
     assert.equal(hasWholeNumberGrouping("1,500/3"), true)
     assert.equal(hasWholeNumberGrouping("1.500,00*2"), true)

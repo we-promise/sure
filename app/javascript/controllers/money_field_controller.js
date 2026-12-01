@@ -679,6 +679,9 @@ export default class extends Controller {
     // the row closed, even when focus is on the currency select next to it.
     const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
     this.operatorsTarget.toggleAttribute("data-expanded", expanded);
+    // On a touch screen the result and hints move into the docked bar while
+    // it is open, and stay in the field while it is closed.
+    this.element.toggleAttribute("data-calculator-open", expanded);
     if (expanded) this.updateKeyboardInset();
     this.operatorsTarget.inert = !expanded;
     this.amountTarget.placeholder =

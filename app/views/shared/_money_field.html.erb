@@ -27,7 +27,7 @@
      ("change@document->money-field#followCurrencySource" if options[:currency_source].present?)
    ].compact.join(" ") %>
 
-<div class="form-field @container <%= options[:container_class] %>"
+<div class="form-field @container group/money-field <%= options[:container_class] %>"
      data-controller="money-field"
      data-money-field-separator-value="<%= currency.separator %>"
      data-money-field-delimiter-value="<%= currency.delimiter %>"
@@ -111,17 +111,17 @@
           on its own line under the amount, so neither the hint nor the amount
           is squeezed, even in a narrow column. It takes no space while
           empty. %>
-      <p class="peer order-last basis-full text-xs text-destructive empty:hidden pointer-coarse:hidden"
+      <p class="peer order-last basis-full text-xs text-destructive empty:hidden pointer-coarse:group-data-calculator-open/money-field:hidden"
          aria-live="polite"
          data-money-field-target="hint"></p>
 
       <%# The result of a typed expression ("= 16.80"); on a touch screen it
-          shows in the operator bar instead (see below). Its width stays
+          shows in the operator bar instead while that is open (see below). Its width stays
           reserved while empty so the toggle and currency don't move when a
           result appears. In a narrow field (a phone, or a narrow column) it
           moves to the line under the amount (under any hint), so a long
           expression keeps the full width of the row. %>
-      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive pointer-coarse:hidden @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:hidden"
+      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive pointer-coarse:group-data-calculator-open/money-field:hidden @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:hidden"
             aria-live="polite"
             data-money-field-target="preview"></span>
 
