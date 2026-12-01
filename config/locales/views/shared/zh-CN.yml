@@ -14,6 +14,9 @@ zh-CN:
       above_max: 输入的金额不能超过 %{max}。
       below_min: 输入的金额不能少于 %{min}。
       invalid_amount: 请输入有效的金额或算式。
+      hint_rejected_character: "仅限数字、+ − × ÷ 和 ( )"
+      hint_second_separator: "每个数字只能有一个小数点"
+      hint_invalid_expression: "不是有效的金额"
       label: 金额
       operator_add: 加
       operator_subtract: 减

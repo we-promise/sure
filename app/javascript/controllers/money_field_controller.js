@@ -47,7 +47,7 @@ let operatorsIdCount = 0;
 // Connects to data-controller="money-field"
 // when currency select change, update the input value with the correct placeholder and step
 export default class extends Controller {
-  static targets = ["amount", "currency", "symbol", "preview", "toggle", "operators"];
+  static targets = ["amount", "currency", "symbol", "preview", "hint", "toggle", "operators"];
   static values = {
     precision: Number,
     minPrecision: Number,
@@ -55,6 +55,9 @@ export default class extends Controller {
     min: Number,
     max: Number,
     invalidMessage: String,
+    rejectedCharacterHint: String,
+    secondSeparatorHint: String,
+    invalidExpressionHint: String,
     minMessage: String,
     maxMessage: String,
     separator: String,
@@ -122,6 +125,12 @@ export default class extends Controller {
     this.updatePreview();
     this.focused = this.element.contains(document.activeElement);
     this.#renderCalculator();
+
+    // On a touch screen the operator row is docked above the on-screen
+    // keyboard; the visual viewport shrinks by the keyboard's height.
+    this.updateKeyboardInset = this.updateKeyboardInset.bind(this);
+    window.visualViewport?.addEventListener("resize", this.updateKeyboardInset);
+    window.visualViewport?.addEventListener("scroll", this.updateKeyboardInset);
   }
 
   disconnect() {
@@ -129,6 +138,17 @@ export default class extends Controller {
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.updateValidity);
     this.#cancelPendingCollapse();
+    clearTimeout(this.hintTimer);
+    window.visualViewport?.removeEventListener("resize", this.updateKeyboardInset);
+    window.visualViewport?.removeEventListener("scroll", this.updateKeyboardInset);
+  }
+
+  updateKeyboardInset() {
+    const viewport = window.visualViewport;
+    if (!viewport || !this.hasOperatorsTarget) return;
+
+    const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    this.operatorsTarget.style.setProperty("--money-field-keyboard-inset", `${inset}px`);
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -173,6 +193,7 @@ export default class extends Controller {
       // The precision the amount is submitted with (see #submittedText), so
       // the bounds are checked on the value that is sent.
       precision: this.#submitPrecision(),
+      raw,
     });
     const messages = { min: this.minMessageValue, max: this.maxMessageValue };
     this.amountTarget.setCustomValidity(
@@ -198,14 +219,15 @@ export default class extends Controller {
     // expression; anything else typed or dropped in is not entered at all.
     // The operator glyphs (×, ÷, −) and the letter x are entered as the
     // operator they mean, never dropped: dropping the × or x from "12×4" or
-    // "12x4" would leave the amount 124. For the same reason an exponent
-    // marker (e) is entered as typed, so "1e3" shows as invalid instead of
-    // being saved as 13.
+    // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)"). For
+    // the same reason an exponent marker (e) is entered as typed, so "1e3"
+    // shows as invalid instead of being saved as 13.
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
-    if (typedOrDropped && /[^\d.,+\-*/\seE]/.test(inserted)) {
+    if (typedOrDropped && /[^\d.,+\-*/\seE()]/.test(inserted)) {
       event.preventDefault();
+      this.#showHint(this.rejectedCharacterHintValue);
       return;
     }
     if (typedOrDropped && inserted !== raw) {
@@ -222,9 +244,9 @@ export default class extends Controller {
 
     const { selectionStart, selectionEnd, value } = event.target;
     let tokenStart = selectionStart;
-    while (tokenStart > 0 && !/[+\-*/]/.test(value[tokenStart - 1])) tokenStart--;
+    while (tokenStart > 0 && !/[+\-*/()]/.test(value[tokenStart - 1])) tokenStart--;
     let tokenEnd = selectionEnd;
-    while (tokenEnd < value.length && !/[+\-*/]/.test(value[tokenEnd])) tokenEnd++;
+    while (tokenEnd < value.length && !/[+\-*/()]/.test(value[tokenEnd])) tokenEnd++;
 
     const existingOffset = value.slice(tokenStart, tokenEnd).search(/[.,]/);
     if (existingOffset === -1) return;
@@ -232,6 +254,7 @@ export default class extends Controller {
     if (selectionStart <= existingIndex && existingIndex < selectionEnd) return;
 
     event.preventDefault();
+    this.#showHint(this.secondSeparatorHintValue);
   }
 
   handleCurrencyChange(e) {
@@ -485,11 +508,13 @@ export default class extends Controller {
     this.normalizeAmount();
   }
 
-  // Shows the result of a typed expression next to the amount ("= 16.80").
-  // A single amount, an empty field or text that does not evaluate shows
-  // nothing; the invalid case is reported by updateValidity on submit.
+  // Shows the result of a typed expression next to the amount ("= 16.80"),
+  // and a hint under the amount when the text cannot be read: typed text
+  // should never be ignored or rejected without the user seeing why. A
+  // single amount or an empty field shows nothing.
   updatePreview() {
     if (!this.hasPreviewTarget) return;
+    this.#clearHint();
     // Leaving the field by a press evaluates the amount (see normalizeAmount),
     // which would empty the preview and, in a narrow field, remove its line.
     // Keep it until the press's click has landed; the collapse updates it.
@@ -501,17 +526,49 @@ export default class extends Controller {
   #renderPreview() {
     if (!this.hasPreviewTarget) return;
 
-    // An expression still being typed ("12+4+", "12+4,") shows the result of
-    // its finished part, so the result does not blink out at each operator.
-    const raw = this.amountTarget.value.replace(/[\s+\-*/.,]+$/, "");
+    // An expression still being typed ("12+4+", "12+4,", "2*(3+4") shows the
+    // result of its finished part, so the result does not blink out at each
+    // operator or open parenthesis.
+    const raw = this.#closeOpenGroups(this.amountTarget.value.replace(/[\s+\-*/.,(]+$/, ""));
     let text = "";
-    if (isAmountExpression(raw) && !this.#isUnreadAfterCurrencySwitch()) {
+    let hint = this.hint || "";
+    if (raw !== "" && !this.#isUnreadAfterCurrencySwitch()) {
       const result = evaluateAmountExpression(raw, this.#readOptions());
-      if (result !== null) {
+      if (result === null) {
+        hint ||= this.invalidExpressionHintValue;
+      } else if (isAmountExpression(raw)) {
         text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
       }
     }
-    this.previewTarget.textContent = text;
+    for (const preview of this.previewTargets) preview.textContent = text;
+    for (const target of this.hintTargets) target.textContent = hint;
+  }
+
+  // Appends the closing parentheses an expression is still missing, so
+  // "2*(3+4" previews as 2*(3+4). More closing than opening ones stay as
+  // typed (and invalid).
+  #closeOpenGroups(text) {
+    const open = (text.match(/\(/g) || []).length - (text.match(/\)/g) || []).length;
+    return open > 0 ? `${text}${")".repeat(open)}` : text;
+  }
+
+  // A keystroke the field does not take (a letter, a second decimal point in
+  // one number) shows why for a moment under the amount, instead of nothing
+  // happening at all.
+  #showHint(message) {
+    if (!this.hasHintTarget || !message) return;
+    clearTimeout(this.hintTimer);
+    this.hint = message;
+    this.#renderPreview();
+    this.hintTimer = setTimeout(() => {
+      this.hint = null;
+      this.#renderPreview();
+    }, 2500);
+  }
+
+  #clearHint() {
+    clearTimeout(this.hintTimer);
+    this.hint = null;
   }
 
   // Fades the input's left edge while the start of a long expression is
@@ -821,6 +878,10 @@ export default class extends Controller {
     // the row closed, even when focus is on the currency select next to it.
     const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
     this.operatorsTarget.toggleAttribute("data-expanded", expanded);
+    // On a touch screen the result and hints move into the docked bar while
+    // it is open, and stay in the field while it is closed.
+    this.element.toggleAttribute("data-calculator-open", expanded);
+    if (expanded) this.updateKeyboardInset();
     this.operatorsTarget.inert = !expanded;
     this.amountTarget.placeholder =
       expanded && this.examplePlaceholderValue
