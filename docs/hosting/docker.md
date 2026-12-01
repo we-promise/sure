@@ -165,7 +165,7 @@ On a self-hosted instance, Sure sends these emails:
 - The follow-up email after a PDF import is processed.
 - A daily summary to every super admin after the demo family is refreshed, but only when **Enable daily demo family refresh** is on under Settings > Self-Hosting and a demo family has been selected for it. It is off by default.
 
-Invitations are never emailed on a self-hosted instance, even with SMTP set up. After you add a member, copy the invitation link from Settings > Profile Info and send it to them yourself.
+Invitations are emailed only when SMTP is fully set up: `SMTP_ADDRESS` and `APP_DOMAIN` are set, `EMAIL_SENDER` is not the default `sender@sure.local`, `SMTP_PORT` (if set) is a valid port, and `SMTP_USERNAME` and `SMTP_PASSWORD` are both set or both left out. **System health** (`/admin/system_health`) shows "SMTP settings are present." when they are. Otherwise no invitation email is sent: after you add a member, copy the invitation link from Settings > Profile Info and send it to them yourself.
 
 | Variable | What it does | Default when not set |
 |----------|--------------|----------------------|
