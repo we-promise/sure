@@ -67,8 +67,11 @@ export default function parseAmountPaste(text, options = {}) {
 
   const match = rest.match(GROUPED_NUMBER)
   if (!match) return null
-  // One sign only: "--12" or "-(-12)" is not an amount a statement writes.
-  if (match[1] && (outerSign || parenthesised)) return null
+  // One minus only: "--12", "-(12)" or "(-12)" is not an amount a statement
+  // writes (parentheses are a minus). A plus changes nothing, so "+12.50"
+  // and "+(12)" read as 12.50 and -12.
+  const minuses = [outerSign?.[1] === "-", parenthesised, match[1] === "-"].filter(Boolean).length
+  if (minuses > 1 || (match[1] && outerSign)) return null
   if (match[1] === "-") negative = true
 
   // A whole-number field (precision 0) reads a dot or comma as grouping, the

@@ -75,6 +75,12 @@ describe("parseAmountPaste", () => {
   })
 
   describe("handles negatives", () => {
+    it("reads parentheses as the one minus, with a plus or the symbol around them", () => {
+      assert.equal(parseAmountPaste("($12)"), -12)
+      assert.equal(parseAmountPaste("+(12)"), -12)
+      assert.equal(parseAmountPaste("-$(12)"), null)
+    })
+
     it('parses "-45.20" as -45.2', () => {
       assert.equal(parseAmountPaste("-45.20"), -45.2)
     })
@@ -106,6 +112,7 @@ describe("parseAmountPaste", () => {
       assert.equal(parseAmountPaste("-+12"), null)
       assert.equal(parseAmountPaste("+-12"), null)
       assert.equal(parseAmountPaste("(-12)"), null)
+      assert.equal(parseAmountPaste("-(12)"), null)
       // One sign on either side of the symbol is still read.
       assert.equal(parseAmountPaste("$-500"), -500)
       assert.equal(parseAmountPaste("-$500"), -500)
