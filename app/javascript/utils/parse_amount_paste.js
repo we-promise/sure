@@ -79,6 +79,19 @@ export default function parseAmountPaste(text, options = {}) {
     return negative ? -whole : whole
   }
 
+  // One separator repeated ("1.500.000", "1,500,000") is grouping whatever the
+  // currency, as no number has two decimal points. It must group whole
+  // thousands, or the paste is not an amount ("1.50.000", "1.5.0").
+  const compact = match[2].replace(/[\u0020\u00a0\u202f]/g, "")
+  const repeated = compact.match(/^\d+([.,])\d+\1/)
+  if (repeated && !compact.includes(repeated[1] === "." ? "," : ".")) {
+    const groups = compact.split(repeated[1])
+    const valid = /^[1-9]\d{0,2}$/.test(groups[0]) && groups.slice(1).every((group) => /^\d{3}$/.test(group))
+    if (!valid) return null
+    const whole = Number(groups.join(""))
+    return negative ? -whole : whole
+  }
+
   const parsed = parseLocaleFloat(
     match[2],
     AMBIGUOUS_SEPARATOR.test(match[2]) ? { separator } : {},

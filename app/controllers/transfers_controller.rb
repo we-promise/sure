@@ -79,8 +79,9 @@ class TransfersController < ApplicationController
     @transfer ||= Transfer.new(amount: transfer_params[:amount].presence)
     @transfer.errors.add(:date, t(".date_invalid"))
     render_new_with_submitted_input
-  rescue ArgumentError
-    # Transfer::Creator rejects a zero rate or a negative fee this way.
+  rescue Transfer::Creator::InvalidAmountsError
+    # Transfer::Creator rejects a zero rate or a negative fee this way. Any
+    # other ArgumentError is a bug, not bad input, and is not hidden here.
     @transfer ||= Transfer.new(amount: transfer_params[:amount].presence)
     @transfer.errors.add(:base, t(".amounts_invalid"))
     render_new_with_submitted_input

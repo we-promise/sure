@@ -8,6 +8,11 @@ class Transfer::Creator
   # request proves this one is different. Without it (expired or evicted),
   # a replay of the creating request after an edit looks the same, so the
   # caller must keep the key, which blocks a second transfer.
+  # A zero or negative rate, or a negative fee. An ArgumentError, as callers
+  # caught before, but its own class, so a caller can map it to a message
+  # without hiding unrelated argument errors.
+  class InvalidAmountsError < ArgumentError; end
+
   class StaleIdempotencyKeyError < StandardError
     def initialize(request_differs: false)
       @request_differs = request_differs
@@ -41,7 +46,7 @@ class Transfer::Creator
 
     if exchange_rate.present?
       rate_value = exchange_rate.to_d
-      raise ArgumentError, "exchange_rate must be greater than 0" unless rate_value > 0
+      raise InvalidAmountsError, "exchange_rate must be greater than 0" unless rate_value > 0
       @exchange_rate = rate_value
     else
       @exchange_rate = nil
@@ -49,8 +54,8 @@ class Transfer::Creator
   end
 
   def create
-    raise ArgumentError, "source_fee_amount must be non-negative" if source_fee_amount.negative?
-    raise ArgumentError, "destination_fee_amount must be non-negative" if destination_fee_amount.negative?
+    raise InvalidAmountsError, "source_fee_amount must be non-negative" if source_fee_amount.negative?
+    raise InvalidAmountsError, "destination_fee_amount must be non-negative" if destination_fee_amount.negative?
 
     # Sequential double-submit guard: the form was already submitted
     # successfully once (double-click, browser retry, user reopening the
