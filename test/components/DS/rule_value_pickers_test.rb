@@ -21,6 +21,16 @@ class DS::RuleValuePickersTest < ViewComponent::TestCase
     assert_no_selector "label"
   end
 
+  test "category select shows the label of a selected id it doesn't list" do
+    render_inline DS::CategorySelect.new(
+      form: @form, categories: [ categories(:food_and_drink) ], selected_id: "missing",
+      attribute: :value, label: false, selected_label: "Unavailable"
+    )
+
+    assert_selector "[data-category-select-target='selectionContainer']", text: "Unavailable"
+    assert_selector "input[type='hidden'][name='rule_action[value]'][value='missing']", visible: :all
+  end
+
   test "category select keeps its default name, label and trigger id" do
     render_inline DS::CategorySelect.new(form: @form, categories: [ categories(:food_and_drink) ])
 

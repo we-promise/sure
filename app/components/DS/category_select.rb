@@ -1,5 +1,5 @@
 class DS::CategorySelect < DesignSystemComponent
-  attr_reader :form, :categories, :selected_id, :disabled, :auto_submit, :blank_label, :locked, :attribute
+  attr_reader :form, :categories, :selected_id, :disabled, :auto_submit, :blank_label, :locked, :attribute, :selected_label
 
   def initialize(
     form:,
@@ -11,7 +11,8 @@ class DS::CategorySelect < DesignSystemComponent
     blank_label: nil,
     locked: false,
     attribute: :category_id,
-    label: nil
+    label: nil,
+    selected_label: nil
   )
     @form = form
     @categories = categories
@@ -23,6 +24,9 @@ class DS::CategorySelect < DesignSystemComponent
     @locked = locked
     @attribute = attribute
     @label = label
+    # Shown for a selected id that isn't among `categories`, e.g. a deleted
+    # category a rule still names.
+    @selected_label = selected_label
   end
 
   # nil shows the default "Category" label, false shows none.

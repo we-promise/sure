@@ -69,6 +69,20 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_select "template[data-rule-picker-template]", count: 4
   end
 
+  test "edit labels a saved category the picker doesn't list" do
+    rule = @user.family.rules.create!(
+      name: "Deleted category",
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_category", operator: "=", value: SecureRandom.uuid) ],
+      actions: [ Rule::Action.new(action_type: "exclude_transaction") ]
+    )
+
+    get edit_rule_url(rule)
+
+    assert_select "[data-rule-value-picker='category'] [data-category-select-target='selectionContainer']",
+      text: I18n.t("rules.value_picker.unavailable")
+  end
+
   test "edit labels a saved merchant condition the user can't list" do
     rule = @user.family.rules.create!(
       name: "Hidden merchant",

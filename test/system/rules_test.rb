@@ -424,7 +424,53 @@ class RulesTest < ApplicationSystemTestCase
     end
   end
 
+  test "categories made in one rule picker reach new rows unselected, as parents and under their parent" do
+    visit new_rule_path(resource_type: "transaction")
+
+    within "dialog" do
+      click_on "Add condition"
+      within "[data-rules-target='conditionsList']" do
+        find("select[name$='[condition_type]'] option[value='transaction_category']").select_option
+        create_category("Travel")
+        create_category("Coffee", parent: categories(:food_and_drink))
+      end
+
+      # The new action row comes from the form's action template.
+      click_on "Add action"
+      within "[data-rules-target='actionsList']" do
+        picker = find("[data-rule-value-picker='category']")
+        assert_equal "", picker.find("input[type='hidden']", visible: :all).value
+        picker.find("button[data-category-select-target='button']").click
+
+        travel = picker.find("[data-category-select-target='option'][data-category-name='Travel']")
+        assert_equal "false", travel["aria-selected"]
+        assert_no_selector "[data-category-select-target='option'][aria-selected='true']", visible: :all
+
+        # A subcategory sits right after its parent's group, not at the end.
+        ids = picker.all("[data-category-select-target='option']", visible: :all).map { |option| option["data-category-name"] }
+        assert_equal ids.index(categories(:subcategory).name) + 1, ids.index("Coffee")
+
+        # A new top-level category can be a parent here too.
+        find("input[data-category-select-target='search']").fill_in(with: "Flights")
+        find("[data-category-select-target='createAsSubcategory']").click
+        assert_selector "[data-category-select-target='parentOption'][data-parent-name='Travel']"
+      end
+    end
+  end
+
   private
+    def create_category(name, parent: nil)
+      find("[data-rule-value-picker='category'] button[data-category-select-target='button']").click
+      find("input[data-category-select-target='search']").fill_in(with: name)
+      if parent
+        find("[data-category-select-target='createAsSubcategory']").click
+        find("[data-category-select-target='parentOption'][data-parent-name='#{parent.name}']").click
+      else
+        find("[data-category-select-target='createForm']").click
+      end
+      assert_selector "[data-category-select-target='selectionContainer']", text: name
+    end
+
     def pick_category(name)
       find("[data-rule-value-picker='category'] button[data-category-select-target='button']").click
       find("input[data-category-select-target='search']").fill_in(with: name.first(4))

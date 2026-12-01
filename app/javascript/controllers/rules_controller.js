@@ -39,7 +39,7 @@ export default class extends Controller {
 
   shareCreatedRecord(event) {
     const kind = event.type.split(":")[0];
-    shareCreatedRecord(this.element, event.target, kind, event.detail.html);
+    shareCreatedRecord(this.element, event.target, kind, event.detail);
   }
 
   clearEffectiveDate() {

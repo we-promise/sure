@@ -10,7 +10,8 @@
           selected_id: selected_id,
           attribute: :value,
           label: false,
-          locked: rule.family.categories_locked?
+          locked: rule.family.categories_locked?,
+          selected_label: fallback_label
         ) %>
   <% when "merchant" %>
     <%= render DS::MerchantSelect.new(

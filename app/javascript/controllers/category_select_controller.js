@@ -282,7 +282,14 @@ export default class extends Controller {
       if (newOption) this.selectOption(newOption);
       if (!parentId) this.#addParentOption(category, newOption);
       // Lets a form with several pickers (the rule editor) list it in each.
-      this.dispatch("created", { detail: { html: category.html } });
+      this.dispatch("created", {
+        detail: {
+          html: category.html,
+          id: String(category.id),
+          name: category.name,
+          parentId: parentId ? String(parentId) : null,
+        },
+      });
 
       this.searchTarget.value = "";
       this.filter();
