@@ -102,6 +102,52 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
     assert_equal expected, processor.process
   end
 
+  test "auto mode falls back to vision when the PDF has no text layer" do
+    expected = Provider::LlmConcept::PdfProcessingResult.new(
+      summary: "Scanned statement",
+      document_type: "bank_statement",
+      extracted_data: {}
+    )
+    processor = Provider::Openai::PdfProcessor.new(
+      mock,
+      model: "gpt-4.1",
+      pdf_content: @pdf_content,
+      max_response_tokens: 512,
+      processing_mode: :auto
+    )
+    processor.stubs(:extract_text_from_pdf).returns(nil)
+    processor.expects(:process_with_vision).returns([ expected, nil ])
+
+    assert_equal expected, processor.process
+  end
+
+  test "extraction returns no text when no page has a text layer" do
+    processor = Provider::Openai::PdfProcessor.new(
+      mock,
+      model: "gpt-4.1",
+      pdf_content: @pdf_content,
+      max_response_tokens: 512
+    )
+    Pdf::TextExtractor.stubs(:pages).returns([ "", " \n " ])
+
+    assert_nil processor.send(:extract_text_from_pdf)
+  end
+
+  test "extraction keeps page markers when at least one page has text" do
+    processor = Provider::Openai::PdfProcessor.new(
+      mock,
+      model: "gpt-4.1",
+      pdf_content: @pdf_content,
+      max_response_tokens: 512
+    )
+    Pdf::TextExtractor.stubs(:pages).returns([ "", "Statement body" ])
+
+    text = processor.send(:extract_text_from_pdf)
+
+    assert_includes text, "--- Page 2 ---"
+    assert_includes text, "Statement body"
+  end
+
   test "vision mode exercises only vision processing" do
     expected = Provider::LlmConcept::PdfProcessingResult.new(
       summary: "Synthetic PDF",

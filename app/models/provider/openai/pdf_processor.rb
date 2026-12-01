@@ -149,7 +149,13 @@ class Provider::Openai::PdfProcessor
     def extract_text_from_pdf
       return nil if pdf_content.blank?
 
-      Pdf::TextExtractor.pages(pdf_content).each_with_index.flat_map do |text, index|
+      page_texts = Pdf::TextExtractor.pages(pdf_content)
+      # A scanned PDF is one image per page with no text layer. Without this
+      # check the page markers alone make the extraction look non-blank, so
+      # :auto mode never reaches the vision fallback meant for scanned files.
+      return nil if page_texts.all? { |text| text.to_s.strip.empty? }
+
+      page_texts.each_with_index.flat_map do |text, index|
         [ "--- Page #{index + 1} ---", text ]
       end.join("\n\n")
     rescue => e
