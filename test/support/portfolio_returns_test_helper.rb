@@ -43,7 +43,8 @@ module PortfolioReturnsTestHelper
   # 0.00005 + 0.00005 == 0.0001, but each persists as 0.0001 and the stored
   # end_balance becomes 0.0002 against a balance of 0.0001.
   def lay_balance(account:, date:, opening:, closing:, cash_flow: 0, market_flow: 0, revaluation: 0, holdings_valued_at_parity: false, start_non_cash: 0, bought: 0, sold: 0)
-    amounts = { opening: opening, closing: closing, cash_flow: cash_flow, market_flow: market_flow, revaluation: revaluation }
+    amounts = { opening: opening, closing: closing, cash_flow: cash_flow, market_flow: market_flow, revaluation: revaluation,
+                start_non_cash: start_non_cash, bought: bought, sold: sold }
       .transform_values { |value| BigDecimal(value.to_s) }
 
     amounts.each do |name, value|
@@ -54,7 +55,8 @@ module PortfolioReturnsTestHelper
             "so it would persist as #{value.round(BALANCE_SCALE).to_s("F")}"
     end
 
-    opening, closing, cash_flow, market_flow, revaluation = amounts.values_at(:opening, :closing, :cash_flow, :market_flow, :revaluation)
+    opening, closing, cash_flow, market_flow, revaluation, start_non_cash, bought, sold =
+      amounts.values_at(:opening, :closing, :cash_flow, :market_flow, :revaluation, :start_non_cash, :bought, :sold)
 
     expected = opening + cash_flow + market_flow + revaluation
     unless expected == closing

@@ -36,7 +36,10 @@ class Portfolio::PerformanceTest < ActiveSupport::TestCase
     lay_balance account: arriving, date: @day_two, opening: BigDecimal("0.0006"), closing: BigDecimal("1188.1106"),
                 market_flow: BigDecimal("1188.11")
 
-    assert_in_delta 0.0, performance(account_ids: [ @account.id, arriving.id ]).twr.to_f, 0.000001
+    result = performance(account_ids: [ @account.id, arriving.id ])
+
+    assert_not_nil result.twr, "a withheld twr is nil, and nil.to_f would read as the flat 0.0"
+    assert_in_delta 0.0, result.twr, 0.000001
   end
 
   # Two days of history annualised is a number with no meaning:
