@@ -71,6 +71,15 @@ Any contributions that help improve performance are very much welcome.
 
 **If you are trying to _self-host_ the app, [read this guide to get started](docs/hosting/docker.md).**
 
+Nix users can skip the manual toolchain setup:
+
+```sh
+nix develop            # ruby, node, postgres, valkey, libvips, poppler, sqlcipher
+```
+
+NixOS deployment (native systemd units instead of the container image) is
+documented in [nix/README.md](nix/README.md).
+
 The instructions below are for developers to get started with contributing to the app.
 
 ### Requirements
