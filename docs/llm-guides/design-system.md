@@ -91,9 +91,9 @@ variant carries the hierarchy, not the width.
 
 | The field holds… | Use | Why |
 | --- | --- | --- |
-| An amount someone may add up (a price, a balance, a fee, a split) | `form.money_field`, with the calculator | People type `12.50 + 3.20` from a receipt; the currency sets the precision. |
+| An amount someone may add up (a price, a balance, a fee, a transaction split) | `form.money_field`, with the calculator | People type `12.50 + 3.20` from a receipt; the currency sets the precision. |
 | A quantity or an exchange rate | `form.decimal_field`, with the calculator | It is often worked out from other figures (`300 / 7`). |
-| A setting, threshold, rate or percentage, or a rule or filter limit | `form.decimal_field` or `form.money_field` with `calculator: false` | It is typed once, not added up; the field takes a plain number only, and a comma decimal is still read. |
+| A setting, threshold, rate or percentage, or a rule or filter limit (including a rule split share, fixed or percentage) | `form.decimal_field` or `form.money_field` with `calculator: false` | It is typed once, not added up; the field takes a plain number only, and a comma decimal is still read. |
 | A whole number (days, months, counts, a year) | `form.number_field`, listed in `WHOLE_NUMBER_FIELDS` | A comma cannot mean a decimal point, and the browser's number keyboard fits. |
 
 Every `money_field` and `decimal_field` under `app/views/settings/` passes
