@@ -75,9 +75,12 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     submitted = 'new FormData(document.querySelector("input[name=\'transfer[amount]\']").form).get("transfer[amount]")'
     # Not JPY's grouping reading (1234): the text was typed for USD.
     assert_equal "1.234", page.evaluate_script(submitted)
+    # Until USD's rules land the form is not sent, as they decide the reading.
+    assert_selector "input[name='transfer[amount]']:invalid"
 
     page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
     within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    assert_selector "input[name='transfer[amount]']:valid"
     assert_equal "1.23", find_field("transfer[amount]").value
     assert_equal "1.23", page.evaluate_script(submitted)
   end
@@ -232,14 +235,45 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     select_ds("From", jpy_account)
     within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "¥" }
 
-    hold_currency_lookups
+    # USD's lookup fails, so the typed text is read without its rules.
+    fail_currency_lookups
     select_ds("From", accounts(:depository))
+    page.document.synchronize do
+      raise Capybara::ExpectationNotMet, "lookup not failed yet" unless page.evaluate_script("window.lookupsFailed === true")
+    end
     fill_in "transfer[amount]", with: "-0.1"
 
-    # Submitted unrounded (-0.1) while USD loads, so min 0 rejects it; at
-    # JPY's precision it would have been checked as 0.
+    # Submitted unrounded (-0.1), as USD's rules never landed, so min 0
+    # rejects it; at JPY's precision it would have been checked as 0.
     validity = 'document.querySelector("input[name=\'transfer[amount]\']").validity.valid'
     assert_equal false, page.evaluate_script(validity)
+  end
+
+  test "a submit refused while typed text waits for the currency lookup is sent once it lands" do
+    jpy_account = @user.family.accounts.create!(name: "JPY Savings", balance: 100_000, currency: "JPY", accountable: Depository.new)
+
+    visit new_transfer_url
+    amount_field = find_field("transfer[amount]").ancestor("[data-controller='money-field']")
+    select_ds("From", jpy_account)
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "¥" }
+
+    hold_currency_lookups
+    select_ds("From", accounts(:depository))
+    fill_in "transfer[amount]", with: "12"
+    assert_selector "input[name='transfer[amount]']:invalid"
+
+    # The browser refusing the submit (Enter, or an auto-saving field) is
+    # remembered; the form is sent once the lookup lands and the amount reads.
+    page.execute_script(<<~JS)
+      const input = document.querySelector("input[name='transfer[amount]']")
+      window.submitsSent = 0
+      input.form.requestSubmit = () => { window.submitsSent += 1 }
+      input.reportValidity()
+    JS
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    assert_selector "input[name='transfer[amount]']:valid"
+    assert_equal 1, page.evaluate_script("window.submitsSent")
   end
 
   test "a paste kept for a currency lookup that fails stays invalid until edited" do
@@ -405,6 +439,18 @@ class MoneyFieldsTest < ApplicationSystemTestCase
   private
 
     # Holds every currency lookup until the test releases them.
+    def fail_currency_lookups
+      page.execute_script(<<~JS)
+        const originalFetch = window.fetch;
+        window.fetch = (url, ...rest) => {
+          if (!String(url).includes("/currencies/")) return originalFetch(url, ...rest);
+          return Promise.reject(new TypeError("offline")).finally(() => {
+            setTimeout(() => { window.lookupsFailed = true; }, 0);
+          });
+        };
+      JS
+    end
+
     def hold_currency_lookups
       page.execute_script(<<~JS)
         const originalFetch = window.fetch;
