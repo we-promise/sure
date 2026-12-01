@@ -174,6 +174,9 @@ export default class extends Controller {
     if (event?.type === "input") {
       this.unreadText = undefined;
       this.pastedDuringSwitch = undefined;
+      // A submit refused while the lookup loaded was for the text then; one
+      // still being edited is not sent on its own (see noteRefusedSubmit).
+      this.submitAwaitingLookup = false;
     }
 
     const raw = this.amountTarget.value.trim();
