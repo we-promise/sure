@@ -723,6 +723,18 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal family_merchant.id, merchant.id
   end
 
+  test "a later sync without a counterparty keeps the family merchant found by iban" do
+    family_merchant = @family.merchants.create!(name: "My Landlord", account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    provider_merchant = ProviderMerchant.create!(provider_merchant_id: "enable_banking_merchant_landlord_2", name: "Landlord GmbH", source: "enable_banking")
+    attributes = { external_id: "eb_landlord_rent", amount: 900, currency: "EUR", date: Date.current, name: "Rent", source: "enable_banking" }
+
+    entry = @adapter.import_transaction(**attributes, merchant: family_merchant,
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "DE89370400440532013000" } }) # pipelock:ignore IBAN
+    @adapter.import_transaction(**attributes, merchant: provider_merchant)
+
+    assert_equal family_merchant.id, entry.reload.transaction.merchant_id
+  end
+
   test "an iban entered on two family merchants is resolved by the name" do
     # Two people paying from one joint account share the IBAN; the family
     # enters it on both merchants and the provider name picks between them.

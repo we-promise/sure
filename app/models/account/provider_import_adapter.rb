@@ -275,7 +275,7 @@ class Account::ProviderImportAdapter
         entry.transaction.enrich_attribute(:category_id, category_id, source: source)
       end
 
-      if merchant
+      if merchant && !keeps_identified_merchant?(entry.transaction, merchant, counterparty)
         entry.transaction.enrich_attribute(:merchant_id, merchant.id, source: source)
       end
 
@@ -444,15 +444,14 @@ class Account::ProviderImportAdapter
   #   own merchants
   # @return [Merchant, nil] The merchant object or nil if data is insufficient
   def find_or_create_merchant(provider_merchant_id:, name:, source:, website_url: nil, logo_url: nil, identification: nil)
-    return nil unless provider_merchant_id.present? && name.present?
-
     # An account number the family entered on its own merchant (see
     # FamilyMerchantsController) is checked before any shared
-    # ProviderMerchant, so a name another family imported cannot override it.
-    # It is never written onto a ProviderMerchant: that record is shared by
-    # every family.
+    # ProviderMerchant, so a name another family imported cannot override it,
+    # and it matches a payment that comes without a payee name. It is never
+    # written onto a ProviderMerchant: that record is shared by every family.
     family_merchant = family_merchant_for(identification, name)
     return family_merchant if family_merchant
+    return nil unless provider_merchant_id.present? && name.present?
 
     # First try to find by provider_merchant_id (stable identifier derived from normalized name)
     # This handles case variations in merchant names (e.g., "ACME Corp" vs "Acme Corp")
@@ -1291,6 +1290,16 @@ class Account::ProviderImportAdapter
     # adapter instead.
     def family_merchants_with_identifier
       @family_merchants_with_identifier ||= account.family.merchants.where.not(account_identifier: nil).to_a
+    end
+
+    # A family merchant found by its account number stays when a later sync
+    # sends no counterparty account and only the payee name matches a shared
+    # provider merchant.
+    def keeps_identified_merchant?(transaction, merchant, counterparty)
+      return false unless counterparty.blank? && merchant.is_a?(ProviderMerchant)
+
+      current = transaction.merchant
+      current.is_a?(FamilyMerchant) && current.account_identifier.present?
     end
 
     def same_counterparty_or_blank?(transaction, counterparty)

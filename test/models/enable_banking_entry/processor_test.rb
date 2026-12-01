@@ -257,6 +257,26 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Billa", entry.transaction.merchant&.name
   end
 
+  test "assigns the family merchant with the counterparty iban when the payment has no payee name" do
+    landlord = @family.merchants.create!(name: "Landlord", account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+
+    tx = {
+      entry_reference: "ref_nameless_transfer",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "900.00", currency: "EUR" },
+      creditor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      credit_debit_indicator: "DBIT",
+      remittance_information: [ "Rent" ],
+      status: "BOOK"
+    }
+
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_nameless_transfer")
+
+    assert_equal landlord, entry.transaction.merchant
+  end
+
   test "does not take the account holder's name at the end of a card payment as the merchant" do
     @family.merchants.create!(name: "Jane Doe")
     @enable_banking_account.update!(raw_payload: { "uid" => "eb_uid_1", "name" => "JANE DOE" })
