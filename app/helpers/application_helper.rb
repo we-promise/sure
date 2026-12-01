@@ -246,6 +246,8 @@ module ApplicationHelper
   # which keeps only about 16 significant digits and turns 0.125 into 0.12.
   # Text that is not a number is shown as given.
   def money_field_text(value, precision:, separator: ".")
+    # A Money's to_s is its formatted text ("$1,234.56"), not a number.
+    value = value.amount if value.is_a?(Money)
     amount = value.is_a?(BigDecimal) ? value : BigDecimal(value.to_s.strip)
     return value.to_s unless amount.finite? && amount.exponent.abs <= MONEY_FIELD_MAX_EXPONENT
 
@@ -278,6 +280,7 @@ module ApplicationHelper
   # its significant digits and exponent and capped, so a stray "1e-15" cannot
   # ask a field for 15 decimals. 0 for anything that is not a finite number.
   def amount_decimals(value)
+    value = value.amount if value.is_a?(Money)
     amount = value.is_a?(BigDecimal) ? value : BigDecimal(value.to_s)
     return 0 unless amount.finite? && amount.exponent.abs <= MONEY_FIELD_MAX_EXPONENT
 
