@@ -126,6 +126,17 @@ class SimplefinAccount::TransactionIdRotationTest < ActiveSupport::TestCase
     assert_equal %w[simplefin_N1 simplefin_N2], @account.entries.where(excluded: false).order(:external_id).pluck(:external_id)
   end
 
+  test "a pending row that stays does not take the booking its carried twin needs" do
+    import_old(row("P1", 0, pending: true), row("P2", 0, pending: true))
+    entry("P1").update!(excluded: true) # the user's exclusion carries no mark
+    Entry.auto_exclude_stale_pending(account: @account, mark: true)
+    carried = entry("P2")
+
+    assert_equal 1, relink(row("N1", 0, posted: at(2)))
+    assert_equal "simplefin_N1", carried.reload.external_id
+    assert_equal "simplefin_P1", entry("P1").external_id
+  end
+
   test "without replaced_account rows must match on posted date and pending state" do
     import_old(row("O1", 0, pending: true), row("O2", 1, amount: "-9.00"))
 

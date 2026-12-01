@@ -50,21 +50,27 @@ class SimplefinAccount::TransactionIdRotation
     return 0 if account.nil?
 
     entries = account.entries.where(source: "simplefin")
-    _superseded, rekeys = pairing
+    _superseded, rekeys = replaced_account ? pair(staying: staying_ids(entries)) : pairing
+    taken = entries.where(external_id: rekeys.map { |_old_id, new_id| "simplefin_#{new_id}" }).pluck(:external_id).to_set
 
     rekeys.sum do |old_id, new_id|
-      next 0 if entries.exists?(external_id: "simplefin_#{new_id}")
-
-      old_entries = entries.where(external_id: "simplefin_#{old_id}")
-      next 0 if replaced_account && !old_entries.all? { |entry| carry?(entry) }
+      next 0 if taken.include?("simplefin_#{new_id}")
 
       # One conditional UPDATE, so a concurrent sync cannot re-key the same entry twice.
-      old_entries.update_all(external_id: "simplefin_#{new_id}", updated_at: Time.current)
+      entries.where(external_id: "simplefin_#{old_id}").update_all(external_id: "simplefin_#{new_id}", updated_at: Time.current)
     end
   end
 
   private
     attr_reader :stored_rows, :incoming_rows, :replaced_account
+
+    # Ids of old pending rows whose entry must stay, left out of pairing so they
+    # cannot take a booking an eligible twin needs. Loaded in one query.
+    def staying_ids(entries)
+      pending_ids = stored_rows.filter_map { |row| row_id(row) if SimplefinEntry::Processor.pending?(row) }
+      entries.where(external_id: pending_ids.map { |id| "simplefin_#{id}" }).includes(:entryable)
+        .reject { |entry| carry?(entry) }.to_set { |entry| entry.external_id.delete_prefix("simplefin_") }
+    end
 
     # A pending entry moves only when the sync excluded it as stale and the import
     # includes it again on booking (Account::ProviderImportAdapter). A visible one
@@ -80,7 +86,7 @@ class SimplefinAccount::TransactionIdRotation
       @pairing ||= pair
     end
 
-    def pair
+    def pair(staying: Set.new)
       superseded = Set.new.compare_by_identity
       paired = Set.new.compare_by_identity
       rekeys = []
@@ -89,9 +95,10 @@ class SimplefinAccount::TransactionIdRotation
       incoming_ids = incoming_rows.filter_map { |row| row_id(row) }.to_set
       pairable_rows = with_ids(incoming_rows)
       pairable_rows = pairable_rows.reject { |row| SimplefinEntry::Processor.pending?(row) } if replaced_account
+      candidates = with_ids(stored_rows).reject { |row| staying.include?(row_id(row)) }
 
-      passes = [ [ with_ids(stored_rows), method(:content_key) ] ]
-      passes << [ with_ids(stored_rows).select { |row| SimplefinEntry::Processor.pending?(row) }, method(:pending_key) ] if replaced_account
+      passes = [ [ candidates, method(:content_key) ] ]
+      passes << [ candidates.select { |row| SimplefinEntry::Processor.pending?(row) }, method(:pending_key) ] if replaced_account
 
       passes.each do |old_candidates, key_for|
         incoming_by_content = pairable_rows.reject { |row| paired.include?(row) }.group_by(&key_for)
