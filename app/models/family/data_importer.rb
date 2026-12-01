@@ -166,16 +166,12 @@ class Family::DataImporter
 
   private
     # Older or hand-built files omit the identification; that keeps the
-    # account's own. Exports from before the ISO 20022 identification carry
-    # a plain "iban". One that fails validation (a mistyped IBAN in a
+    # account's own. One that fails validation (a mistyped IBAN in a
     # hand-edited file) is dropped rather than failing the whole import.
     # Types without a bank account drop it on save
     # (Account#clear_unsupported_account_identification).
     def assign_bank_account_identification(account, data)
       attributes = BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.map(&:to_s)
-      if !data.key?("account_identifier") && data.key?("iban")
-        data = data.merge("account_identifier" => data["iban"], "account_identifier_scheme" => "IBAN")
-      end
       return unless data.key?("account_identifier")
 
       previous = attributes.index_with { |attribute| account[attribute] }
