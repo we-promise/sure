@@ -21,11 +21,12 @@ class MoneyMoneyImport::DuplicateRepair
   # another provider or a manual entry, which a merge must not delete.
   PROVIDER_SOURCES_EXCLUDED = IMPORTED_SOURCES
 
-  Result = Struct.new(:pairs, :moved, :skipped, :collapsed, :disabled, :destroyed,
-                      :backfilled, :tagged, :untagged_ambiguous, :warnings, keyword_init: true) do
+  Result = Struct.new(:pairs, :moved, :duplicates, :collapsed, :disabled, :already_disabled,
+                      :destroyed, :backfilled, :tagged, :untagged_ambiguous, :warnings,
+                      keyword_init: true) do
     def changed?
-      moved.positive? || collapsed.positive? || disabled.positive? || destroyed.positive? ||
-        backfilled.positive? || tagged.positive?
+      moved.positive? || duplicates.positive? || collapsed.positive? || disabled.positive? ||
+        destroyed.positive? || backfilled.positive? || tagged.positive?
     end
   end
 
@@ -36,9 +37,9 @@ class MoneyMoneyImport::DuplicateRepair
   end
 
   def call
-    result = Result.new(pairs: [], moved: 0, skipped: 0, collapsed: 0,
-                        disabled: 0, destroyed: 0, backfilled: 0, tagged: 0,
-                        untagged_ambiguous: 0, warnings: [])
+    result = Result.new(pairs: [], moved: 0, duplicates: 0, collapsed: 0,
+                        disabled: 0, already_disabled: 0, destroyed: 0, backfilled: 0,
+                        tagged: 0, untagged_ambiguous: 0, warnings: [])
     backfill_provenance(result)
     tag_ambiguous_matches(result)
     merge_duplicate_accounts(result)
@@ -56,13 +57,15 @@ class MoneyMoneyImport::DuplicateRepair
     lines << ""
     lines << "Duplicate account pairs: #{result.pairs.size}"
     result.pairs.each do |pair|
-      lines << "  #{pair[:iban]}: keep #{pair[:keeper]} ← merge #{pair[:loser].inspect}"
-      lines << "    moved #{pair[:moved]}, skipped #{pair[:skipped]} (already on the keeper)"
+      lines << "  #{pair[:iban]}: keep #{pair[:keeper]} ← merge #{pair[:loser]}"
+      lines << "    moved #{pair[:moved]}, duplicate copies removed #{pair[:duplicates]}"
     end
     lines << ""
-    lines << "Bookings moved onto the keeper: #{result.moved} (skipped #{result.skipped})"
+    lines << "Bookings moved onto the keeper: #{result.moved}"
+    lines << "Duplicate copies on the twin removed: #{result.duplicates}"
     lines << "Imported twins of a bank booking removed: #{result.collapsed}"
     lines << "Accounts disabled: #{result.disabled}"
+    lines << "Accounts that were already disabled: #{result.already_disabled}"
     lines << "Accounts destroyed: #{result.destroyed}"
 
     unless result.warnings.empty?
@@ -117,10 +120,10 @@ class MoneyMoneyImport::DuplicateRepair
             next
           end
 
-          pair = { iban: iban, keeper: keeper.name, loser: loser.name, moved: 0, skipped: 0 }
+          pair = { iban: iban, keeper: keeper.name, loser: loser.name, moved: 0, duplicates: 0 }
           merge_entries(keeper, loser, pair)
           result.moved += pair[:moved]
-          result.skipped += pair[:skipped]
+          result.duplicates += pair[:duplicates]
           result.pairs << pair
           retire(loser, result)
         end
@@ -129,10 +132,12 @@ class MoneyMoneyImport::DuplicateRepair
 
     def merge_entries(keeper, loser, pair)
       loser.entries.order(:date, :id).each do |entry|
-        # A booking the keeper already has is the same booking: moving it would
-        # duplicate it instead of consolidating it.
+        # A booking the keeper already has is the same booking, delivered twice:
+        # moving it would duplicate it, leaving it would strand it on an account
+        # that is about to disappear, so the loser's copy goes.
         if keeper_has_entry?(keeper, entry)
-          pair[:skipped] += 1
+          entry.destroy! if apply?
+          pair[:duplicates] += 1
           next
         end
 
@@ -161,7 +166,12 @@ class MoneyMoneyImport::DuplicateRepair
         return
       end
 
-      return if loser.disabled?
+      # The analysed database's twins are already disabled; saying "disabled: 2"
+      # there would be a lie about what the run did.
+      if loser.disabled?
+        result.already_disabled += 1
+        return
+      end
 
       # Through the state machine, so disabled_at is stamped like any other
       # disabled account. A status the machine cannot leave is left alone.
@@ -222,7 +232,8 @@ class MoneyMoneyImport::DuplicateRepair
             next
           end
 
-          next if entry.entryable.taggings.exists?(tag_id: ambiguous_tag_for(import).id)
+          tag = ambiguous_tag_for(import)
+          next if tag && entry.entryable.taggings.exists?(tag_id: tag.id)
 
           tag_ambiguous_entry(entry, match, import) if apply?
           result.tagged += 1
@@ -253,12 +264,15 @@ class MoneyMoneyImport::DuplicateRepair
     end
 
     # One tag per import, with the same name the importer writes, so the link on
-    # the success page and a freshly imported batch share it.
+    # the success page and a freshly imported batch share it. A dry run must not
+    # create the tag row either, so the name is only looked up until the run is
+    # allowed to write.
     def ambiguous_tag_for(import)
       name = "#{Family::DataImporter::AMBIGUOUS_TAG_PREFIX}#{import.id}"
-      import.family.tags.find_or_create_by!(name: name) do |tag|
-        tag.color = Tag::COLORS.first
-      end
+      existing = import.family.tags.find_by(name: name)
+      return existing if existing || !apply?
+
+      import.family.tags.create!(name: name, color: Tag::COLORS.first)
     end
 
     def imports
