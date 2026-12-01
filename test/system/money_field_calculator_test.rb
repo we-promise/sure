@@ -390,6 +390,12 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     amount.send_keys :tab
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+3" }
     assert_selector "[data-money-field-target='amount']:invalid"
+
+    # A currency switch does not work it out either.
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+3" }
+    assert_selector "[data-money-field-target='amount']:invalid"
   end
 
   test "a second decimal point in one number shows why it was not taken" do

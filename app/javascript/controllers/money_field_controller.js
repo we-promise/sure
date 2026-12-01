@@ -343,7 +343,9 @@ export default class extends Controller {
             separator: currencyData.separator,
             precision: this.#fieldPrecision(),
           });
-        } else if (!wasUnread) {
+        } else if (!wasUnread && this.#acceptsText(rawValue)) {
+          // A field without the calculator keeps an expression that reached
+          // it some other way as typed (flagged invalid), not worked out.
           parsedAmount = evaluateAmountExpression(rawValue, {
             precision: typedPrecision,
             delimiter: typedDelimiter,
