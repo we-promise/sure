@@ -1246,7 +1246,7 @@ class Account::ProviderImportAdapter
       identifier = BankAccountIdentifiable.normalize(identification[:identifier])
       scheme = BankAccountIdentifiable.normalize_scheme(identification[:scheme])
       return if identifier.nil? || !scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
-      return if BankAccountIdentifiable::MASKED_SCHEMES.include?(scheme)
+      return if BankAccountIdentifiable::REFUSED_SCHEMES.include?(scheme)
 
       identification = identification.merge(
         scheme: scheme, identifier: identifier,
