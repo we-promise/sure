@@ -58,7 +58,7 @@ module BankAccountIdentifiable
     "CACPA" => /\A\d{5,12}\z/,
     "AUBSB" => /\A\d{4,10}\z/,
     "NZNCC" => /\A\d{9,10}\z/,             # account (7) + suffix (2-3)
-    "GBDSC" => /\A\d{8}\z/,
+    "GBDSC" => /\A\d{6,10}\z/,            # 8 usually; Pay.UK lists 6, 7, 9 and 10
     "INFSC" => /\A\d{9,18}\z/,
     "ZANCC" => /\A\d{7,11}\z/,
     "HKNCC" => /\A\d{6,12}\z/,             # branch (3) + account
@@ -84,7 +84,7 @@ module BankAccountIdentifiable
   BIC_FORMAT = /\A[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?\z/
   IBAN_FORMAT = /\A[A-Z]{2}\d{2}[A-Z0-9]{11,30}\z/
   # IBAN length per country from the SWIFT IBAN registry. A country not
-  # listed (a new registry entry) only has to pass the format and check digits.
+  # listed is refused: its check digits alone would let any two letters pass.
   IBAN_LENGTHS = {
     "AD" => 24, "AE" => 23, "AL" => 28, "AT" => 20, "AZ" => 28, "BA" => 20, "BE" => 16,
     "BG" => 22, "BH" => 22, "BI" => 27, "BR" => 29, "BY" => 28, "CH" => 21, "CR" => 22,
@@ -130,8 +130,7 @@ module BankAccountIdentifiable
       value = value.to_s
       return false unless value.match?(IBAN_FORMAT)
 
-      length = IBAN_LENGTHS[value[0, 2]]
-      return false if length && value.length != length
+      return false unless value.length == IBAN_LENGTHS[value[0, 2]]
 
       rearranged = value[4..] + value[0, 4]
       rearranged.gsub(/[A-Z]/) { |letter| (letter.ord - 55).to_s }.to_i % 97 == 1
