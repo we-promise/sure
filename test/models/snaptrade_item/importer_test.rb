@@ -30,6 +30,24 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 2, @importer.send(:stats)["total_errors"]
   end
 
+  test "an unlinked account is kept when another row could not be identified" do
+    @provider.stubs(:list_accounts).returns([ [], { "id" => "acct-after-malformed", "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
+  test "an unlinked account missing from a complete account list is pruned" do
+    @provider.stubs(:list_accounts).returns([ { "id" => "acct-after-malformed", "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert_not SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
   # The flag is how anything outside the job chain (the item's syncing state,
   # SnaptradeAccount::SplitSecurityRepair) sees that a fetch is on its way,
   # so the job must never be queued without it.

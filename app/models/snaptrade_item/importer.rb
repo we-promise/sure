@@ -79,12 +79,20 @@ class SnaptradeItem::Importer
 
       # Track upstream account IDs to detect removed accounts
       upstream_account_ids = []
+      # A row that failed to import or has no ID may be a stored account, so
+      # pruning runs only when every row was identified.
+      all_accounts_identified = true
 
       accounts_data.each do |account_data|
         begin
           import_account(account_data)
-          upstream_account_ids << account_data["id"].to_s if account_data["id"]
+          if account_data["id"]
+            upstream_account_ids << account_data["id"].to_s
+          else
+            all_accounts_identified = false
+          end
         rescue => e
+          all_accounts_identified = false
           Rails.logger.error "SnaptradeItem::Importer - Failed to import account: #{e.message}"
           stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
           register_error(e, account_data: account_data)
@@ -94,7 +102,7 @@ class SnaptradeItem::Importer
       persist_stats!
 
       # Clean up accounts that no longer exist upstream
-      prune_removed_accounts(upstream_account_ids)
+      prune_removed_accounts(upstream_account_ids) if all_accounts_identified
     end
 
     def import_account(account_data)
