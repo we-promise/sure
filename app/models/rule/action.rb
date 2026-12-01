@@ -40,6 +40,14 @@ class Rule::Action < ApplicationRecord
       (new_record? || will_save_change_to_value? || will_save_change_to_action_type?)
   }
 
+  # The form's category and merchant pickers start empty, unlike a plain select
+  # that always has its first option chosen, so a user must pick one. An older
+  # action that was saved blank stays valid until its type changes.
+  validates :value, presence: true, if: -> {
+    Current.user && value.blank? && picker_action? &&
+      (new_record? || value_was.present? || will_save_change_to_action_type?)
+  }
+
   # Pre-seed (watermark): when an EMAIL_NOTIFICATION action is created — on a
   # new rule OR added to an existing one — record all currently-matching
   # transactions as already-delivered WITHOUT sending, so the rule only ever
@@ -111,6 +119,18 @@ class Rule::Action < ApplicationRecord
     saved_option ? executor_options + [ saved_option ] : executor_options
   end
 
+  def picker_records
+    rule.option_list([ :action_picker, action_type ]) { executor.picker_records }
+  end
+
+  # The label for a saved value the picker doesn't list (see #options), so the
+  # picker shows it instead of an empty selection.
+  def picker_fallback_label
+    return if value.blank? || picker_records.any? { |record| record.id.to_s == value.to_s }
+
+    options&.find { |_label, id| id.to_s == value.to_s }&.first || I18n.t("rules.value_picker.unavailable")
+  end
+
   def claimed_attributes
     executor.claimed_attributes
   end
@@ -141,6 +161,12 @@ class Rule::Action < ApplicationRecord
   end
 
   private
+    def picker_action?
+      rule.present? && rule.registry.get_executor!(action_type).picker.present?
+    rescue Rule::Registry::UnsupportedActionError, Rule::UnsupportedResourceTypeError
+      false
+    end
+
     def merchant_assignable_by_user
       return if UuidFormat.valid?(value) && rule&.family&.assignable_merchants_for(Current.user)&.exists?(id: value)
 

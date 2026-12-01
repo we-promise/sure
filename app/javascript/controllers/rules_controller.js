@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
+import { shareCreatedRecord } from "utils/rule_value_picker";
 
 // Connects to data-controller="rules"
 export default class extends Controller {
@@ -34,6 +35,11 @@ export default class extends Controller {
 
   addAction() {
     this.#appendTemplate(this.actionTemplateTarget, this.actionsListTarget);
+  }
+
+  shareCreatedRecord(event) {
+    const kind = event.type.split(":")[0];
+    shareCreatedRecord(this.element, event.target, kind, event.detail.html);
   }
 
   clearEffectiveDate() {

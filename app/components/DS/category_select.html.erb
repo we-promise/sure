@@ -12,9 +12,9 @@
 
   <div class="form-field">
     <div class="form-field__body">
-      <%= form.label :category_id,
-                     helpers.t("transactions.form.category"),
-                     class: "form-field__label" %>
+      <% if label %>
+        <%= form.label attribute, label, class: "form-field__label" %>
+      <% end %>
 
       <button type="button"
               id="<%= trigger_id %>"

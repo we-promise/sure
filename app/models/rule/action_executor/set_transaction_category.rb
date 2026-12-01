@@ -7,6 +7,14 @@ class Rule::ActionExecutor::SetTransactionCategory < Rule::ActionExecutor
     Category::Group.select_options(family.categories, indent: false)
   end
 
+  def picker
+    :category
+  end
+
+  def picker_records
+    family.categories.alphabetically.to_a
+  end
+
   def claimed_attributes
     [ :category_id ]
   end

@@ -1,6 +1,9 @@
 ---
 de:
   rules:
+    value_picker:
+      unavailable: Nicht verfügbar
+      merchant_prompt: Händler auswählen
     no_action: Keine Aktion
     no_condition: Keine Bedingung
     notification_baseline_timed_out: Diese Regel ist weiterhin ausgeschaltet. Die Prüfung, welche Transaktionen sie bereits erfasst, hat zu lange gedauert – ohne diese Prüfung würde sie zu allen eine E-Mail senden. Vereinfache ihre Bedingungen und schalte sie dann erneut ein.

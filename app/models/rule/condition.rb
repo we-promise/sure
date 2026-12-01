@@ -98,6 +98,17 @@ class Rule::Condition < ApplicationRecord
     rule.option_list([ :condition, condition_type ]) { filter.options }
   end
 
+  def picker_records
+    rule.option_list([ :condition_picker, condition_type ]) { filter.picker_records }
+  end
+
+  # See Rule::Action#picker_fallback_label.
+  def picker_fallback_label
+    return if value.blank? || picker_records.any? { |record| record.id.to_s == value.to_s }
+
+    options&.find { |_label, id| id.to_s == value.to_s }&.first || I18n.t("rules.value_picker.unavailable")
+  end
+
   def operators
     filter.operators
   end

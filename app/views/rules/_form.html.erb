@@ -1,9 +1,15 @@
 <%# locals: (rule:) %>
 
 <%= styled_form_with model: rule, class: "space-y-6",
-                     data: { controller: "rules", rule_registry_value: rule.registry.to_json } do |f| %>
+                     data: {
+                       controller: "rules",
+                       rule_registry_value: rule.registry.to_json,
+                       action: "category-select:created->rules#shareCreatedRecord merchant-select:created->rules#shareCreatedRecord"
+                     } do |f| %>
 
   <%= f.hidden_field :resource_type, value: rule.resource_type %>
+
+  <%= render "rule/value_picker_templates", rule: rule %>
 
   <% if @rule.errors.any? %>
     <%= render "shared/form_errors", model: @rule %>

@@ -1,5 +1,5 @@
 class DS::CategorySelect < DesignSystemComponent
-  attr_reader :form, :categories, :selected_id, :disabled, :auto_submit, :blank_label, :locked
+  attr_reader :form, :categories, :selected_id, :disabled, :auto_submit, :blank_label, :locked, :attribute
 
   def initialize(
     form:,
@@ -9,7 +9,9 @@ class DS::CategorySelect < DesignSystemComponent
     disabled: false,
     auto_submit: false,
     blank_label: nil,
-    locked: false
+    locked: false,
+    attribute: :category_id,
+    label: nil
   )
     @form = form
     @categories = categories
@@ -19,6 +21,15 @@ class DS::CategorySelect < DesignSystemComponent
     @auto_submit = auto_submit
     @blank_label = blank_label
     @locked = locked
+    @attribute = attribute
+    @label = label
+  end
+
+  # nil shows the default "Category" label, false shows none.
+  def label
+    return if @label == false
+
+    @label || helpers.t("transactions.form.category")
   end
 
   # A category shown as the selection without being one of `categories`,
@@ -28,15 +39,16 @@ class DS::CategorySelect < DesignSystemComponent
   end
 
   def field_name
-    "#{form.object_name}[category_id]"
+    "#{form.object_name}[#{attribute}]"
   end
 
   def field_id
-    form.field_id(:category_id)
+    form.field_id(attribute)
   end
 
+  # Several pickers on one form (e.g. rule conditions) each need their own id.
   def trigger_id
-    "category_id_trigger"
+    attribute.to_sym == :category_id ? "category_id_trigger" : "#{field_id}_trigger"
   end
 
   def menu_id

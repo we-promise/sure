@@ -68,6 +68,15 @@ class Rule::ConditionFilter
     nil
   end
 
+  # See Rule::ActionExecutor#picker.
+  def picker
+    nil
+  end
+
+  def picker_records
+    []
+  end
+
   def operators
     OPERATORS_MAP.dig(type).map { |label_key, operator| [ operator_label(label_key), operator ] }
   end
@@ -89,7 +98,8 @@ class Rule::ConditionFilter
       label: label,
       operators: operators,
       options: options,
-      number_step: number_step
+      number_step: number_step,
+      picker: picker
     }
   end
 

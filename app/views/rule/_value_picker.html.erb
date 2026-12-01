@@ -1,0 +1,25 @@
+<%# locals: (form:, rule:, picker:, records:, selected_id: nil, fallback_label: nil) %>
+
+<%# The same searchable pickers as the transaction form, writing the rule's `value`. %>
+<div class="grow min-w-0" data-rule-value-picker="<%= picker %>">
+  <% case picker.to_s %>
+  <% when "category" %>
+    <%= render DS::CategorySelect.new(
+          form: form,
+          categories: records,
+          selected_id: selected_id,
+          attribute: :value,
+          label: false,
+          locked: rule.family.categories_locked?
+        ) %>
+  <% when "merchant" %>
+    <%= render DS::MerchantSelect.new(
+          form: form,
+          method: :value,
+          merchants: records,
+          selected_id: selected_id,
+          prompt: t("rules.value_picker.merchant_prompt"),
+          selected_label: fallback_label
+        ) %>
+  <% end %>
+</div>
