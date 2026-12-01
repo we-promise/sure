@@ -211,7 +211,10 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     page.execute_script(<<~JS)
       const input = document.querySelector("input[name='transfer[amount]']")
       window.submitsSent = 0
-      input.form.requestSubmit = () => { window.submitsSent += 1 }
+      window.reformatted = false
+      input.closest("[data-controller~='money-field']").addEventListener("money-field:reformatted", () => { window.reformatted = true })
+      // Sent only after "reformatted", so derived numbers (a rate) are current.
+      input.form.requestSubmit = () => { if (window.reformatted) window.submitsSent += 1 }
       input.reportValidity()
     JS
     page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")

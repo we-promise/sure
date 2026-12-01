@@ -370,10 +370,12 @@ export default class extends Controller {
       this.separatorCurrencyValue = currency;
       // The new currency's step can change the rounding the bounds are
       // checked against, and assigning .value above fires no "input".
-      this.#settleTypedText();
+      this.updateValidity();
       // Assigning .value fires no "input" either, so controllers that derive
       // numbers from this amount hear about the new text and step here.
       this.dispatch("reformatted");
+      // Only now, with derived numbers (a calculated rate) up to date.
+      this.#sendWaitingSubmit();
       this.updatePreview();
       this.#renderCalculator();
     }).catch(() => {
@@ -395,6 +397,10 @@ export default class extends Controller {
   // while it loaded), so that edit is not lost.
   #settleTypedText() {
     this.updateValidity();
+    this.#sendWaitingSubmit();
+  }
+
+  #sendWaitingSubmit() {
     if (!this.submitAwaitingLookup) return;
 
     this.submitAwaitingLookup = false;
