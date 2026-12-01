@@ -121,27 +121,29 @@ class MoneyMoneyImport::DuplicateRepairTest < ActiveSupport::TestCase
     assert_equal BigDecimal("25"), @keeper.reload.balance
   end
 
-  test "a booking the keeper already has is skipped, not duplicated" do
+  test "a booking the keeper already has is removed from the twin, not duplicated" do
     booking(@twin, amount: 25, name: "Brot", date: Date.new(2026, 1, 2))
-    booking(@keeper, amount: 25, name: "Brot", date: Date.new(2026, 1, 2), source: "Provider::Bunq")
+    booking(@keeper, amount: 25, name: "Brot", date: Date.new(2026, 1, 2), source: "bunq")
 
     result = repair(apply: true).call
 
     assert_equal 0, result.moved
-    assert_equal 1, result.skipped
+    assert_equal 1, result.duplicates
     assert_equal 1, @keeper.entries.count
+    assert_empty Entry.where(account_id: @twin.id),
+      "the twin has to be emptied, or it can never be removed"
   end
 
   # A bank entry and the imported copy of the same booking: the bank owns it.
   test "the imported twin of a bank booking is removed" do
-    booking(@keeper, amount: 25, name: "Brot", date: Date.new(2026, 1, 2), source: "Provider::Bunq")
+    booking(@keeper, amount: 25, name: "Brot", date: Date.new(2026, 1, 2), source: "bunq")
     imported = booking(@keeper, amount: 25, name: "Brot", date: Date.new(2026, 1, 2),
                        source: MoneyMoneyImport::ENTRY_SOURCE)
     imported.update!(import_id: @import.id)
     # A row from before this version carried no source at all.
     legacy = booking(@keeper, amount: 30, name: "Milch", date: Date.new(2026, 1, 3))
     legacy.update!(import_id: @import.id)
-    booking(@keeper, amount: 30, name: "Milch", date: Date.new(2026, 1, 3), source: "Provider::Bunq")
+    booking(@keeper, amount: 30, name: "Milch", date: Date.new(2026, 1, 3), source: "bunq")
 
     result = repair.call
 
