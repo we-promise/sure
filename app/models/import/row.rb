@@ -7,6 +7,7 @@ class Import::Row < ApplicationRecord
   validate :date_valid
   validate :required_columns
   validate :currency_is_valid
+  validate :trade_activity_valid, if: -> { import.is_a?(TradeImport) }
 
   scope :ordered, -> { order(:source_row_number, :id) }
 
@@ -123,6 +124,19 @@ class Import::Row < ApplicationRecord
         end
       else
         raise "Unknown amount type strategy for import: #{import.amount_type_strategy}"
+      end
+    end
+
+    def trade_activity_valid
+      return if entity_type.blank?
+
+      unless TradeImport::ACCEPTED_LABELS.include?(entity_type.strip.downcase)
+        errors.add(:entity_type, :unsupported_trade_activity)
+        return
+      end
+
+      if TradeImport.amount_label_for(entity_type) && amount.blank?
+        errors.add(:amount, :required_for_trade_activity)
       end
     end
 
