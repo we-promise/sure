@@ -289,6 +289,7 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     travel_to TODAY do
       setup_account(method: "fifo")
       security = priced_security("NAMU", 30)
+      Security::Split.create!(security: security, ex_date: d(1), numerator: 2, denominator: 1, source: "manual")
       trade(security, 10, 20, 2)
       sale = trade(security, -3, 25, 6)
       after = trade(security, 4, 24, 6)
@@ -455,6 +456,39 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  # Splits that cancel still leave the stored lot off in its last places.
+  test "a lot choice reads whole shares back across splits that cancel" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("NAMC", 30)
+      lot = trade(security, 10, 12, 2)
+      sale = trade(security, -2, 25, 3)
+      Security::Split.create!(security: security, ex_date: d(4), numerator: 1, denominator: 3, source: "manual")
+      Security::Split.create!(security: security, ex_date: d(6), numerator: 3, denominator: 1, source: "manual")
+      materialize(:forward)
+
+      assert_equal BigDecimal("8.000000000000000001"), HoldingLot.derived.find_by!(source_entry_id: lot.id).qty
+      assert_equal [ 10, 10 ], shares_left(sale, lot)
+    end
+  end
+
+  test "a lot choice reads whole shares back across splits that cancel, with sales between them" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("NAMD", 30)
+      lot = trade(security, 10, 12, 2)
+      sale = trade(security, -1, 25, 3)
+      Security::Split.create!(security: security, ex_date: d(4), numerator: 3, denominator: 1, source: "manual")
+      trade(security, -1, 25, 5)
+      trade(security, -1, 25, 6)
+      Security::Split.create!(security: security, ex_date: d(7), numerator: 1, denominator: 3, source: "manual")
+      materialize(:forward)
+
+      assert_equal BigDecimal("8.333333333333333333"), HoldingLot.derived.find_by!(source_entry_id: lot.id).qty
+      assert_equal [ 10, 10 ], shares_left(sale, lot)
+    end
+  end
+
   # A reverse split before the sale gives its rounding drift to the last lot,
   # so that lot is stored a hair over the size its purchase restates to.
   test "a lot choice reads its size back across a reverse split before the sale" do
@@ -499,6 +533,27 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
       sale = trade(security, BigDecimal("-1e-17"), 25, 5)
       materialize(:forward)
 
+      assert_equal [ BigDecimal("1e-17"), BigDecimal("1e-16") ], shares_left(sale, lot)
+    end
+  end
+
+  # A split before the purchase restates none of the lot's figures, and the
+  # stored lot is in the shares of the last sync, so neither does a split
+  # going ex after both that sync and the sale.
+  test "a lot choice reads a tiny remainder exactly with splits outside its window" do
+    sale = lot = nil
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("NAMU", 30)
+      Security::Split.create!(security: security, ex_date: d(1), numerator: 2, denominator: 1, source: "manual")
+      lot = trade(security, BigDecimal("1e-16"), 12, 2)
+      trade(security, BigDecimal("-9e-17"), 25, 4)
+      sale = trade(security, BigDecimal("-1e-17"), 25, 5)
+      materialize(:forward)
+      Security::Split.create!(security: security, ex_date: d(12), numerator: 1, denominator: 3, source: "manual")
+    end
+
+    travel_to TODAY + 3.days do
       assert_equal [ BigDecimal("1e-17"), BigDecimal("1e-16") ], shares_left(sale, lot)
     end
   end

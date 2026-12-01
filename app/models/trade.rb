@@ -171,8 +171,9 @@ class Trade < ApplicationRecord
       # last places (10 reads 10.000000000000000001). Where a split restated a
       # figure, a lot within that of its size reads as its size, and anything
       # else drops those places; with no split the figures are exact.
-      # Disposals fall between the sale and the sync, so stored_factor covers them.
-      restated = stored_factor != 1 || size_factor != 1
+      # Splits that cancel still leave the stored lot off in its last places, so
+      # any split from the purchase to the later of the sale and the sync counts.
+      restated = splits.any? { |split| split.ex_date > lot.date && split.ex_date <= [ entry.date, synced_on ].max }
       left = (left - size).abs < LOT_SHARES_TOLERANCE ? size : left.round(16) if restated
       [ lot.id, LotShares.new(left: left, size: size) ]
     end
