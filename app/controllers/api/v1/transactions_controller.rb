@@ -183,6 +183,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
         @entry.sync_account_later if sync_needed
         @entry.lock_saved_attributes!
+        # A tag save resets saved_changes, and nil over nil is no change, so
+        # lock_saved_attributes! can miss a cleared category.
+        @entry.transaction.lock_attr!(:category_id) if category_clear_requested?
         @entry.mark_user_modified! if user_modified_requested?
 
         @transaction = @entry.transaction
