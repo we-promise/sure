@@ -26,6 +26,8 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: /2 bookings could not be matched/
     # The tag is what makes those rows findable after the wizard is gone.
     assert_select "a[href*=?]", "import-match-failure-#{import.id}"
+  end
+
   test "the new import page lists your own recent uploads whose indexing failed" do
     documents = @user.family.family_documents
     documents.create!(filename: "failed-notes.txt", status: "error", uploader: @user, metadata: { "error" => "refused" })

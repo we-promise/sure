@@ -164,6 +164,9 @@ class Family::DataImporter
     @security_cache = {}
     @pending_replacements = {}
     @created_account_ids = []
+    # Source id -> the account it became, so an importer can remember the
+    # accounts it created (a mapping is the account's identity across imports).
+    @account_ids_by_source = {}
     @created_entry_ids = []
     @rollover_user_ids = Set.new
     @summary = Hash.new { |hash, key| hash[key] = empty_summary_bucket }
@@ -206,7 +209,7 @@ class Family::DataImporter
 
     recompute_rollover_chains
 
-    { account_ids: @created_account_ids, entry_ids: @created_entry_ids, matched_entry_ids: @matched_entry_ids, summary: compact_summary, ambiguous_matches: @ambiguous_matches }
+    { account_ids: @created_account_ids, account_ids_by_source: @account_ids_by_source, entry_ids: @created_entry_ids, matched_entry_ids: @matched_entry_ids, summary: compact_summary, ambiguous_matches: @ambiguous_matches }
   end
 
   # A session imports each chunk through its own importer, so a property can
@@ -573,6 +576,7 @@ class Family::DataImporter
         end
 
         map_source!(:accounts, old_id, account)
+        @account_ids_by_source[old_id] = account.id
         @created_account_ids << account.id if created
         increment_summary("Account", created ? :created : :updated)
       end
