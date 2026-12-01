@@ -317,6 +317,22 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, I18n.t("transfers.create.date_invalid")
   end
 
+  test "an unrelated argument error is not reported as invalid amounts" do
+    Transfer::Creator.any_instance.stubs(:create).raises(ArgumentError, "wrong number of arguments")
+
+    assert_raises(ArgumentError) do
+      post transfers_url, params: {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:credit_card).id,
+          date: Date.current,
+          amount: "100",
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+    end
+  end
+
   test "a date too long to parse is reported as an invalid date" do
     post transfers_url, params: {
       transfer: {

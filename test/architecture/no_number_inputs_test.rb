@@ -23,11 +23,8 @@ class NoNumberInputsTest < ActiveSupport::TestCase
       "frequency_interval" => "every N days, weeks or months",
       "end_after_count" => "an occurrence count"
     },
-    "app/views/settings/classifiers/_number.html.erb" => {
-      'bayes_settings[#{key}]' => "an Integer-default classifier setting (example or transaction count)"
-    },
-    "app/views/settings/classifiers/_option.html.erb" => {
-      'bayes_settings[#{number_key}]' => "an Integer-default classifier setting (a grace period in days)"
+    "app/views/settings/classifiers/_number_input.html.erb" => {
+      'bayes_settings[#{key}]' => "an Integer-default classifier setting (a count, or a grace period in days)"
     },
     "app/views/settings/hostings/_llm_provider_selector.html.erb" => { "llm_max_items_per_call" => "an item count" },
     "app/views/settings/hostings/_openai_settings.html.erb" => {

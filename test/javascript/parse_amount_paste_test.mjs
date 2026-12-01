@@ -52,6 +52,29 @@ describe("parseAmountPaste", () => {
     })
   })
 
+  describe("reads one separator repeated as grouping, in any currency", () => {
+    it("reads whole thousands", () => {
+      for (const separator of [".", ",", undefined]) {
+        assert.equal(parseAmountPaste("1.500.000", { separator }), 1500000)
+        assert.equal(parseAmountPaste("1,500,000", { separator }), 1500000)
+        assert.equal(parseAmountPaste("12.345.678", { separator }), 12345678)
+        assert.equal(parseAmountPaste("-150.000.000", { separator }), -150000000)
+        assert.equal(parseAmountPaste("\u20ac 1.500.000", { separator }), 1500000)
+      }
+    })
+
+    it("refuses groups that are not whole thousands", () => {
+      for (const text of ["1.50.000", "1.5.0", "0.500.000", "1.500.00", "1,5,000"]) {
+        assert.equal(parseAmountPaste(text, { separator: "," }), null, text)
+      }
+    })
+
+    it("still reads a decimal part after grouping", () => {
+      assert.equal(parseAmountPaste("1.500.000,50"), 1500000.5)
+      assert.equal(parseAmountPaste("1,500,000.50"), 1500000.5)
+    })
+  })
+
   describe("strips currency symbols", () => {
     it('parses "$1,234.56" as 1234.56', () => {
       assert.equal(parseAmountPaste("$1,234.56"), 1234.56)
