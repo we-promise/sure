@@ -45,7 +45,9 @@ const stripCurrency = (value) =>
 // wrapped in parentheses are negative, the convention used by most statement
 // exports, and the symbol may sit outside them ("$(1,200.00)").
 export default function parseAmountPaste(text, options = {}) {
-  const trimmed = typeof text === "string" ? text.trim() : ""
+  // A typographic minus (U+2212, as spreadsheets and PDFs write negatives)
+  // or an en dash is the same sign as "-".
+  const trimmed = typeof text === "string" ? text.replace(/[\u2212\u2013]/g, "-").trim() : ""
   if (trimmed === "") return null
 
   let rest = trimmed

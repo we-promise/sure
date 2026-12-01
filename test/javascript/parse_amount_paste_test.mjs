@@ -75,6 +75,24 @@ describe("parseAmountPaste", () => {
   })
 
   describe("handles negatives", () => {
+    it("reads a typographic minus or an en dash as a minus, once", () => {
+      assert.equal(parseAmountPaste("\u221212.50"), -12.5)
+      assert.equal(parseAmountPaste("\u201312.50"), -12.5)
+      assert.equal(parseAmountPaste("\u2212\u20ac12"), -12)
+      assert.equal(parseAmountPaste("\u20ac \u22121.234,56"), -1234.56)
+      assert.equal(parseAmountPaste("\u2212\u221212"), null)
+      assert.equal(parseAmountPaste("\u2212(12)"), null)
+    })
+
+    it("reads every one-sign shape and refuses every two-sign one", () => {
+      const one = { "-12": -12, "+12": 12, "- 12": -12, "+ 12": 12, "(12)": -12, "+(12)": -12, "($12)": -12,
+        "$(12)": -12, "$-12": -12, "-$12": -12, "+$12": 12, "$+12": 12, "(1,200.00)": -1200 }
+      for (const [text, amount] of Object.entries(one)) assert.equal(parseAmountPaste(text), amount, text)
+      for (const text of ["--12", "-+12", "+-12", "-(12)", "(-12)", "-$(12)", "-(1,200.00)", "$-(12)"]) {
+        assert.equal(parseAmountPaste(text), null, text)
+      }
+    })
+
     it("reads parentheses as the one minus, with a plus or the symbol around them", () => {
       assert.equal(parseAmountPaste("($12)"), -12)
       assert.equal(parseAmountPaste("+(12)"), -12)
