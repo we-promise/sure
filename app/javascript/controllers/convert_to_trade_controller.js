@@ -1,5 +1,4 @@
 import { Controller } from "@hotwired/stimulus"
-import evaluateAmountExpression from "utils/evaluate_amount_expression"
 import submittedAmount from "utils/submitted_amount"
 
 export default class extends Controller {
@@ -46,8 +45,11 @@ export default class extends Controller {
     let enteredPriceCents = null
     // The quantity is a decimal field, read the way it is submitted.
     const qty = this.hasQtyFieldTarget ? submittedAmount(this.application, this.qtyFieldTarget) : null
-    // The price is a money field, so it can hold a comma decimal or an expression.
-    const enteredPrice = evaluateAmountExpression(this.priceFieldTarget?.value ?? "")
+    // The price is a money field, read the way it submits (its currency's
+    // separator, an expression, text it cannot read yet).
+    const enteredPrice = this.hasPriceFieldTarget
+      ? submittedAmount(this.application, this.priceFieldTarget)
+      : null
 
     if (enteredPrice && enteredPrice > 0) {
       // User entered a price directly
