@@ -262,6 +262,25 @@ class Portfolio::DailyReturns
     SQL
   end
 
+  # A journal out (a Transfer-labelled trade with no cash value) that nothing
+  # prices on its day: no holdings row and no price on the trade, its units then
+  # counting in the day's net sale, or a holdings row at 0, which values it
+  # whatever the trade says. Its units are valued at nothing. Takes the aliases
+  # of the entry, its trade, the holdings row it moved and the day's net trades
+  # in the security (net_qty), as each query names them.
+  # InvestmentStatement#period_return_opening_trades_sql reads it too.
+  def self.unpriced_journal_out_sql(entry:, trade:, holding:, unheld_day:)
+    <<~SQL.squish
+      (#{entry}.entryable_type = 'Trade'
+       AND #{trade}.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}'
+       AND #{entry}.amount = 0
+       AND #{trade}.qty < 0
+       AND ((#{holding}.price IS NULL AND NOT COALESCE(#{trade}.price > 0, false)
+             AND #{unheld_day}.net_qty < 0)
+            OR #{holding}.price <= 0))
+    SQL
+  end
+
   private
     def decimal(value)
       return BigDecimal(0) if value.nil?
@@ -318,6 +337,9 @@ class Portfolio::DailyReturns
         "flow_class_sql" => flow_classifier.sql_case,
         "flow_class_joins" => flow_classifier.sql_joins,
         "journal_predicate" => journal_predicate,
+        "unpriced_journal_out" => self.class.unpriced_journal_out_sql(
+          entry: "entries", trade: "trades", holding: "journal_holdings", unheld_day: "unheld_day"
+        ),
         "entry_custom_rate" => entry_custom_rate_sql
       }
     end
@@ -610,10 +632,7 @@ class Portfolio::DailyReturns
             -- sale), or a row priced at 0, which values it whatever the trade
             -- says. What the first row opened holding is then short of them,
             -- and says so.
-            COALESCE(BOOL_OR(#{fragment(:journal_predicate)} AND trades.qty < 0
-                             AND ((journal_holdings.price IS NULL AND NOT COALESCE(trades.price > 0, false)
-                                   AND unheld_day.net_qty < 0)
-                                  OR journal_holdings.price <= 0)), false) AS traded_unpriced,
+            COALESCE(BOOL_OR(#{fragment(:unpriced_journal_out)}), false) AS traded_unpriced,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'income'
                               THEN -entries.amount * entry_fx.rate * fx.rate ELSE 0 END), 0) AS income,
             COALESCE(SUM(CASE WHEN #{fragment(:flow_class_sql)} = 'fee'
