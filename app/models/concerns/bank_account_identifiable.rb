@@ -20,8 +20,14 @@ module BankAccountIdentifiable
   # The schemes the form offers. Providers may store any other code.
   SCHEMES = %w[IBAN BBAN OTHER].freeze
   SCHEME_FORMAT = /\A[A-Z0-9]{1,35}\z/
-  # ISO 20022 / Berlin Group codes for identifiers that arrive masked.
-  MASKED_SCHEMES = %w[MIBN CPAN].freeze
+  # Scheme codes that never name a bank account worth storing: a masked IBAN
+  # or card number, a card number (PCI data) or a card issuer number, and
+  # identifiers of a person or organisation (passport, tax or national id,
+  # customer number and the like) that share the same ISO 20022 type.
+  REFUSED_SCHEMES = %w[
+    MIBN MPAN CPAN AIIN
+    ARNU CCPT CHID COID CUSI CUST DRLC DUNS EMPL GS1G NIDN SOSE SREN SRET TXID
+  ].freeze
   # Characters banks use to hide digits, or a run of X in place of them.
   MASK_PATTERN = /[*\u2022\u25CF\u00B7\u2026]|X{3,}/i
 
@@ -89,9 +95,10 @@ module BankAccountIdentifiable
       value.to_s.strip.upcase.presence
     end
 
-    # Checked on the raw value: normalizing strips the mask characters.
+    # True for a masked value or a refused scheme. Checked on the raw value:
+    # normalizing strips the mask characters.
     def masked?(value, scheme: nil)
-      MASKED_SCHEMES.include?(normalize_scheme(scheme)) || value.to_s.match?(MASK_PATTERN)
+      REFUSED_SCHEMES.include?(normalize_scheme(scheme)) || value.to_s.match?(MASK_PATTERN)
     end
 
     def valid_iban?(value)
@@ -121,7 +128,7 @@ module BankAccountIdentifiable
     before_validation :normalize_bank_account_identification
 
     validates :account_identifier_scheme, format: { with: SCHEME_FORMAT }, allow_nil: true
-    validates :account_identifier_scheme, exclusion: { in: MASKED_SCHEMES }, allow_nil: true
+    validates :account_identifier_scheme, exclusion: { in: REFUSED_SCHEMES }, allow_nil: true
     validates :account_identifier_issuer, length: { maximum: 35 }, allow_nil: true
     validates :bank_clearing_system, inclusion: { in: CLEARING_SYSTEMS.keys }, allow_nil: true
     validate :bank_account_identification_is_well_formed
