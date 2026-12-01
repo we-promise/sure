@@ -224,7 +224,7 @@ class Provider::BrexTest < ActiveSupport::TestCase
     assert_includes error.message, "exceeded 25 pages"
   end
 
-  test "sends posted_at_start as RFC3339 date time" do
+  test "sends posted_at_start as a zone-less UTC date time" do
     response = OpenStruct.new(
       code: 200,
       body: { items: [] }.to_json,
@@ -233,7 +233,7 @@ class Provider::BrexTest < ActiveSupport::TestCase
 
     Provider::Brex.expects(:get)
       .with(
-        "https://api.brex.com/v2/transactions/card/primary?posted_at_start=2026-01-02T00%3A00%3A00Z&limit=1000",
+        "https://api.brex.com/v2/transactions/card/primary?posted_at_start=2026-01-02T00%3A00%3A00&limit=1000",
         headers: {
           "Authorization" => "Bearer test_token",
           "Content-Type" => "application/json",
@@ -243,6 +243,24 @@ class Provider::BrexTest < ActiveSupport::TestCase
       .returns(response)
 
     Provider::Brex.new("test_token").get_primary_card_transactions(start_date: Date.new(2026, 1, 2))
+  end
+
+  test "logs a truncated, redacted body on a 400" do
+    response = OpenStruct.new(
+      code: 400,
+      body: { message: "card 4111111111111111 rejected" }.to_json,
+      headers: { "X-Brex-Trace-Id" => "trace_400" }
+    )
+
+    Provider::Brex.stubs(:get).returns(response)
+
+    Rails.logger.expects(:error).with do |message|
+      message.include?("trace_400") && message.include?("[REDACTED]") && !message.include?("4111111111111111")
+    end
+
+    assert_raises(Provider::Brex::BrexError) do
+      Provider::Brex.new("test_token").get_cash_accounts
+    end
   end
 
   test "raises clear error for invalid start date" do

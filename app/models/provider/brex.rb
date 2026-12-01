@@ -11,6 +11,8 @@ class Provider::Brex
   DEFAULT_LIMIT = 1000
   # Transaction syncs are date-window bounded; this is only a runaway cursor guard.
   MAX_PAGES = 25
+  # Brex validation errors echo request parameters; keep the logged body short.
+  MAX_ERROR_BODY_LENGTH = 500
 
   headers "User-Agent" => "Sure Finance Brex Client"
   # The credential travels in a custom header, and HTTParty resends custom
@@ -104,7 +106,7 @@ class Provider::Brex
     def posted_at_start_params(start_date)
       return {} if start_date.blank?
 
-      { posted_at_start: rfc3339_start_date(start_date) }
+      { posted_at_start: brex_start_date(start_date) }
     end
 
     def get_paginated(path, params: {})
@@ -192,7 +194,7 @@ class Provider::Brex
       when 200
         parse_json(response.body)
       when 400
-        Rails.logger.error "Brex API: bad request for #{path} trace_id=#{trace_id}"
+        Rails.logger.error "Brex API: bad request for #{path} trace_id=#{trace_id} body=#{redacted_response_body(response)}"
         raise BrexError.new("Bad request to Brex API", :bad_request, http_status: 400, trace_id: trace_id)
       when 401
         Rails.logger.warn "Brex API: unauthorized for #{path} trace_id=#{trace_id}"
@@ -218,7 +220,10 @@ class Provider::Brex
       JSON.parse(body, symbolize_names: true)
     end
 
-    def rfc3339_start_date(start_date)
+    # Brex types posted_at_start as date-time but rejects the zone designator
+    # ("Z", "+00:00" and millisecond forms all return 400), so send the same
+    # UTC instant zone-less.
+    def brex_start_date(start_date)
       time =
         case start_date
         when Time
@@ -233,7 +238,13 @@ class Provider::Brex
 
       raise ArgumentError, "Invalid start_date: #{start_date.inspect}" if time.nil?
 
-      time.utc.iso8601
+      time.utc.strftime("%Y-%m-%dT%H:%M:%S")
+    end
+
+    # Keep the useful part of a validation error while dropping long digit runs
+    # so account and card numbers never reach the log.
+    def redacted_response_body(response)
+      response.body.to_s.truncate(MAX_ERROR_BODY_LENGTH).gsub(/\d{6,}/, "[REDACTED]")
     end
 
     def brex_trace_id(response)
