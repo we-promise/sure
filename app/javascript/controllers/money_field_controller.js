@@ -46,7 +46,7 @@ let operatorsIdCount = 0;
 // Connects to data-controller="money-field"
 // when currency select change, update the input value with the correct placeholder and step
 export default class extends Controller {
-  static targets = ["amount", "currency", "symbol", "preview", "toggle", "operators"];
+  static targets = ["amount", "currency", "symbol", "preview", "hint", "toggle", "operators"];
   static values = {
     precision: Number,
     step: String,
@@ -56,7 +56,6 @@ export default class extends Controller {
     rejectedCharacterHint: String,
     secondSeparatorHint: String,
     invalidExpressionHint: String,
-    parenthesesHint: String,
     minMessage: String,
     maxMessage: String,
     separator: String,
@@ -185,9 +184,7 @@ export default class extends Controller {
     // expression; anything else typed or dropped in is not entered at all.
     // The operator glyphs (×, ÷, −) and the letter x are entered as the
     // operator they mean, never dropped: dropping the × or x from "12×4" or
-    // "12x4" would leave the amount 124. For the same reason parentheses are
-    // entered as typed: "2*(3+4)" without them is 10, so it shows as invalid
-    // instead (grouping is not supported).
+    // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)").
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
@@ -210,9 +207,9 @@ export default class extends Controller {
 
     const { selectionStart, selectionEnd, value } = event.target;
     let tokenStart = selectionStart;
-    while (tokenStart > 0 && !/[+\-*/]/.test(value[tokenStart - 1])) tokenStart--;
+    while (tokenStart > 0 && !/[+\-*/()]/.test(value[tokenStart - 1])) tokenStart--;
     let tokenEnd = selectionEnd;
-    while (tokenEnd < value.length && !/[+\-*/]/.test(value[tokenEnd])) tokenEnd++;
+    while (tokenEnd < value.length && !/[+\-*/()]/.test(value[tokenEnd])) tokenEnd++;
 
     const existingOffset = value.slice(tokenStart, tokenEnd).search(/[.,]/);
     if (existingOffset === -1) return;
@@ -401,9 +398,9 @@ export default class extends Controller {
   }
 
   // Shows the result of a typed expression next to the amount ("= 16.80"),
-  // or a hint when the text cannot be read: typed text should never be
-  // ignored or rejected without the user seeing why. A single amount or an
-  // empty field shows nothing.
+  // and a hint under the amount when the text cannot be read: typed text
+  // should never be ignored or rejected without the user seeing why. A
+  // single amount or an empty field shows nothing.
   updatePreview() {
     if (!this.hasPreviewTarget) return;
     this.#clearHint();
@@ -418,31 +415,37 @@ export default class extends Controller {
   #renderPreview() {
     if (!this.hasPreviewTarget) return;
 
-    // An expression still being typed ("12+4+", "12+4,") shows the result of
-    // its finished part, so the result does not blink out at each operator.
-    const raw = this.amountTarget.value.replace(/[\s+\-*/.,]+$/, "");
+    // An expression still being typed ("12+4+", "12+4,", "2*(3+4") shows the
+    // result of its finished part, so the result does not blink out at each
+    // operator or open parenthesis.
+    const raw = this.#closeOpenGroups(this.amountTarget.value.replace(/[\s+\-*/.,(]+$/, ""));
     let text = "";
     let hint = this.hint || "";
-    if (!hint && raw !== "" && !this.#isUnreadAfterCurrencySwitch()) {
+    if (raw !== "" && !this.#isUnreadAfterCurrencySwitch()) {
       const result = evaluateAmountExpression(raw, this.#readOptions());
       if (result === null) {
-        hint = /[()]/.test(raw) ? this.parenthesesHintValue : this.invalidExpressionHintValue;
+        hint ||= this.invalidExpressionHintValue;
       } else if (isAmountExpression(raw)) {
         text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
       }
     }
-    this.previewTarget.textContent = hint || text;
-    this.previewTarget.toggleAttribute("data-hint", Boolean(hint));
-    // Privacy mode blurs the result, which is an amount; a hint carries none
-    // and has to stay readable.
-    this.previewTarget.classList.toggle("privacy-sensitive", !hint);
+    this.previewTarget.textContent = text;
+    if (this.hasHintTarget) this.hintTarget.textContent = hint;
+  }
+
+  // Appends the closing parentheses an expression is still missing, so
+  // "2*(3+4" previews as 2*(3+4). More closing than opening ones stay as
+  // typed (and invalid).
+  #closeOpenGroups(text) {
+    const open = (text.match(/\(/g) || []).length - (text.match(/\)/g) || []).length;
+    return open > 0 ? `${text}${")".repeat(open)}` : text;
   }
 
   // A keystroke the field does not take (a letter, a second decimal point in
-  // one number) shows why for a moment in the result slot, instead of
-  // nothing happening at all.
+  // one number) shows why for a moment under the amount, instead of nothing
+  // happening at all.
   #showHint(message) {
-    if (!this.hasPreviewTarget || !message) return;
+    if (!this.hasHintTarget || !message) return;
     clearTimeout(this.hintTimer);
     this.hint = message;
     this.#renderPreview();

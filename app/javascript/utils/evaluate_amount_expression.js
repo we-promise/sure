@@ -202,25 +202,61 @@ function tokenize(trimmed) {
   return tokens
 }
 
-// Parses a money field's raw text as a single typed amount, or as a simple
-// arithmetic expression over such amounts (e.g. "12,50 + 4,30" or "100/3"),
-// evaluated left to right with the usual * / before + - precedence. Returns
-// a finite, sanely-bounded number, or null when the text isn't a valid
-// amount or expression (so the caller can leave the field untouched instead
-// of overwriting a typo — or a deliberately malformed value — with 0).
+// A parenthesized group that has already been evaluated, standing in for
+// its value in the enclosing expression: "§0" is the first group, "-§0" its
+// negation.
+const GROUP = /^([+-]?)§(\d+)$/
+
+// Parses a money field's raw text as a single typed amount, or as an
+// arithmetic expression over such amounts (e.g. "12,50 + 4,30", "100/3" or
+// "2*(3+4)"), with the usual * / before + - precedence and parentheses to
+// group. Returns a finite, sanely-bounded number, or null when the text
+// isn't a valid amount or expression (so the caller can leave the field
+// untouched instead of overwriting a typo — or a deliberately malformed
+// value — with 0).
 export default function evaluateAmountExpression(value, options = {}) {
   if (typeof value !== "string") return null
 
-  const trimmed = normalizeOperators(value).trim()
-  if (trimmed === "" || trimmed.length > MAX_TOKEN_LENGTH * 8) return null
+  let trimmed = normalizeOperators(value).trim()
+  if (trimmed === "" || trimmed.length > MAX_TOKEN_LENGTH * 8 || trimmed.includes("§")) return null
+
+  // Innermost groups first; each is replaced by a placeholder for its value,
+  // so the flat evaluation below never sees a parenthesis.
+  const groups = []
+  const innermost = /\(([^()]*)\)/
+  let match = trimmed.match(innermost)
+  while (match) {
+    const group = evaluateFlat(match[1].trim(), options, groups)
+    if (group === null) return null
+    groups.push(group)
+    trimmed = `${trimmed.slice(0, match.index)}§${groups.length - 1}${trimmed.slice(match.index + match[0].length)}`
+    match = trimmed.match(innermost)
+  }
+  if (/[()]/.test(trimmed)) return null
+
+  return evaluateFlat(trimmed, options, groups)?.value ?? null
+}
+
+// Evaluates an expression without parentheses (groups already replaced by
+// placeholders) to its value and its exact decimal places (null when it has
+// no exact decimal form, as for 100/3).
+function evaluateFlat(trimmed, options, groups) {
+  if (trimmed === "") return null
 
   const tokens = tokenize(trimmed)
   if (tokens === null) return null
 
-  const numberTokens = tokens.filter((_, i) => i % 2 === 0)
+  const numberTokens = tokens.map((t) => t.trim()).filter((_, i) => i % 2 === 0)
   const operatorTokens = tokens.filter((_, i) => i % 2 === 1)
 
-  if (numberTokens.some((t) => !NUMBER.test(t.trim()))) return null
+  const groupOf = (t) => {
+    const found = t.match(GROUP)
+    if (!found) return null
+    const group = groups[Number(found[2])]
+    return group && { value: found[1] === "-" ? -group.value : group.value, places: group.places }
+  }
+
+  if (numberTokens.some((t) => !NUMBER.test(t) && groupOf(t) === null)) return null
 
   // A factor of * or / is a multiplier, not an amount, so it is never read as
   // whole-number grouping. In a whole-number field it must then be a plain
@@ -228,20 +264,18 @@ export default function evaluateAmountExpression(value, options = {}) {
   // and that separator cannot be the currency's thousands delimiter.
   const isFactor = (i) => /[*/]/.test(`${tokens[2 * i - 1] ?? ""}${tokens[2 * i + 1] ?? ""}`)
   const isUnclearFactor = (t, i) => {
-    const unsigned = t.trim().replace(/^[+-]/, "")
-    if (!isFactor(i) || !/[.,]/.test(unsigned)) return false
+    const unsigned = t.replace(/^[+-]/, "")
+    if (groupOf(t) !== null || !isFactor(i) || !/[.,]/.test(unsigned)) return false
     if (/^[.,]$/.test(options.delimiter ?? "") && unsigned.includes(options.delimiter)) return true
     return !WHOLE_NUMBER_DECIMAL_FACTOR.test(unsigned)
   }
   if (options.precision === 0 && numberTokens.some(isUnclearFactor)) return null
-  const numbers = numberTokens.map((t, i) =>
-    parseTypedNumber(t.trim(), isFactor(i) ? { ...options, precision: undefined } : options),
+  const numbers = numberTokens.map(
+    (t, i) =>
+      groupOf(t)?.value ??
+      parseTypedNumber(t, isFactor(i) ? { ...options, precision: undefined } : options),
   )
   if (numbers.some((n) => n === null)) return null
-
-  if (operatorTokens.length === 0) {
-    return numbers[0]
-  }
 
   // Each operand's decimal places, so a sum or product can be cleaned of
   // float drift: 1.005+0.2 adds to 1.2049999999999998 in binary, but is
@@ -249,12 +283,19 @@ export default function evaluateAmountExpression(value, options = {}) {
   // Trailing zeros add no decimal places ("1.005000" counts 3).
   // A quotient that terminates (0.35/10 is exactly 0.035) gets the decimal
   // places of its exact value (see quotientPlaces); one that does not
-  // (100/3) is left as computed.
-  const decimals = numberTokens.map((t, i) =>
-    options.precision === 0 && !isFactor(i)
+  // (100/3) is left as computed. A group brings the places of its result.
+  const decimals = numberTokens.map((t, i) => {
+    const group = groupOf(t)
+    if (group !== null) return group.places
+    return options.precision === 0 && !isFactor(i)
       ? 0
-      : (t.trim().match(/[.,](\d*)$/)?.[1].replace(/0+$/, "").length ?? 0),
-  )
+      : (t.match(/[.,](\d*)$/)?.[1].replace(/0+$/, "").length ?? 0)
+  })
+
+  if (operatorTokens.length === 0) {
+    return { value: numbers[0], places: decimals[0] }
+  }
+
   const settle = (value, places) =>
     places === null || places > 20 ? value : Number(value.toFixed(places))
 
@@ -267,23 +308,24 @@ export default function evaluateAmountExpression(value, options = {}) {
   for (let i = 0; i < operatorTokens.length; i++) {
     const op = operatorTokens[i]
     const next = numbers[i + 1]
+    const nextPlaces = decimals[i + 1]
 
     if (op === "*" || op === "/") {
       if (op === "/" && next === 0) return null
       const prev = values.pop()
       const prevPlaces = places.pop()
       const productPlaces =
-        prevPlaces === null
+        prevPlaces === null || nextPlaces === null
           ? null
           : op === "*"
-            ? prevPlaces + decimals[i + 1]
-            : quotientPlaces(prev, prevPlaces, next, decimals[i + 1])
+            ? prevPlaces + nextPlaces
+            : quotientPlaces(prev, prevPlaces, next, nextPlaces)
       values.push(settle(op === "*" ? prev * next : prev / next, productPlaces))
       places.push(productPlaces)
     } else {
       additive.push(op)
       values.push(next)
-      places.push(decimals[i + 1])
+      places.push(nextPlaces)
     }
   }
 
@@ -298,7 +340,7 @@ export default function evaluateAmountExpression(value, options = {}) {
 
   if (!Number.isFinite(result) || Math.abs(result) > MAX_AMOUNT) return null
 
-  return result
+  return { value: result, places: resultPlaces }
 }
 
 // The decimal places of a / b when the quotient terminates, or null. Both
