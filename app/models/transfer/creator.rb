@@ -147,12 +147,14 @@ class Transfer::Creator
       "transfer_creator/request_signature/#{source_account.id}/#{idempotency_key}"
     end
 
+    # Amounts in exponent notation: Active Support makes BigDecimal#to_s
+    # plain, which writes a rate like 1e1000000000 out as a billion digits.
     def request_signature
       Digest::SHA256.hexdigest([
         source_account.id, destination_account.id, date.iso8601,
         amount, exchange_rate, source_fee_amount, destination_fee_amount,
         tag_ids.map(&:to_s).uniq.sort.join(",")
-      ].map(&:to_s).join("|"))
+      ].map { |value| value.is_a?(BigDecimal) ? value.to_s("E") : value.to_s }.join("|"))
     end
 
     # Compares against every persisted effect of #create, not just accounts
