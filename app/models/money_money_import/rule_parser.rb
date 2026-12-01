@@ -282,8 +282,8 @@ module MoneyMoneyImport::RuleParser
       when "!"
         tokens << [ :not, character ]
         index += 1
-      when "<", ">", "="
-        index += 1 # an operator without a field is not a term
+      when "<", ">", "=", ":"
+        index += 1 # an operator or colon without a field is not a term
       else
         word, index = read_word(expression, index)
         if word.casecmp?("AND")
@@ -295,9 +295,16 @@ module MoneyMoneyImport::RuleParser
         elsif COMPARISON_FIELDS.include?(word) && comparison_operator_at?(expression, index)
           index = read_comparison(expression, index)
           tokens << [ :operand, word ]
-        elsif expression[index] == ":" && KNOWN_FIELDS.include?(word)
+        elsif expression[index] == ":"
           index += 1
-          tokens << [ :field, word ]
+          if KNOWN_FIELDS.include?(word)
+            tokens << [ :field, word ]
+          else
+            # An out-of-grammar qualifier such as foo:"bar": dropped and counted,
+            # never scanned as a word and never left to loop on the colon.
+            tokens << [ :unknown_field, word ]
+            index = skip_operand(expression, index)
+          end
         elsif word == "-"
           tokens << [ :not, word ]
         else
@@ -366,6 +373,21 @@ module MoneyMoneyImport::RuleParser
     index
   end
 
+  # Skips the value after an unknown qualifier, so it is not scanned as a word.
+  def skip_operand(expression, index)
+    if expression[index] == '"'
+      _value, index = read_quoted(expression, index)
+    else
+      index += 1 while index < expression.length && expression[index] !~ /[\s()]/
+    end
+    index
+  end
+
+  # Qualifiers outside the documented grammar, so the caller can report them.
+  def unknown_fields(expression)
+    tokenize(expression.to_s).select { |token| token.first == :unknown_field }.map(&:last).uniq
+  end
+
   # Comparison operands a rule uses, so the caller can report the loss.
   def unsupported_operands(expression)
     tokenize(expression.to_s).count { |token| token.first == :operand }
@@ -432,7 +454,7 @@ module MoneyMoneyImport::RuleParser
         when :regex
           consume
           Regex.new(field: nil, pattern: token.last)
-        when :operand
+        when :operand, :unknown_field
           consume
           nil
         when :literal
