@@ -1229,7 +1229,27 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
       [ { scheme_name: "CUID" }, { identification: "acc-998877", scheme_name: "BBAN" } ]
     )
 
-    assert_equal({ scheme: "OTHER", identifier: "ACC998877" }, identification)
+    assert_equal({ scheme: "BBAN", identifier: "ACC998877" }, identification)
+  end
+
+  test "keeps the counterparty's scheme code and issuer as sent" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "778899", scheme_name: "cuid", issuer: "CHIPS" } }, nil, nil
+    )
+
+    assert_equal({ scheme: "CUID", identifier: "778899", issuer: "CHIPS" }, identification)
+  end
+
+  test "skips masked counterparty identifiers" do
+    assert_nil EnableBankingEntry::Processor.counterparty_identification(
+      { iban: "GB82 WEST **** **** 5432" }, nil,
+      [ { identification: "GB82WEST12345698765432", scheme_name: "MIBN" }, { identification: "XXXXXXXXXXXX4242", scheme_name: "CPAN" } ]
+    )
+
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "****5432", scheme_name: "BBAN" } }, nil, [ { identification: "12345678", scheme_name: "BBAN" } ]
+    )
+    assert_equal({ scheme: "BBAN", identifier: "12345678" }, identification)
   end
 
   test "ignores counterparty identifiers that are not strings" do
