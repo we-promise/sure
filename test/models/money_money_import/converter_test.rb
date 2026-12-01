@@ -174,15 +174,17 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_not parent["data"].key?("split_key")
   end
 
-  # transaction_details searches transactions.extra, which this importer does
-  # not write; notes is a real column entries.purpose lands in.
-  test "a bare literal matches payee or notes, never transaction_details" do
+  # MoneyMoney matches words, so a bare literal becomes one word-boundary regex
+  # on the payee — not the old "exact name OR exact notes" pair, and never
+  # transaction_details (that searches transactions.extra, which is not written).
+  test "a bare literal is one word-boundary condition on the payee" do
     rule = @by_type["Rule"].find { |r| r["data"]["name"].include?("Rent") }
     condition = rule["data"]["conditions"].first
-    types = condition["sub_conditions"].map { |sub| sub["condition_type"] }
 
-    assert_equal %w[transaction_name transaction_notes], types
-    assert_not_includes types, "transaction_details"
+    assert_equal "transaction_name", condition["condition_type"]
+    assert_equal "matches_regex", condition["operator"]
+    assert_equal "(^|[[:space:]])IKEA($|[[:space:]])", condition["value"]
+    assert_equal [ "transaction_name" ], rule["data"]["conditions"].map { |c| c["condition_type"] }
   end
 
   # transaction_account is a select filter holding a Sure account id; a prefix
@@ -191,7 +193,7 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     rule = @by_type["Rule"].find { |r| r["data"]["name"].include?("Groceries") }
 
     assert_equal "transaction_name", rule["data"]["conditions"].first["condition_type"]
-    assert_equal "REWE", rule["data"]["conditions"].first["value"]
+    assert_equal "(^|[[:space:]])REWE($|[[:space:]])", rule["data"]["conditions"].first["value"]
     assert_equal 1, @converter.summary["rules_skipped_fields"]
   end
 
@@ -329,14 +331,23 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal [ BigDecimal("20"), BigDecimal("10") ], children.map { |c| c.amount.to_d }
   end
 
-  test "imports rules with their condition tree and category action" do
+  test "imports a rule with its word-boundary condition, stop flag and action" do
     @import.import!
 
     rule = @family.rules.find_by!(name: "MoneyMoney: Rent")
     condition = rule.conditions.first
 
     assert rule.active?
-    assert_equal "compound", condition.condition_type
+    assert_equal "transaction_name", condition.condition_type
+    assert_equal "matches_regex", condition.operator, "MoneyMoney matches words, not substrings"
+    assert_equal "(^|[[:space:]])IKEA($|[[:space:]])", condition.value
+    assert rule.stop_processing, "MoneyMoney stops after the first matching rule"
+    # MoneyMoney's order decides which rule matches first. Sure assigns the
+    # persisted position itself, so what has to hold is the order between the
+    # imported rules: Rent (sort 1) before Groceries (2) before Nested (3).
+    ordered = @family.rules.order(:position).pluck(:name)
+    assert_operator ordered.index("MoneyMoney: Rent"), :<, ordered.index("MoneyMoney: Groceries")
+    assert_operator ordered.index("MoneyMoney: Groceries"), :<, ordered.index("MoneyMoney: Nested")
     assert rule.actions.any? { |action| action.action_type == "set_transaction_category" }
   end
 

@@ -1,174 +1,253 @@
 require "test_helper"
 
+# The behaviour under test is documented by MoneyMoney itself:
+#   https://moneymoney.app/categorization/
+#
+# The examples below are taken from that page (in its German wording), plus the
+# tips it gives:
+#
+#   "Lohn" OR "Gehalt"                     any of the words
+#   "Lohn" AND "Gehalt"                    all of the words
+#   "Blumen*"                              word starts (Blumenerde, Blumentopf)
+#   "Bahn AG"                              a word group, in that order
+#   /GA NR[0-9]{8}/                        a regular expression
+#   "Bücher" OR "eBooks" OR ("Waren" AND "Versand")
+#   "EC-Karte" AND (NOT "Barauszahlung")   operators AND/OR/NOT, parentheses
+#   name:"Bahn AG" AND remote_account:"…" AND NOT purpose:"Abrechnung"
+#   "Kundennummer 67890*"                  `*` when a punctuation mark follows
+#   Tips: matching is case-insensitive; `field:` takes no space after the colon;
+#   AND/OR/NOT must be uppercase; `*` and `?` are the two placeholders.
+#
+# MoneyMoney matches *words*, not arbitrary substrings, which is the whole point
+# of compiling a term to `(^|[[:space:]])term($|[[:space:]])` instead of Sure's
+# `like` (ILIKE %term% — that would also match "Blumentopf" for "Blumen").
 class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
-  test "a bare literal matches the payee or the purpose" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('"IKEA"')
+  RuleParser = MoneyMoneyImport::RuleParser
 
-    assert_equal 1, conditions.size
-    assert_equal "compound", conditions.first["condition_type"]
-    assert_equal "or", conditions.first["operator"]
+  # --- words, boundaries, placeholders -------------------------------------
 
-    types = conditions.first["sub_conditions"].map { |condition| condition["condition_type"] }
-    # transaction_details searches transactions.extra, which this importer never
-    # writes; the purpose lives in entries.notes, so notes is the right field.
-    assert_equal %w[transaction_name transaction_notes], types
-    assert(conditions.first["sub_conditions"].all? { |c| c["operator"] == "=" })
+  test "a bare word matches as a whole word, not as a substring" do
+    condition = only_condition(%("Lohn"))
+
+    assert_equal "transaction_name", condition["condition_type"]
+    assert_equal "matches_regex", condition["operator"]
+    assert_equal "(^|[[:space:]])Lohn($|[[:space:]])", condition["value"]
   end
 
-  test "a name field becomes a transaction_name condition" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('name:"Hetzner"')
-
-    assert_equal "transaction_name", conditions.first["condition_type"]
-    assert_equal "Hetzner", conditions.first["value"]
+  test "a trailing wildcard relaxes only the end boundary (Blumen* finds Blumenerde and Blumentopf)" do
+    assert_equal "(^|[[:space:]])Blumen", only_condition(%("Blumen*"))["value"]
   end
 
-  test "a comment field becomes a notes condition" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('comment:"Rechnung"')
-
-    assert_equal "transaction_notes", conditions.first["condition_type"]
+  test "a leading wildcard relaxes only the start boundary" do
+    assert_equal "waren($|[[:space:]])", only_condition(%("*waren"))["value"]
   end
 
-  # transaction_account is a select filter holding a Sure account id, so an
-  # account-number pattern cannot be expressed; the operand is dropped (and
-  # counted) rather than emitted with an operator that would raise.
-  test "a local_account operand is dropped as unsupported" do
-    # Nothing expressible is left, so the rule yields no conditions and the
-    # converter skips it.
-    assert_empty MoneyMoneyImport::RuleParser.conditions('local_account:"DE*"')
-
-    combined = MoneyMoneyImport::RuleParser.conditions('local_account:"DE*" AND name:"Miete"')
-    assert_equal "transaction_name", combined.first["condition_type"]
-    assert_equal [ "local_account" ], MoneyMoneyImport::RuleParser.unsupported_fields('local_account:"DE*"')
+  test "wildcards on both sides leave no boundary at all" do
+    assert_equal "waren", only_condition(%("*waren*"))["value"]
   end
 
-  # Sure's "like" escapes wildcards and wraps the value in %...%, so a glob has
-  # to become a prefix/suffix operator or a regex instead.
-  test "a trailing wildcard becomes starts_with" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('name:"Hetzner*"')
-
-    assert_equal "starts_with", conditions.first["operator"]
-    assert_equal "Hetzner", conditions.first["value"]
+  test "a question mark stands for exactly one character" do
+    assert_equal "(^|[[:space:]])Bl.men($|[[:space:]])", only_condition(%("Bl?men"))["value"]
   end
 
-  test "a leading wildcard becomes ends_with" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('name:"*GmbH"')
-
-    assert_equal "ends_with", conditions.first["operator"]
+  test "a word group has to appear in order, separated by whitespace" do
+    assert_equal "(^|[[:space:]])Bahn[[:space:]]+AG($|[[:space:]])", only_condition(%("Bahn AG"))["value"]
   end
 
-  test "wildcards on both ends become a substring match" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('name:"*Hetzner*"')
-
-    assert_equal "like", conditions.first["operator"]
+  test "the docs' punctuation example: * after a number also matches a slash behind it" do
+    # "Kundennummer 67890/Rechnung 12345" has no space after the number, so the
+    # page recommends "Kundennummer 67890*".
+    assert_equal "(^|[[:space:]])Kundennummer[[:space:]]+67890",
+      only_condition(%("Kundennummer 67890*"))["value"]
   end
 
-  test "an inner wildcard becomes a regex" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('name:"Het*ner"')
-
-    assert_equal "matches_regex", conditions.first["operator"]
+  test "regex metacharacters in a literal are escaped, not interpreted" do
+    assert_equal "(^|[[:space:]])1\\.000,00($|[[:space:]])", only_condition(%("1.000,00"))["value"]
   end
 
-  test "AND nests into a compound and condition" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('name:"Miete" AND comment:"Nebenkosten"')
+  test "the pattern relies on Sure's case-insensitive regex, so it carries no inline flags" do
+    value = only_condition(%("Lohn"))["value"]
 
-    assert_equal "compound", conditions.first["condition_type"]
-    assert_equal "and", conditions.first["operator"]
-    assert_equal 2, conditions.first["sub_conditions"].size
+    assert_not_includes value, "(?i)"
+    assert_equal "matches_regex", only_condition(%("Lohn"))["operator"],
+      "matches_regex runs as Postgres ~*, which is case-insensitive"
   end
 
-  test "OR nests into a compound or condition" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('"bunq Payday" OR "Kontofuehrung"')
-
-    assert_equal "compound", conditions.first["condition_type"]
-    assert_equal "or", conditions.first["operator"]
+  # The docs' tip: MoneyMoney replaces umlauts with ae/oe/ue before matching, so
+  # a term written "Baeckerei" also has to find "Bäckerei".
+  test "German digraphs match both spellings, as MoneyMoney folds them" do
+    assert_equal "(^|[[:space:]])B(?:ae|ä)ckerei($|[[:space:]])",
+      only_condition(%("Baeckerei"))["value"]
+    assert_equal "(^|[[:space:]])Stra(?:ss|ß)e($|[[:space:]])",
+      only_condition(%("Strasse"))["value"]
   end
 
-  # The parser understands the grouping, but Sure forbids a compound inside a
-  # compound, so the emitted tree is flattened to one level and the loss is
-  # reported through nested_compound?.
-  test "parentheses are parsed, then flattened to a single level" do
-    expression = 'name:"A" AND (name:"B" OR name:"C")'
-    conditions = MoneyMoneyImport::RuleParser.conditions(expression)
-
-    assert MoneyMoneyImport::RuleParser.nested_compound?(expression),
-      "the parser must see the grouping"
-    assert_equal "and", conditions.first["operator"]
-    assert(conditions.first["sub_conditions"].none? { |sub| sub["condition_type"] == "compound" })
-    assert_equal 3, conditions.first["sub_conditions"].size
+  test "a word without digraphs is not changed" do
+    assert_equal "(^|[[:space:]])Hetzner($|[[:space:]])", only_condition(%("Hetzner"))["value"]
+    assert_equal "(^|[[:space:]])IKEA($|[[:space:]])", only_condition(%("IKEA"))["value"]
   end
 
-  test "AND binds tighter than OR" do
-    expression = 'name:"A" OR name:"B" AND name:"C"'
-    conditions = MoneyMoneyImport::RuleParser.conditions(expression)
+  # --- regular expressions --------------------------------------------------
 
-    # Precedence is visible in the parsed shape ...
-    assert MoneyMoneyImport::RuleParser.nested_compound?(expression)
-    # ... and the emitted condition is the flattened single level.
-    assert_equal "or", conditions.first["operator"]
-    assert(conditions.first["sub_conditions"].none? { |sub| sub["condition_type"] == "compound" })
+  test "a slashed expression is used as written, without extra boundaries" do
+    condition = only_condition(%(/GA NR[0-9]{8}/))
+
+    assert_equal "matches_regex", condition["operator"]
+    assert_equal "GA NR[0-9]{8}", condition["value"]
+    assert_equal "transaction_name", condition["condition_type"]
   end
 
-  test "a negated operand uses the opposite operator" do
-    conditions = MoneyMoneyImport::RuleParser.conditions("!name:\"A\"")
+  # --- boolean structure ----------------------------------------------------
 
-    assert_equal "transaction_name", conditions.first["condition_type"]
-    assert_equal "!=", conditions.first["operator"]
+  test "OR links two terms into one or-compound" do
+    condition = only_condition(%("Lohn" OR "Gehalt"))
+
+    assert_equal "compound", condition["condition_type"]
+    assert_equal "or", condition["operator"]
+    assert_equal 2, condition["sub_conditions"].size
+    values = condition["sub_conditions"].map { |child| child["value"] }
+    assert_includes values, "(^|[[:space:]])Lohn($|[[:space:]])"
+    assert_includes values, "(^|[[:space:]])Gehalt($|[[:space:]])"
   end
 
-  test "an unterminated literal is a syntax error" do
-    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) do
-      MoneyMoneyImport::RuleParser.conditions('name:"unterminated')
+  test "AND links two terms into one and-compound" do
+    condition = only_condition(%("Lohn" AND "Gehalt"))
+
+    assert_equal "and", condition["operator"]
+    assert_equal 2, condition["sub_conditions"].size
+  end
+
+  test "parentheses decide precedence, as in the docs example" do
+    # "Bücher" OR "eBooks" OR ("Waren" AND "Versand")
+    condition = only_condition(%("Bücher" OR "eBooks" OR ("Waren" AND "Versand")))
+
+    # Sure forbids a compound inside a compound, so the inner AND is hoisted:
+    # the rule still matches all four words, and the loss is reported.
+    assert_equal "or", condition["operator"]
+    assert_equal 4, condition["sub_conditions"].size
+    assert RuleParser.nested_compound?(%("Bücher" OR "eBooks" OR ("Waren" AND "Versand")))
+  end
+
+  test "a nested compound is detected and flattened to one level" do
+    condition = only_condition(%("A" AND ("B" OR "C")))
+
+    assert_equal 3, condition["sub_conditions"].size
+    assert(condition["sub_conditions"].none? { |child| child["condition_type"] == "compound" })
+  end
+
+  test "something that does not nest reports nested_compound? false" do
+    assert_not RuleParser.nested_compound?(%("Lohn" OR "Gehalt"))
+  end
+
+  # --- fields ---------------------------------------------------------------
+
+  test "an unqualified word is matched against the payee only, not duplicated onto the notes" do
+    assert_equal "transaction_name", only_condition(%("Lohn"))["condition_type"]
+  end
+
+  test "name: selects the payee, purpose: and comment: select the notes" do
+    assert_equal "transaction_name", only_condition(%(name:"Bahn AG"))["condition_type"]
+    assert_equal "transaction_notes", only_condition(%(purpose:"Abrechnung"))["condition_type"]
+    assert_equal "transaction_notes", only_condition(%(comment:"Rechnung"))["condition_type"]
+  end
+
+  test "the docs' field example keeps the qualifiers it can express and counts the rest" do
+    expression = %(name:"Bahn AG" AND remote_account:"DE40900900424711951501" AND NOT purpose:"Abrechnung")
+
+    condition = only_condition(expression)
+
+    assert_equal "transaction_name", condition["condition_type"], "remote_account and the NOT are dropped"
+    assert_equal [ "remote_account" ], RuleParser.unsupported_fields(expression)
+    assert_equal 1, RuleParser.negated_terms(expression)
+  end
+
+  test "every documented field is either mapped or reported as unsupported" do
+    mapped = %w[name purpose comment]
+    unsupported = %w[local_account remote_account currency reference mandate creditor_id booking_text]
+
+    mapped.each do |field|
+      assert_empty RuleParser.unsupported_fields(%(#{field}:"x")),
+        "#{field} should be expressible"
+    end
+    unsupported.each do |field|
+      assert_equal [ field ], RuleParser.unsupported_fields(%(#{field}:"x"))
     end
   end
 
-  test "an empty expression is a syntax error" do
-    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) do
-      MoneyMoneyImport::RuleParser.conditions("   ")
+  # --- loss accounting ------------------------------------------------------
+
+  test "a negated term cannot be expressed and is counted" do
+    expression = %("EC-Karte" AND (NOT "Barauszahlung"))
+
+    assert_equal 1, RuleParser.negated_terms(expression)
+    assert_equal "(^|[[:space:]])EC-Karte($|[[:space:]])", only_condition(expression)["value"],
+      "the positive half survives"
+  end
+
+  test "a wildcard-only literal matches everything and is dropped" do
+    assert_nil RuleParser.conditions(%("*"))
+    assert_nil RuleParser.conditions(%("**"))
+  end
+
+  test "a rule that only consists of a dropped operand has no conditions" do
+    assert_nil RuleParser.conditions(%(local_account:"DE123"))
+  end
+
+  test "an expression that parses to nothing raises" do
+    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) { RuleParser.parse("") }
+    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) { RuleParser.parse(%("A" AND)) }
+    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) { RuleParser.parse('("A") )') }
+  end
+
+  # --- commented-out rules --------------------------------------------------
+
+  test "a commented-out rule is disabled and has no body left" do
+    expression = %(# "Lohn" OR "Gehalt")
+
+    assert RuleParser.disabled?(expression)
+    assert_equal "", RuleParser.strip_comments(expression).strip
+  end
+
+  # --- AST ------------------------------------------------------------------
+
+  test "the parser builds an AST with the grammar's precedence" do
+    ast = RuleParser.parse(%("A" AND "B" OR "C"))
+
+    assert_instance_of MoneyMoneyImport::RuleParser::Group, ast
+    assert_equal "or", ast.operator
+    assert_instance_of MoneyMoneyImport::RuleParser::Group, ast.children.first
+    assert_equal "and", ast.children.first.operator
+    assert_equal "C", ast.children.last.literal
+  end
+
+  test "parentheses override precedence in the AST too" do
+    ast = RuleParser.parse(%("A" AND ("B" OR "C")))
+
+    assert_equal "and", ast.operator
+    assert_equal "or", ast.children.last.operator
+  end
+
+  test "negation becomes a node the compiler refuses, not a silently inverted operator" do
+    ast = RuleParser.parse(%(NOT "A"))
+
+    assert_instance_of MoneyMoneyImport::RuleParser::Negation, ast
+    assert_nil RuleParser.compile(ast)
+  end
+
+  test "a field is carried on the term node" do
+    ast = RuleParser.parse(%(purpose:"Rechnung"))
+
+    assert_instance_of MoneyMoneyImport::RuleParser::Term, ast
+    assert_equal "purpose", ast.field
+    assert_equal "Rechnung", ast.literal
+  end
+
+  private
+    # The single root condition of an expression that compiles to one.
+    def only_condition(expression)
+      conditions = RuleParser.conditions(expression)
+      assert conditions.present?, "expected #{expression.inspect} to compile"
+      assert_equal 1, conditions.size, "expected exactly one root condition"
+      conditions.first
     end
-  end
-
-  test "an unbalanced group is a syntax error" do
-    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) do
-      MoneyMoneyImport::RuleParser.conditions('("a" OR "b"')
-    end
-  end
-
-  # A single condition must stay a Hash. Wrapping a Hash in Array() would
-  # explode it into [key, value] pairs and produce a malformed rule record.
-  test "a single condition is returned as a one-element array of hashes" do
-    conditions = MoneyMoneyImport::RuleParser.conditions('name:"Hetzner"')
-
-    assert_instance_of Array, conditions
-    assert_instance_of Hash, conditions.first
-    assert_equal "transaction_name", conditions.first["condition_type"]
-  end
-
-  # MoneyMoney stores a disabled rule as a "#" comment.
-  test "a commented-out rule is recognised as disabled" do
-    assert MoneyMoneyImport::RuleParser.disabled?('# "WWK Lebensversicherung" OR "SWISS LIFE AG"')
-    assert_not MoneyMoneyImport::RuleParser.disabled?('"bunq Payday"')
-  end
-
-  test "comments are stripped before parsing" do
-    assert_equal "", MoneyMoneyImport::RuleParser.strip_comments('# "IKEA"').strip
-    # The text before the comment is kept as-is, including its trailing space;
-    # the tokenizer ignores whitespace.
-    assert_equal ' "IKEA"', MoneyMoneyImport::RuleParser.strip_comments(' "IKEA" # note').rstrip
-  end
-
-  test "a rule commented out end to end has no body left" do
-    # Comments are stripped before tokenizing, so nothing remains to match and
-    # the converter skips the rule rather than importing an empty one.
-    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) do
-      MoneyMoneyImport::RuleParser.conditions('# "IKEA" OR "ALDI"')
-    end
-    assert_empty MoneyMoneyImport::RuleParser.strip_comments('# "IKEA" OR "ALDI"').strip
-  end
-
-  test "a partly commented rule keeps its body" do
-    conditions = MoneyMoneyImport::RuleParser.conditions("name:\"IKEA\" # like the shop")
-
-    assert_equal "transaction_name", conditions.first["condition_type"]
-    assert_equal "IKEA", conditions.first["value"]
-  end
 end
