@@ -40,7 +40,7 @@
           <% unless trade.qty.zero? %>
             <%# Equal columns, and the type takes the quantity's height when its
                 calculator is open, so the row stays even. %>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <%= f.select :nature,
                             [[t(".buy"), "outflow"], [t(".sell"), "inflow"]],
                             { label: t(".type_label"), selected: trade.buy? ? "outflow" : "inflow" },

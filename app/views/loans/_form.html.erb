@@ -23,9 +23,11 @@
                                  required: true %>
       </div>
 
-      <%# items-stretch: a field next to an open calculator takes its height,
-          so the row stays even (the same in the insurance row below). %>
-      <div class="flex items-stretch gap-2">
+      <%# One field per line on a phone, where half the width left a money
+          field's input only a few pixels; from sm up two equal columns, and
+          a field next to an open calculator takes its height (grid rows
+          stretch), so the row stays even (the same in the insurance row below). %>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <%= loan_form.decimal_field :interest_rate,
                                  label: t("loans.form.interest_rate"),
                                  placeholder: t("loans.form.interest_rate_placeholder"),
@@ -78,7 +80,7 @@
       </div>
       <p class="text-xs text-secondary"><%= t("loans.form.day_count_convention_hint") %></p>
 
-      <div class="flex items-stretch gap-2">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <%# The premium many lenders quote beside the instalment. Charged
             alongside it rather than inside it, so it moves the loan's total
             cost without moving its repayment. %>

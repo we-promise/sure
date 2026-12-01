@@ -83,4 +83,6 @@ variant carries the hierarchy, not the width.
   rate, a share) a `form.decimal_field`. A number input drops a comma decimal
   in Chromium ("12,50" is lost or read as 1250), so only a whole number may
   be a `number_field`, listed with its reason in
-  [`no_number_inputs_test.rb`](../../test/architecture/no_number_inputs_test.rb).
+  [`no_number_inputs_test.rb`](../../test/architecture/no_number_inputs_test.rb). A
+  field bound to a whole-number column (`term_months`, `year`) stays a
+  `number_field`, never a money or decimal field.

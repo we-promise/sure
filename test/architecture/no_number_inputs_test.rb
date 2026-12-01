@@ -23,6 +23,12 @@ class NoNumberInputsTest < ActiveSupport::TestCase
       "frequency_interval" => "every N days, weeks or months",
       "end_after_count" => "an occurrence count"
     },
+    "app/views/settings/classifiers/_number.html.erb" => {
+      'bayes_settings[#{key}]' => "an Integer-default classifier setting (example or transaction count)"
+    },
+    "app/views/settings/classifiers/_option.html.erb" => {
+      'bayes_settings[#{number_key}]' => "an Integer-default classifier setting (a grace period in days)"
+    },
     "app/views/settings/hostings/_llm_provider_selector.html.erb" => { "llm_max_items_per_call" => "an item count" },
     "app/views/settings/hostings/_openai_settings.html.erb" => {
       "llm_context_window" => "a token count",
@@ -45,6 +51,7 @@ class NoNumberInputsTest < ActiveSupport::TestCase
   NUMBER_TYPE = /(?<![\w-])["']?type["']?\s*(?::|=>|=)\s*["':]?number\b/
   DECIMAL_INPUTMODE = /inputmode(?::\s*|\s*=\s*|"\s*=>\s*)["':]?decimal\b/
   MONEY_FIELD = "app/views/shared/_money_field.html.erb"
+  DECIMAL_FIELD_CALL = /\.(?:money_field|decimal_field)[\s(]+:?["']?([\w\[\]\#{}]+)/
 
   test "only whole numbers use a number input" do
     unexpected = number_inputs.reject do |path, field|
@@ -73,6 +80,29 @@ class NoNumberInputsTest < ActiveSupport::TestCase
     assert_equal [ "type number" ], number_inputs_in('<%= tag.input("type" => "number") %>')
     assert_equal [ "type number" ], number_inputs_in('<input type="number">')
     assert_empty number_inputs_in('<p data-requirement-type="number"></p>')
+  end
+
+  # The other way round: a whole-number column takes a number_field (no comma
+  # to lose, and the browser's number keyboard); a money or decimal field
+  # would take "2,5" and the column would drop the fraction. A name that is a
+  # decimal column in another model is left alone, as the view does not say
+  # which model it is.
+  test "a whole-number column is not a money or decimal field" do
+    integer_only = column_names(:integer) - column_names(:decimal, :float)
+    wrong = view_files.flat_map do |path, lines|
+      lines.reject { |line| comment?(line) }.join.scan(DECIMAL_FIELD_CALL).flatten
+           .select { |field| integer_only.include?(field) }.map { |field| "#{path}: #{field}" }
+    end
+
+    assert_empty wrong, <<~MESSAGE
+      This column holds whole numbers: use form.number_field and list it in
+      WHOLE_NUMBER_FIELDS in #{__FILE__} with the reason.
+    MESSAGE
+  end
+
+  test "the column scan sees whole-number and decimal columns" do
+    assert_includes column_names(:integer) - column_names(:decimal, :float), "term_months"
+    assert_includes column_names(:decimal), "interest_rate"
   end
 
   # A hand-built decimal text input skips the money field's reading of a
@@ -104,6 +134,13 @@ class NoNumberInputsTest < ActiveSupport::TestCase
       view_files.flat_map do |path, lines|
         number_inputs_in(lines.reject { |line| comment?(line) }.join).map { |field| [ path, field ] }
       end
+    end
+
+    def column_names(*types)
+      Rails.application.eager_load!
+      ApplicationRecord.descendants.reject(&:abstract_class?).select(&:table_exists?)
+                       .flat_map { |model| model.columns.select { |column| types.include?(column.type) }.map(&:name) }
+                       .to_set
     end
 
     def number_inputs_in(code)
