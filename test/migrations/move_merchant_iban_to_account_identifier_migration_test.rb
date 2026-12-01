@@ -18,7 +18,7 @@ class MoveMerchantIbanToAccountIdentifierMigrationTest < ActiveSupport::TestCase
     migrate(:up)
 
     assert_not connection.column_exists?(:merchants, :iban)
-    assert_equal [ "GB82WEST12345698765432", "IBAN" ],
+    assert_equal [ "GB82WEST12345698765432", "IBAN" ], # pipelock:ignore IBAN
       merchant.reload.values_at(:account_identifier, :account_identifier_scheme)
   end
 
@@ -28,11 +28,11 @@ class MoveMerchantIbanToAccountIdentifierMigrationTest < ActiveSupport::TestCase
 
   test "down puts an IBAN back" do
     merchant = merchants(:netflix)
-    merchant.update!(account_identifier: "GB82WEST12345698765432", account_identifier_scheme: "IBAN")
+    merchant.update!(account_identifier: "GB82WEST12345698765432", account_identifier_scheme: "IBAN") # pipelock:ignore IBAN
 
     migrate(:down)
 
-    assert_equal "GB82WEST12345698765432", MIGRATION::MigrationMerchant.find(merchant.id).iban
+    assert_equal "GB82WEST12345698765432", MIGRATION::MigrationMerchant.find(merchant.id).iban # pipelock:ignore IBAN
   end
 
   private
