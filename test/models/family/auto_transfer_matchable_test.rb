@@ -329,6 +329,24 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not Transfer.exists?(inflow_transaction_id: coincidental_inflow.entryable_id)
   end
 
+  test "an iban-confirmed cross-currency candidate does not displace an exact same-currency match" do
+    load_family_currency_rates
+    link_account!(@depository)
+    link_account!(@credit_card)
+    link_account!(@loan)
+    @credit_card.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 400, currency: "GBP")
+    outflow.transaction.update!(counterparty_identifier_scheme: "IBAN", counterparty_identifier_last4: "3000", counterparty_own_account: @credit_card)
+    exact_inflow = create_transaction(date: Date.current, account: @loan, amount: -400, currency: "GBP")
+    fx_inflow = create_transaction(date: 1.day.ago.to_date, account: @credit_card, amount: -680, currency: "CAD")
+
+    @family.auto_match_transfers!
+
+    assert Transfer.exists?(inflow_transaction_id: exact_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id)
+  end
+
   test "does not auto-match a cross-currency pair whose legs have different categories" do
     load_exchange_prices
     link_account!(@depository)
