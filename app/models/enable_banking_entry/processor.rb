@@ -149,12 +149,18 @@ class EnableBankingEntry::Processor
 
   # 2: same signed amount, currency and date as the entry; 1: same signed amount and currency; 0: neither.
   # match_currency: false leaves the currency out.
+  # The currency a raw row is imported in, as #currency reads it.
+  def self.row_currency(data, account)
+    data = data.with_indifferent_access
+    parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
+  end
+
   def self.movement_match(entry, data, account, match_currency: true)
     amount = data.dig(:transaction_amount, :amount).presence || data[:amount]
     return 0 if entry.nil? || amount.blank?
 
     signed = BigDecimal(amount.to_s).abs * (data[:credit_debit_indicator] == "CRDT" ? -1 : 1)
-    currency = parse_currency(data.dig(:transaction_amount, :currency)) || parse_currency(data[:currency]) || account.currency
+    currency = row_currency(data, account)
     return 0 unless entry.amount == signed && (!match_currency || entry.currency == currency)
 
     entry.date == transaction_date(data, account.family&.timezone) ? 2 : 1
@@ -219,16 +225,18 @@ class EnableBankingEntry::Processor
     return { scheme: "IBAN", identifier: iban } if BankAccountIdentifiable.valid_iban?(iban)
 
     candidates = [ account[:other], *Array.wrap(additional) ].select { |value| value.is_a?(Hash) }.map(&:with_indifferent_access)
+    # An "other" entry labelled IBAN that failed the check above is skipped,
+    # so a usable identifier after it is still taken.
     other = candidates.find do |value|
       scheme = value[:scheme_name] if value[:scheme_name].is_a?(String)
-      value[:identification].is_a?(String) && !BankAccountIdentifiable.masked?(value[:identification], scheme: scheme) &&
+      BankAccountIdentifiable.normalize_scheme(scheme) != "IBAN" &&
+        value[:identification].is_a?(String) && !BankAccountIdentifiable.masked?(value[:identification], scheme: scheme) &&
         identification_string(value[:identification])
     end
     return if other.nil?
 
     scheme = BankAccountIdentifiable.normalize_scheme(other[:scheme_name]) if other[:scheme_name].is_a?(String)
     scheme = "OTHER" unless scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
-    return if scheme == "IBAN"
 
     clearing = agent[:clearing_system_member_id].is_a?(Hash) ? agent[:clearing_system_member_id].with_indifferent_access : {}
     clearing_system = clearing[:clearing_system_id].to_s.upcase.presence if clearing[:clearing_system_id].is_a?(String)

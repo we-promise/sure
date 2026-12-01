@@ -1252,6 +1252,14 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal({ scheme: "BBAN", identifier: "12345678" }, identification)
   end
 
+  test "skips an other identifier labelled IBAN that is not a valid IBAN" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "DE00123", scheme_name: "IBAN" } }, nil, [ { identification: "12345678", scheme_name: "BBAN" } ]
+    )
+
+    assert_equal({ scheme: "BBAN", identifier: "12345678" }, identification)
+  end
+
   test "ignores counterparty identifiers that are not strings" do
     assert_nil EnableBankingEntry::Processor.counterparty_identification(
       { iban: { "id" => "1" }, other: { identification: [ "12345678" ] } }, "Some Bank", { identification: 42 }

@@ -1130,12 +1130,26 @@ class EnableBankingItem::Importer
         .map { |tx| tx.with_indifferent_access[:entry_reference].presence }
         .compact.to_set
 
+      # A pending copy dropped here still hands its counterparty to the
+      # booked row, which some ASPSPs send without it.
+      booked_by_fingerprint = booked_transactions.index_by { |tx| EnableBankingEntry::Processor.compute_external_id(tx) }
+      booked_by_entry_ref = booked_transactions.index_by { |tx| tx.with_indifferent_access[:entry_reference].presence }
+      counterparty_copies = Hash.new { |hash, key| hash[key] = [] }
+
       pending_transactions.reject! do |tx|
         tx_ia = tx.with_indifferent_access
         fp = EnableBankingEntry::Processor.compute_external_id(tx_ia)
         entry_ref = tx_ia[:entry_reference].presence
-        (fp.present? && book_fingerprints.include?(fp)) ||
-          (entry_ref.present? && book_entry_refs.include?(entry_ref))
+        booked = (booked_by_fingerprint[fp] if fp.present?) || (booked_by_entry_ref[entry_ref] if entry_ref.present?)
+        counterparty_copies[booked.object_id] << tx_ia if booked
+        booked.present?
+      end
+
+      if counterparty_copies.any?
+        all_transactions = all_transactions.map do |tx|
+          copies = counterparty_copies[tx.object_id] if counterparty_copies.key?(tx.object_id)
+          copies ? with_counterparty_from(tx, copies) : tx
+        end
       end
 
       all_transactions = all_transactions + tag_as_pending(pending_transactions)
@@ -1362,23 +1376,31 @@ class EnableBankingItem::Importer
         ]
       end
 
-      account_key, agent_key, additional_key = counterparty_field_keys(representative[:credit_debit_indicator])
-      missing_keys = [ account_key, agent_key, additional_key ].select { |key| representative[key].blank? }
+      [ with_counterparty_from(representative, group.map(&:first)), index ]
+    end
 
-      if missing_keys.any?
-        donor = group.map(&:first).find do |tx|
-          missing_keys.any? { |key| tx[key].present? }
-        end
+    # Fills the counterparty fields the row lacks from the first copy that
+    # has each one, field by field. An account without a valid IBAN also
+    # takes a copy's account that has one (some ASPSPs send only an "other"
+    # id once a transaction is booked).
+    def with_counterparty_from(row, copies)
+      row = row.with_indifferent_access
+      account_key, agent_key, additional_key = counterparty_field_keys(row[:credit_debit_indicator])
 
-        if donor
-          fields_to_merge = missing_keys.each_with_object({}) do |key, hash|
-            hash[key] = donor[key] if donor[key].present?
-          end
-          representative = representative.merge(fields_to_merge) if fields_to_merge.any?
+      [ account_key, agent_key, additional_key ].each_with_object(row) do |key, merged|
+        donor = copies.find do |copy|
+          copy = copy.with_indifferent_access
+          next false if copy[key].blank? || copy[:credit_debit_indicator] != row[:credit_debit_indicator]
+          next true if merged[key].blank?
+
+          key == account_key && !counterparty_iban?(merged[key]) && counterparty_iban?(copy[key])
         end
+        merged[key] = donor.with_indifferent_access[key] if donor
       end
+    end
 
-      [ representative, index ]
+    def counterparty_iban?(account)
+      account.is_a?(Hash) && BankAccountIdentifiable.valid_iban?(BankAccountIdentifiable.normalize(account.with_indifferent_access[:iban]))
     end
 
     def distinct_booked_reference?(tx)

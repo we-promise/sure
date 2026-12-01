@@ -175,7 +175,9 @@ class Family::DataImporter
       return unless data.key?("account_identifier")
 
       previous = attributes.index_with { |attribute| account[attribute] }
-      account.assign_attributes(data.slice(*attributes))
+      # The identification is one unit: fields the file leaves out are
+      # cleared, so a new number never keeps the old scheme or issuer.
+      account.assign_attributes(attributes.index_with { |attribute| data[attribute] })
       account.valid?
       return if (account.errors.attribute_names.map(&:to_s) & attributes).empty?
 
