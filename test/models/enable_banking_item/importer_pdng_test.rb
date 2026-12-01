@@ -396,4 +396,27 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     stored = @enable_banking_account.reload.raw_transactions_payload.map(&:with_indifferent_access)
     assert_equal [ [ "Corrected text" ] ], stored.map { |tx| tx[:remittance_information] }
   end
+
+  test "fetch_and_store_transactions keeps the counterparty of a pending copy dropped for its booked row" do
+    @importer.stubs(:include_pending?).returns(true)
+    booked = {
+      entry_reference: "r1",
+      transaction_id: "t1",
+      booking_date: 5.days.ago.to_date.iso8601,
+      transaction_amount: { amount: "10.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      status: "BOOK"
+    }
+    pending = booked.merge(status: "PDNG", creditor_account: { iban: "DE89370400440532013000" }) # pipelock:ignore IBAN
+    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "BOOK")).returns([ [ booked ], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "PDNG")).returns([ [ pending ], false ])
+
+    result = @importer.send(:fetch_and_store_transactions, @enable_banking_account)
+
+    assert result[:success]
+    stored = @enable_banking_account.reload.raw_transactions_payload.map(&:with_indifferent_access)
+    assert_equal 1, stored.size
+    assert_equal "BOOK", stored.first[:status]
+    assert_equal "DE89370400440532013000", stored.first.dig(:creditor_account, :iban) # pipelock:ignore IBAN
+  end
 end

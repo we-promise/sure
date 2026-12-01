@@ -357,8 +357,9 @@ module Family::AutoTransferMatchable
     # alone, which can be ambiguous with several similar transactions in flight.
     # It only breaks ties: the date window and every other matching rule stay
     # the same, and the resulting transfer is created like any other automatic
-    # match. The sort is stable, so inside each group the candidate query's own
-    # order (closest date first) still holds.
+    # match. It never lifts an FX-tolerance guess above an exact match
+    # (match_rank). The sort is stable, so inside each group the candidate
+    # query's own order (closest date first) still holds.
     def iban_confirmed_first(candidates)
       transaction_ids = candidates.flat_map do |match|
         [ match.inflow_transaction_id, match.outflow_transaction_id ]
@@ -367,7 +368,7 @@ module Family::AutoTransferMatchable
 
       candidates
         .each_with_index
-        .sort_by { |match, index| [ iban_confirmed?(match, transactions) ? 0 : 1, index ] }
+        .sort_by { |match, index| [ match.match_rank, iban_confirmed?(match, transactions) ? 0 : 1, index ] }
         .map(&:first)
     end
 

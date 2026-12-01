@@ -35,7 +35,7 @@ class Account::CounterpartyRematcher
         identification = EnableBankingEntry::Processor.counterparty_account_info(row)[:account]
         next if identification.nil? || external_ids[index].blank?
 
-        currency = row.with_indifferent_access.dig(:transaction_amount, :currency) || account.currency
+        currency = EnableBankingEntry::Processor.row_currency(row, account)
         own_account_id = Account.own_account_id_matching(own_accounts, identification, currency: currency)
         targets[[ identification[:scheme], identification[:identifier].last(4), own_account_id ]] << external_ids[index]
       end
