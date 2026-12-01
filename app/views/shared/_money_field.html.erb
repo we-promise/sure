@@ -107,12 +107,20 @@
           **options.slice(:name) %>
       </div>
 
+      <%# Why the text cannot be read, or why a keystroke was not taken. On its
+          own line under the amount, so a long expression and a long hint both
+          stay whole; in a narrow field it shares the result's line. It takes no
+          space while empty. %>
+      <p class="peer order-last basis-full text-xs text-destructive empty:hidden @max-sm:grow @max-sm:basis-[calc(100%-var(--spacing)*21)]"
+         aria-live="polite"
+         data-money-field-target="hint"></p>
+
       <%# The result of a typed expression ("= 16.80"). Its width stays
           reserved while empty so the toggle and currency don't move when a
           result appears. In a narrow field (a phone, or a narrow column) it
-          takes its own line instead, so a long expression keeps the full
-          width of the row. %>
-      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:basis-full @max-sm:empty:hidden"
+          moves to the line under the amount, right of any hint, so a long
+          expression keeps the full width of the row. %>
+      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:hidden"
             aria-live="polite"
             data-money-field-target="preview"></span>
 
@@ -150,11 +158,6 @@
         </div>
       <% end %>
     </div>
-
-    <%# Why the text cannot be read, or why a keystroke was not taken. Its own
-        line under the amount, so a long expression and a long hint both stay
-        whole; it takes no space while empty. %>
-    <p class="text-xs text-destructive empty:hidden" aria-live="polite" data-money-field-target="hint"></p>
 
     <%# The decimal keypad (inputmode="decimal") iOS/Android show for this
         field has no +/-×÷ keys, so an expression can only be typed with a
