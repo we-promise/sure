@@ -142,8 +142,14 @@ export function parseGroupedWholeNumber(input) {
 export function hasWholeNumberGrouping(value) {
   if (typeof value !== "string") return false
 
-  return normalizeOperators(value).replace(/[()]/g, " ").split(OPERATOR).some((token) => {
-    const unsigned = token.trim().replace(/^[+-]/, "")
+  // Parentheses only group: "(150.000)*12" reads 150.000 as grouping too.
+  // Only a token's outer brackets go, so "1(50.000)" stays merely invalid.
+  return normalizeOperators(value).split(OPERATOR).some((token) => {
+    const unsigned = token
+      .trim()
+      .replace(/^\(+\s*/, "")
+      .replace(/\s*\)+$/, "")
+      .replace(/^[+-]/, "")
     const lead = unsigned.replace(/[.,]0{1,2}$/, "")
     return /[.,]/.test(lead) && parseGroupedWholeNumber(unsigned) !== null
   })

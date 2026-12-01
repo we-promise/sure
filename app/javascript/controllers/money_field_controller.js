@@ -540,8 +540,14 @@ export default class extends Controller {
         text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
       }
     }
-    for (const preview of this.previewTargets) preview.textContent = text;
-    for (const target of this.hintTargets) target.textContent = hint;
+    // Both are live regions: written only when they change, so a screen
+    // reader does not announce the same hint again on every keystroke.
+    for (const preview of this.previewTargets) {
+      if (preview.textContent !== text) preview.textContent = text;
+    }
+    for (const target of this.hintTargets) {
+      if (target.textContent !== hint) target.textContent = hint;
+    }
   }
 
   // Appends the closing parentheses an expression is still missing, so
