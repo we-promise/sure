@@ -799,6 +799,12 @@ class Transaction < ApplicationRecord
               tx_attrs[attribute] = pending_transaction[attribute]
             end
           end
+
+          # A transfer suggestion the user dismissed on the pending row stays
+          # dismissed, or the next sync would fabricate it again.
+          if pending_transaction.extra&.dig("counterparty_transfer_suggestion_dismissed") == true
+            tx_attrs[:extra] = (tx_attrs[:extra] || posted_tx.extra || {}).merge("counterparty_transfer_suggestion_dismissed" => true)
+          end
         end
 
         posted_tx.update!(tx_attrs) if tx_attrs.any?

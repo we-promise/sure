@@ -231,6 +231,8 @@ module Family::AutoTransferMatchable
   # destination account is eligible, keeping the fabricated entry's amount
   # exact rather than dependent on same-day exchange-rate availability.
   def auto_create_missing_transfer_counterparts!(account: nil)
+    return if auto_match_transfers_disabled?
+
     # Only manual accounts can ever receive a fabricated counterpart, so look
     # them up once and skip every outflow whose counterparty isn't one of
     # them (rent, utilities and other third parties).
@@ -294,11 +296,13 @@ module Family::AutoTransferMatchable
     def create_missing_transfer_counterpart!(entry, transaction, target_account)
       created = Transfer.transaction(requires_new: true) do
         # The batch was loaded before this point; the user may have rejected
-        # or matched this outflow in the meantime. Re-check under a row lock
-        # so a reject during a running sync isn't undone right away.
+        # or matched this outflow in the meantime, or a rematch may have moved
+        # its counterparty. Re-check under a row lock so a reject during a
+        # running sync isn't undone right away.
         transaction.lock!
         next false if transaction.transfer? || Transfer.exists?(outflow_transaction_id: transaction.id)
         next false if transaction.extra&.dig("counterparty_transfer_suggestion_dismissed") == true
+        next false unless transaction.counterparty_own_account_id == target_account.id
 
         # The fabricated leg is only a stand-in for money that left the
         # outflow account, never real income, so it is a funds movement from

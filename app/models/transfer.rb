@@ -181,8 +181,11 @@ class Transfer < ApplicationRecord
     !Transaction::UNCATEGORIZED_EXCLUDED_KINDS.include?(kind_for_leg(outflow_transaction))
   end
 
+  # Both lock the transfer row before touching a leg, in the same order as
+  # #confirm!, so a confirm and a reject at the same time can't deadlock.
   def reject!
     Transfer.transaction do
+      lock_row
       RejectedTransfer.find_or_create_by!(inflow_transaction_id: inflow_transaction_id, outflow_transaction_id: outflow_transaction_id)
       dismiss_fabricated_counterpart_suggestion!
       destroy!
@@ -194,6 +197,7 @@ class Transfer < ApplicationRecord
   # a fabricated counterpart back.
   def unlink!
     Transfer.transaction do
+      lock_row
       dismiss_fabricated_counterpart_suggestion!
       destroy!
     end
@@ -296,6 +300,11 @@ class Transfer < ApplicationRecord
     # fabricated entry itself is being deleted, its row is already gone here.
     def destroy_fabricated_counterpart
       return unless inflow_transaction&.extra&.dig("auto_generated_transfer_counterpart") == true
+
+      # Read under a row lock: a CSV import may have taken the stand-in over
+      # since this transfer was loaded, and then it is a real row to keep.
+      fabricated = Transaction.lock.find_by(id: inflow_transaction_id)
+      return if fabricated && fabricated.extra&.dig("auto_generated_transfer_counterpart") != true
 
       entry = Entry.find_by(entryable_type: "Transaction", entryable_id: inflow_transaction_id)
       if entry.nil?

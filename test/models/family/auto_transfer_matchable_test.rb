@@ -1381,6 +1381,32 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_nil @family.missing_transfer_suggestion_for(outflow_entry, user: other_member)
   end
 
+  test "auto_create_missing_transfer_counterparts! does nothing when the family turned auto-matching off" do
+    @family.update!(auto_match_transfers_disabled: true)
+    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      @family.auto_create_missing_transfer_counterparts!
+    end
+  end
+
+  test "unlinking keeps a stand-in a CSV import took over after the transfer was loaded" do
+    @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    link_counterparty!(outflow_entry, "DE89370400440532013000") # pipelock:ignore IBAN
+    @family.auto_create_missing_transfer_counterparts!
+
+    transfer = Transfer.find_by!(outflow_transaction_id: outflow_entry.entryable_id)
+    transfer.inflow_transaction.extra # loaded before the import
+    Transaction.where(id: transfer.inflow_transaction_id).update_all(extra: {})
+
+    transfer.unlink!
+
+    assert Entry.exists?(entryable_type: "Transaction", entryable_id: transfer.inflow_transaction_id)
+  end
+
   test "auto_create_missing_transfer_counterparts! creates a pending transfer and fabricated inflow entry" do
     @loan.update!(account_identifier: "DE89370400440532013000") # pipelock:ignore IBAN
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
