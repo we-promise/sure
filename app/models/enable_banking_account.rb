@@ -155,33 +155,43 @@ class EnableBankingAccount < ApplicationRecord
   end
 
   # The account's identification as ISO 20022 sends it: the IBAN, or else
-  # the "other" identifier with its scheme and the servicer's clearing code.
-  # Nil when the bank sent neither.
+  # the "other" identifier with its scheme code and issuer as sent and the
+  # servicer's clearing code. Nil when the bank sent neither, or only a
+  # masked identifier (a masked IBAN fails its check digits once the mask is
+  # stripped).
   def bank_account_identification
     servicer = raw_snapshot_value(:account_servicer)
     bic = BankAccountIdentifiable.normalize(servicer.is_a?(Hash) ? servicer["bic_fi"] : nil) ||
       BankAccountIdentifiable.normalize(institution_metadata.to_h.with_indifferent_access[:bic])
 
-    if iban.present?
+    if BankAccountIdentifiable.valid_iban?(iban)
       return { account_identifier: iban, account_identifier_scheme: "IBAN", bank_bic: bic }.compact
     end
 
     other = raw_account_id_hash["other"]
-    raw_identifier = other.is_a?(Hash) ? other["identification"] : nil
-    identifier = BankAccountIdentifiable.normalize(raw_identifier) if raw_identifier.is_a?(String)
+    return unless other.is_a?(Hash)
+
+    raw_identifier = other["identification"]
+    raw_scheme = other["scheme_name"] if other["scheme_name"].is_a?(String)
+    return unless raw_identifier.is_a?(String)
+    return if BankAccountIdentifiable.masked?(raw_identifier, scheme: raw_scheme)
+
+    identifier = BankAccountIdentifiable.normalize(raw_identifier)
     return if identifier.nil?
+
+    scheme = BankAccountIdentifiable.normalize_scheme(raw_scheme)
+    scheme = "OTHER" unless scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
+    issuer = other["issuer"].strip.presence if other["issuer"].is_a?(String) && scheme != "IBAN"
 
     clearing = servicer.is_a?(Hash) ? servicer["clearing_system_member_id"] : nil
     clearing_system = clearing.is_a?(Hash) ? clearing["clearing_system_id"].to_s.upcase.presence : nil
     clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
     member_id = clearing["member_id"] if clearing_system && clearing["member_id"].is_a?(String)
     member_id = BankAccountIdentifiable.normalize(member_id)
-    # A BBAN is only checked against its bank code, so without one it is kept
-    # as another identifier.
-    bban = other["scheme_name"].to_s.upcase == "BBAN" && member_id.present?
     {
       account_identifier: identifier,
-      account_identifier_scheme: bban ? "BBAN" : "OTHER",
+      account_identifier_scheme: scheme,
+      account_identifier_issuer: issuer,
       bank_bic: bic,
       bank_clearing_system: (clearing_system if member_id),
       bank_clearing_member_id: member_id
@@ -211,14 +221,14 @@ class EnableBankingAccount < ApplicationRecord
 
       # A plain update, not enrich_attribute: that logs the value to
       # data_enrichments, which is not encrypted. An identifier that fails
-      # validation never fails the sync: an account number whose bank code or
-      # format doesn't check out is kept as another identifier, and anything
+      # validation never fails the sync: when the bank code doesn't check out,
+      # the identifier is kept under its own scheme without it, and anything
       # still invalid is left out.
       next if target.update(identification)
 
       target.restore_attributes
-      if identification[:account_identifier_scheme] == "BBAN"
-        target.update(identification.merge(account_identifier_scheme: "OTHER").except(:bank_clearing_system, :bank_clearing_member_id))
+      if identification.key?(:bank_clearing_member_id)
+        target.update(identification.except(:bank_clearing_system, :bank_clearing_member_id))
       end
     end
   end
