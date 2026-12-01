@@ -237,12 +237,13 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal [ nil, BigDecimal("0") ], [ zero.investment_activity_label, zero.entry.amount ]
   end
 
-  test "a Buy/Sell label is valid and the quantity still decides" do
+  test "a Buy/Sell label sets the trade's direction" do
     import_income_csv(<<~CSV)
       date,ticker,qty,price,amount,activity,name
       2024-03-01,AAPL,10,150,1505,Buy,Apple buy
-      2024-03-02,AAPL,-5,160,795,sell,Apple sell
-      2024-03-03,AAPL,-1,170,170,BUY,Labelled buy with a sell quantity
+      2024-03-02,AAPL,5,160,795,SELL,Sell with a positive quantity
+      2024-03-03,AAPL,-1,170,170,buy,Buy with a negative quantity
+      2024-03-04,AAPL,-2,170,,,Unlabelled sell
     CSV
 
     assert @import.rows.all?(&:valid?), @import.rows.map { |r| r.errors.full_messages }.inspect
@@ -250,8 +251,21 @@ class TradeImportTest < ActiveSupport::TestCase
     @import.publish
 
     trades = imported_trades.sort_by { |t| t.entry.date }
-    assert_equal [ "Buy", "Sell", "Sell" ], trades.map(&:investment_activity_label)
-    assert_equal [ BigDecimal("1500"), BigDecimal("-800"), BigDecimal("-170") ], trades.map { |t| t.entry.amount }
+    assert_equal [ "Buy", "Sell", "Buy", "Sell" ], trades.map(&:investment_activity_label)
+    assert_equal [ 10, -5, 1, -2 ], trades.map { |t| t.qty.to_i }
+    assert_equal [ 1500, -800, 170, -340 ].map { |n| BigDecimal(n) }, trades.map { |t| t.entry.amount }
+  end
+
+  test "a Buy label sets the direction under either signage convention" do
+    import_income_csv(<<~CSV, signage_convention: "inflows_negative")
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,-10,150,,Buy,Apple buy
+    CSV
+
+    @import.publish
+
+    trade = imported_trades.sole
+    assert_equal [ "Buy", 10, BigDecimal("1500") ], [ trade.investment_activity_label, trade.qty.to_i, trade.entry.amount ]
   end
 
   test "a labelled income row has no quantity or price whatever the file says" do

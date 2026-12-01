@@ -1,10 +1,11 @@
 class TradeImport < Import
   # Labels read from the activity column. Dividend, Interest and Fee rows move
   # cash only, as Trade::CreateForm records income: no quantity or price, and
-  # the amount column with the sign set by the label. Buy and Sell are
-  # accepted, but the quantity's sign still decides those rows.
+  # the amount column with the sign set by the label. Buy and Sell set the
+  # trade's direction. A row without a label keeps the quantity's sign.
   AMOUNT_LABELS = { "dividend" => "Dividend", "interest" => "Interest", "fee" => "Fee" }.freeze
-  ACCEPTED_LABELS = (AMOUNT_LABELS.keys + %w[buy sell]).freeze
+  DIRECTION_LABELS = { "buy" => "Buy", "sell" => "Sell" }.freeze
+  ACCEPTED_LABELS = (AMOUNT_LABELS.keys + DIRECTION_LABELS.keys).freeze
 
   def self.amount_label_for(value)
     AMOUNT_LABELS[value.to_s.strip.downcase]
@@ -27,18 +28,18 @@ class TradeImport < Import
           exchange_operating_mic: row.exchange_operating_mic
         )
 
-        amount_label = self.class.amount_label_for(row.entity_type)
+        values = trade_values_for(row)
 
         Trade.new(
           security: security,
-          qty: amount_label ? 0 : row.qty,
+          qty: values[:qty],
           currency: row.currency.presence || mapped_account.currency,
-          price: amount_label ? 0 : row.price,
-          investment_activity_label: amount_label || investment_activity_label_for(row.qty),
+          price: values[:price],
+          investment_activity_label: values[:label],
           entry: Entry.new(
             account: mapped_account,
             date: row.date_iso,
-            amount: amount_label ? labelled_amount(amount_label, row.amount) : row.signed_amount,
+            amount: values[:amount],
             name: row.name,
             currency: row.currency.presence || mapped_account.currency,
             import: self,
@@ -92,9 +93,18 @@ class TradeImport < Import
   end
 
   private
-    # Income is an inflow and a fee an outflow, whatever sign the file used.
-    def labelled_amount(label, amount)
-      amount.to_d.abs * (label == "Fee" ? 1 : -1)
+    def trade_values_for(row)
+      activity = row.entity_type.to_s.strip.downcase
+
+      if (label = AMOUNT_LABELS[activity])
+        # Income is an inflow and a fee an outflow, whatever sign the file used.
+        { qty: 0, price: 0, label: label, amount: row.amount.to_d.abs * (label == "Fee" ? 1 : -1) }
+      elsif (label = DIRECTION_LABELS[activity])
+        qty = row.qty.to_d.abs * (label == "Sell" ? -1 : 1)
+        { qty: qty, price: row.price, label: label, amount: row.price.to_d * qty }
+      else
+        { qty: row.qty, price: row.price, label: investment_activity_label_for(row.qty), amount: row.signed_amount }
+      end
     end
 
     def investment_activity_label_for(qty)
