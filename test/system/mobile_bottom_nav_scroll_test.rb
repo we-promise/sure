@@ -39,6 +39,29 @@ class MobileBottomNavScrollTest < ApplicationSystemTestCase
                  bar["entries"].map { |entry| entry["href"] }
   end
 
+  # The bar clips both axes once it scrolls, and the focus ring is an outline
+  # drawn just outside each entry, so every entry needs that much room inside
+  # the bar's clip.
+  test "a focused entry's focus ring is not clipped by the scrolling bar" do
+    set_preview(true)
+    @user.family.update!(assistant_type: "builtin")
+    sign_in @user
+    visit root_path
+    assert_selector "#{BAR} a[href='#{chats_path}']", visible: :all
+
+    first = focus_entry(:first)
+    page.save_screenshot(Rails.root.join("tmp/screenshots/bottom-bar-390-focus-first.png"))
+    assert first["focusVisible"], "the first entry does not show its focus ring: #{first.inspect}"
+    %w[top bottom left].each do |side|
+      assert_operator first["room"][side], :>=, first["ring"], "the first entry's focus ring is clipped at the #{side}: #{first.inspect}"
+    end
+
+    last = focus_entry(:last)
+    %w[top bottom right].each do |side|
+      assert_operator last["room"][side], :>=, last["ring"], "the last entry's focus ring is clipped at the #{side}: #{last.inspect}"
+    end
+  end
+
   test "with four entries the bar fits the screen and spreads them across it" do
     set_preview(false)
     @user.family.update!(assistant_type: "mcp_only")
@@ -83,6 +106,35 @@ class MobileBottomNavScrollTest < ApplicationSystemTestCase
               const r = a.getBoundingClientRect();
               return { href: a.getAttribute("href"), left: r.left, right: r.right, width: r.width };
             })
+          };
+        })()
+      JS
+    end
+
+    # Focuses an entry (the browser scrolls it into view as a keyboard user's
+    # Tab would) and measures the room between it and the bar's clip edges
+    # against the width of its focus ring.
+    def focus_entry(which)
+      page.evaluate_script(<<~JS)
+        (() => {
+          const nav = document.querySelector("#{BAR}");
+          nav.scrollLeft = 0;
+          const links = nav.querySelectorAll("a");
+          const link = links[#{which == :first ? 0 : "links.length - 1"}];
+          link.focus();
+          const style = getComputedStyle(link);
+          const box = nav.getBoundingClientRect();
+          const clip = {
+            top: box.top + nav.clientTop,
+            left: box.left + nav.clientLeft,
+            bottom: box.top + nav.clientTop + nav.clientHeight,
+            right: box.left + nav.clientLeft + nav.clientWidth
+          };
+          const r = link.getBoundingClientRect();
+          return {
+            focusVisible: link.matches(":focus-visible"),
+            ring: parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
+            room: { top: r.top - clip.top, bottom: clip.bottom - r.bottom, left: r.left - clip.left, right: clip.right - r.right }
           };
         })()
       JS

@@ -87,7 +87,7 @@
           data: { controller: "auto-submit-form" } do |f| %>
       <div class="grid gap-2 sm:grid-cols-2">
         <% hidden_keys = @user.bottom_bar_hidden_keys %>
-        <% main_nav_items.reject { |item| item[:desktop_only] }.each do |item| %>
+        <% main_nav_items.each do |item| %>
           <% key = item[:key] %>
           <% home = key == "home" %>
           <label class="<%= class_names("flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors", home ? "cursor-not-allowed" : "cursor-pointer hover:bg-surface-inset") %>"

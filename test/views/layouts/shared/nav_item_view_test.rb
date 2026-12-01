@@ -25,17 +25,6 @@ class NavItemViewTest < ActionView::TestCase
     assert_not_includes html, "aria-current"
   end
 
-  # The layout filters desktop-only items out of the bottom bar; the partial
-  # itself accepts the flag and draws the same link with or without it.
-  test "desktop_only defaults off and leaves the item's markup unchanged" do
-    locals = { name: "Reports", path: "/reports", icon: "chart-bar", icon_custom: false, active: false }
-
-    without_flag = render(partial: "layouts/shared/nav_item", locals: locals)
-
-    assert_equal without_flag, render(partial: "layouts/shared/nav_item", locals: locals.merge(desktop_only: false))
-    assert_equal without_flag, render(partial: "layouts/shared/nav_item", locals: locals.merge(desktop_only: true))
-  end
-
   # The layout reads the key to drop entries the user hid from the bottom
   # bar; the partial accepts it and draws the same link.
   test "key leaves the item's markup unchanged" do
