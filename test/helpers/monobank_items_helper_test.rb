@@ -5,6 +5,9 @@ class MonobankItemsHelperTest < ActionView::TestCase
     text = monobank_skipped_accounts_tooltip({ "budget" => 2 }, show_budget_hint: false)
 
     assert_includes text, "one statement request per minute"
+    # More accounts can wait than one sync covers, so it must not promise the next sync.
+    assert_includes text, "picked up by the following syncs, least recently updated first"
+    assert_not_includes text, "next sync"
     assert_not_includes text, "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"
   end
 

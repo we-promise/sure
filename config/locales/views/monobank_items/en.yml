@@ -132,10 +132,10 @@ en:
       setup_action: Setup accounts
       no_accounts_title: No accounts imported yet
       no_accounts_description: Fetch Monobank accounts and choose which ones to link.
-      accounts_waiting:
-        one: "1 account waiting for next sync"
-        other: "%{count} accounts waiting for next sync"
+      accounts_not_updated:
+        one: "1 account not updated in the last sync"
+        other: "%{count} accounts not updated in the last sync"
     skipped_tooltip:
-      budget: "Monobank allows one statement request per minute, so each sync updates a limited number of accounts. The rest are updated by the next sync."
-      rate_limited: "Monobank throttled a request, so some accounts are updated by the next sync."
+      budget: "Monobank allows one statement request per minute, so each sync updates a limited number of accounts. The rest are picked up by the following syncs, least recently updated first."
+      rate_limited: "Monobank throttled a request, so some accounts are picked up by a later sync."
       raise_budget: "To update more accounts per sync, raise MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC."

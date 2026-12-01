@@ -62,7 +62,7 @@
                         color: "warning",
                         as: :span
                       ) %>
-                  <span class="text-xs text-warning"><%= t(".accounts_waiting", count: stats["accounts_skipped"].to_i) %></span>
+                  <span class="text-xs text-warning"><%= t(".accounts_not_updated", count: stats["accounts_skipped"].to_i) %></span>
                 </div>
               <% end %>
             <% end %>

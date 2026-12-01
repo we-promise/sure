@@ -271,7 +271,7 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
 
     result = MonobankItem::Importer.new(@monobank_item, monobank_provider: provider).import
 
-    assert_equal [ { monobank_account_id: @monobank_account.id, name: "Card", reason: "budget" } ],
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "budget" } ],
                  result[:skipped_accounts]
     assert_nil result[:rate_limited_at]
   end
@@ -319,7 +319,7 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert result[:success]
     assert_equal 1, result[:accounts_skipped]
     assert_equal 0, result[:transactions_failed]
-    assert_equal [ { monobank_account_id: @monobank_account.id, name: "Card", reason: "rate_limited" } ],
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "rate_limited" } ],
                  result[:skipped_accounts]
     assert_not_nil result[:rate_limited_at]
     @monobank_item.reload
@@ -491,7 +491,7 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert result[:success], "throttling must not fail the sync"
     assert_equal 1, result[:accounts_skipped]
     assert_equal 0, result[:accounts_failed]
-    assert_equal [ { monobank_account_id: @monobank_account.id, name: "Card", reason: "rate_limited" } ],
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "rate_limited" } ],
                  result[:skipped_accounts]
     assert_not_nil result[:rate_limited_at]
     assert @monobank_item.reload.good?, "throttling must not mark the connection as needing attention"

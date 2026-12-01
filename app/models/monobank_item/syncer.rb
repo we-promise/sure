@@ -26,7 +26,7 @@ class MonobankItem::Syncer
   def perform_sync(sync)
     sync.update!(status_text: I18n.t("monobank_item.sync.status.importing")) if sync.respond_to?(:status_text)
     import_result = monobank_item.import_latest_monobank_data
-    # Before the failure check: accounts left for the next sync are still worth
+    # Before the failure check: accounts left for a later sync are still worth
     # reporting when another account's import failed outright.
     collect_skipped_account_stats(sync, import_result)
     raise_if_failed_result!(import_result, stage: "Monobank import")
@@ -79,7 +79,7 @@ class MonobankItem::Syncer
       family: monobank_item.family,
       metadata: { monobank_item_id: monobank_item.id, error_class: e.class.name, error_message: e.message }
     )
-    collect_health_stats(sync, errors: [ { message: safe_message, category: "sync_error" } ])
+    collect_health_stats(sync, errors: [ { message: safe_message, category: "sync_error" } ], **rate_limit_stats)
     raise SafeSyncError.new(safe_message), cause: nil
   end
 
@@ -90,27 +90,28 @@ class MonobankItem::Syncer
 
   private
 
-    # Accounts the import left for the next sync (request budget used up, or Monobank
+    # Accounts the import left for a later sync (request budget used up, or Monobank
     # throttled) still let the sync complete, so record them where the connection card
-    # and the sync summary can say so instead of reporting a plain success.
+    # and the sync summary can say so instead of reporting a plain success. The notices
+    # count accounts per reason rather than naming them: the summary is shown to anyone
+    # who can see every account still on the connection, which can include an account
+    # unlinked since this sync.
     def collect_skipped_account_stats(sync, import_result)
       skipped = Array(import_result.with_indifferent_access[:skipped_accounts]).map(&:with_indifferent_access)
       return if skipped.empty?
 
       @rate_limited_at = import_result.with_indifferent_access[:rate_limited_at]
+      reasons = skipped.map { |entry| entry[:reason].to_s }.tally
 
       merge_sync_stats(sync, {
         "accounts_skipped" => skipped.size,
-        "accounts_skipped_reasons" => skipped.map { |entry| entry[:reason].to_s }.tally
+        "accounts_skipped_reasons" => reasons
       })
 
       collect_data_quality_stats(sync,
         notices: skipped.size,
-        details: skipped.map do |entry|
-          {
-            message: I18n.t("provider_warnings.monobank_account_skipped.#{entry[:reason]}", account: entry[:name]),
-            severity: "info"
-          }
+        details: reasons.map do |reason, count|
+          { message: I18n.t("provider_warnings.monobank_accounts_skipped.#{reason}", count: count), severity: "info" }
         end
       )
     end

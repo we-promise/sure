@@ -569,14 +569,10 @@ class MonobankItem::Importer
     end
 
     # Note an account this sync did not refresh, and why, so the syncer can tell the
-    # user it is waiting for the next sync. +reason+ is "budget" or "rate_limited".
+    # user it is waiting for a later sync. +reason+ is "budget" or "rate_limited".
     def record_skip(monobank_account, reason)
       @rate_limited_at ||= Time.current if reason == "rate_limited"
 
-      @skipped_accounts << {
-        monobank_account_id: monobank_account.id,
-        name: monobank_account.current_account&.name || monobank_account.name,
-        reason: reason
-      }
+      @skipped_accounts << { monobank_account_id: monobank_account.id, reason: reason }
     end
 end

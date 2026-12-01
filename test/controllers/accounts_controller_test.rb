@@ -2410,7 +2410,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get accounts_url
 
     assert_response :success
-    assert_includes response.body, "1 account waiting for next sync"
+    assert_includes response.body, "1 account not updated in the last sync"
     # Managed mode: nobody here can change the server's environment.
     assert_not_includes response.body, "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"
   end
@@ -2436,7 +2436,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       sign_in users(:family_member)
       get accounts_url
 
-      assert_includes response.body, "1 account waiting for next sync"
+      assert_includes response.body, "1 account not updated in the last sync"
       assert_not_includes response.body, "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"
     end
   end
@@ -2448,7 +2448,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get accounts_url
 
     assert_response :success
-    assert_not_includes response.body, "waiting for next sync"
+    assert_not_includes response.body, "not updated in the last sync"
   end
 
   test "a member who sees only some Monobank accounts gets no warning" do
@@ -2462,7 +2462,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     get accounts_url
 
     assert_response :success
-    assert_not_includes response.body, "waiting for next sync"
+    assert_not_includes response.body, "not updated in the last sync"
   end
 
   private
