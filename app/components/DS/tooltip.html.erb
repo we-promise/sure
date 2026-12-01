@@ -42,7 +42,8 @@
         shrink-to-fit width is bounded by its nearest *positioned* ancestor, so
         on an icon-sized trigger the text collapsed to its longest word.
 
-      `max-w-[20rem]` on the content still wraps long copy. %>
+      `max-w-[20rem]` on the content still wraps long copy, and `break-words`
+      breaks a single word wider than that (an env var, a URL). %>
   <div role="tooltip"
        id="<%= tooltip_id %>"
        data-DS--tooltip-target="tooltip"
