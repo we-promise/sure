@@ -477,6 +477,33 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert transfer.reload.pending?
   end
 
+  test "confirm! re-reads legs a resplit changed after they were loaded" do
+    part, other = @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
+    transfer = Transfer.find(link_split_part_to_loan(part, status: "pending").id)
+    assert_equal 60, transfer.outflow_transaction.entry.amount
+    assert_equal(-60, transfer.inflow_transaction.entry.amount)
+
+    assert @entry.resplit!([ { id: part.id, name: "Principal", amount: 50 }, { id: other.id, name: "Interest", amount: 50 } ])
+
+    assert_raises(ActiveRecord::RecordInvalid) { transfer.confirm! }
+    assert transfer.reload.pending?
+    assert_equal "standard", part.transaction.reload.kind
+  end
+
+  test "confirm! re-reads a receiving leg a resplit changed after it was loaded" do
+    income = create_transaction(amount: -100, name: "Refund", account: accounts(:depository))
+    part, other = income.split!([ { name: "A", amount: -60 }, { name: "B", amount: -40 } ])
+    savings_entry = create_transaction(account: accounts(:investment), amount: 60, name: "Transfer out")
+    created = Transfer.create!(inflow_transaction: part.transaction, outflow_transaction: savings_entry.transaction, status: "pending", amount: 60)
+    transfer = Transfer.find(created.id)
+    assert_equal(-60, transfer.inflow_transaction.entry.amount)
+
+    assert income.resplit!([ { id: part.id, name: "A", amount: -50 }, { id: other.id, name: "B", amount: -50 } ])
+
+    assert_raises(ActiveRecord::RecordInvalid) { transfer.confirm! }
+    assert transfer.reload.pending?
+  end
+
   test "resplit! refuses a part id from another split and changes nothing" do
     part, other = @entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
     stranger = create_transaction(amount: 100, name: "Elsewhere", account: accounts(:depository))
