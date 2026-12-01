@@ -30,3 +30,4 @@ pt-BR:
         OTHER: "Outro"
       clearing_member_id_label: "Código do banco"
       remove_label: "Remover número da conta"
+      bank_details_need_identifier: "O BIC e o código do banco só são salvos junto com um novo número de conta."

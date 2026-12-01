@@ -30,3 +30,4 @@ es:
         OTHER: "Otro"
       clearing_member_id_label: "Código bancario"
       remove_label: "Eliminar número de cuenta"
+      bank_details_need_identifier: "El BIC y el código bancario solo se guardan junto con un nuevo número de cuenta."

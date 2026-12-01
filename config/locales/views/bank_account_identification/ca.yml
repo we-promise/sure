@@ -30,3 +30,4 @@ ca:
         OTHER: "Altres"
       clearing_member_id_label: "Codi bancari"
       remove_label: "Elimina el número de compte"
+      bank_details_need_identifier: "El BIC i el codi bancari només es desen juntament amb un número de compte nou."
