@@ -12,11 +12,11 @@ class Rule::ActionExecutor::SetTransactionCategory < Rule::ActionExecutor
   end
 
   def actionable?(value)
-    family.categories.exists?(id: value)
+    find_category(value).present?
   end
 
   def execute(transaction_scope, value: nil, ignore_attribute_locks: false, rule_run: nil)
-    category = family.categories.find_by_id(value)
+    category = find_category(value)
     return 0 unless category
 
     scope = transaction_scope
@@ -35,4 +35,18 @@ class Rule::ActionExecutor::SetTransactionCategory < Rule::ActionExecutor
       )
     end
   end
+
+  private
+    # Rule::Runner preloads the family's categories for all its rules, so the
+    # lookup stays in memory there; elsewhere it falls back to one query.
+    def find_category(value)
+      return nil if value.blank?
+
+      categories = family.categories
+      if categories.loaded?
+        categories.detect { |category| category.id.to_s == value.to_s }
+      else
+        categories.find_by_id(value)
+      end
+    end
 end

@@ -63,7 +63,10 @@ class Rule::Runner
       rule_runs = []
       remaining_ids = rule_ids.dup
 
-      family.rules.ordered.includes(:family, :actions, conditions: :sub_conditions).each do |rule|
+      # The family's categories are loaded once and shared by every rule (they
+      # all get the same preloaded family), so category actions look their
+      # value up in memory instead of querying once per rule.
+      family.rules.ordered.includes({ family: :categories }, :actions, conditions: :sub_conditions).each do |rule|
         break if remaining_ids.empty?
 
         if remaining_ids.delete?(rule.id)
