@@ -433,6 +433,9 @@ export default class extends Controller {
     }
     this.previewTarget.textContent = hint || text;
     this.previewTarget.toggleAttribute("data-hint", Boolean(hint));
+    // Privacy mode blurs the result, which is an amount; a hint carries none
+    // and has to stay readable.
+    this.previewTarget.classList.toggle("privacy-sensitive", !hint);
   }
 
   // A keystroke the field does not take (a letter, a second decimal point in
