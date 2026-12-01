@@ -24,6 +24,40 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='amount'][placeholder='e.g. 12.50+4.30']"
   end
 
+  test "on a touch screen the operator row docks at the bottom and the field keeps its size" do
+    browser = page.driver.browser
+    browser.manage.window.resize_to(390, 844)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    execute_script("window.localStorage.setItem('moneyField.calculatorOpen', 'true')")
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    closed_height = field.rect.height
+    # A tap under touch emulation does not return in this driver; focus is what
+    # the tap would do.
+    execute_script("arguments[0].focus()", amount)
+    amount.send_keys "12+4a"
+
+    bar = find("[data-money-field-target='operators'][data-expanded]")
+    assert_equal "fixed", evaluate_script("getComputedStyle(arguments[0]).position", bar)
+    assert_in_delta evaluate_script("window.innerWidth"), bar.rect.width, 1
+    assert_in_delta evaluate_script("window.innerHeight"), bar.rect.y + bar.rect.height, 2
+    within(bar) do
+      assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00"
+      assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    end
+    assert_equal closed_height, field.rect.height
+
+    # With the bar closed, the result and hints stay in the field.
+    execute_script("arguments[0].click()", find("button[aria-label='Hide calculator']"))
+    assert_no_selector "[data-money-field-target='operators'][data-expanded]", visible: :all
+    within(field) { assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00" }
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
   test "shows the result of an expression only while one is typed" do
     amount = find("[data-money-field-target='amount']")
     preview = "[data-money-field-target='preview']"
@@ -253,6 +287,62 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
 
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12*4" }
     assert_selector "[data-money-field-target='preview']", exact_text: "= 48.00"
+  end
+
+  test "parentheses group part of an expression" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "2*(3+4"
+
+    # The group still open previews as if it were closed.
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 14.00"
+
+    amount.send_keys ")+1"
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 15.00"
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+
+    amount.send_keys :tab
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "15.00" }
+  end
+
+  test "an expression that cannot be read says so under the amount, whatever its length" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "1+2+3+4+5+6+7+8+9+10+11+12+13+14+15)"
+
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+    hint = find("[data-money-field-target='hint']", exact_text: "Not a valid amount")
+    assert_selector "[data-money-field-target='preview']", text: "", exact_text: true, visible: :all
+    # The hint has its own line, so the amount keeps the width of its row.
+    assert_operator hint.rect.y, :>, amount.rect.y + amount.rect.height - 1
+
+    amount.send_keys :backspace
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 120.00"
+  end
+
+  test "a character the field does not take shows why instead of nothing happening" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "12+4a"
+
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+4" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    # The result stays next to the amount, and privacy mode blurs only it.
+    assert_selector "[data-money-field-target='preview'].privacy-sensitive", exact_text: "= 16.00"
+    assert_no_selector "[data-money-field-target='hint'].privacy-sensitive", visible: :all
+
+    # The next accepted keystroke replaces the hint.
+    amount.send_keys "3"
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+  end
+
+  test "a second decimal point in one number shows why it was not taken" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "12.5."
+
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12.5" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "One decimal point per number"
+
+    # The hint fades on its own.
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all, wait: 4
   end
 
   test "a click alone on the calculator button from outside the field opens the row" do
