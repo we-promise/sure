@@ -15,7 +15,9 @@
                                         currency_source: "select[name='account[currency]']" %>
       </div>
 
-      <div class="flex items-center gap-2">
+      <%# items-stretch: a field next to an open calculator takes its height,
+          so the row stays even (the same in the expiry row below). %>
+      <div class="flex items-stretch gap-2">
         <%= credit_card_form.money_field :minimum_payment,
                                         label: t("credit_cards.form.minimum_payment"),
                                         placeholder: t("credit_cards.form.minimum_payment_placeholder"),
@@ -28,7 +30,7 @@
                                         step: 0.01 %>
       </div>
 
-      <div class="flex items-center gap-2">
+      <div class="flex items-stretch gap-2">
         <%= credit_card_form.date_field :expiration_date,
                                       label: t("credit_cards.form.expiration_date") %>
         <%= credit_card_form.money_field :annual_fee,
