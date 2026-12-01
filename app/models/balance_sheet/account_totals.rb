@@ -146,7 +146,14 @@ class BalanceSheet::AccountTotals
       if LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type)
         latest = account.entries.where(entryable_type: "Valuation").order(date: :desc, id: :desc).first
         return latest.amount if latest
-        return account.entries.excluding_split_parents.sum(:amount).to_d if account.entries.exists?
+        # A synced liability keeps the figure its bank reports: its entries are
+        # history, and summing them double counts whatever the bank's balance
+        # already reflects (a card at 19.66 read as -27.02). Only an account the
+        # import created has nothing else to go by, and there the entries are the
+        # disbursements a loan's debt consists of.
+        if !account.linked? && account.entries.exists?
+          return account.entries.excluding_split_parents.sum(:amount).to_d
+        end
       end
 
       account.balance
