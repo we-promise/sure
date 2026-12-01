@@ -122,6 +122,13 @@ export default class extends Controller {
     this.amountTarget.addEventListener("input", this.updateValidity);
     this.updateValidity();
 
+    // Text set without an input event (a script, some autofill) leaves that
+    // validity stale, so the browser's own check lets the form through.
+    // Checking again on submit, before Turbo sees it, keeps such text from
+    // being sent as typed ("12+4" read as 12 by Rails).
+    this.guardSubmit = this.guardSubmit.bind(this);
+    this.form?.addEventListener("submit", this.guardSubmit, true);
+
     // A currency source can change before this controller connects (a parent
     // controller syncing it in its own connect), and that "change" is missed.
     const source = this.#currencySourceElement();
@@ -141,6 +148,7 @@ export default class extends Controller {
 
   disconnect() {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
+    this.form?.removeEventListener("submit", this.guardSubmit, true);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.updateValidity);
     this.#cancelPendingCollapse();
@@ -155,6 +163,19 @@ export default class extends Controller {
 
     const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
     this.operatorsTarget.style.setProperty("--money-field-keyboard-inset", `${inset}px`);
+  }
+
+  guardSubmit(event) {
+    // A form or button that skips validation on purpose (a refresh-only
+    // submit) is left alone, as the browser would.
+    if (this.form.noValidate || event.submitter?.formNoValidate) return;
+
+    this.updateValidity();
+    if (this.amountTarget.checkValidity()) return;
+
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    this.amountTarget.reportValidity();
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -470,6 +491,10 @@ export default class extends Controller {
   normalizeAmount() {
     const raw = this.amountTarget.value;
     if (typeof raw !== "string" || raw.trim() === "") return;
+
+    // Text that came without an input event (a script, some autofill) still
+    // has the validity of what was there before; check it on leaving.
+    this.updateValidity();
 
     if (this.#isUnreadAfterCurrencySwitch()) return;
     // The new currency's lookup reformats the text when it lands; rounding

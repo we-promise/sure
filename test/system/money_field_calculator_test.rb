@@ -397,6 +397,32 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-separator-currency-value='EUR']"
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+3" }
     assert_selector "[data-money-field-target='amount']:invalid"
+
+    # Text set with no input event at all is checked on leaving the field.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.focus()
+      input.value = "5"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.value = "7+1"
+    JS
+    amount.send_keys :tab
+    assert_selector "[data-money-field-target='amount']:invalid"
+
+    # It is also checked again on submit, which stops the form.
+    blocked, message = evaluate_script(<<~JS)
+      (() => {
+        const input = document.querySelector("[data-money-field-target='amount']")
+        input.value = "5"
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+        input.value = "12+4"
+        const submit = new Event("submit", { bubbles: true, cancelable: true })
+        input.form.dispatchEvent(submit)
+        return [submit.defaultPrevented, input.validationMessage]
+      })()
+    JS
+    assert blocked, "the form should not submit an unread expression"
+    refute_empty message
   end
 
   test "a second decimal point in one number shows why it was not taken" do
