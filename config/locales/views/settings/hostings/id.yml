@@ -254,6 +254,7 @@ id:
         env_configured_message: Berhasil dikonfigurasi melalui variabel lingkungan CHIMNIE_API_KEY.
         label: Kunci API
         placeholder: Masukkan kunci API Chimnie Anda di sini
+        usage: "%{used} dari %{limit} permintaan bulanan digunakan"
       tiingo_settings:
         title: Tiingo
         description: Masukkan token API yang diberikan oleh Tiingo. Paket gratis mendukung 50 simbol unik per jam dengan data historis 30+ tahun.
