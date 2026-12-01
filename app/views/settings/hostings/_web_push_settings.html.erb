@@ -1,0 +1,70 @@
+<% env_public = ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].present? %>
+<% env_private = ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].present? %>
+<% env_subject = ENV["WEB_PUSH_VAPID_SUBJECT"].present? %>
+<% keys_from_env = env_public || env_private %>
+<% has_keys = Setting.web_push_vapid_public_key.present? || Setting.web_push_vapid_private_key.present? %>
+
+<div class="space-y-4">
+  <div>
+    <h2 class="font-medium mb-1"><%= t(".title") %></h2>
+    <% if env_public && env_private && env_subject %>
+      <p class="text-sm text-secondary"><%= t(".env_configured_message") %></p>
+    <% else %>
+      <p class="text-secondary text-sm"><%= t(".description") %></p>
+    <% end %>
+  </div>
+
+  <% unless keys_from_env %>
+    <div class="flex items-center justify-between gap-4">
+      <div class="space-y-1">
+        <p class="text-sm"><%= t(".generate_label") %></p>
+        <p class="text-secondary text-sm"><%= t(".generate_description") %></p>
+        <% if has_keys %>
+          <p class="text-sm text-warning"><%= t(".rotation_warning") %></p>
+        <% end %>
+      </div>
+      <%= button_to t(has_keys ? ".regenerate_button" : ".generate_button"),
+            generate_web_push_keys_settings_hosting_path,
+            method: :post,
+            class: "bg-gray-900 text-inverse text-sm font-medium rounded-lg px-4 py-2 whitespace-nowrap",
+            data: has_keys ? { turbo_confirm: {
+              title: t(".confirm_regenerate.title"),
+              body: t(".confirm_regenerate.body"),
+              accept: t(".regenerate_button"),
+              acceptClass: "w-full bg-red-600 text-inverse rounded-xl text-center p-[10px] border mb-2"
+            } } : {} %>
+    </div>
+  <% end %>
+
+  <%= styled_form_with model: Setting.new,
+                       url: settings_hosting_path,
+                       method: :patch,
+                       data: {
+                         controller: "auto-submit-form",
+                         "auto-submit-form-trigger-event-value": "blur"
+                       } do |form| %>
+    <div class="space-y-4">
+      <%= form.text_field :web_push_vapid_public_key,
+                          label: t(".public_key_label"),
+                          placeholder: t(".public_key_placeholder"),
+                          value: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence || Setting.web_push_vapid_public_key,
+                          disabled: env_public,
+                          data: { "auto-submit-form-target": "auto" } %>
+      <% has_private_key = env_private || Setting.web_push_vapid_private_key.present? %>
+      <%= form.text_field :web_push_vapid_private_key,
+                          label: t(".private_key_label"),
+                          type: "password",
+                          autocomplete: "new-password",
+                          placeholder: t(".private_key_placeholder"),
+                          value: has_private_key ? "********" : "",
+                          disabled: env_private,
+                          data: { "auto-submit-form-target": "auto" } %>
+      <%= form.text_field :web_push_vapid_subject,
+                          label: t(".subject_label"),
+                          placeholder: t(".subject_placeholder"),
+                          value: ENV["WEB_PUSH_VAPID_SUBJECT"].presence || Setting.web_push_vapid_subject,
+                          disabled: env_subject,
+                          data: { "auto-submit-form-target": "auto" } %>
+    </div>
+  <% end %>
+</div>

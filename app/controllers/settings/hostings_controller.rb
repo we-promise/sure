@@ -16,8 +16,8 @@ class Settings::HostingsController < ApplicationController
 
   guard_feature unless: -> { self_hosted? }
 
-  before_action :ensure_admin, only: [ :update, :clear_cache, :disconnect_external_assistant ]
-  before_action :ensure_instance_settings_manager, only: [ :update, :disconnect_external_assistant ]
+  before_action :ensure_admin, only: [ :update, :clear_cache, :disconnect_external_assistant, :generate_web_push_keys ]
+  before_action :ensure_instance_settings_manager, only: [ :update, :disconnect_external_assistant, :generate_web_push_keys ]
   before_action :ensure_super_admin_for_onboarding, only: :update
   before_action :ensure_super_admin, only: :reset_market_data
 
@@ -111,6 +111,8 @@ class Settings::HostingsController < ApplicationController
     if hosting_params.key?(:brand_fetch_high_res_logos)
       Setting.brand_fetch_high_res_logos = hosting_params[:brand_fetch_high_res_logos] == "1"
     end
+
+    update_web_push_settings
 
     update_encrypted_setting(:twelve_data_api_key)
 
@@ -364,6 +366,26 @@ class Settings::HostingsController < ApplicationController
     end
   end
 
+  # Creates a fresh VAPID keypair so self-hosters need no console. Replacing an
+  # existing pair invalidates browser subscriptions made with it; each browser
+  # re-subscribes the next time "Enable this device" is used.
+  def generate_web_push_keys
+    if ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].present? || ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].present?
+      return redirect_to settings_hosting_path, alert: t(".env_configured")
+    end
+
+    key = WebPush.generate_key
+    Setting.transaction do
+      Setting.web_push_vapid_public_key = key.public_key
+      Setting.web_push_vapid_private_key = key.private_key
+      if ENV["WEB_PUSH_VAPID_SUBJECT"].blank? && Setting.web_push_vapid_subject.blank?
+        Setting.web_push_vapid_subject = default_web_push_subject
+      end
+    end
+
+    redirect_to settings_hosting_path, notice: t(".success")
+  end
+
   def disconnect_external_assistant
     Setting.external_assistant_url = nil
     Setting.external_assistant_token = nil
@@ -380,7 +402,7 @@ class Settings::HostingsController < ApplicationController
     # Strong parameters for the self-hosting settings form.
     def hosting_params
       return ActionController::Parameters.new unless params.key?(:setting)
-      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
+      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :web_push_vapid_public_key, :web_push_vapid_private_key, :web_push_vapid_subject, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
     end
 
     def load_external_assistant_models
@@ -566,6 +588,27 @@ class Settings::HostingsController < ApplicationController
       Rails.logger.error(error.backtrace.join("\n"))
       MarketDataScheduler.capture_sync_failure(error, source: self.class.name, user: Current.user)
       flash[:alert] = t(".scheduler_sync_failed")
+    end
+
+    # The contact URI that push services use to reach the operator. Prefer the
+    # instance's own HTTPS URL; plain-HTTP installs fall back to the admin's email.
+    def default_web_push_subject
+      base = URI.parse(request.base_url)
+      return base.to_s if base.is_a?(URI::HTTPS) && base.host.present?
+
+      "mailto:#{Current.user.email}"
+    end
+
+    def update_web_push_settings
+      if hosting_params.key?(:web_push_vapid_public_key) && ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].blank?
+        Setting.web_push_vapid_public_key = hosting_params[:web_push_vapid_public_key].to_s.strip.presence
+      end
+
+      if hosting_params.key?(:web_push_vapid_subject) && ENV["WEB_PUSH_VAPID_SUBJECT"].blank?
+        Setting.web_push_vapid_subject = hosting_params[:web_push_vapid_subject].to_s.strip.presence
+      end
+
+      update_encrypted_setting(:web_push_vapid_private_key) if ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].blank?
     end
 
     def update_encrypted_setting(param_key)

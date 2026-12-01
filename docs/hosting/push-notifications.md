@@ -107,11 +107,17 @@ for both Rails and Sidekiq:
 | `WEB_PUSH_VAPID_PRIVATE_KEY` | Matching URL-safe Base64 private VAPID key; server-side only |
 | `WEB_PUSH_VAPID_SUBJECT` | Operator contact URI, such as `mailto:operator@example.com` or an HTTPS URL |
 
-Generate the key pair once with the maintained `web-push` gem, for example from
-your deployment's Rails console using `WebPush.generate_key`. Store its
+No shell is needed: open **Settings → Self-Hosting → Browser notifications**
+and select **Generate key pair**. The keys are stored encrypted in the instance
+settings and the contact URI defaults to your instance URL. You can also paste your
+own pair there. When an environment variable above is set, it takes precedence
+over the stored value and its field is disabled.
+
+Alternatively generate the key pair once with the maintained `web-push` gem, for
+example from your deployment's Rails console using `WebPush.generate_key`. Store its
 `public_key` and `private_key` in your secret store. Keep the same pair on web and
 worker processes and across deploys. Never commit the private key. Rotating the
-pair requires a new browser subscription; Enable this device replaces an old-key
+pair (including **Regenerate key pair**) requires a new browser subscription; Enable this device replaces an old-key
 subscription when the browser is next enabled.
 
 The application must be served over HTTPS, and workers must consume `high_priority` and `scheduled`.
