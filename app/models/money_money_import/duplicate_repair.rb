@@ -21,9 +21,11 @@ class MoneyMoneyImport::DuplicateRepair
   # another provider or a manual entry, which a merge must not delete.
   PROVIDER_SOURCES_EXCLUDED = IMPORTED_SOURCES
 
-  Result = Struct.new(:pairs, :moved, :skipped, :collapsed, :disabled, :destroyed, :warnings, keyword_init: true) do
+  Result = Struct.new(:pairs, :moved, :skipped, :collapsed, :disabled, :destroyed,
+                      :backfilled, :tagged, :untagged_ambiguous, :warnings, keyword_init: true) do
     def changed?
-      moved.positive? || collapsed.positive? || disabled.positive? || destroyed.positive?
+      moved.positive? || collapsed.positive? || disabled.positive? || destroyed.positive? ||
+        backfilled.positive? || tagged.positive?
     end
   end
 
@@ -35,7 +37,10 @@ class MoneyMoneyImport::DuplicateRepair
 
   def call
     result = Result.new(pairs: [], moved: 0, skipped: 0, collapsed: 0,
-                        disabled: 0, destroyed: 0, warnings: [])
+                        disabled: 0, destroyed: 0, backfilled: 0, tagged: 0,
+                        untagged_ambiguous: 0, warnings: [])
+    backfill_provenance(result)
+    tag_ambiguous_matches(result)
     merge_duplicate_accounts(result)
     collapse_imported_twins(result)
     result
@@ -43,7 +48,11 @@ class MoneyMoneyImport::DuplicateRepair
 
   def self.report(result, applied:)
     lines = []
-    lines << (applied ? "DRY RUN — nothing was written" : "APPLIED")
+    lines << (applied ? "APPLIED" : "DRY RUN — nothing was written")
+    lines << ""
+    lines << "Rows given a source marker: #{result.backfilled}"
+    lines << "Ambiguous bookings tagged for review: #{result.tagged} " \
+             "(#{result.untagged_ambiguous} reported rows could not be matched to a row; see warnings)"
     lines << ""
     lines << "Duplicate account pairs: #{result.pairs.size}"
     result.pairs.each do |pair|
@@ -55,6 +64,7 @@ class MoneyMoneyImport::DuplicateRepair
     lines << "Imported twins of a bank booking removed: #{result.collapsed}"
     lines << "Accounts disabled: #{result.disabled}"
     lines << "Accounts destroyed: #{result.destroyed}"
+
     unless result.warnings.empty?
       lines << ""
       lines << "Warnings:"
@@ -181,6 +191,79 @@ class MoneyMoneyImport::DuplicateRepair
         imported.destroy! if apply?
         result.collapsed += 1
       end
+    end
+
+    # The first import wrote rows without a source marker, which is why "did a
+    # bank or a file write this?" was unanswerable. The import_id is there, so
+    # the marker is a one-line backfill rather than a guess.
+    def backfill_provenance(result)
+      scope = Entry.where(source: IMPORTED_SOURCES).where.not(import_id: nil)
+      scope = scope.where(account_id: accounts.select(:id)) if family
+
+      result.backfilled = scope.count
+      scope.update_all(source: MoneyMoneyImport::ENTRY_SOURCE) if apply?
+    end
+
+    # The rows an import already refused to guess between are long imported; no
+    # tag was written for them because the tag only exists from this version on.
+    # They are re-created here from the import's own report, which names the
+    # account, day, amount and payee of every one, so the tag link in the UI
+    # finally has something to show.
+    def tag_ambiguous_matches(result)
+      imports.each do |import|
+        reported = Array(import.summary["ambiguous_matches"])
+        reported.each do |match|
+          entry = ambiguous_entry_for(import, match)
+          if entry.nil? || entry.entryable_type != "Transaction"
+            result.untagged_ambiguous += 1
+            result.warnings << "#{import.id}: no row for the ambiguous booking " \
+                              "#{match['date']} #{match['amount']} #{match['name']}; " \
+                              "it may have been merged or deleted already"
+            next
+          end
+
+          next if entry.entryable.taggings.exists?(tag_id: ambiguous_tag_for(import).id)
+
+          tag_ambiguous_entry(entry, match, import) if apply?
+          result.tagged += 1
+        end
+      end
+    end
+
+    def ambiguous_entry_for(import, match)
+      account = import.family.accounts.find_by(name: match["account"])
+      return if account.nil? || match["date"].blank? || match["amount"].blank?
+
+      account.entries
+        .where(entryable_type: "Transaction", parent_entry_id: nil, import_id: import.id)
+        .where(date: match["date"], amount: BigDecimal(match["amount"].to_s), name: match["name"])
+        .order(:id)
+        .first
+    end
+
+    def tag_ambiguous_entry(entry, match, import)
+      transaction = entry.entryable
+      transaction.taggings.find_or_create_by!(tag: ambiguous_tag_for(import))
+      transaction.update!(extra: transaction.extra.to_h.deep_merge(
+        "import_match_failure" => {
+          "import_id" => entry.import_id,
+          "candidates" => Array(match["candidates"])
+        }
+      ))
+    end
+
+    # One tag per import, with the same name the importer writes, so the link on
+    # the success page and a freshly imported batch share it.
+    def ambiguous_tag_for(import)
+      name = "#{Family::DataImporter::AMBIGUOUS_TAG_PREFIX}#{import.id}"
+      import.family.tags.find_or_create_by!(name: name) do |tag|
+        tag.color = Tag::COLORS.first
+      end
+    end
+
+    def imports
+      scope = MoneyMoneyImport.order(:created_at)
+      family ? scope.where(family_id: family.id) : scope
     end
 
     def iban_for(account)

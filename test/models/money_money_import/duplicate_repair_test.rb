@@ -34,6 +34,80 @@ class MoneyMoneyImport::DuplicateRepairTest < ActiveSupport::TestCase
     assert_equal 0, result.disabled, "nothing was done, so nothing was reported as done"
   end
 
+  test "the report says which mode it ran in" do
+    dry = repair.call
+    applied = repair(apply: true).call
+
+    dry_report = MoneyMoneyImport::DuplicateRepair.report(dry, applied: false)
+    applied_report = MoneyMoneyImport::DuplicateRepair.report(applied, applied: true)
+
+    assert_match "DRY RUN", dry_report
+    assert_no_match(/\AAPPLIED/, dry_report)
+    assert_match(/\AAPPLIED/, applied_report)
+    assert_no_match "DRY RUN", applied_report
+  end
+
+  test "rows the old import left without a source get one" do
+    entry = booking(@twin, amount: 25, name: "Brot")
+    entry.update!(import_id: @import.id)
+
+    result = repair.call
+
+    assert_equal 1, result.backfilled
+    assert_nil entry.reload.source, "a dry run writes nothing"
+
+    repair(apply: true).call
+
+    assert_equal MoneyMoneyImport::ENTRY_SOURCE, entry.reload.source
+  end
+
+  # The 120 rows already sit in the database and are not re-imported, so the tag
+  # has to be backfilled from the import's own report or it never appears.
+  test "the bookings an earlier import could not match are tagged afterwards" do
+    entry = booking(@twin, amount: 1, name: "B.O. Lorenzen", date: Date.new(2025, 6, 16))
+    entry.update!(import_id: @import.id)
+    @import.update!(summary: {
+      "ambiguous_matches" => [ {
+        "account" => "Savings", "date" => "2025-06-16", "amount" => "1.0",
+        "name" => "B.O. Lorenzen", "candidates" => %w[2079013987 2079544883]
+      } ]
+    })
+
+    result = repair.call
+
+    assert_equal 1, result.tagged
+    assert_empty entry.entryable.tags, "a dry run tags nothing"
+
+    repair(apply: true).call
+
+    tag = entry.entryable.tags.reload.sole
+    assert_equal "import-match-failure-#{@import.id}", tag.name
+    assert_equal %w[2079013987 2079544883],
+      entry.entryable.reload.extra.dig("import_match_failure", "candidates")
+  end
+
+  test "a reported ambiguous booking that no longer exists is a warning, not a guess" do
+    @import.update!(summary: {
+      "ambiguous_matches" => [ {
+        "account" => "Savings", "date" => "2025-06-16", "amount" => "1.0",
+        "name" => "gone", "candidates" => []
+      } ]
+    })
+
+    result = repair(apply: true).call
+
+    assert_equal 0, result.tagged
+    assert_equal 1, result.untagged_ambiguous
+    assert(result.warnings.any? { |warning| warning.include?("gone") })
+  end
+
+  test "the repair is runnable as a script, not only as a rake task" do
+    script = Rails.root.join("script/moneymoney_merge_duplicates")
+
+    assert File.exist?(script), "the runbook names this path"
+    assert File.executable?(script)
+  end
+
   test "applying moves the bookings onto the bank account and disables the twin" do
     booking(@twin, amount: 25, name: "Brot")
 
