@@ -366,7 +366,9 @@ class CreditCard < ApplicationRecord
     # records hold more than the printed bill.
     #
     # A part is nil when it holds an entry we cannot add up in the account's own
-    # currency, or when the balance records have not been built yet.
+    # currency, or when the balance records have not been built yet. A printed
+    # balance still stands for the close then, but the adjustments and the
+    # statement gap, which are measured from the records, stay nil.
     def statement_ledger(as_of:, last_close:)
       currency = account.currency
       scoped = account.entries.excluding_pending.excluding_split_parents
@@ -377,7 +379,7 @@ class CreditCard < ApplicationRecord
       window_known = all_in_currency?(window_scope, currency)
 
       recorded_close = closed_known ? balance_record_on_or_before(last_close, closed_scope) : nil
-      closed = closed_known ? (printed_closing_balance(last_close) || recorded_close) : nil
+      closed = printed_closing_balance(last_close) || recorded_close
 
       transactions = window_scope.where(entryable_type: "Transaction")
       charges = window_known ? BigDecimal(transactions.where("amount > 0").sum(:amount).to_s) : nil
