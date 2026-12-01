@@ -113,6 +113,19 @@ class Entry < ApplicationRecord
     joins(:account).where(accounts: { status: [ "draft", "active" ] })
   }
 
+  # Entries that count in income and spending reports: those of visible
+  # accounts, plus a disabled account's entries dated before it was disabled
+  # (the same cutoff the net-worth series uses).
+  scope :reportable, -> { joins(:account).where(reportable_sql) }
+
+  def self.reportable_sql(entries_alias = "entries", accounts_alias = "accounts")
+    <<~SQL.squish
+      (#{accounts_alias}.status IN ('draft', 'active')
+        OR (#{accounts_alias}.status = 'disabled'
+          AND #{entries_alias}.date < COALESCE(#{accounts_alias}.disabled_at, #{accounts_alias}.updated_at)::date))
+    SQL
+  end
+
   scope :chronological, -> {
     order(
       date: :asc,

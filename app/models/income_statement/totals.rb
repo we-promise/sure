@@ -1,6 +1,7 @@
 class IncomeStatement::Totals
-  # Bump when TotalsRow changes: persisted rows must deserialize with this shape.
-  CACHE_VERSION = "v4"
+  # Bump when TotalsRow changes (persisted rows must deserialize with this
+  # shape) or when which entries count changes.
+  CACHE_VERSION = "v5"
 
   include IncomeStatement::ScopedTransactionsQuery
 
@@ -90,7 +91,7 @@ class IncomeStatement::Totals
         WHERE at.kind NOT IN (#{budget_excluded_kinds_sql})
           AND ae.excluded = false
           AND a.family_id = :family_id
-          AND a.status IN ('draft', 'active')
+          AND #{Entry.reportable_sql("ae", "a")}
           AND a.exclude_from_reports = false
           #{exclude_tax_advantaged_sql}
           #{include_finance_accounts_sql}
@@ -115,7 +116,7 @@ class IncomeStatement::Totals
           #{investment_activity_label_sql("at")}
           AND ae.excluded = false
           AND a.family_id = :family_id
-          AND a.status IN ('draft', 'active')
+          AND #{Entry.reportable_sql("ae", "a")}
           AND a.exclude_from_reports = false
           #{exclude_tax_advantaged_sql}
           #{include_finance_accounts_sql}
