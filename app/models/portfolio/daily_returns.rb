@@ -262,18 +262,41 @@ class Portfolio::DailyReturns
     SQL
   end
 
-  # A journal out (a Transfer-labelled trade with no cash value) that nothing
-  # prices on its day: no holdings row and no price on the trade, its units then
-  # counting in the day's net sale, or a holdings row at 0, which values it
-  # whatever the trade says. Its units are valued at nothing. Takes the aliases
-  # of the entry, its trade, the holdings row it moved and the day's net trades
-  # in the security (net_qty), as each query names them.
+  # A security journal: a Transfer-labelled trade with no cash amount.
+  #
+  # Deliberately NOT every Trade classified external -- the flow classifier
+  # makes a Contribution or Withdrawal labelled Trade external too, and those
+  # carry a real cash amount that must keep flowing at its amount rather than
+  # being revalued from a position.
+  #
+  # The amount is checked as well as the label, and it is not belt and braces.
+  # A Transfer-labelled trade that carries `amount = qty x price` is ordinary
+  # -- the onchain processor, the web edit form, the API update and any Buy
+  # relabelled Transfer all write one -- and for those the balance calculator
+  # has already booked a cash-settled purchase, so the close does not move and
+  # there is no market flow to take the value out of. Valued from the position
+  # anyway, a 500 purchase in a 1,000 account read as external_flow 500,
+  # market -500, denominator 1,500 and a -33% day, with `unexplained` at 0:
+  # a phantom loss that reconciles, which the drivers table cannot flag.
+  #
+  # Takes the aliases of the entry and its trade, as each query names them.
+  def self.journal_sql(entry:, trade:)
+    "#{entry}.entryable_type = 'Trade' " \
+      "AND #{trade}.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' " \
+      "AND #{entry}.amount = 0"
+  end
+
+  # A journal out (.journal_sql) that nothing prices on its day: no holdings
+  # row and no price on the trade, its units then counting in the day's net
+  # sale, or a holdings row at 0, which values it whatever the trade says. Its
+  # units are valued at nothing. Narrower than the private
+  # #journal_out_unpriced_sql, which has no trade-price or net-sale arms. Takes
+  # the aliases of the entry, its trade, the holdings row it moved and the day's
+  # net trades in the security (net_qty), as each query names them.
   # InvestmentStatement#period_return_opening_trades_sql reads it too.
   def self.unpriced_journal_out_sql(entry:, trade:, holding:, unheld_day:)
     <<~SQL.squish
-      (#{entry}.entryable_type = 'Trade'
-       AND #{trade}.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}'
-       AND #{entry}.amount = 0
+      (#{journal_sql(entry: entry, trade: trade)}
        AND #{trade}.qty < 0
        AND ((#{holding}.price IS NULL AND NOT COALESCE(#{trade}.price > 0, false)
              AND #{unheld_day}.net_qty < 0)
@@ -1344,30 +1367,16 @@ class Portfolio::DailyReturns
       "#{fragment(:flow_class_sql)} IN ('external_inflow', 'external_outflow')"
     end
 
+    # A journal out with no positive price on its holdings row. Broader than
+    # .unpriced_journal_out_sql: no trade-price or net-sale arms, and the caller
+    # adds journal_predicate.
     def journal_out_unpriced_sql
       "(trades.qty < 0 AND (journal_holdings.price IS NULL OR journal_holdings.price <= 0))"
     end
 
-    # A security journal: a Transfer-labelled trade with no cash amount.
-    #
-    # Deliberately NOT every Trade classified external -- the flow classifier
-    # makes a Contribution or Withdrawal labelled Trade external too, and those
-    # carry a real cash amount that must keep flowing at its amount rather than
-    # being revalued from a position.
-    #
-    # The amount is checked as well as the label, and it is not belt and braces.
-    # A Transfer-labelled trade that carries `amount = qty x price` is ordinary
-    # -- the onchain processor, the web edit form, the API update and any Buy
-    # relabelled Transfer all write one -- and for those the balance calculator
-    # has already booked a cash-settled purchase, so the close does not move and
-    # there is no market flow to take the value out of. Valued from the position
-    # anyway, a 500 purchase in a 1,000 account read as external_flow 500,
-    # market -500, denominator 1,500 and a -33% day, with `unexplained` at 0:
-    # a phantom loss that reconciles, which the drivers table cannot flag.
+    # A security journal in this query's aliases; see .journal_sql.
     def journal_predicate
-      "entries.entryable_type = 'Trade' " \
-        "AND trades.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' " \
-        "AND entries.amount = 0"
+      self.class.journal_sql(entry: "entries", trade: "trades")
     end
 
     def income_by_security_query
