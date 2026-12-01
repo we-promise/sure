@@ -45,6 +45,12 @@ module MoneyMoneyImport::RuleParser
 
   KNOWN_FIELDS = (FIELD_TO_CONDITION.keys + UNSUPPORTED_FIELDS).freeze
 
+  # MoneyMoney's numeric operators, e.g. `amount<1` or `amount=100`. Sure has an
+  # amount condition, but the importer does not map MoneyMoney's cents/€ units,
+  # so pretending `amount<1` were a word match would silently change the rule.
+  COMPARISON_OPERATORS = %w[< > <= >= = !=].freeze
+  COMPARISON_FIELDS = %w[amount].freeze
+
   # AST nodes. `Term` carries the field the source named (nil for a bare word)
   # and the raw literal; the pattern is derived when compiling.
   Term = Data.define(:field, :literal)
@@ -178,6 +184,10 @@ module MoneyMoneyImport::RuleParser
     "ae" => "ä", "oe" => "ö", "ue" => "ü", "ss" => "ß"
   }.freeze
 
+  # The other direction: a term written with an umlaut has to find the folded
+  # spelling too ("Bäckerei" ↔ "Baeckerei").
+  UMLAUTS = DIGRAPHS.invert.freeze
+
   def escape_word(word)
     escaped = word.gsub(/[.\\+^$(){}\[\]|]/) { |character| "\\#{character}" }
     fold_digraphs(escaped.gsub("?", ".").gsub("*", ".*"))
@@ -190,12 +200,15 @@ module MoneyMoneyImport::RuleParser
     index = 0
     while index < text.length
       pair = text[index, 2]
-      char = DIGRAPHS[pair]
-      if char
-        result << "(?:#{pair}|#{char})"
+      char = text[index]
+      if DIGRAPHS[pair]
+        result << "(?:#{pair}|#{DIGRAPHS[pair]})"
         index += 2
+      elsif UMLAUTS[char]
+        result << "(?:#{char}|#{UMLAUTS[char]})"
+        index += 1
       else
-        result << text[index]
+        result << char
         index += 1
       end
     end
@@ -269,6 +282,8 @@ module MoneyMoneyImport::RuleParser
       when "!"
         tokens << [ :not, character ]
         index += 1
+      when "<", ">", "="
+        index += 1 # an operator without a field is not a term
       else
         word, index = read_word(expression, index)
         if word.casecmp?("AND")
@@ -277,6 +292,9 @@ module MoneyMoneyImport::RuleParser
           tokens << [ :or, word ]
         elsif word.casecmp?("NOT")
           tokens << [ :not, word ]
+        elsif COMPARISON_FIELDS.include?(word) && comparison_operator_at?(expression, index)
+          index = read_comparison(expression, index)
+          tokens << [ :operand, word ]
         elsif expression[index] == ":" && KNOWN_FIELDS.include?(word)
           index += 1
           tokens << [ :field, word ]
@@ -319,10 +337,8 @@ module MoneyMoneyImport::RuleParser
 
     while index < expression.length
       character = expression[index]
-      if character == "\\" && index + 1 < expression.length
-        value << expression[index + 1]
-        index += 2
-      elsif character == "/"
+      if character == "/"
+        # Verbatim: a backslash stays in the pattern, so /GA\s+NR/ keeps its \s.
         return [ value, index + 1 ]
       else
         value << character
@@ -335,9 +351,24 @@ module MoneyMoneyImport::RuleParser
 
   def read_word(expression, index)
     start = index
-    index += 1 while index < expression.length && expression[index] !~ /[\s()":!]/
+    index += 1 while index < expression.length && expression[index] !~ /[\s()":!<>=]/
 
     [ expression[start...index], index ]
+  end
+
+  def comparison_operator_at?(expression, index)
+    COMPARISON_OPERATORS.any? { |operator| expression[index, operator.length] == operator }
+  end
+
+  # Consumes `amount<1` (or `amount=100`) up to the next delimiter.
+  def read_comparison(expression, index)
+    index += 1 while index < expression.length && expression[index] !~ /[\s()]/
+    index
+  end
+
+  # Comparison operands a rule uses, so the caller can report the loss.
+  def unsupported_operands(expression)
+    tokenize(expression.to_s).count { |token| token.first == :operand }
   end
 
   # Recursive-descent parser producing the AST above.
@@ -401,6 +432,9 @@ module MoneyMoneyImport::RuleParser
         when :regex
           consume
           Regex.new(field: nil, pattern: token.last)
+        when :operand
+          consume
+          nil
         when :literal
           consume
           Term.new(field: nil, literal: token.last)
