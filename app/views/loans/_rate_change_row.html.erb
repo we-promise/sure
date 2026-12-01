@@ -3,9 +3,8 @@
 <%# `disabled` is set server-side for a fixed loan so the row is not submitted
     even without JavaScript; the Stimulus controller toggles it from there. %>
 <%# Below sm the date, the rate and Remove each take a line: squeezed into
-    one line on a phone, the rate (with its symbol and calculator button)
-    was only about 60 px wide. From sm up the row is unchanged; the date
-    takes the rate's height when its calculator is open. %>
+    one line on a phone, the rate was too narrow to read. From sm up the row
+    is unchanged. %>
 <div class="flex items-stretch gap-2 max-sm:flex-wrap" data-rate-change-row>
   <%# contents: from sm up the wrapper is invisible to the layout, as before. %>
   <div class="contents max-sm:block max-sm:basis-full">
@@ -15,10 +14,12 @@
                value: effective_date, disabled: disabled %>
   </div>
 
-  <%# A decimal field, so "3,5" is read as 3.5; it has no id because the row
-      is also the template every added row is cloned from. %>
+  <%# A decimal field, so "3,5" is read as 3.5, without the calculator (a
+      rate is typed, not worked out); it has no id because the row is also
+      the template every added row is cloned from. %>
   <%= fields :rate_change, builder: StyledFormBuilder do |rate_form| %>
     <%= rate_form.decimal_field :rate,
+          calculator: false,
           label: t("loans.form.rate_change_rate"),
           aria: { label: t("loans.form.rate_change_rate") },
           name: "account[accountable_attributes][rate_changes][][rate]",

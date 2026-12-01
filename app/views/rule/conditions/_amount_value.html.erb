@@ -6,6 +6,7 @@
 <% amount, precision = money_field_value(condition.filter.type == "number" ? condition.value : nil, min_precision: 2) %>
 <%= fields form.object_name, builder: StyledFormBuilder do |value_form| %>
   <%= value_form.money_field :value,
+        calculator: false,
         value: amount,
         label: t("rule.conditions.amount_value.label"),
         label_class: "sr-only",

@@ -4,7 +4,7 @@
     row (its parent option is off) submits nothing, so its value is kept.
     number_key adds the row's own number (e.g. a grace period in days), its
     min and max from Family::BayesSettings::RANGES: a whole number stays a
-    number input, a decimal is a decimal_field. %>
+    number input, a decimal is a decimal_field without the calculator. %>
 <div class="<%= class_names("flex flex-1 items-center justify-between gap-x-4 min-w-0", "pl-6" => indent) %>">
   <label class="flex flex-1 items-start gap-2 cursor-pointer min-w-0">
     <%= hidden_field_tag "bayes_settings[#{key}]", "0", id: nil, disabled: disabled %>
@@ -34,6 +34,7 @@
     <% else %>
       <%= fields :bayes_settings, builder: StyledFormBuilder do |number_form| %>
         <%= number_form.decimal_field number_key,
+              calculator: false,
               value: settings.public_send(number_key), id: nil, autocomplete: "off",
               disabled: disabled || !settings.public_send(key),
               label: label, label_class: "sr-only", aria: { label: label },

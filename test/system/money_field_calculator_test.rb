@@ -168,9 +168,10 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     end
 
     # Each button controls its own field's row, even where fields are
-    # rendered alike (a row cloned from a template).
+    # rendered alike (a row cloned from a template). A calculator-free field
+    # (the amount filter) has neither.
     pairs = page.evaluate_script(<<~JS)
-      Array.from(document.querySelectorAll("[data-controller='money-field']")).map((field) => [
+      Array.from(document.querySelectorAll("[data-controller='money-field']:has([data-money-field-target='toggle'])")).map((field) => [
         field.querySelector("[data-money-field-target='toggle']").getAttribute("aria-controls"),
         field.querySelector("[data-money-field-target='operators']").id
       ])
