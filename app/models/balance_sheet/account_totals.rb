@@ -137,13 +137,16 @@ class BalanceSheet::AccountTotals
         return latest.amount if latest
       end
 
-      # A liability is its ledger: the balance is the sum of the entries an
-      # import wrote (the opening anchor plus the bookings). The importer uses
-      # exactly that sum for the cache, so a stale cache here is the same class
-      # of bug as the property above — 120 000 of loan reading as 0. An account
-      # with no entries at all has nothing to derive from and keeps its cache.
-      if LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type) && account.entries.exists?
-        return account.entries.excluding_split_parents.sum(:amount).to_d
+      # A liability is its latest valuation when it has one (an anchor says what
+      # is owed now), and only otherwise the sum of its entries — the shape an
+      # import leaves behind: a loan with no balance history, whose entries are
+      # the disbursements (120 000 of debt reading as 0 in the cache). Summing a
+      # liability that *does* have an anchor adds the bookings on top of a figure
+      # that already contains them: a credit card at 19.66 read as -27.02.
+      if LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type)
+        latest = account.entries.where(entryable_type: "Valuation").order(date: :desc, id: :desc).first
+        return latest.amount if latest
+        return account.entries.excluding_split_parents.sum(:amount).to_d if account.entries.exists?
       end
 
       account.balance
