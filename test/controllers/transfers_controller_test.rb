@@ -642,6 +642,25 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert Transfer.exists?(inflow_transaction_id: inflow.entryable_id, outflow_transaction_id: other_outflow.entryable_id)
   end
 
+  # Reject takes the transfer row before inserting the rejection; removing in
+  # the other order lets the two deadlock on the row and the unique index.
+  test "removing a transfer locks it before recording the rejection" do
+    transfer = transfers(:one)
+    statements = []
+    record = ->(*, payload) do
+      sql = payload[:sql]
+      statements << sql if sql.include?("FOR UPDATE") || sql.include?('INSERT INTO "rejected_transfers"')
+    end
+
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
+      delete transfer_url(transfer)
+    end
+
+    assert_redirected_to transactions_url
+    assert_match(/FROM "transfers".*FOR UPDATE/, statements.first)
+    assert statements.any? { |sql| sql.include?('INSERT INTO "rejected_transfers"') }
+  end
+
   test "can create transfer with tags on both sides" do
     tag = tags(:one)
 
