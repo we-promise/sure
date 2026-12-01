@@ -79,7 +79,9 @@ class StyledFormBuilderTest < ActionView::TestCase
       builder = StyledFormBuilder.new(:loan, nil, self, {})
       field = Nokogiri::HTML.fragment(builder.decimal_field(:interest_rate, label: "Zins", value: 6, step: 0.005))
 
-      assert_equal "6,000", field.at("input[name='loan[interest_rate]']")["value"]
+      # Written with a dot, which a submit without JavaScript reads right; the
+      # field shows it with the comma once it connects.
+      assert_equal "6.000", field.at("input[name='loan[interest_rate]']")["value"]
       assert_equal ",", field.at("[data-controller='money-field']")["data-money-field-separator-value"]
       assert_equal ".", field.at("[data-controller='money-field']")["data-money-field-delimiter-value"]
     end
@@ -118,10 +120,13 @@ class StyledFormBuilderTest < ActionView::TestCase
     assert_equal "-9007199254740991", container["data-money-field-min-value"]
   end
 
-  test "a saved amount is shown with its currency's decimal separator" do
+  # The server writes a dot, which a submit without JavaScript reads right
+  # ("12,50" would be saved as 12); the field shows the comma once connected.
+  test "a saved amount is written with a dot and its currency's separator for display" do
     builder = StyledFormBuilder.new(:entry, Entry.new(amount: 12.5, currency: "EUR"), self, {})
     field = Nokogiri::HTML.fragment(builder.money_field(:amount, label: "Amount"))
 
-    assert_equal "12,50", field.at("input[name='entry[amount]']")["value"]
+    assert_equal "12.50", field.at("input[name='entry[amount]']")["value"]
+    assert_equal ",", field.at("[data-controller~='money-field']")["data-money-field-separator-value"]
   end
 end

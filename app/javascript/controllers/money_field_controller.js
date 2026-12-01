@@ -92,6 +92,11 @@ export default class extends Controller {
     this.canonicalizeForSubmit = this.canonicalizeForSubmit.bind(this);
     this.form?.addEventListener("formdata", this.canonicalizeForSubmit);
 
+    // The server writes a saved number with a dot, which a submit without
+    // JavaScript reads right ("12,50" would be saved as 12); it is shown
+    // here with the separator the field reads.
+    this.#showWithSeparator();
+
     // The field is a plain text input (not type="number"), so nothing else
     // stops a second decimal separator from being typed — and an amount
     // evaluateAmountExpression rejects (more than one comma/dot) is left
@@ -149,6 +154,13 @@ export default class extends Controller {
     clearTimeout(this.hintTimer);
     window.visualViewport?.removeEventListener("resize", this.updateKeyboardInset);
     window.visualViewport?.removeEventListener("scroll", this.updateKeyboardInset);
+  }
+
+  #showWithSeparator() {
+    const text = this.amountTarget.value;
+    if (this.separatorValue === "," && /^\s*-?\d+\.\d+\s*$/.test(text)) {
+      this.amountTarget.value = text.replace(".", ",");
+    }
   }
 
   updateKeyboardInset() {

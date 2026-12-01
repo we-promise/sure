@@ -61,8 +61,9 @@ class RecurringTransactionsControllerTest < ActionDispatch::IntegrationTest
                                                   name: "STREAMBOX", entryable: Transaction.new)
     get new_recurring_transaction_url(entry_id: entry.id), headers: { "Turbo-Frame" => "modal" }
     assert_select "select[name=?] option[selected][value=?]", "recurring_transaction[currency]", "EUR"
-    # Shown the way a euro amount is written; the field submits 12.50.
-    assert_select "input[name=?][value=?]", "recurring_transaction[amount]", "12,50"
+    # Written with a dot, so a submit without JavaScript reads it right; the
+    # field shows it the way a euro amount is written once it connects.
+    assert_select "input[name=?][value=?]", "recurring_transaction[amount]", "12.50"
 
     get edit_recurring_transaction_url(@recurring_transaction), headers: { "Turbo-Frame" => "modal" }
     assert_select "select[name=?][disabled] option[selected][value=?]", "recurring_transaction[currency]", @recurring_transaction.currency
