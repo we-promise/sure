@@ -513,7 +513,6 @@ export default class extends Controller {
   // should never be ignored or rejected without the user seeing why. A
   // single amount or an empty field shows nothing.
   updatePreview() {
-    if (!this.hasPreviewTarget) return;
     this.#clearHint();
     // Leaving the field by a press evaluates the amount (see normalizeAmount),
     // which would empty the preview and, in a narrow field, remove its line.

@@ -334,6 +334,26 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
   end
 
+  # calculator: false renders no button, operator row or result slot; this
+  # strips them from a rendered field to stand in for one.
+  test "a field without the calculator still says why its text is not taken" do
+    execute_script(<<~JS)
+      document.querySelectorAll("[data-money-field-target='preview'], [data-money-field-target='toggle'], [data-money-field-target='operators']")
+        .forEach((element) => element.remove())
+    JS
+    amount = find("[data-money-field-target='amount']")
+
+    amount.send_keys "1+2)"
+    assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
+
+    amount.send_keys :backspace
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+
+    amount.send_keys "a"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "1+2" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+  end
+
   test "a second decimal point in one number shows why it was not taken" do
     amount = find("[data-money-field-target='amount']")
     amount.send_keys "12.5."
