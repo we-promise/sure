@@ -292,11 +292,12 @@ class Account::ProviderImportAdapter
       # once a pending transaction is booked and send only another account
       # id, and replacing it would lose what an earlier sync captured.
       # A claimed scheduled or pending entry the user protected follows the
-      # protected path's rule instead: only blank columns are filled.
+      # protected path's rule instead: only blank columns are filled, and an
+      # excluded or import-locked one is left alone.
       if counterparty.present? && entry.entryable.is_a?(Transaction)
         transaction = entry.transaction
         if entry.persisted? && entry.protected_from_sync?
-          if !entry.import_locked? && same_counterparty_or_blank?(transaction, counterparty)
+          if !entry.import_locked? && !entry.excluded? && same_counterparty_or_blank?(transaction, counterparty)
             counterparty.each { |attribute, value| transaction[attribute] = value if transaction[attribute].blank? }
           end
         elsif counterparty[:counterparty_identifier_scheme] == "IBAN" || transaction.counterparty_identifier_scheme != "IBAN"

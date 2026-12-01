@@ -1297,8 +1297,9 @@ class EnableBankingItem::Importer
     #   data later) still collapses to one, otherwise the pending and booked
     #   copies of the same transaction would both survive.
     # - by entry_reference, when at least two booked rows with distinct
-    #   references remain. Pending and reference-less copies of that content
-    #   are dropped then: they can't be attributed to one of the booked rows.
+    #   references remain. A pending copy with one of those references joins
+    #   that row; other pending and reference-less copies of that content are
+    #   dropped then: they can't be attributed to one of the booked rows.
     def deduplicate_api_transactions(transactions)
       normalized = transactions.map(&:with_indifferent_access)
 
@@ -1336,7 +1337,15 @@ class EnableBankingItem::Importer
 
       result = keyed_with_index.values.flat_map do |group|
         reference_groups = group.select { |tx, _index| distinct_booked_reference?(tx) }.group_by { |tx, _index| tx[:entry_reference] }
-        subgroups = reference_groups.size >= 2 ? reference_groups.values : [ group ]
+        subgroups = if reference_groups.size >= 2
+          # A pending copy carrying one booked row's reference belongs to that
+          # row and can donate its counterparty to it.
+          reference_groups.map do |reference, booked|
+            booked + group.select { |tx, _index| !distinct_booked_reference?(tx) && tx[:entry_reference] == reference }
+          end
+        else
+          [ group ]
+        end
 
         duplicates_removed += group.size - subgroups.size
         subgroups.map { |subgroup| duplicate_group_representative(subgroup) }
@@ -1395,7 +1404,16 @@ class EnableBankingItem::Importer
 
           key == account_key && !counterparty_iban?(merged[key]) && counterparty_iban?(copy[key])
         end
-        merged[key] = donor.with_indifferent_access[key] if donor
+        next unless donor
+
+        donated = donor.with_indifferent_access[key]
+        # A booked account without an IBAN keeps its other identifiers and
+        # only gains the copy's IBAN.
+        merged[key] = if merged[key].is_a?(Hash) && donated.is_a?(Hash)
+          merged[key].with_indifferent_access.merge(iban: donated.with_indifferent_access[:iban])
+        else
+          donated
+        end
       end
     end
 
