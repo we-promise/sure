@@ -268,10 +268,54 @@ class CreditCard < ApplicationRecord
   end
 
   # The interest the cycle that opened after `last_close` has accrued through
-  # `as_of`, or through the cycle's own close once that has passed, by the
-  # rules of cycle_interest.
-  def cycle_interest_money(last_close:, as_of: Date.current)
-    cycle_interest(last_close: last_close, as_of: as_of)&.first
+  # `as_of`, what it will have accrued by `accrue_to` (each capped at the
+  # cycle's own close), and the cycle's grace (see cycle_grace; nil for a
+  # cycle with no days yet). Each day charges its balance at the daily
+  # rate of the card's basis: a charge counts from the day it posts, a
+  # payment or other credit from the day after, and a day in credit charges
+  # nothing. Each day is charged at the APR in force on it, so an intro
+  # rate's expiry splits the cycle. The days are summed and rounded once.
+  #
+  # Nothing accrues when the statement that closed on `last_close`, and the
+  # one before it, were each paid in full by their due dates: after a carried
+  # statement, issuers charge residual interest for one more cycle. An earlier
+  # statement that cannot be read counts as not carried. Until the statement
+  # is paid, the figures show what the cycle is accruing, which is what it
+  # costs if the payment misses that date.
+  #
+  # Both read only the entries and balance records up to `as_of`: a payment
+  # dated later has not been made, so it neither waives the interest nor
+  # lowers the balance, and the days after `as_of` keep that day's balance.
+  #
+  # nil without an APR, when an entry is in another currency, or when the
+  # balance records have not been built yet or end before an entry up to the
+  # cycle's last day.
+  def cycle_interest(last_close:, as_of:, accrue_to: as_of)
+    return nil if apr.blank? || !statement_cycle_configured?
+
+    currency = account.currency
+    first_day = last_close + 1
+    cycle_close = close_after(last_close)
+    last_day = [ as_of, cycle_close ].min
+    accrue_last_day = [ accrue_to, cycle_close ].min
+    zero = Money.new(0, currency)
+    return [ zero, zero, nil ] if accrue_last_day < first_day
+
+    scoped = account.entries.excluding_pending.excluding_split_parents
+    return nil unless all_in_currency?(scoped.where(date: ..last_day), currency)
+    return nil if balance_records_behind?(scoped, last_day)
+
+    grace = cycle_grace(scoped, last_close, last_day)
+    return nil if grace.nil?
+    return [ zero, zero, grace ] if grace == :grace
+
+    rated_balance_days = cycle_rated_balance_days(scoped, first_day, last_day, accrue_last_day)
+    return nil if rated_balance_days.nil?
+
+    precision = Money::Currency.new(currency).default_precision || 2
+    rated_balance_days.map do |days|
+      Money.new((days / 100 / DAY_COUNT_BASES.fetch(day_count_convention)).round(precision), currency)
+    end + [ grace ]
   end
 
   # One read of the statement cycle for the Overview tab. The view needs the
@@ -562,57 +606,6 @@ class CreditCard < ApplicationRecord
       return nil unless all_in_currency?(credits, account.currency)
 
       credits.sum(:amount).abs >= balance.amount
-    end
-
-    # The interest the cycle that opened after `last_close` has accrued through
-    # `as_of`, what it will have accrued by `accrue_to` (each capped at the
-    # cycle's own close), and the cycle's grace (see cycle_grace; nil for a
-    # cycle with no days yet). Each day charges its balance at the daily
-    # rate of the card's basis: a charge counts from the day it posts, a
-    # payment or other credit from the day after, and a day in credit charges
-    # nothing. Each day is charged at the APR in force on it, so an intro
-    # rate's expiry splits the cycle. The days are summed and rounded once.
-    #
-    # Nothing accrues when the statement that closed on `last_close`, and the
-    # one before it, were each paid in full by their due dates: after a carried
-    # statement, issuers charge residual interest for one more cycle. An earlier
-    # statement that cannot be read counts as not carried. Until the statement
-    # is paid, the figures show what the cycle is accruing, which is what it
-    # costs if the payment misses that date.
-    #
-    # Both read only the entries and balance records up to `as_of`: a payment
-    # dated later has not been made, so it neither waives the interest nor
-    # lowers the balance, and the days after `as_of` keep that day's balance.
-    #
-    # nil without an APR, when an entry is in another currency, or when the
-    # balance records have not been built yet or end before an entry up to the
-    # cycle's last day.
-    def cycle_interest(last_close:, as_of:, accrue_to: as_of)
-      return nil if apr.blank? || !statement_cycle_configured?
-
-      currency = account.currency
-      first_day = last_close + 1
-      cycle_close = close_after(last_close)
-      last_day = [ as_of, cycle_close ].min
-      accrue_last_day = [ accrue_to, cycle_close ].min
-      zero = Money.new(0, currency)
-      return [ zero, zero, nil ] if accrue_last_day < first_day
-
-      scoped = account.entries.excluding_pending.excluding_split_parents
-      return nil unless all_in_currency?(scoped.where(date: ..last_day), currency)
-      return nil if balance_records_behind?(scoped, last_day)
-
-      grace = cycle_grace(scoped, last_close, last_day)
-      return nil if grace.nil?
-      return [ zero, zero, grace ] if grace == :grace
-
-      rated_balance_days = cycle_rated_balance_days(scoped, first_day, last_day, accrue_last_day)
-      return nil if rated_balance_days.nil?
-
-      precision = Money::Currency.new(currency).default_precision || 2
-      rated_balance_days.map do |days|
-        Money.new((days / 100 / DAY_COUNT_BASES.fetch(day_count_convention)).round(precision), currency)
-      end + [ grace ]
     end
 
     # The sum over the cycle's days of each day's balance before that day's

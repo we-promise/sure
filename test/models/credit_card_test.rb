@@ -719,7 +719,7 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.1"), card.daily_rate
 
     # 1,000 over 11 Sep-10 Oct: 1,000 x 30 x 0.1% = 30.00; the 18% APR / 365 would give 14.79
-    interest = card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    interest = card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).first
 
     assert_equal BigDecimal("30"), interest.amount
   end
@@ -742,7 +742,7 @@ class CreditCardTest < ActiveSupport::TestCase
 
     # 1,000 over 11-20 Sep (the payment day included), 500 over 21 Sep-10 Oct:
     # (1,000 x 10 + 500 x 20) x 0.18 / 365 = 9.863
-    interest = card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    interest = card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).first
 
     assert_equal BigDecimal("9.86"), interest.amount
     assert_equal "USD", interest.currency.iso_code
@@ -752,16 +752,16 @@ class CreditCardTest < ActiveSupport::TestCase
     card = interest_card(close_day: 31, due_day: 25)
     charge(card.account, Date.new(2025, 12, 15), 1000)
 
-    assert_equal BigDecimal("13.81"), card.cycle_interest_money(last_close: Date.new(2026, 1, 31), as_of: Date.new(2026, 2, 28)).amount
-    assert_equal BigDecimal("14.79"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
-    assert_equal BigDecimal("15.29"), card.cycle_interest_money(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).amount
+    assert_equal BigDecimal("13.81"), card.cycle_interest(last_close: Date.new(2026, 1, 31), as_of: Date.new(2026, 2, 28)).first.amount
+    assert_equal BigDecimal("14.79"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
+    assert_equal BigDecimal("15.29"), card.cycle_interest(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).first.amount
   end
 
   test "cycle interest stops at the cycle's close" do
     card = interest_card(close_day: 31, due_day: 25)
     charge(card.account, Date.new(2025, 12, 15), 1000)
 
-    assert_equal BigDecimal("14.79"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 10, 20)).amount
+    assert_equal BigDecimal("14.79"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 10, 20)).first.amount
   end
 
   test "a purchase accrues from the day it posts" do
@@ -770,7 +770,7 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 9, 15), 1000)
 
     # 500 x 30 + 1,000 x 16 (15-30 Sep) = 31,000 balance-days; 15 days would give 14.79
-    assert_equal BigDecimal("15.29"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal BigDecimal("15.29"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
   end
 
   test "a day in credit charges nothing instead of offsetting other days" do
@@ -781,11 +781,11 @@ class CreditCardTest < ActiveSupport::TestCase
     # 1,000 x 28 days, then two days 500 in credit that count as zero:
     # 28,000 x 0.18 / 365 = 13.81; netting the credit would give 13.32.
     # The balance records end with the last entry, so these two days carry it.
-    assert_equal BigDecimal("13.81"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal BigDecimal("13.81"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
 
     # A later charge gives those days records of their own, still in credit
     charge(card.account, Date.new(2026, 9, 30), 100)
-    assert_equal BigDecimal("13.81"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal BigDecimal("13.81"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
   end
 
   test "new purchases accrue nothing when the last statement was paid in full on its due date" do
@@ -794,7 +794,7 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 9, 5), 200)
     charge(card.account, Date.new(2026, 9, 25), -1000)
 
-    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal 0, card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
   end
 
   test "a statement paid in full a day late leaves the whole cycle accruing" do
@@ -804,7 +804,7 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 9, 26), -1000)
 
     # 1,000 x 4 + 1,200 x 22 (5-26 Sep) + 200 x 4 = 31,200 balance-days
-    assert_equal BigDecimal("15.39"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal BigDecimal("15.39"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
   end
 
   test "a due day on the close day leaves the cycle accruing, as the statement falls due the day it closes" do
@@ -828,7 +828,7 @@ class CreditCardTest < ActiveSupport::TestCase
     # August's $1,000 was not paid by 25 September, so the October cycle has no
     # grace even though September's $600 was paid in full on 20 October:
     # 600 x 20 (1-20 Oct) x 0.18 / 365 = 5.92
-    assert_equal BigDecimal("5.92"), card.cycle_interest_money(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).amount
+    assert_equal BigDecimal("5.92"), card.cycle_interest(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).first.amount
   end
 
   test "a cycle accrues nothing when the last two statements were paid in full" do
@@ -838,7 +838,7 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 9, 22), 600)
     charge(card.account, Date.new(2026, 10, 20), -600)
 
-    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).amount
+    assert_equal 0, card.cycle_interest(last_close: Date.new(2026, 9, 30), as_of: Date.new(2026, 10, 31)).first.amount
   end
 
   test "a cycle accrues nothing when the earlier statement cannot be read" do
@@ -851,7 +851,7 @@ class CreditCardTest < ActiveSupport::TestCase
 
     # No balance record covers July's close, so that statement is unreadable;
     # August was paid in full by its due date, so the cycle keeps its grace.
-    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal 0, card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
   end
 
   test "the statement summary flags interest that accrues only for an earlier carried statement" do
@@ -892,7 +892,7 @@ class CreditCardTest < ActiveSupport::TestCase
     card = interest_card(close_day: 31, due_day: 25)
     charge(card.account, Date.new(2026, 9, 15), 1000)
 
-    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal 0, card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
   end
 
   test "without a due day, a payment after the cycle closed does not restore its grace" do
@@ -902,7 +902,7 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 10, 15), -1000)
 
     # Unpaid through the September cycle: 1,000 x 30 x 0.18 / 365
-    assert_equal BigDecimal("14.79"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 10, 20)).amount
+    assert_equal BigDecimal("14.79"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 10, 20)).first.amount
   end
 
   test "an actual/360 card divides the APR by 360 days" do
@@ -912,7 +912,7 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 9, 20), -500)
 
     # 20,000 balance-days x 0.18 / 360
-    assert_equal BigDecimal("10.00"), card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).amount
+    assert_equal BigDecimal("10.00"), card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).first.amount
   end
 
   test "a balance update that lowers the balance counts from its own day" do
@@ -923,7 +923,7 @@ class CreditCardTest < ActiveSupport::TestCase
     # A balance update is not a payment, so it has no next-day rule:
     # 1,000 x 20 (1-20 Sep) + 500 x 10 (21-30 Sep) = 25,000 balance-days.
     # From the next day it would be 25,500, or 12.58.
-    assert_equal BigDecimal("12.33"), card.cycle_interest_money(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).amount
+    assert_equal BigDecimal("12.33"), card.cycle_interest(last_close: Date.new(2026, 8, 31), as_of: Date.new(2026, 9, 30)).first.amount
   end
 
   test "cycle interest is unknown without an APR" do
@@ -931,7 +931,7 @@ class CreditCardTest < ActiveSupport::TestCase
     card.update!(apr: nil)
     charge(card.account, Date.new(2026, 8, 20), 1000)
 
-    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_nil card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
   end
 
   test "cycle interest is unknown when the cycle holds an entry in another currency" do
@@ -941,48 +941,48 @@ class CreditCardTest < ActiveSupport::TestCase
       name: "Foreign charge", date: Date.new(2026, 9, 15), amount: 50, currency: "EUR", entryable: Transaction.new
     )
 
-    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_nil card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
   end
 
   test "cycle interest is unknown when an entry in the cycle is newer than the balance records" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 8, 20), 1000)
     charge(card.account, Date.new(2026, 10, 5), 100)
-    assert_not_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_not_nil card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
 
     # Posted after the last sync built the balance records, which end on 5 October.
     card.account.entries.create!(
       name: "Unsynced charge", date: Date.new(2026, 10, 8), amount: 2000, currency: "USD", entryable: Transaction.new
     )
 
-    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_nil card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
   end
 
   test "cycle interest is unknown when an entry before the cycle is newer than the balance records" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 5), 1000)
-    assert_not_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_not_nil card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
 
     # Posted after the records, which end on 5 September, and before the cycle opens
     card.account.entries.create!(
       name: "Unsynced charge", date: Date.new(2026, 9, 8), amount: 2000, currency: "USD", entryable: Transaction.new
     )
 
-    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_nil card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
   end
 
   test "cycle interest is unknown rather than in grace when a stale record shows the statement cleared" do
     card = interest_card(close_day: 10, due_day: 26)
     charge(card.account, Date.new(2026, 9, 1), 100)
     charge(card.account, Date.new(2026, 9, 5), -100)
-    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).amount
+    assert_equal 0, card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).first.amount
 
     # The records end at 0 on 5 September; this charge is in the closed statement
     card.account.entries.create!(
       name: "Unsynced charge", date: Date.new(2026, 9, 8), amount: 2000, currency: "USD", entryable: Transaction.new
     )
 
-    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    assert_nil card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
   end
 
   test "a card takes actual/365 by default and accepts only the listed bases" do
@@ -1273,7 +1273,7 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Date.new(2026, 2, 28), card.next_statement_close_date(as_of: Date.new(2026, 2, 5)), "3 Feb closed the 30 Jan cycle"
     assert_equal Date.new(2026, 2, 20), card.payment_due_date_for(Date.new(2026, 2, 3))
     # 1,000 over 4-28 Feb: 1,000 x 25 x 0.18 / 365 = 12.329
-    assert_equal BigDecimal("12.33"), card.cycle_interest_money(last_close: Date.new(2026, 2, 3), as_of: Date.new(2026, 3, 10)).amount
+    assert_equal BigDecimal("12.33"), card.cycle_interest(last_close: Date.new(2026, 2, 3), as_of: Date.new(2026, 3, 10)).first.amount
   end
 
   test "another account's statement and a failed upload are not this card's bill" do
@@ -1320,11 +1320,11 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 7, 1), 1000)
     close = Date.new(2026, 7, 15)
 
-    accrued = card.cycle_interest_money(last_close: close, as_of: Date.new(2026, 7, 20))
+    accrued = card.cycle_interest(last_close: close, as_of: Date.new(2026, 7, 20)).first
     assert accrued.positive?, "the ledger's 1,000 unpaid at the close accrues"
 
     stored_statement(card, period_end_on: close, closing_balance: 0)
-    assert_equal Money.new(0, "USD"), card.cycle_interest_money(last_close: close, as_of: Date.new(2026, 7, 20))
+    assert_equal Money.new(0, "USD"), card.cycle_interest(last_close: close, as_of: Date.new(2026, 7, 20)).first
   end
 
   test "a statement without a printed balance closes the cycle and the balance is summed as before" do
@@ -1721,7 +1721,7 @@ class CreditCardTest < ActiveSupport::TestCase
 
     travel_to(Date.new(2026, 10, 1)) { card.update!(after_intro_apr: 18) }
 
-    interest = card.reload.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    interest = card.reload.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).first
     assert_equal Money.new(7.40, "USD"), interest
   end
 
@@ -1806,7 +1806,7 @@ class CreditCardTest < ActiveSupport::TestCase
     charge(card.account, Date.new(2026, 9, 1), 1000)
     card.update!(apr: 0, after_intro_apr: 18, intro_apr_expires_on: Date.new(2026, 9, 26))
 
-    interest = card.cycle_interest_money(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10))
+    interest = card.cycle_interest(last_close: Date.new(2026, 9, 10), as_of: Date.new(2026, 10, 10)).first
     assert_equal Money.new(7.40, "USD"), interest
   end
 
