@@ -30,3 +30,4 @@ ru:
         OTHER: "Другое"
       clearing_member_id_label: "Код банка"
       remove_label: "Удалить номер счёта"
+      bank_details_need_identifier: "BIC и код банка сохраняются только вместе с новым номером счёта."

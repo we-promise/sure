@@ -30,3 +30,4 @@ uk:
         OTHER: "Інше"
       clearing_member_id_label: "Код банку"
       remove_label: "Видалити номер рахунку"
+      bank_details_need_identifier: "BIC і код банку зберігаються лише разом із новим номером рахунку."

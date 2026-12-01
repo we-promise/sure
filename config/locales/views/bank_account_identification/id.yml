@@ -30,3 +30,4 @@ id:
         OTHER: "Lainnya"
       clearing_member_id_label: "Kode bank"
       remove_label: "Hapus nomor rekening"
+      bank_details_need_identifier: "BIC dan kode bank hanya disimpan bersama nomor rekening baru."
