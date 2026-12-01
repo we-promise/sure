@@ -2,9 +2,8 @@
 <%# One checkbox row of Settings → Classifier, inside a section's
     auto-submitting form. The hidden "0" makes unchecking submit; a disabled
     row (its parent option is off) submits nothing, so its value is kept.
-    number_key adds the row's own number (e.g. a grace period in days), its
-    min and max from Family::BayesSettings::RANGES: a whole number stays a
-    number input, a decimal is a decimal_field. %>
+    number_key adds the row's own number (e.g. a grace period in days), see
+    settings/classifiers/_number_input. %>
 <div class="<%= class_names("flex flex-1 items-center justify-between gap-x-4 min-w-0", "pl-6" => indent) %>">
   <label class="flex flex-1 items-start gap-2 cursor-pointer min-w-0">
     <%= hidden_field_tag "bayes_settings[#{key}]", "0", id: nil, disabled: disabled %>
@@ -18,28 +17,7 @@
     </span>
   </label>
   <% if number_key %>
-    <% range = Family::BayesSettings::RANGES[number_key] %>
-    <% if Family::BayesSettings::DEFAULTS[number_key].is_a?(Integer) %>
-      <%# A whole number stays a number input, in the decimal rows' frame (a
-          form field) so whole and decimal settings line up. %>
-      <div class="form-field w-36 shrink-0">
-        <div class="form-field__body">
-          <%= number_field_tag "bayes_settings[#{number_key}]", settings.public_send(number_key),
-                               id: nil, disabled: disabled || !settings.public_send(key), autocomplete: "off",
-                               class: "form-field__input",
-                               aria: { label: label },
-                               data: { auto_submit_form_target: "auto" }, min: range&.min, max: range&.max, **number_attrs %>
-        </div>
-      </div>
-    <% else %>
-      <%= fields :bayes_settings, builder: StyledFormBuilder do |number_form| %>
-        <%= number_form.decimal_field number_key,
-              value: settings.public_send(number_key), id: nil, autocomplete: "off",
-              disabled: disabled || !settings.public_send(key),
-              label: label, label_class: "sr-only", aria: { label: label },
-              container_class: "w-36 shrink-0", auto_submit: true,
-              min: range&.min, max: range&.max, **number_attrs %>
-      <% end %>
-    <% end %>
+    <%= render "settings/classifiers/number_input", key: number_key, label: label, settings: settings,
+               disabled: disabled || !settings.public_send(key), attrs: number_attrs %>
   <% end %>
 </div>
