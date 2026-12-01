@@ -77,7 +77,7 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
 
     account.update!(account_identifier: "")
 
-    assert_equal [ nil ] * 5, account.reload.values_at(*BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES)
+    assert_equal [ nil ] * 6, account.reload.values_at(*BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES)
   end
 
   test "identifier, BIC and clearing code are encrypted at rest" do
@@ -109,11 +109,11 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
     refute BankAccountIdentifiable.valid_aba_routing_number?("02100002")
   end
 
-  test "an account number needs a bank code that passes its system's check" do
+  test "an account number's bank code has to pass its system's check" do
     account = accounts(:depository)
 
-    refute account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN")
-    assert account.errors.added?(:bank_clearing_member_id, :blank)
+    assert account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN")
+    assert_nil account.reload.bank_clearing_member_id
 
     refute account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN",
                           bank_clearing_system: "USABA", bank_clearing_member_id: "021000022")
@@ -143,5 +143,45 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
 
     assert account.update(account_identifier: "ab-1234", account_identifier_scheme: "OTHER")
     assert_equal "AB1234", account.reload.account_identifier
+  end
+
+  test "keeps a scheme code it doesn't offer, with its issuer" do
+    account = accounts(:depository)
+
+    assert account.update(account_identifier: "123456", account_identifier_scheme: "cuid", account_identifier_issuer: " CHIPS ")
+    account.reload
+    assert_equal [ "123456", "CUID", "CHIPS" ],
+      account.values_at(:account_identifier, :account_identifier_scheme, :account_identifier_issuer)
+
+    refute account.update(account_identifier: "123456", account_identifier_scheme: "NOT A CODE")
+  end
+
+  test "an IBAN has no issuer" do
+    account = accounts(:depository)
+
+    assert account.update(account_identifier: "GB82WEST12345698765432", account_identifier_scheme: "IBAN", account_identifier_issuer: "X")
+    assert_nil account.reload.account_identifier_issuer
+  end
+
+  test "refuses a masked identifier" do
+    account = accounts(:depository)
+
+    [ "GB82 **** **** 5432", "XXXX XXXX 1234", "\u2022\u2022\u2022\u2022 1234" ].each do |masked|
+      refute account.update(account_identifier: masked, account_identifier_scheme: "OTHER"), masked
+      assert account.errors.added?(:account_identifier, :invalid)
+    end
+
+    refute account.update(account_identifier: "1234", account_identifier_scheme: "MIBN")
+    refute account.update(account_identifier: "1234", account_identifier_scheme: "CPAN")
+  end
+
+  test "an issuer counts in matching only when both sides have one" do
+    account = accounts(:depository)
+    account.update!(account_identifier: "123456", account_identifier_scheme: "CUID", account_identifier_issuer: "CHIPS")
+
+    assert account.same_bank_account_as?(scheme: "CUID", identifier: "123456")
+    assert account.same_bank_account_as?(scheme: "CUID", identifier: "123456", issuer: "CHIPS")
+    refute account.same_bank_account_as?(scheme: "CUID", identifier: "123456", issuer: "OTHERBANK")
+    refute account.same_bank_account_as?(scheme: "OTHER", identifier: "123456")
   end
 end
