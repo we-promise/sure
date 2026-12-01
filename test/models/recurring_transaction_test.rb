@@ -1568,29 +1568,34 @@ class RecurringTransactionTest < ActiveSupport::TestCase
   end
 
   test "Cleaner does not let a transfer allocated to another series keep a stale series alive" do
-    source = @account
-    destination = accounts(:credit_card)
-    stale = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 1)))
-    live = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 2)))
-    stale.update!(last_occurrence_date: 7.months.ago.to_date)
-    live.update!(last_occurrence_date: Date.current)
+    travel_to Date.new(2026, 12, 1) do
+      source = @account
+      destination = accounts(:credit_card)
+      stale = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 1)))
+      live = RecurringTransaction.create_from_transfer(build_transfer_between(source, destination, Date.new(2026, 1, 2)))
+      stale.update!(last_occurrence_date: 7.months.ago.to_date)
+      live.update!(last_occurrence_date: Date.current)
 
-    # The stopped series' tolerance window still covers the live series' day.
-    recent = 1.month.ago.to_date.beginning_of_month + 1.day
-    entry = build_transfer_between(source, destination, recent).outflow_transaction.entry
-    occurrence = live.recurring_occurrences.create!(
-      family: @family, original_due_on: recent, due_on: recent, expected_amount: live.amount, currency: "USD", status: "scheduled"
-    )
-    occurrence.allocations.create!(
-      entry: entry, allocated_amount: live.amount, currency: "USD", state: "confirmed", source: "auto_matched"
-    )
+      # The stopped series' tolerance window still covers the live series' day.
+      recent = 1.month.ago.to_date.beginning_of_month + 1.day
+      entry = build_transfer_between(source, destination, recent).outflow_transaction.entry
+      # Creation generates the current cycle, which can already contain recent.
+      # This scenario supplies its own occurrence and allocation.
+      live.recurring_occurrences.destroy_all
+      occurrence = live.recurring_occurrences.create!(
+        family: @family, original_due_on: recent, due_on: recent, expected_amount: live.amount, currency: "USD", status: "scheduled"
+      )
+      occurrence.allocations.create!(
+        entry: entry, allocated_amount: live.amount, currency: "USD", state: "confirmed", source: "auto_matched"
+      )
 
-    assert_includes stale.matching_transactions.map(&:id), entry.id
+      assert_includes stale.matching_transactions.map(&:id), entry.id
 
-    RecurringTransaction.cleanup_stale_for(@family)
+      RecurringTransaction.cleanup_stale_for(@family)
 
-    assert_equal "inactive", stale.reload.status
-    assert_equal "active", live.reload.status
+      assert_equal "inactive", stale.reload.status
+      assert_equal "active", live.reload.status
+    end
   end
 
   test "Cleaner keeps a series alive on a transfer nothing else has claimed" do
