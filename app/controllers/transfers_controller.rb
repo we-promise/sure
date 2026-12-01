@@ -49,7 +49,9 @@ class TransfersController < ApplicationController
       family: Current.family,
       source_account_id: source_account.id,
       destination_account_id: destination_account.id,
-      date: transfer_params[:date].present? ? parse_transfer_date : Date.current,
+      # No date is the creator's "today", so a replay after midnight still
+      # finds the transfer it created.
+      date: (parse_transfer_date if transfer_params[:date].present?),
       amount: transfer_params[:amount].to_d,
       exchange_rate: transfer_params[:exchange_rate].presence&.to_d,
       source_fee_amount: transfer_params[:source_fee_amount],
