@@ -16,7 +16,7 @@
   <p class="text-sm font-medium text-primary"><%= t("bank_account_identification.fields.heading") %></p>
 
   <%= form.select :account_identifier_scheme,
-      bank_account_scheme_options,
+      bank_account_scheme_options(record),
       { label: t("bank_account_identification.fields.scheme_label"), selected: defaults[:scheme] },
       { data: { bank_account_identification_target: "scheme", action: "bank-account-identification#update" } } %>
 

@@ -12,8 +12,13 @@ module BankAccountIdentificationHelper
     { scheme: scheme, clearing_system: clearing_system || "OTHER" }
   end
 
-  def bank_account_scheme_options
-    BankAccountIdentifiable::SCHEMES.map { |scheme| [ t("bank_account_identification.fields.schemes.#{scheme}"), scheme ] }
+  # A scheme a provider stored that the form doesn't offer (an ISO code or a
+  # proprietary one) is listed by its code, so the form shows it as it is.
+  def bank_account_scheme_options(record)
+    options = BankAccountIdentifiable::SCHEMES.map { |scheme| [ t("bank_account_identification.fields.schemes.#{scheme}"), scheme ] }
+    stored = record.account_identifier_scheme_in_database
+    options << [ stored, stored ] if stored.present? && BankAccountIdentifiable::SCHEMES.exclude?(stored)
+    options
   end
 
   def bank_clearing_system_options

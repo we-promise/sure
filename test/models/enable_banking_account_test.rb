@@ -210,7 +210,7 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
     assert_equal "200000", linked_account.bank_clearing_member_id
   end
 
-  test "keeps an account number whose bank code fails its check as another identifier" do
+  test "keeps an account number whose bank code fails its check without the bank code" do
     linked_account = accounts(:depository)
     AccountProvider.create!(provider: @account, account: linked_account)
 
@@ -224,11 +224,11 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
     })
 
     linked_account.reload
-    assert_equal [ "1234567", "OTHER", nil, nil ],
+    assert_equal [ "1234567", "BBAN", nil, nil ],
       linked_account.values_at(:account_identifier, :account_identifier_scheme, :bank_clearing_system, :bank_clearing_member_id)
   end
 
-  test "keeps a BBAN without a bank code as another identifier" do
+  test "keeps a BBAN without a bank code as a BBAN" do
     linked_account = accounts(:depository)
     AccountProvider.create!(provider: @account, account: linked_account)
 
@@ -241,8 +241,47 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
       account_servicer: { clearing_system_member_id: { clearing_system_id: "GBDSC" } }
     })
 
-    assert_equal [ "12345678", "OTHER", nil ],
+    assert_equal [ "12345678", "BBAN", nil ],
       linked_account.reload.values_at(:account_identifier, :account_identifier_scheme, :bank_clearing_system)
+  end
+
+  test "keeps the scheme code and issuer the bank sent" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    @account.upsert_enable_banking_snapshot!({
+      uid: "uid_uuid_123",
+      identification_hash: "hash_abc123",
+      currency: "USD",
+      cash_account_type: "CACC",
+      account_id: { other: { identification: "778899", scheme_name: "cuid", issuer: "CHIPS" } }
+    })
+
+    assert_equal [ "778899", "CUID", "CHIPS" ],
+      linked_account.reload.values_at(:account_identifier, :account_identifier_scheme, :account_identifier_issuer)
+  end
+
+  test "does not store a masked identifier" do
+    linked_account = accounts(:depository)
+    AccountProvider.create!(provider: @account, account: linked_account)
+
+    [
+      { iban: "GB82 WEST **** **** 5432" },
+      { other: { identification: "XXXXXXXXXXXX1234", scheme_name: "CPAN" } },
+      { other: { identification: "GB82WEST****5432", scheme_name: "MIBN" } },
+      { other: { identification: "****5432", scheme_name: "BBAN" } }
+    ].each do |account_id|
+      @account.upsert_enable_banking_snapshot!({
+        uid: "uid_uuid_123",
+        identification_hash: "hash_abc123",
+        currency: "GBP",
+        cash_account_type: "CACC",
+        account_id: account_id
+      })
+
+      assert_nil @account.bank_account_identification, account_id.inspect
+      assert_nil linked_account.reload.account_identifier, account_id.inspect
+    end
   end
 
   test "propagates the BIC along with the IBAN" do

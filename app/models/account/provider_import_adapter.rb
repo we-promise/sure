@@ -1244,8 +1244,9 @@ class Account::ProviderImportAdapter
 
       identification = identification.to_h.symbolize_keys
       identifier = BankAccountIdentifiable.normalize(identification[:identifier])
-      scheme = identification[:scheme].to_s.upcase
-      return if identifier.nil? || !BankAccountIdentifiable::SCHEMES.include?(scheme)
+      scheme = BankAccountIdentifiable.normalize_scheme(identification[:scheme])
+      return if identifier.nil? || !scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
+      return if BankAccountIdentifiable::MASKED_SCHEMES.include?(scheme)
 
       identification = identification.merge(
         scheme: scheme, identifier: identifier,
@@ -1267,7 +1268,7 @@ class Account::ProviderImportAdapter
       identification = identification.to_h.symbolize_keys
       candidates = family_merchants_with_identifier.select do |merchant|
         merchant.same_bank_account_as?(
-          scheme: identification[:scheme], identifier: BankAccountIdentifiable.normalize(identification[:identifier]),
+          scheme: identification[:scheme], identifier: BankAccountIdentifiable.normalize(identification[:identifier]), issuer: identification[:issuer],
           clearing_system: identification[:clearing_system], clearing_member_id: identification[:clearing_member_id]
         )
       end

@@ -20,6 +20,10 @@ module WriteOnlyAccountIdentifierParams
         BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.each { |attribute| params_hash[attribute] = nil }
       elsif BankAccountIdentifiable.normalize(params_hash[:account_identifier]).nil?
         BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.each { |attribute| params_hash.delete(attribute) }
+      else
+        # A typed number has no issuer; one left over from a provider's
+        # proprietary scheme would otherwise stick to it.
+        params_hash[:account_identifier_issuer] = nil
       end
       params_hash
     end

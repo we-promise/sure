@@ -214,24 +214,31 @@ class EnableBankingEntry::Processor
     account = account.is_a?(Hash) ? account.with_indifferent_access : {}
     agent = agent.is_a?(Hash) ? agent.with_indifferent_access : {}
 
-    if (iban = identification_string(account[:iban]))
-      return { scheme: "IBAN", identifier: iban }
-    end
+    # A masked IBAN fails its check digits once the mask is stripped.
+    iban = identification_string(account[:iban])
+    return { scheme: "IBAN", identifier: iban } if BankAccountIdentifiable.valid_iban?(iban)
 
     candidates = [ account[:other], *Array.wrap(additional) ].select { |value| value.is_a?(Hash) }.map(&:with_indifferent_access)
-    other = candidates.find { |value| identification_string(value[:identification]) }
+    other = candidates.find do |value|
+      scheme = value[:scheme_name] if value[:scheme_name].is_a?(String)
+      value[:identification].is_a?(String) && !BankAccountIdentifiable.masked?(value[:identification], scheme: scheme) &&
+        identification_string(value[:identification])
+    end
     return if other.nil?
 
-    identifier = identification_string(other[:identification])
+    scheme = BankAccountIdentifiable.normalize_scheme(other[:scheme_name]) if other[:scheme_name].is_a?(String)
+    scheme = "OTHER" unless scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
+    return if scheme == "IBAN"
+
     clearing = agent[:clearing_system_member_id].is_a?(Hash) ? agent[:clearing_system_member_id].with_indifferent_access : {}
     clearing_system = clearing[:clearing_system_id].to_s.upcase.presence if clearing[:clearing_system_id].is_a?(String)
     clearing_system = nil unless BankAccountIdentifiable::CLEARING_SYSTEMS.key?(clearing_system)
     clearing_member_id = identification_string(clearing[:member_id]) if clearing_system
-    bban = other[:scheme_name].to_s.upcase == "BBAN" && clearing_member_id.present?
 
     {
-      scheme: bban ? "BBAN" : "OTHER",
-      identifier: identifier,
+      scheme: scheme,
+      identifier: identification_string(other[:identification]),
+      issuer: (other[:issuer].strip.presence if other[:issuer].is_a?(String)),
       clearing_system: (clearing_system if clearing_member_id),
       clearing_member_id: clearing_member_id
     }.compact
