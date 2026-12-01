@@ -219,12 +219,12 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
       identification_hash: "hash_abc123",
       currency: "GBP",
       cash_account_type: "CACC",
-      account_id: { other: { identification: "1234567", scheme_name: "BBAN" } },
+      account_id: { other: { identification: "12345", scheme_name: "BBAN" } },
       account_servicer: { clearing_system_member_id: { clearing_system_id: "GBDSC", member_id: "20-00-00" } }
     })
 
     linked_account.reload
-    assert_equal [ "1234567", "BBAN", nil, nil ],
+    assert_equal [ "12345", "BBAN", nil, nil ],
       linked_account.values_at(:account_identifier, :account_identifier_scheme, :bank_clearing_system, :bank_clearing_member_id)
   end
 
@@ -453,5 +453,22 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
 
     assert_equal "12345678", other_scheme.reload.account_identifier
     assert_nil same_scheme.reload.account_identifier
+  end
+
+  test "propagation follows a relink that committed after the account was loaded" do
+    family = families(:dylan_family)
+    former = family.accounts.create!(name: "Former", balance: 0, currency: "EUR", accountable: Depository.new)
+    chosen = family.accounts.create!(name: "Chosen", balance: 0, currency: "EUR", accountable: Depository.new)
+    provider_link = AccountProvider.create!(provider: @account, account: former)
+    @account.stubs(:bank_account_identification).returns(account_identifier: "NL91ABNA0417164300", account_identifier_scheme: "IBAN") # pipelock:ignore IBAN
+
+    # Loaded before the relink, as a sync that raced it would have.
+    assert_equal former, @account.current_account
+    provider_link.update!(account: chosen)
+
+    @account.propagate_account_identifier_to_account!
+
+    assert_nil former.reload.account_identifier
+    assert_equal "NL91ABNA0417164300", chosen.reload.account_identifier # pipelock:ignore IBAN
   end
 end

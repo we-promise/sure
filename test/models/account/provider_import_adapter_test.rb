@@ -2007,6 +2007,27 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "9999", entry.transaction.reload.counterparty_identifier_last4
   end
 
+  test "claiming an excluded entry leaves its counterparty columns alone" do
+    expected_date = 2.days.ago.to_date
+    scheduled_entry = travel_to(10.days.ago) { create_user_entered_transaction(date: expected_date, amount: 200, name: "Gas bill") }
+    scheduled_entry.update_columns(excluded: true)
+
+    entry = @adapter.import_transaction(
+      external_id: "enable_banking_gas_excluded",
+      amount: 200,
+      currency: "USD",
+      date: Date.current,
+      name: "PRLV GAZ",
+      source: "enable_banking",
+      extra: { "counterparty_account" => { "scheme" => "IBAN", "identifier" => "AT611904300234573201" } } # pipelock:ignore IBAN
+    )
+
+    assert_equal scheduled_entry.id, entry.id
+    transaction = entry.transaction.reload
+    assert_nil transaction.counterparty_identifier_scheme
+    assert_nil transaction.counterparty_identifier_last4
+  end
+
   test "does not claim a transaction entered ahead of time outside the matching window" do
     expected_date = 10.days.ago.to_date
     scheduled_entry = travel_to(20.days.ago) { create_user_entered_transaction(date: expected_date, amount: 200, name: "Gas bill") }

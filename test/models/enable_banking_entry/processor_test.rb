@@ -1280,6 +1280,14 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal({ scheme: "BBAN", identifier: "12345678" }, identification)
   end
 
+  test "takes a valid IBAN sent under other as the IBAN" do
+    identification = EnableBankingEntry::Processor.counterparty_identification(
+      { other: { identification: "DE89 3704 0044 0532 0130 00", scheme_name: "IBAN" } }, {}, [] # pipelock:ignore IBAN
+    )
+
+    assert_equal({ scheme: "IBAN", identifier: "DE89370400440532013000" }, identification) # pipelock:ignore IBAN
+  end
+
   test "ignores counterparty identifiers that are not strings" do
     assert_nil EnableBankingEntry::Processor.counterparty_identification(
       { iban: { "id" => "1" }, other: { identification: [ "12345678" ] } }, "Some Bank", { identification: 42 }
