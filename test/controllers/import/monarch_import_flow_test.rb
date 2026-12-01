@@ -79,6 +79,18 @@ class Import::MonarchImportFlowTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller='money-field']:has(#{field}) [data-money-field-target='symbol']", text: "¥"
   end
 
+  test "a saved balance that is not a number is shown as entered" do
+    upload_exports
+    checking = @import.account_mappings.find_by!(key: "Checking")
+    # Validation keeps new ones out; one stored before (or by an older
+    # version) still has to show as it is.
+    checking.update_columns(value: checking.choices.merge("current_balance" => "abc"))
+
+    get import_configuration_url(@import)
+
+    assert_select "input[name='accounts[#{checking.id}][current_balance]'][value='abc']"
+  end
+
   test "a balance saved for a whole-number target keeps its decimals as a minimum" do
     upload_exports
     checking = @import.account_mappings.find_by!(key: "Checking")

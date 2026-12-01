@@ -139,7 +139,9 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
 
     separator, delimiter = decimal_field_separators
     money_field(method, {
-      raw_value: decimal_field_text(value, decimals).sub(".", separator),
+      # Written with a dot, which a submit without JavaScript reads right;
+      # the field shows it with the language's separator once it connects.
+      raw_value: decimal_field_text(value, decimals),
       separator: separator,
       delimiter: delimiter,
       placeholder: "",

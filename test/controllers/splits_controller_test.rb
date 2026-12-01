@@ -239,6 +239,20 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name$='[amount]'][value='-39.875']"
   end
 
+  # A Float keeps only about 16 significant digits, so a large saved amount
+  # with cents was shown, and sent back, as a different number.
+  test "edit shows a large saved split amount exactly" do
+    big = create_transaction(amount: BigDecimal("24691357802469.1356"), name: "Large", account: accounts(:depository))
+    big.split!([
+      { name: "Part 1", amount: BigDecimal("12345678901234.5678"), category_id: nil },
+      { name: "Part 2", amount: BigDecimal("12345678901234.5678"), category_id: nil }
+    ])
+
+    get edit_transaction_split_path(big)
+
+    assert_select "input[name$='[amount]'][value='-12345678901234.5678']", count: 2
+  end
+
   test "new gives every row at least the total's decimals" do
     jpy_entry = create_transaction(amount: 80.4, currency: "JPY", name: "Imported", account: accounts(:depository))
 

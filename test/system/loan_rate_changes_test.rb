@@ -18,7 +18,9 @@ class LoanRateChangesTest < ApplicationSystemTestCase
 
   test "every rate-change row submits its own rate in dot form, after its date" do
     visit edit_loan_url(@account)
-    assert_selector "input[name='#{RATE}'][value='7,25']", visible: :all
+    # Written with a dot for a submit without JavaScript, shown with the comma.
+    assert_selector "input[name='#{RATE}'][value='7.25']", visible: :all
+    assert_selector("input[name='#{RATE}']", visible: :all, match: :first) { |input| input.value == "7,25" }
 
     # new FormData(form) fires the same "formdata" event a submit does.
     expected = [ [ DATE, "2026-04-01" ], [ RATE, "7.250" ], [ DATE, "2026-07-01" ], [ RATE, "6.500" ] ]
