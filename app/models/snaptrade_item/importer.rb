@@ -86,7 +86,7 @@ class SnaptradeItem::Importer
       accounts_data.each do |account_data|
         begin
           import_account(account_data)
-          if account_data["id"]
+          if account_data["id"].to_s.present?
             upstream_account_ids << account_data["id"].to_s
           else
             all_accounts_identified = false

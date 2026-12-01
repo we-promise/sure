@@ -39,6 +39,15 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     assert SnaptradeAccount.exists?(@snaptrade_account.id)
   end
 
+  test "an unlinked account is kept when another row has a blank ID" do
+    @provider.stubs(:list_accounts).returns([ { "id" => " ", "name" => "Unknown" }, { "id" => "acct-after-malformed", "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert SnaptradeAccount.exists?(@snaptrade_account.id)
+  end
+
   test "an unlinked account missing from a complete account list is pruned" do
     @provider.stubs(:list_accounts).returns([ { "id" => "acct-after-malformed", "name" => "Individual" } ])
     @provider.stubs(:get_balances).returns([])
