@@ -1016,6 +1016,7 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       "a holdings row at price 0" => [ 0, -5, 0, true ],
       "a holdings row at price 110" => [ 110, -5, 0, false ],
       "net units bought" => [ nil, 10, 0, false ],
+      "a buy netting the journal to zero" => [ nil, 5, 0, false ],
       "priced on the trade with no holdings row" => [ nil, -5, 110, false ],
       "priced on the trade, a holdings row at price 0" => [ 0, -5, 110, true ]
     }
