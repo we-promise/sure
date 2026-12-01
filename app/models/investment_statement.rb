@@ -1354,10 +1354,7 @@ class InvestmentStatement
                CASE WHEN h.price IS NOT NULL THEN h.currency ELSE COALESCE(e.currency, a.currency) END AS price_currency,
                CASE WHEN h.price IS NULL AND COALESCE(e.currency, a.currency) <> a.currency
                     THEN #{OPENING_TRADE_RATE_MARKER} END AS stored_rate,
-               (t.investment_activity_label = '#{Portfolio::FlowClassifier::TRANSFER_LABEL}' AND e.amount = 0
-                AND t.qty < 0
-                AND ((h.price IS NULL AND NOT COALESCE(t.price > 0, false) AND unheld_day.net_qty < 0)
-                     OR h.price <= 0)) AS unpriced_journal
+               #{Portfolio::DailyReturns.unpriced_journal_out_sql(entry: "e", trade: "t", holding: "h", unheld_day: "unheld_day")} AS unpriced_journal
         FROM balances b
         JOIN accounts a ON a.id = b.account_id
         JOIN entries e ON e.account_id = b.account_id AND e.date = b.date AND e.entryable_type = 'Trade'
