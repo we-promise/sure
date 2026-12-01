@@ -88,12 +88,16 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
   end
 
   test "a space inside a number set some other way is invalid with a hint" do
+    # As autofill does it: into the focused field, with an input event.
     execute_script(<<~JS, find(RATE))
+      arguments[0].focus()
       arguments[0].value = "1 000"
       arguments[0].dispatchEvent(new Event("input", { bubbles: true }))
     JS
     assert_selector "#{RATE}:invalid"
-    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+    within(find(RATE).ancestor("[data-controller~='money-field']")) do
+      assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only", wait: 5
+    end
   end
 
   private
