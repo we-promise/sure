@@ -373,6 +373,7 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
 
     # Paste follows the same rule: an expression is refused, a number is taken.
     assert paste_into_amount("1+2"), "an expression paste should be refused"
+    assert paste_into_amount("--12"), "a doubled minus should be refused"
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
 

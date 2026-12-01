@@ -101,6 +101,17 @@ describe("parseAmountPaste", () => {
   })
 
   describe("rejects text that is not an amount (returns null)", () => {
+    it("rejects a doubled sign", () => {
+      assert.equal(parseAmountPaste("--12"), null)
+      assert.equal(parseAmountPaste("-+12"), null)
+      assert.equal(parseAmountPaste("+-12"), null)
+      assert.equal(parseAmountPaste("(-12)"), null)
+      // One sign on either side of the symbol is still read.
+      assert.equal(parseAmountPaste("$-500"), -500)
+      assert.equal(parseAmountPaste("-$500"), -500)
+      assert.equal(parseAmountPaste("+12.50"), 12.5)
+    })
+
     it('rejects "abc"', () => {
       assert.equal(parseAmountPaste("abc"), null)
     })

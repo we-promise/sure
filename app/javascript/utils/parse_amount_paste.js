@@ -67,6 +67,8 @@ export default function parseAmountPaste(text, options = {}) {
 
   const match = rest.match(GROUPED_NUMBER)
   if (!match) return null
+  // One sign only: "--12" or "-(-12)" is not an amount a statement writes.
+  if (match[1] && (outerSign || parenthesised)) return null
   if (match[1] === "-") negative = true
 
   // A whole-number field (precision 0) reads a dot or comma as grouping, the
