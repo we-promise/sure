@@ -390,6 +390,25 @@ class IncomeStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(200, @family.currency), checking_only_totals.expense_money
   end
 
+  test "a disabled account's entries count until the day it was disabled" do
+    period = Period.last_30_days
+    create_transaction(account: @credit_card_account, amount: 50, category: @groceries_category, date: 10.days.ago.to_date)
+    create_transaction(account: @credit_card_account, amount: 70, category: @groceries_category, date: 2.days.ago.to_date)
+    @credit_card_account.disable!
+    @credit_card_account.update_column(:disabled_at, 5.days.ago)
+
+    # The card's 70 and its setup entries (dated today) fall after the cutoff.
+    statement = IncomeStatement.new(@family)
+    assert_equal Money.new(200 + 50, @family.currency), statement.totals_for(period).expense_money
+    assert_equal 200 + 50, statement.daily_expense_series(period: period).sum(&:total)
+
+    @credit_card_account.mark_for_deletion!
+
+    statement = IncomeStatement.new(@family)
+    assert_equal Money.new(200, @family.currency), statement.totals_for(period).expense_money
+    assert_equal 200, statement.daily_expense_series(period: period).sum(&:total)
+  end
+
   test "totals_for limits totals to transactions carrying any of the tag ids" do
     travel = @family.tags.create!(name: "Travel")
     work = @family.tags.create!(name: "Work")
