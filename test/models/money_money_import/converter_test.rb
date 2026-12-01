@@ -115,6 +115,40 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_equal "Investment", depot["data"]["accountable_type"]
   end
 
+  # The IBAN is the only identity a MoneyMoney account shares with a
+  # bank-synced one: the names differ (`Savings` vs `Sparkonto`), so matching on
+  # the name is what created duplicate accounts. `accounts` has no column for
+  # it, so it travels in the record instead of only in the free-text notes.
+  test "an account record carries the iban, account number and bic" do
+    checking = @by_type["Account"].find { |r| r["data"]["name"] == "Checking" }
+
+    assert_equal "DE111", checking["data"]["iban"]
+    assert_equal "111", checking["data"]["account_number"]
+    assert_equal "BANKDEFF", checking["data"]["bic"]
+    assert_equal "IBAN DE111 · BIC BANKDEFF · Konto 111 · Inhaber Ada",
+      checking["data"]["notes"]
+  end
+
+  test "an account without an iban carries the keys without a value" do
+    depot = @by_type["Account"].find { |r| r["data"]["name"] == "Depot" }
+
+    assert_nil depot["data"]["iban"]
+    assert_nil depot["data"]["account_number"]
+    assert_nil depot["data"]["bic"]
+    assert_nil depot["data"]["notes"]
+  end
+
+  # The records cross the job boundary as ndjson; a symbolised key or a lost
+  # value would make the IBAN unreadable when the wizard suggests a target.
+  test "the iban survives the ndjson round trip as a string key" do
+    checking = @by_type["Account"].find { |r| r["data"]["name"] == "Checking" }
+    round_tripped = JSON.parse(JSON.generate(checking))
+
+    assert_equal "DE111", round_tripped.dig("data", "iban")
+    assert_equal "111", round_tripped.dig("data", "account_number")
+    assert(round_tripped["data"].keys.none? { |key| key.is_a?(Symbol) })
+  end
+
   test "a group becomes the parent category and keeps its colour" do
     living = @by_type["Category"].find { |r| r["data"]["name"] == "Living" }
     groceries = @by_type["Category"].find { |r| r["data"]["name"] == "Groceries" }
@@ -376,6 +410,10 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert existing.import_locked, "a merged entry must be locked against a sync overwrite"
     assert_nil existing.import_id, "the import must not take ownership of a provider entry"
     assert_equal 1, @import.reload.summary.dig("records", "transactions", "matched")
+    # Matched rows keep their own import_id (a revert would otherwise delete a
+    # provider's entry), so the import names the rows it wrote into.
+    assert_equal [ existing.id ], @import.summary["matched_entry_ids"]
+    assert_equal false, @import.summary["matched_entry_ids_truncated"]
   end
 
   test "two equal existing bookings are ambiguous, so nothing is adopted" do
@@ -413,7 +451,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_nil @family.accounts.find_by(name: "Depot"), "the import's own account goes"
   end
 
-  test "an ambiguous booking is counted and reported, not silently created" do
+  test "an ambiguous booking is counted, reported and tagged for review" do
     checking = build_target_account
     build_existing_booking(checking, amount: 12.5, name: "Shop", external_id: "1")
     build_existing_booking(checking, amount: 12.5, name: "Shop", external_id: "2")
@@ -428,6 +466,68 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "Checking", reported.first["account"]
     assert_equal "12.5", reported.first["amount"]
     assert_equal %w[1 2], reported.first["candidates"].sort
+
+    # The wizard only says "review them in the account", so the row itself has
+    # to be findable: one tag per import, plus the candidates it was choosing
+    # between.
+    imported = @family.entries.find_by!(name: "Shop", import_id: @import.id)
+    tag = imported.entryable.tags.sole
+    assert_equal "import-match-failure-#{@import.id}", tag.name
+    assert_equal @family.id, tag.family_id
+    assert_equal %w[1 2], imported.entryable.extra.dig("import_match_failure", "candidates").sort
+    assert_equal @import.id,
+      imported.entryable.extra.dig("import_match_failure", "import_id")
+  end
+
+  test "every row the import created says where it came from" do
+    @import.import!
+
+    created = @family.entries.where(import_id: @import.id, entryable_type: "Transaction")
+
+    assert created.exists?, "the import created bookings"
+    assert_equal [ "moneymoney" ], created.distinct.pluck(:source)
+  end
+
+  # A loan is money owed: Sure keeps it as a positive figure on a liability
+  # account. MoneyMoney books the disbursement negative, the converter flips it,
+  # so the debt has to come out positive — including in the cached balance the
+  # balance sheet reads, or it reports no debt at all.
+  test "an imported loan reads as a positive liability" do
+    import_loan
+
+    loan = @family.accounts.find_by!(name: "Baudarlehen")
+
+    assert_equal "Loan", loan.accountable_type
+    assert_equal "liability", loan.classification
+    assert_equal BigDecimal("56000"), loan.entries.excluding_split_parents.sum(:amount).to_d
+    assert_equal BigDecimal("56000"), loan.balance
+  end
+
+  test "the balance sheet counts an imported loan as debt" do
+    # The family's own currency, so the figure is compared rather than converted
+    # through a rate these tests do not provide.
+    @family.update!(currency: "EUR")
+    import_loan
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("56000"), sheet.liabilities.total
+    assert_equal BigDecimal("-56000"), sheet.net_worth
+  end
+
+  # The cache is what `assets.current` / `liabilities.current` read, while the
+  # same account's history comes from its entries. Leaving the cache at the
+  # opening anchor is what made the production balance sheet contradict its own
+  # monthly history (3 197.46 current against 473 197.46 in the series).
+  test "an imported account's cached balance agrees with its history" do
+    @import.import!
+
+    @family.accounts.reload.each do |account|
+      next unless account.import_id == @import.id
+
+      assert_equal account.entries.excluding_split_parents.sum(:amount).to_d,
+        account.balance, "#{account.name}: cached balance must match its own entries"
+    end
   end
 
   test "an account the person marked as new is created even when one shares its name" do
@@ -475,6 +575,41 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
   end
 
   private
+
+    # A loan account the way MoneyMoney holds one: no balance history, only the
+    # disbursements, booked negative from the account's point of view.
+    def import_loan
+      records = [
+        {
+          "type" => "Account",
+          "data" => {
+            "id" => "mm-account-20", "name" => "Baudarlehen", "currency" => "EUR",
+            "balance" => "", "cash_balance" => "", "accountable_type" => "Loan",
+            "accountable" => {}, "iban" => nil, "account_number" => nil, "bic" => nil,
+            "institution_name" => nil, "notes" => nil, "status" => "active"
+          }
+        },
+        loan_booking("mm-transaction-1", "36000.0", "2026-08-26"),
+        loan_booking("mm-transaction-2", "20000.0", "2026-09-01")
+      ]
+      @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+      @import.import!
+    end
+
+    # What the converter emits: the sign already flipped to Sure's convention.
+    def loan_booking(id, amount, date)
+      {
+        "type" => "Transaction",
+        "data" => {
+          "id" => id, "account_id" => "mm-account-20", "date" => date,
+          "amount" => amount, "currency" => "EUR", "name" => "Darlehensauszahlung",
+          "notes" => nil, "category_id" => nil, "kind" => "standard",
+          "extra" => { "moneymoney" => { "transaction_id" => id } },
+          "import_locked" => true
+        }
+      }
+    end
+
     # Appends a tag record and tags one booking with it, so the merge path that
     # only other sources can exercise (MoneyMoney has no tags) is covered.
     def add_tag_to_converted_record(import, transaction_source_id, tag_source_id)

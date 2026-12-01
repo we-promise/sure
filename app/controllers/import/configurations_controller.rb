@@ -79,7 +79,7 @@ class Import::ConfigurationsController < ApplicationController
         .where(id: Account.writable_by(Current.user).select(:id))
     end
 
-    MONEY_MONEY_CHOICE_FIELDS = %i[target_id include].freeze
+    MONEY_MONEY_CHOICE_FIELDS = %i[target_id include disposition].freeze
 
     def money_money_choices
       accounts = params[:accounts]

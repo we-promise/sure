@@ -62,6 +62,10 @@ class Family::DataImporter
   # summary is always exact; the list is capped so a pathological file cannot
   # write an unbounded JSON document.
   AMBIGUOUS_REPORT_LIMIT = 500
+  # The prefix of the tag that makes ambiguous bookings findable after the
+  # import ("import-match-failure-<import id>"), because the summary can only
+  # say "review them in the account".
+  AMBIGUOUS_TAG_PREFIX = "import-match-failure-".freeze
 
   MAPPING_TYPES = {
     accounts: "Account",
@@ -103,12 +107,15 @@ class Family::DataImporter
   # import's records go into instead of accounts it creates. match_existing
   # makes the transaction import reuse an entry the family already has (from a
   # provider sync or another import) instead of creating a second copy of it.
-  def initialize(family, ndjson_content, import_session: nil, import: nil, account_targets: {}, match_existing: false, skip_account_source_ids: [], create_new_account_source_ids: [])
+  # entry_source marks the rows this import creates ("moneymoney"), so "did a
+  # bank or a file write this?" is answerable from the row itself.
+  def initialize(family, ndjson_content, import_session: nil, import: nil, account_targets: {}, match_existing: false, skip_account_source_ids: [], create_new_account_source_ids: [], entry_source: nil)
     @family = family
     @ndjson_content = ndjson_content
     @import_session = import_session
     @import = import
     @match_existing = match_existing
+    @entry_source = entry_source.to_s.presence
     # Source ids of accounts the person left out of the import; their records
     # are skipped instead of creating them.
     @skip_account_source_ids = Set.new(Array(skip_account_source_ids))
@@ -117,6 +124,11 @@ class Family::DataImporter
     @create_new_account_source_ids = Set.new(Array(create_new_account_source_ids))
     # Bookings that had more than one candidate entry: reported, never guessed.
     @ambiguous_matches = []
+    # Existing entries this run wrote into. They keep their own source and
+    # import_id — an import may not take ownership of a provider's row, or a
+    # revert would delete data it did not create — so the list is what makes
+    # them auditable afterwards.
+    @matched_entry_ids = []
     # Entries this run already took over, so two identical source rows cannot
     # claim the same existing entry.
     @strict_references = import_session.present?
@@ -177,7 +189,7 @@ class Family::DataImporter
 
     recompute_rollover_chains
 
-    { account_ids: @created_account_ids, entry_ids: @created_entry_ids, summary: compact_summary, ambiguous_matches: @ambiguous_matches }
+    { account_ids: @created_account_ids, entry_ids: @created_entry_ids, matched_entry_ids: @matched_entry_ids, summary: compact_summary, ambiguous_matches: @ambiguous_matches }
   end
 
   # A session imports each chunk through its own importer, so a property can
@@ -1076,15 +1088,20 @@ class Family::DataImporter
 
         entry = session_imported_entry(account, "Transaction", old_id)
         adopted = false
+        ambiguous_candidates = []
         if entry.blank? && @match_existing
           entry = entry_imported_from_source(account, data)
           if entry.blank?
             candidates = unmatched_candidates(account, data)
             entry = candidates.first if candidates.one?
-            record_ambiguous_match(account, data, candidates) if candidates.size > 1
+            if candidates.size > 1
+              ambiguous_candidates = candidates
+              record_ambiguous_match(account, data, candidates)
+            end
           end
           adopted = entry.present?
           @claimed_entry_ids << entry.id if adopted
+          @matched_entry_ids << entry.id if adopted
         end
 
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
@@ -1129,6 +1146,11 @@ class Family::DataImporter
           if @import_session
             entry.external_id = session_entry_external_id("Transaction", old_id)
             entry.source = session_entry_source
+          elsif @entry_source
+            # Which system wrote this row, so "a bank sync or an import?" is
+            # answerable without the import record. external_id stays nil on
+            # purpose: provider sync may still claim the booking later.
+            entry.source = @entry_source
           end
           # Records from another system may lock the entry against provider sync
           # overwrites, as the CSV importer does.
@@ -1171,6 +1193,12 @@ class Family::DataImporter
           @created_entry_ids << entry.id if created
         end
 
+        # The row became its own entry because two bookings could have been
+        # meant. Nothing else remembers that, so it is made findable: the tag
+        # reaches the row from the UI, the candidates make the pairing
+        # reviewable without re-deriving it.
+        flag_ambiguous_match(transaction, ambiguous_candidates) if ambiguous_candidates.any?
+
         increment_summary("Transaction", created ? :created : :updated)
         increment_summary("Transaction", :matched) if adopted
       end
@@ -1181,6 +1209,8 @@ class Family::DataImporter
     # can decide which pair was meant.
     def record_ambiguous_match(account, data, candidates)
       increment_summary("Transaction", :ambiguous)
+      # The count above stays exact; the list is capped so a pathological file
+      # cannot write an unbounded JSON document.
       return if @ambiguous_matches.size >= AMBIGUOUS_REPORT_LIMIT
 
       @ambiguous_matches << {
@@ -1190,6 +1220,29 @@ class Family::DataImporter
         "name" => data["name"].to_s,
         "candidates" => candidates.map { |entry| entry.external_id.presence || entry.id.to_s }
       }
+    end
+
+    # Marks a booking the importer could not match: a tag that reaches it from
+    # the transaction list, and the candidate ids it was choosing between, so
+    # the pairing can be reviewed later without re-running the match.
+    def flag_ambiguous_match(transaction, candidates)
+      transaction.taggings.find_or_create_by!(tag: ambiguous_match_tag)
+      transaction.update!(extra: transaction.extra.to_h.deep_merge(
+        "import_match_failure" => {
+          "import_id" => @import&.id,
+          "candidates" => candidates.map { |entry| entry.external_id.presence || entry.id.to_s }
+        }
+      ))
+    end
+
+    # One tag per import, so two imports' ambiguous bookings never mix.
+    def ambiguous_match_tag
+      @ambiguous_match_tag ||= begin
+        name = "#{AMBIGUOUS_TAG_PREFIX}#{@import&.id}"
+        @family.tags.find_or_create_by!(name: name) do |tag|
+          tag.color = Tag::COLORS.first
+        end
+      end
     end
 
     def entry_imported_from_source(account, data)
@@ -1289,6 +1342,9 @@ class Family::DataImporter
           kind: row[:kind].presence || transaction.kind
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
+        # A split part is a row this import created, so it carries the same
+        # provenance as its parent instead of looking like a manual entry.
+        child_entry.update!(source: @entry_source) if @entry_source
 
         tag_ids = row[:tag_ids_provided] ? row[:tag_ids] : fallback_tag_ids
         tag_ids.each do |tag_id|

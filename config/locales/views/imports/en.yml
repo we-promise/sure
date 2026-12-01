@@ -64,14 +64,28 @@ en:
           Choose an existing account — a bank-synced one counts — to add
           MoneyMoney's categories and notes to the bookings that are already
           there instead of importing them a second time.
+        help_iban: >-
+          MoneyMoney and your bank often name the same account differently, so
+          accounts are matched by IBAN first and only suggested by name. An
+          account that already carries this IBAN is preselected for you.
         help_match: >-
           A booking is only matched when exactly one entry in the chosen
           account has the same date and amount. Anything ambiguous is imported
-          as a new entry, so nothing is guessed.
+          as a new entry and tagged "import-match-failure", so nothing is
+          guessed and nothing is lost.
         help_skip: >-
           Turn the switch off to leave an account and all of its bookings out
-          of this import.
+          of this import. That works whether or not a match was found.
         new_account: Add as a new account
+        summary: >-
+          %{linked} matched (%{by_iban} by IBAN) · %{created} new ·
+          %{ignored} left out
+        iban_hint: IBAN %{iban}
+        suggested_by_iban: matched by IBAN to %{name}
+        suggested_by_name: an account of the same name exists (%{name})
+        iban_conflict: >-
+          This will duplicate %{name}, which already uses IBAN %{iban}. Pick
+          that account instead.
         table_label: MoneyMoney accounts
         import_column: Import
         import_label: Import %{name}
@@ -445,7 +459,8 @@ en:
       ambiguous_body: >-
         These bookings had more than one equally likely entry, so they were
         imported as new entries instead of being merged into one that might be
-        the wrong one. Review them in the account.
+        the wrong one. They all carry the tag below, so you can review them.
+      ambiguous_review: Review the tagged bookings
       ambiguous_row: "%{account} · %{date} · %{amount} · %{name}"
       back_to_dashboard: Back to dashboard
       verification:

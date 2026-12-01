@@ -55,6 +55,15 @@
             <li><%= t(".ambiguous_row", account: match["account"], date: match["date"], amount: match["amount"], name: match["name"]) %></li>
           <% end %>
         </ul>
+        <%# The rows are findable afterwards: the importer tags every one of
+            them "import-match-failure-<import id>". %>
+        <div class="mt-3">
+          <%= render DS::Link.new(
+            text: t(".ambiguous_review"),
+            variant: "secondary",
+            href: transactions_path(q: { tags: [ "#{Family::DataImporter::AMBIGUOUS_TAG_PREFIX}#{import.id}" ] })
+          ) %>
+        </div>
       <% end %>
     <% end %>
 

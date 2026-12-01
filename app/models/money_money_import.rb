@@ -20,6 +20,20 @@ class MoneyMoneyImport < Import
     application/octet-stream
   ].freeze
 
+  # The legacy `target` flag each disposition stores, so a row written by this
+  # version still reads correctly for anything that only knows `target`.
+  TARGET_FLAGS = { "link" => "existing", "new" => "new", "ignore" => nil }.freeze
+
+  # What `entries.source` records for the rows this import creates. Provider
+  # rows keep their own source ("bunq"), which is what makes the two
+  # distinguishable after the fact.
+  ENTRY_SOURCE = "moneymoney".freeze
+
+  # Matched entry ids are kept in the summary so "which rows did this import
+  # write into?" is answerable without re-running the match. The cap keeps the
+  # JSON bounded; the count stays exact either way.
+  MATCHED_ENTRY_ID_LIMIT = 5_000
+
   # Transient: set from the import form, consumed by attach_database!, and
   # dropped with the request. Deliberately not a column, so it cannot be
   # persisted or read back.
@@ -97,50 +111,113 @@ class MoneyMoneyImport < Import
       accounts.each do |record|
         data = record["data"]
         mapping = account_mappings.find_or_initialize_by(key: data["id"])
-        mapping.choices = { "name" => data["name"] }
+        mapping.choices = {
+          "name" => data["name"],
+          # The identity of the account, so the wizard can compare it with what
+          # the family already has instead of guessing from the name.
+          "iban" => data["iban"],
+          "account_number" => data["account_number"],
+          "bic" => data["bic"]
+        }
         mapping.mappable ||= Import::MoneyMoneyAccountMapping.previous_target_for(self, data["id"])
+        # An IBAN match is proof that these are the same account, so it is safe
+        # to preselect it. A name match is only a suggestion the person still
+        # has to see, and stays in the wizard for them to accept.
+        mapping.mappable ||= mapping.iban_target
         mapping.save!
       end
     end
   end
 
-  # Saves the person's choices, keyed by mapping ID: include the account or
-  # leave it out, and the account whose bookings it takes over.
+  # Saves the person's choices, keyed by mapping ID: where this MoneyMoney
+  # account's bookings go, or that they go nowhere. Everything is checked
+  # before anything is written, so a rejected row cannot leave half a
+  # configuration behind.
   def apply_account_choices!(choices, target_accounts:)
-    transaction do
-      account_mappings.includes(:mappable).each do |mapping|
-        choice = choices[mapping.id]
-        next if choice.nil?
+    decisions = account_mappings.includes(:mappable).filter_map do |mapping|
+      choice = choices[mapping.id]
+      next if choice.nil?
 
-        target_id = choice[:target_id].to_s
+      disposition, target_id = disposition_and_target(choice)
+      target = disposition == "link" ? target_accounts.find_by(id: target_id) : nil
+      [ mapping, disposition, target ]
+    end
+
+    reject_duplicate_new_accounts!(decisions)
+
+    transaction do
+      decisions.each do |mapping, disposition, target|
         mapping.choices = {
-          "include" => choice[:include] == "1",
-          # Remembered explicitly: "no target" chosen here means "create a new
-          # account", which must not silently become an existing one by name.
-          "target" => target_id.empty? ? "new" : "existing"
+          "include" => disposition != "ignore",
+          "disposition" => disposition,
+          "target" => TARGET_FLAGS[disposition]
         }
-        mapping.mappable = target_id.empty? ? nil : target_accounts.find_by(id: target_id)
+        mapping.mappable = target
         mapping.save!
       end
     end
+  end
+
+  # Two accounts for one IBAN is the duplicate this wizard exists to prevent.
+  # The person meant to link to the account that already owns it, so the
+  # conflict is reported by name — and nothing is written until it is resolved.
+  def reject_duplicate_new_accounts!(decisions)
+    conflicting = decisions.select do |mapping, disposition, _target|
+      disposition == "new" && mapping.iban_target.present?
+    end
+    return if conflicting.empty?
+
+    described = conflicting.map do |mapping, _disposition, _target|
+      I18n.t("money_money_import.errors.iban_conflict_row",
+        account: mapping.account_name, name: mapping.iban_target.name, iban: mapping.iban,
+        default: "%{account} would duplicate %{name} (IBAN %{iban})")
+    end
+    rejected = conflicting.first.first
+    rejected.errors.add(:base, I18n.t("money_money_import.errors.iban_conflict",
+      conflicts: described.to_sentence,
+      default: "An account with this IBAN already exists: %{conflicts}. Link to it instead of creating a second account."))
+    raise ActiveRecord::RecordInvalid, rejected
   end
 
   # MoneyMoney accounts the person pointed at an account the family already
   # has; the rest of the records create their own accounts.
   def account_targets
-    account_mappings.includes(:mappable).each_with_object({}) do |mapping, targets|
-      targets[mapping.key] = mapping.mappable if mapping.include? && mapping.mappable
+    ordered_account_mappings.each_with_object({}) do |mapping, targets|
+      targets[mapping.key] = mapping.mappable if mapping.link? && mapping.mappable
     end
   end
 
   # Accounts the person explicitly wants as new accounts, even though one of
   # the same name exists.
   def new_account_source_ids
-    account_mappings.select { |mapping| mapping.include? && mapping.explicit_new_account? }.map(&:key)
+    ordered_account_mappings.select(&:explicit_new_account?).map(&:key)
   end
 
+  # Accounts the person left out of the import entirely. Ignoring is possible
+  # whether or not a match was found, and it always wins.
   def excluded_account_source_ids
-    account_mappings.reject(&:include?).map(&:key)
+    ordered_account_mappings.select(&:ignore?).map(&:key)
+  end
+
+  # Accounts the family already has that this import will write into, so the
+  # wizard and summary can say how many came from an IBAN proof rather than a
+  # person picking a name out of a list.
+  def accounts_matched_by_iban
+    ordered_account_mappings.count do |mapping|
+      mapping.link? && mapping.iban_target.present? && mapping.mappable_id == mapping.iban_target.id
+    end
+  end
+
+  # Rows that would create a second account for an IBAN the family already
+  # owns. Reportable outside the wizard, so a bad configuration is never only
+  # visible in the form that produced it.
+  def iban_conflicts
+    ordered_account_mappings.filter_map do |mapping|
+      owner = mapping.iban_conflict
+      next if owner.nil?
+
+      { "account" => mapping.account_name, "iban" => mapping.iban, "conflicts_with" => owner.name }
+    end
   end
 
   def dry_run
@@ -160,16 +237,47 @@ class MoneyMoneyImport < Import
         account_targets: account_targets,
         skip_account_source_ids: excluded_account_source_ids,
         create_new_account_source_ids: new_account_source_ids,
-        match_existing: true
+        match_existing: true,
+        entry_source: ENTRY_SOURCE
       ).import!
 
       Account.where(id: imported[:account_ids]).update_all(import_id: id)
       Entry.where(id: imported[:entry_ids]).update_all(import_id: id)
+      refresh_created_account_balances!(imported[:account_ids])
+      matched_entry_ids = imported[:matched_entry_ids]
       update!(summary: summary.merge(
         "records" => imported[:summary],
         # What the importer could not decide; the wizard and the summary show it.
-        "ambiguous_matches" => imported[:ambiguous_matches]
+        "ambiguous_matches" => imported[:ambiguous_matches],
+        # Where the accounts went, so "matched" and "skipped" are answerable
+        # from the import record instead of only from the form the person saw.
+        "accounts_matched_by_iban" => accounts_matched_by_iban,
+        "accounts_created" => imported[:summary].dig("accounts", "created").to_i,
+        "accounts_skipped" => excluded_account_source_ids.size,
+        "iban_conflicts" => iban_conflicts,
+        # Matched rows keep their own import_id (a revert must not delete a
+        # provider's entry), so the import records which rows it wrote into.
+        "matched_entry_ids" => matched_entry_ids.first(MATCHED_ENTRY_ID_LIMIT),
+        "matched_entry_ids_truncated" => matched_entry_ids.size > MATCHED_ENTRY_ID_LIMIT
       ))
+    end
+  end
+
+  # `accounts.balance` is a cache of the account's current value. The converter
+  # writes the balance *before* the first booking, because that is what becomes
+  # the opening anchor, and Sure then adds the entries on top — but only in the
+  # history, never in the cache. Left alone, the cache keeps the opening figure
+  # and every report that reads it (the balance sheet's "current") disagrees
+  # with the same account's own history: a loan that owes 120 000 reads as 0.
+  #
+  # Only accounts this import created are refreshed: a provider-synced account
+  # keeps the balance its bank reports, which is newer than anything a file says.
+  def refresh_created_account_balances!(account_ids)
+    Account.where(id: account_ids).find_each do |account|
+      next if account.linked?
+
+      balance = account.entries.excluding_split_parents.sum(:amount).to_d
+      account.update!(balance: balance, cash_balance: balance)
     end
   end
 
@@ -180,6 +288,21 @@ class MoneyMoneyImport < Import
   end
 
   private
+    # What the wizard submitted, in the order the disposition model reads it.
+    # An older form still sends `include` plus a target select, which maps onto
+    # the same three decisions.
+    def disposition_and_target(choice)
+      disposition = choice[:disposition].to_s
+      if Import::MoneyMoneyAccountMapping::DISPOSITIONS.include?(disposition)
+        return [ disposition, choice[:target_id].to_s ]
+      end
+
+      return [ "ignore", nil ] if choice[:include].to_s == "false" || choice[:include].to_s == "0"
+
+      target_id = choice[:target_id].to_s
+      [ target_id.empty? ? "new" : "link", target_id ]
+    end
+
     def convert(io, password)
       raise ConversionError, "no passphrase given" if password.blank?
 
