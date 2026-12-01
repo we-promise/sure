@@ -378,6 +378,18 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     execute_script("document.querySelector(\"[data-money-field-target='amount']\").select()")
     paste_into_amount("-12.5")
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12.50" }
+
+    # An expression that arrives without typing or pasting (autofill, undo)
+    # is flagged on leaving the field, not worked out.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.focus()
+      input.value = "12+3"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    amount.send_keys :tab
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+3" }
+    assert_selector "[data-money-field-target='amount']:invalid"
   end
 
   test "a second decimal point in one number shows why it was not taken" do

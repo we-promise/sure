@@ -16,6 +16,10 @@ import evaluateAmountExpression, {
 // Whether the operator row was left open, per device. Shared by every money
 // field, so someone who wants a plain amount field keeps it closed everywhere.
 // The in-memory copy keeps the choice for this page when storage is blocked.
+// What a field without the calculator takes: digits, separators, spaces and
+// one minus sign in front.
+const PLAIN_NUMBER = /^\s*-?[\d.,\s]*$/;
+
 const CALCULATOR_STORAGE_KEY = "moneyField.calculatorOpen";
 let calculatorOpen = readStoredCalculatorOpen();
 
@@ -179,7 +183,9 @@ export default class extends Controller {
     // "1,234" pasted while the currency loads reads 1234 or 1.234 depending
     // on that currency, so the form is not submitted before it lands.
     const result =
-      this.#isUnreadAfterCurrencySwitch() || this.#pasteAwaitingLookup()
+      this.#isUnreadAfterCurrencySwitch() ||
+      this.#pasteAwaitingLookup() ||
+      !this.#acceptsText(raw)
         ? null
         : evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) {
@@ -272,7 +278,11 @@ export default class extends Controller {
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? start;
     const result = input.value.slice(0, start) + inserted + input.value.slice(end);
-    return !/^\s*-?[\d.,\s]*$/.test(result);
+    return !PLAIN_NUMBER.test(result);
+  }
+
+  #acceptsText(raw) {
+    return this.calculatorValue || PLAIN_NUMBER.test(raw);
   }
 
   handleCurrencyChange(e) {
@@ -463,6 +473,10 @@ export default class extends Controller {
     // The new currency's lookup reformats the text when it lands; rounding
     // it now would use the previous currency's precision.
     if (this.#currencyPending()) return;
+    // A field without the calculator never works out an expression that
+    // reached it some other way (autofill, undo, a script): validation
+    // flags it instead.
+    if (!this.#acceptsText(raw)) return;
 
     const precision = this.#fieldPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
@@ -773,6 +787,10 @@ export default class extends Controller {
     if (typeof raw !== "string" || raw.trim() === "") return null;
 
     if (this.#isUnreadAfterCurrencySwitch()) return null;
+    // A field without the calculator never works out an expression that
+    // reached it some other way (autofill, undo, a script): validation
+    // flags it instead.
+    if (!this.#acceptsText(raw)) return null;
 
     // A paste kept for the pending lookup has no reading yet (see
     // updateValidity, which holds the submit until it lands or is edited).
