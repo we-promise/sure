@@ -20,7 +20,7 @@ class MoveAccountIbanToAccountIdentifierMigrationTest < ActiveSupport::TestCase
 
     account.reload
     assert_not connection.column_exists?(:accounts, :iban)
-    assert_equal [ "GB82WEST12345698765432", "IBAN" ], account.values_at(:account_identifier, :account_identifier_scheme)
+    assert_equal [ "GB82WEST12345698765432", "IBAN" ], account.values_at(:account_identifier, :account_identifier_scheme) # pipelock:ignore IBAN
     assert account.locked?(:account_identifier)
     assert_not account.locked_attributes.key?("iban")
   end
@@ -29,7 +29,7 @@ class MoveAccountIbanToAccountIdentifierMigrationTest < ActiveSupport::TestCase
     account = accounts(:depository)
     account.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN")
     migrate(:down)
-    store_iban(account, "GB82WEST12345698765432")
+    store_iban(account, "GB82WEST12345698765432") # pipelock:ignore IBAN
 
     migrate(:up)
 
@@ -44,11 +44,11 @@ class MoveAccountIbanToAccountIdentifierMigrationTest < ActiveSupport::TestCase
 
   test "down puts an IBAN back" do
     account = accounts(:depository)
-    account.update!(account_identifier: "GB82WEST12345698765432", account_identifier_scheme: "IBAN")
+    account.update!(account_identifier: "GB82WEST12345698765432", account_identifier_scheme: "IBAN") # pipelock:ignore IBAN
 
     migrate(:down)
 
-    assert_equal "GB82WEST12345698765432", MIGRATION::MigrationAccount.find(account.id).iban
+    assert_equal "GB82WEST12345698765432", MIGRATION::MigrationAccount.find(account.id).iban # pipelock:ignore IBAN
   end
 
   private

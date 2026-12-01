@@ -159,7 +159,7 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
   test "an IBAN has no issuer" do
     account = accounts(:depository)
 
-    assert account.update(account_identifier: "GB82WEST12345698765432", account_identifier_scheme: "IBAN", account_identifier_issuer: "X")
+    assert account.update(account_identifier: "GB82WEST12345698765432", account_identifier_scheme: "IBAN", account_identifier_issuer: "X") # pipelock:ignore IBAN
     assert_nil account.reload.account_identifier_issuer
   end
 
