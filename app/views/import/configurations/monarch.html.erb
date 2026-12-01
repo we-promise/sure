@@ -104,7 +104,9 @@
       <% end %>
 
       <% table.with_column(t(".balance_column"), numeric: true) do |mapping| %>
-        <% balance = mapping.current_balance_amount || @import.suggested_current_balance(mapping) %>
+        <%# A saved balance that does not read as a number is shown as entered
+            (the field marks it invalid), not replaced by the suggestion. %>
+        <% balance = mapping.current_balance_amount || mapping.current_balance.presence || @import.suggested_current_balance(mapping) %>
         <%# An existing target keeps its own currency (the import does not convert),
             and the field follows the Destination picker through this unnamed input,
             keeping the saved balance's decimals on top of each currency's own. %>
