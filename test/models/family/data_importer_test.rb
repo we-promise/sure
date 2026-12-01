@@ -314,6 +314,28 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "DE89370400440532013000", Account.find(result[:account_ids].first).account_identifier # pipelock:ignore IBAN
   end
 
+  test "imports the iban of an export from before the account identification" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: {
+          id: "old-account-1",
+          name: "Test Checking",
+          balance: "1500.00",
+          currency: "USD",
+          accountable_type: "Depository",
+          accountable: { subtype: "checking" },
+          iban: "GB82 WEST 1234 5698 7654 32"
+        }
+      }
+    ])
+
+    result = Family::DataImporter.new(@family, ndjson).import!
+
+    assert_equal [ "GB82WEST12345698765432", "IBAN" ],
+      Account.find(result[:account_ids].first).values_at(:account_identifier, :account_identifier_scheme)
+  end
+
   test "keeps an existing account iban when a re-imported file omits the key" do
     session = @family.import_sessions.create!(expected_chunks: 1)
     account_data = {
