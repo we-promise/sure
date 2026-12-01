@@ -271,11 +271,25 @@ describe("evaluateAmountExpression", () => {
       assert.equal(evaluateAmountExpression("2(3)"), null)
       assert.equal(evaluateAmountExpression("(2)(3)"), null)
       assert.equal(evaluateAmountExpression("(1/0)+1"), null)
+      assert.equal(evaluateAmountExpression("(2)0"), null)
+      assert.equal(evaluateAmountExpression("(2)1+(3)"), null)
+      assert.equal(evaluateAmountExpression("-(3)"), -3)
+    })
+
+    it("reads the numbers of a factor group as multipliers in a whole-number field", () => {
+      const options = { precision: 0, delimiter: "," }
+      assert.equal(evaluateAmountExpression("100*(0.5)", options), 50)
+      assert.equal(evaluateAmountExpression("(0.5)*100", options), 50)
+      assert.equal(evaluateAmountExpression("100*-(0.5)", options), -50)
+      assert.equal(evaluateAmountExpression("100*((0.25+0.25))", options), 50)
+      assert.equal(evaluateAmountExpression("100/(0.5)", options), 200)
+      // An added group is still an amount: "1,000" is whole-number grouping.
+      assert.equal(evaluateAmountExpression("(1,000)+1", options), 1001)
     })
 
     it("never reads the placeholder used for a group as typed input", () => {
       assert.equal(evaluateAmountExpression("§0"), null)
-      assert.equal(evaluateAmountExpression("(1)+§0"), null)
+      assert.equal(evaluateAmountExpression("(1)+§0§"), null)
     })
 
     it("counts a grouped expression as an expression", () => {

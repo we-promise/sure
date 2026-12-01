@@ -203,9 +203,10 @@ function tokenize(trimmed) {
 }
 
 // A parenthesized group that has already been evaluated, standing in for
-// its value in the enclosing expression: "§0" is the first group, "-§0" its
-// negation.
-const GROUP = /^([+-]?)§(\d+)$/
+// its value in the enclosing expression: "§0§" is the first group, "-§0§"
+// its negation. The closing § keeps digits typed right after ")" from
+// becoming part of the index ("(2)0" must not read as group 0).
+const GROUP = /^([+-]?)§(\d+)§$/
 
 // Parses a money field's raw text as a single typed amount, or as an
 // arithmetic expression over such amounts (e.g. "12,50 + 4,30", "100/3" or
@@ -226,10 +227,12 @@ export default function evaluateAmountExpression(value, options = {}) {
   const innermost = /\(([^()]*)\)/
   let match = trimmed.match(innermost)
   while (match) {
-    const group = evaluateFlat(match[1].trim(), options, groups)
+    const end = match.index + match[0].length
+    const factor = isFactorGroup(trimmed, match.index, end)
+    const group = evaluateFlat(match[1].trim(), options, groups, factor)
     if (group === null) return null
     groups.push(group)
-    trimmed = `${trimmed.slice(0, match.index)}§${groups.length - 1}${trimmed.slice(match.index + match[0].length)}`
+    trimmed = `${trimmed.slice(0, match.index)}§${groups.length - 1}§${trimmed.slice(end)}`
     match = trimmed.match(innermost)
   }
   if (/[()]/.test(trimmed)) return null
@@ -237,10 +240,43 @@ export default function evaluateAmountExpression(value, options = {}) {
   return evaluateFlat(trimmed, options, groups)?.value ?? null
 }
 
+// Whether the group from `start` to `end` (its parentheses included), or any
+// group around it, is a factor of * or /. Its numbers are then multipliers
+// like any other factor's, so "100*(0.5)" reads like "100*0.5".
+function isFactorGroup(text, start, end) {
+  let open = start
+  let close = end
+  while (open >= 0) {
+    if (isNextToFactorOperator(text, open, close)) return true
+
+    let depth = 0
+    do {
+      open--
+      if (text[open] === ")") depth++
+      else if (text[open] === "(") depth--
+    } while (open >= 0 && depth >= 0)
+    depth = 0
+    while (close < text.length && depth >= 0) {
+      if (text[close] === "(") depth++
+      else if (text[close] === ")") depth--
+      close++
+    }
+  }
+  return false
+}
+
+function isNextToFactorOperator(text, open, close) {
+  // A sign between the operator and the group ("2*-(3)") is skipped.
+  const before = text.slice(0, open).replace(/\s*[+-]?\s*$/, "")
+  const after = text.slice(close).trimStart()
+  return /[*/]$/.test(before) || /^[*/]/.test(after)
+}
+
 // Evaluates an expression without parentheses (groups already replaced by
 // placeholders) to its value and its exact decimal places (null when it has
-// no exact decimal form, as for 100/3).
-function evaluateFlat(trimmed, options, groups) {
+// no exact decimal form, as for 100/3). In a `factor` group every number is
+// a multiplier.
+function evaluateFlat(trimmed, options, groups, factor = false) {
   if (trimmed === "") return null
 
   const tokens = tokenize(trimmed)
@@ -262,7 +298,8 @@ function evaluateFlat(trimmed, options, groups) {
   // whole-number grouping. In a whole-number field it must then be a plain
   // decimal multiplier (WHOLE_NUMBER_DECIMAL_FACTOR) when it has a separator,
   // and that separator cannot be the currency's thousands delimiter.
-  const isFactor = (i) => /[*/]/.test(`${tokens[2 * i - 1] ?? ""}${tokens[2 * i + 1] ?? ""}`)
+  const isFactor = (i) =>
+    factor || /[*/]/.test(`${tokens[2 * i - 1] ?? ""}${tokens[2 * i + 1] ?? ""}`)
   const isUnclearFactor = (t, i) => {
     const unsigned = t.replace(/^[+-]/, "")
     if (groupOf(t) !== null || !isFactor(i) || !/[.,]/.test(unsigned)) return false
