@@ -1725,6 +1725,21 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
                  "four decimal places is the stored scale and is accepted"
   end
 
+  # The positions and trade amounts persist to the same four-decimal columns
+  # (start_non_cash_balance, non_cash_inflows, non_cash_outflows), so the
+  # builder checks them at that scale too.
+  test "the balance builder refuses a position or trade amount finer than balances store" do
+    { start_non_cash: "0.00005", bought: "0.00005", sold: "0.00005" }.each do |name, value|
+      error = assert_raises(ArgumentError, "#{name} #{value}") do
+        lay_balance account: @account, date: @day_one, opening: 1, closing: 1, name => value
+      end
+
+      assert_match "#{name} 0.00005 is finer than the 4 decimal places", error.message
+    end
+
+    assert_empty @account.balances.reload, "nothing is written for a refused day"
+  end
+
   test "returns are empty without accounts" do
     returns = Portfolio::DailyReturns.new(
       account_ids: [],
