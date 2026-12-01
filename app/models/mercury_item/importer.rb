@@ -273,6 +273,8 @@ class MercuryItem::Importer
 
         { success: true, transactions_count: transactions_count }
       rescue Provider::Mercury::MercuryError => e
+        # A token that can list accounts but not read their transactions still needs updating.
+        mercury_item.update!(status: :requires_update) if e.error_type == :unauthorized || e.error_type == :access_forbidden
         Rails.logger.error "MercuryItem::Importer - Mercury API error for account #{mercury_account.id}: #{e.message}"
         { success: false, transactions_count: 0, error: e.message }
       rescue JSON::ParserError => e

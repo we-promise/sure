@@ -131,6 +131,20 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert @item.reload.good?
   end
 
+  test "marks requires_update when a transaction fetch is unauthorized" do
+    @item.update!(status: :requires_update)
+    create_linked_account("acc_001")
+    @provider.stubs(:get_accounts).returns({ accounts: [ account_payload("acc_001", "Business Checking") ] })
+    @provider.stubs(:get_account_transactions).raises(
+      Provider::Mercury::MercuryError.new("Forbidden", :access_forbidden)
+    )
+
+    result = run_import
+
+    assert_not result[:success]
+    assert @item.reload.requires_update?
+  end
+
   private
 
     def run_import
