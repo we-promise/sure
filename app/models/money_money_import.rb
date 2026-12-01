@@ -292,6 +292,7 @@ class MoneyMoneyImport < Import
       # answerable from the row. `created_entry_source` keeps a revert from
       # deleting the second kind.
       Entry.where(id: imported[:entry_ids] + imported[:matched_entry_ids]).update_all(import_id: id)
+      remember_created_accounts!(imported[:account_ids_by_source])
       refresh_created_account_balances!(imported[:account_ids])
       matched_entry_ids = imported[:matched_entry_ids]
       update!(summary: summary.merge(
@@ -327,6 +328,23 @@ class MoneyMoneyImport < Import
 
       balance = account.entries.excluding_split_parents.sum(:amount).to_d
       account.update!(balance: balance, cash_balance: balance)
+    end
+  end
+
+  # The mapping is the account's identity across imports, but it only remembered
+  # the targets a person *linked* to. An account this import created was
+  # forgotten, so a second upload of the same file could not recognise it: for an
+  # account without an IBAN there is nothing else to go by, and it was created
+  # again (PayPal, Baudarlehen, Bausparvertrag, Amazon). Recording the account on
+  # its mapping makes the next upload preselect it instead.
+  def remember_created_accounts!(account_ids_by_source)
+    return if account_ids_by_source.blank?
+
+    account_ids_by_source.each do |source_id, account_id|
+      mapping = account_mappings.find_by(key: source_id)
+      next if mapping.nil? || mapping.mappable_id.present?
+
+      mapping.update_columns(mappable_id: account_id, mappable_type: "Account", updated_at: Time.current)
     end
   end
 

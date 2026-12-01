@@ -430,6 +430,43 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal entry_count, @family.entries.count
   end
 
+  # The scratch import of the real database caught this: PayPal, Baudarlehen,
+  # Bausparvertrag and Amazon have no IBAN, so nothing identified them on a second
+  # upload and four duplicate accounts (1 344 rows) appeared. The mapping now
+  # remembers the account an import created.
+  test "the account an import created is remembered even without an IBAN" do
+    @import.prepare_account_mappings!
+    depot = @import.account_mappings.find_by!(key: "mm-account-2") # no iban in the fixture
+    @import.apply_account_choices!({ depot.id => { disposition: "new", target_id: "" } },
+                                   target_accounts: @family.accounts, require_disposition: true)
+    @import.import!
+    created = @family.accounts.find_by!(name: "Depot")
+    assert_equal @import.id, created.import_id
+
+    second = @family.imports.create!(type: "MoneyMoneyImport")
+    second.update!(raw_file_str: @import.raw_file_str)
+    second.prepare_account_mappings!
+
+    mapping = second.account_mappings.find_by!(key: "mm-account-2")
+    assert_equal created, mapping.mappable, "the created account is the mapping's identity"
+    assert_equal "link", mapping.disposition
+
+    account_count = @family.accounts.count
+    entry_count = @family.entries.count
+    choices = second.account_mappings.each_with_object({}) do |m, hash|
+      hash[m.id] = if m.mappable
+        { disposition: "link", target_id: m.mappable_id.to_s }
+      else
+        { disposition: "new", target_id: "" }
+      end
+    end
+    second.apply_account_choices!(choices, target_accounts: @family.accounts, require_disposition: true)
+    second.import!
+
+    assert_equal account_count, @family.accounts.count, "no second Depot"
+    assert_equal entry_count, @family.entries.count, "no second set of bookings"
+  end
+
   test "a booking the family already has is updated instead of duplicated" do
     checking = build_target_account
     existing = build_existing_booking(checking, amount: 12.5, name: "Shop")
