@@ -24,6 +24,35 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='amount'][placeholder='e.g. 12.50+4.30']"
   end
 
+  test "on a touch screen the operator row docks at the bottom and the field keeps its size" do
+    browser = page.driver.browser
+    browser.manage.window.resize_to(390, 844)
+    browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
+    execute_script("window.localStorage.setItem('moneyField.calculatorOpen', 'true')")
+    visit new_transaction_path
+
+    amount = find("[data-money-field-target='amount']")
+    field = amount.find(:xpath, "ancestor::div[contains(concat(' ', @class, ' '), ' form-field ')][1]")
+    closed_height = field.rect.height
+    # A tap under touch emulation does not return in this driver; focus is what
+    # the tap would do.
+    execute_script("arguments[0].focus()", amount)
+    amount.send_keys "12+4a"
+
+    bar = find("[data-money-field-target='operators'][data-expanded]")
+    assert_equal "fixed", evaluate_script("getComputedStyle(arguments[0]).position", bar)
+    assert_in_delta evaluate_script("window.innerWidth"), bar.rect.width, 1
+    assert_in_delta evaluate_script("window.innerHeight"), bar.rect.y + bar.rect.height, 2
+    within(bar) do
+      assert_selector "[data-money-field-target='preview']", exact_text: "= 16.00"
+      assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    end
+    assert_equal closed_height, field.rect.height
+  ensure
+    browser&.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+    browser&.manage&.window&.resize_to(1400, 1400)
+  end
+
   test "shows the result of an expression only while one is typed" do
     amount = find("[data-money-field-target='amount']")
     preview = "[data-money-field-target='preview']"

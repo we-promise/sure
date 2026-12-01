@@ -111,16 +111,17 @@
           on its own line under the amount, so neither the hint nor the amount
           is squeezed, even in a narrow column. It takes no space while
           empty. %>
-      <p class="peer order-last basis-full text-xs text-destructive empty:hidden"
+      <p class="peer order-last basis-full text-xs text-destructive empty:hidden pointer-coarse:hidden"
          aria-live="polite"
          data-money-field-target="hint"></p>
 
-      <%# The result of a typed expression ("= 16.80"). Its width stays
+      <%# The result of a typed expression ("= 16.80"); on a touch screen it
+          shows in the operator bar instead (see below). Its width stays
           reserved while empty so the toggle and currency don't move when a
           result appears. In a narrow field (a phone, or a narrow column) it
           moves to the line under the amount (under any hint), so a long
           expression keeps the full width of the row. %>
-      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:hidden"
+      <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive pointer-coarse:hidden @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:hidden"
             aria-live="polite"
             data-money-field-target="preview"></span>
 
@@ -172,12 +173,23 @@
         the on-screen keyboard; "keydown.enter"/"keydown.space" cover
         keyboard activation, and "click" (detail 0 only) assistive
         technology that activates a button with a click alone. %>
-    <%# -mt-1 takes back the field body's gap, so the closed row adds no height. %>
-    <div class="-mt-1 grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 motion-reduce:transition-none data-[expanded]:grid-rows-[1fr]"
+    <%# On a touch screen the row is a bar across the whole screen, docked
+        above the on-screen keyboard (money_field_controller keeps
+        --money-field-keyboard-inset at the keyboard's height), with the
+        result and any hint on top. The field then never changes its size,
+        however narrow it is, and the buttons stay large enough to tap.
+        -mt-1 takes back the field body's gap, so the closed row adds no
+        height. %>
+    <div class="-mt-1 grid grid-rows-[0fr] transition-[grid-template-rows] duration-200 motion-reduce:transition-none data-[expanded]:grid-rows-[1fr]
+                pointer-coarse:fixed pointer-coarse:inset-x-0 pointer-coarse:bottom-(--money-field-keyboard-inset,0px) pointer-coarse:z-50 pointer-coarse:mt-0 pointer-coarse:bg-container pointer-coarse:border-t pointer-coarse:border-secondary pointer-coarse:shadow-lg pointer-coarse:not-data-[expanded]:hidden"
          data-money-field-target="operators"
          inert>
-      <div class="overflow-hidden">
-        <div class="flex items-center gap-1 pt-3">
+      <div class="overflow-hidden pointer-coarse:px-4 pointer-coarse:pb-[max(--spacing(2),env(safe-area-inset-bottom))]">
+        <div class="hidden pointer-coarse:flex items-center gap-2 pt-2 min-h-7">
+          <p class="grow text-xs text-destructive" aria-live="polite" data-money-field-target="hint"></p>
+          <span class="text-sm text-success tabular-nums privacy-sensitive" aria-live="polite" data-money-field-target="preview"></span>
+        </div>
+        <div class="flex items-center gap-1 pt-3 pointer-coarse:pt-1">
           <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ] ].each do |label, operator, aria_label| %>
             <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
                   data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator click->money-field#insertOperator", "money-field-operator-param": operator },

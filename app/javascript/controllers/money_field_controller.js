@@ -114,6 +114,12 @@ export default class extends Controller {
     this.updatePreview();
     this.focused = this.element.contains(document.activeElement);
     this.#renderCalculator();
+
+    // On a touch screen the operator row is docked above the on-screen
+    // keyboard; the visual viewport shrinks by the keyboard's height.
+    this.updateKeyboardInset = this.updateKeyboardInset.bind(this);
+    window.visualViewport?.addEventListener("resize", this.updateKeyboardInset);
+    window.visualViewport?.addEventListener("scroll", this.updateKeyboardInset);
   }
 
   disconnect() {
@@ -122,6 +128,16 @@ export default class extends Controller {
     this.amountTarget.removeEventListener("input", this.updateValidity);
     this.#cancelPendingCollapse();
     clearTimeout(this.hintTimer);
+    window.visualViewport?.removeEventListener("resize", this.updateKeyboardInset);
+    window.visualViewport?.removeEventListener("scroll", this.updateKeyboardInset);
+  }
+
+  updateKeyboardInset() {
+    const viewport = window.visualViewport;
+    if (!viewport || !this.hasOperatorsTarget) return;
+
+    const inset = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    this.operatorsTarget.style.setProperty("--money-field-keyboard-inset", `${inset}px`);
   }
 
   // A blank field is left to the existing `required` attribute (if any) to
@@ -429,8 +445,8 @@ export default class extends Controller {
         text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
       }
     }
-    this.previewTarget.textContent = text;
-    if (this.hasHintTarget) this.hintTarget.textContent = hint;
+    for (const preview of this.previewTargets) preview.textContent = text;
+    for (const target of this.hintTargets) target.textContent = hint;
   }
 
   // Appends the closing parentheses an expression is still missing, so
@@ -663,6 +679,7 @@ export default class extends Controller {
     // the row closed, even when focus is on the currency select next to it.
     const expanded = calculatorOpen && this.focused && !this.amountTarget.disabled;
     this.operatorsTarget.toggleAttribute("data-expanded", expanded);
+    if (expanded) this.updateKeyboardInset();
     this.operatorsTarget.inert = !expanded;
     this.amountTarget.placeholder =
       expanded && this.examplePlaceholderValue
