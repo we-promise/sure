@@ -1,7 +1,8 @@
 class TradeImport < Import
-  # Labels read from the activity column. Dividend, Interest and Fee rows take
-  # their amount from the amount column, with the sign set by the label. Buy and
-  # Sell are accepted, but the quantity's sign still decides those rows.
+  # Labels read from the activity column. Dividend, Interest and Fee rows move
+  # cash only, as Trade::CreateForm records income: no quantity or price, and
+  # the amount column with the sign set by the label. Buy and Sell are
+  # accepted, but the quantity's sign still decides those rows.
   AMOUNT_LABELS = { "dividend" => "Dividend", "interest" => "Interest", "fee" => "Fee" }.freeze
   ACCEPTED_LABELS = (AMOUNT_LABELS.keys + %w[buy sell]).freeze
 
@@ -30,9 +31,9 @@ class TradeImport < Import
 
         Trade.new(
           security: security,
-          qty: row.qty,
+          qty: amount_label ? 0 : row.qty,
           currency: row.currency.presence || mapped_account.currency,
-          price: row.price,
+          price: amount_label ? 0 : row.price,
           investment_activity_label: amount_label || investment_activity_label_for(row.qty),
           entry: Entry.new(
             account: mapped_account,

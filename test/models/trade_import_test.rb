@@ -254,6 +254,26 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal [ BigDecimal("1500"), BigDecimal("-800"), BigDecimal("-170") ], trades.map { |t| t.entry.amount }
   end
 
+  test "a labelled income row has no quantity or price whatever the file says" do
+    account = accounts(:investment)
+    aapl = securities(:aapl)
+    date = 2.days.ago.to_date
+    held_today = -> { Holding::ForwardCalculator.new(account.reload, security_ids: [ aapl.id ]).calculate.select { |h| h.security_id == aapl.id && h.date == Date.current }.sum(&:qty) }
+
+    held_before = held_today.call
+
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      #{date.iso8601},AAPL,100,0.24,24,Dividend,Apple dividend
+    CSV
+    @import.publish
+
+    assert_equal held_before, held_today.call
+
+    trade = imported_trades.sole
+    assert_equal [ 0, 0, BigDecimal("-24") ], [ trade.qty, trade.price, trade.entry.amount ]
+  end
+
   test "an unknown label is an invalid row" do
     import_income_csv(<<~CSV)
       date,ticker,qty,price,amount,activity,name
