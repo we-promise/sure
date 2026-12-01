@@ -30,7 +30,10 @@
       </div>
 
       <% unless account.linked? %>
-        <div class="flex items-center gap-2">
+        <%# One field per line on a phone, where half the width left the
+            price's input only a few pixels; from sm up the price and the
+            purchase date (shown once the account exists) share the row. %>
+        <div class="grid grid-cols-1 <%= "sm:grid-cols-2" if account.persisted? %> gap-2">
           <%= vehicle_form.money_field :initial_balance,
                                      label: t("vehicles.form.purchase_price"),
                                      currency_value_override: account.currency,
