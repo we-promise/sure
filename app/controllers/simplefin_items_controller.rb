@@ -443,7 +443,8 @@ class SimplefinItemsController < ApplicationController
       # The new feed repeats recent history under new ids; move the existing
       # entries onto them so the next sync updates them instead of adding copies.
       if replaced_feeds.any?
-        old_rows = replaced_feeds.flat_map { |feed| Array(feed.raw_transactions_payload) }
+        # A legacy link and a provider link can both hold a row; pair it only once.
+        old_rows = replaced_feeds.flat_map { |feed| Array(feed.raw_transactions_payload) }.uniq { |row| row.with_indifferent_access[:id] }
         rotation = SimplefinAccount::TransactionIdRotation.new(old_rows, Array(simplefin_account.raw_transactions_payload), replaced_account: true)
         carried_over = rotation.rekey_entries!(@account)
       end
