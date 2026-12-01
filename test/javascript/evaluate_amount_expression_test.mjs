@@ -240,6 +240,49 @@ describe("evaluateAmountExpression", () => {
     })
   })
 
+  describe("parentheses", () => {
+    it("evaluates a group first", () => {
+      assert.equal(evaluateAmountExpression("2*(3+4)"), 14)
+      assert.equal(evaluateAmountExpression("(10-4)/(1+2)"), 2)
+      assert.equal(evaluateAmountExpression("(1,5+2,5)*3"), 12)
+    })
+
+    it("nests groups", () => {
+      assert.equal(evaluateAmountExpression("2*((1+2)*(3+1))"), 24)
+      assert.equal(evaluateAmountExpression("((7))"), 7)
+    })
+
+    it("takes a sign in front of a group", () => {
+      assert.equal(evaluateAmountExpression("-(3+4)"), -7)
+      assert.equal(evaluateAmountExpression("2*-(3+4)"), -14)
+    })
+
+    it("keeps a group's exact decimals for the rest of the expression", () => {
+      assert.equal(evaluateAmountExpression("(1.005+0.2)*1"), 1.205)
+      assert.equal(evaluateAmountExpression("(5/2)+1", { precision: 0 }), 3.5)
+      assert.equal(evaluateAmountExpression("(100/3)*3"), 100)
+    })
+
+    it("rejects unbalanced, empty or implicit-multiplication groups", () => {
+      assert.equal(evaluateAmountExpression("2*(3+4"), null)
+      assert.equal(evaluateAmountExpression("2*3)"), null)
+      assert.equal(evaluateAmountExpression(")("), null)
+      assert.equal(evaluateAmountExpression("()"), null)
+      assert.equal(evaluateAmountExpression("2(3)"), null)
+      assert.equal(evaluateAmountExpression("(2)(3)"), null)
+      assert.equal(evaluateAmountExpression("(1/0)+1"), null)
+    })
+
+    it("never reads the placeholder used for a group as typed input", () => {
+      assert.equal(evaluateAmountExpression("§0"), null)
+      assert.equal(evaluateAmountExpression("(1)+§0"), null)
+    })
+
+    it("counts a grouped expression as an expression", () => {
+      assert.equal(isAmountExpression("2*(3+4)"), true)
+    })
+  })
+
   describe("whitespace tolerance", () => {
     it("ignores surrounding and internal spaces around operators", () => {
       assert.equal(evaluateAmountExpression("  12.50  +  4.30  "), 16.8)

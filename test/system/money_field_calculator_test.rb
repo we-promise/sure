@@ -255,32 +255,49 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='preview']", exact_text: "= 48.00"
   end
 
-  test "parentheses stay in the amount and mark it invalid" do
+  test "parentheses group part of an expression" do
     amount = find("[data-money-field-target='amount']")
-    amount.send_keys "2*(3+4)"
+    amount.send_keys "2*(3+4"
 
-    # Dropping them would leave 2*3+4, a valid expression worth 10.
-    assert_selector("[data-money-field-target='amount']") { |input| input.value == "2*(3+4)" }
+    # The group still open previews as if it were closed.
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 14.00"
+
+    amount.send_keys ")+1"
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 15.00"
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+
+    amount.send_keys :tab
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "15.00" }
+  end
+
+  test "an expression that cannot be read says so under the amount, whatever its length" do
+    amount = find("[data-money-field-target='amount']")
+    amount.send_keys "1+2+3+4+5+6+7+8+9+10+11+12+13+14+15)"
+
     assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
-    assert_selector "[data-money-field-target='preview'][data-hint]", exact_text: "Parentheses aren't supported"
+    hint = find("[data-money-field-target='hint']", exact_text: "Not a valid amount")
+    assert_selector "[data-money-field-target='preview']", text: "", exact_text: true, visible: :all
+    # The hint has its own line, so the amount keeps the width of its row.
+    assert_operator hint.rect.y, :>, amount.rect.y + amount.rect.height - 1
 
-    # The hint goes away once the text can be read again.
-    amount.fill_in with: "2*7"
-    assert_selector "[data-money-field-target='preview'].privacy-sensitive:not([data-hint])", exact_text: "= 14.00"
+    amount.send_keys :backspace
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 120.00"
   end
 
   test "a character the field does not take shows why instead of nothing happening" do
     amount = find("[data-money-field-target='amount']")
-    amount.send_keys "12a"
+    amount.send_keys "12+4a"
 
-    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12" }
-    assert_selector "[data-money-field-target='preview'][data-hint]", exact_text: "Numbers and + − × ÷ only"
-    # Privacy mode blurs amounts, not the hint.
-    assert_selector "[data-money-field-target='preview'][data-hint]:not(.privacy-sensitive)"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+4" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    # The result stays next to the amount, and privacy mode blurs only it.
+    assert_selector "[data-money-field-target='preview'].privacy-sensitive", exact_text: "= 16.00"
+    assert_no_selector "[data-money-field-target='hint'].privacy-sensitive", visible: :all
 
     # The next accepted keystroke replaces the hint.
     amount.send_keys "3"
-    assert_selector "[data-money-field-target='preview']:not([data-hint])", text: "", exact_text: true, visible: :all
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
   end
 
   test "a second decimal point in one number shows why it was not taken" do
@@ -288,10 +305,10 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     amount.send_keys "12.5."
 
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12.5" }
-    assert_selector "[data-money-field-target='preview'][data-hint]", exact_text: "One decimal point per number"
+    assert_selector "[data-money-field-target='hint']", exact_text: "One decimal point per number"
 
     # The hint fades on its own.
-    assert_selector "[data-money-field-target='preview']:not([data-hint])", text: "", exact_text: true, visible: :all, wait: 4
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all, wait: 4
   end
 
   test "a click alone on the calculator button from outside the field opens the row" do
