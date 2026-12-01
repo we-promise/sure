@@ -107,18 +107,18 @@
           **options.slice(:name) %>
       </div>
 
-      <%# Why the text cannot be read, or why a keystroke was not taken. On its
-          own line under the amount, so a long expression and a long hint both
-          stay whole; in a narrow field it shares the result's line. It takes no
-          space while empty. %>
-      <p class="peer order-last basis-full text-xs text-destructive empty:hidden @max-sm:grow @max-sm:basis-[calc(100%-var(--spacing)*21)]"
+      <%# Why the text cannot be read, or why a keystroke was not taken. Always
+          on its own line under the amount, so neither the hint nor the amount
+          is squeezed, even in a narrow column. It takes no space while
+          empty. %>
+      <p class="peer order-last basis-full text-xs text-destructive empty:hidden"
          aria-live="polite"
          data-money-field-target="hint"></p>
 
       <%# The result of a typed expression ("= 16.80"). Its width stays
           reserved while empty so the toggle and currency don't move when a
           result appears. In a narrow field (a phone, or a narrow column) it
-          moves to the line under the amount, right of any hint, so a long
+          moves to the line under the amount (under any hint), so a long
           expression keeps the full width of the row. %>
       <span class="min-w-20 text-right text-sm text-success tabular-nums privacy-sensitive @max-sm:order-last @max-sm:ml-auto @max-sm:peer-empty:basis-full @max-sm:empty:hidden"
             aria-live="polite"
