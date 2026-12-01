@@ -63,9 +63,16 @@ class MoneyMoneyImport < Import
     nil
   end
 
-  # Nothing has been imported until the upload has been converted.
+  # Nothing has been imported until the upload has been converted, and nothing
+  # may be imported until every account has a decision: publishing past the
+  # account step silently imported all 19 accounts once, including one the person
+  # had switched off.
   def publishable?
-    raw_file_str.present?
+    raw_file_str.present? && account_decisions_saved?
+  end
+
+  def account_decisions_saved?
+    account_mappings.all?(&:decided?)
   end
 
   def inspected?

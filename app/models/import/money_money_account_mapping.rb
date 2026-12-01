@@ -153,6 +153,15 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
     explicit_new_account? || creates_new? ? "new" : "link"
   end
 
+  # Whether the person actually decided this row. A prepared mapping (the wizard
+  # writes name/iban and the DEFAULTS) is not a decision, and an import must not
+  # run on top of undecided rows: that is exactly how the first MoneyMoney import
+  # created its duplicates, and how a de-selected account came in anyway.
+  def decided?
+    DISPOSITIONS.include?(choices["disposition"].to_s) ||
+      choices["target"].to_s.in?(%w[existing new])
+  end
+
   def link?
     disposition == "link"
   end

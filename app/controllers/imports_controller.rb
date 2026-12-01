@@ -45,6 +45,11 @@ class ImportsController < ApplicationController
     # destination gained trades. The import page then sends it back to the
     # step that needs a new choice.
     return redirect_to import_path(@import) if @import.failed? && !@import.publishable?
+    # A MoneyMoney import is not publishable until its account step is saved;
+    # publishing anyway used to import every account, decisions or not.
+    if @import.is_a?(MoneyMoneyImport) && !@import.publishable?
+      return redirect_to import_configuration_path(@import), alert: t(".decide_accounts")
+    end
 
     @import.publish_later
 
@@ -184,6 +189,10 @@ class ImportsController < ApplicationController
         redirect_to import_upload_path(@import), alert: t("imports.show.finalize_upload")
       elsif @import.is_a?(MonarchImport) && (@import.pending? || @import.failed?) && !@import.publishable?
         redirect_to import_configuration_path(@import), alert: (@import.failed? && @import.error.presence) || t("imports.show.finalize_mappings")
+      elsif @import.is_a?(MoneyMoneyImport) && (@import.pending? || @import.failed?) && !@import.publishable?
+        # Sends the person back to the account step instead of importing every
+        # account because the step was never saved.
+        redirect_to import_configuration_path(@import), alert: (@import.failed? && @import.error.presence) || t("imports.show.decide_accounts")
       end
       return
     end

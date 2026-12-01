@@ -440,6 +440,7 @@ en:
       started: "Your import has started in the background."
       enqueue_failed: "The import couldn't be queued. Nothing was published — please try again."
       already_claimed: "This import is already being processed. Check it again in a moment."
+      decide_accounts: "Decide where each account goes before importing."
       max_rows_exceeded: "Your import exceeds the maximum row count of %{max}."
       guest_new_categories_or_tags: "Guests can't create categories or tags. Map them to existing ones or leave them empty."
     revert:
@@ -607,6 +608,7 @@ en:
     show:
       finalize_upload: Please finalize your file upload.
       finalize_mappings: Please finalize your mappings before proceeding.
+      decide_accounts: Decide where each MoneyMoney account goes before importing.
     ready:
       description: Here's a summary of the new items that will be added to your account
         once you publish this import.

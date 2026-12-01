@@ -51,6 +51,37 @@ class MoneyMoneyImportTest < ActiveSupport::TestCase
     assert @import.inspected?
   end
 
+  # Publishing past the account step imported all 19 accounts once, including one
+  # the person had switched off.
+  test "an import cannot be published until every account has a decision" do
+    @import.update!(raw_file_str: account_record("mm-account-1", "Savings").to_json)
+    @import.prepare_account_mappings!
+
+    assert_not @import.publishable?, "a prepared mapping is not a decision"
+
+    mapping = @import.account_mappings.sole
+    @import.apply_account_choices!(
+      { mapping.id => { disposition: "new", target_id: "" } },
+      target_accounts: @family.accounts, require_disposition: true
+    )
+
+    assert @import.publishable?
+  end
+
+  test "an account the person left out is a decision too" do
+    @import.update!(raw_file_str: account_record("mm-account-1", "Savings").to_json)
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.sole
+
+    @import.apply_account_choices!(
+      { mapping.id => { include: "0" } },
+      target_accounts: @family.accounts, require_disposition: true
+    )
+
+    assert @import.publishable?
+    assert_equal [ "mm-account-1" ], @import.excluded_account_source_ids
+  end
+
   test "the dry run counts each record type" do
     records = [
       { type: "Category", data: { id: "mm-category-1", name: "Essen" } },
@@ -82,4 +113,17 @@ class MoneyMoneyImportTest < ActiveSupport::TestCase
     end
     assert_not_includes error.message, PASS
   end
+
+  private
+
+    def account_record(id, name)
+      {
+        type: "Account",
+        data: {
+          id: id, name: name, currency: "EUR", balance: "0.0", cash_balance: "0.0",
+          accountable_type: "Depository", accountable: {}, iban: nil,
+          account_number: nil, bic: nil, institution_name: nil, notes: nil, status: "active"
+        }
+      }
+    end
 end
