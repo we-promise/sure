@@ -133,16 +133,23 @@ class MoneyMoneyImport < Import
   # account's bookings go, or that they go nowhere. Everything is checked
   # before anything is written, so a rejected row cannot leave half a
   # configuration behind.
-  def apply_account_choices!(choices, target_accounts:)
+  #
+  # `require_disposition` is what the wizard sets: the form asks for an explicit
+  # link / create / ignore per account, and a row nobody decided must not become
+  # "create" just because the select was left alone. Programmatic callers keep
+  # the older meaning (an empty destination creates one).
+  def apply_account_choices!(choices, target_accounts:, require_disposition: false)
     decisions = account_mappings.includes(:mappable).filter_map do |mapping|
       choice = choices[mapping.id]
       next if choice.nil?
 
-      disposition, target_id = disposition_and_target(choice)
+      disposition, target_id = disposition_and_target(choice, legacy: !require_disposition)
       target = disposition == "link" ? target_accounts.find_by(id: target_id) : nil
       [ mapping, disposition, target ]
     end
 
+    reject_undecided_accounts!(decisions)
+    reject_unlinked_targets!(decisions)
     reject_duplicate_new_accounts!(decisions)
 
     transaction do
@@ -156,6 +163,38 @@ class MoneyMoneyImport < Import
         mapping.save!
       end
     end
+  end
+
+  # Nothing is decided on the person's behalf. A row the form did not answer is
+  # reported by name, and the whole submission is refused until it is answered.
+  def reject_undecided_accounts!(decisions)
+    undecided = decisions.select { |_mapping, disposition, _target| disposition.nil? }
+    return if undecided.empty?
+
+    names = undecided.map { |mapping, _disposition, _target| mapping.account_name }
+    rejected = undecided.first.first
+    rejected.errors.add(:base, I18n.t(
+      "money_money_import.errors.undecided",
+      accounts: names.to_sentence,
+      default: "Decide where these accounts go, or that they stay out: %{accounts}."
+    ))
+    raise ActiveRecord::RecordInvalid, rejected
+  end
+
+  # "Link to an existing account" without one is not a decision either: it would
+  # quietly fall back to creating an account by name.
+  def reject_unlinked_targets!(decisions)
+    unlinked = decisions.select { |_mapping, disposition, target| disposition == "link" && target.nil? }
+    return if unlinked.empty?
+
+    names = unlinked.map { |mapping, _disposition, _target| mapping.account_name }
+    rejected = unlinked.first.first
+    rejected.errors.add(:base, I18n.t(
+      "money_money_import.errors.unlinked_target",
+      accounts: names.to_sentence,
+      default: "Choose the account to link these ones to, or decide differently: %{accounts}."
+    ))
+    raise ActiveRecord::RecordInvalid, rejected
   end
 
   # Two accounts for one IBAN is the duplicate this wizard exists to prevent.
@@ -291,12 +330,17 @@ class MoneyMoneyImport < Import
     # What the wizard submitted, in the order the disposition model reads it.
     # An older form still sends `include` plus a target select, which maps onto
     # the same three decisions.
-    def disposition_and_target(choice)
+    # What the person submitted for one row. A disposition is one of the three
+    # explicit decisions; without one, the older form (include + destination
+    # select) still decides when `legacy` is set, and otherwise the row counts as
+    # undecided and is refused rather than turned into an implicit "create".
+    def disposition_and_target(choice, legacy: true)
       disposition = choice[:disposition].to_s
       if Import::MoneyMoneyAccountMapping::DISPOSITIONS.include?(disposition)
         return [ disposition, choice[:target_id].to_s ]
       end
 
+      return [ nil, choice[:target_id].to_s ] unless legacy
       return [ "ignore", nil ] if choice[:include].to_s == "false" || choice[:include].to_s == "0"
 
       target_id = choice[:target_id].to_s

@@ -37,7 +37,9 @@ class Import::ConfigurationsController < ApplicationController
       @import.apply_account_choices!(monarch_choices, target_accounts: monarch_target_accounts)
       redirect_to import_path(@import), notice: t(".monarch_success")
     elsif @import.is_a?(MoneyMoneyImport)
-      @import.apply_account_choices!(money_money_choices, target_accounts: money_money_target_accounts)
+      @import.apply_account_choices!(
+        money_money_choices, target_accounts: money_money_target_accounts, require_disposition: true
+      )
       redirect_to import_path(@import), notice: t(".money_money_success", default: "Account mapping saved.")
     elsif params[:refresh_only]
       @import.update!(rows_to_skip: params.dig(:import, :rows_to_skip).to_i)
