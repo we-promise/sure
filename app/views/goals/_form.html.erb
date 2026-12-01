@@ -68,7 +68,9 @@
     <%# Flex, not a two-column grid. A reserve hides the date, and a hidden grid
         cell still holds its column, which left the amount at half the width of
         the months field above it. Flex children share whatever is visible. %>
-    <div class="flex gap-3 items-start">
+    <%# Below sm the amount and the date each take a line; half a phone left
+        the amount's input only a few pixels. %>
+    <div class="flex flex-col sm:flex-row gap-3 sm:items-start">
       <div data-goal-kind-target="amountField" class="flex-1 min-w-0">
         <%= f.money_field :target_amount,
                           label: t("goals.form.fields.target_amount"),
