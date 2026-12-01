@@ -126,7 +126,7 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
   test "an account number follows the format of its bank code system" do
     account = accounts(:depository)
 
-    refute account.update(account_identifier: "1234567", account_identifier_scheme: "BBAN",
+    refute account.update(account_identifier: "12345", account_identifier_scheme: "BBAN",
                           bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
     assert account.errors.added?(:account_identifier, :invalid)
 
@@ -136,6 +136,17 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
 
     assert account.update(account_identifier: "12345678", account_identifier_scheme: "BBAN",
                           bank_clearing_system: "GBDSC", bank_clearing_member_id: "404784")
+  end
+
+  test "a UK account number may have 6 to 10 digits" do
+    account = accounts(:depository)
+
+    %w[123456 1234567 12345678 123456789 0123456789].each do |number|
+      assert account.update(account_identifier: number, account_identifier_scheme: "BBAN",
+                            bank_clearing_system: "GBDSC", bank_clearing_member_id: "601613"), number
+    end
+    refute account.update(account_identifier: "01234567890", account_identifier_scheme: "BBAN",
+                          bank_clearing_system: "GBDSC", bank_clearing_member_id: "601613")
   end
 
   test "another identifier takes letters and digits without a bank code" do
@@ -180,6 +191,10 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
   test "an IBAN has its country's length" do
     refute BankAccountIdentifiable.valid_iban?("DE813704004405320130000") # pipelock:ignore IBAN
     assert BankAccountIdentifiable.valid_iban?("DE89370400440532013000") # pipelock:ignore IBAN
+  end
+
+  test "an IBAN needs a country from the registry" do
+    refute BankAccountIdentifiable.valid_iban?("ZZ22370400440532013000") # pipelock:ignore IBAN
   end
 
   test "a valid IBAN with a run of X is not taken for a mask" do

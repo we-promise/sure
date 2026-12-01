@@ -214,21 +214,30 @@ class EnableBankingAccount < ApplicationRecord
     # Runs on every sync, so skip the row lock when there is nothing to fill.
     return if target.account_identifier.present? || target.locked?(:account_identifier)
 
-    # #with_lock reloads target under SELECT FOR UPDATE, so a manual edit
+    # Relinking holds this row's lock while it moves the mapping and releases
+    # the identifier from the former account, so the mapping read under the
+    # same lock is the current one and the former account can't be refilled.
+    # #with_lock then reloads target under SELECT FOR UPDATE, so a manual edit
     # that lands after the check above is not overwritten.
-    target.with_lock do
-      next if target.account_identifier.present? || target.locked?(:account_identifier)
+    transaction do
+      self.class.lock.find(id)
+      target = AccountProvider.find_by(provider: self)&.account
+      next if target.nil? || !target.supports_account_identifier?
 
-      # A plain update, not enrich_attribute: that logs the value to
-      # data_enrichments, which is not encrypted. An identifier that fails
-      # validation never fails the sync: when the bank code doesn't check out,
-      # the identifier is kept under its own scheme without it, and anything
-      # still invalid is left out.
-      next if target.update(identification)
+      target.with_lock do
+        next if target.account_identifier.present? || target.locked?(:account_identifier)
 
-      target.restore_attributes
-      if identification.key?(:bank_clearing_member_id)
-        target.update(identification.except(:bank_clearing_system, :bank_clearing_member_id))
+        # A plain update, not enrich_attribute: that logs the value to
+        # data_enrichments, which is not encrypted. An identifier that fails
+        # validation never fails the sync: when the bank code doesn't check out,
+        # the identifier is kept under its own scheme without it, and anything
+        # still invalid is left out.
+        next if target.update(identification)
+
+        target.restore_attributes
+        if identification.key?(:bank_clearing_member_id)
+          target.update(identification.except(:bank_clearing_system, :bank_clearing_member_id))
+        end
       end
     end
   end
