@@ -132,8 +132,11 @@ class RedbarkAccount::LoanDetailsProcessor
 
     # A tier is read as a dollar band: an absent or blank minimum is zero and an
     # absent or blank maximum is open. A tier in any other unit, or with bounds
-    # that do not parse, is not taken to hold the balance.
+    # that do not parse, is not taken to hold the balance. Until a balances fetch
+    # succeeds the account holds a placeholder, so no band is taken to hold it.
     def band_holds_balance?(entry)
+      return false if redbark_account.current_balance.nil?
+
       tiers = Array(entry[:tiers])
       balance = account.balance&.abs
       return false if balance.nil?

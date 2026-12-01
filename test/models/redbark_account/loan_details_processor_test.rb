@@ -272,6 +272,30 @@ class RedbarkAccount::LoanDetailsProcessorTest < ActiveSupport::TestCase
     assert_empty schedule, "a band whose bound could not be read was taken to hold the balance"
   end
 
+  # Until a balances fetch lands, the account holds a placeholder 0 that every
+  # band starting at zero would hold.
+  test "a tiered rate is not read against a balance never fetched" do
+    @redbark_account.update!(current_balance: nil)
+    @account.update!(balance: 0)
+    @loan.update!(interest_rate: nil)
+    detail lendingRates: [ tiered("0.0699", 0, 250_000) ]
+
+    process
+
+    assert_nil @loan.reload.interest_rate, "a band was matched against a placeholder balance"
+  end
+
+  test "a tier that holds a fetched balance is still read" do
+    @redbark_account.update!(current_balance: 0)
+    @account.update!(balance: 0)
+    @loan.update!(interest_rate: nil)
+    detail lendingRates: [ tiered("0.0699", 0, 250_000) ]
+
+    process
+
+    assert_equal 6.99, @loan.reload.interest_rate.to_f
+  end
+
   test "a variable entry with an unusable rate makes the rate unknown" do
     detail lendingRates: [
       { "rateType" => "VARIABLE", "rate" => "0.0699" },
@@ -324,7 +348,7 @@ class RedbarkAccount::LoanDetailsProcessorTest < ActiveSupport::TestCase
   end
 
   # An untiered entry applies at any balance, so a tiered entry beside it does
-  # not make the rate ambiguous. This is the behaviour before tiers were read.
+  # not make the rate ambiguous.
   test "an untiered entry wins over a tiered entry at another rate" do
     detail lendingRates: [
       { "rateType" => "VARIABLE", "rate" => "0.0699" },
@@ -378,7 +402,7 @@ class RedbarkAccount::LoanDetailsProcessorTest < ActiveSupport::TestCase
                  DebugLogEntry.order(:created_at).last.message
   end
 
-  # Guard, passes before the change: the headline rate is read before any entry.
+  # The headline rate is read before any entry.
   test "a headline rate wins over agreeing tiered entries" do
     detail lendingRate: "0.0675", lendingRates: [
       tiered("0.0693", 0, 420_151.97),
