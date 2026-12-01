@@ -102,6 +102,26 @@ class RetirementPlans::SummaryComponentTest < ViewComponent::TestCase
     assert_no_text I18n.t("retirement_plans.summary.savings_rate_zero")
   end
 
+  # No living costs leaves no FI number, but the savings rate comes from
+  # income and spending, so it still shows.
+  test "shows the savings rate and income when there is no FI number" do
+    render_inline(RetirementPlans::SummaryComponent.new(
+      projection: projection(annual_living_costs: 0, annual_income: 48_000, annual_expenses: 36_000), currency: "USD"
+    ))
+
+    assert_no_selector "[data-fi-number]"
+    assert_no_selector "[data-fi-progress]"
+    assert_text I18n.t("retirement_plans.summary.no_expenses")
+    assert_selector "[data-savings-income]", text: "of $48,000 a year"
+    assert_text "25%"
+  end
+
+  test "says when no income is tracked, even with no FI number" do
+    render_inline(RetirementPlans::SummaryComponent.new(projection: projection(annual_living_costs: 0, annual_income: 0), currency: "USD"))
+
+    assert_text I18n.t("retirement_plans.summary.no_tracked_income")
+  end
+
   test "says when no income is tracked, instead of the spending warning" do
     render_inline(RetirementPlans::SummaryComponent.new(projection: projection(annual_income: 0, annual_expenses: 40_000), currency: "USD"))
 
