@@ -328,6 +328,22 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal 350_000 + 3_197.46, sheet.assets.total.to_d
     assert_equal 120_000, sheet.liabilities.total.to_d
     assert_equal 233_197.46, sheet.net_worth.to_d
+
+    # The whole point of §5: `current` and the account's own history agreed on
+    # nothing. With the history written as the report reads it, the two have to
+    # match — that is the assertion the production numbers failed.
+    period = Period.custom(start_date: Date.current - 3.days, end_date: Date.current)
+    { property => 350_000, loan => 120_000,
+      @family.accounts.find_by!(name: "Eingang") => 3_197.46 }.each do |account, balance|
+      create_balance(account: account, date: period.start_date, balance: balance)
+      create_balance(account: account, date: period.end_date, balance: balance)
+    end
+
+    series = BalanceSheet.new(@family.reload)
+    history_end = series.net_worth_series(period: period).values.last.value.amount
+
+    assert_equal series.net_worth.to_d, history_end.to_d,
+      "current net worth must agree with the last point of its own history"
   end
 
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
