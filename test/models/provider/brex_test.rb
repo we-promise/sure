@@ -258,9 +258,12 @@ class Provider::BrexTest < ActiveSupport::TestCase
       message.include?("trace_400") && message.include?("[REDACTED]") && !message.include?("4111111111111111")
     end
 
-    assert_raises(Provider::Brex::BrexError) do
+    error = assert_raises(Provider::Brex::BrexError) do
       Provider::Brex.new("test_token").get_cash_accounts
     end
+
+    assert_includes error.response_body, "[REDACTED]"
+    refute_includes error.response_body, "4111111111111111"
   end
 
   test "raises clear error for invalid start date" do

@@ -252,6 +252,32 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
     assert @brex_item.reload.requires_update?
   end
 
+  test "captures a failed transaction fetch in the debug log" do
+    provider = mock("brex_provider")
+    provider.expects(:get_accounts).returns(accounts: [ cash_account_payload ])
+    provider.expects(:get_cash_transactions).with("cash_1", start_date: anything).raises(
+      Provider::Brex::BrexError.new(
+        "Bad request to Brex API", :bad_request, http_status: 400, trace_id: "trace_400",
+        response_body: '{"message":"posted_at_start is invalid"}'
+      )
+    )
+
+    assert_difference("DebugLogEntry.count", 1) do
+      result = BrexItem::Importer.new(@brex_item, brex_provider: provider).import
+      assert_equal 1, result[:transactions_failed]
+    end
+
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal "provider_sync", entry.category
+    assert_equal "error", entry.level
+    assert_equal "brex", entry.provider_key
+    assert_equal @brex_item.family_id, entry.family_id
+    assert_equal @account.id, entry.account_id
+    assert_equal @brex_account.id, entry.account_provider_id
+    assert_equal "trace_400", entry.metadata["trace_id"]
+    assert_equal '{"message":"posted_at_start is invalid"}', entry.metadata["response_body"]
+  end
+
   test "clears requires update after a clean import" do
     @brex_item.update!(status: :requires_update)
 

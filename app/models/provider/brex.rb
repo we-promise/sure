@@ -194,8 +194,9 @@ class Provider::Brex
       when 200
         parse_json(response.body)
       when 400
-        Rails.logger.error "Brex API: bad request for #{path} trace_id=#{trace_id} body=#{redacted_response_body(response)}"
-        raise BrexError.new("Bad request to Brex API", :bad_request, http_status: 400, trace_id: trace_id)
+        body = redacted_response_body(response)
+        Rails.logger.error "Brex API: bad request for #{path} trace_id=#{trace_id} body=#{body}"
+        raise BrexError.new("Bad request to Brex API", :bad_request, http_status: 400, trace_id: trace_id, response_body: body)
       when 401
         Rails.logger.warn "Brex API: unauthorized for #{path} trace_id=#{trace_id}"
         raise BrexError.new("Invalid Brex API token or account permissions", :unauthorized, http_status: 401, trace_id: trace_id)
@@ -254,13 +255,14 @@ class Provider::Brex
     end
 
     class BrexError < StandardError
-      attr_reader :error_type, :http_status, :trace_id
+      attr_reader :error_type, :http_status, :trace_id, :response_body
 
-      def initialize(message, error_type = :unknown, http_status: nil, trace_id: nil)
+      def initialize(message, error_type = :unknown, http_status: nil, trace_id: nil, response_body: nil)
         super(message)
         @error_type = error_type
         @http_status = http_status
         @trace_id = trace_id
+        @response_body = response_body
       end
     end
 end
