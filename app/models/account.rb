@@ -297,14 +297,14 @@ class Account < ApplicationRecord
     end
 
     # The one account among +accounts+ that a counterparty identification
-    # (scheme, identifier and, when known, the bank code) names.
+    # (scheme, identifier and, when known, the issuer and bank code) names.
     def own_account_id_matching(accounts, identification, currency:)
       return if identification.blank?
 
       identification = identification.to_h.symbolize_keys
       candidates = accounts.select do |account|
         account.same_bank_account_as?(
-          scheme: identification[:scheme], identifier: identification[:identifier],
+          scheme: identification[:scheme], identifier: identification[:identifier], issuer: identification[:issuer],
           clearing_system: identification[:clearing_system], clearing_member_id: identification[:clearing_member_id]
         )
       end

@@ -106,6 +106,19 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "062000", created.bank_clearing_member_id
   end
 
+  test "a typed identifier drops the issuer of a provider's scheme" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "778899", account_identifier_scheme: "CUID", account_identifier_issuer: "CHIPS")
+
+    patch depository_path(linked_account), params: {
+      account: { account_identifier: "AB1234", account_identifier_scheme: "OTHER",
+                 bank_bic: "", bank_clearing_system: "OTHER", bank_clearing_member_id: "" }
+    }
+
+    assert_equal [ "AB1234", "OTHER", nil ],
+      linked_account.reload.values_at(:account_identifier, :account_identifier_scheme, :account_identifier_issuer)
+  end
+
   test "update with a blank identifier keeps the stored BIC and bank code" do
     linked_account = accounts(:connected)
     linked_account.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN",
@@ -118,7 +131,7 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
 
     linked_account.reload
     assert_equal "Renamed", linked_account.name
-    assert_equal [ "12345678", "BBAN", "CHASUS33", "USABA", "021000021" ],
+    assert_equal [ "12345678", "BBAN", nil, "CHASUS33", "USABA", "021000021" ],
       linked_account.slice(*BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES).values
   end
 
