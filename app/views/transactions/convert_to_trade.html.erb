@@ -94,7 +94,7 @@
           <% end %>
         </div>
 
-        <div class="grid grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div class="space-y-1">
             <%= fields builder: StyledFormBuilder do |qty_form| %>
               <%= qty_form.decimal_field :qty,
