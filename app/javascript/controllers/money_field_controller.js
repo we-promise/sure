@@ -270,6 +270,12 @@ export default class extends Controller {
     // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)"). For
     // the same reason an exponent marker (e) is entered as typed, so "1e3"
     // shows as invalid instead of being saved as 13.
+    // A drop is read like a paste ("$1,234" dragged from a statement), and
+    // only text the paste reading leaves alone goes through the rules below.
+    if (event.inputType === "insertFromDrop") {
+      this.pasteAmount(event);
+      if (event.defaultPrevented) return;
+    }
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
@@ -483,7 +489,8 @@ export default class extends Controller {
   // to the browser. The selected currency's decimal separator settles pastes
   // that read both ways, so "1,234" in a euro field is 1.234, not 1234.
   pasteAmount(event) {
-    const text = (event.clipboardData || window.clipboardData)?.getData("text") ?? "";
+    const text =
+      (event.clipboardData || event.dataTransfer || window.clipboardData)?.getData("text") ?? "";
     const pending = this.#currencyPending();
     const precision = pending ? null : this.#fieldPrecision();
     // While a currency switch is loading, a paste that reads differently
@@ -502,20 +509,17 @@ export default class extends Controller {
     }
     // A field without the paste hint (an exchange rate, which has no
     // currency) leaves a plain number that reads both ways to the browser,
-    // read as typed text. A statement amount ("$1,234", "(1,234)") is read
-    // here with the field's own separator, as a money field reads it with
-    // its currency's.
-    if (
-      !this.pasteHintValue &&
-      this.#pasteReadsBothWays(text) &&
-      /^\s*[+-]?[\d.,\s]+$/.test(normalizeOperators(text))
-    ) {
-      return;
+    // read as typed text; a statement amount ("$1,234", "+1,234",
+    // "1 234,567") is read here, the same way.
+    // Without a currency, a single separator before three digits is read the
+    // way a typed one is, as the decimal point ("1,234" is 1.234 whether or
+    // not "$" was copied with it).
+    let separator = this.#pasteSeparator();
+    if (!this.pasteHintValue && this.#pasteReadsBothWays(text)) {
+      if (PLAIN_NUMBER_INPUT.test(normalizeOperators(text))) return;
+      separator = text.match(/[.,]/)[0];
     }
-    const parsed = parseAmountPaste(text, {
-      separator: this.#pasteSeparator(),
-      precision,
-    });
+    const parsed = parseAmountPaste(text, { separator, precision });
     if (parsed === null) {
       if (!this.calculatorValue && this.#rejectsAsNumber(this.amountTarget, normalizeOperators(text))) {
         event.preventDefault();

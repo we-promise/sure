@@ -13,10 +13,26 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
   end
 
   test "a pasted statement amount is read with the field's separator" do
-    { "$1,234" => "1234.000", "1 234" => "1234.000", "−12.5" => "-12.500", "$-7" => "-7.000" }.each do |pasted, shown|
+    # One separator before three digits is the decimal point here, as when
+    # typed, whether or not a symbol or sign came with it.
+    { "$1,234" => "1.234", "+1,234" => "1.234", "1 234,567" => "1234.567", "1 234" => "1234.000",
+      "\u221212.5" => "-12.500", "$-7" => "-7.000", "1.500.000" => "1500000.000" }.each do |pasted, shown|
       paste_into_rate(pasted, clear: true)
       assert_selector(RATE) { |input| input.value == shown }
     end
+  end
+
+  test "a dropped statement amount is read like a pasted one" do
+    find(RATE).fill_in with: ""
+    dropped = execute_script(<<~JS, find(RATE))
+      const input = arguments[0]
+      const data = new DataTransfer()
+      data.setData("text/plain", "$2,5")
+      const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
+      return !input.dispatchEvent(event)
+    JS
+    assert dropped
+    assert_selector(RATE) { |input| input.value == "2.500" }
   end
 
   test "a pasted expression or doubled sign is refused with a hint" do
