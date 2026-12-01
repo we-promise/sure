@@ -528,7 +528,16 @@ export default class extends Controller {
     // not "$" was copied with it).
     let separator = this.#pasteSeparator();
     if (!this.pasteHintValue && this.#pasteReadsBothWays(text)) {
-      if (PLAIN_NUMBER_INPUT.test(normalizeOperators(text))) return;
+      if (PLAIN_NUMBER_INPUT.test(normalizeOperators(text))) {
+        // Left to the browser, which inserts it at the caret: the result,
+        // not only the paste, has to be a plain number ("0.70" + "-0,100"
+        // at the end is not).
+        if (!this.calculatorValue && this.#rejectsAsNumber(this.amountTarget, normalizeOperators(text))) {
+          event.preventDefault();
+          this.#showHint(this.rejectedNumberHintValue);
+        }
+        return;
+      }
       separator = text.match(/[.,]/)[0];
     }
     const parsed = parseAmountPaste(text, { separator, precision });

@@ -22,6 +22,22 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     end
   end
 
+  test "a number pasted into the middle of one must leave a plain number" do
+    paste_into_rate("0.7", clear: true)
+    # At the caret, not over a selection: "-0,100" after "0.700" is no number.
+    refused = execute_script(<<~JS, find(RATE))
+      const input = arguments[0]
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+      const data = new DataTransfer()
+      data.setData("text/plain", "-0,100")
+      return !input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+    JS
+    assert refused
+    assert_selector(RATE) { |input| input.value == "0.700" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+  end
+
   test "a dropped statement amount is read like a pasted one" do
     find(RATE).fill_in with: ""
     dropped = execute_script(<<~JS, find(RATE))
