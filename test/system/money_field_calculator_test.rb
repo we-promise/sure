@@ -359,6 +359,25 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
     amount.send_keys :tab
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
+
+    # A second minus is refused even in front of the first one.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.focus()
+      input.setSelectionRange(0, 0)
+    JS
+    amount.send_keys "-"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    # Paste follows the same rule: an expression is refused, a number is taken.
+    assert paste_into_amount("1+2"), "an expression paste should be refused"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    execute_script("document.querySelector(\"[data-money-field-target='amount']\").select()")
+    paste_into_amount("-12.5")
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12.50" }
   end
 
   test "a second decimal point in one number shows why it was not taken" do
@@ -421,6 +440,17 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
   end
 
   private
+    # Returns whether the page refused the paste (called preventDefault).
+    def paste_into_amount(text)
+      page.driver.browser.execute_script(<<~JS, text)
+        const input = document.querySelector("[data-money-field-target='amount']")
+        const data = new DataTransfer()
+        data.setData("text/plain", arguments[0])
+        const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+        return !input.dispatchEvent(event)
+      JS
+    end
+
     def choose_currency(code)
       find("select[name='entry[currency]']").find("option[value='#{code}']").select_option
       assert_selector "[data-money-field-separator-currency-value='#{code}']"

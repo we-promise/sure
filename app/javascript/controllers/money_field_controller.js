@@ -265,11 +265,14 @@ export default class extends Controller {
   }
 
   // A field without the calculator takes a plain number: digits,
-  // separators and a minus sign in front, no operators or parentheses.
+  // separators and one minus sign in front, no operators or parentheses.
+  // Checks the value the insertion would leave, text outside the selection
+  // included, so a second minus before "-5" is refused too.
   #rejectsAsNumber(input, inserted) {
-    if (/[^\d.,\-\s]/.test(inserted)) return true;
     const start = input.selectionStart ?? input.value.length;
-    return inserted.includes("-") && (start > 0 || inserted.lastIndexOf("-") > 0);
+    const end = input.selectionEnd ?? start;
+    const result = input.value.slice(0, start) + inserted + input.value.slice(end);
+    return !/^\s*-?[\d.,\s]*$/.test(result);
   }
 
   handleCurrencyChange(e) {
@@ -416,7 +419,13 @@ export default class extends Controller {
       separator: this.#pasteSeparator(),
       precision,
     });
-    if (parsed === null) return;
+    if (parsed === null) {
+      if (!this.calculatorValue && this.#rejectsAsNumber(this.amountTarget, normalizeOperators(text))) {
+        event.preventDefault();
+        this.#showHint(this.rejectedNumberHintValue);
+      }
+      return;
+    }
 
     event.preventDefault();
     // An unrounded field keeps a pasted plain number as pasted, like a typed
