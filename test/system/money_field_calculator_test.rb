@@ -381,6 +381,39 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     paste_into_amount("-12.5")
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12.50" }
 
+    # A typographic minus is a minus, pasted or dropped; a dropped operator is
+    # refused like a typed one.
+    execute_script("document.querySelector(\"[data-money-field-target='amount']\").select()")
+    paste_into_amount("\u22127.25")
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-7.25" }
+    dropped = evaluate_script(<<~JS)
+      (() => {
+        const input = document.querySelector("[data-money-field-target='amount']")
+        const data = new DataTransfer()
+        data.setData("text/plain", "+1")
+        const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
+        return !input.dispatchEvent(event)
+      })()
+    JS
+    assert dropped, "a dropped operator should be refused"
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    # Text set some other way with a typographic minus is a plain number too;
+    # an expression is invalid and says so in the field.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.value = "\u22125"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    assert_selector "[data-money-field-target='amount']:valid"
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.value = "3+1"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    assert_selector "[data-money-field-target='amount']:invalid"
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
     # An expression that arrives without typing or pasting (autofill, undo)
     # is flagged on leaving the field, not worked out.
     execute_script(<<~JS)

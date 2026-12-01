@@ -24,8 +24,8 @@
    label_options[:for] = options[:id] if options.key?(:id)
    amount_placeholder = options[:placeholder] || "100"
    # calculator: false is for settings, rates and limits, where nobody adds
-   # anything up: no button, no operator row and no result slot. A typed
-   # expression is still evaluated on blur.
+   # anything up: no button, no operator row and no result slot. The field
+   # takes a plain number only; an expression is never worked out there.
    calculator = options[:calculator] != false
    # A caller's own placeholder can carry meaning (e.g. "blank: whole
    # balance"), so the example expression only replaces the default one.

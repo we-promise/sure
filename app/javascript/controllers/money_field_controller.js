@@ -13,13 +13,14 @@ import evaluateAmountExpression, {
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
 
+// What a field without the calculator takes: digits, separators, spaces and
+// one minus sign in front (checked on text with its operator glyphs mapped,
+// so a typographic minus counts as one).
+const PLAIN_NUMBER_INPUT = /^\s*-?[\d.,\s]*$/;
+
 // Whether the operator row was left open, per device. Shared by every money
 // field, so someone who wants a plain amount field keeps it closed everywhere.
 // The in-memory copy keeps the choice for this page when storage is blocked.
-// What a field without the calculator takes: digits, separators, spaces and
-// one minus sign in front.
-const PLAIN_NUMBER = /^\s*-?[\d.,\s]*$/;
-
 const CALCULATOR_STORAGE_KEY = "moneyField.calculatorOpen";
 let calculatorOpen = readStoredCalculatorOpen();
 
@@ -311,11 +312,11 @@ export default class extends Controller {
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? start;
     const result = input.value.slice(0, start) + inserted + input.value.slice(end);
-    return !PLAIN_NUMBER.test(result);
+    return !PLAIN_NUMBER_INPUT.test(result);
   }
 
   #acceptsText(raw) {
-    return this.calculatorValue || PLAIN_NUMBER.test(raw);
+    return this.calculatorValue || PLAIN_NUMBER_INPUT.test(normalizeOperators(raw));
   }
 
   handleCurrencyChange(e) {
@@ -517,7 +518,7 @@ export default class extends Controller {
       precision !== null
         ? fixedAmountText(parsed, precision, text)
         : plain !== null && Number(plain) === parsed
-          ? text.trim()
+          ? text.trim().replace(/^\+\s*/, "")
           : formatUnroundedAmount(parsed);
 
     // auto_submit_form listens for "change" on number inputs while validation
@@ -647,7 +648,11 @@ export default class extends Controller {
     let hint = this.hint || "";
     if (raw !== "" && !this.#isUnreadAfterCurrencySwitch()) {
       const result = evaluateAmountExpression(raw, this.#readOptions());
-      if (result === null) {
+      if (!this.#acceptsText(this.amountTarget.value)) {
+        // An expression that reached a field without the calculator another
+        // way (autofill, undo) is invalid there, whatever it works out to.
+        hint ||= this.rejectedNumberHintValue;
+      } else if (result === null) {
         hint ||= this.invalidExpressionHintValue;
       } else if (isAmountExpression(raw)) {
         text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
