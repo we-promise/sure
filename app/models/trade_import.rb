@@ -93,6 +93,12 @@ class TradeImport < Import
   end
 
   private
+    # Amount and activity come only from their mapped columns: a running
+    # balance or a security "type" column would otherwise be read as a value.
+    def csv_fallback_headers(field, *headers)
+      field.in?(%i[amount entity_type]) ? [] : super
+    end
+
     def trade_values_for(row)
       activity = row.entity_type.to_s.strip.downcase
 

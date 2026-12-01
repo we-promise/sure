@@ -288,6 +288,42 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal [ 0, 0, BigDecimal("-24") ], [ trade.qty, trade.price, trade.entry.amount ]
   end
 
+  test "an income row reads only the mapped amount column" do
+    import_income_csv(<<~CSV, amount_col_label: "Amount")
+      date,ticker,qty,price,Amount,Balance,activity,name
+      2024-03-01,AAPL,0,0,,15230.11,Dividend,Apple dividend
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:amount, :required_for_trade_activity), row.errors.full_messages.inspect
+  end
+
+  test "a blank mapped activity cell does not fall back to a type column" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,Type,name
+      2024-03-01,AAPL,10,150,,,Stock,Apple buy
+    CSV
+
+    row = @import.rows.sole
+    assert_equal "", row.entity_type
+    assert row.valid?, row.errors.full_messages.inspect
+  end
+
+  test "a transaction import still falls back to the balance column" do
+    import = imports(:transaction)
+    import.update!(
+      raw_file_str: "date,Amount,Balance,name\n2024-03-01,,15230.11,Coffee\n",
+      date_col_label: "date",
+      amount_col_label: "Amount",
+      name_col_label: "name",
+      date_format: "%Y-%m-%d"
+    )
+    import.generate_rows_from_csv
+
+    assert_equal "15230.11", import.rows.reload.sole.amount
+  end
+
   test "an unknown label is an invalid row" do
     import_income_csv(<<~CSV)
       date,ticker,qty,price,amount,activity,name
