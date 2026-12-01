@@ -105,6 +105,14 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#transaction-filters input[type=hidden][name='q[active_accounts_only]'][value='false']", count: 1
   end
 
+  test "carries an active_accounts_only filter of true through the menu with its value" do
+    get filters_transactions_url(q: { active_accounts_only: "true" }),
+        headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    assert_select "turbo-frame#transaction-filters input[type=hidden][name='q[active_accounts_only]'][value='true']", count: 1
+  end
+
   test "adds no account_ids or active_accounts_only field when neither filter is set" do
     get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
 
