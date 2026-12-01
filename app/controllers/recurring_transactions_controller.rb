@@ -24,7 +24,7 @@ class RecurringTransactionsController < ApplicationController
   def index
     scope = Current.family.recurring_transactions
                   .accessible_by(Current.user)
-                  .includes(:merchant)
+                  .includes(:merchant, :recurrence_rules)
 
     # Fresh detections wait in their own review strip until confirmed; they
     # are not real bills yet and would only be noise inside the main table.
