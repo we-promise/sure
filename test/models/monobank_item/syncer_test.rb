@@ -38,6 +38,25 @@ class MonobankItem::SyncerTest < ActiveSupport::TestCase
     assert_nil stats["rate_limited"]
   end
 
+  test "a failed import still records the accounts it skipped" do
+    at = Time.zone.parse("2026-11-30 07:01:00")
+    @item.stubs(:import_latest_monobank_data).returns(
+      import_result(
+        skipped_accounts: [ { monobank_account_id: "mono_1", name: "Black card", reason: "rate_limited" } ],
+        rate_limited_at: at
+      ).merge(success: false, transactions_failed: 1)
+    )
+
+    assert_raises(MonobankItem::Syncer::SyncError) do
+      MonobankItem::Syncer.new(@item).perform_sync(@sync)
+    end
+
+    stats = @sync.reload.sync_stats
+    assert_equal 1, stats["accounts_skipped"]
+    assert_includes stats["data_quality_details"].first["message"], "Black card"
+    assert_equal true, stats["rate_limited"]
+  end
+
   test "writes nothing when no account was skipped" do
     stats = sync_with(skipped_accounts: [], rate_limited_at: nil)
 
@@ -50,6 +69,15 @@ class MonobankItem::SyncerTest < ActiveSupport::TestCase
 
     def sync_with(skipped_accounts:, rate_limited_at:)
       @item.stubs(:import_latest_monobank_data).returns(
+        import_result(skipped_accounts: skipped_accounts, rate_limited_at: rate_limited_at)
+      )
+
+      MonobankItem::Syncer.new(@item).perform_sync(@sync)
+      @sync.reload.sync_stats
+    end
+
+    def import_result(skipped_accounts:, rate_limited_at:)
+      {
         success: true,
         accounts_updated: 0,
         accounts_created: 0,
@@ -59,9 +87,6 @@ class MonobankItem::SyncerTest < ActiveSupport::TestCase
         accounts_skipped: skipped_accounts.size,
         skipped_accounts: skipped_accounts,
         rate_limited_at: rate_limited_at
-      )
-
-      MonobankItem::Syncer.new(@item).perform_sync(@sync)
-      @sync.reload.sync_stats
+      }
     end
 end

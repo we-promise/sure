@@ -26,8 +26,10 @@ class MonobankItem::Syncer
   def perform_sync(sync)
     sync.update!(status_text: I18n.t("monobank_item.sync.status.importing")) if sync.respond_to?(:status_text)
     import_result = monobank_item.import_latest_monobank_data
-    raise_if_failed_result!(import_result, stage: "Monobank import")
+    # Before the failure check: accounts left for the next sync are still worth
+    # reporting when another account's import failed outright.
     collect_skipped_account_stats(sync, import_result)
+    raise_if_failed_result!(import_result, stage: "Monobank import")
 
     sync.update!(status_text: I18n.t("monobank_item.sync.status.checking_setup")) if sync.respond_to?(:status_text)
     collect_setup_stats(sync, provider_accounts: monobank_item.monobank_accounts)
