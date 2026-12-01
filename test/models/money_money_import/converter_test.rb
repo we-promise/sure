@@ -331,6 +331,24 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal [ BigDecimal("20"), BigDecimal("10") ], children.map { |c| c.amount.to_d }
   end
 
+  # Rule#assign_next_position treats 0 as "unset", and several MoneyMoney
+  # categories share sort 0, so the importer writes the exported sort after the
+  # insert. The fixture uses consecutive sorts, which cannot tell the two apart.
+  test "positions are the exported sorts, including duplicates and zero" do
+    records = [
+      rule_record("mm-rule-a", "A", 0),
+      rule_record("mm-rule-b", "B", 0),
+      rule_record("mm-rule-c", "C", 5)
+    ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+
+    @import.import!
+
+    positions = @family.rules.where(name: [ "MoneyMoney: A", "MoneyMoney: B", "MoneyMoney: C" ])
+                     .pluck(:name, :position).to_h
+    assert_equal({ "MoneyMoney: A" => 0, "MoneyMoney: B" => 0, "MoneyMoney: C" => 5 }, positions)
+  end
+
   test "imports a rule with its word-boundary condition, stop flag and action" do
     @import.import!
 
@@ -752,5 +770,27 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
         { mapping.id => { target_id: account.id.to_s, include: "1" } },
         target_accounts: Account.where(family_id: @family.id)
       )
+    end
+
+    def rule_record(id, name, sort)
+      {
+        "type" => "Rule",
+        "data" => {
+          "id" => id,
+          "name" => "MoneyMoney: #{name}",
+          "resource_type" => "transaction",
+          "active" => true,
+          "effective_date" => nil,
+          "position" => sort,
+          "stop_processing" => true,
+          "conditions" => [
+            { "condition_type" => "transaction_name", "operator" => "matches_regex",
+              "value" => "(^|[[:space:]])#{name}($|[[:space:]])" }
+          ],
+          "actions" => [
+            { "action_type" => "set_transaction_category", "value" => "mm-category-1" }
+          ]
+        }
+      }
     end
 end

@@ -1879,6 +1879,13 @@ class Family::DataImporter
         left_group_id = rule.rule_group_id_was if rule.will_save_change_to_rule_group_id? && rule.rule_group.nil?
 
         rule.save!
+        # The exported sort is the rule's position in MoneyMoney's order. It has to
+        # be written after the insert: Rule#assign_next_position (before_create)
+        # treats 0 as "unset" and appends, and several MoneyMoney categories share
+        # sort 0, so assigning it before the save would lose the order.
+        if data.key?("position") && data["position"].present?
+          rule.update_columns(position: data["position"].to_i)
+        end
         if left_group_id
           # Each rule leaving a group lands right below it (Rule#place_in_rule_group),
           # so one that left the same group earlier in this import would end up

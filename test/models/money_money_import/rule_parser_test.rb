@@ -208,6 +208,21 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     assert_equal "", RuleParser.strip_comments(expression).strip
   end
 
+  test "an unknown field qualifier is counted and never scanned as a word" do
+    expression = %(foo:"bar" OR "Lohn")
+
+    assert_equal [ "foo" ], RuleParser.unknown_fields(expression)
+    assert_equal "(^|[[:space:]])Lohn($|[[:space:]])", only_condition(expression)["value"]
+  end
+
+  # Out-of-grammar input must fail loudly (or be counted), never spin: the
+  # tokenizer used to return an empty word at ":" without advancing.
+  test "a stray colon raises instead of spinning" do
+    assert_raises(MoneyMoneyImport::RuleParser::SyntaxError) { RuleParser.conditions(%("A": "B")) }
+    assert_equal 2, RuleParser.tokenize(%("A": "B")).count { |token| token.first == :literal },
+      "the colon is skipped, both literals are still seen — and nothing hangs"
+  end
+
   # --- things Sure cannot express, and constructs the docs add --------------
 
   test "a comparison operand is reported, never turned into a word" do
