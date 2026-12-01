@@ -1092,6 +1092,15 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
   end
 
+  test "unlinking locks the split fees before checking again" do
+    transfer = cross_owner_transfer(outflow_account: accounts(:depository), inflow_account: accounts(:credit_card), status: "confirmed")
+    Transfer.any_instance.expects(:lock_split_fees!).once
+
+    delete transfer_url(transfer)
+
+    assert_not Transfer.exists?(transfer.id)
+  end
+
   test "editing a split fee leaves its amount to the split" do
     transfer = cross_owner_transfer(outflow_account: accounts(:depository), inflow_account: accounts(:credit_card), status: "confirmed")
     fee = attach_fee(transfer, account: accounts(:depository))

@@ -249,6 +249,18 @@ class Transfer < ApplicationRecord
     (fee_accounts + transfer_counting_accounts + part_accounts).uniq
   end
 
+  # Locks this transfer's split fees the way an unsplit does, and the
+  # transfers on their parts with them, so a confirm on such a part waits
+  # until the caller has checked accounts_changed_by_removal and is done.
+  # Call under this transfer's row lock.
+  def lock_split_fees!(seen = Set.new)
+    return unless seen.add?(id)
+
+    fee_entries = Entry.where(entryable_type: "Transaction", entryable_id: fee_transactions.select(:id)).order(:id)
+    fee_entries.select(&:split_parent?).each(&:lock_split!)
+    fee_split_part_transfers.each { |transfer| transfer.lock_split_fees!(seen) }
+  end
+
   # Transfers whose leg is a part of one of this transfer's split fees.
   def fee_split_part_transfers
     fee_entry_ids = Entry.where(entryable_type: "Transaction", entryable_id: fee_transactions.select(:id)).select(:id)

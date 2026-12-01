@@ -359,8 +359,10 @@ class TransfersController < ApplicationController
     end
 
     # Checked again under the row lock: a confirm or a fee that landed since
-    # the first check changes which accounts unlinking moves.
+    # the first check changes which accounts unlinking moves. The split fees
+    # are locked first, so a confirm on one of their parts waits as well.
     def unlink_permitted?
+      @transfer.lock_split_fees!
       Current.family.accounts.writable_by(Current.user).exists?(id: unlink_permission_account.id)
     end
 
