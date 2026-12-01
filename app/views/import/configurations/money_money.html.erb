@@ -35,6 +35,18 @@
 
   <%= styled_form_with url: import_configuration_path(@import), method: :patch, class: "space-y-4", data: { turbo: false } do |form| %>
     <%= render DS::Table.new(rows: mappings, label: t(".table_label")) do |table| %>
+      <%# The switch this wizard has always had: off means the account and all
+          of its bookings stay out of the import. It is the ignore mechanism, so
+          an existing habit (and an older submission) keeps working. %>
+      <% table.with_column(t(".import_column")) do |mapping| %>
+        <%= render DS::Toggle.new(
+              id: dom_id(mapping, :include),
+              name: "accounts[#{mapping.id}][include]",
+              checked: mapping.include?,
+              aria: { label: t(".import_label", name: mapping.account_name) }
+            ) %>
+      <% end %>
+
       <% table.with_column(t(".account_column"), row_header: true) do |mapping| %>
         <p><%= mapping.account_name %></p>
         <% if mapping.iban.present? %>
@@ -54,24 +66,17 @@
         <% end %>
       <% end %>
 
-      <%# One explicit decision per account: link it, create it, or leave it out.
-          Nothing is decided by leaving this alone — an unanswered row is refused
-          by the server, so the import can never create an account by silence.
-          An IBAN match is the one preselection allowed, because the IBAN is
-          proof that the two accounts are the same one. %>
+      <%# One explicit decision for every included account: link it to one the
+          family already has, or create a new one. Nothing is decided by leaving
+          this alone — an unanswered row is refused by name, so the import can
+          never create an account by silence. An IBAN match is the one
+          preselection allowed, because the IBAN proves the two are the same
+          account. %>
       <% table.with_column(t(".destination_column")) do |mapping| %>
-        <%# Only an IBAN match is preselected (the IBAN is proof the two are the
-            same account). Everything else starts undecided on purpose: a
-            preselected default would be the implicit "create" this form exists
-            to prevent. %>
         <% selected = mapping.choices["disposition"] %>
         <% selected = "link" if mapping.suggestion_source == "iban" && mapping.mappable_id.present? %>
         <div class="space-y-2 min-w-52">
-          <% [
-               [ "link", t(".decide_link") ],
-               [ "new", t(".decide_new") ],
-               [ "ignore", t(".decide_ignore") ]
-             ].each do |value, label| %>
+          <% [ [ "link", t(".decide_link") ], [ "new", t(".decide_new") ] ].each do |value, label| %>
             <label class="flex items-center gap-2 text-sm">
               <%= radio_button_tag "accounts[#{mapping.id}][disposition]", value,
                     selected == value,

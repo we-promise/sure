@@ -238,6 +238,12 @@ class MoneyMoneyImport < Import
     ordered_account_mappings.select(&:ignore?).map(&:key)
   end
 
+  # What this import stamps on the rows it creates, so `Import#revert` can tell
+  # them apart from the bank's rows it merely wrote into and matched.
+  def created_entry_source
+    ENTRY_SOURCE
+  end
+
   # Accounts the family already has that this import will write into, so the
   # wizard and summary can say how many came from an IBAN proof rather than a
   # person picking a name out of a list.
@@ -281,7 +287,11 @@ class MoneyMoneyImport < Import
       ).import!
 
       Account.where(id: imported[:account_ids]).update_all(import_id: id)
-      Entry.where(id: imported[:entry_ids]).update_all(import_id: id)
+      # Both kinds carry it: the rows this import created, and the bookings it
+      # matched into a bank's own rows — "which import touched this?" has to be
+      # answerable from the row. `created_entry_source` keeps a revert from
+      # deleting the second kind.
+      Entry.where(id: imported[:entry_ids] + imported[:matched_entry_ids]).update_all(import_id: id)
       refresh_created_account_balances!(imported[:account_ids])
       matched_entry_ids = imported[:matched_entry_ids]
       update!(summary: summary.merge(
@@ -335,13 +345,17 @@ class MoneyMoneyImport < Import
     # select) still decides when `legacy` is set, and otherwise the row counts as
     # undecided and is refused rather than turned into an implicit "create".
     def disposition_and_target(choice, legacy: true)
+      # The include switch is the ignore control, and it is the one this wizard
+      # has always had: off always wins and needs no disposition, so both the
+      # current form and an older include-only submission express "leave it out".
+      return [ "ignore", nil ] if choice[:include].to_s == "false" || choice[:include].to_s == "0"
+
       disposition = choice[:disposition].to_s
       if Import::MoneyMoneyAccountMapping::DISPOSITIONS.include?(disposition)
         return [ disposition, choice[:target_id].to_s ]
       end
 
       return [ nil, choice[:target_id].to_s ] unless legacy
-      return [ "ignore", nil ] if choice[:include].to_s == "false" || choice[:include].to_s == "0"
 
       target_id = choice[:target_id].to_s
       [ target_id.empty? ? "new" : "link", target_id ]

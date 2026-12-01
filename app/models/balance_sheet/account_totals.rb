@@ -104,9 +104,20 @@ class BalanceSheet::AccountTotals
     # shows its own balance, and the page says the currency is missing.
     # @return [BigDecimal] balance in the family's currency
     def converted_balance_for(account)
-      return account.balance if account.currency == family.currency
+      balance = authoritative_balance(account)
+      return balance if account.currency == family.currency
 
       rate = exchange_rates[account.currency]
-      rate ? account.balance * rate : BigDecimal(0)
+      rate ? balance * rate : BigDecimal(0)
+    end
+
+    # `accounts.balance` is a cache that a sync, an edit or an import updates.
+    # The account's own current anchor is the figure its history ends at, and
+    # the two can disagree: a stale cache is what made the balance sheet report
+    # 3 197.46 against its own series of 473 197.46, dropping a 350 000 property
+    # from `assets.current` and a 120 000 loan from the liabilities.
+    def authoritative_balance(account)
+      manager = Account::CurrentBalanceManager.new(account)
+      manager.has_current_anchor? ? manager.current_balance : account.balance
     end
 end
