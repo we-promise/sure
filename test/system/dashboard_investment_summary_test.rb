@@ -9,7 +9,7 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
     # The widest row the widget renders: a name that fills the truncated
     # 20-character cell, a seven-figure value, and a cost basis so RETURN
     # shows a percentage rather than "-".
-    Holding.create!(
+    @vdhg = Holding.create!(
       account: accounts(:investment),
       security: Security.create!(ticker: "VDHG", name: "Vanguard Diversified High Growth Index ETF"),
       date: Date.current, qty: 10_000, price: 125.274117, amount: 1_252_741.17, currency: "USD",
@@ -120,6 +120,9 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
       assert_selector "thead th", count: 4, visible: true
       assert_no_selector "tbody tr th", text: "·"
       assert_no_selector "tbody td:nth-child(3) p", visible: true
+      row = find("tbody tr", text: "VDHG")
+      assert_equal [ expected_weight, expected_value, expected_return ], row.all("td", visible: true).map { |td| td.text.strip },
+        "the VDHG row's WEIGHT, VALUE and RETURN cells"
     end
     styles = page.evaluate_script(<<~JS, region, frame)
       (() => {
@@ -148,6 +151,22 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
   end
 
   private
+    def expected_value
+      Money.new(@vdhg.amount, @vdhg.currency).format
+    end
+
+    # The widget's weight comes from InvestmentStatement#top_holdings, whose
+    # denominator includes the fixture family's other holdings and cash.
+    def expected_weight
+      allocation = InvestmentStatement.new(@user.family).top_holdings.find { |holding| holding.ticker == "VDHG" }
+      ActiveSupport::NumberHelper.number_to_percentage(allocation.weight, precision: 1)
+    end
+
+    def expected_return
+      cost = @vdhg.qty * @vdhg.cost_basis
+      "#{((@vdhg.amount - cost) / cost * 100).to_f.round(1)}%"
+    end
+
     # The first ancestor of the table that clips it sideways. Whatever the
     # markup, this is the element that decides whether the last column can be reached.
     def clipping_ancestor_js
@@ -167,8 +186,11 @@ class DashboardInvestmentSummaryTest < ApplicationSystemTestCase
         row = find("tbody tr", text: "VDHG")
         assert_selector "tbody tr th", text: "VDHG", visible: true
         within(row) do
-          assert_selector "th span", text: /·.*\d+\.\d%/m, visible: true
-          assert_selector "td p", text: /\d+\.\d%\z/, visible: true
+          assert_selector "th span", text: /·.*\s#{Regexp.escape(expected_weight)}\z/m, visible: true
+          cells = all("td", visible: true)
+          assert_equal 1, cells.size, "the phone row shows only the VALUE cell"
+          assert_match(/\A#{Regexp.escape(expected_value)}\s/, cells.first.text, "the VALUE cell's first line")
+          assert_equal expected_return, cells.first.find("p span:last-child").text.strip, "the VALUE cell's return line"
         end
       end
 
