@@ -1521,6 +1521,53 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # The same residual cycle, with a charge imported after the balance records
+  # were last built: the interest is unknown, so neither is the grace.
+  test "credit card overview shows no grace line while the interest is unknown" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 31, due_day: 25, apr: 18, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 5) do
+      account.entries.create!(name: "August charge", date: Date.new(2026, 8, 15), amount: 1000, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "Part payment", date: Date.new(2026, 9, 20), amount: -400, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+    end
+
+    travel_to Date.new(2026, 10, 10) do
+      account.entries.create!(name: "Imported charge", date: Date.new(2026, 10, 10), amount: 50, currency: "USD", entryable: Transaction.new)
+      assert_operator account.balances.maximum(:date), :<, Date.new(2026, 10, 10)
+
+      get account_url(account, tab: "overview")
+      assert_response :success
+      assert_select "[data-testid='grace-line']", count: 0
+    end
+  end
+
+  # An accruing cycle, where paying the 1,200 by 26 Oct would keep the new
+  # purchases free, but the records end before a charge in the cycle, so the
+  # grace cannot be read from them.
+  test "credit card overview shows no grace line in an accruing cycle while the records are behind" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, apr: 12, minimum_payment: nil)
+
+    travel_to Date.new(2026, 10, 14) do
+      account.entries.create!(name: "Old charge", date: Date.new(2026, 9, 20), amount: 1200, currency: "USD", entryable: Transaction.new)
+      account.entries.create!(name: "New charge", date: Date.new(2026, 10, 12), amount: 412, currency: "USD", entryable: Transaction.new)
+      materialize_balances(account)
+    end
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(name: "Imported charge", date: Date.new(2026, 10, 16), amount: 50, currency: "USD", entryable: Transaction.new)
+      assert_operator account.balances.maximum(:date), :<, Date.new(2026, 10, 16)
+
+      get account_url(account, tab: "overview")
+      assert_response :success
+      assert_select "[data-testid='grace-line']", count: 0
+    end
+  end
+
   # An 800 bill and a balance update 200 below it since the close: a credit
   # toward the next statement, which still comes to 600.
   test "credit card overview forecasts the next statement beside a credit toward it" do
