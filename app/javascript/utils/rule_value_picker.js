@@ -1,11 +1,11 @@
+import { addParentRow, lastOptionInGroup } from "utils/category_options";
+
 // The rule form renders one blank category or merchant picker per kind (see
 // rule/_value_picker_templates). A condition or action row clones it under
 // its own field name and id, which the row's value container carries as
 // data-value-name and data-value-id.
 const PLACEHOLDER_NAME = "RULE_PICKER[value]";
 const PLACEHOLDER_ID = "RULE_PICKER_value";
-const SUBCATEGORY_INDICATOR =
-  "[data-testid=category-select-subcategory-indicator]";
 
 export function buildRuleValuePicker(container, key) {
   const template = container
@@ -68,54 +68,34 @@ function insertCategory(picker, { html, id, name, parentId }) {
   if (options.some((option) => option.dataset.categoryId === id)) return;
 
   const option = unselectedOption(html, "invisible");
-  const anchor = parentId ? lastOptionInGroup(options, parentId) : null;
 
-  if (anchor) {
-    anchor.after(option);
-  } else {
-    picker
-      .querySelector('[data-category-select-target="createForm"]')
-      ?.before(option);
+  if (parentId) {
+    // Without its parent the indented row would read as a child of
+    // whichever group comes last, so leave this picker out.
+    const anchor = lastOptionInGroup(options, parentId);
+    if (anchor) anchor.after(option);
+    return;
   }
 
-  if (!parentId) addParentChoice(picker, { id, name }, option);
-}
+  picker
+    .querySelector('[data-category-select-target="createForm"]')
+    ?.before(option);
 
-function lastOptionInGroup(options, parentId) {
-  let node = options.find((option) => option.dataset.categoryId === parentId);
-  while (node?.nextElementSibling?.querySelector?.(SUBCATEGORY_INDICATOR)) {
-    node = node.nextElementSibling;
-  }
-  return node;
-}
-
-// Same as the category picker's own parent row for a category it created.
-function addParentChoice(picker, { id, name }, option) {
-  const template = picker.querySelector(
-    '[data-category-select-target="parentOptionTemplate"]',
+  addParentRow(
+    {
+      template: picker.querySelector(
+        '[data-category-select-target="parentOptionTemplate"]',
+      ),
+      rows: picker.querySelector('[data-category-select-target="parentRows"]'),
+      parentOptions: [
+        ...picker.querySelectorAll(
+          '[data-category-select-target="parentOption"]',
+        ),
+      ],
+    },
+    { id, name },
+    option,
   );
-  const rows = picker.querySelector(
-    '[data-category-select-target="parentRows"]',
-  );
-  const templateRow = template?.content.firstElementChild;
-  if (!templateRow || !rows) return;
-
-  const row = templateRow.cloneNode(true);
-  row.dataset.parentId = id;
-  row.dataset.parentName = name;
-
-  const badge = option.querySelector("[data-category-select-badge]");
-  const slot = row.querySelector("[data-category-select-parent-badge]");
-  if (badge && slot) slot.replaceWith(badge.cloneNode(true));
-
-  const lowerName = name.toLocaleLowerCase();
-  const before = [
-    ...rows.querySelectorAll('[data-category-select-target="parentOption"]'),
-  ].find(
-    (existing) =>
-      (existing.dataset.parentName || "").toLocaleLowerCase() > lowerName,
-  );
-  rows.insertBefore(row, before || template);
 }
 
 // The create endpoints render the option as selected for the picker that
