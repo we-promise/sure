@@ -49,6 +49,20 @@ class HoldingCostBasisTest < ApplicationSystemTestCase
     assert_equal BigDecimal("0.0049"), @holding.reload.cost_basis
   end
 
+  # A per-share text left invalid ("5+") stayed invalid after the total
+  # replaced it with a number, as writing a value fires no input event, so
+  # the browser refused to save a valid-looking 10.
+  test "a per-share cost filled in from the total is valid again" do
+    @holding.update!(qty: 10)
+
+    open_cost_basis_editor
+    find(per_share_field).fill_in(with: "5+")
+    assert_selector "#{per_share_field}:invalid"
+    find("##{total_field_id}").fill_in(with: "100")
+    assert_field per_share_field_id, with: "10.00"
+    assert_selector "#{per_share_field}:valid"
+  end
+
   test "a total fills in the per-share cost with up to four decimals" do
     @holding.update!(qty: 3)
 

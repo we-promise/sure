@@ -17,7 +17,7 @@ export default class extends Controller {
   updatePerShare() {
     // An empty total empties the submitted per-share field instead of saving 0
     if (this.totalTarget.value.trim() === "") {
-      this.perShareTarget.value = ""
+      this.#write(this.perShareTarget, "")
       return
     }
 
@@ -26,21 +26,31 @@ export default class extends Controller {
     const total = submittedAmount(this.application, this.totalTarget)
     if (total === null) return
     const qty = this.qtyValue || 1
-    this.perShareTarget.value = qty > 0 ? this.#formatPerShare(total / qty) : "0.00"
+    this.#write(this.perShareTarget, qty > 0 ? this.#formatPerShare(total / qty) : "0.00")
   }
 
   // Called when user types in the per-share field
   // Updates the total cost basis field with the calculated value
   updateTotal() {
     if (this.perShareTarget.value.trim() === "") {
-      this.totalTarget.value = ""
+      this.#write(this.totalTarget, "")
       return
     }
 
     const perShare = submittedAmount(this.application, this.perShareTarget)
     if (perShare === null) return
     const qty = this.qtyValue || 1
-    this.totalTarget.value = formatFixedAmount(perShare * qty, 2)
+    this.#write(this.totalTarget, formatFixedAmount(perShare * qty, 2))
+  }
+
+  // Writes the other field's value and has its money field check it again:
+  // assigning .value fires no "input", and an "input" here would bounce back
+  // into this controller, so the field would keep the validity of its
+  // earlier text and the browser would refuse to save a valid number.
+  #write(target, text) {
+    target.value = text
+    const field = target.closest("[data-controller~='money-field']")
+    this.application.getControllerForElementAndIdentifier(field, "money-field")?.updateValidity()
   }
 
   // At least two decimals, more only when the value needs them.
