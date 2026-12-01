@@ -73,6 +73,18 @@ RSpec.describe 'API V1 Transfers', type: :request do
     )
   end
 
+  # An account another family member shares with the caller read-only.
+  let(:read_only_account) do
+    owner = family.users.create!(
+      email: 'api-owner@example.com',
+      password: 'password123',
+      password_confirmation: 'password123'
+    )
+    family.accounts.create!(owner: owner, name: 'Shared Checking', balance: 1000, currency: 'USD', accountable: Depository.create!).tap do |account|
+      account.account_shares.create!(user: user, permission: 'read_only', include_in_finances: true)
+    end
+  end
+
   path '/api/v1/transfers' do
     get 'List transfers' do
       tags 'Transfers'
@@ -176,9 +188,10 @@ RSpec.describe 'API V1 Transfers', type: :request do
 
     delete 'Unlink a transfer' do
       tags 'Transfers'
-      description 'Unlinks the transfer. Both transactions stay and get their kinds back. ' \
-                  'Unless reject is false, the pair is also recorded as a rejected transfer so auto-matching does not suggest it again. ' \
-                  'Both transactions must be in accounts the caller can write to.'
+      description 'Unlinks the transfer. Both transactions stay. For a confirmed transfer their transfer kinds reset to ' \
+                  'standard; a pending match never changed them. Unless reject is false, the pair is also recorded as a rejected transfer so auto-matching does not suggest it again. ' \
+                  'Both transactions must be in accounts the caller can write to; a transfer the caller can see but not ' \
+                  'change is a 403.'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
 
@@ -188,6 +201,19 @@ RSpec.describe 'API V1 Transfers', type: :request do
       let(:id) { transfer.id }
 
       response '204', 'transfer unlinked' do
+        run_test!
+      end
+
+      response '403', 'a leg is in an account shared with you without full control' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:id) do
+          shared_outflow = read_only_account.entries.create!(date: Date.current, amount: 30, name: 'Out', currency: 'USD',
+                                                             entryable: Transaction.new)
+          own_inflow = savings.entries.create!(date: Date.current, amount: -30, name: 'In', currency: 'USD', entryable: Transaction.new)
+          Transfer.create!(outflow_transaction: shared_outflow.transaction, inflow_transaction: own_inflow.transaction, status: 'confirmed').id
+        end
+
         run_test!
       end
 
@@ -206,7 +232,8 @@ RSpec.describe 'API V1 Transfers', type: :request do
       tags 'Transfers'
       description 'Links a transaction to an existing transaction (counterpart_transaction_id), or books the other side ' \
                   'in an account (target_account_id), as the web "Match transfer" form does. A pending auto-match of the ' \
-                  'same pair is confirmed. Both sides must be in accounts the caller can write to.'
+                  'same pair is confirmed. Both sides must be in accounts the caller can write to; a transaction or account ' \
+                  'the caller can see but not change is a 403. Transactions in hidden accounts are not found.'
       security [ { apiKeyAuth: [] } ]
       consumes 'application/json'
       produces 'application/json'
@@ -240,6 +267,14 @@ RSpec.describe 'API V1 Transfers', type: :request do
         schema '$ref' => '#/components/schemas/TransferDecision'
 
         let(:body) { { transaction_id: outflow_entry.entryable.id, counterpart_transaction_id: inflow_entry.entryable.id } }
+
+        run_test!
+      end
+
+      response '403', 'a transaction or the target account is shared with you without full control' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) { { transaction_id: loose_outflow.entryable.id, target_account_id: read_only_account.id } }
 
         run_test!
       end

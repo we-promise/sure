@@ -3,6 +3,8 @@
 require "test_helper"
 
 class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
+  include GoalPledgeTestHelper
+
   setup do
     @user = users(:family_admin)
     @family = @user.family
@@ -224,6 +226,8 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     outflow = create_transaction(@account, amount: 60, date: Date.current, name: "Out", kind: "standard")
     inflow = create_transaction(@destination_account, amount: -60, date: Date.current, name: "In", kind: "standard")
     pending = Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow, status: "pending")
+    # Only the confirming request enqueues a sync, as the web form does.
+    Transfer.any_instance.expects(:sync_account_later).once
 
     2.times do
       assert_no_difference "Transfer.count" do
@@ -311,7 +315,7 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
-  test "match and destroy refuse an account shared with the caller read-only" do
+  test "match and destroy are forbidden on an account shared with the caller read-only" do
     member = users(:family_member)
     member.api_keys.active.destroy_all
     member_key = ApiKey.create!(user: member, name: "Member RW", scopes: %w[read_write], source: "web",
@@ -322,15 +326,73 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
     shared_outflow = create_transaction(shared, amount: 30, date: Date.current, name: "Out", kind: "standard")
     own_inflow = create_transaction(own, amount: -30, date: Date.current, name: "In", kind: "standard")
 
-    post match_api_v1_transfers_url,
-         params: { transaction_id: own_inflow.id, counterpart_transaction_id: shared_outflow.id },
-         headers: api_headers(member_key)
-    assert_response :not_found
+    assert_no_difference "Transfer.count" do
+      post match_api_v1_transfers_url,
+           params: { transaction_id: own_inflow.id, counterpart_transaction_id: shared_outflow.id },
+           headers: api_headers(member_key)
+      assert_response :forbidden
+      assert_equal "forbidden", JSON.parse(response.body)["error"]
+
+      post match_api_v1_transfers_url,
+           params: { transaction_id: own_inflow.id, target_account_id: shared.id },
+           headers: api_headers(member_key)
+      assert_response :forbidden
+    end
 
     transfer = Transfer.create!(outflow_transaction: shared_outflow, inflow_transaction: own_inflow, status: "confirmed")
     delete api_v1_transfer_url(transfer), headers: api_headers(member_key)
-    assert_response :not_found
+    assert_response :forbidden
+    assert_equal "You do not have permission to delete this transfer", JSON.parse(response.body)["message"]
     assert Transfer.exists?(transfer.id)
+  end
+
+  test "match does not find a transaction in a hidden account" do
+    @account.update!(status: "disabled")
+    outflow = create_transaction(@account, amount: 25, date: Date.current, name: "Moved out", kind: "standard")
+
+    assert_no_difference "Transfer.count" do
+      post match_api_v1_transfers_url,
+           params: { transaction_id: outflow.id, target_account_id: @destination_account.id },
+           headers: api_headers(write_key)
+    end
+
+    assert_response :not_found
+  end
+
+  test "match with a target account resolves an open transfer pledge there" do
+    investment = accounts(:investment)
+    pledge = open_transfer_pledge(investment, amount: 120)
+    outflow = create_transaction(@account, amount: 120, date: Date.current, name: "To brokerage", kind: "standard")
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: outflow.id, target_account_id: investment.id },
+         headers: api_headers(write_key)
+
+    assert_response :created
+    transfer = Transfer.find(JSON.parse(response.body)["id"])
+    assert_equal transfer.inflow_transaction.id, pledge.reload.matched_transaction_id
+  end
+
+  test "match returns the transfer when a concurrent request linked the same pair first" do
+    outflow = create_transaction(@account, amount: 70, date: Date.current, name: "Out", kind: "standard")
+    inflow = create_transaction(@destination_account, amount: -70, date: Date.current, name: "In", kind: "standard")
+
+    # The other request links the pair between this one's check and its lock.
+    racing_matcher = Object.new
+    racing_matcher.define_singleton_method(:match_with!) do |_counterpart|
+      Transfer.create!(outflow_transaction: outflow, inflow_transaction: inflow, status: "pending")
+      raise Transfer::Matcher::Error.new(:already_linked, "The transaction is already part of a transfer.")
+    end
+    Transfer::Matcher.stubs(:new).returns(racing_matcher)
+
+    post match_api_v1_transfers_url,
+         params: { transaction_id: outflow.id, counterpart_transaction_id: inflow.id },
+         headers: api_headers(write_key)
+
+    assert_response :ok
+    transfer = Transfer.find(JSON.parse(response.body)["id"])
+    assert_equal [ inflow.id, outflow.id ], [ transfer.inflow_transaction_id, transfer.outflow_transaction_id ]
+    assert transfer.confirmed?
   end
 
   test "destroy unlinks a transfer and rejects the pair by default" do
@@ -354,6 +416,37 @@ class Api::V1::TransfersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :no_content
     assert_not Transfer.exists?(@transfer.id)
+  end
+
+  test "destroy resyncs the accounts when the transfer had fees" do
+    fee = create_transaction(@account, amount: 2, date: Date.parse("2024-01-15"), name: "Transfer fee", kind: "standard")
+    fee.update!(transfer_id: @transfer.id)
+
+    # Both legs' accounts; the fee is on the source account.
+    Account.any_instance.expects(:sync_later).twice
+
+    delete api_v1_transfer_url(@transfer), headers: api_headers(write_key)
+
+    assert_response :no_content
+    assert_not Transaction.exists?(fee.id)
+  end
+
+  test "destroy does not resync accounts for a transfer without fees" do
+    Account.any_instance.expects(:sync_later).never
+
+    delete api_v1_transfer_url(@transfer), headers: api_headers(write_key)
+
+    assert_response :no_content
+  end
+
+  test "destroy returns a validation error when the unlink fails" do
+    Transfer.any_instance.stubs(:reject!).raises(ActiveRecord::RecordNotDestroyed.new("Failed to destroy the record"))
+
+    delete api_v1_transfer_url(@transfer), headers: api_headers(write_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert Transfer.exists?(@transfer.id)
   end
 
   test "destroy returns not found for another family's or a malformed transfer" do

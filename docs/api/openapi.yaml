@@ -11252,10 +11252,12 @@ paths:
       summary: Unlink a transfer
       tags:
       - Transfers
-      description: Unlinks the transfer. Both transactions stay and get their kinds
-        back. Unless reject is false, the pair is also recorded as a rejected transfer
-        so auto-matching does not suggest it again. Both transactions must be in accounts
-        the caller can write to.
+      description: Unlinks the transfer. Both transactions stay. For a confirmed transfer
+        their transfer kinds reset to standard; a pending match never changed them.
+        Unless reject is false, the pair is also recorded as a rejected transfer so
+        auto-matching does not suggest it again. Both transactions must be in accounts
+        the caller can write to; a transfer the caller can see but not change is a
+        403.
       security:
       - apiKeyAuth: []
       parameters:
@@ -11268,6 +11270,12 @@ paths:
       responses:
         '204':
           description: transfer unlinked
+        '403':
+          description: a leg is in an account shared with you without full control
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: transfer not found
           content:
@@ -11282,7 +11290,9 @@ paths:
       description: Links a transaction to an existing transaction (counterpart_transaction_id),
         or books the other side in an account (target_account_id), as the web "Match
         transfer" form does. A pending auto-match of the same pair is confirmed. Both
-        sides must be in accounts the caller can write to.
+        sides must be in accounts the caller can write to; a transaction or account
+        the caller can see but not change is a 403. Transactions in hidden accounts
+        are not found.
       security:
       - apiKeyAuth: []
       parameters: []
@@ -11299,6 +11309,13 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/TransferDecision"
+        '403':
+          description: a transaction or the target account is shared with you without
+            full control
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: transaction or account not found
           content:
