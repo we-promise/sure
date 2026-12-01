@@ -1473,6 +1473,28 @@ class Transaction::SearchTest < ActiveSupport::TestCase
     assert_not_equal Transaction::Search.new(@family).cache_key_base, search.cache_key_base
   end
 
+  test "cached budget totals follow each viewer's reporting accounts" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account_shares(:depository_shared_with_member).update!(include_in_finances: false)
+    budget = @family.budgets.create!(start_date: 7.months.ago.beginning_of_month.to_date,
+      end_date: 7.months.ago.end_of_month.to_date, budgeted_spending: 1000, currency: "USD")
+    category = categories(:food_and_drink)
+    create_transaction(account: @checking_account, amount: 40, category:, date: budget.start_date + 3.days)
+
+    totals_for = ->(user) do
+      viewer_budget = Budget.find(budget.id).tap { |b| b.current_user = user }
+      search = Transaction::Search.new(@family, filters: { categories: [ category.name ] },
+        accessible_account_ids: [ @checking_account.id ], budget: viewer_budget)
+      [ search.transactions_scope.count, search.totals ]
+    end
+
+    admin_count, admin_totals = totals_for.(users(:family_admin))
+    member_count, member_totals = totals_for.(users(:family_member))
+
+    assert_equal [ 1, Money.new(40, "USD") ], [ admin_count, admin_totals.expense_money ]
+    assert_equal [ 0, 0, Money.new(0, "USD") ], [ member_count, member_totals.count, member_totals.expense_money ]
+  end
+
   private
     def search_ids(filters = {})
       Transaction::Search.new(@family, filters:).transactions_scope.pluck(:id).sort

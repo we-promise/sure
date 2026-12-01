@@ -351,7 +351,7 @@ class Transaction::Search
       ExchangeRate.updated_at_version, # a rate stored later can complete the totals
       Digest::SHA256.hexdigest(family.tax_advantaged_account_ids.sort.to_json), # stable across processes
       accessible_account_ids ? Digest::SHA256.hexdigest(accessible_account_ids.sort.to_json) : "all",
-      budget&.id,
+      budget_cache_key,
       include_split_parents,
       search_merchant_names,
       Date.current # totals exclude scheduled entries as of "today" -- must roll over daily
@@ -360,6 +360,15 @@ class Transaction::Search
 
   private
     Totals = Data.define(:count, :excluded_scheduled_count, :income_money, :expense_money, :transfer_inflow_money, :transfer_outflow_money)
+
+    # The budget's rows depend on the viewer: two members can see the same
+    # shared account while only one counts it in their finances.
+    def budget_cache_key
+      return unless budget
+
+      ids = budget.reporting_account_ids
+      [ budget.id, ids ? Digest::SHA256.hexdigest(ids.sort.to_json) : "all" ].join(":")
+    end
 
     def look_ahead?
       return true if end_date.present?

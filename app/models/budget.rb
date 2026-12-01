@@ -197,6 +197,11 @@ class Budget < ApplicationRecord
     income_statement.reportable_transactions(period:)
   end
 
+  # The accounts reportable_transactions counts for this viewer; nil means all.
+  def reporting_account_ids
+    income_statement.included_account_ids
+  end
+
   # --- Cash on hand, next to the plan ---
   #
   # DELIBERATELY OUTSIDE the allocation arithmetic. `budgeted_spending`,
