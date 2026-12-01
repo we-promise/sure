@@ -273,7 +273,7 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "brex", entry.provider_key
     assert_equal @brex_item.family_id, entry.family_id
     assert_equal @account.id, entry.account_id
-    assert_equal @brex_account.id, entry.account_provider_id
+    assert_equal @brex_account.account_provider, entry.account_provider
     assert_equal "trace_400", entry.metadata["trace_id"]
     assert_equal '{"message":"posted_at_start is invalid"}', entry.metadata["response_body"]
   end
