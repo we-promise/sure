@@ -4,7 +4,7 @@
 <% range = Family::BayesSettings::RANGES[key] %>
 <%# On a phone the number goes under its text, which otherwise wraps to a
     word per line. %>
-<div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-x-4">
+<%= render DS::SettingRow.new do %>
   <div class="flex-1 min-w-0">
     <p class="text-sm text-primary"><%= label %></p>
     <p class="text-xs text-secondary"><%= hint %></p>
@@ -13,4 +13,4 @@
                        id: nil, autocomplete: "off", aria: { label: label },
                        class: "rounded-lg border border-primary px-3 py-1.5 text-sm bg-container text-primary w-full sm:w-36 shrink-0",
                        data: { auto_submit_form_target: "auto" }, min: range&.min, max: range&.max, **attrs %>
-</div>
+<% end %>
