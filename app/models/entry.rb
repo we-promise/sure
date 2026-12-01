@@ -20,6 +20,10 @@ class Entry < ApplicationRecord
   # to be unlinked first.
   class SplitPartTransferredError < StandardError; end
 
+  # Raised when a split edit names a part that isn't one of this split's parts,
+  # for example one another edit removed after the form was loaded.
+  class SplitPartsChangedError < StandardError; end
+
   attr_accessor :unsplitting
 
   monetize :amount
@@ -1135,7 +1139,7 @@ class Entry < ApplicationRecord
       ids = splits.filter_map { |split_attrs| split_attrs[:id].presence }.map { |id| id_type.cast(id) }
       parts = child_entries.where(id: ids.compact).index_by(&:id)
       if parts.size != ids.size
-        raise ActiveRecord::RecordInvalid.new(self), "Each part id must name a different part of this split"
+        raise SplitPartsChangedError, "Each part id must name a different part of this split"
       end
 
       ensure_split_total!(splits)

@@ -482,7 +482,7 @@ class EntrySplitTest < ActiveSupport::TestCase
     stranger = create_transaction(amount: 100, name: "Elsewhere", account: accounts(:depository))
     foreign = stranger.split!([ { name: "X", amount: 50 }, { name: "Y", amount: 50 } ]).first
 
-    assert_raises(ActiveRecord::RecordInvalid) do
+    assert_raises(Entry::SplitPartsChangedError) do
       @entry.resplit!([ { id: part.id, name: "Part 1", amount: 60 }, { id: foreign.id, name: "Stolen", amount: 40 } ])
     end
     assert_equal [ part.id, other.id ].sort, @entry.reload.child_entries.pluck(:id).sort
@@ -493,7 +493,7 @@ class EntrySplitTest < ActiveSupport::TestCase
   test "resplit! refuses the same part id on two rows" do
     part, other = @entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
 
-    assert_raises(ActiveRecord::RecordInvalid) do
+    assert_raises(Entry::SplitPartsChangedError) do
       @entry.resplit!([ { id: part.id, name: "Part 1", amount: 50 }, { id: part.id, name: "Again", amount: 50 } ])
     end
     assert_equal [ part.id, other.id ].sort, @entry.reload.child_entries.pluck(:id).sort

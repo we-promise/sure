@@ -432,9 +432,23 @@ class SplitsControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert_redirected_to transactions_url
-    assert flash[:alert].present?
+    assert_equal I18n.t("splits.edit.parts_changed", raise: true), flash[:alert]
     assert_equal [ part.id, other.id ].sort, @entry.reload.child_entries.pluck(:id).sort
     assert_equal stranger.id, foreign.reload.parent_entry_id
+  end
+
+  test "update after another edit removed a part shows the translated alert" do
+    part, removed = @entry.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+    @entry.resplit!([ { id: part.id, name: "Part 1", amount: 100 } ])
+
+    patch transaction_split_path(@entry), params: {
+      split: { splits: [ { id: part.id, name: "Part 1", amount: "-50" }, { id: removed.id, name: "Part 2", amount: "-50" } ] }
+    }
+
+    assert_redirected_to transactions_url
+    assert_equal I18n.t("splits.edit.parts_changed", raise: true), flash[:alert]
+    assert_equal [ part.id ], @entry.reload.child_entries.pluck(:id)
+    assert_equal 100, part.reload.amount
   end
 
   private
