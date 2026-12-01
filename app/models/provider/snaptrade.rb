@@ -525,10 +525,18 @@ class Provider::Snaptrade
       results = response["results"] if response.is_a?(Hash)
 
       unless results.is_a?(Array)
-        raise ApiError.new(
-          "SnapTrade accounts response has no results array " \
+        message = "SnapTrade accounts response has no results array " \
           "(keys: #{response.is_a?(Hash) ? response.keys.inspect : response.class})"
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: :error,
+          message: message,
+          source: "Provider::Snaptrade",
+          provider_key: "snaptrade",
+          family: snaptrade_item.try(:family),
+          metadata: { snaptrade_item_id: snaptrade_item.try(:id) }
         )
+        raise ApiError.new(message)
       end
 
       institution_names = Array(list_connections).each_with_object({}) do |connection, names|
@@ -537,7 +545,11 @@ class Provider::Snaptrade
         names[connection["id"].to_s] = connection.dig("brokerage", "name")
       end
 
-      results.grep(Hash).map do |account|
+      # A non-Hash row passes through unchanged, so the importer records it as
+      # it would for GET /accounts.
+      results.map do |account|
+        next account unless account.is_a?(Hash)
+
         account.merge(
           "name" => account["display_name"],
           "number" => account["masked_account_number"],

@@ -195,7 +195,8 @@ class Provider::SnaptradeOauthTest < ActiveSupport::TestCase
           sync_status: { transactions: { first_transaction_date: "2024-01-02" } },
           net_value: { amount: 84213.55, currency: "USD" }
         },
-        { kind: "deposit", id: "acct-2", connection_id: "conn-1", display_name: "Spending", net_value: nil }
+        { kind: "deposit", id: "acct-2", connection_id: "conn-1", display_name: "Spending", net_value: nil },
+        nil
       ]
     }.to_json
 
@@ -208,7 +209,11 @@ class Provider::SnaptradeOauthTest < ActiveSupport::TestCase
       .returns(faraday_response(status: 200, body: [ { id: "conn-1", brokerage: { name: "Robinhood" } } ].to_json))
     provider.stubs(:api_connection).returns(connection)
 
-    investment, deposit = provider.list_accounts
+    accounts = provider.list_accounts
+    investment, deposit = accounts
+
+    assert_equal 3, accounts.size, "a malformed row is left for the importer to record, not dropped"
+    assert_nil accounts.last
 
     assert_equal "acct-1", investment["id"]
     assert_equal "Robinhood Individual", investment["name"]
@@ -249,8 +254,10 @@ class Provider::SnaptradeOauthTest < ActiveSupport::TestCase
       .returns(faraday_response(status: 200, body: { detail: "partial" }.to_json))
     provider.stubs(:api_connection).returns(connection)
 
-    error = assert_raises(Provider::Snaptrade::ApiError) { provider.list_accounts }
-    assert_match "no results array", error.message
+    assert_difference -> { DebugLogEntry.where(provider_key: "snaptrade", level: "error").count }, 1 do
+      error = assert_raises(Provider::Snaptrade::ApiError) { provider.list_accounts }
+      assert_match "no results array", error.message
+    end
   end
 
   test "get_positions calls /positions/all and unwraps results" do

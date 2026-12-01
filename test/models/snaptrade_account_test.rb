@@ -86,6 +86,9 @@ class SnaptradeAccountTest < ActiveSupport::TestCase
     account.raw_payload = { "account_category" => "LOC", "raw_type" => "CREDIT_CARD" }
     assert_equal "CreditCard", account.suggested_account_type
 
+    account.raw_payload = { "account_category" => "MORTGAGE", "raw_type" => "MORTGAGE" }
+    assert_equal "Loan", account.suggested_account_type
+
     account.raw_payload = { "account_category" => "INVESTMENT" }
     assert_equal "Investment", account.suggested_account_type
 

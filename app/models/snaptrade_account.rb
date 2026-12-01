@@ -31,7 +31,7 @@ class SnaptradeAccount < ApplicationRecord
     linked_account
   end
 
-  # SnapTrade normalizes provider-specific account types into three categories.
+  # SnapTrade normalizes provider-specific account types into a few categories.
   # Keep this derived from the raw API payload so existing records immediately
   # receive a sensible setup default without a data migration.
   def suggested_account_type
@@ -43,6 +43,8 @@ class SnaptradeAccount < ApplicationRecord
       "Depository"
     when "LOC"
       raw_type.to_s.gsub(/[^a-z]/i, "").downcase.include?("card") ? "CreditCard" : "Loan"
+    when "MORTGAGE"
+      "Loan"
     else
       # SnapTrade documents INVESTMENT and an unknown category as investment
       # accounts. The user may still select a more appropriate Sure type.
