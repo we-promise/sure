@@ -801,6 +801,7 @@ class Entry < ApplicationRecord
         child_entries.create!(
           account: account,
           date: date,
+          time: time,
           name: split_attrs[:name],
           amount: split_attrs[:amount],
           currency: currency,

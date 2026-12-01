@@ -37,6 +37,15 @@ class EntryTest < ActiveSupport::TestCase
     assert_equal [ late.id, early.id, unknown.id ], scope.reverse_chronological.pluck(:id)
   end
 
+  test "split children inherit the parent's time" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, name: "Split parent", amount: 100, date: Date.new(2026, 5, 5), time: "14:35")
+
+    children = parent.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+
+    assert_equal %w[14:35:00 14:35:00], children.map { |child| child.time.strftime("%H:%M:%S") }
+  end
+
   test "an entryable preloaded from its entry reads that entry without a query" do
     entry = create_transaction(account: accounts(:depository), name: "Preloaded", date: Date.new(2026, 5, 5))
 
