@@ -1018,10 +1018,13 @@ class InvestmentStatementTest < ActiveSupport::TestCase
       "net units bought" => [ nil, 10, 0, false ],
       "a buy netting the journal to zero" => [ nil, 5, 0, false ],
       "priced on the trade with no holdings row" => [ nil, -5, 110, false ],
-      "priced on the trade, a holdings row at price 0" => [ 0, -5, 110, true ]
+      "priced on the trade, a holdings row at price 0" => [ 0, -5, 110, true ],
+      # Not a journal: a Transfer-labelled trade carrying cash, and one moving no units.
+      "a holdings row at price 0, the transfer carrying cash" => [ 0, -5, 0, false, -550 ],
+      "a holdings row at price 0, the transfer moving no units" => [ 0, -5, 0, false, 0, 0 ]
     }
 
-    cases.each do |name, (holding_price, other_qty, journal_price, unknown)|
+    cases.each do |name, (holding_price, other_qty, journal_price, unknown, journal_amount, journal_qty)|
       security = create_portfolio_security
       arriving = create_investment_account(balance: 0)
       held = create_investment_account(balance: 1_550)
@@ -1033,8 +1036,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
 
       create_portfolio_trade(account: arriving, security: security, qty: other_qty, price: 110, date: Date.new(2026, 3, 10))
       arriving.entries.create!(
-        name: "Journal", date: Date.new(2026, 3, 10), amount: 0, currency: "USD",
-        entryable: Trade.new(security: security, qty: -5, price: journal_price, currency: "USD", investment_activity_label: "Transfer")
+        name: "Journal", date: Date.new(2026, 3, 10), amount: journal_amount || 0, currency: "USD",
+        entryable: Trade.new(security: security, qty: journal_qty || -5, price: journal_price, currency: "USD", investment_activity_label: "Transfer")
       )
       unless holding_price.nil?
         arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: holding_price,
