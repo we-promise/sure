@@ -13,10 +13,13 @@ import evaluateAmountExpression, {
   precisionFromStep,
 } from "utils/evaluate_amount_expression";
 
-// What a field without the calculator takes: digits, separators, spaces and
-// one minus sign in front (checked on text with its operator glyphs mapped,
-// so a typographic minus counts as one).
-const PLAIN_NUMBER_INPUT = /^\s*-?[\d.,\s]*$/;
+// What a field without the calculator takes: digits, separators and one
+// minus sign in front, with spaces only around them, as a typed number is
+// never read with a space inside (a money field refuses "1 000" too; a
+// pasted "1 000" is read by the paste parser and written without it).
+// Checked on text with its operator glyphs mapped, so a typographic minus
+// counts as one.
+const PLAIN_NUMBER_INPUT = /^\s*-?[\d.,]*\s*$/;
 
 // Whether the operator row was left open, per device. Shared by every money
 // field, so someone who wants a plain amount field keeps it closed everywhere.
@@ -498,8 +501,17 @@ export default class extends Controller {
       return;
     }
     // A field without the paste hint (an exchange rate, which has no
-    // currency) leaves such a paste to the browser, read as typed text.
-    if (!this.pasteHintValue && this.#pasteReadsBothWays(text)) return;
+    // currency) leaves a plain number that reads both ways to the browser,
+    // read as typed text. A statement amount ("$1,234", "(1,234)") is read
+    // here with the field's own separator, as a money field reads it with
+    // its currency's.
+    if (
+      !this.pasteHintValue &&
+      this.#pasteReadsBothWays(text) &&
+      /^\s*[+-]?[\d.,\s]+$/.test(normalizeOperators(text))
+    ) {
+      return;
+    }
     const parsed = parseAmountPaste(text, {
       separator: this.#pasteSeparator(),
       precision,
