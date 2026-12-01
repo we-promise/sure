@@ -1067,6 +1067,27 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil summary.statement_gap
   end
 
+  test "an entry that cannot be added up before the close leaves the printed bill standing" do
+    card = statement_card(close_day: 13, due_day: 27)
+    card.account.entries.create!(
+      name: "Foreign charge before close", date: Date.new(2026, 7, 1), amount: 100,
+      currency: "EUR", entryable: Transaction.new
+    )
+    charge(card.account, Date.new(2026, 7, 18), 50)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1200)
+
+    as_of = Date.new(2026, 7, 20)
+    assert_equal 1200, card.last_statement_balance_money(as_of: as_of)&.amount, "the printed bill, though the EUR charge cannot be added up"
+
+    summary = card.statement_summary(as_of: as_of, viewer: users(:family_admin))
+    assert_equal Money.new(1200, "USD"), summary.balance
+    assert_nil summary.adjustments, "the records cannot be read, so there is no update to measure"
+    # Without the adjustments the open cycle's debt stays unknown too, as when
+    # there is no balance record at the close.
+    assert_nil summary.accrued
+    assert_nil summary.statement_gap
+  end
+
   test "one statement summary looks each statement range up once, and the next one looks again" do
     card = statement_card(close_day: 13, due_day: 27)
     charge(card.account, Date.new(2026, 7, 1), 1000)
