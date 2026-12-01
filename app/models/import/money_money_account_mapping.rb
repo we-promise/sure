@@ -52,21 +52,51 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
     # is the authoritative source (bunq keeps the IBAN as the account number);
     # `notes` is the bridge for rows an earlier import already created, where
     # the IBAN only survives as text.
+    # The provider account models that carry an account number. A bank sync's
+    # account number is the IBAN for bunq and the closest thing to it for the
+    # others, so every one of them is consulted — not just the bank this fork
+    # happens to use.
+    PROVIDER_ACCOUNT_MODELS = %w[BunqAccount IndexaCapitalAccount SnaptradeAccount].freeze
+
+    # The family's accounts that already answer to this IBAN. A provider link
+    # is the authoritative source (bunq keeps the IBAN as the account number);
+    # `notes` is the bridge for rows an earlier import already created, where
+    # the IBAN only survives as text.
     def accounts_with_iban(import, iban)
       normalized = normalize_iban(iban)
       return [] if normalized.blank?
 
-      by_provider = BunqAccount
-        .where("UPPER(REPLACE(COALESCE(account_number, ''), ' ', '')) = ?", normalized)
-        .includes(:account)
-        .filter_map(&:account)
-        .select { |account| account.family_id == import.family_id }
+      provider_ids = provider_account_ids_with(normalized)
+      by_provider = if provider_ids.empty?
+        []
+      else
+        import.family.accounts.where(id: provider_ids).to_a
+      end
 
       by_notes = import.family.accounts
         .where("accounts.notes ILIKE ?", "%IBAN #{normalized}%")
         .to_a
 
       (by_provider + by_notes).uniq
+    end
+
+    # Resolved through `account_providers` rather than each provider's own
+    # association, because the link is what every provider type shares.
+    def provider_account_ids_with(normalized)
+      PROVIDER_ACCOUNT_MODELS.flat_map do |type|
+        model = type.safe_constantize
+        next [] if model.nil? || !model.column_names.include?("account_number")
+
+        # Compared in Ruby: the provider models differ in collation, storage
+        # and encryption of their number columns, and a family has a handful of
+        # provider accounts, not thousands.
+        provider_ids = model.pluck(:id, :account_number)
+          .select { |_id, number| normalize_iban(number) == normalized }
+          .map(&:first)
+        next [] if provider_ids.empty?
+
+        AccountProvider.where(provider_type: type, provider_id: provider_ids).pluck(:account_id)
+      end
     end
 
     def accounts_with_name(import, name)

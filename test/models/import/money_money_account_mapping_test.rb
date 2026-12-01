@@ -151,6 +151,21 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
     assert_equal [ "mm-account-1" ], @import.excluded_account_source_ids
   end
 
+  # The IBAN lookup is not bunq-specific: every provider account that carries an
+  # account number answers it, so a second bank needs no new code path.
+  test "a non-bunq provider account number matches the IBAN too" do
+    account = build_account("Brokerage")
+    provider_account = SnaptradeAccount.create!(
+      snaptrade_item: snaptrade_items(:configured_item), name: "Brokerage",
+      currency: "EUR", account_number: IBAN
+    )
+    AccountProvider.create!(account: account, provider: provider_account)
+
+    prepare_accounts("Savings" => IBAN)
+
+    assert_equal account, mapping_for("Savings").mappable
+  end
+
   # The wizard asks every row explicitly. An unanswered row must not become
   # "create an account" just because the form was submitted untouched.
   test "an unanswered row is refused instead of creating an account" do

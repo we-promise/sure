@@ -428,7 +428,7 @@ class Import < ApplicationRecord
       accounts.destroy_all
       # Split parts carry the import too (Entry#split! copies it), but may
       # only be destroyed through their parent, which takes them along.
-      entries.where(parent_entry_id: nil).destroy_all
+      reverted_entries.where(parent_entry_id: nil).destroy_all
       revert_derived_state!
     end
 
@@ -439,9 +439,23 @@ class Import < ApplicationRecord
     update! status: :revert_failed, error: error.message
   end
 
-  def csv_rows
-    @csv_rows ||= parsed_csv
+  # The rows a revert may delete. An import that also writes into rows it did
+  # not create — a booking a bank sync delivered, matched by this import — must
+  # not delete those on a revert, so an import type that stamps its own rows
+  # with a source narrows this to that source. Everything else keeps the
+  # historical "everything carrying this import_id".
+  def reverted_entries
+    created_entry_source.present? ? entries.where(source: created_entry_source) : entries
   end
+
+  # The entries.source of the rows this import type creates, when it records
+  # one. nil means "it does not distinguish its own rows".
+  def created_entry_source
+    nil
+  end
+
+  def csv_rows
+    @csv_rows ||= parsed_csv  end
 
   def csv_headers
     parsed_csv.headers

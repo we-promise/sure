@@ -109,7 +109,11 @@ class Import::ConfigurationsControllerTest < ActionDispatch::IntegrationTest
     get import_configuration_url(money_money)
 
     assert_response :success
-    %w[link new ignore].each do |value|
+    # The switch this wizard has always had is the ignore control...
+    assert_select "input[name=?]", "accounts[#{mapping.id}][include]"
+    # ...and link/create are explicit, with nothing pre-checked when no IBAN
+    # match decided it for the person.
+    %w[link new].each do |value|
       assert_select "input[type=radio][name=?][value=?]",
         "accounts[#{mapping.id}][disposition]", value
     end

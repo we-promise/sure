@@ -408,10 +408,11 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "Weekly shop", existing.notes
     assert_equal "Groceries", existing.entryable.category.name
     assert existing.import_locked, "a merged entry must be locked against a sync overwrite"
-    assert_nil existing.import_id, "the import must not take ownership of a provider entry"
     assert_equal 1, @import.reload.summary.dig("records", "transactions", "matched")
-    # Matched rows keep their own import_id (a revert would otherwise delete a
-    # provider's entry), so the import names the rows it wrote into.
+    # Matched rows carry the import id so "which import touched this row?" is
+    # answerable; `Import#revert` only deletes rows whose source this import
+    # created, so the bank's entry is still safe (see the revert test).
+    assert_equal @import.id, existing.reload.import_id
     assert_equal [ existing.id ], @import.summary["matched_entry_ids"]
     assert_equal false, @import.summary["matched_entry_ids_truncated"]
   end
@@ -447,7 +448,10 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
 
     assert Entry.exists?(existing.id), "a provider entry must survive the revert"
     assert Account.exists?(checking.id), "a pre-existing account must survive the revert"
-    assert_empty @family.entries.where(import_id: @import.id)
+    # The adopted row still carries the import id; what keeps it alive is that
+    # the import only removes the rows it created, by their source marker.
+    assert_equal @import.id, existing.reload.import_id
+    assert_empty @family.entries.where(import_id: @import.id, source: MoneyMoneyImport::ENTRY_SOURCE)
     assert_nil @family.accounts.find_by(name: "Depot"), "the import's own account goes"
   end
 

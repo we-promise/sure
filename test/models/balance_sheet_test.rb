@@ -284,6 +284,25 @@ class BalanceSheetTest < ActiveSupport::TestCase
     end
   end
 
+  # An account's cached balance and its own history can disagree. The balance
+  # sheet read only the cache, so an account whose cache was never refreshed
+  # disappeared from `assets.current` while its own series kept counting it —
+  # the §5 contradiction in the MoneyMoney analysis (3 197.46 against
+  # 473 197.46, a 350 000 property and a 120 000 loan both missing).
+  test "an account with a current anchor is reported at the anchor, not its stale cache" do
+    property = create_account(name: "Haus", balance: 0, accountable: Property.new)
+    property.entries.create!(
+      name: "Valuation", date: Date.current, amount: 350_000, currency: property.currency,
+      entryable: Valuation.new(kind: "current_anchor")
+    )
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal 0, property.reload.balance, "the cache is what the bug was about"
+    assert_equal 350_000, sheet.assets.total
+    assert_equal 350_000, sheet.net_worth
+  end
+
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
     user = users(:empty)
     user.update!(default_account_order: "manual")
