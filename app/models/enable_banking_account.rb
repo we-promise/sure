@@ -239,17 +239,33 @@ class EnableBankingAccount < ApplicationRecord
   # counterparty matching ambiguous.
   def release_account_identifier_from!(previous_account)
     identification = bank_account_identification
-    return if identification.nil? || previous_account.account_identifier != identification[:account_identifier]
+    return if identification.nil? || !releasable_identifier?(previous_account, identification)
 
-    previous_account.update_columns(BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.index_with(nil))
+    # Re-checked under the row lock, so an identifier the user typed in the
+    # meantime is left alone.
+    released = previous_account.with_lock do
+      next false unless releasable_identifier?(previous_account, identification)
+
+      previous_account.update_columns(BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES.index_with(nil))
+    end
     # update_columns skips Account's commit callback; transactions linked to
     # the previous account by this identifier must be relinked all the same.
-    RematchCounterpartyAccountsJob.perform_later(previous_account.family)
+    RematchCounterpartyAccountsJob.perform_later(previous_account.family) if released
   end
 
   writes_unless_ignored :upsert_enable_banking_snapshot!, :upsert_enable_banking_transactions_snapshot!
 
   private
+
+    def releasable_identifier?(account, identification)
+      account.same_bank_account_as?(
+        scheme: identification[:account_identifier_scheme],
+        identifier: identification[:account_identifier],
+        issuer: identification[:account_identifier_issuer],
+        clearing_system: identification[:bank_clearing_system],
+        clearing_member_id: identification[:bank_clearing_member_id]
+      )
+    end
 
     def raw_snapshot_value(key)
       payload = raw_payload

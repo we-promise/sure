@@ -30,6 +30,7 @@ module BankAccountIdentifiable
   ].freeze
   # Characters banks use to hide digits, or a run of X in place of them.
   MASK_PATTERN = /[*\u2022\u25CF\u00B7\u2026]|X{3,}/i
+  MASK_CHARACTERS = /[*\u2022\u25CF\u00B7\u2026]/
 
   # ISO 20022 ExternalClearingSystemIdentification1Code, with the format of
   # the member id (the bank code) after normalization. OTHER takes any
@@ -82,6 +83,23 @@ module BankAccountIdentifiable
 
   BIC_FORMAT = /\A[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?\z/
   IBAN_FORMAT = /\A[A-Z]{2}\d{2}[A-Z0-9]{11,30}\z/
+  # IBAN length per country from the SWIFT IBAN registry. A country not
+  # listed (a new registry entry) only has to pass the format and check digits.
+  IBAN_LENGTHS = {
+    "AD" => 24, "AE" => 23, "AL" => 28, "AT" => 20, "AZ" => 28, "BA" => 20, "BE" => 16,
+    "BG" => 22, "BH" => 22, "BI" => 27, "BR" => 29, "BY" => 28, "CH" => 21, "CR" => 22,
+    "CY" => 28, "CZ" => 24, "DE" => 22, "DJ" => 27, "DK" => 18, "DO" => 28, "EE" => 20,
+    "EG" => 29, "ES" => 24, "FI" => 18, "FK" => 18, "FO" => 18, "FR" => 27, "GB" => 22,
+    "GE" => 22, "GI" => 23, "GL" => 18, "GR" => 27, "GT" => 28, "HN" => 28, "HR" => 21,
+    "HU" => 28, "IE" => 22, "IL" => 23, "IQ" => 23, "IS" => 26, "IT" => 27, "JO" => 30,
+    "KW" => 30, "KZ" => 20, "LB" => 28, "LC" => 32, "LI" => 21, "LT" => 20, "LU" => 20,
+    "LV" => 21, "LY" => 25, "MC" => 27, "MD" => 24, "ME" => 22, "MK" => 19, "MN" => 20,
+    "MR" => 27, "MT" => 31, "MU" => 30, "NI" => 28, "NL" => 18, "NO" => 15, "OM" => 23,
+    "PK" => 24, "PL" => 28, "PS" => 29, "PT" => 25, "QA" => 29, "RO" => 24, "RS" => 22,
+    "RU" => 33, "SA" => 24, "SC" => 31, "SD" => 18, "SE" => 24, "SI" => 19, "SK" => 24,
+    "SM" => 27, "SO" => 23, "ST" => 25, "SV" => 28, "TL" => 23, "TN" => 24, "TR" => 26,
+    "UA" => 29, "VA" => 22, "VG" => 24, "XK" => 20, "YE" => 30
+  }.freeze
 
   class << self
     # Letters and digits only, upcased, so the same identifier pasted with
@@ -96,13 +114,24 @@ module BankAccountIdentifiable
     end
 
     # True for a masked value or a refused scheme. Checked on the raw value:
-    # normalizing strips the mask characters.
+    # normalizing strips the mask characters. A run of X is a mask only when
+    # the value isn't a valid IBAN as it stands (XXXX can be a real bank code).
     def masked?(value, scheme: nil)
-      REFUSED_SCHEMES.include?(normalize_scheme(scheme)) || value.to_s.match?(MASK_PATTERN)
+      return true if REFUSED_SCHEMES.include?(normalize_scheme(scheme))
+
+      value = value.to_s
+      return true if value.match?(MASK_CHARACTERS)
+      return false unless value.match?(MASK_PATTERN)
+
+      !valid_iban?(normalize(value))
     end
 
     def valid_iban?(value)
-      return false unless value.to_s.match?(IBAN_FORMAT)
+      value = value.to_s
+      return false unless value.match?(IBAN_FORMAT)
+
+      length = IBAN_LENGTHS[value[0, 2]]
+      return false if length && value.length != length
 
       rearranged = value[4..] + value[0, 4]
       rearranged.gsub(/[A-Z]/) { |letter| (letter.ord - 55).to_s }.to_i % 97 == 1
@@ -163,7 +192,9 @@ module BankAccountIdentifiable
     def normalize_bank_account_identification
       @account_identifier_masked = will_save_change_to_account_identifier? &&
         BankAccountIdentifiable.masked?(account_identifier)
-      self.account_identifier = BankAccountIdentifiable.normalize(account_identifier)
+      # A masked value stays as entered, so validating again still sees the
+      # mask and it can never be saved with the mask stripped.
+      self.account_identifier = BankAccountIdentifiable.normalize(account_identifier) unless @account_identifier_masked
       self.bank_bic = BankAccountIdentifiable.normalize(bank_bic)
       self.bank_clearing_member_id = BankAccountIdentifiable.normalize(bank_clearing_member_id)
       self.bank_clearing_system = bank_clearing_system.presence

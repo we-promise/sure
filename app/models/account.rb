@@ -12,7 +12,8 @@ class Account < ApplicationRecord
   after_destroy_commit :move_account_statements_to_inbox
   # Transactions imported before this identifier was known only kept the
   # counterparty's last four characters; the raw rows still hold the full one.
-  after_save_commit :rematch_counterparty_transactions_later, if: :saved_change_to_account_identifier?
+  # Matching also compares scheme, issuer, bank code and currency.
+  after_save_commit :rematch_counterparty_transactions_later, if: :counterparty_matching_changed?
 
   # Property checks its cost tag once it belongs to a saved account; a new
   # one cannot reach the family yet, so the new account checks it.
@@ -1069,6 +1070,10 @@ class Account < ApplicationRecord
   end
 
   private
+    def counterparty_matching_changed?
+      (BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES - %i[bank_bic] + %i[currency]).any? { |attribute| saved_change_to_attribute?(attribute) }
+    end
+
     def rematch_counterparty_transactions_later
       RematchCounterpartyAccountsJob.perform_later(family)
     end

@@ -49,12 +49,14 @@
   </div>
 
   <% if stored_identifier.present? %>
+    <p class="text-xs text-secondary"><%= t("bank_account_identification.fields.bank_details_need_identifier") %></p>
+
     <div class="flex items-center justify-between gap-2">
       <span id="<%= remove_id %>_label" class="text-sm"><%= t("bank_account_identification.fields.remove_label") %></span>
       <%# Not a model attribute (the fields are write-only, so there's no
           stored value to reflect back): rendered directly rather than via
           form.toggle, which would call record.remove_account_identifier. %>
-      <%= render DS::Toggle.new(id: remove_id, name: "#{form.object_name}[remove_account_identifier]", checked: false, "aria-labelledby": "#{remove_id}_label") %>
+      <%= render DS::Toggle.new(id: remove_id, name: "#{form.object_name}[remove_account_identifier]", checked: ActiveModel::Type::Boolean.new.cast(params.dig(form.object_name, :remove_account_identifier)), "aria-labelledby": "#{remove_id}_label") %>
     </div>
   <% end %>
 </div>
