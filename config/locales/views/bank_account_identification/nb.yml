@@ -30,3 +30,4 @@ nb:
         OTHER: "Annet"
       clearing_member_id_label: "Bankkode"
       remove_label: "Fjern kontonummer"
+      bank_details_need_identifier: "BIC og bankkode lagres bare sammen med et nytt kontonummer."

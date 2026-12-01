@@ -30,3 +30,4 @@ zh-CN:
         OTHER: "其他"
       clearing_member_id_label: "银行代码"
       remove_label: "移除账号"
+      bank_details_need_identifier: "BIC 和银行代码只会与新的账号一起保存。"

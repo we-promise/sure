@@ -30,3 +30,4 @@ vi:
         OTHER: "Khác"
       clearing_member_id_label: "Mã ngân hàng"
       remove_label: "Xóa số tài khoản"
+      bank_details_need_identifier: "BIC và mã ngân hàng chỉ được lưu cùng với số tài khoản mới."
