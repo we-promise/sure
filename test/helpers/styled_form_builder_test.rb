@@ -124,4 +124,20 @@ class StyledFormBuilderTest < ActionView::TestCase
 
     assert_equal "12,50", field.at("input[name='entry[amount]']")["value"]
   end
+  test "a money field has the calculator unless the caller turns it off" do
+    with = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Amount"))
+    assert with.at("[data-money-field-target=toggle]"), "expected the calculator button"
+    assert with.at("[data-money-field-target=operators]"), "expected the operator row"
+
+    without = Nokogiri::HTML.fragment(money_builder.money_field(:amount, label: "Rate", calculator: false))
+    assert without.at("[data-money-field-target=amount]"), "expected the amount input"
+    assert_nil without.at("[data-money-field-target=toggle]")
+    assert_nil without.at("[data-money-field-target=operators]")
+    assert_nil without.at("[data-money-field-target=preview]")
+  end
+
+  private
+    def money_builder
+      StyledFormBuilder.new(:transaction, Transaction.new, self, {})
+    end
 end
