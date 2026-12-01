@@ -224,6 +224,11 @@ class RetirementPlan < ApplicationRecord
     # on streams.create! or be saved here as a side effect.
     raise ArgumentError, "seed_streams! needs a saved plan" if new_record?
 
+    # As in #projection, converting the assets first can fetch and store a
+    # missing rate the living-costs median then reads. Done before with_lock
+    # rather than inside it, so the provider call does not run under that lock.
+    assets_as_of(as_of)
+
     with_lock do
       next if streams_seeded_on.present?
 

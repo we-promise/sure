@@ -21,27 +21,27 @@
              data-fi-bar style="inline-size: <%= bar_percent %>%"></div>
       </div>
     </div>
-
-    <dl class="text-sm">
-      <div>
-        <dt class="text-xs text-secondary"><%= t("retirement_plans.summary.savings_rate") %></dt>
-        <dd class="text-primary tabular-nums">
-          <%= savings_rate %>
-          <span class="text-xs text-subdued privacy-sensitive" data-savings-income><%= t("retirement_plans.summary.of_income", income: money(projection.annual_income)) %></span>
-          <% if savings_rate_derived? %>
-            <span class="text-xs text-subdued"><%= t("retirement_plans.summary.derived") %></span>
-          <% end %>
-        </dd>
-      </div>
-    </dl>
-
-    <% if projection.no_tracked_income? %>
-      <%= render DS::Alert.new(variant: :warning, message: t("retirement_plans.summary.no_tracked_income")) %>
-    <% elsif projection.spending_uses_all_income? %>
-      <%= render DS::Alert.new(variant: :warning, message: t("retirement_plans.summary.savings_rate_zero")) %>
-    <% end %>
   <% else %>
     <p class="text-sm text-secondary"><%= t("retirement_plans.summary.no_expenses") %></p>
+  <% end %>
+
+  <dl class="text-sm">
+    <div>
+      <dt class="text-xs text-secondary"><%= t("retirement_plans.summary.savings_rate") %></dt>
+      <dd class="text-primary tabular-nums">
+        <%= savings_rate %>
+        <span class="text-xs text-subdued privacy-sensitive" data-savings-income><%= t("retirement_plans.summary.of_income", income: money(projection.annual_income)) %></span>
+        <% if savings_rate_derived? %>
+          <span class="text-xs text-subdued"><%= t("retirement_plans.summary.derived") %></span>
+        <% end %>
+      </dd>
+    </div>
+  </dl>
+
+  <% if projection.no_tracked_income? %>
+    <%= render DS::Alert.new(variant: :warning, message: t("retirement_plans.summary.no_tracked_income")) %>
+  <% elsif projection.spending_uses_all_income? %>
+    <%= render DS::Alert.new(variant: :warning, message: t("retirement_plans.summary.savings_rate_zero")) %>
   <% end %>
 
   <% if unconverted_count.positive? %>
