@@ -68,6 +68,9 @@ en:
           MoneyMoney and your bank often name the same account differently, so
           accounts are matched by IBAN first and only suggested by name. An
           account that already carries this IBAN is preselected for you.
+        help_decide: >-
+          Decide for every account: link it to one you already have, create a
+          new one, or leave it out. Nothing is created unless you choose it.
         help_match: >-
           A booking is only matched when exactly one entry in the chosen
           account has the same date and amount. Anything ambiguous is imported
@@ -77,6 +80,9 @@ en:
           Turn the switch off to leave an account and all of its bookings out
           of this import. That works whether or not a match was found.
         new_account: Add as a new account
+        decide_link: Link to an existing account
+        decide_new: Create a new account
+        decide_ignore: Leave this account out
         summary: >-
           %{linked} matched (%{by_iban} by IBAN) · %{created} new ·
           %{ignored} left out
@@ -87,10 +93,8 @@ en:
           This will duplicate %{name}, which already uses IBAN %{iban}. Pick
           that account instead.
         table_label: MoneyMoney accounts
-        import_column: Import
-        import_label: Import %{name}
         account_column: MoneyMoney account
-        destination_column: Import into
+        destination_column: What should happen
         destination_label: Destination for %{name}
         submit: Save account mapping
       monarch:

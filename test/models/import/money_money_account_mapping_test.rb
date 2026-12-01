@@ -151,6 +151,44 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
     assert_equal [ "mm-account-1" ], @import.excluded_account_source_ids
   end
 
+  # The wizard asks every row explicitly. An unanswered row must not become
+  # "create an account" just because the form was submitted untouched.
+  test "an unanswered row is refused instead of creating an account" do
+    prepare_accounts("Lebensmittel" => nil)
+    mapping = mapping_for("Lebensmittel")
+    account_count = @family.accounts.count
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      @import.apply_account_choices!(
+        { mapping.id => { target_id: "" } },
+        target_accounts: @family.accounts,
+        require_disposition: true
+      )
+    end
+
+    assert_match "Lebensmittel", error.message
+    assert_equal account_count, @family.accounts.count
+    assert_nil mapping.reload.choices["disposition"], "nothing was decided"
+    assert_empty @import.new_account_source_ids
+  end
+
+  test "linking without choosing an account is refused too" do
+    build_account("Sparkonto")
+    prepare_accounts("Lebensmittel" => nil)
+    mapping = mapping_for("Lebensmittel")
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      @import.apply_account_choices!(
+        { mapping.id => { disposition: "link", target_id: "" } },
+        target_accounts: @family.accounts,
+        require_disposition: true
+      )
+    end
+
+    assert_match "Lebensmittel", error.message
+    assert_equal "new", mapping.reload.disposition, "nothing is written when the row is refused"
+  end
+
   private
     def build_account(name, notes: nil)
       @family.accounts.create!(

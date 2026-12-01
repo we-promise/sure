@@ -101,6 +101,38 @@ class Import::ConfigurationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: /1 matched \(1 by IBAN\)/
   end
 
+  test "the wizard asks for an explicit decision on every account" do
+    money_money = money_money_import_with_iban(nil)
+    money_money.prepare_account_mappings!
+    mapping = money_money.account_mappings.sole
+
+    get import_configuration_url(money_money)
+
+    assert_response :success
+    %w[link new ignore].each do |value|
+      assert_select "input[type=radio][name=?][value=?]",
+        "accounts[#{mapping.id}][disposition]", value
+    end
+    assert_select "input[type=radio][checked]", count: 0,
+      message: "nothing may be decided by silence"
+  end
+
+  test "submitting the wizard without a decision creates nothing" do
+    money_money = money_money_import_with_iban(nil)
+    money_money.prepare_account_mappings!
+    mapping = money_money.account_mappings.sole
+    account_count = @user.family.accounts.count
+
+    patch import_configuration_url(money_money), params: {
+      accounts: { mapping.id => { target_id: "" } }
+    }
+
+    assert_redirected_to import_configuration_url(money_money)
+    assert_match "Savings", flash[:alert]
+    assert_equal account_count, @user.family.accounts.count
+    assert_equal "new", mapping.reload.disposition
+  end
+
   test "updating a valid configuration regenerates rows" do
     TransactionImport.any_instance.expects(:generate_rows_from_csv).once
 
