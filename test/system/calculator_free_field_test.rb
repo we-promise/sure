@@ -10,6 +10,13 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
   setup do
     sign_in users(:family_admin)
     visit edit_loan_url(accounts(:loan))
+    # Script-set values and pastes below need the field's controller.
+    page.document.synchronize do
+      connected = evaluate_script(<<~JS, find(RATE))
+        !!window.Stimulus.getControllerForElementAndIdentifier(arguments[0].closest("[data-controller~='money-field']"), "money-field")
+      JS
+      raise Capybara::ExpectationNotMet, "money field not connected" unless connected
+    end
   end
 
   test "a pasted statement amount is read with the field's separator" do
