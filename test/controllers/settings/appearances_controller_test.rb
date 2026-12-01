@@ -166,6 +166,6 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     end
 
     def sidebar_hrefs
-      css_select("ul li a").map { |link| link["href"] }
+      css_select("[data-testid=desktop-nav] li a").map { |link| link["href"] }
     end
 end
