@@ -770,5 +770,29 @@ class EnableBankingItem::ImporterDedupTest < ActiveSupport::TestCase
     assert_equal "ref_1", result.first[:entry_reference]
     assert_equal "DE89370400440532013000", result.first.dig(:creditor_account, :iban) # pipelock:ignore IBAN
     assert_equal "Test Bank", result.first.dig(:creditor_agent, :name)
+    assert_equal "12345678", result.first.dig(:creditor_account, :other, :identification),
+      "the booked row keeps its own identifiers next to the IBAN it gains"
+  end
+
+  test "a pending copy with a booked row's reference gives that row its iban when the references split the group" do
+    base = {
+      transaction_id: nil,
+      booking_date: "2026-02-07",
+      transaction_amount: { amount: "11.65", currency: "EUR" },
+      creditor: { name: "Spar" },
+      credit_debit_indicator: "DBIT"
+    }
+    transactions = [
+      base.merge(entry_reference: "ref_a", status: "BOOK"),
+      base.merge(entry_reference: "ref_b", status: "BOOK"),
+      base.merge(entry_reference: "ref_a", status: "PDNG", _pending: true, creditor_account: { iban: "DE89370400440532013000" }) # pipelock:ignore IBAN
+    ]
+
+    result = @importer.send(:deduplicate_api_transactions, transactions)
+
+    assert_equal %w[ref_a ref_b], result.map { |tx| tx[:entry_reference] }
+    assert_equal %w[BOOK BOOK], result.map { |tx| tx[:status] }
+    assert_equal "DE89370400440532013000", result.first.dig(:creditor_account, :iban) # pipelock:ignore IBAN
+    assert_nil result.second[:creditor_account]
   end
 end
