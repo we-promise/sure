@@ -44,7 +44,7 @@
                      currency: @entry.currency,
                      min_precision: total_precision,
                      name: child.name,
-                     amount: (-child.amount).to_f,
+                     amount: -child.amount,
                      category_id: child.entryable.try(:category_id),
                      merchant_id: child.entryable.try(:merchant_id),
                      tag_ids: child.entryable.try(:tag_ids) || [],
