@@ -139,17 +139,27 @@ export function parseGroupedWholeNumber(input) {
 // take the new reading. Text that is merely invalid ("25.50") has no other
 // reading and is not flagged, nor is a zero cents part alone ("1500,00"),
 // which means 1500 either way.
+function hasBalancedParentheses(text) {
+  let depth = 0
+  for (const char of text) {
+    if (char === "(") depth += 1
+    if (char === ")" && --depth < 0) return false
+  }
+  return depth === 0
+}
+
 export function hasWholeNumberGrouping(value) {
   if (typeof value !== "string") return false
 
   // Parentheses only group: "(150.000)*12" reads 150.000 as grouping too.
-  // Only a token's outer brackets go, so "1(50.000)" stays merely invalid.
-  return normalizeOperators(value).split(OPERATOR).some((token) => {
-    const unsigned = token
-      .trim()
-      .replace(/^\(+\s*/, "")
-      .replace(/\s*\)+$/, "")
-      .replace(/^[+-]/, "")
+  // Unbalanced brackets are invalid in every currency, so nothing to flag.
+  // A token loses only its outer brackets and the spaces around them
+  // ("( (150.000) )"), so "1(50.000)" stays merely invalid.
+  const text = normalizeOperators(value)
+  if (!hasBalancedParentheses(text)) return false
+
+  return text.split(OPERATOR).some((token) => {
+    const unsigned = token.replace(/^[\s(]+/, "").replace(/[\s)]+$/, "")
     const lead = unsigned.replace(/[.,]0{1,2}$/, "")
     return /[.,]/.test(lead) && parseGroupedWholeNumber(unsigned) !== null
   })
