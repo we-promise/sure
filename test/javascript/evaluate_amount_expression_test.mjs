@@ -744,6 +744,15 @@ describe("hasWholeNumberGrouping", () => {
     assert.equal(hasWholeNumberGrouping("1.500,00*2"), true)
   })
 
+  it("sees grouping inside parentheses", () => {
+    assert.equal(hasWholeNumberGrouping("(150.000)*12"), true)
+    assert.equal(hasWholeNumberGrouping("2*(1.500+3)"), true)
+    assert.equal(hasWholeNumberGrouping("(25.50)*2"), false)
+    // Invalid in every currency, so nothing for a switch to change.
+    assert.equal(hasWholeNumberGrouping("1(50.000)"), false)
+    assert.equal(hasWholeNumberGrouping("150 .000*2"), false)
+  })
+
   it("is false for text that is only invalid", () => {
     assert.equal(hasWholeNumberGrouping("25.50"), false)
     assert.equal(hasWholeNumberGrouping("1000*1.1"), false)
