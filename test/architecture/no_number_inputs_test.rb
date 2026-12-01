@@ -74,6 +74,13 @@ class NoNumberInputsTest < ActiveSupport::TestCase
     assert_empty stale.map { |path, field| "#{path}: #{field}" }, "remove these from WHOLE_NUMBER_FIELDS"
   end
 
+  test "the scan finds a decimal inputmode written on one line or over several" do
+    assert decimal_inputmode?('<%= text_field_tag :rate, nil, inputmode: "decimal" %>')
+    assert decimal_inputmode?(%(<%= text_field_tag :rate, nil,\n      inputmode:\n        "decimal" %>))
+    assert decimal_inputmode?('<input inputmode="decimal">')
+    assert_not decimal_inputmode?('<input inputmode="numeric">')
+  end
+
   test "the scan finds number inputs written over several lines or with a hash rocket" do
     assert_equal [ "apr" ], number_inputs_in("<%= form.number_field(\n  :apr, step: 0.01) %>")
     assert_equal [ 'bayes_settings[#{key}]' ], number_inputs_in('<%= number_field_tag "bayes_settings[#{key}]", 1 %>')
@@ -108,12 +115,11 @@ class NoNumberInputsTest < ActiveSupport::TestCase
   # A hand-built decimal text input skips the money field's reading of a
   # comma, an expression and the currency's precision, and what it submits.
   test "only the money field builds a decimal text input" do
-    hand_built = view_files.flat_map do |path, lines|
-      lines.filter_map do |line|
-        next if comment?(line) || path == MONEY_FIELD
+    # Whole statements are scanned, so a value on the next line is found too.
+    hand_built = view_files.filter_map do |path, lines|
+      next if path == MONEY_FIELD
 
-        path if line.match?(DECIMAL_INPUTMODE)
-      end
+      path if decimal_inputmode?(lines.reject { |line| comment?(line) }.join)
     end
 
     assert_empty hand_built.uniq, "use form.money_field or form.decimal_field instead of inputmode: \"decimal\""
@@ -141,6 +147,10 @@ class NoNumberInputsTest < ActiveSupport::TestCase
       ApplicationRecord.descendants.reject(&:abstract_class?).select(&:table_exists?)
                        .flat_map { |model| model.columns.select { |column| types.include?(column.type) }.map(&:name) }
                        .to_set
+    end
+
+    def decimal_inputmode?(code)
+      code.match?(DECIMAL_INPUTMODE)
     end
 
     def number_inputs_in(code)
