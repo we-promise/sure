@@ -19,6 +19,17 @@ class SnaptradeItem::ImporterTest < ActiveSupport::TestCase
     assert_raises(Provider::Snaptrade::RateLimitError) { @importer.import }
   end
 
+  test "malformed account rows are recorded and the next account is still imported" do
+    @provider.stubs(:list_accounts).returns([ [], 42, { "id" => "acct-after-malformed", "name" => "Individual" } ])
+    @provider.stubs(:get_balances).returns([])
+
+    @importer.send(:import_accounts)
+
+    assert snaptrade_items(:configured_item).snaptrade_accounts.exists?(snaptrade_account_id: "acct-after-malformed")
+    assert_equal 2, @importer.send(:stats)["accounts_skipped"]
+    assert_equal 2, @importer.send(:stats)["total_errors"]
+  end
+
   # The flag is how anything outside the job chain (the item's syncing state,
   # SnaptradeAccount::SplitSecurityRepair) sees that a fetch is on its way,
   # so the job must never be queued without it.

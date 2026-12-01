@@ -412,14 +412,12 @@ class SnaptradeItem::Importer
       stats["total_errors"] = stats.fetch("total_errors", 0) + 1
     end
 
+    # Called from register_error, so it must not raise on a malformed row: an
+    # Array responds to dig and an Integer to [], but both reject a Symbol key.
     def extract_account_name(account_data)
-      return nil if account_data.nil?
-
       if account_data.respond_to?(:name)
         account_data.name
-      elsif account_data.respond_to?(:dig)
-        account_data.dig(:name)
-      elsif account_data.respond_to?(:[])
+      elsif account_data.is_a?(Hash)
         account_data[:name]
       end
     end
