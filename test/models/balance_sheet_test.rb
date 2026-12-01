@@ -303,6 +303,33 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal 350_000, sheet.net_worth
   end
 
+  # The §5 shape from the MoneyMoney analysis, as production has it: a property
+  # valued by a plain valuation (no `current_anchor`, no provider link, cache
+  # never refreshed), a loan the cache says is 0, and a depository account. The
+  # report said 3 197.46 while its own series ended at 473 197.46 because the
+  # house and the loan were read from those stale caches.
+  test "the §5 production shape: a property without a current anchor, a loan and cash" do
+    property = create_account(name: "Alemannenstraße 14", balance: 0, accountable: Property.new)
+    property.entries.create!(
+      name: "Valuation", date: Date.current, amount: 350_000, currency: property.currency,
+      entryable: Valuation.new(kind: "reconciliation")
+    )
+    loan = create_account(name: "Baudarlehen", balance: 0, accountable: Loan.new)
+    loan.entries.create!(
+      name: "Valuation", date: Date.current, amount: 120_000, currency: loan.currency,
+      entryable: Valuation.new(kind: "reconciliation")
+    )
+    create_account(name: "Eingang", balance: 3_197.46, accountable: Depository.new)
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal 0, property.reload.balance
+    assert_equal 0, loan.reload.balance
+    assert_equal 350_000 + 3_197.46, sheet.assets.total.to_d
+    assert_equal 120_000, sheet.liabilities.total.to_d
+    assert_equal 233_197.46, sheet.net_worth.to_d
+  end
+
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
     user = users(:empty)
     user.update!(default_account_order: "manual")
