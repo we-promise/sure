@@ -318,7 +318,7 @@ class Assistant::Function::GetTransactions < Assistant::Function
       if params["sort_by"] == "amount"
         # Same-day amounts can tie across pages. Use a unique final key for a stable order.
         amount = params["order"] == "asc" ? Arel.sql("ABS(entries.amount) ASC") : Arel.sql("ABS(entries.amount) DESC")
-        query.order(amount, Arel.sql("entries.date DESC"), Arel.sql("entries.id DESC"))
+        query.order(amount, Arel.sql("entries.date DESC"), Arel.sql("entries.time DESC NULLS LAST"), Arel.sql("entries.id DESC"))
       else
         params["order"] == "asc" ? query.chronological : query.reverse_chronological
       end
