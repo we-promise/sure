@@ -30,3 +30,4 @@ hu:
         OTHER: "Egyéb"
       clearing_member_id_label: "Bankkód"
       remove_label: "Számlaszám eltávolítása"
+      bank_details_need_identifier: "A BIC és a bankkód csak egy új számlaszámmal együtt kerül mentésre."

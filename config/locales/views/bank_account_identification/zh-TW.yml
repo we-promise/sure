@@ -30,3 +30,4 @@ zh-TW:
         OTHER: "其他"
       clearing_member_id_label: "銀行代碼"
       remove_label: "移除帳號"
+      bank_details_need_identifier: "BIC 與銀行代碼只會與新的帳號一起儲存。"

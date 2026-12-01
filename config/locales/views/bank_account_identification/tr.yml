@@ -30,3 +30,4 @@ tr:
         OTHER: "Diğer"
       clearing_member_id_label: "Banka kodu"
       remove_label: "Hesap numarasını kaldır"
+      bank_details_need_identifier: "BIC ve banka kodu yalnızca yeni bir hesap numarasıyla birlikte kaydedilir."
