@@ -30,3 +30,4 @@ de:
         OTHER: "Sonstige"
       clearing_member_id_label: "Bankleitzahl"
       remove_label: "Kontonummer entfernen"
+      bank_details_need_identifier: "BIC und Bankleitzahl werden nur zusammen mit einer neuen Kontonummer gespeichert."

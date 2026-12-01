@@ -433,4 +433,19 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
       assert_not stale.upsert_enable_banking_transactions_snapshot!([ { "transaction_id" => "t1" } ])
     end
   end
+
+  test "relinking releases the identifier only from an account with the same identification" do
+    family = families(:dylan_family)
+    @account.stubs(:bank_account_identification).returns(account_identifier: "12345678", account_identifier_scheme: "CUID")
+    other_scheme = family.accounts.create!(name: "Other scheme", balance: 0, currency: "EUR", accountable: Depository.new,
+      account_identifier: "12345678", account_identifier_scheme: "OTHER")
+    same_scheme = family.accounts.create!(name: "Same scheme", balance: 0, currency: "EUR", accountable: Depository.new,
+      account_identifier: "12345678", account_identifier_scheme: "CUID")
+
+    @account.release_account_identifier_from!(other_scheme)
+    @account.release_account_identifier_from!(same_scheme)
+
+    assert_equal "12345678", other_scheme.reload.account_identifier
+    assert_nil same_scheme.reload.account_identifier
+  end
 end

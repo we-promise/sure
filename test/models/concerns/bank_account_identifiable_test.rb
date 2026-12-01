@@ -177,6 +177,27 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
     refute account.update(account_identifier: "1234", account_identifier_scheme: "TXID")
   end
 
+  test "an IBAN has its country's length" do
+    refute BankAccountIdentifiable.valid_iban?("DE813704004405320130000") # pipelock:ignore IBAN
+    assert BankAccountIdentifiable.valid_iban?("DE89370400440532013000") # pipelock:ignore IBAN
+  end
+
+  test "a valid IBAN with a run of X is not taken for a mask" do
+    account = accounts(:depository)
+
+    assert account.update(account_identifier: "GB85 XXXX 6016 1331 9268 19", account_identifier_scheme: "IBAN") # pipelock:ignore IBAN
+    assert_equal "GB85XXXX60161331926819", account.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "a masked identifier stays refused when validated again" do
+    account = accounts(:depository)
+    account.assign_attributes(account_identifier: "GB82 **** **** 5432", account_identifier_scheme: "OTHER")
+
+    refute account.valid?
+    refute account.valid?
+    refute account.save
+  end
+
   test "an issuer counts in matching only when both sides have one" do
     account = accounts(:depository)
     account.update!(account_identifier: "123456", account_identifier_scheme: "CUID", account_identifier_issuer: "CHIPS")
