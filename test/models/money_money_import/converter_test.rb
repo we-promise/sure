@@ -357,6 +357,42 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_operator summary.dig("transactions", "created"), :>=, 2
   end
 
+  # Where each account went has to be answerable from the import record, not only
+  # from the form the person saw.
+  test "the summary says how the accounts were decided" do
+    sparkonto = @family.accounts.create!(
+      name: "Sparkonto", currency: "EUR", balance: 0,
+      notes: "IBAN NL58BUNQ2070945626", accountable: Depository.new
+    )
+    records = [
+      money_money_account("mm-account-1", "Savings", "NL58BUNQ2070945626"),
+      money_money_account("mm-account-2", "Girokonto ING", "DE75500105175417674467"),
+      money_money_account("mm-account-3", "Bargeld", nil)
+    ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+
+    # Keyed by mapping id, which is what the controller submits and the model reads.
+    choices = @import.account_mappings.each_with_object({}) do |mapping, hash|
+      hash[mapping.id] =
+        case mapping.account_name
+        when "Savings" then { disposition: "link", target_id: sparkonto.id.to_s }
+        when "Girokonto ING" then { disposition: "new", target_id: "" }
+        else { include: "0" }
+        end
+    end
+    @import.apply_account_choices!(
+      choices, target_accounts: @family.accounts, require_disposition: true
+    )
+    @import.import!
+
+    summary = @import.reload.summary
+    assert_equal 1, summary["accounts_matched_by_iban"], "the IBAN matched one account"
+    assert_equal 1, summary["accounts_created"], "one account was created on request"
+    assert_equal 1, summary["accounts_skipped"], "one account was left out"
+    assert_empty summary["iban_conflicts"]
+  end
+
   test "a liability balance flips sign, an asset balance does not" do
     rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
     rows[:accounts] = [
@@ -579,6 +615,19 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
   end
 
   private
+
+    def money_money_account(id, name, iban)
+      {
+        "type" => "Account",
+        "data" => {
+          "id" => id, "name" => name, "currency" => "EUR",
+          "balance" => "0.0", "cash_balance" => "0.0",
+          "accountable_type" => "Depository", "accountable" => {},
+          "iban" => iban, "account_number" => nil, "bic" => nil,
+          "institution_name" => nil, "notes" => nil, "status" => "active"
+        }
+      }
+    end
 
     # A loan account the way MoneyMoney holds one: no balance history, only the
     # disbursements, booked negative from the account's point of view.

@@ -22,7 +22,7 @@ class MoneyMoneyImport::DuplicateRepair
   PROVIDER_SOURCES_EXCLUDED = IMPORTED_SOURCES
 
   Result = Struct.new(:pairs, :moved, :duplicates, :collapsed, :disabled, :already_disabled,
-                      :destroyed, :backfilled, :tagged, :untagged_ambiguous, :warnings,
+                      :destroyed, :skipped, :backfilled, :tagged, :untagged_ambiguous, :warnings,
                       keyword_init: true) do
     def changed?
       moved.positive? || duplicates.positive? || collapsed.positive? || disabled.positive? ||
@@ -38,8 +38,8 @@ class MoneyMoneyImport::DuplicateRepair
 
   def call
     result = Result.new(pairs: [], moved: 0, duplicates: 0, collapsed: 0,
-                        disabled: 0, already_disabled: 0, destroyed: 0, backfilled: 0,
-                        tagged: 0, untagged_ambiguous: 0, warnings: [])
+                        disabled: 0, already_disabled: 0, destroyed: 0, skipped: 0,
+                        backfilled: 0, tagged: 0, untagged_ambiguous: 0, warnings: [])
     backfill_provenance(result)
     tag_ambiguous_matches(result)
     merge_duplicate_accounts(result)
@@ -67,6 +67,7 @@ class MoneyMoneyImport::DuplicateRepair
     lines << "Accounts disabled: #{result.disabled}"
     lines << "Accounts that were already disabled: #{result.already_disabled}"
     lines << "Accounts destroyed: #{result.destroyed}"
+    lines << "Skipped (left alone, see warnings): #{result.skipped}"
 
     unless result.warnings.empty?
       lines << ""
@@ -109,6 +110,7 @@ class MoneyMoneyImport::DuplicateRepair
         unless keepers.one?
           result.warnings << "#{iban}: #{candidates.map(&:name).to_sentence} share an IBAN but " \
                              "#{keepers.empty? ? 'none' : 'more than one'} is bank-linked; left alone"
+          result.skipped += candidates.size
           next
         end
 
@@ -117,6 +119,7 @@ class MoneyMoneyImport::DuplicateRepair
           if loser.import_id.nil?
             result.warnings << "#{iban}: #{loser.name} shares the IBAN but was not created by an " \
                                "import; left alone"
+            result.skipped += 1
             next
           end
 

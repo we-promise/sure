@@ -165,6 +165,7 @@ class MoneyMoneyImport::DuplicateRepairTest < ActiveSupport::TestCase
 
     assert_empty result.pairs
     assert(result.warnings.any? { |warning| warning.include?(IBAN) })
+    assert_operator result.skipped, :>, 0, "a refusal is a skip, and it is counted"
   end
 
   test "an account the import did not create is never merged away" do
