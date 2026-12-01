@@ -266,7 +266,7 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
 
     # The hint goes away once the text can be read again.
     amount.fill_in with: "2*7"
-    assert_selector "[data-money-field-target='preview']:not([data-hint])", exact_text: "= 14.00"
+    assert_selector "[data-money-field-target='preview'].privacy-sensitive:not([data-hint])", exact_text: "= 14.00"
   end
 
   test "a character the field does not take shows why instead of nothing happening" do
@@ -275,6 +275,8 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
 
     assert_selector("[data-money-field-target='amount']") { |input| input.value == "12" }
     assert_selector "[data-money-field-target='preview'][data-hint]", exact_text: "Numbers and + − × ÷ only"
+    # Privacy mode blurs amounts, not the hint.
+    assert_selector "[data-money-field-target='preview'][data-hint]:not(.privacy-sensitive)"
 
     # The next accepted keystroke replaces the hint.
     amount.send_keys "3"
