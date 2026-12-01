@@ -56,6 +56,24 @@ The `GET /api/v1/transactions` endpoint supports the following query parameters 
 | `max_amount` | number | Filter by maximum amount |
 | `type` | string | Filter by transaction type: `income` or `expense` |
 | `search` | string | Search by name, notes, or merchant name |
+| `budget_id` | uuid | Only transactions the budget's category drill-down lists (see below) |
+| `exclude_split_parents` | boolean | `true` leaves out transactions that have been split; their split children are still listed |
+| `excluded` | boolean | Filters on the entry excluded flag only: `false` lists entries not flagged excluded, `true` only flagged ones (split parents included). Without `budget_id`, this flag alone does not apply the report eligibility rules. With `budget_id`, the budget reporting rules apply independently, so `excluded=true` returns no rows. Omit to leave this flag unfiltered |
+
+Filters combine, so `budget_id` can be narrowed further with `category_id`, `account_id`, a date range and so on. A malformed or empty `budget_id`, or an `exclude_split_parents` / `excluded` value other than `true`, `false`, `1` or `0` (including an empty one), returns `422`. Leave a parameter out to turn its filter off.
+
+### Budget and report lists
+
+`budget_id` returns the rows the web budget category drill-down lists for that budget:
+
+- transactions dated within the budget's period;
+- on the accounts the budget's spending is computed from: for the household budget, the caller's finance accounts (owned accounts and shared accounts with `include_in_finances: true`) that are included in reports; for a personal budget, its owner's accounts that are included in reports;
+- and, as everywhere in this API, only on accounts the caller can access. A shared personal budget does not share the owner's accounts, so a viewer only sees the rows on accounts the owner has also shared with them, and the list can then add up to less than the budget's spending;
+- leaving out the `funds_movement`, `cc_payment` and `one_time` kinds, which budgets ignore, and `investment_contribution` too when the family does not count investing as spending.
+
+The budget must be one `GET /api/v1/budgets/{id}` would return to the caller (the household budget, the caller's own, or one shared with them); any other id returns `404`. Unlike the unfiltered list, rows on disabled accounts are left out, as they are on the web.
+
+The budget list uses the totals' reporting rules: excluded and split-parent entries, pending and future-dated transactions, tax-advantaged accounts, and internal investment transfers/sweeps/exchanges are omitted. Only accounts included in the budget income statement count. For a leaf category, `category_id` selects that line's rows. A parent line's actual spending includes its subcategories, while `category_id` matches only one category: use `category_ids[]` with the parent and its subcategory IDs to include the entire parent line. These rows reconcile with the line's actual spending when the caller can access all of its accounts and no additional filters narrow the results.
 
 ## Transaction object
 
@@ -77,6 +95,11 @@ A transaction response includes:
   "kind": "standard",
   "excluded": false,
   "split_parent": false,
+  "investment_activity_label": null,
+  "provider_type": null,
+  "security_id": null,
+  "exchange_rate": null,
+  "amount_currency": "USD",
   "account": {
     "id": "uuid",
     "name": "Checking Account",
@@ -116,6 +139,18 @@ A transaction response includes:
 | `kind` | One of `standard`, `funds_movement`, `cc_payment`, `loan_payment`, `one_time`, `investment_contribution`. Budgets and reports count `loan_payment` as an expense whatever the sign of its amount, and leave `funds_movement`, `cc_payment` and `one_time` out. `investment_contribution` also counts as an expense when the family counts investment contributions as spending (the default); when that setting is off it is reported as invested and left out of spending and income. `classification` only follows the amount's sign. |
 | `excluded` | `true` when the transaction is left out of budget and report totals. |
 | `split_parent` | `true` when the transaction has been split. Splitting a transaction marks it excluded, and its split children carry the amount. |
+
+### Investment activity and provider fields
+
+These are `null` on most transactions. They are set on brokerage cash rows, such as dividends, interest, fees and withholding tax, by the providers that record them.
+
+| Field | Description |
+| --- | --- |
+| `investment_activity_label` | The investment activity of the row, such as `Dividend`, `Interest` or `Fee`. |
+| `provider_type` | The importing provider's type for the row, for example IBKR's `"Withholding Tax"`. Use it to tell rows apart that share a label. IBKR, Trading 212, Wise, Akahu and Kraken store the provider's own type. For CoinSpot, Sure sets it from the kind of movement, such as `"receive"` or `"send"`. Only this value is exposed; the provider's raw payload is not. |
+| `security_id` | The id of the Sure security the row relates to, such as the one that paid a dividend, or `null`. `GET /api/v1/securities/{id}` finds it only when one of your accounts holds or has traded that security; otherwise that lookup returns 404. |
+| `exchange_rate` | The rate from the transaction's currency to the account's currency stored on the row, such as one reported by the provider. `null` when none is stored, and when the transaction is in the account's currency, since no conversion applies. |
+| `amount_currency` | The currency of the amount. On a transaction it is always the same as `currency`, which `exchange_rate` converts from. |
 
 ### Linking to a transaction
 

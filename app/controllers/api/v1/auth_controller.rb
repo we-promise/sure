@@ -11,6 +11,8 @@ module Api
       before_action :check_api_key_rate_limit, only: :enable_ai
       before_action :log_api_access, only: :enable_ai
       rescue_from SsoIdentityBlock::BlockedIdentity, with: :render_removed_identity
+      rescue_from OidcIdentity::ProviderNotConfigured, OidcIdentity::IssuerMismatch,
+        with: :render_invalid_sso_linking_code
 
       def signup
         # RegistrationsController refuses to register a user while the instance
@@ -35,7 +37,9 @@ module Api
         end
 
         # Validate password
-        password_errors = validate_password(params[:user][:password])
+        # user_signup_params requires the `user` key; a missing payload raises
+        # ParameterMissing, which BaseController renders as a 400.
+        password_errors = validate_password(user_signup_params[:password])
         if password_errors.any?
           render json: { errors: password_errors }, status: :unprocessable_entity
           return
@@ -82,14 +86,17 @@ module Api
       end
 
       def login
-        user = User.find_by(email: params[:email])
+        user = User.authenticate_by_email(email: params[:email], password: params[:password])
 
         unless local_login_permitted_for?(user)
           render json: { error: "Local login is disabled. Please use SSO." }, status: :forbidden
           return
         end
 
-        if user&.authenticate(params[:password])
+        if user
+          # Taken before the reload below, so a password change after this check is noticed.
+          password_fingerprint = user.password_fingerprint
+
           unless user.active?
             render json: { error: "This account has been deactivated. Please contact an administrator." }, status: :unauthorized
             return
@@ -131,9 +138,12 @@ module Api
           end
 
           begin
-            token_response = device.issue_token!
+            token_response = device.issue_token!(password_fingerprint: password_fingerprint)
           rescue User::InactiveError
             render json: { error: "This account has been deactivated. Please contact an administrator." }, status: :unauthorized
+            return
+          rescue User::StaleCredentialsError
+            render json: { error: "Invalid email or password" }, status: :unauthorized
             return
           end
 
@@ -148,7 +158,7 @@ module Api
       # provider config also carries client secrets. Labels fall back the same
       # way as the web sign-in page.
       def sso_providers
-        providers = Rails.configuration.x.auth.sso_providers.map do |provider|
+        providers = AuthConfig.sso_providers.map do |provider|
           name = provider[:name].to_s
           strategy = provider[:strategy].to_s
           id = provider[:id].to_s
@@ -166,6 +176,7 @@ module Api
         render json: { providers: providers }
       end
 
+      # Redeem a single-use mobile SSO code for its cached credentials and user payload.
       def sso_exchange
         code = sso_exchange_params
 
@@ -206,12 +217,13 @@ module Api
         }
       end
 
+      # Link trusted pending SSO authentication to a password-verified local account.
       def sso_link
         linking_code = params[:linking_code]
         cached = validate_linking_code(linking_code)
         return unless cached
 
-        user = User.authenticate_by(email: params[:email], password: params[:password])
+        user = User.authenticate_by_email(email: params[:email], password: params[:password])
 
         unless user
           render json: { error: "Invalid email or password" }, status: :unauthorized
@@ -251,11 +263,15 @@ module Api
             )
 
             device = MobileDevice.upsert_device!(user, device_info)
-            token_response = device.issue_token!
+            token_response = device.issue_token!(password_fingerprint: user.password_fingerprint)
           end
         rescue User::InactiveError
           restore_linking_code!(linking_code, cached)
           render json: { error: "This account has been deactivated. Please contact an administrator." }, status: :unauthorized
+          return
+        rescue User::StaleCredentialsError
+          restore_linking_code!(linking_code, cached)
+          render json: { error: "Invalid email or password" }, status: :unauthorized
           return
         rescue ActiveRecord::RecordInvalid => e
           restore_linking_code!(linking_code, cached)
@@ -267,6 +283,7 @@ module Api
         render json: token_response.merge(user: mobile_user_payload(user))
       end
 
+      # Create an SSO account only after revalidating the deferred provider and issuer.
       def sso_create_account
         linking_code = params[:linking_code]
         cached = validate_linking_code(linking_code)
@@ -302,7 +319,7 @@ module Api
           # New family creators must be able to administer their own family.
           # Lower provider defaults are promoted to admin by role_for_new_family_creator,
           # while intentional super_admin defaults remain supported.
-          provider_config = Rails.configuration.x.auth.sso_providers&.find { |p| p[:name] == cached[:provider] }
+          provider_config = AuthConfig.sso_providers&.find { |p| p[:name] == cached[:provider] }
           provider_default_role = provider_config&.dig(:settings, :default_role)
         end
 
@@ -324,7 +341,7 @@ module Api
             invitation&.update!(accepted_at: Time.current)
 
             # Joining an existing family via invitation must honor the family's
-            # default sharing policy, matching Invitation#accept_for, so a mobile
+            # default sharing policy, matching token registration, so a mobile
             # SSO invitee sees the accounts the family shares by default.
             user.family.auto_share_existing_accounts_with(user) if invitation.present?
 
@@ -482,10 +499,12 @@ module Api
           params.require(:device).permit(:device_id, :device_name, :device_type, :os_version, :app_version)
         end
 
+        # Require the mobile authorization code submitted for credential exchange.
         def sso_exchange_params
           params.require(:code)
         end
 
+        # Serialize the user fields returned with mobile authentication credentials.
         def mobile_user_payload(user)
           {
             id: user.id,
@@ -507,6 +526,7 @@ module Api
           false
         end
 
+        # Reconstruct the cached provider identity without losing its authenticated issuer.
         def build_omniauth_hash(cached)
           OpenStruct.new(
             provider: cached[:provider],
@@ -516,6 +536,16 @@ module Api
           )
         end
 
+        # Return the API error for deferred SSO authentication that is no longer valid.
+        def render_invalid_sso_linking_code
+          if params[:linking_code].present?
+            Rails.cache.delete("mobile_sso_link:#{params[:linking_code]}")
+          end
+
+          render json: { error: "SSO authentication is no longer valid" }, status: :forbidden
+        end
+
+        # Load single-use deferred authentication and reject stale provider trust.
         def validate_linking_code(linking_code)
           if linking_code.blank?
             render json: { error: "Linking code is required" }, status: :bad_request
@@ -536,9 +566,14 @@ module Api
             return nil
           end
 
+          provider_config = OidcIdentity.provider_config_for(cached[:provider])
+          raise OidcIdentity::ProviderNotConfigured if provider_config.blank?
+          OidcIdentity.verified_issuer_for!(build_omniauth_hash(cached), provider_config)
+
           cached
         end
 
+        # Reject mobile authentication for an identity removed by an administrator.
         def render_removed_identity
           render json: { error: "SSO identity was removed by an administrator" }, status: :forbidden
         end

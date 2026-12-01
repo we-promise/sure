@@ -33,9 +33,30 @@ RSpec.describe 'API V1 Transactions', type: :request do
 
   let(:'X-Api-Key') { api_key.plain_key }
 
+  let(:read_only_transaction) do
+    owner = family.users.create!(
+      email: 'api-owner@example.com',
+      password: 'password123',
+      password_confirmation: 'password123'
+    )
+    shared_account = Account.create!(
+      family: family,
+      owner: owner,
+      name: 'Shared Checking',
+      balance: 1000,
+      currency: 'USD',
+      accountable: Depository.new
+    )
+    shared_account.account_shares.create!(user: user, permission: 'read_only', include_in_finances: true)
+    shared_account.entries.create!(
+      name: 'Shared transaction', amount: 10, currency: 'USD', date: Date.current, entryable: Transaction.new
+    ).transaction
+  end
+
   let(:account) do
     Account.create!(
       family: family,
+      owner: user,
       name: 'Checking Account',
       balance: 1000,
       currency: 'USD',
@@ -71,6 +92,30 @@ RSpec.describe 'API V1 Transactions', type: :request do
       )
     )
     entry.transaction.tags << tag
+    entry.transaction
+  end
+
+  # An imported EUR dividend in the USD account, so the documented
+  # investment_activity_label, provider_type, security_id, exchange_rate and
+  # amount_currency fields are populated.
+  let!(:dividend_transaction) do
+    security = Security.create!(ticker: 'VTI', name: 'Vanguard Total Stock Market ETF', country_code: 'US')
+    entry = account.entries.create!(
+      name: 'Dividend VTI',
+      date: Date.current - 2.days,
+      amount: -12.40,
+      currency: 'EUR',
+      source: 'ibkr',
+      external_id: 'ibkr_cash_docs_1',
+      entryable: Transaction.new(
+        investment_activity_label: 'Dividend',
+        extra: {
+          'exchange_rate' => 1.08,
+          'security_id' => security.id,
+          'ibkr' => { 'type' => 'Dividends' }
+        }
+      )
+    )
     entry.transaction
   end
 
@@ -128,6 +173,19 @@ RSpec.describe 'API V1 Transactions', type: :request do
       parameter name: :tag_ids, in: :query, required: false,
                 description: 'Filter by tag IDs',
                 schema: { type: :array, items: { type: :string } }
+      parameter name: :budget_id, in: :query, required: false,
+                description: "Only rows the budget's category drill-down on the web lists: transactions in the budget period, " \
+                             "on the accounts its spending is computed from (the owner's report accounts for a personal budget, " \
+                             "the caller's for the household budget), using the totals' rules for posted, non-future, non-excluded transactions, tax-advantaged accounts and internal investment movements, " \
+                             'and limited to accounts the caller can access. Must be a budget the caller can see; returns 404 otherwise.',
+                schema: { type: :string, format: :uuid }
+      parameter name: :exclude_split_parents, in: :query, required: false,
+                description: 'When true, leave out transactions that have been split (their split children are still listed).',
+                schema: { type: :boolean }
+      parameter name: :excluded, in: :query, required: false,
+                description: 'Filters on the entry excluded flag only. false lists entries not flagged excluded; true lists only flagged ones, ' \
+                             'split parents included. Without budget_id, omit to list both. With budget_id, reporting rules already exclude flagged entries.',
+                schema: { type: :boolean }
 
       response '200', 'transactions listed' do
         schema '$ref' => '#/components/schemas/TransactionCollection'
@@ -148,6 +206,22 @@ RSpec.describe 'API V1 Transactions', type: :request do
 
         let(:start_date) { (Date.current - 7.days).to_s }
         let(:end_date) { Date.current.to_s }
+
+        run_test!
+      end
+
+      response '404', 'budget not found or not visible to the caller' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:budget_id) { SecureRandom.uuid }
+
+        run_test!
+      end
+
+      response '422', 'invalid report filter' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:excluded) { 'maybe' }
 
         run_test!
       end
@@ -253,7 +327,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
-      response '422', 'validation error - missing required fields' do
+      response '422', 'validation error - missing required fields, malformed tag_ids, or a tag, category or merchant id the family cannot use' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:body) do
@@ -282,7 +356,15 @@ RSpec.describe 'API V1 Transactions', type: :request do
       response '200', 'transaction retrieved' do
         schema '$ref' => '#/components/schemas/Transaction'
 
-        run_test!
+        # The dividend, so the populated exchange_rate and amount_currency are
+        # checked against the schema too.
+        let(:id) { dividend_transaction.id }
+
+        run_test! do |response|
+          data = JSON.parse(response.body)
+          expect(data['exchange_rate']).to eq(1.08)
+          expect(data['amount_currency']).to eq('EUR')
+        end
       end
 
       response '404', 'transaction not found' do
@@ -316,7 +398,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
               currency: { type: :string, description: 'Currency code' },
               category_id: { type: :string, format: :uuid },
               merchant_id: { type: :string, format: :uuid },
-              nature: { type: :string, enum: %w[income expense inflow outflow] },
+              nature: { type: :string, enum: %w[income expense inflow outflow], description: 'Sign of the amount. Without amount, applies to the stored amount.' },
               tag_ids: {
                 type: :array,
                 items: { type: :string, format: :uuid },
@@ -343,10 +425,26 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
+      response '403', 'account is shared with you without permission to change this transaction' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:id) { read_only_transaction.id }
+
+        run_test!
+      end
+
       response '404', 'transaction not found' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { SecureRandom.uuid }
+
+        run_test!
+      end
+
+      response '422', 'validation error - unknown nature, an amount or nature change on a transfer, malformed tag_ids, or a tag, category or merchant id the family cannot use' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) { { transaction: { tag_ids: [ SecureRandom.uuid ] } } }
 
         run_test!
       end
@@ -365,10 +463,31 @@ RSpec.describe 'API V1 Transactions', type: :request do
         run_test!
       end
 
+      response '403', 'account is shared with you without full control' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:id) { read_only_transaction.id }
+
+        run_test!
+      end
+
       response '404', 'transaction not found' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { SecureRandom.uuid }
+
+        run_test!
+      end
+
+      response '422', 'the transaction is split and a part is linked as a transfer; remove that transfer first' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        before do
+          part = another_transaction.entry.split!([ { name: 'Principal', amount: 3 }, { name: 'Interest', amount: 2 } ]).first
+          loan_account = Account.create!(family: family, name: 'Mortgage', balance: 100_000, currency: 'USD', accountable: Loan.create!)
+          loan_entry = loan_account.entries.create!(name: 'Payment', date: part.date, amount: -3, currency: 'USD', entryable: Transaction.new)
+          Transfer.create!(inflow_transaction: loan_entry.transaction, outflow_transaction: part.transaction, status: 'confirmed', amount: 3)
+        end
 
         run_test!
       end
