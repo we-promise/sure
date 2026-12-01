@@ -752,6 +752,35 @@ describe("amountBoundViolation", () => {
 })
 
 describe("hasWholeNumberGrouping", () => {
+  // Every shape a grouped number can take in an expression: signs,
+  // operators and their glyphs, spaces, single, nested and spaced brackets.
+  // A grouped number is flagged in each well-formed shape; malformed text
+  // (unbalanced brackets, a number glued to a bracket) is invalid in every
+  // currency and is not.
+  const WELL_FORMED = [
+    (x) => x, (x) => `${x}*12`, (x) => `12*${x}`, (x) => `-${x}`, (x) => `+${x}`, (x) => ` ${x} `,
+    (x) => `(${x})`, (x) => `((${x}))`, (x) => `( (${x}) )`, (x) => `(${x})*12`, (x) => `2*(${x}+3)`,
+    (x) => `-(${x})`, (x) => `(-${x})`, (x) => `${x} *  2`, (x) => `${x}×2`, (x) => `${x}−1`,
+  ]
+  const MALFORMED = [
+    (x) => `(${x}`, (x) => `${x})`, (x) => `(${x}))*2`, (x) => `1(${x})`, (x) => `(${x})(2)`, (x) => `( )${x}`,
+  ]
+
+  it("flags a grouped number in every well-formed shape and no malformed one", () => {
+    for (const grouped of ["150.000", "1.500", "1,500", "1.500,00", "1.500.000"]) {
+      for (const shape of WELL_FORMED) assert.equal(hasWholeNumberGrouping(shape(grouped)), true, shape(grouped))
+      for (const shape of MALFORMED) assert.equal(hasWholeNumberGrouping(shape(grouped)), false, shape(grouped))
+    }
+  })
+
+  it("flags no plain decimal or zero cents in any shape", () => {
+    for (const plain of ["25.50", "150.00", "1500,00"]) {
+      for (const shape of [...WELL_FORMED, ...MALFORMED]) {
+        assert.equal(hasWholeNumberGrouping(shape(plain)), false, shape(plain))
+      }
+    }
+  })
+
   // Decides whether text a whole-number currency rejected still has a
   // grouping reading that a switch to a currency with decimals would change.
   it("is true when a number reads as thousands grouping", () => {

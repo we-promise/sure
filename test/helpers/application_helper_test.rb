@@ -235,6 +235,14 @@ class ApplicationHelperTest < ActionView::TestCase
     singleton_class.send(:remove_method, :lucide_icon) if singleton_class.method_defined?(:lucide_icon)
   end
 
+  test "#money_field_text and #amount_decimals read a Money as its amount, not its formatted text" do
+    money = Money.new(BigDecimal("1234.5678"), "USD")
+
+    assert_equal "1234.57", money_field_text(money, precision: 2)
+    assert_equal "1234.5678", money_field_text(money, precision: 4)
+    assert_equal 4, amount_decimals(money)
+  end
+
   test "#money_field_text rounds as a decimal so an unchanged save keeps the value" do
     assert_equal "99999999999999.99", money_field_text(BigDecimal("99999999999999.99"), precision: 2)
     assert_equal "0.13", money_field_text(BigDecimal("0.125"), precision: 2)
