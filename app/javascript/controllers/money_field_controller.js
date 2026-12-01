@@ -44,6 +44,10 @@ const POINTER_CLICK_GRACE_MS = 700;
 // <template> (a repeated form row) does not share its row's id with others.
 let operatorsIdCount = 0;
 
+// How long text typed after a currency switch waits for that currency's
+// lookup before it is read without it, as after a failed lookup.
+const LOOKUP_PATIENCE_MS = 5000;
+
 // Connects to data-controller="money-field"
 // when currency select change, update the input value with the correct placeholder and step
 export default class extends Controller {
@@ -115,6 +119,8 @@ export default class extends Controller {
     this.updateValidity = this.updateValidity.bind(this);
     this.amountTarget.addEventListener("input", this.updateValidity);
     this.updateValidity();
+    this.noteRefusedSubmit = this.noteRefusedSubmit.bind(this);
+    this.amountTarget.addEventListener("invalid", this.noteRefusedSubmit);
 
     // A currency source can change before this controller connects (a parent
     // controller syncing it in its own connect), and that "change" is missed.
@@ -137,6 +143,8 @@ export default class extends Controller {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.updateValidity);
+    this.amountTarget.removeEventListener("invalid", this.noteRefusedSubmit);
+    clearTimeout(this.lookupTimer);
     this.#cancelPendingCollapse();
     clearTimeout(this.hintTimer);
     window.visualViewport?.removeEventListener("resize", this.updateKeyboardInset);
@@ -175,9 +183,14 @@ export default class extends Controller {
     }
 
     // "1,234" pasted while the currency loads reads 1234 or 1.234 depending
-    // on that currency, so the form is not submitted before it lands.
+    // on that currency, so the form is not submitted before it lands. Text
+    // typed meanwhile is read with the new currency's rules once they land
+    // ("1.234" is 1234 in JPY), so it waits for them too, unless the lookup
+    // failed and the unhinted reading is all there will be.
     const result =
-      this.#isUnreadAfterCurrencySwitch() || this.#pasteAwaitingLookup()
+      this.#isUnreadAfterCurrencySwitch() ||
+      this.#pasteAwaitingLookup() ||
+      this.#typedAwaitingLookup()
         ? null
         : evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) {
@@ -278,8 +291,18 @@ export default class extends Controller {
     // text typed since then was typed for a new currency all the same.
     if (!this.switchUnsettled) this.textAtSwitch = this.amountTarget.value;
     this.switchUnsettled = true;
+    // Text typed while the lookup is out waits for it (see updateValidity);
+    // a lookup that hangs is given up after a while, like one that fails,
+    // so the field never stays blocked.
+    clearTimeout(this.lookupTimer);
+    this.lookupTimer = setTimeout(() => {
+      if (requestId !== this.requestSequence || !this.switchUnsettled) return;
+      this.lookupFailed = true;
+      this.#settleTypedText();
+    }, LOOKUP_PATIENCE_MS);
     new CurrenciesService().get(currency).then((currencyData) => {
       if (requestId !== this.requestSequence) return;
+      clearTimeout(this.lookupTimer);
       this.switchUnsettled = false;
       const pasted = this.#pasteAwaitingLookup();
       this.pastedDuringSwitch = undefined;
@@ -353,7 +376,7 @@ export default class extends Controller {
       this.separatorCurrencyValue = currency;
       // The new currency's step can change the rounding the bounds are
       // checked against, and assigning .value above fires no "input".
-      this.updateValidity();
+      this.#settleTypedText();
       // Assigning .value fires no "input" either, so controllers that derive
       // numbers from this amount hear about the new text and step here.
       this.dispatch("reformatted");
@@ -366,8 +389,28 @@ export default class extends Controller {
       this.switchUnsettled = false;
       // A kept paste still has no reading, so it stays invalid until edited;
       // a later paste is read at once with the unhinted rules (pasteAmount).
+      clearTimeout(this.lookupTimer);
       this.lookupFailed = true;
+      // Text typed while it loaded is now read with the unhinted rules.
+      this.#settleTypedText();
     });
+  }
+
+  // Checks the amount again once a currency lookup is over, and sends a
+  // submit that only waited for it (an auto-saving field, or Enter pressed
+  // while it loaded), so that edit is not lost.
+  #settleTypedText() {
+    this.updateValidity();
+    if (!this.submitAwaitingLookup) return;
+
+    this.submitAwaitingLookup = false;
+    if (this.amountTarget.checkValidity()) this.form?.requestSubmit();
+  }
+
+  // The browser refused a submit; if only because typed text waits for the
+  // currency lookup, it is sent once that lands (see #settleTypedText).
+  noteRefusedSubmit() {
+    if (this.#typedAwaitingLookup()) this.submitAwaitingLookup = true;
   }
 
   // Number inputs silently reject pasted formatted values ("20,000 ",
@@ -843,6 +886,11 @@ export default class extends Controller {
       this.pastedDuringSwitch !== undefined &&
       this.amountTarget.value === this.pastedDuringSwitch
     );
+  }
+
+  // True while text typed since a currency switch waits for its lookup.
+  #typedAwaitingLookup() {
+    return this.#currencyPending() && this.#editedSinceSwitch() && !this.lookupFailed;
   }
 
   // True when the text changed after the last currency switch started.
