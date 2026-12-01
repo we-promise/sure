@@ -1,4 +1,11 @@
 class BalanceSheet::AccountTotals
+  # Accountables whose value is their latest valuation rather than a ledger sum:
+  # a house is worth what it was last valued at, not what the cache says.
+  VALUATION_VALUED_ACCOUNTABLES = %w[Property Vehicle].freeze
+
+  # Accountables whose balance is the sum of their own entries (see
+  # `authoritative_balance`).
+  LEDGER_VALUED_ACCOUNTABLES = %w[Loan CreditCard OtherLiability].freeze
   def initialize(family, user: nil, sync_status_monitor:)
     @family = family
     @user = user
@@ -118,6 +125,27 @@ class BalanceSheet::AccountTotals
     # from `assets.current` and a 120 000 loan from the liabilities.
     def authoritative_balance(account)
       manager = Account::CurrentBalanceManager.new(account)
-      manager.has_current_anchor? ? manager.current_balance : account.balance
+      return manager.current_balance if manager.has_current_anchor?
+
+      # A property or a vehicle is worth its latest valuation, not the cache: an
+      # import that writes a valuation entry never refreshes `accounts.balance`,
+      # which is how a 350 000 house ended up missing from `assets.current` while
+      # its own series counted it. A cash or liability account falls through to
+      # the cache, because its latest valuation is only an opening anchor.
+      if VALUATION_VALUED_ACCOUNTABLES.include?(account.accountable_type)
+        latest = account.entries.where(entryable_type: "Valuation").order(date: :desc, id: :desc).first
+        return latest.amount if latest
+      end
+
+      # A liability is its ledger: the balance is the sum of the entries an
+      # import wrote (the opening anchor plus the bookings). The importer uses
+      # exactly that sum for the cache, so a stale cache here is the same class
+      # of bug as the property above — 120 000 of loan reading as 0. An account
+      # with no entries at all has nothing to derive from and keeps its cache.
+      if LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type) && account.entries.exists?
+        return account.entries.excluding_split_parents.sum(:amount).to_d
+      end
+
+      account.balance
     end
 end
