@@ -11118,6 +11118,7 @@ paths:
                       - Withdrawal
                       - Exchange
                       - Other
+                      - ''
                       -
                       description: Investment activity type (Interest, Dividend, Fee…).
                         Omit it (or send an empty string) to keep it; JSON null clears

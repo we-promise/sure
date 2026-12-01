@@ -377,7 +377,7 @@ RSpec.describe 'API V1 Transactions', type: :request do
               },
               user_modified: { type: :boolean, description: 'Whether provider syncs should preserve user-supplied transaction changes' },
               investment_activity_label: {
-                type: :string, nullable: true, enum: Transaction::ACTIVITY_LABELS + [ nil ],
+                type: :string, nullable: true, enum: Transaction::ACTIVITY_LABELS + [ "", nil ],
                 description: 'Investment activity type (Interest, Dividend, Fee…). Omit it (or send an empty string) to keep it; JSON null clears it. A label set here is kept by provider syncs.'
               }
             }

@@ -185,6 +185,9 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
         @entry.sync_account_later if sync_needed
         @entry.lock_saved_attributes!
+        # Lock the label explicitly: a tag save above resets saved_changes, and
+        # a null sent over a nil label is no change, yet both are user choices.
+        @entry.transaction.lock_attr!(:investment_activity_label) if activity_label_provided?
         @entry.mark_user_modified! if user_modified_requested?
 
         @transaction = @entry.transaction
@@ -368,18 +371,27 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
     # investment_activity_label changes only when the request names it: an
     # explicit JSON null clears it, and "" keeps it, matching category_id.
+    # Read the raw param, since strong parameters drops non-scalars and a
+    # false would read as blank.
+    def raw_activity_label
+      params[:transaction][:investment_activity_label]
+    end
+
     def activity_label_provided?
       params[:transaction].key?(:investment_activity_label) &&
-        (params[:transaction][:investment_activity_label].nil? || requested_activity_label.present?)
+        (raw_activity_label.nil? || (raw_activity_label.is_a?(String) && raw_activity_label.present?))
     end
 
     def requested_activity_label
-      transaction_params[:investment_activity_label].presence
+      raw_activity_label.presence
     end
 
     def invalid_activity_label?
-      activity_label_provided? && requested_activity_label.present? &&
-        Transaction::ACTIVITY_LABELS.exclude?(requested_activity_label)
+      return false unless params[:transaction].key?(:investment_activity_label)
+      return false if raw_activity_label.nil?
+
+      !(raw_activity_label.is_a?(String) &&
+        (raw_activity_label.blank? || Transaction::ACTIVITY_LABELS.include?(raw_activity_label)))
     end
 
     # An API client can opt a transaction it creates or updates into the
