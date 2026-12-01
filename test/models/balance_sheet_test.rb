@@ -346,6 +346,21 @@ class BalanceSheetTest < ActiveSupport::TestCase
       "current net worth must agree with the last point of its own history"
   end
 
+  # A synced liability keeps its bank's figure: its entries are history, and
+  # summing them double counts what the bank balance already reflects.
+  test "a bank-synced liability is reported at its cached bank balance" do
+    card = create_account(name: "PayPal", balance: 19.66, accountable: CreditCard.new)
+    item = @family.bunq_items.create!(name: "bunq", api_key: "test")
+    bunq_account = BunqAccount.create!(bunq_item: item, name: "PayPal", account_number: nil, currency: "USD")
+    AccountProvider.create!(account: card, provider: bunq_account)
+    card.entries.create!(entryable: Transaction.new, date: Date.current, amount: -27.02,
+                         currency: "USD", name: "Gebühr", source: "bunq")
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("19.66"), sheet.liabilities.total.to_d
+  end
+
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
     user = users(:empty)
     user.update!(default_account_order: "manual")
