@@ -1,0 +1,212 @@
+# Repairs what the first MoneyMoney import left behind in a live database.
+#
+# The import matched accounts by name, and MoneyMoney names two of them
+# differently from bunq (`Savings` vs `Sparkonto`, `Finanzen` vs `Finanzen
+# Versicherungen`), so it created disabled twins that hold thousands of
+# bookings while the bank-synced accounts look almost empty. On top of that the
+# same bookings arrived twice: once from bunq, once from the file.
+#
+# Nothing here runs on a whim: every run is a dry run unless `apply:` is true,
+# the keeper of a merge is always the bank-linked account (never the imported
+# twin), a booking is only moved onto the keeper where that keeper has no entry
+# with the same date, amount and name, and a merged account is disabled rather
+# than deleted. Deleting one takes `destroy:` on top of `apply:` and only ever
+# touches an account this import created whose bookings are all gone.
+class MoneyMoneyImport::DuplicateRepair
+  # Rows the MoneyMoney import created. Before this version existed the import
+  # set no source at all, so a nil source with an import_id is one of its rows.
+  IMPORTED_SOURCES = [ nil, MoneyMoneyImport::ENTRY_SOURCE ].freeze
+
+  # A bank sync owns its rows; anything else that is not the import came from
+  # another provider or a manual entry, which a merge must not delete.
+  PROVIDER_SOURCES_EXCLUDED = IMPORTED_SOURCES
+
+  Result = Struct.new(:pairs, :moved, :skipped, :collapsed, :disabled, :destroyed, :warnings, keyword_init: true) do
+    def changed?
+      moved.positive? || collapsed.positive? || disabled.positive? || destroyed.positive?
+    end
+  end
+
+  def initialize(family: nil, apply: false, destroy: false)
+    @family = family
+    @apply = apply
+    @destroy = destroy
+  end
+
+  def call
+    result = Result.new(pairs: [], moved: 0, skipped: 0, collapsed: 0,
+                        disabled: 0, destroyed: 0, warnings: [])
+    merge_duplicate_accounts(result)
+    collapse_imported_twins(result)
+    result
+  end
+
+  def self.report(result, applied:)
+    lines = []
+    lines << (applied ? "DRY RUN — nothing was written" : "APPLIED")
+    lines << ""
+    lines << "Duplicate account pairs: #{result.pairs.size}"
+    result.pairs.each do |pair|
+      lines << "  #{pair[:iban]}: keep #{pair[:keeper]} ← merge #{pair[:loser].inspect}"
+      lines << "    moved #{pair[:moved]}, skipped #{pair[:skipped]} (already on the keeper)"
+    end
+    lines << ""
+    lines << "Bookings moved onto the keeper: #{result.moved} (skipped #{result.skipped})"
+    lines << "Imported twins of a bank booking removed: #{result.collapsed}"
+    lines << "Accounts disabled: #{result.disabled}"
+    lines << "Accounts destroyed: #{result.destroyed}"
+    unless result.warnings.empty?
+      lines << ""
+      lines << "Warnings:"
+      result.warnings.each { |warning| lines << "  - #{warning}" }
+    end
+    lines.join("\n")
+  end
+
+  private
+    attr_reader :family, :apply, :destroy
+
+    def apply?
+      apply
+    end
+
+    def accounts
+      scope = Account.order(:name)
+      family ? scope.where(family_id: family.id) : scope
+    end
+
+    # Two accounts are the same one when their IBAN is: the bank keeps it as the
+    # provider account number, and an account an earlier import created only
+    # kept it in the notes.
+    def merge_duplicate_accounts(result)
+      groups = accounts.to_a.filter_map do |account|
+        iban = iban_for(account)
+        next if iban.blank?
+
+        [ account.family_id, iban, account ]
+      end.group_by { |family_id, iban, _account| [ family_id, iban ] }
+
+      groups.each do |(_family_id, iban), rows|
+        candidates = rows.map(&:last)
+        next if candidates.size < 2
+
+        keepers = candidates.select { |account| provider_linked?(account) && account.import_id.nil? }
+        losers = candidates.reject { |account| keepers.include?(account) }
+
+        unless keepers.one?
+          result.warnings << "#{iban}: #{candidates.map(&:name).to_sentence} share an IBAN but " \
+                             "#{keepers.empty? ? 'none' : 'more than one'} is bank-linked; left alone"
+          next
+        end
+
+        keeper = keepers.first
+        losers.each do |loser|
+          if loser.import_id.nil?
+            result.warnings << "#{iban}: #{loser.name} shares the IBAN but was not created by an " \
+                               "import; left alone"
+            next
+          end
+
+          pair = { iban: iban, keeper: keeper.name, loser: loser.name, moved: 0, skipped: 0 }
+          merge_entries(keeper, loser, pair)
+          result.moved += pair[:moved]
+          result.skipped += pair[:skipped]
+          result.pairs << pair
+          retire(loser, result)
+        end
+      end
+    end
+
+    def merge_entries(keeper, loser, pair)
+      loser.entries.order(:date, :id).each do |entry|
+        # A booking the keeper already has is the same booking: moving it would
+        # duplicate it instead of consolidating it.
+        if keeper_has_entry?(keeper, entry)
+          pair[:skipped] += 1
+          next
+        end
+
+        entry.update!(account: keeper) if apply?
+        pair[:moved] += 1
+      end
+
+      refresh_balance(keeper) if apply?
+    end
+
+    def keeper_has_entry?(keeper, entry)
+      return false if entry.parent_entry_id.present?
+
+      keeper.entries.exists?(
+        entryable_type: entry.entryable_type, date: entry.date,
+        amount: entry.amount, name: entry.name
+      )
+    end
+
+    # A merge is not reversible once the loser is gone, so the account is only
+    # disabled here. Deleting it needs a second, explicit decision.
+    def retire(loser, result)
+      if destroy && loser.entries.none?
+        loser.destroy! if apply?
+        result.destroyed += 1
+        return
+      end
+
+      return if loser.disabled?
+
+      # Through the state machine, so disabled_at is stamped like any other
+      # disabled account. A status the machine cannot leave is left alone.
+      return unless loser.may_disable?
+
+      loser.disable! if apply?
+      result.disabled += 1
+    end
+
+    # The bank already delivered these bookings. The imported copy is the twin,
+    # so it goes — but only where exactly one bank entry has the same account,
+    # day, amount and name, and only for rows the import created.
+    def collapse_imported_twins(result)
+      scope = Entry.where(entryable_type: "Transaction", parent_entry_id: nil)
+                   .where(source: IMPORTED_SOURCES)
+                   .where.not(import_id: nil)
+      scope = scope.where(account_id: accounts.select(:id)) if family
+
+      scope.find_each do |imported|
+        twins = Entry.where(
+          account_id: imported.account_id, entryable_type: "Transaction",
+          parent_entry_id: nil, date: imported.date, amount: imported.amount, name: imported.name
+        ).where.not(source: PROVIDER_SOURCES_EXCLUDED)
+
+        next unless twins.one?
+
+        imported.destroy! if apply?
+        result.collapsed += 1
+      end
+    end
+
+    def iban_for(account)
+      iban_from_provider(account) || iban_from_notes(account.notes)
+    end
+
+    def iban_from_provider(account)
+      number = account.account_providers.includes(:provider).filter_map do |link|
+        link.provider.account_number if link.provider.respond_to?(:account_number)
+      end.first
+      Import::MoneyMoneyAccountMapping.normalize_iban(number)
+    end
+
+    def iban_from_notes(notes)
+      match = notes.to_s.match(/IBAN\s+([A-Za-z]{2}[0-9A-Za-z ]{13,32})/)
+      Import::MoneyMoneyAccountMapping.normalize_iban(match && match[1])
+    end
+
+    def provider_linked?(account)
+      account.account_providers.any?
+    end
+
+    # `accounts.balance` is a cache of the account's current value; after moving
+    # entries onto the keeper it has to say what they add up to.
+    def refresh_balance(account)
+      balance = account.entries.excluding_split_parents.sum(:amount).to_d
+      account.update_columns(balance: balance, cash_balance: balance)
+    end
+end
