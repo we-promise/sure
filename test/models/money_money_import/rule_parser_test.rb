@@ -208,6 +208,65 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     assert_equal "", RuleParser.strip_comments(expression).strip
   end
 
+  # --- things Sure cannot express, and constructs the docs add --------------
+
+  test "a comparison operand is reported, never turned into a word" do
+    expression = %("Savings" AND amount<1)
+
+    assert_equal 1, RuleParser.unsupported_operands(expression)
+    assert_equal "(^|[[:space:]])Savings($|[[:space:]])", only_condition(expression)["value"],
+      "only the word survives; amount<1 is dropped rather than faked"
+  end
+
+  test "an escaped regex keeps its backslashes" do
+    assert_equal "GA\\s+NR[0-9]{8}", only_condition(%(/GA\\s+NR[0-9]{8}/))["value"]
+  end
+
+  test "a term written with an umlaut also matches the folded spelling" do
+    assert_equal "(^|[[:space:]])B(?:ä|ae)ckerei($|[[:space:]])",
+      only_condition(%("Bäckerei"))["value"]
+  end
+
+  # --- matching, end to end through Sure's own rule engine ------------------
+
+  test "a payee that only contains the term inside a word does not match" do
+    with_family do |family, account|
+      word = entry(account, "IKEA Deutschland GmbH & Co. KG")
+      inside = entry(account, "MIKEA 187 HANNOVER")
+
+      ids = rule_for(family, %("IKEA")).matching_scope.pluck(:id)
+
+      assert_includes ids, word.id, "IKEA as a word matches"
+      assert_not_includes ids, inside.id, "MIKEA must not match: the boundary is the point"
+    end
+  end
+
+  test "a folded umlaut matches both spellings in real bookings" do
+    with_family do |family, account|
+      umlaut = entry(account, "Bäckerei Hanisch GmbH")
+      folded = entry(account, "Baeckerei und Konditor")
+      other = entry(account, "Bauckerei")
+
+      ids = rule_for(family, %("Bäckerei")).matching_scope.pluck(:id)
+
+      assert_includes ids, umlaut.id
+      assert_includes ids, folded.id, "MoneyMoney folds ä to ae, so the rule has to as well"
+      assert_not_includes ids, other.id
+    end
+  end
+
+  test "the word group only matches when the words appear in order" do
+    with_family do |family, account|
+      ordered = entry(account, "Bahn AG Service")
+      reversed = entry(account, "AG Bahn Service")
+
+      ids = rule_for(family, %("Bahn AG")).matching_scope.pluck(:id)
+
+      assert_includes ids, ordered.id
+      assert_not_includes ids, reversed.id
+    end
+  end
+
   # --- AST ------------------------------------------------------------------
 
   test "the parser builds an AST with the grammar's precedence" do
@@ -249,5 +308,44 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
       assert conditions.present?, "expected #{expression.inspect} to compile"
       assert_equal 1, conditions.size, "expected exactly one root condition"
       conditions.first
+    end
+
+    # A family with one depository account, for the end-to-end matching tests.
+    def with_family
+      family = families(:empty)
+      account = family.accounts.create!(
+        name: "Checking", currency: "USD", balance: 0, accountable: Depository.new
+      )
+      yield family, account
+    end
+
+    # Returns the Transaction, because Rule#matching_scope plucks transaction ids.
+    def entry(account, name)
+      account.entries.create!(
+        entryable: Transaction.new, date: Date.current, amount: 1, currency: "USD", name: name
+      ).entryable
+    end
+
+    # A rule whose conditions are exactly what the parser compiles, run through
+    # Sure's own evaluation (Rule#matching_scope).
+    def rule_for(family, expression)
+      condition = RuleParser.conditions(expression).first
+      rule = family.rules.build(name: "boundary #{expression}", resource_type: "transaction", active: true)
+      add_condition(rule, condition)
+      # A rule needs at least one action; the category is irrelevant to matching.
+      category = family.categories.first || family.categories.create!(name: "Boundary")
+      rule.actions.build(action_type: "set_transaction_category", value: category.id.to_s)
+      rule.save!
+      rule
+    end
+
+    def add_condition(rule, condition, parent: nil)
+      record = rule.conditions.build(
+        condition_type: condition["condition_type"],
+        operator: condition["operator"],
+        value: condition["value"],
+        parent: parent
+      )
+      Array(condition["sub_conditions"]).each { |child| add_condition(rule, child, parent: record) }
     end
 end

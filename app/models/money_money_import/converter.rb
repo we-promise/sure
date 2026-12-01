@@ -74,7 +74,8 @@ class MoneyMoneyImport::Converter
       # Sure forbids nested compounds, so a nested MoneyMoney expression is
       # flattened to one level. Counted because that changes its meaning.
       "rules_flattened" => rules_flattened_count,
-      "rules_negated" => rules_negated_count
+      "rules_negated" => rules_negated_count,
+      "rules_operands_dropped" => rules_operands_dropped_count
     }
   end
 
@@ -339,11 +340,7 @@ class MoneyMoneyImport::Converter
         @rules_dropped = 0
         @rules_flattened = 0
         @rules_negated = 0
-        # MoneyMoney applies rules in (group, sort, rowid) order and stops at the
-        # first match. Several categories share a sort value, so the exported
-        # sort alone cannot express that order: the position is the rule's place
-        # in that sequence, which is the order rule_rows already reads them in.
-        position = 0
+        @rules_operands_dropped = 0
 
         rule_rows.filter_map do |row|
           expression = row["rules"].to_s
@@ -369,6 +366,7 @@ class MoneyMoneyImport::Converter
 
           @rules_flattened += 1 if MoneyMoneyImport::RuleParser.nested_compound?(expression)
           @rules_negated += MoneyMoneyImport::RuleParser.negated_terms(expression)
+          @rules_operands_dropped += MoneyMoneyImport::RuleParser.unsupported_operands(expression)
 
           record = {
             "type" => "Rule",
@@ -383,7 +381,7 @@ class MoneyMoneyImport::Converter
               # MoneyMoney applies its rules in category order and stops at the
               # first match, so the exported sort becomes the position and every
               # imported rule stops processing further rules.
-              "position" => position,
+              "position" => row["sort"].to_i,
               "stop_processing" => true,
               "conditions" => conditions,
               "actions" => [
@@ -391,7 +389,6 @@ class MoneyMoneyImport::Converter
               ]
             }
           }
-          position += 1
           record
         end
       end
@@ -402,6 +399,8 @@ class MoneyMoneyImport::Converter
     def rules_flattened_count = @rules_flattened.to_i
 
     def rules_negated_count = @rules_negated.to_i
+
+    def rules_operands_dropped_count = @rules_operands_dropped.to_i
 
     def budget_records
       period = current_period

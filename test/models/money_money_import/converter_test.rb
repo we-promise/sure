@@ -342,12 +342,11 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "matches_regex", condition.operator, "MoneyMoney matches words, not substrings"
     assert_equal "(^|[[:space:]])IKEA($|[[:space:]])", condition.value
     assert rule.stop_processing, "MoneyMoney stops after the first matching rule"
-    # MoneyMoney's order decides which rule matches first. Sure assigns the
-    # persisted position itself, so what has to hold is the order between the
-    # imported rules: Rent (sort 1) before Groceries (2) before Nested (3).
-    ordered = @family.rules.order(:position).pluck(:name)
-    assert_operator ordered.index("MoneyMoney: Rent"), :<, ordered.index("MoneyMoney: Groceries")
-    assert_operator ordered.index("MoneyMoney: Groceries"), :<, ordered.index("MoneyMoney: Nested")
+    # The exported sort is MoneyMoney's precedence order, so it becomes the
+    # position verbatim (Rent sort 1, Groceries 2, Nested 3 in the fixture).
+    assert_equal 1, rule.position
+    assert_equal 2, @family.rules.find_by!(name: "MoneyMoney: Groceries").position
+    assert_equal 3, @family.rules.find_by!(name: "MoneyMoney: Nested").position
     assert rule.actions.any? { |action| action.action_type == "set_transaction_category" }
   end
 
