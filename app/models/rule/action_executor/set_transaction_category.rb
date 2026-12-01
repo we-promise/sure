@@ -37,16 +37,17 @@ class Rule::ActionExecutor::SetTransactionCategory < Rule::ActionExecutor
   end
 
   private
-    # Rule::Runner preloads the family's categories for all its rules, so the
-    # lookup stays in memory there; elsewhere it falls back to one query.
+    # Rule::Runner calls execute and then actionable? (for the claims) on the
+    # same executor, which belongs to one rule. Both read the category from the
+    # database once, so a category deleted before the rule runs is not applied
+    # or claimed, and the claim matches what execute actually did.
     def find_category(value)
       return nil if value.blank?
 
-      categories = family.categories
-      if categories.loaded?
-        categories.detect { |category| category.id.to_s == value.to_s }
-      else
-        categories.find_by_id(value)
-      end
+      @categories_by_value ||= {}
+      key = value.to_s
+      return @categories_by_value[key] if @categories_by_value.key?(key)
+
+      @categories_by_value[key] = family.categories.find_by_id(value)
     end
 end
