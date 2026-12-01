@@ -38,6 +38,16 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
   end
 
+  test "a typographic minus left in the field can still be edited" do
+    find(RATE).fill_in with: ""
+    paste_into_rate("\u22120,100", clear: true)
+    rate = find(RATE)
+    execute_script("arguments[0].setSelectionRange(arguments[0].value.length, arguments[0].value.length)", rate)
+    rate.send_keys "1"
+    assert_selector(RATE) { |input| input.value.end_with?("1") }
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+  end
+
   test "a dropped statement amount is read like a pasted one" do
     find(RATE).fill_in with: ""
     dropped = execute_script(<<~JS, find(RATE))

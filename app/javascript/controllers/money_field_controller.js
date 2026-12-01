@@ -336,7 +336,9 @@ export default class extends Controller {
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? start;
     const result = input.value.slice(0, start) + inserted + input.value.slice(end);
-    return !PLAIN_NUMBER_INPUT.test(result);
+    // The whole result, with what was already there mapped too: a pasted
+    // typographic minus stays in the field until it is normalized on blur.
+    return !PLAIN_NUMBER_INPUT.test(normalizeOperators(result));
   }
 
   #acceptsText(raw) {
