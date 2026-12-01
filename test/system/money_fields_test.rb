@@ -223,6 +223,47 @@ class MoneyFieldsTest < ApplicationSystemTestCase
     assert_equal 1, page.evaluate_script("window.submitsSent")
   end
 
+  test "text edited after a refused submit is not sent when the lookup lands" do
+    jpy_account = @user.family.accounts.create!(name: "JPY Savings", balance: 100_000, currency: "JPY", accountable: Depository.new)
+
+    visit new_transfer_url
+    amount_field = find_field("transfer[amount]").ancestor("[data-controller='money-field']")
+    select_ds("From", jpy_account)
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "¥" }
+
+    hold_currency_lookups
+    select_ds("From", accounts(:depository))
+    fill_in "transfer[amount]", with: "12"
+    page.execute_script(<<~JS)
+      const input = document.querySelector("input[name='transfer[amount]']")
+      window.submitsSent = 0
+      input.form.requestSubmit = () => { window.submitsSent += 1 }
+      input.reportValidity()
+    JS
+    # Still editing after the refused submit: the form waits for the user.
+    find_field("transfer[amount]").send_keys "5"
+    page.execute_script("window.heldCurrencyLookups.forEach((release) => release())")
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "$" }
+    assert_selector "input[name='transfer[amount]']:valid"
+    assert_equal 0, page.evaluate_script("window.submitsSent")
+  end
+
+  test "text typed during a lookup that never lands is read without it after a while" do
+    jpy_account = @user.family.accounts.create!(name: "JPY Savings", balance: 100_000, currency: "JPY", accountable: Depository.new)
+
+    visit new_transfer_url
+    amount_field = find_field("transfer[amount]").ancestor("[data-controller='money-field']")
+    select_ds("From", jpy_account)
+    within(amount_field) { assert_selector "[data-money-field-target='symbol']", text: "¥" }
+
+    hold_currency_lookups
+    select_ds("From", accounts(:depository))
+    fill_in "transfer[amount]", with: "12"
+    assert_selector "input[name='transfer[amount]']:invalid"
+    # Never released: after five seconds the field stops waiting.
+    assert_selector "input[name='transfer[amount]']:valid", wait: 8
+  end
+
   test "a paste kept for a currency lookup that fails stays invalid until edited" do
     eur_account = @user.family.accounts.create!(name: "EUR Savings", balance: 1_000, currency: "EUR", accountable: Depository.new)
 
