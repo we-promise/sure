@@ -49,7 +49,7 @@ class NoNumberInputsTest < ActiveSupport::TestCase
   # line or a type given with a hash rocket is found too.
   NUMBER_FIELD_CALL = /\bnumber_field(?:_tag)?[\s(]+["':]?([\w\[\]\#{}]+)/
   NUMBER_TYPE = /(?<![\w-])["']?type["']?\s*(?::|=>|=)\s*["':]?number\b/
-  DECIMAL_INPUTMODE = /inputmode(?::\s*|\s*=\s*|"\s*=>\s*)["':]?decimal\b/
+  DECIMAL_INPUTMODE = /(?<![\w-])["':]?inputmode["']?\s*(?::|=>|=)\s*["':]?decimal\b/
   MONEY_FIELD = "app/views/shared/_money_field.html.erb"
   DECIMAL_FIELD_CALL = /\.(?:money_field|decimal_field)[\s(]+:?["']?([\w\[\]\#{}]+)/
 
@@ -78,6 +78,9 @@ class NoNumberInputsTest < ActiveSupport::TestCase
     assert decimal_inputmode?('<%= text_field_tag :rate, nil, inputmode: "decimal" %>')
     assert decimal_inputmode?(%(<%= text_field_tag :rate, nil,\n      inputmode:\n        "decimal" %>))
     assert decimal_inputmode?('<input inputmode="decimal">')
+    assert decimal_inputmode?(%(<%= text_field_tag :rate, nil, "inputmode" => "decimal" %>))
+    assert decimal_inputmode?(%(<%= text_field_tag :rate, nil, 'inputmode' => 'decimal' %>))
+    assert decimal_inputmode?(%(<%= text_field_tag :rate, nil, :inputmode => "decimal" %>))
     assert_not decimal_inputmode?('<input inputmode="numeric">')
   end
 
