@@ -300,11 +300,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
       budget_id = uuid_filter_param(:budget_id)
       return if budget_id.nil?
 
-      budget = current_resource_owner.family.budgets.find_by(id: budget_id)
-      raise ActiveRecord::RecordNotFound, "Budget not found" unless budget&.viewable_by?(current_resource_owner)
-
-      budget.current_user = current_resource_owner
-      budget
+      Budget.find_viewable(budget_id, user: current_resource_owner) || raise(ActiveRecord::RecordNotFound, "Budget not found")
     end
 
     def ensure_write_scope

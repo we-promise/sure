@@ -34,6 +34,12 @@ class Budget < ApplicationRecord
       [ nil, user.id, *BudgetShare.where(viewer_id: user.id).pluck(:owner_id) ]
     end
 
+    # The family budget with this id that `user` can read, set to scope its rows
+    # by what they can see; nil when there is none.
+    def find_viewable(id, user:)
+      user.family.budgets.where(user_id: visible_owner_ids(user)).find_by(id:)&.tap { |budget| budget.current_user = user }
+    end
+
     def date_to_param(date)
       date.strftime(PARAM_DATE_FORMAT).downcase
     end
