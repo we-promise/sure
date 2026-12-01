@@ -524,7 +524,8 @@ export default class extends Controller {
   }
 
   #renderPreview() {
-    if (!this.hasPreviewTarget) return;
+    // A field without the calculator has no result slot but still shows hints.
+    if (!this.hasPreviewTarget && !this.hasHintTarget) return;
 
     // An expression still being typed ("12+4+", "12+4,", "2*(3+4") shows the
     // result of its finished part, so the result does not blink out at each
