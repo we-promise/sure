@@ -73,7 +73,8 @@ class MoneyMoneyImport::Converter
       "rules_dropped" => rules_dropped_count,
       # Sure forbids nested compounds, so a nested MoneyMoney expression is
       # flattened to one level. Counted because that changes its meaning.
-      "rules_flattened" => rules_flattened_count
+      "rules_flattened" => rules_flattened_count,
+      "rules_negated" => rules_negated_count
     }
   end
 
@@ -337,6 +338,12 @@ class MoneyMoneyImport::Converter
       @rule_records ||= begin
         @rules_dropped = 0
         @rules_flattened = 0
+        @rules_negated = 0
+        # MoneyMoney applies rules in (group, sort, rowid) order and stops at the
+        # first match. Several categories share a sort value, so the exported
+        # sort alone cannot express that order: the position is the rule's place
+        # in that sequence, which is the order rule_rows already reads them in.
+        position = 0
 
         rule_rows.filter_map do |row|
           expression = row["rules"].to_s
@@ -355,14 +362,15 @@ class MoneyMoneyImport::Converter
 
           # Nothing expressible survived (e.g. only a local_account pattern or
           # only wildcards), so there is no usable rule.
-          if conditions.empty?
+          if conditions.blank?
             @rules_dropped += 1
             next
           end
 
           @rules_flattened += 1 if MoneyMoneyImport::RuleParser.nested_compound?(expression)
+          @rules_negated += MoneyMoneyImport::RuleParser.negated_terms(expression)
 
-          {
+          record = {
             "type" => "Rule",
             "data" => {
               "id" => self.class.source_id("rule", row["rowid"]),
@@ -372,13 +380,19 @@ class MoneyMoneyImport::Converter
               # A commented-out expression is MoneyMoney's "rule disabled".
               "active" => !disabled,
               "effective_date" => nil,
-              "position" => row["sort"].to_i,
+              # MoneyMoney applies its rules in category order and stops at the
+              # first match, so the exported sort becomes the position and every
+              # imported rule stops processing further rules.
+              "position" => position,
+              "stop_processing" => true,
               "conditions" => conditions,
               "actions" => [
                 { "action_type" => "set_transaction_category", "value" => row["name"] }
               ]
             }
           }
+          position += 1
+          record
         end
       end
     end
@@ -386,6 +400,8 @@ class MoneyMoneyImport::Converter
     def rules_dropped_count = @rules_dropped.to_i
 
     def rules_flattened_count = @rules_flattened.to_i
+
+    def rules_negated_count = @rules_negated.to_i
 
     def budget_records
       period = current_period
