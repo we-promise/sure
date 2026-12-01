@@ -34,6 +34,7 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
   test "the bottom bar section offers a checkbox per entry the user can see, with Home always on" do
     user = users(:family_admin)
     set_preview(user, false)
+    user.family.update!(assistant_type: "builtin")
     user.update_bottom_bar(hidden: %w[reports])
     sign_in user
 
@@ -42,7 +43,7 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[type=checkbox][name=?][checked][disabled]", "user[bottom_bar][home]", count: 1
     assert_select "input[type=hidden][name=?]", "user[bottom_bar][home]", count: 0
-    %w[transactions plan].each do |key|
+    %w[transactions plan assistant].each do |key|
       assert_select "input[type=hidden][name=?][value='0']", "user[bottom_bar][#{key}]", count: 1
       assert_select "input[type=checkbox][name=?][value='1'][checked]:not([disabled])", "user[bottom_bar][#{key}]", count: 1
     end
@@ -50,6 +51,18 @@ class Settings::AppearancesControllerTest < ActionDispatch::IntegrationTest
     # Preview-gated entries the user cannot see are not offered.
     assert_select "input[name=?]", "user[bottom_bar][bills]", count: 0
     assert_select "input[name=?]", "user[bottom_bar][portfolio]", count: 0
+  end
+
+  # Intro mode has its own two-entry bar, which the setting does not filter.
+  test "the bottom bar section is not offered in intro mode" do
+    sign_in users(:intro_user)
+
+    get settings_appearance_path
+
+    assert_response :success
+    assert_select "input[name^='user[theme]']", minimum: 1
+    assert_select "input[name^='user[bottom_bar]']", count: 0
+    assert_no_match I18n.t("settings.appearances.show.bottom_bar_title"), response.body
   end
 
   test "saving the bottom bar hides the unchecked entries" do
