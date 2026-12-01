@@ -7,12 +7,23 @@
 #
 # The identifier, the BIC and the clearing code are encrypted without
 # determinism: matching loads a family's few records and compares in Ruby,
-# never by value in SQL. Scheme and clearing system are only codes.
+# never by value in SQL. Scheme, issuer and clearing system are only codes.
+#
+# The scheme is kept as the bank sent it (BBAN, an ISO external code, or a
+# proprietary scheme with its issuer), so matching compares like with like.
+# OTHER means no scheme was given. Masked identifiers (a masked IBAN or card
+# number) are refused: they can't be matched and would collide.
 module BankAccountIdentifiable
   extend ActiveSupport::Concern
   include Encryptable
 
+  # The schemes the form offers. Providers may store any other code.
   SCHEMES = %w[IBAN BBAN OTHER].freeze
+  SCHEME_FORMAT = /\A[A-Z0-9]{1,35}\z/
+  # ISO 20022 / Berlin Group codes for identifiers that arrive masked.
+  MASKED_SCHEMES = %w[MIBN CPAN].freeze
+  # Characters banks use to hide digits, or a run of X in place of them.
+  MASK_PATTERN = /[*\u2022\u25CF\u00B7\u2026]|X{3,}/i
 
   # ISO 20022 ExternalClearingSystemIdentification1Code, with the format of
   # the member id (the bank code) after normalization. OTHER takes any
@@ -59,7 +70,8 @@ module BankAccountIdentifiable
   }.freeze
 
   IDENTIFICATION_ATTRIBUTES = %i[
-    account_identifier account_identifier_scheme bank_bic bank_clearing_system bank_clearing_member_id
+    account_identifier account_identifier_scheme account_identifier_issuer
+    bank_bic bank_clearing_system bank_clearing_member_id
   ].freeze
 
   BIC_FORMAT = /\A[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?\z/
@@ -70,6 +82,16 @@ module BankAccountIdentifiable
     # spaces, dots or dashes compares equal.
     def normalize(value)
       value.to_s.gsub(/[^a-zA-Z0-9]/, "").upcase.presence
+    end
+
+    # The scheme code as sent, upcased; nil when none was given.
+    def normalize_scheme(value)
+      value.to_s.strip.upcase.presence
+    end
+
+    # Checked on the raw value: normalizing strips the mask characters.
+    def masked?(value, scheme: nil)
+      MASKED_SCHEMES.include?(normalize_scheme(scheme)) || value.to_s.match?(MASK_PATTERN)
     end
 
     def valid_iban?(value)
@@ -98,7 +120,9 @@ module BankAccountIdentifiable
 
     before_validation :normalize_bank_account_identification
 
-    validates :account_identifier_scheme, inclusion: { in: SCHEMES }, allow_nil: true
+    validates :account_identifier_scheme, format: { with: SCHEME_FORMAT }, allow_nil: true
+    validates :account_identifier_scheme, exclusion: { in: MASKED_SCHEMES }, allow_nil: true
+    validates :account_identifier_issuer, length: { maximum: 35 }, allow_nil: true
     validates :bank_clearing_system, inclusion: { in: CLEARING_SYSTEMS.keys }, allow_nil: true
     validate :bank_account_identification_is_well_formed
   end
@@ -116,11 +140,12 @@ module BankAccountIdentifiable
   end
 
   # The same account at the same bank. Different schemes never match: an IBAN
-  # and a national number are not compared. A clearing code counts only when
-  # both sides have one.
-  def same_bank_account_as?(scheme:, identifier:, clearing_system: nil, clearing_member_id: nil)
+  # and a national number are not compared. An issuer or a clearing code
+  # counts only when both sides have one.
+  def same_bank_account_as?(scheme:, identifier:, issuer: nil, clearing_system: nil, clearing_member_id: nil)
     return false if account_identifier.blank? || identifier.blank?
     return false unless account_identifier_scheme == scheme && account_identifier == identifier
+    return false if account_identifier_issuer.present? && issuer.present? && account_identifier_issuer != issuer
 
     return true if bank_clearing_member_id.blank? || clearing_member_id.blank?
 
@@ -129,11 +154,14 @@ module BankAccountIdentifiable
 
   private
     def normalize_bank_account_identification
+      @account_identifier_masked = will_save_change_to_account_identifier? &&
+        BankAccountIdentifiable.masked?(account_identifier)
       self.account_identifier = BankAccountIdentifiable.normalize(account_identifier)
       self.bank_bic = BankAccountIdentifiable.normalize(bank_bic)
       self.bank_clearing_member_id = BankAccountIdentifiable.normalize(bank_clearing_member_id)
       self.bank_clearing_system = bank_clearing_system.presence
-      self.account_identifier_scheme = account_identifier_scheme.presence
+      self.account_identifier_scheme = BankAccountIdentifiable.normalize_scheme(account_identifier_scheme)
+      self.account_identifier_issuer = account_identifier_issuer.to_s.strip.presence
 
       if account_identifier.blank?
         clear_bank_account_identification
@@ -142,6 +170,7 @@ module BankAccountIdentifiable
 
       self.account_identifier_scheme ||= "IBAN"
       if account_identifier_iban?
+        self.account_identifier_issuer = nil
         self.bank_clearing_system = nil
         self.bank_clearing_member_id = nil
       elsif bank_clearing_member_id.blank?
@@ -150,10 +179,15 @@ module BankAccountIdentifiable
     end
 
     # Each scheme has its own rules: an IBAN its check digits, an account
-    # number (BBAN) the format of its bank code system and a bank code, any
+    # number (BBAN) with a bank code the format of that bank code system, any
     # other identifier only letters and digits.
     def bank_account_identification_is_well_formed
       return if account_identifier.blank?
+
+      if @account_identifier_masked
+        errors.add(:account_identifier, :invalid)
+        return
+      end
 
       case account_identifier_scheme
       when "IBAN"
@@ -169,14 +203,11 @@ module BankAccountIdentifiable
       validate_bank_clearing_code if bank_clearing_member_id.present?
     end
 
+    # Without a bank code there is no national format to check against.
     def validate_bank_account_number
-      if bank_clearing_member_id.blank?
-        errors.add(:bank_clearing_member_id, :blank)
-        return
-      end
-
-      format = ACCOUNT_NUMBER_FORMATS[bank_clearing_system]
-      errors.add(:account_identifier, :invalid) if format && !account_identifier.match?(format)
+      format = ACCOUNT_NUMBER_FORMATS[bank_clearing_system] if bank_clearing_member_id.present?
+      format ||= ACCOUNT_NUMBER_FORMATS["OTHER"]
+      errors.add(:account_identifier, :invalid) unless account_identifier.match?(format)
     end
 
     def validate_bank_clearing_code
