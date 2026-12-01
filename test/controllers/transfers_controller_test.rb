@@ -49,6 +49,37 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Without a date the server means today. A replay after midnight is the
+  # same request: it must find the transfer, not get a fresh key from a
+  # stale-form error that a resubmit turns into a second transfer.
+  test "a request without a date replayed after midnight finds its transfer" do
+    # With the creating request's signature cached, and after it expired.
+    [ ActiveSupport::Cache::MemoryStore.new, ActiveSupport::Cache::NullStore.new ].each do |store|
+      Rails.stubs(:cache).returns(store)
+      params = {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:credit_card).id,
+          amount: 100,
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+
+      travel_to Time.zone.now.end_of_day - 1.minute do
+        assert_difference "Transfer.count", 1 do
+          post transfers_url, params: params
+        end
+      end
+
+      travel_to Time.zone.now.end_of_day + 1.minute do
+        assert_no_difference "Transfer.count" do
+          post transfers_url, params: params
+        end
+        assert_response :redirect
+      end
+    end
+  end
+
   test "resubmitting the same idempotency key does not create a duplicate transfer" do
     idempotency_key = SecureRandom.uuid
     params = {
