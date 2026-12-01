@@ -266,9 +266,10 @@ class Api::V1::ValuationsController < Api::V1::BaseController
       params.require(:valuation).permit(:amount, :date, :notes)
     end
 
-    # The top-level flag wins over valuation[upsert].
+    # The top-level flag wins over valuation[upsert]; both are validated first.
     def set_upsert
-      @upsert = boolean_filter_param(:upsert)
-      @upsert = boolean_filter_param(:upsert, within: :valuation) if @upsert.nil?
+      top_level = boolean_filter_param(:upsert)
+      nested = boolean_filter_param(:upsert, within: :valuation)
+      @upsert = top_level.nil? ? nested : top_level
     end
 end

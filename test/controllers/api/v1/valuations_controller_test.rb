@@ -300,6 +300,24 @@ class Api::V1::ValuationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an invalid upsert flag is a 422 even when the other one is valid" do
+    existing_entry = @valuation.entry
+    account = existing_entry.account
+
+    [ { upsert: "false", valuation: { upsert: "yes" } }, { upsert: "yes", valuation: { upsert: "true" } } ].each do |flag|
+      body = flag.deep_merge(valuation: { account_id: account.id, amount: 31_337, date: existing_entry.date })
+
+      assert_no_difference [ "Entry.count", "Valuation.count" ] do
+        assert_no_changes -> { [ existing_entry.reload.amount, account.reload.balance ] } do
+          post api_v1_valuations_url, params: body, headers: api_headers(@api_key)
+        end
+      end
+
+      assert_response :unprocessable_entity, flag.inspect
+      assert_equal "upsert must be true or false", JSON.parse(response.body)["message"]
+    end
+  end
+
   test "should reject create with read-only API key" do
     valuation_params = {
       valuation: {
