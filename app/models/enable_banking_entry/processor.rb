@@ -213,7 +213,8 @@ class EnableBankingEntry::Processor
   # The counterparty's account as ISO 20022 sends it (AccountIdentification
   # plus the agent's clearing code), with its scheme: the IBAN, else the
   # "other" identifier, else the first additional identification (sent as a
-  # list, or as one object by some ASPSPs). A BBAN without a usable bank code
+  # list, or as one object by some ASPSPs); one labelled IBAN counts as the
+  # IBAN. A BBAN without a usable bank code
   # is kept as OTHER, the way Account stores it. Only string values count.
   # Nil when the bank sent none.
   def self.counterparty_identification(account, agent, additional)
@@ -225,15 +226,21 @@ class EnableBankingEntry::Processor
     return { scheme: "IBAN", identifier: iban } if BankAccountIdentifiable.valid_iban?(iban)
 
     candidates = [ account[:other], *Array.wrap(additional) ].select { |value| value.is_a?(Hash) }.map(&:with_indifferent_access)
-    # An "other" entry labelled IBAN that failed the check above is skipped,
-    # so a usable identifier after it is still taken.
+    # An "other" entry labelled IBAN is taken as the IBAN when it passes the
+    # IBAN check (as EnableBankingAccount does for the account's own), and
+    # skipped otherwise, so a usable identifier after it is still taken.
     other = candidates.find do |value|
       scheme = value[:scheme_name] if value[:scheme_name].is_a?(String)
-      BankAccountIdentifiable.normalize_scheme(scheme) != "IBAN" &&
-        value[:identification].is_a?(String) && !BankAccountIdentifiable.masked?(value[:identification], scheme: scheme) &&
-        identification_string(value[:identification])
+      next false unless value[:identification].is_a?(String)
+      next BankAccountIdentifiable.valid_iban?(identification_string(value[:identification])) if BankAccountIdentifiable.normalize_scheme(scheme) == "IBAN"
+
+      !BankAccountIdentifiable.masked?(value[:identification], scheme: scheme) && identification_string(value[:identification])
     end
     return if other.nil?
+
+    if other[:scheme_name].is_a?(String) && BankAccountIdentifiable.normalize_scheme(other[:scheme_name]) == "IBAN"
+      return { scheme: "IBAN", identifier: identification_string(other[:identification]) }
+    end
 
     scheme = BankAccountIdentifiable.normalize_scheme(other[:scheme_name]) if other[:scheme_name].is_a?(String)
     scheme = "OTHER" unless scheme&.match?(BankAccountIdentifiable::SCHEME_FORMAT)
