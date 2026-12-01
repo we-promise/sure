@@ -208,6 +208,80 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal families(:dylan_family).investment_contributions_category, outflow.category
   end
 
+  test "confirm! makes a new contribution a plain transfer when the family turned the default off" do
+    families(:dylan_family).update!(new_investment_transfers_as_spending: false)
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+
+    transfer.confirm!
+
+    outflow = transfer.outflow_transaction.reload
+    assert_equal "funds_movement", outflow.kind
+    assert_nil outflow.category
+    assert outflow.locked?(:kind)
+    assert_equal false, transfer.investment_contribution_choice
+    assert transfer.investment_contribution_switchable?
+  end
+
+  test "the contribution default only applies to new transfers" do
+    family = families(:dylan_family)
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer.confirm!
+
+    family.update!(new_investment_transfers_as_spending: false)
+    transfer.reload.confirm!
+    Transfer::InvestmentKindReconciler.new(scope: Transfer.where(id: transfer.id)).run
+
+    assert_equal "investment_contribution", transfer.outflow_transaction.reload.kind
+    assert_not transfer.outflow_transaction.locked?(:kind)
+  end
+
+  test "a plain transfer made by the family default survives the setting being turned back on" do
+    family = families(:dylan_family)
+    family.update!(new_investment_transfers_as_spending: false)
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer.confirm!
+
+    family.update!(new_investment_transfers_as_spending: true)
+    Transfer::InvestmentKindReconciler.new(scope: Transfer.where(id: transfer.id)).run
+
+    assert_equal "funds_movement", transfer.outflow_transaction.reload.kind
+    assert_not transfer.reload.investment_contribution?
+  end
+
+  test "re-confirming keeps a plain transfer the family default made" do
+    families(:dylan_family).update!(new_investment_transfers_as_spending: false)
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer.confirm!
+
+    transfer.reload.confirm!
+
+    outflow = transfer.outflow_transaction.reload
+    assert_equal "funds_movement", outflow.kind
+    assert_nil outflow.category
+  end
+
+  test "confirm! applies the default to a pending pair just saved as confirmed" do
+    families(:dylan_family).update!(new_investment_transfers_as_spending: false)
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer = Transfer.find(transfer.id)
+    transfer.status = "confirmed"
+    transfer.save!
+
+    transfer.confirm!
+
+    assert_equal "funds_movement", transfer.outflow_transaction.reload.kind
+  end
+
+  test "the contribution default leaves transfers that are not contributions alone" do
+    families(:dylan_family).update!(new_investment_transfers_as_spending: false)
+    payment = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
+
+    payment.confirm!
+
+    assert_equal "cc_payment", payment.outflow_transaction.reload.kind
+    assert_not payment.outflow_transaction.locked?(:kind)
+  end
+
   test "confirm! keeps an outflow category the user already set" do
     transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
     transfer.outflow_transaction.update!(category: categories(:income))

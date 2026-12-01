@@ -93,6 +93,32 @@ class UsersControllerTest < ActionDispatch::IntegrationTest
     assert_not @user.family.reload.investment_contributions_as_spending?
   end
 
+  test "admin can make new investment transfers start as plain transfers" do
+    patch user_url(@user), params: {
+      user: {
+        redirect_to: "preferences",
+        family_attributes: { id: @user.family.id, new_investment_transfers_as_spending: "0" }
+      }
+    }
+
+    assert_redirected_to settings_preferences_url
+    assert_not @user.family.reload.new_investment_transfers_as_spending?
+  end
+
+  test "non-admin cannot change the default for new investment transfers" do
+    sign_in @member = users(:family_member)
+
+    patch user_url(@member), params: {
+      user: {
+        redirect_to: "preferences",
+        family_attributes: { id: @member.family.id, new_investment_transfers_as_spending: "0" }
+      }
+    }
+
+    assert_redirected_to settings_profile_url
+    assert @member.family.reload.new_investment_transfers_as_spending?
+  end
+
   test "non-admin cannot change whether investing counts as spending" do
     sign_in @member = users(:family_member)
 

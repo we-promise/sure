@@ -52,6 +52,18 @@ class Assistant::Function::MatchTransferTest < ActiveSupport::TestCase
     assert_equal "standard", outflow.reload.kind
   end
 
+  test "dry run and match into an investment account follow the family's contribution default" do
+    @checking.family.update!(new_investment_transfers_as_spending: false)
+    outflow = create_transaction(account: @checking, amount: 500).transaction
+    params = { "transaction_id" => outflow.id, "target_account_id" => accounts(:investment).id }
+
+    preview = @function.call(params.merge("dry_run" => true))
+    result = @function.call(params)
+
+    assert_equal "funds_movement", preview[:outflow_kind]
+    assert_equal "funds_movement", result[:transfer][:outflow][:kind]
+  end
+
   test "dry run reports validation errors" do
     outflow = create_transaction(account: @checking, amount: 100).transaction
     wrong = create_transaction(account: @card, amount: -99).transaction
