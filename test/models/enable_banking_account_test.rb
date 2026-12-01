@@ -268,6 +268,8 @@ class EnableBankingAccountTest < ActiveSupport::TestCase
     [
       { iban: "GB82 WEST **** **** 5432" },
       { other: { identification: "XXXXXXXXXXXX1234", scheme_name: "CPAN" } },
+      { other: { identification: "4111111111111111", scheme_name: "CPAN" } },
+      { other: { identification: "411111", scheme_name: "MPAN" } },
       { other: { identification: "GB82WEST****5432", scheme_name: "MIBN" } },
       { other: { identification: "****5432", scheme_name: "BBAN" } }
     ].each do |account_id|

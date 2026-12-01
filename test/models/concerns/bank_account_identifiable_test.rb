@@ -173,6 +173,8 @@ class BankAccountIdentifiableTest < ActiveSupport::TestCase
 
     refute account.update(account_identifier: "1234", account_identifier_scheme: "MIBN")
     refute account.update(account_identifier: "1234", account_identifier_scheme: "CPAN")
+    refute account.update(account_identifier: "1234", account_identifier_scheme: "MPAN")
+    refute account.update(account_identifier: "1234", account_identifier_scheme: "TXID")
   end
 
   test "an issuer counts in matching only when both sides have one" do
