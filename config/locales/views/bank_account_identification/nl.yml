@@ -30,3 +30,4 @@ nl:
         OTHER: "Overig"
       clearing_member_id_label: "Bankcode"
       remove_label: "Rekeningnummer verwijderen"
+      bank_details_need_identifier: "BIC en bankcode worden alleen samen met een nieuw rekeningnummer opgeslagen."
