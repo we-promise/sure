@@ -11248,6 +11248,110 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Unlink a transfer
+      tags:
+      - Transfers
+      description: Unlinks the transfer. Both transactions stay. For a confirmed transfer
+        their transfer kinds reset to standard; a pending match never changed them.
+        Unless reject is false, the pair is also recorded as a rejected transfer so
+        auto-matching does not suggest it again. Both transactions must be in accounts
+        the caller can write to; a transfer the caller can see but not change is a
+        403.
+      security:
+      - apiKeyAuth: []
+      parameters:
+      - name: reject
+        in: query
+        required: false
+        description: Record the pair as rejected (default true)
+        schema:
+          type: boolean
+      responses:
+        '204':
+          description: transfer unlinked
+        '403':
+          description: a leg is in an account shared with you without full control
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: transfer not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+  "/api/v1/transfers/match":
+    post:
+      summary: Mark a transaction as a transfer
+      tags:
+      - Transfers
+      description: Links a transaction to an existing transaction (counterpart_transaction_id),
+        or books the other side in an account (target_account_id), as the web "Match
+        transfer" form does. A pending auto-match of the same pair is confirmed. Both
+        sides must be in accounts the caller can write to; a transaction or account
+        the caller can see but not change is a 403. Transactions in hidden accounts
+        are not found.
+      security:
+      - apiKeyAuth: []
+      parameters: []
+      responses:
+        '201':
+          description: transfer created
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TransferDecision"
+        '200':
+          description: the pair was already a transfer (a pending auto-match is confirmed)
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/TransferDecision"
+        '403':
+          description: a transaction or the target account is shared with you without
+            full control
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: transaction or account not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: the transactions cannot form a transfer, one is already linked,
+            or both or neither of counterpart_transaction_id and target_account_id
+            were passed
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - transaction_id
+              properties:
+                transaction_id:
+                  type: string
+                  format: uuid
+                  description: Transaction to mark as a transfer
+                counterpart_transaction_id:
+                  type: string
+                  format: uuid
+                  description: Existing transaction on the other side. Pass this or
+                    target_account_id.
+                target_account_id:
+                  type: string
+                  format: uuid
+                  description: Account to book the other side in. Pass this or counterpart_transaction_id.
+        required: true
   "/api/v1/users/reset":
     delete:
       summary: Reset account
