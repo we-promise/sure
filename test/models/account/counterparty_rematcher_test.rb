@@ -88,6 +88,14 @@ class Account::CounterpartyRematcherTest < ActiveSupport::TestCase
     end
   end
 
+  test "changing the currency of an identified account rematches" do
+    @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    assert_enqueued_with(job: RematchCounterpartyAccountsJob, args: [ @family ]) do
+      @own_account.update!(currency: "GBP")
+    end
+  end
+
   test "leaves import-locked entries alone and only fills blanks on user-modified ones" do
     @own_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
     entry = @transaction.entry

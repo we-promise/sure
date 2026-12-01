@@ -749,4 +749,26 @@ class EnableBankingItem::ImporterDedupTest < ActiveSupport::TestCase
     result = @importer.send(:deduplicate_api_transactions, [])
     assert_equal [], result
   end
+
+  test "fills each missing counterparty field from the copy that has it" do
+    base = {
+      transaction_id: nil,
+      booking_date: "2026-02-07",
+      transaction_amount: { amount: "11.65", currency: "EUR" },
+      creditor: { name: "Spar" },
+      credit_debit_indicator: "DBIT"
+    }
+    transactions = [
+      base.merge(entry_reference: "ref_1", status: "BOOK", creditor_account: { other: { identification: "12345678", scheme_name: "BBAN" } }),
+      base.merge(status: "PDNG", creditor_account: { iban: "DE89370400440532013000" }), # pipelock:ignore IBAN
+      base.merge(status: "PDNG", creditor_agent: { name: "Test Bank" })
+    ]
+
+    result = @importer.send(:deduplicate_api_transactions, transactions)
+
+    assert_equal 1, result.size
+    assert_equal "ref_1", result.first[:entry_reference]
+    assert_equal "DE89370400440532013000", result.first.dig(:creditor_account, :iban) # pipelock:ignore IBAN
+    assert_equal "Test Bank", result.first.dig(:creditor_agent, :name)
+  end
 end
