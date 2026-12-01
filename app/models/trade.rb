@@ -165,11 +165,15 @@ class Trade < ApplicationRecord
     lots.select { |lot| stored.key?(lot.id) && ([ lot.date, lot.created_at ] <=> sale_order) <= 0 }.to_h do |lot|
       left = Security::Split.scale(stored[lot.id], stored_factor) +
         taken.fetch(lot.id, []).sum(BigDecimal("0")) { |_, date, qty| Security::Split.unscale(qty, split_factor(splits, entry.date, date)) }
-      size = Security::Split.scale(lot.trade.qty, split_factor(splits, lot.date, entry.date))
+      size_factor = split_factor(splits, lot.date, entry.date)
+      size = Security::Split.scale(lot.trade.qty, size_factor)
       # A reverse split stores a repeating decimal, so undoing it is off in the
-      # last places (10 reads 10.000000000000000001). A lot within that of its
-      # size reads as its size, and anything else drops those places.
-      left = (left - size).abs < LOT_SHARES_TOLERANCE ? size : left.round(16)
+      # last places (10 reads 10.000000000000000001). Where a split restated a
+      # figure, a lot within that of its size reads as its size, and anything
+      # else drops those places; with no split the figures are exact.
+      # Disposals fall between the sale and the sync, so stored_factor covers them.
+      restated = stored_factor != 1 || size_factor != 1
+      left = (left - size).abs < LOT_SHARES_TOLERANCE ? size : left.round(16) if restated
       [ lot.id, LotShares.new(left: left, size: size) ]
     end
   end

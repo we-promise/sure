@@ -455,6 +455,24 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  # A reverse split before the sale gives its rounding drift to the last lot,
+  # so that lot is stored a hair over the size its purchase restates to.
+  test "a lot choice reads its size back across a reverse split before the sale" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("NAMV", 30)
+      trade(security, 10, 12, 1)
+      lot = trade(security, 10, 12, 2)
+      Security::Split.create!(security: security, ex_date: d(4), numerator: 1, denominator: 3, source: "manual")
+      sale = trade(security, -1, 25, 6)
+      materialize(:forward)
+
+      size = BigDecimal("3.333333333333333333")
+      assert_equal size + BigDecimal("1e-18"), HoldingLot.derived.find_by!(source_entry_id: lot.id).qty, "the drift went to this lot"
+      assert_equal [ size, size ], shares_left(sale, lot)
+    end
+  end
+
   # A quantity stores 18 places, so a lot this sale took all of reads its full
   # size back, not the size cut to fewer places.
   test "a lot choice with an 18-place quantity reads its full size left" do
@@ -467,6 +485,21 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
       materialize(:forward)
 
       assert_equal [ size, size ], shares_left(sale, lot)
+    end
+  end
+
+  # With no split there is nothing to undo, so a lot left within a hair of
+  # its size reads what is left, to every stored place.
+  test "a lot choice with no split reads a tiny remainder exactly" do
+    travel_to TODAY do
+      setup_account(method: "fifo")
+      security = priced_security("NAMT", 30)
+      lot = trade(security, BigDecimal("1e-16"), 12, 2)
+      trade(security, BigDecimal("-9e-17"), 25, 4)
+      sale = trade(security, BigDecimal("-1e-17"), 25, 5)
+      materialize(:forward)
+
+      assert_equal [ BigDecimal("1e-17"), BigDecimal("1e-16") ], shares_left(sale, lot)
     end
   end
 
