@@ -332,7 +332,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     result = Family::DataImporter.new(@family, ndjson).import!
 
-    assert_equal [ "GB82WEST12345698765432", "IBAN" ],
+    assert_equal [ "GB82WEST12345698765432", "IBAN" ], # pipelock:ignore IBAN
       Account.find(result[:account_ids].first).values_at(:account_identifier, :account_identifier_scheme)
   end
 

@@ -1243,7 +1243,7 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
   test "skips masked counterparty identifiers" do
     assert_nil EnableBankingEntry::Processor.counterparty_identification(
       { iban: "GB82 WEST **** **** 5432" }, nil,
-      [ { identification: "GB82WEST12345698765432", scheme_name: "MIBN" }, { identification: "XXXXXXXXXXXX4242", scheme_name: "CPAN" } ]
+      [ { identification: "GB82WEST12345698765432", scheme_name: "MIBN" }, { identification: "XXXXXXXXXXXX4242", scheme_name: "CPAN" } ] # pipelock:ignore IBAN
     )
 
     identification = EnableBankingEntry::Processor.counterparty_identification(
