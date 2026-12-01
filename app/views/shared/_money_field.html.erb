@@ -59,8 +59,9 @@
      <% if options[:placeholder].nil? %> data-money-field-example-placeholder-value="<%= t(".expression_placeholder", example: "%{example}") %>"<% end %>
      data-money-field-show-label-value="<%= t(".calculator_show") %>"
      data-money-field-hide-label-value="<%= t(".calculator_hide") %>"
-     data-money-field-invalid-message-value="<%= t(".invalid_amount") %>"
+     data-money-field-invalid-message-value="<%= calculator ? t(".invalid_amount") : t(".invalid_number") %>"
      data-money-field-rejected-character-hint-value="<%= t(".hint_rejected_character") %>"
+     <% unless calculator %> data-money-field-calculator-value="false" data-money-field-rejected-number-hint-value="<%= t(".hint_rejected_number") %>"<% end %>
      data-money-field-second-separator-hint-value="<%= t(".hint_second_separator") %>"
      data-money-field-invalid-expression-hint-value="<%= t(".hint_invalid_expression") %>"
      data-money-field-min-message-value="<%= t(".below_min", min: amount_min) %>"

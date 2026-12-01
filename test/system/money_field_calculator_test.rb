@@ -334,24 +334,31 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
   end
 
-  # calculator: false renders no button, operator row or result slot; this
-  # strips them from a rendered field to stand in for one.
-  test "a field without the calculator still says why its text is not taken" do
+  # calculator: false renders no button, operator row or result slot and
+  # marks the field as taking a plain number; this turns a rendered field
+  # into one.
+  test "a field without the calculator takes a plain number and says why" do
     execute_script(<<~JS)
-      document.querySelectorAll("[data-money-field-target='preview'], [data-money-field-target='toggle'], [data-money-field-target='operators']")
+      const field = document.querySelector("[data-controller~='money-field']")
+      field.querySelectorAll("[data-money-field-target='preview'], [data-money-field-target='toggle'], [data-money-field-target='operators']")
         .forEach((element) => element.remove())
+      field.dataset.moneyFieldRejectedNumberHintValue = "Numbers only"
+      field.dataset.moneyFieldCalculatorValue = "false"
     JS
     amount = find("[data-money-field-target='amount']")
 
-    amount.send_keys "1+2)"
-    assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
+    amount.send_keys "-12+"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
 
-    amount.send_keys :backspace
+    amount.send_keys "5-"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    amount.send_keys ".5"
     assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
-
-    amount.send_keys "a"
-    assert_selector("[data-money-field-target='amount']") { |input| input.value == "1+2" }
-    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    amount.send_keys :tab
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
   end
 
   test "a second decimal point in one number shows why it was not taken" do

@@ -26,7 +26,9 @@ en:
       above_max: Enter an amount of at most %{max}.
       below_min: Enter an amount of at least %{min}.
       invalid_amount: Enter a valid amount or expression.
+      invalid_number: Enter a valid number.
       hint_rejected_character: Numbers, + − × ÷ and ( ) only
+      hint_rejected_number: Numbers only
       hint_second_separator: One decimal point per number
       hint_invalid_expression: Not a valid amount
       label: Amount

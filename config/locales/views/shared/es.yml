@@ -26,7 +26,9 @@ es:
       above_max: Introduce un importe de como máximo %{max}.
       below_min: Introduce un importe de al menos %{min}.
       invalid_amount: Introduce un importe o una expresión válidos.
+      invalid_number: "Introduce un número válido."
       hint_rejected_character: "Solo números, + − × ÷ y ( )"
+      hint_rejected_number: "Solo números"
       hint_second_separator: "Un solo separador decimal por número"
       hint_invalid_expression: "No es un importe válido"
       label: Importe

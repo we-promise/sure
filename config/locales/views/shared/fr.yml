@@ -33,7 +33,9 @@ fr:
       above_max: Saisissez un montant inférieur ou égal à %{max}.
       below_min: Saisissez un montant supérieur ou égal à %{min}.
       invalid_amount: Saisissez un montant ou une expression valide.
+      invalid_number: "Saisissez un nombre valide."
       hint_rejected_character: "Chiffres, + − × ÷ et ( ) uniquement"
+      hint_rejected_number: "Chiffres uniquement"
       hint_second_separator: "Un seul séparateur décimal par nombre"
       hint_invalid_expression: "Montant non valide"
       label: Montant

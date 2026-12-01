@@ -26,7 +26,9 @@ pt-BR:
       above_max: Insira um valor de no máximo %{max}.
       below_min: Insira um valor de pelo menos %{min}.
       invalid_amount: Insira um valor ou uma expressão válida.
+      invalid_number: "Insira um número válido."
       hint_rejected_character: "Apenas números, + − × ÷ e ( )"
+      hint_rejected_number: "Apenas números"
       hint_second_separator: "Um separador decimal por número"
       hint_invalid_expression: "Não é um valor válido"
       label: Valor

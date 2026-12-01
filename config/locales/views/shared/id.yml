@@ -18,7 +18,9 @@ id:
       above_max: Masukkan jumlah maksimal %{max}.
       below_min: Masukkan jumlah minimal %{min}.
       invalid_amount: Masukkan jumlah atau rumus yang valid.
+      invalid_number: "Masukkan angka yang valid."
       hint_rejected_character: "Hanya angka, + − × ÷ dan ( )"
+      hint_rejected_number: "Hanya angka"
       hint_second_separator: "Satu pemisah desimal per angka"
       hint_invalid_expression: "Bukan jumlah yang valid"
       label: Jumlah
