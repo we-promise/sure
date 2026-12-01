@@ -1070,8 +1070,14 @@ class Account < ApplicationRecord
   end
 
   private
+    # Without an identifier the other fields match nothing, so a new or
+    # unidentified account doesn't rematch the family.
     def counterparty_matching_changed?
-      (BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES - %i[bank_bic] + %i[currency]).any? { |attribute| saved_change_to_attribute?(attribute) }
+      return true if saved_change_to_account_identifier?
+      return false if account_identifier.blank?
+
+      %i[account_identifier_scheme account_identifier_issuer bank_clearing_system bank_clearing_member_id currency]
+        .any? { |attribute| saved_change_to_attribute?(attribute) }
     end
 
     def rematch_counterparty_transactions_later
