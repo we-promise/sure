@@ -1296,8 +1296,22 @@ the intended, securely retained values for this step. For an explicit-key switch
 all three must equal the new keys in both services; for plaintext-only backfill,
 the current key source must remain unchanged. When using Rails credentials or
 derived keys instead, confirm no unintended environment keys override that source
-and preserve the credentials file and its decryption key separately. Compose
-configuration does not inspect Rails credentials or custom entrypoint logic.
+and preserve the credentials file and its decryption key separately.
+
+Matching environment values are not sufficient when Rails credentials or custom
+startup logic supply keys. For **each service**, verify the image, `RAILS_ENV`,
+credentials content/key paths, mounted or image-bundled credentials file, and
+`RAILS_MASTER_KEY` or key-file source that Rails actually loads. A credentials
+mount on `web` alone can leave `worker` using derived keys. Privately verify the
+initialized `ActiveRecord::Encryption.config` primary key, deterministic key and
+key derivation salt, together with `Rails.application.secret_key_base`, under
+each service's actual configuration. Both services must resolve to the intended
+current keys; identical empty ENV entries are not evidence of that. Account for
+custom entrypoint logic as well. Do not start normal web/worker processes merely
+to inspect them. If you cannot establish the loaded credentials and effective
+keys for either service without resuming writers, keep writers stopped and
+resolve that configuration before conversion or startup. Never publish key
+values, decrypted credentials or the decryption key.
 
 Stop on a render error, missing mapping, wrong value or disagreement between
 services. `config --quiet`, a successful backfill, or a changed `.env` file alone
@@ -1305,7 +1319,8 @@ cannot prove the intended new keys were used. Do not override current keys with
 `docker compose run -e` just to make a one-off command pass: persistent `web` and
 `worker` must use the same current keys. Pass previous-key variables and
 `OLD_SECRET_KEY_BASE` only to the conversion commands that explicitly require them,
-not to normal service startup. Editing configuration does not update existing
+not to normal service startup. Verify that neither persistent service environment
+contains those previous-key variables. Editing configuration does not update existing
 containers; after successful conversion, follow the staged `up` commands in
 [Verify recovery before resuming services](#verify-recovery-before-resuming-services),
 not `start` or `restart` of containers with their old environment.
@@ -1416,7 +1431,7 @@ in [Upgrading an existing install](#upgrading-an-install-that-is-already-running
 
 ### Switching an existing instance to your own keys
 
-Data an instance has already encrypted with the derived keys can't be read with new keys. The steps below first check whether the instance holds any such data. If it doesn't, for example because it was updated straight from a version that stored everything unencrypted, they convert it to your keys directly. If it does, step 4 moves it to your keys with the derived keys as previous keys.
+Data an instance has already encrypted with the derived keys can't be read with new keys. The steps below first check whether the instance holds any such data. If it doesn't, for example because it was updated straight from a version that stored everything unencrypted, they convert it to your keys directly. If it does, step 4 moves it to your keys with the derived keys as previous keys. The explicit-previous-key branch also covers data encrypted with independently configured keys or keys loaded from Rails credentials.
 
 > [!NOTE]
 > Already added keys without these steps? Stop writers and preserve both the old and new key material before changing anything else. The data may now contain rows encrypted with either set. Removing the new keys alone makes rows written with them unreadable. Use the same new keys as the current keys and supply the correct old keys during the rotation below; do not restart until the write pass succeeds.
@@ -1437,28 +1452,73 @@ Update Sure to a version that includes this guide first and let it start once, s
 
 3. Set the three new keys in the [effective Compose key source](#verify-the-effective-key-configuration), including any custom environment file or shell overrides. Repair missing service mappings as described above. Before step 4, privately verify that both `web` and `worker` resolve to those new keys and that `SECRET_KEY_BASE` remains unchanged.
 
-4. Preview the conversion with the new keys. The `1` makes it a dry run that changes nothing; its report must show `"dry_run":true`:
+4. Preview the conversion with the new keys. First preserve all original key material securely, then clear stale one-off previous-key selections from this shell. The [effective key check](#verify-the-effective-key-configuration) must also confirm they are absent from the persistent service configuration. Use the same shell and key sources through step 5. The `1` makes it a dry run that changes nothing; its report must show `"dry_run":true`:
 
    ```bash
+   unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT
    docker compose run --rm --no-deps web bin/rails "security:backfill_encryption[100,1]"
    ```
 
    If every table shows `"failed_count":0` and the report includes `session_ip_digests`, proceed to step 5. Otherwise inspect `failed_samples`: if the failures are undecryptable ciphertext written with the derived keys, preview again with the `SECRET_KEY_BASE` that encrypted those rows as previous keys:
 
    ```bash
+   unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT
    read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # paste the original SECRET_KEY_BASE that encrypted these rows
    docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE web bin/rails "security:backfill_encryption[100,1]"
    ```
 
-   If every table now shows `"failed_count":0`, add the same `-e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE` to the command in step 5, and retain the previous value for retries until step 5 finishes successfully with `"ok":true` and `"failed_count":0`. Only then run `unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE` before restarting services. Pass the variable only to these commands, never put it into `.env` or `compose.yml`: while it is set, Rails writes deterministically encrypted values (emails, tokens, API keys) with the old keys. If rows still fail, keep writers stopped and resolve the failures. If the previous keys were explicit rather than derived, use the `ACTIVE_RECORD_ENCRYPTION_PREVIOUS_*` values described in [Encryption key rotation](encryption.md). Do not assume all failed rows use derived keys or restart with a configuration that cannot decrypt them.
+   If the data instead used explicit keys (including keys loaded from Rails
+   credentials), use those original three values. The derived previous-secret
+   variable takes precedence, so clear it before selecting this branch:
 
-5. Convert the data:
+   ```bash
+   unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE
+   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY
+   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY
+   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT
+   docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT web bin/rails "security:backfill_encryption[100,1]"
+   ```
+
+   Select only the branch matching the original keys; do not guess key sources or
+   combine the two branches. Stop if any hidden-input command fails or is cancelled.
+   Every table must show `"failed_count":0`, with `session_ip_digests` present,
+   before step 5. Otherwise keep writers stopped and resolve the failures.
+   Retain the selected previous values for retries. Pass them only to these
+   one-off commands, never put them into `.env`, other environment files or
+   `compose.yml`: while a previous scheme is active, Rails can write deterministic
+   values with the old keys. If you resume in another shell, restore the same
+   current/previous sources and repeat the successful preview before writing.
+
+5. Convert the data using **exactly the same previous-key selection** that passed
+   step 4. Run only the matching command below.
+
+   No previous keys were needed:
 
    ```bash
    docker compose run --rm --no-deps web bin/rails "security:backfill_encryption[100,0]"
    ```
 
+   Previous keys were derived from the original secret:
+
+   ```bash
+   docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE web bin/rails "security:backfill_encryption[100,0]"
+   ```
+
+   Previous keys were explicit (keep the derived previous-secret variable unset):
+
+   ```bash
+   docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT web bin/rails "security:backfill_encryption[100,0]"
+   ```
+
    The command must finish without an error, and the JSON report on its last line must show `"ok":true` and `"failed_count":0`. If it does not, keep writers stopped and inspect the per-table `failed_samples`. Fix the cause before repeating the command with the same current and previous keys. If the conversion cannot be completed, undo the change as described below.
+
+   Only after the successful write report, clear all one-off previous-key variables
+   before starting services. Do not clear them after a failed write; they are needed
+   for the same-key retry:
+
+   ```bash
+   unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT
+   ```
 
 6. Follow [Verify recovery before resuming services](#verify-recovery-before-resuming-services): apply administrator-only access restrictions, start only `web`, check that your connections load in **Settings > Bank Sync**, and complete the remaining checks before starting workers.
 
