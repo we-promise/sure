@@ -113,7 +113,7 @@ class SidekiqHealth
     # AI runs whose saved step no job has run for an hour (Ai::GenerationDeliveryJob queues them
     # again). Postgres, not Redis, so a failure here doesn't read as Redis unreachable.
     def count_undelivered_ai_runs!
-      @undelivered_ai_runs = Ai::GenerationRun.undelivered.count
+      @undelivered_ai_runs = Ai::GenerationRun.stalled.count
     rescue StandardError => e
       Rails.logger.warn("[SidekiqHealth] couldn't count undelivered AI runs: #{e.class}: #{e.message}")
     end

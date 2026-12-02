@@ -203,7 +203,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     use_ai_routes
     rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
     seen = []
-    Ai::GenerationJob.stubs(:perform_later).with do |*|
+    Ai::GenerationJob.any_instance.stubs(:enqueue).with do |*|
       run = RuleRun.last
       run.complete_job! if seen.empty?   # the first job is done before the second action counts its own
       seen << run.reload.values_at(:status, :pending_jobs_count)
@@ -223,7 +223,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
   test "an AI job the queue refuses stays counted, and the run waits for its delivery" do
     use_ai_routes
     rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
-    Ai::GenerationJob.stubs(:perform_later).returns(true).then.returns(false)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(true).then.returns(false)
 
     run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
 

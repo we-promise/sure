@@ -125,7 +125,7 @@ class ProviderMerchant::EnhancerTest < ActiveSupport::TestCase
   end
 
   test "a run waiting for delivery still holds the lease, however long it waits" do
-    Ai::GenerationJob.stubs(:perform_later).returns(false)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)
 
     assert ProviderMerchant::Enhancer.enhance_later(@family)
     travel 2.hours

@@ -38,7 +38,7 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
     end
 
     # Ai::GenerationRun.enqueue is an outbox: a step the queue refuses stays in the run for
-    # Ai::GenerationDeliveryJob, which gives the rule run up only after its last delivery.
+    # Ai::GenerationDeliveryJob; only a run no job touches for a week gives the rule run up.
     test "#{job_class.name} from main leaves a #{feature} run the queue refuses for delivery" do
       [ -> { false }, -> { raise Errno::ECONNREFUSED }, -> { raise ArgumentError, "a bug" } ].each do |refusal|
         Ai::GenerationRun.where(family: @family).delete_all
@@ -93,9 +93,9 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
   private
     # Mocha can't run a block per call, and the tries must be counted.
     def with_generation_enqueue(stub)
-      Ai::GenerationJob.singleton_class.define_method(:perform_later) { |*args, **options| stub.call(*args, **options) }
+      Ai::GenerationJob.define_method(:enqueue) { |*args, **options| stub.call(*args, **options) }
       yield
     ensure
-      Ai::GenerationJob.singleton_class.remove_method(:perform_later)
+      Ai::GenerationJob.remove_method(:enqueue)
     end
 end

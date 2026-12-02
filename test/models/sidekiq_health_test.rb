@@ -47,7 +47,7 @@ class SidekiqHealthTest < ActiveSupport::TestCase
 
   test "a failure to count AI runs doesn't read as Redis unreachable" do
     stub_sidekiq(processes: [ fresh_process ], queues: [ fake_queue ])
-    Ai::GenerationRun.stubs(:undelivered).raises(ActiveRecord::StatementInvalid, "connection lost")
+    Ai::GenerationRun.stubs(:stalled).raises(ActiveRecord::StatementInvalid, "connection lost")
 
     health = SidekiqHealth.new
 

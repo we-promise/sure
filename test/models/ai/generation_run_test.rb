@@ -58,7 +58,7 @@ class Ai::GenerationRunTest < ActiveSupport::TestCase
 
   test "enqueue saves the first job in the run and queues it once the run commits" do
     queued_with_run = nil
-    Ai::GenerationJob.stubs(:perform_later).with { queued_with_run = Ai::GenerationRun.exists?; true }.returns(true)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).with { queued_with_run = Ai::GenerationRun.exists?; true }.returns(true)
 
     Ai::GenerationRun.transaction do
       assert Ai::GenerationRun.enqueue(:categorize, family: @family, ids: @ids, rule_run_id: nil)
@@ -68,14 +68,15 @@ class Ai::GenerationRunTest < ActiveSupport::TestCase
     run = Ai::GenerationRun.sole
     assert queued_with_run
     assert_equal({ "args" => { "run_id" => run.id, "cursor" => 0, "pending" => [], "step" => 0, "family_id" => @family.id },
-                   "applied" => 0, "answered_before" => false }, run.next_job)
+                   "applied" => 0, "answered_before" => false }, run.next_job.except("job_id"))
+    assert run.next_job["job_id"].present?, "the queued job owns the step"
   end
 
   test "a first job the queue refuses, or raises on, stays saved in the run" do
-    Ai::GenerationJob.stubs(:perform_later).returns(false)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)
     assert Ai::GenerationRun.enqueue(:categorize, family: @family, ids: @ids)
 
-    Ai::GenerationJob.stubs(:perform_later).raises(Redis::CannotConnectError, "queue down")
+    Ai::GenerationJob.any_instance.stubs(:enqueue).raises(Redis::CannotConnectError, "queue down")
     assert Ai::GenerationRun.enqueue(:categorize, family: @family, ids: @ids)
 
     assert_equal 2, Ai::GenerationRun.where.not(next_job: nil).count
@@ -86,7 +87,7 @@ class Ai::GenerationRunTest < ActiveSupport::TestCase
   test "a delivery is logged with when the run went idle, not when it was claimed" do
     run = start(@ids)
     run.update_columns(next_job: { args: { run_id: run.id, family_id: @family.id } }, updated_at: 2.hours.ago)
-    Ai::GenerationJob.stubs(:perform_later).returns(true)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(true)
 
     Ai::GenerationRun.undelivered.sole.redeliver
 
@@ -94,7 +95,7 @@ class Ai::GenerationRunTest < ActiveSupport::TestCase
   end
 
   test "a run whose transaction rolls back leaves nothing to queue" do
-    Ai::GenerationJob.expects(:perform_later).never
+    Ai::GenerationJob.any_instance.expects(:enqueue).never
 
     Ai::GenerationRun.transaction do
       Ai::GenerationRun.enqueue(:categorize, family: @family, ids: @ids)
@@ -113,6 +114,16 @@ class Ai::GenerationRunTest < ActiveSupport::TestCase
     finished_step.update_columns(updated_at: 2.hours.ago)
 
     assert_equal [ idle.id ], Ai::GenerationRun.undelivered.pluck(:id)
+  end
+
+  test "a delivered run is due again only after twice as long as the last wait" do
+    run = start(@ids)
+    run.update_columns(next_job: { args: {}, deliveries: 1, delivered_at: 90.minutes.ago }, updated_at: 3.hours.ago)
+    assert_empty Ai::GenerationRun.undelivered
+
+    run.update_columns(next_job: { args: {}, deliveries: 1, delivered_at: 121.minutes.ago })
+    assert_equal [ run.id ], Ai::GenerationRun.undelivered.pluck(:id)
+    assert_equal [ run.id ], Ai::GenerationRun.stalled.pluck(:id), "stalled however recently it was delivered"
   end
 
   test "sweep deletes runs no job has touched in a week, however old the rest are" do
