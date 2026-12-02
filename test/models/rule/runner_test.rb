@@ -260,6 +260,34 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal 0, Ai::GenerationRun.count
   end
 
+  test "a mixed rule whose AI job the queue refuses counts what its other actions changed, and waits for delivery" do
+    use_ai_routes
+    rule = create_rule("Mixed", "o", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first.reload
+
+    assert_equal [ @tag_a ], @other.reload.tags
+    assert_equal [ "pending", 2, 2, 1 ], run.values_at(:status, :transactions_processed, :transactions_modified, :pending_jobs_count)
+    assert_nil run.error_message
+    assert Ai::GenerationRun.sole.next_job, "the job is saved for Ai::GenerationDeliveryJob"
+    assert_equal 2, runner.changed_now_count
+  end
+
+  test "an action that raises keeps the changes of the actions before it in the run" do
+    rule = create_rule("Two actions", "o", tags: [ @tag_a ], category: @groceries)
+    Rule::ActionExecutor::SetTransactionTags.any_instance.stubs(:execute).raises(StandardError, "boom")
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first.reload
+
+    assert_equal [ "failed", 2, "StandardError: boom" ], run.values_at(:status, :transactions_modified, :error_message)
+    assert_equal 2, runner.changed_now_count
+    assert_equal [ "boom" ], runner.errors.map(&:message)
+  end
+
   test "a rule above that cannot be matched does not stop the applied rule" do
     broken = create_rule("Broken", "Whole Foods", category: @groceries)
     broken.conditions.first.update!(condition_type: "transaction_notes")
