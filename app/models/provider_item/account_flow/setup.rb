@@ -138,7 +138,7 @@ class ProviderItem::AccountFlow
               {
                 family: family,
                 name: provider_account.name,
-                balance: provider_account.current_balance || 0,
+                balance: provider_account.balance_for(selected_type),
                 currency: provider_account.currency.presence || family.currency,
                 accountable_type: selected_type,
                 accountable_attributes: selected_subtype.present? ? { subtype: selected_subtype } : {}

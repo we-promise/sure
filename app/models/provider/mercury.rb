@@ -23,24 +23,23 @@ class Provider::Mercury
     raise ArgumentError, "Mercury base URL must be blank or one of: #{ALLOWED_BASE_URLS.join(', ')}" if @base_url.blank?
   end
 
-  # Get all accounts
+  # Get all accounts (depository accounts plus best-effort credit accounts)
   # Returns: { accounts: [...] }
   # Account structure: { id, name, currentBalance, availableBalance, status, type, kind, legalBusinessName, nickname }
   def get_accounts
-    response = self.class.get(
-      "#{@base_url}/accounts",
-      headers: auth_headers
-    )
+    accounts_data = fetch_json("/accounts")
+    depository_accounts = Array(accounts_data[:accounts])
+    existing_ids = depository_accounts.filter_map { |acc| acc[:id]&.to_s }
+    credit_accounts = fetch_credit_accounts_best_effort.reject { |acc| existing_ids.include?(acc[:id]&.to_s) }
 
-    handle_response(response)
-  rescue MercuryError
-    raise
-  rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
-    Rails.logger.error "Mercury API: GET /accounts failed: #{e.class}: #{e.message}"
-    raise MercuryError.new("Exception during GET request: #{e.message}", :request_failed)
-  rescue => e
-    Rails.logger.error "Mercury API: Unexpected error during GET /accounts: #{e.class}: #{e.message}"
-    raise MercuryError.new("Exception during GET request: #{e.message}", :request_failed)
+    accounts_data.merge(accounts: depository_accounts + credit_accounts)
+  end
+
+  # Get all credit accounts from GET /credit
+  # Returns normalized Array of credit account hashes
+  def get_credit_accounts
+    payload = fetch_json("/credit")
+    extract_credit_accounts(payload).filter_map { |acc| normalize_credit_account(acc) }
   end
 
   # Get a single account by ID
@@ -109,6 +108,54 @@ class Provider::Mercury
   end
 
   private
+
+    def fetch_json(path)
+      response = self.class.get(
+        "#{@base_url}#{path}",
+        headers: auth_headers
+      )
+
+      handle_response(response)
+    rescue MercuryError
+      raise
+    rescue SocketError, Net::OpenTimeout, Net::ReadTimeout => e
+      Rails.logger.error "Mercury API: GET #{path} failed: #{e.class}: #{e.message}"
+      raise MercuryError.new("Exception during GET request: #{e.message}", :request_failed)
+    rescue => e
+      Rails.logger.error "Mercury API: Unexpected error during GET #{path}: #{e.class}: #{e.message}"
+      raise MercuryError.new("Exception during GET request: #{e.message}", :request_failed)
+    end
+
+    def fetch_credit_accounts_best_effort
+      get_credit_accounts
+    rescue MercuryError => e
+      if e.error_type.in?(%i[access_forbidden not_found])
+        Rails.logger.info "Mercury API: skipping GET /credit (#{e.error_type}): #{e.message}"
+        return []
+      end
+      raise
+    end
+
+    def extract_credit_accounts(payload)
+      if payload.is_a?(Hash)
+        Array(payload[:accounts] || payload[:creditAccounts])
+      elsif payload.is_a?(Array)
+        payload
+      else
+        []
+      end
+    end
+
+    def normalize_credit_account(account)
+      return nil unless account.is_a?(Hash)
+
+      normalized = account.dup
+      has_name = normalized[:nickname].present? || normalized[:name].present? || normalized[:legalBusinessName].present?
+      normalized[:name] ||= "Mercury Credit" unless has_name
+      normalized[:kind] = normalized[:kind].presence || "credit"
+      normalized[:type] = normalized[:type].presence || "credit"
+      normalized
+    end
 
     def auth_headers
       {

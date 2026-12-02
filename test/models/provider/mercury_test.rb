@@ -44,4 +44,76 @@ class Provider::MercuryTest < ActiveSupport::TestCase
     error = Provider::Mercury::MercuryError.new("Test error")
     assert_equal :unknown, error.error_type
   end
+
+  test "get_accounts merges credit accounts from /credit with default name and kind credit" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(
+        status: 200,
+        body: {
+          accounts: [
+            { id: "dep_1", name: "Checking", status: "active", type: "checking", kind: "checking", currentBalance: 5000.0 }
+          ]
+        }.to_json
+      )
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_1", status: "active", currentBalance: -250.5, availableBalance: 9749.5 }
+          ]
+        }.to_json
+      )
+
+    result = @provider.get_accounts
+    accounts = result[:accounts]
+
+    assert_equal 2, accounts.length
+    assert_equal "dep_1", accounts[0][:id]
+
+    credit = accounts[1]
+    assert_equal "cred_1", credit[:id]
+    assert_equal "Mercury Credit", credit[:name]
+    assert_equal "credit", credit[:kind]
+    assert_equal(-250.5, credit[:currentBalance])
+  end
+
+  test "get_accounts ignores 403 from /credit so depository sync keeps working" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(
+        status: 200,
+        body: {
+          accounts: [
+            { id: "dep_1", name: "Checking", status: "active", type: "checking", kind: "checking", currentBalance: 1000.0 }
+          ]
+        }.to_json
+      )
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 403, body: { errors: { message: "Forbidden" } }.to_json)
+
+    result = @provider.get_accounts
+    assert_equal [ "dep_1" ], result[:accounts].map { |a| a[:id] }
+  end
+
+  test "get_accounts handles empty /credit responses safely" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(
+        status: 200,
+        body: {
+          accounts: [
+            { id: "dep_1", name: "Checking", status: "active", type: "checking", kind: "checking", currentBalance: 1000.0 }
+          ]
+        }.to_json
+      )
+
+    [ { creditAccounts: [] }, { accounts: [] }, {} ].each do |empty_body|
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+        .to_return(status: 200, body: empty_body.to_json)
+
+      result = @provider.get_accounts
+      assert_equal [ "dep_1" ], result[:accounts].map { |a| a[:id] }
+    end
+  end
 end

@@ -315,6 +315,109 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
+  test "select existing account offers Mercury for an unlinked CreditCard account" do
+    credit_card = @family.accounts.create!(
+      name: "Manual Mercury Card",
+      balance: 0,
+      currency: "USD",
+      accountable: CreditCard.new
+    )
+
+    get select_provider_account_url(credit_card)
+    assert_response :success
+    assert_select "a[href=?]", select_existing_account_mercury_items_path(
+      mercury_item_id: @second_item.id,
+      account_id: credit_card.id
+    )
+  end
+
+  test "setup_accounts includes CreditCard option and complete_account_setup links a CreditCard" do
+    mercury_credit = @second_item.mercury_accounts.create!(
+      account_id: "cred_setup_1",
+      name: "Mercury Credit",
+      currency: "USD",
+      current_balance: -300.0
+    )
+
+    get setup_accounts_mercury_item_url(@second_item)
+    assert_response :success
+    assert_includes @response.body, "CreditCard"
+
+    assert_difference "AccountProvider.count", 1 do
+      post complete_account_setup_mercury_item_url(@second_item), params: {
+        account_types: { mercury_credit.id => "CreditCard" }
+      }
+    end
+
+    assert_redirected_to accounts_path
+    created = mercury_credit.reload.current_account
+    assert_equal "CreditCard", created.accountable_type
+    assert_equal "credit_card", created.accountable.subtype
+    assert_in_delta 300.0, created.balance, 0.01
+  end
+
+  test "link_existing_account links an existing CreditCard account to a credit account" do
+    credit_card = @family.accounts.create!(
+      name: "Manual Mercury Card",
+      balance: 0,
+      currency: "USD",
+      accountable: CreditCard.new
+    )
+
+    provider = mock("mercury_provider")
+    provider.expects(:get_accounts).returns(accounts: [
+      {
+        id: "cred_existing_1",
+        name: "Mercury Credit",
+        status: "active",
+        kind: "credit",
+        type: "credit",
+        currentBalance: -200.0
+      }
+    ])
+    Provider::Mercury.expects(:new)
+      .with(@second_item.token, base_url: @second_item.effective_base_url)
+      .returns(provider)
+
+    assert_difference "AccountProvider.count", 1 do
+      post link_existing_account_mercury_items_url, params: {
+        mercury_item_id: @second_item.id,
+        account_id: credit_card.id,
+        mercury_account_id: "cred_existing_1"
+      }
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal "cred_existing_1", credit_card.reload.account_providers.first.provider.account_id
+  end
+
+  test "link_accounts creates a CreditCard account from a selected credit account" do
+    provider = mock("mercury_provider")
+    provider.expects(:get_accounts).returns(accounts: [
+      {
+        id: "cred_link_1",
+        name: "Mercury Credit",
+        status: "active",
+        kind: "credit",
+        type: "credit",
+        currentBalance: -150.0
+      }
+    ])
+    Provider::Mercury.expects(:new)
+      .with(@second_item.token, base_url: @second_item.effective_base_url)
+      .returns(provider)
+
+    assert_difference -> { @family.accounts.where(accountable_type: "CreditCard").count }, 1 do
+      post link_accounts_mercury_items_url, params: {
+        mercury_item_id: @second_item.id,
+        account_ids: [ "cred_link_1" ],
+        accountable_type: "CreditCard"
+      }
+    end
+
+    assert_redirected_to accounts_path
+  end
+
   private
 
     def mercury_accounts_payload
