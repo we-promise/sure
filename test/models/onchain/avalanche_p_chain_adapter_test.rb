@@ -86,12 +86,14 @@ class Onchain::AvalanchePChainAdapterTest < ActiveSupport::TestCase
     end
   end
 
-  test "a throttled node is reported as rate limited" do
-    stub_request(:post, Provider::AvalanchePChain.base_url).to_return(status: 429)
+  test "a node that keeps throttling is retried, then reported as rate limited" do
+    Provider::AvalanchePChain.any_instance.stubs(:sleep)
+    throttled = stub_request(:post, Provider::AvalanchePChain.base_url).to_return(status: 429)
 
     assert_raises Onchain::Chains::RateLimitedError do
       @adapter.fetch_snapshot(ADDRESS)
     end
+    assert_requested throttled, times: Provider::AvalanchePChain::MAX_RETRIES + 1
   end
 
   private

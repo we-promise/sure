@@ -28,6 +28,8 @@ class Provider::EthereumBeaconApi
   class ApiError < Error; end
 
   DEFAULT_BASE_URL = "https://ethereum-beacon-api.publicnode.com"
+  MAX_RETRIES = 3
+  RETRY_BASE_DELAY = 0.5
 
   default_options.merge!({ timeout: 15 }.merge(httparty_ssl_options))
 
@@ -43,22 +45,33 @@ class Provider::EthereumBeaconApi
   #   {"code", "message"} error body counts: any other 404, such as a wrong
   #   ETHEREUM_BEACON_API_URL, is an unreachable source, not an unknown key.
   def get_validator(validator_id)
-    translate_transport_errors do
-      response = self.class.get(
-        "#{self.class.base_url}/eth/v1/beacon/states/head/validators/#{validator_id}",
-        headers: { "Content-Type" => "application/json" }
-      )
+    attempts = 0
 
-      raise RateLimitError, "Ethereum beacon API rate limit exceeded" if response.code == 429
+    begin
+      attempts += 1
+      translate_transport_errors do
+        response = self.class.get(
+          "#{self.class.base_url}/eth/v1/beacon/states/head/validators/#{validator_id}",
+          headers: { "Content-Type" => "application/json" }
+        )
 
-      parsed = response.parsed_response
-      raise ApiError, "Unexpected response from Ethereum beacon API" unless parsed.is_a?(Hash)
-      return nil if response.code.in?([ 400, 404 ]) && parsed["code"].to_s == response.code.to_s
+        raise RateLimitError, "Ethereum beacon API rate limit exceeded" if response.code == 429
 
-      data = parsed["data"]
-      raise ApiError, "Ethereum beacon API returned no data" unless data.is_a?(Hash)
+        parsed = response.parsed_response
+        raise ApiError, "Unexpected response from Ethereum beacon API" unless parsed.is_a?(Hash)
+        return nil if response.code.in?([ 400, 404 ]) && parsed["code"].to_s == response.code.to_s
 
-      data
+        data = parsed["data"]
+        raise ApiError, "Ethereum beacon API returned no data" unless data.is_a?(Hash)
+
+        data
+      end
+    rescue RateLimitError => e
+      raise if attempts > MAX_RETRIES
+
+      Rails.logger.warn("Provider::EthereumBeaconApi - rate limited (attempt #{attempts}/#{MAX_RETRIES}): #{e.message}")
+      sleep(RETRY_BASE_DELAY * (2**(attempts - 1)))
+      retry
     end
   end
 end

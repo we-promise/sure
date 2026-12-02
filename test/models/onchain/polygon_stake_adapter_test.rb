@@ -95,12 +95,14 @@ class Onchain::PolygonStakeAdapterTest < ActiveSupport::TestCase
     assert_not_includes candidates, Onchain::Chains::POLYGON_STAKE
   end
 
-  test "a throttled API is reported as rate limited" do
-    stub_request(:get, delegators_url).with(query: hash_including({})).to_return(status: 429)
+  test "an API that keeps throttling is retried, then reported as rate limited" do
+    Provider::PolygonStakingApi.any_instance.stubs(:sleep)
+    throttled = stub_request(:get, delegators_url).with(query: hash_including({})).to_return(status: 429)
 
     assert_raises Onchain::Chains::RateLimitedError do
       @adapter.fetch_snapshot(ADDRESS)
     end
+    assert_requested throttled, times: Provider::PolygonStakingApi::MAX_RETRIES + 1
   end
 
   test "an API that refuses the request is reported as unreachable" do

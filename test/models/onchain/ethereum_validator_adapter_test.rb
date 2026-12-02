@@ -76,12 +76,14 @@ class Onchain::EthereumValidatorAdapterTest < ActiveSupport::TestCase
     end
   end
 
-  test "a throttled node is reported as rate limited" do
-    stub_validator(status: 429, body: {})
+  test "a node that keeps throttling is retried, then reported as rate limited" do
+    Provider::EthereumBeaconApi.any_instance.stubs(:sleep)
+    throttled = stub_validator(status: 429, body: {})
 
     assert_raises Onchain::Chains::RateLimitedError do
       @adapter.fetch_snapshot(PUBKEY)
     end
+    assert_requested throttled, times: Provider::EthereumBeaconApi::MAX_RETRIES + 1
   end
 
   private

@@ -22,6 +22,8 @@ class Provider::AvalanchePChain
   class ApiError < Error; end
 
   DEFAULT_BASE_URL = "https://api.avax.network/ext/bc/P"
+  MAX_RETRIES = 3
+  RETRY_BASE_DELAY = 0.5
 
   default_options.merge!({ timeout: 15 }.merge(httparty_ssl_options))
 
@@ -41,26 +43,37 @@ class Provider::AvalanchePChain
 
   private
     def rpc(method, params)
-      translate_transport_errors do
-        response = self.class.post(
-          self.class.base_url,
-          headers: { "Content-Type" => "application/json" },
-          body: { jsonrpc: "2.0", id: 1, method: method, params: params }.to_json
-        )
-        raise RateLimitError, "Avalanche P-Chain rate limit exceeded" if response.code == 429
+      attempts = 0
 
-        parsed = response.parsed_response
-        raise ApiError, "Unexpected response from Avalanche P-Chain node" unless parsed.is_a?(Hash)
+      begin
+        attempts += 1
+        translate_transport_errors do
+          response = self.class.post(
+            self.class.base_url,
+            headers: { "Content-Type" => "application/json" },
+            body: { jsonrpc: "2.0", id: 1, method: method, params: params }.to_json
+          )
+          raise RateLimitError, "Avalanche P-Chain rate limit exceeded" if response.code == 429
 
-        if (error = parsed["error"]).present?
-          message = error.is_a?(Hash) ? error["message"] : error
-          raise ApiError, message.presence&.to_s || "Avalanche P-Chain RPC error"
+          parsed = response.parsed_response
+          raise ApiError, "Unexpected response from Avalanche P-Chain node" unless parsed.is_a?(Hash)
+
+          if (error = parsed["error"]).present?
+            message = error.is_a?(Hash) ? error["message"] : error
+            raise ApiError, message.presence&.to_s || "Avalanche P-Chain RPC error"
+          end
+
+          result = parsed["result"]
+          raise ApiError, "Avalanche P-Chain node returned no result" unless result.is_a?(Hash)
+
+          result
         end
+      rescue RateLimitError => e
+        raise if attempts > MAX_RETRIES
 
-        result = parsed["result"]
-        raise ApiError, "Avalanche P-Chain node returned no result" unless result.is_a?(Hash)
-
-        result
+        Rails.logger.warn("Provider::AvalanchePChain - rate limited (attempt #{attempts}/#{MAX_RETRIES}): #{e.message}")
+        sleep(RETRY_BASE_DELAY * (2**(attempts - 1)))
+        retry
       end
     end
 end

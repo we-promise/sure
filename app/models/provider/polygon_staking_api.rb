@@ -31,6 +31,8 @@ class Provider::PolygonStakingApi
   DEFAULT_BASE_URL = "https://staking-api.polygon.technology/api/v2"
   PAGE_LIMIT = 100
   MAX_PAGES = 5
+  MAX_RETRIES = 3
+  RETRY_BASE_DELAY = 0.5
 
   default_options.merge!({ timeout: 15 }.merge(httparty_ssl_options))
 
@@ -59,25 +61,36 @@ class Provider::PolygonStakingApi
 
   private
     def get_page(address, offset:)
-      translate_transport_errors do
-        response = self.class.get(
-          "#{self.class.base_url}/delegators/#{ERB::Util.url_encode(address)}",
-          headers: { "Content-Type" => "application/json" },
-          query: { limit: PAGE_LIMIT, offset: offset }
-        )
-        raise RateLimitError, "Polygon staking API rate limit exceeded" if response.code == 429
+      attempts = 0
 
-        parsed = response.parsed_response
-        raise ApiError, "Unexpected response from Polygon staking API" unless parsed.is_a?(Hash)
-        raise ApiError, parsed["message"] || "Polygon staking API error" if parsed["success"] == false
-        raise ApiError, "Polygon staking API returned no result" unless parsed["result"].is_a?(Array)
-        raise ApiError, "Polygon staking API returned a malformed delegation" unless parsed["result"].all?(Hash)
-        raise ApiError, "Polygon staking API returned a malformed summary" unless parsed["summary"].nil? || parsed["summary"].is_a?(Hash)
+      begin
+        attempts += 1
+        translate_transport_errors do
+          response = self.class.get(
+            "#{self.class.base_url}/delegators/#{ERB::Util.url_encode(address)}",
+            headers: { "Content-Type" => "application/json" },
+            query: { limit: PAGE_LIMIT, offset: offset }
+          )
+          raise RateLimitError, "Polygon staking API rate limit exceeded" if response.code == 429
 
-        applied_limit = parsed.dig("summary", "limit")
-        page_size = applied_limit.is_a?(Integer) && applied_limit.positive? ? [ applied_limit, PAGE_LIMIT ].min : PAGE_LIMIT
+          parsed = response.parsed_response
+          raise ApiError, "Unexpected response from Polygon staking API" unless parsed.is_a?(Hash)
+          raise ApiError, parsed["message"] || "Polygon staking API error" if parsed["success"] == false
+          raise ApiError, "Polygon staking API returned no result" unless parsed["result"].is_a?(Array)
+          raise ApiError, "Polygon staking API returned a malformed delegation" unless parsed["result"].all?(Hash)
+          raise ApiError, "Polygon staking API returned a malformed summary" unless parsed["summary"].nil? || parsed["summary"].is_a?(Hash)
 
-        [ parsed["result"], page_size ]
+          applied_limit = parsed.dig("summary", "limit")
+          page_size = applied_limit.is_a?(Integer) && applied_limit.positive? ? [ applied_limit, PAGE_LIMIT ].min : PAGE_LIMIT
+
+          [ parsed["result"], page_size ]
+        end
+      rescue RateLimitError => e
+        raise if attempts > MAX_RETRIES
+
+        Rails.logger.warn("Provider::PolygonStakingApi - rate limited (attempt #{attempts}/#{MAX_RETRIES}): #{e.message}")
+        sleep(RETRY_BASE_DELAY * (2**(attempts - 1)))
+        retry
       end
     end
 end

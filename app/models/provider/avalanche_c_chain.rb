@@ -30,6 +30,8 @@ class Provider::AvalancheCChain
   class ApiError < Error; end
 
   DEFAULT_BASE_URL = "https://api.avax.network/ext/bc/C/rpc"
+  MAX_RETRIES = 3
+  RETRY_BASE_DELAY = 0.5
 
   default_options.merge!({ timeout: 15 }.merge(httparty_ssl_options))
 
@@ -39,8 +41,9 @@ class Provider::AvalancheCChain
 
   # Detection reads on the request thread and cannot afford the sync's patience,
   # same as Provider::SolanaRpc.
-  def initialize(request_timeout: nil)
+  def initialize(request_timeout: nil, max_retries: MAX_RETRIES)
     @request_timeout = request_timeout
+    @max_retries = max_retries
   end
 
   # @return [String] balance in wei (18-decimal AVAX), as a hex string e.g. "0x1bc16d674ec80000"
@@ -50,28 +53,39 @@ class Provider::AvalancheCChain
 
   private
     def rpc(method, params)
-      translate_transport_errors do
-        response = self.class.post(
-          self.class.base_url,
-          **request_options(
-            headers: { "Content-Type" => "application/json" },
-            body: { jsonrpc: "2.0", id: 1, method: method, params: params }.to_json
+      attempts = 0
+
+      begin
+        attempts += 1
+        translate_transport_errors do
+          response = self.class.post(
+            self.class.base_url,
+            **request_options(
+              headers: { "Content-Type" => "application/json" },
+              body: { jsonrpc: "2.0", id: 1, method: method, params: params }.to_json
+            )
           )
-        )
-        raise RateLimitError, "Avalanche C-Chain rate limit exceeded" if response.code == 429
+          raise RateLimitError, "Avalanche C-Chain rate limit exceeded" if response.code == 429
 
-        parsed = response.parsed_response
-        raise ApiError, "Unexpected response from Avalanche C-Chain node" unless parsed.is_a?(Hash)
+          parsed = response.parsed_response
+          raise ApiError, "Unexpected response from Avalanche C-Chain node" unless parsed.is_a?(Hash)
 
-        if (error = parsed["error"]).present?
-          message = error.is_a?(Hash) ? error["message"] : error
-          raise ApiError, message.presence&.to_s || "Avalanche C-Chain RPC error"
+          if (error = parsed["error"]).present?
+            message = error.is_a?(Hash) ? error["message"] : error
+            raise ApiError, message.presence&.to_s || "Avalanche C-Chain RPC error"
+          end
+
+          result = parsed["result"]
+          raise ApiError, "Avalanche C-Chain node returned no result" unless result.is_a?(String)
+
+          result
         end
+      rescue RateLimitError => e
+        raise if attempts > @max_retries
 
-        result = parsed["result"]
-        raise ApiError, "Avalanche C-Chain node returned no result" unless result.is_a?(String)
-
-        result
+        Rails.logger.warn("Provider::AvalancheCChain - rate limited (attempt #{attempts}/#{@max_retries}): #{e.message}")
+        sleep(RETRY_BASE_DELAY * (2**(attempts - 1)))
+        retry
       end
     end
 

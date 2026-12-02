@@ -79,8 +79,14 @@ class Onchain::AvalancheCChainAdapter
       @provider ||= Provider::AvalancheCChain.new
     end
 
+    # Detection asks every candidate chain in turn on the request thread, so it
+    # reads with the detection budget rather than the sync's: one short attempt,
+    # no retry.
     def detection_provider
-      @detection_provider ||= Provider::AvalancheCChain.new(request_timeout: Onchain::DetectionBudget.timeout)
+      @detection_provider ||= Provider::AvalancheCChain.new(
+        request_timeout: Onchain::DetectionBudget.timeout,
+        max_retries: Onchain::DetectionBudget.retries
+      )
     end
 
     def balance_in_avax(address)

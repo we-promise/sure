@@ -71,12 +71,29 @@ class Onchain::AvalancheCChainAdapterTest < ActiveSupport::TestCase
     assert_nil @adapter.has_activity?(ADDRESS)
   end
 
-  test "a throttled node is reported as rate limited" do
-    stub_request(:post, Provider::AvalancheCChain.base_url).to_return(status: 429)
+  test "a node that keeps throttling is retried, then reported as rate limited" do
+    Provider::AvalancheCChain.any_instance.stubs(:sleep)
+    throttled = stub_request(:post, Provider::AvalancheCChain.base_url).to_return(status: 429)
 
     assert_raises Onchain::Chains::RateLimitedError do
       @adapter.fetch_snapshot(ADDRESS)
     end
+    assert_requested throttled, times: Provider::AvalancheCChain::MAX_RETRIES + 1
+  end
+
+  test "a throttled read is retried until the node answers" do
+    Provider::AvalancheCChain.any_instance.stubs(:sleep)
+    stub_request(:post, Provider::AvalancheCChain.base_url)
+      .to_return({ status: 429 }, { status: 200, body: { "jsonrpc" => "2.0", "id" => 1, "result" => "0xde0b6b3a7640000" }.to_json, headers: json_headers })
+
+    assert_equal 1, @adapter.fetch_snapshot(ADDRESS).assets.sole.quantity
+  end
+
+  test "a throttled detection probe is not retried" do
+    throttled = stub_request(:post, Provider::AvalancheCChain.base_url).to_return(status: 429)
+
+    assert_nil @adapter.has_activity?(ADDRESS)
+    assert_requested throttled, times: 1
   end
 
   test "an RPC error that is a bare string is reported as unreachable" do
