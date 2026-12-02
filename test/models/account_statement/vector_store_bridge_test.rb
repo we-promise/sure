@@ -139,6 +139,28 @@ class AccountStatement::VectorStoreBridgeTest < ActiveSupport::TestCase
     assert_includes document.errors.attribute_names, :account
   end
 
+  test "records a failed removal instead of leaving it silent" do
+    statement = build_statement
+    statement.save!
+
+    stub_upload("file_remove_fail")
+    statement.index_in_vector_store!
+
+    VectorStore::Registry.stubs(:adapter).returns(
+      stub(remove_file: VectorStore::Response.new(success?: false, data: nil,
+                                                 error: VectorStore::Error.new("provider down")))
+    )
+
+    DebugLogEntry.expects(:capture).with do |args|
+      args[:category] == "documents" && args[:message].match?(/could not be removed/)
+    end.once
+
+    statement.destroy!
+
+    assert @family.family_documents.exists?(provider_file_id: "file_remove_fail"),
+           "the row must survive a failed provider removal rather than being dropped silently"
+  end
+
   # index_in_vector_store! answers false for "nothing attached" too, so the
   # refusal log reported a missing file as a provider saying no.
   test "does not report a missing attachment as a provider refusal" do

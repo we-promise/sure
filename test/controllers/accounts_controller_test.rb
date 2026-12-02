@@ -1608,6 +1608,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26)
 
+    # Keep an activity date equal to the upcoming due date, regardless of
+    # when fixtures were loaded. It is valid outside the billing summary.
+    entries(:transfer_in).update!(date: Date.new(2026, 11, 26))
+
     # Read after the 26th: the due date has rolled to the statement still
     # building, and the cardholder has paid down more than that statement has
     # accrued. The credit is the fact worth stating; a due date here would
@@ -1626,8 +1630,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
-      assert_no_match I18n.l(Date.new(2026, 11, 26), format: :long), response.body
+      due_date_label = I18n.l(Date.new(2026, 11, 26), format: :long)
+      assert_match due_date_label, response.body
+      assert_select '[data-testid="credit-card-summary-grid"]', count: 1 do |summary|
+        assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), summary.text
+        assert_no_match due_date_label, summary.text
+      end
     end
   end
 

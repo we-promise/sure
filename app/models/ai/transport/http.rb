@@ -110,12 +110,18 @@ module Ai::Transport::Http
     # it checks reach the same server; an OpenRouter endpoint without a URL is OpenRouter's.
     def openai_client(endpoint, timeout: endpoint.timeout_seconds)
       base = endpoint.base_url.presence || (OPENROUTER_BASE if endpoint.preset == :openrouter)
-      options = { access_token: endpoint.api_key.to_s, request_timeout: timeout }
+      # ruby-openai always sends `Bearer <token>`: for an endpoint without a key, ProxyNetHttp drops
+      # it, as it does for RubyLLM.
+      options = { access_token: endpoint.api_key.presence || NO_KEY, request_timeout: timeout }
       options[:uri_base] = compatible_base(base) if base
       static = headers(endpoint)
       options[:extra_headers] = static if static.any?
+      configure = faraday_options(base || OPENAI_BASE)
 
-      ::OpenAI::Client.new(**options, &faraday_options(base || OPENAI_BASE))
+      ::OpenAI::Client.new(**options) do |faraday|
+        configure.call(faraday)
+        faraday.adapter ProxyNetHttp
+      end
     end
 
     # A plain Faraday connection for a request no client library makes (Anthropic's model lookup),

@@ -196,6 +196,30 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     assert_empty requests
   end
 
+  test "a job naming another family's run is dropped, and that run isn't read" do
+    requests = stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    args = ai_run_args(:detect_merchants, ids: [ ID["a"] ], family: families(:empty))
+
+    assert_nothing_raised { Ai::GenerationJob.perform_now(:detect_merchants, args.merge(family_id: @family.id)) }
+    assert_empty Requester.log
+    assert_empty requests
+    assert Ai::GenerationRun.exists?(args[:run_id]), "the other family's run is left alone"
+  end
+
+  test "each job marks its run as active, so the sweep keeps a run that is still moving" do
+    use_ai_model_settings(batch_size: 1)
+    stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    args = ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a b]), family: @family)
+    run = Ai::GenerationRun.find(args[:run_id])
+    run.update_columns(updated_at: 8.days.ago)
+
+    Ai::GenerationJob.perform_now(:detect_merchants, args)
+
+    assert_in_delta Time.current, run.reload.updated_at, 1.minute
+    Ai::GenerationRun.sweep
+    assert Ai::GenerationRun.exists?(run.id)
+  end
+
   test "once a batch was answered, a later batch whose answers are unusable is skipped, not the run" do
     use_ai_model_settings(batch_size: 1)
     stub_ai(:detect_merchants) do |request|
@@ -387,8 +411,13 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     stub_ai(:detect_merchants) { flunk "no route should be called" }
 
     Ai::GenerationJob.perform_later(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a]), family: @family))
-    run_queue
+    runs = 0
+    until enqueued_jobs.empty?
+      runs += 1
+      ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys)
+    end
 
+    assert_equal Ai::GenerationJob::MARKED_DOWN_WAITS, runs, "a mark is waited out up to its own limit, not the five tries"
     assert_equal [ [ :failed, @family.id, Ai::Error::MarkedDown ] ], Requester.log
   end
 

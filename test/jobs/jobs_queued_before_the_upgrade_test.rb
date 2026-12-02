@@ -6,6 +6,7 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
   setup do
     @family = families(:dylan_family)
     @transaction = @family.transactions.first
+    use_ai_routes
     # As main's runner left it: the job counted, nothing else waited for.
     @rule_run = RuleRun.create!(rule: rules(:one), rule_name: "Rule", execution_type: "manual", status: "pending",
                                 transactions_queued: 1, transactions_processed: 1, transactions_modified: 0,
@@ -26,7 +27,7 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
     end
 
     test "#{job_class.name} from main ends its rule run once when the AI run ends" do
-      use_no_ai
+      stub_ai(feature, raises: Ai::Error::Refused.new("no"))
 
       perform_enqueued_jobs do
         job_class.perform_now(@family, transaction_ids: [ @transaction.id ], rule_run_id: @rule_run.id)
@@ -35,6 +36,18 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
       @rule_run.reload
       assert_equal 0, @rule_run.pending_jobs_count
       assert_not @rule_run.pending?, "the rule run doesn't stay pending"
+    end
+
+    test "#{job_class.name} from main ends its rule run as main did when AI is no longer set up: success, nothing changed" do
+      use_no_ai
+
+      job_class.perform_now(@family, transaction_ids: [ @transaction.id ], rule_run_id: @rule_run.id)
+
+      assert_no_enqueued_jobs
+      @rule_run.reload
+      assert_equal "success", @rule_run.status
+      assert_equal 0, @rule_run.pending_jobs_count
+      assert_equal 0, @rule_run.transactions_modified
     end
 
     # Ai::GenerationRun.enqueue is an outbox: a step the queue refuses stays in the run for
@@ -78,6 +91,15 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
     Ai::GenerationRun.expects(:enqueue).with(:enhance_merchants, has_entries(family: @family)).returns(true)
 
     EnhanceProviderMerchantsJob.perform_now(@family, merchant_ids: [ "a" ])
+  end
+
+  # main's lock may have expired while its job waited in the queue: a run started here since then
+  # is the one in progress, and the late job starts no second one.
+  test "EnhanceProviderMerchantsJob from main starts nothing while a merchant enhancement is going" do
+    Ai::GenerationRun.enqueue(:enhance_merchants, family: @family, ids: [])
+    Ai::GenerationRun.expects(:enqueue).never
+
+    EnhanceProviderMerchantsJob.perform_now(@family)
   end
 
   test "WorkerAiHealthCheckJob from main queues the AI probes" do

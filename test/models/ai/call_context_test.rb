@@ -21,6 +21,17 @@ class Ai::CallContextTest < ActiveSupport::TestCase
     assert_equal "chat", row.operation
   end
 
+  test "a request that would start after the attempt's budget raises Timeout and isn't sent" do
+    error = assert_raises(Ai::Error::Timeout) do
+      with_ai_call_context(model: @model, budget: 0) do
+        Ai::Transport.for(@model.endpoint).send(:probe_chat, @model)
+      end
+    end
+
+    assert_match(/time budget/, error.message)
+    assert_not_requested :post, "https://llm.example.test/v1/chat/completions"
+  end
+
   test "a retry whose wait would outlast the attempt's budget isn't made" do
     model = ai_model(name: "test-model", endpoint: ai_endpoint(name: "test", base_url: "https://llm.example.test/v1", max_retries: 3))
     transport = Ai::Transport.for(model.endpoint)
@@ -45,5 +56,13 @@ class Ai::CallContextTest < ActiveSupport::TestCase
       end
       assert_match(/before the answer arrived/, error.message)
     end
+  end
+
+  test "an error with no Ai::Error is scrubbed before it goes on the request event" do
+    instrumenter = Ai::Transport::Instrumenter.new(nil, map_error: ->(_) { }, scrub: ->(text) { text.gsub("sk-secret", "[REDACTED]") })
+    payload = {}
+
+    assert_raises(RuntimeError) { instrumenter.instrument("request.ruby_llm", payload) { raise "failed with sk-secret" } }
+    assert_equal({ error: "failed with [REDACTED]", error_class: "RuntimeError" }, payload[:ai_error])
   end
 end
