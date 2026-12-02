@@ -2070,10 +2070,17 @@ ActiveSupport::Notifications.subscribe("compare.ai_shadow", Ai::Instrumentation:
 ## 11. `Ai::Sequencer` — interactive work first
 
 The sequencer decides when a job's LLM request reaches the server. It has three lanes, a chat
-capsule, and one gate per local host that lets chat interrupt background work. There's no mode
-setting. This section was rewritten after the RubyLLM spike's job-runner runs
+capsule, and one gate per local host that lets chat interrupt background work. This section was rewritten after the RubyLLM spike's job-runner runs
 ([`rubyllm-spike-report.md`](rubyllm-spike-report.md), "Job runners and chat priority"); the
 choices it makes are product decisions with the evidence in the report's decisions register.
+
+**Opt-in** (call by @josh-sanders, agreed by @luis-ibanez, 2026-12-03, from the reviews of #5756,
+#5758 and #5784). Chat first is one install setting, off by default. It was designed for a
+household running a local model. On an instance many families and users share, strict lane
+order starved background work, and the typing hold let one user keep a shared host from every
+other family. With the setting off there is no gate: the AI queues take turns and a local
+server queues requests itself, as on `main`. With it on, everything below applies, in one worker
+process. [`pr-4-sequencer.md`](pr-4-sequencer.md) lists the planned fixes.
 
 **The target.** A chat waits about 2 s, and never more than 5 s, for background work on a local
 host (call by @josh-sanders during development of PR #4440). The time the model takes to read the chat's own context isn't counted: on a CPU it's tens

@@ -16,6 +16,11 @@ parallel with 3b and 3c (calls by @josh-sanders, 2026-11-13 and 2026-11-16).
 **Merge order:** after 3a, before 3b, 3c and 3d, which rebase onto it (PR 3's decision 9). It
 doesn't have to share a release with any part of PR 3.
 **Status** (2026-11-25): 4a (#5756) and 4b (#5758) are built and in review, and 4c (#5784) is built.
+**Opt-in, for a household** (call by @josh-sanders, agreed by @luis-ibanez, 2026-12-03): chat
+before background work is an install setting, off by default. It was designed for one household
+running a local model, and doesn't suit an instance many families and users share. See
+[Opt-in: chat first on a local model](#opt-in-chat-first-on-a-local-model); the fixes there are
+planned, not built.
 Every decision below was made by @josh-sanders on 2026-11-13. Where the build differs, the
 section [Built differently](#built-differently-4a-4b-and-4c) is what counts.
 **Delivery (2026-11-24):** after #5504, with base, branches and order in
@@ -30,7 +35,7 @@ PR 4 ships as three PRs: 4a (steps 0–2), 4b (steps 3–4) and 4c (steps 5–9)
 | 4a | nothing | `Ai::Generation` takes "someone is waiting" from the lane, and tries past down marks (redesign §5.4) | call by @josh-sanders, 2026-11-24; replaces #5769's option |
 | 4a | nothing | the Enhance button queues no logo job | call by @josh-sanders, 2026-11-24 |
 | 4a | the `ai_chat` capsule has one thread | `RAILS_AI_MAX_THREADS` threads, default 1 | call by @josh-sanders, 2026-11-25; a raised setting answered that many chats at once on `main`, external assistants' long turns included |
-| 4a | the `ai` capsule serves `ai_prompt` before `ai_background` in strict order | equal weights, so the two take turns; strict lane order is the install setting `Setting.ai_prompt_before_background` (off by default), applied by `Ai::LaneFetch`, which `ChatReservation::Fetch` builds on (4c, which deletes that class, sets `Ai::LaneFetch` as the fetch class) | call by @josh-sanders, 2026-12-03, after @luis-ibanez's test on #5756: strict order stopped background work while prompt work stayed queued |
+| 4a | the `ai` capsule serves `ai_prompt` before `ai_background` in strict order | equal weights, so the two take turns; strict lane order is the install setting `Setting.ai_prompt_before_background` (off by default; to be renamed as the one chat-first setting, below), applied by `Ai::LaneFetch`, which `ChatReservation::Fetch` builds on (4c, which deletes that class, sets `Ai::LaneFetch` as the fetch class) | call by @josh-sanders, 2026-12-03, after @luis-ibanez's test on #5756: strict order stopped background work while prompt work stayed queued |
 | 4a | `ai_queues_not_polled` checks the three lane queues | also a legacy AI queue that still holds jobs; a negative `RAILS_AI_MAX_THREADS` counts as 0 | @luis-ibanez's review on #5756 |
 | 4b | `ai_low_priority` drains in the background lane | in the prompt lane | it held PDF imports and indexing, which mustn't meet `Busy` midway |
 | 4b | `Preempted` is resent in `Ai::Generation#on_routes` | in `Ai::Transport::Base#attempt` | OCR, embeddings and Jev don't go through `on_routes`; still the same route, not an attempt |
@@ -50,6 +55,35 @@ PR 4 ships as three PRs: 4a (steps 0–2), 4b (steps 3–4) and 4c (steps 5–9)
 | 4c | the typing hold's key is per host (`ai/hold/<host>`) | per host and lane, owned by the last person to type | a built-in chat holds prompt and background, an external one background only; a message ends only its own user's hold |
 | 4c | an external assistant holds nothing | typing to it, and its whole turn, hold new background requests off every local host | call by @josh-sanders, 2026-11-25; its own calls pass no gate, and may be on the same server |
 | 4c | state in each process | only a Sidekiq worker publishes, on changes and its heartbeat | a web process's gate would overwrite the worker's |
+
+### Opt-in: chat first on a local model
+
+Planned 2026-12-03 from @luis-ibanez's reviews of #5758 (2dd0ee98f) and #5784 (b1460d197). Not built.
+
+**One setting.** `Setting.ai_prompt_before_background` (4a) is renamed to `ai_local_chat_first`,
+with `AI_LOCAL_CHAT_FIRST`, and turns on all of chat first together:
+
+- the lane order at fetch (4a, `Ai::LaneFetch`);
+- the gate: places, interrupts and `Busy` (4b);
+- the typing hold, and an external assistant holding background work off (4c).
+
+Its help text names who it's for: one household, a local model, one worker process.
+
+**Off, the default, there is no gate.** `Ai::Sequencer.gate_for` returns nil, as it does for a
+cloud endpoint, and `ChatReservation.for` holds nothing. A local server queues the requests
+itself, as on `main`. The gate is per process, and the typing hold is per host, so it crosses
+families. Both are accepted only for an install that turns the setting on.
+
+| Part | Found | Planned fix |
+|---|---|---|
+| 4b | an interrupted prompt request is resent without a cap, and its time is credited back (21 sends on a 3 s budget) | after 2 interrupts a request can't be interrupted again: it keeps its place until it ends, and chat waits for it, as on `main` |
+| 4b | once a request is preempted, any error counts as the interrupt (500, refused connection, read timeout) | only a connection error after its own socket was shut counts as the interrupt |
+| 4b | a thread killed between joining the gate and its `ensure` leaves a dead waiter, and prompt work then blocks until a restart | joining and admission can't be interrupted (`Thread.handle_interrupt`), only the wait can; @luis-ibanez's Timeout stress test becomes a regression test |
+| 4b | a job outside the AI queues calls in the interactive lane, so it can interrupt | a job on any other queue calls in the background lane |
+| 4c | `ChatReservation.release` reads and then deletes, so it can delete another user's hold | one atomic compare-and-delete in Redis |
+| 4c | gate state is published per host, so two worker processes overwrite each other | recorded as a limit of the setting: one worker process (call by @josh-sanders, 2026-12-03) |
+
+The fixes land after 4a is merged up into 4b and 4c, when @josh-sanders says.
 
 The baseline (step 0) is in #5756's description. Step 9's numbers are in #5784's: chat replies in
 6.1, 2.7 and 1.9 s, against 106.2, 78.6 and 97.6 s. #5784 also records the browser tests with
