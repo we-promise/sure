@@ -26,6 +26,11 @@ class BunqItem::Syncer
       mark_import_started(sync)
       bunq_item.process_accounts
 
+      # Both legs of a move between the item's own accounts exist only once every linked
+      # account has been processed, which happens in process_accounts — so the linker runs
+      # after it, never with the fetch that merely stored the payloads.
+      link_self_transfers(sync)
+
       # Phase 4: Schedule balance calculations
       sync.update!(status_text: I18n.t("bunq_items.sync.status.calculating")) if sync.respond_to?(:status_text)
       bunq_item.schedule_account_syncs(
@@ -67,6 +72,18 @@ class BunqItem::Syncer
     def mark_import_started(sync)
       # Mark that we're now processing imported data
       sync.update!(status_text: I18n.t("bunq_items.sync.status.importing_data")) if sync.respond_to?(:status_text)
+    end
+
+    # A move between two of the connection's own accounts arrives as one payment per
+    # account, and the counterparty IBAN is what proves the two legs belong together. The
+    # peer account may only be imported later, so this runs on every sync and links
+    # whatever has become linkable; a pair a person rejected stays unlinked.
+    def link_self_transfers(sync)
+      link_stats = {}
+      BunqItem::SelfTransferLinker.new(bunq_item, stats: link_stats).link!
+      return if link_stats.empty? || !sync.respond_to?(:sync_stats)
+
+      sync.update!(sync_stats: (sync.sync_stats || {}).merge(link_stats))
     end
 
     def finalize_setup_counts(sync)
