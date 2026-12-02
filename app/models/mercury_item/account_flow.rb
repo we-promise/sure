@@ -28,6 +28,12 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
       accountable_type == "CreditCard" ? credit : !credit
     end
 
+    def empty_selection_message(scope, key, compatible_accounts)
+      return I18n.t("mercury_items.select_accounts.no_accounts_found") if compatible_accounts.empty?
+
+      super
+    end
+
     def provider_account_snapshot_changed?(mercury_account, account_data)
       mercury_account.raw_payload.to_h.deep_stringify_keys != account_data.to_h.deep_stringify_keys
     end

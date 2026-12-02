@@ -342,12 +342,13 @@ class ProviderItem::AccountFlow
     def selection_result_for(scope:, accountable_type:, empty_message_key:, log_context:)
       return selection_failure_result(scope, accountable_type: accountable_type) unless selected?
 
-      available_accounts = filter_accounts(unlinked_available_accounts, accountable_type)
+      compatible_accounts = filter_accounts(accounts, accountable_type)
+      available_accounts = unlinked_accounts(compatible_accounts)
       if available_accounts.empty?
         return selection_result(
           status: :empty,
           accountable_type: accountable_type,
-          message: I18n.t("#{scope}.#{empty_message_key}")
+          message: empty_selection_message(scope, empty_message_key, compatible_accounts)
         )
       end
 
@@ -368,6 +369,10 @@ class ProviderItem::AccountFlow
         accountable_type: accountable_type,
         message: I18n.t("#{scope}.unexpected_error")
       )
+    end
+
+    def empty_selection_message(scope, key, _compatible_accounts)
+      I18n.t("#{scope}.#{key}")
     end
 
     def selection_result(status:, accountable_type:, available_accounts: [], message: nil)
@@ -420,7 +425,9 @@ class ProviderItem::AccountFlow
       available_accounts
     end
 
-    def unlinked_available_accounts
+    def unlinked_accounts(accounts)
+      return [] if accounts.empty?
+
       provider_accounts = item.provider_accounts
       linked_account_ids = provider_accounts.joins(:account_provider)
                                             .pluck("#{provider_accounts.klass.table_name}.account_id")

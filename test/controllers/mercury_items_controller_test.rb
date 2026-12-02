@@ -469,6 +469,25 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("mercury_items.link_existing_account.provider_account_not_found"), flash[:alert]
   end
 
+  test "select_existing_account shows no_accounts_found when no Mercury account matches CreditCard" do
+    credit_card = @family.accounts.create!(
+      name: "Manual Mercury Card",
+      balance: 0,
+      currency: "USD",
+      accountable: CreditCard.new
+    )
+
+    Rails.cache.expects(:read).with(mercury_cache_key(@second_item)).returns(mercury_accounts_payload)
+
+    get select_existing_account_mercury_items_url, params: {
+      mercury_item_id: @second_item.id,
+      account_id: credit_card.id
+    }
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("mercury_items.select_accounts.no_accounts_found"), flash[:alert]
+  end
+
   private
 
     def mercury_accounts_payload
