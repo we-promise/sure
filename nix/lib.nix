@@ -48,6 +48,10 @@ let
       "design"
       "desktop"
       "docs"
+      # The Nix glue is not part of the application tree: editing it must not
+      # rebuild ~900 MiB of assets. `allSourceFilter` still ships it to the lint
+      # and gemset checks.
+      "nix"
     ])
     && !(lib.hasPrefix "result-" base)
     && !(base == "AGENTS.md" || base == "CLAUDE.md")
