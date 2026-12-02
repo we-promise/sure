@@ -71,6 +71,90 @@ void main() {
     }
   });
 
+  test('does not let an older profile response overwrite a newer one',
+      () async {
+    final olderRequestStarted = Completer<void>();
+    final releaseOlderResponse = Completer<void>();
+    final olderResponseSent = Completer<void>();
+    var requestCount = 0;
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) async {
+      if (request.method == 'GET' && request.uri.path == '/api/v1/users/me') {
+        requestCount++;
+        if (requestCount == 1) {
+          if (!olderRequestStarted.isCompleted) olderRequestStarted.complete();
+          await releaseOlderResponse.future;
+          request.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode(_userPayload(
+              id: 'user-a',
+              email: 'older@example.test',
+            )));
+          await request.response.close();
+          if (!olderResponseSent.isCompleted) olderResponseSent.complete();
+        } else {
+          request.response
+            ..statusCode = 200
+            ..headers.contentType = ContentType.json
+            ..write(jsonEncode(_userPayload(
+              id: 'user-a',
+              email: 'newer@example.test',
+            )));
+          await request.response.close();
+        }
+      } else {
+        request.response.statusCode = 404;
+        await request.response.close();
+      }
+    });
+
+    final tokens = AuthTokens(
+      accessToken: 'access-a',
+      refreshToken: 'refresh-a',
+      tokenType: 'Bearer',
+      expiresIn: 3600,
+      createdAt: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    );
+    final storedUser = User.fromJson(_userPayload(
+      id: 'user-a',
+      email: 'stored@example.test',
+    ));
+    FlutterSecureStorage.setMockInitialValues({
+      'auth_tokens': jsonEncode(tokens.toJson()),
+      'user_data': jsonEncode(storedUser.toJson()),
+    });
+
+    try {
+      ApiConfig.setBaseUrl('http://${server.address.host}:${server.port}');
+      final provider = AuthProvider();
+      await olderRequestStarted.future.timeout(const Duration(seconds: 5));
+
+      await provider.refreshCurrentUser();
+
+      expect(provider.user?.email, 'newer@example.test');
+      expect(
+        (await AuthService().getStoredUser())?.email,
+        'newer@example.test',
+      );
+
+      releaseOlderResponse.complete();
+      await olderResponseSent.future.timeout(const Duration(seconds: 5));
+      await pumpEventQueue();
+
+      expect(provider.user?.email, 'newer@example.test');
+      expect(
+        (await AuthService().getStoredUser())?.email,
+        'newer@example.test',
+      );
+    } finally {
+      if (!releaseOlderResponse.isCompleted) releaseOlderResponse.complete();
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
   test('does not restore or persist a profile fetched before logout', () async {
     final requestStarted = Completer<void>();
     final releaseResponse = Completer<void>();

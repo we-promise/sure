@@ -32,6 +32,9 @@ class AuthProvider with ChangeNotifier {
   // Increment this whenever tokens or the signed-in user change, and check it
   // before applying a late profile response or writing it to secure storage.
   int _sessionGeneration = 0;
+  // Concurrent refreshes can finish out of order. Only the newest request for
+  // the current session may update the profile.
+  int _profileRequestSequence = 0;
   // Serializes profile writes so a logout's delete cannot interleave with a
   // stale write and leave a removed user behind in secure storage.
   Future<void> _persistenceQueue = Future<void>.value();
@@ -105,13 +108,20 @@ class AuthProvider with ChangeNotifier {
   /// Failures are ignored on purpose: a stale cached user must never interrupt
   /// an existing session.
   Future<void> refreshCurrentUser() async {
-    final accessToken = _tokens?.accessToken;
+    if (_isApiKeyAuth) return;
+
+    final accessToken = await getValidAccessToken();
     if (accessToken == null || accessToken.isEmpty || _isApiKeyAuth) return;
+
     final generation = _sessionGeneration;
+    final requestId = ++_profileRequestSequence;
 
     try {
       final payload = await UserService.fetchCurrentUser(accessToken);
-      if (!_isCurrentSession(generation, accessToken)) return;
+      if (requestId != _profileRequestSequence ||
+          !_isCurrentSession(generation, accessToken)) {
+        return;
+      }
 
       final refreshed = User.fromJson(payload);
       _user = refreshed;
