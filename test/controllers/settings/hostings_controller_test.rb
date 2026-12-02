@@ -125,6 +125,28 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # On a phone each instance setting puts its control under its text instead
+  # of squeezing both into one line: every such row is a DS::SettingRow.
+  test "instance setting rows stack their control under the text on a phone" do
+    original_state = Setting.onboarding_state
+    with_self_hosting do
+      Setting.onboarding_state = "invite_only"
+      sign_in users(:sure_support_staff)
+
+      get settings_hosting_url
+
+      assert_response :success
+      %w[auto_sync_time market_data_sync_time page_cache_days page_cache_cooldown_minutes page_cache_max_mb].each do |key|
+        assert_select "div.flex-col.sm\\:flex-row input[name='setting[#{key}]']", 1, key
+      end
+      %w[onboarding_state invite_only_default_family_id].each do |key|
+        assert_select "div.flex-col.sm\\:flex-row select[name='setting[#{key}]']", 1, key
+      end
+    end
+  ensure
+    Setting.onboarding_state = original_state
+  end
+
   test "demo households preserve the real admin's provider controls but cannot use them" do
     with_self_hosting do
       real_admin = users(:empty)
