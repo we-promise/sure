@@ -75,7 +75,7 @@ sequenceDiagram
   Note over EX,GR: commit
   GR->>Q: perform_later (after commit)
   alt queuing fails
-    GR-->>GR: logged; next_job stays
+    GR-->>GR: logged, next_job stays
     D->>GR: every 15 min: runs with next_job, idle > 1 h
     D->>Q: perform_later(next_job), touch the run
   end
