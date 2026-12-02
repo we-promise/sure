@@ -35,7 +35,8 @@ module Assistant::Function::PreviewToken
     # Without a preview_token, returns the preview and a token and changes
     # nothing (done_key, the result's success flag, is false). With a token
     # issued for this target and this exact preview, it locks +lock+ (the rows
-    # whose writers would change the preview, in their lock order), rebuilds the
+    # whose writers would change the preview, in their lock order, or a callable
+    # that locks them when one is found only under the lock), rebuilds the
     # preview and yields it inside that transaction, so the block acts on the
     # state the user was shown. +preview+ builds it from the current records.
     def confirm_with_preview(params, target, preview, lock: [ target ], done_key: :deleted)
@@ -62,7 +63,7 @@ module Assistant::Function::PreviewToken
       # Uncached: the request's query cache may hold reads from before the lock.
       ApplicationRecord.uncached do
         ApplicationRecord.transaction do
-          lock.each(&:lock!)
+          lock.respond_to?(:call) ? lock.call : lock.each(&:lock!)
           current = preview.call
 
           next stale_preview(target, current) unless token["state"] == preview_digest(current)

@@ -116,11 +116,12 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
 
     # The preview is both what the user confirms and the deleted record in the
     # response, taken before destruction so the response never reads destroyed
-    # associations. The locks follow Entry#with_split_lock, so a resplit can't
-    # change the children between the check and the destroy.
+    # associations. The locks follow lock_transfer_first, so a resplit can't
+    # change the children between the check and the destroy, and a confirm of
+    # the transfer can't deadlock with it.
     # Write access to the fee accounts is checked again under the lock: a
     # share downgraded since the preview leaves the preview unchanged.
-    result = confirm_with_preview(params, transaction, -> { preview(transaction, entry) }, lock: [ transaction, entry ]) do |snapshot|
+    result = confirm_with_preview(params, transaction, -> { preview(transaction, entry) }, lock: -> { lock_transfer_first(transaction, entry) }) do |snapshot|
       next unwritable_fee_error if unwritable_fees?(transaction.transfer)
 
       destroy_entry(entry, snapshot)
@@ -129,6 +130,17 @@ class Assistant::Function::DeleteTransaction < Assistant::Function
   end
 
   private
+    # The transaction's transfer first, then the transaction and its entry
+    # (Entry#with_split_lock's order). Transfer#confirm! and Transfer#destroy!
+    # lock the transfer before its legs, so deleting a leg while the transfer
+    # is confirmed or unlinked waits instead of deadlocking. lock! reloads the
+    # transaction, so its transfer is read again too.
+    def lock_transfer_first(transaction, entry)
+      Transfer.where(inflow_transaction_id: transaction.id).or(Transfer.where(outflow_transaction_id: transaction.id)).lock.pick(:id)
+      transaction.lock!
+      entry.lock!
+    end
+
     def destroy_entry(entry, snapshot)
       # Entry is the delegated_type root record; destroy! cascades to the
       # Transaction child (delegated_type ... dependent: :destroy). This is the
