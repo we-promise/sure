@@ -3,10 +3,7 @@ es:
   settings:
     ai_prompts:
       prompt_field:
-        provider_label: Proveedor
-        prompt_label: Instrucciones
         provider_openai: OpenAI
-        provider_anthropic: Anthropic
         reset: Restablecer por defecto
         reset_confirm_title: "¿Restablecer las instrucciones por defecto?"
         reset_confirm_body: Se descartarán tus instrucciones personalizadas y se restaurarán las instrucciones integradas por defecto.
