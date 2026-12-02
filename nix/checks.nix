@@ -98,6 +98,40 @@ in
     '';
   };
 
+  # Drift guard for the app source filter (`lib.nix`): every top-level entry must
+  # be classified in nix/source-entries.nix, so a new directory cannot slip into
+  # (or out of) the build source unnoticed.
+  source-entries =
+    let
+      manifest = import ./source-entries.nix;
+      patterns = pkgs.writeText "sure-source-entries" (
+        pkgs.lib.concatStringsSep "\n" (manifest.kept ++ manifest.excluded) + "\n"
+      );
+    in
+    stdenvNoCC.mkDerivation {
+      name = "sure-source-entries";
+      inherit src;
+      dontConfigure = true;
+      dontBuild = true;
+
+      installPhase = ''
+        runHook preInstall
+        unknown=""
+        for entry in $(cd ${src} && ls -A); do
+          if ! printf '%s\n' "$entry" | grep -qE -f ${patterns}; then
+            unknown="$unknown $entry"
+          fi
+        done
+        if [ -n "$unknown" ]; then
+          echo "unclassified top-level entries:$unknown" >&2
+          echo "add a pattern to nix/source-entries.nix (kept or excluded)" >&2
+          exit 1
+        fi
+        touch "$out"
+        runHook postInstall
+      '';
+    };
+
   # bundlerEnv resolves gems against the packaged Ruby. A nixpkgs bump that moves
   # `ruby_3_4` past the lockfile's `RUBY VERSION` fails at build time with a
   # bundler error; catching the minor version here names the cause.
