@@ -251,6 +251,26 @@ out=$(upgrade)
 check_has "the upgrade then succeeds" "Sure now runs on PostgreSQL 18" "$out"
 check_upgraded versioned
 
+# --- 5. checks made before Sure is stopped ------------------------------------
+
+section "5. Refused before anything stops: disk space, a release that hasn't run yet"
+new_project space root
+out=$(SURE_UPGRADE_SPACE_PERCENT=100000000 sh "$SB" upgrade-postgres --yes 2>&1)
+check_has "too little free space is refused" "not enough free disk space" "$out"
+check_has "and says nothing changed" "Nothing was changed" "$out"
+check_eq "the data stays at the volume root" "from-16" "$(old_server "$volume" "" "COPY e2e_canary TO STDOUT" sure_production)"
+check_eq "no upgrade marker is left" "" "$(vol "$volume" 'ls -A /v | grep sure-upgrade || true')"
+out=$(SURE_UPGRADE_SPACE_PERCENT=100000000 sh "$SB" upgrade-postgres --yes --skip-space-check 2>&1)
+check_has "--skip-space-check skips it" "Sure now runs on PostgreSQL 18" "$out"
+
+new_project unstamped root
+vol "${project}_app-storage" 'rm -f /v/.sure-runtime'
+out=$(upgrade)
+check_has "a release that hasn't run on the database yet is refused" "hasn't run on your database yet" "$out"
+check_has "and says how to go on" "Start this release on PostgreSQL 16 first" "$out"
+check_eq "nothing was moved" "$(vol_ls "${SEED}")" "$(vol_ls "$volume")"
+check_eq "no upgrade marker is left" "" "$(vol "$volume" 'ls -A /v | grep sure-upgrade || true')"
+
 # -----------------------------------------------------------------------------
 
 printf '\n'

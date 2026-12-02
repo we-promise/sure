@@ -30,7 +30,7 @@
 #
 # To move the database to the PostgreSQL version in your compose file (for
 # example 16 to 18), after updating the db image and volume mount there:
-#   sh sure-backup upgrade-postgres [--yes] [--old-image IMAGE]
+#   sh sure-backup upgrade-postgres [--yes] [--old-image IMAGE] [--skip-space-check]
 # It takes a backup first, keeps the old data, and restores into the new version.
 #
 # On the host, a bundle restores itself into a new project folder:
@@ -1095,10 +1095,12 @@ EOF
 cmd_upgrade_postgres() {
   assume_yes=false
   old_image=""
+  skip_space_check=false
   while [ $# -gt 0 ]; do
     case "$1" in
       --yes) assume_yes=true; shift ;;
       --old-image) old_image=$2; shift 2 ;;
+      --skip-space-check) skip_space_check=true; shift ;;
       -h | --help) usage; return 0 ;;
       *) die "unknown option for upgrade-postgres: $1" ;;
     esac
@@ -1276,6 +1278,51 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
     die "the Sure image the app runs on ships pg_dump ${running_tool_major:-none}, which cannot back up PostgreSQL ${old_major}. Start a newer Sure release on PostgreSQL ${old_major} first (only SURE_IMAGE_TAG changed), then upgrade. Nothing was changed."
   fi
   backup_image=$running_image
+
+  # A backup is labelled with the version stamp the app writes when it starts. Releases up to
+  # 0.7.5 never wrote one, and a newer release that hasn't started yet hasn't migrated the
+  # database, so the backup couldn't say which version it holds.
+  storage=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/rails/storage"}}{{if eq .Type "volume"}}{{.Name}}{{else}}{{.Source}}{{end}}{{end}}{{end}}' "$cid")
+  web_started=$(docker inspect -f '{{.State.StartedAt}}' "$cid")
+  stamped=no
+  if [ -n "$storage" ]; then
+    stamped=$(docker run --rm --user 0 --entrypoint sh -v "${storage}:/s:ro" "$running_image" \
+      -c "[ -f /s/${STAMP_FILE##*/} ] && echo yes || echo no" 2>/dev/null)
+  fi
+  case "$web_started" in 0001-01-01*) web_started="" ;; esac
+  if [ "$stamped" != yes ] && [ -z "$web_started" ]; then
+    die "this Sure release hasn't run on your database yet, and the release before it doesn't record its version, so the backup can't be labelled. Nothing was changed. Start this release on PostgreSQL ${old_major} first: set the PostgreSQL image back to version ${old_major} AND $(old_config_hint), run docker compose up -d and wait until Sure is up (it migrates the database). Then switch the image and mount to ${target_major} again and rerun: sh sure-backup upgrade-postgres"
+  fi
+
+  # The upgrade keeps the old data, writes a backup and restores a second copy, so the volume
+  # needs room for about one more copy of the data (1.2x) and the backups folder for a backup.
+  # SURE_UPGRADE_SPACE_PERCENT raises the margin (tests use it); --skip-space-check skips this.
+  if [ "$skip_space_check" != true ]; then
+    # shellcheck disable=SC2016
+    space=$(vol_sh 'du -sk "/v$1" | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"' "$old_rel")
+    data_kb=$(printf '%s\n' "$space" | sed -n '1p')
+    volume_free_kb=$(printf '%s\n' "$space" | sed -n '2p')
+    percent=${SURE_UPGRADE_SPACE_PERCENT:-120}
+    workdir=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$cid")
+    workdir=${workdir:-$(pwd)}
+    backups=$(env_get "${workdir}/.env" BACKUP_DIR)
+    backups=${backups:-./backups}
+    case "$backups" in /*) ;; *) backups="${workdir}/${backups#./}" ;; esac
+    existing=$backups
+    while [ ! -d "$existing" ]; do existing=$(dirname "$existing"); done
+    backups_free_kb=$(df -Pk "$existing" | awk 'NR==2 {print $4}')
+    case "${data_kb}${volume_free_kb}${backups_free_kb}" in
+      "" | *[!0-9]*) warn "could not measure the free disk space; continuing without the check" ;;
+      *)
+        need_volume_kb=$((data_kb * percent / 100))
+        need_backups_kb=$((data_kb / 2))
+        if [ "$volume_free_kb" -lt "$need_volume_kb" ] || [ "$backups_free_kb" -lt "$need_backups_kb" ]; then
+          die "not enough free disk space for the upgrade. Nothing was changed. The PostgreSQL ${old_major} data takes $((data_kb / 1024)) MB; the upgrade keeps it and restores a second copy, so ${volume} needs about $((need_volume_kb / 1024)) MB free (has $((volume_free_kb / 1024)) MB), and the backup folder ${backups} about $((need_backups_kb / 1024)) MB (has $((backups_free_kb / 1024)) MB). Free some space, or pass --skip-space-check if you know it fits."
+        fi
+        log "Disk space: data $((data_kb / 1024)) MB; free $((volume_free_kb / 1024)) MB in the volume, $((backups_free_kb / 1024)) MB for the backup"
+        ;;
+    esac
+  fi
 
   # The old server image, to read the old data one last time.
   if [ -z "$old_image" ]; then
