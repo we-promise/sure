@@ -228,6 +228,29 @@ class Provider::SnaptradeOauthTest < ActiveSupport::TestCase
     assert_equal({}, deposit["balance"])
   end
 
+  test "list_accounts keeps the /accounts/all accounts when the connections lookup fails" do
+    configure_oauth!
+    provider = Provider::Snaptrade.new(fake_item)
+
+    request = OpenStruct.new(headers: {}, params: {})
+    connection = mock("faraday")
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts").yields(request)
+      .returns(faraday_response(status: 410, body: "{}"))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts/all").yields(request)
+      .returns(faraday_response(status: 200, body: { results: [ { kind: "investment", id: "acct-1", connection_id: "conn-1" } ] }.to_json))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/authorizations").yields(request)
+      .returns(faraday_response(status: 500, body: "{}"))
+    provider.stubs(:api_connection).returns(connection)
+
+    accounts = nil
+    assert_difference -> { DebugLogEntry.where(provider_key: "snaptrade", level: "warn").count }, 1 do
+      accounts = provider.list_accounts
+    end
+
+    assert_equal [ "acct-1" ], accounts.map { |account| account["id"] }
+    assert_nil accounts.first["institution_name"]
+  end
+
   test "list_accounts raises other /accounts errors without trying /accounts/all" do
     configure_oauth!
     provider = Provider::Snaptrade.new(fake_item)

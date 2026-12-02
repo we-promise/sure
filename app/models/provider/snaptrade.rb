@@ -539,11 +539,7 @@ class Provider::Snaptrade
         raise ApiError.new(message)
       end
 
-      institution_names = Array(list_connections).each_with_object({}) do |connection, names|
-        next unless connection.is_a?(Hash)
-
-        names[connection["id"].to_s] = connection.dig("brokerage", "name")
-      end
+      institution_names = institution_names_by_connection
 
       # A non-Hash row passes through unchanged, so the importer records it as
       # it would for GET /accounts.
@@ -559,6 +555,27 @@ class Provider::Snaptrade
           "balance" => { "total" => account["net_value"] }.compact
         )
       end
+    end
+
+    # The names are only for display, so a failed lookup is logged and the
+    # accounts already fetched are still imported; their stored names stay.
+    def institution_names_by_connection
+      Array(list_connections).each_with_object({}) do |connection, names|
+        next unless connection.is_a?(Hash)
+
+        names[connection["id"].to_s] = connection.dig("brokerage", "name")
+      end
+    rescue ApiError => e
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: :warn,
+        message: "SnapTrade connections lookup failed; keeping stored institution names: #{e.message}",
+        source: "Provider::Snaptrade",
+        provider_key: "snaptrade",
+        family: snaptrade_item.try(:family),
+        metadata: { snaptrade_item_id: snaptrade_item.try(:id) }
+      )
+      {}
     end
 
     def unsupported_instrument?(position)

@@ -74,6 +74,23 @@ class SnaptradeAccountTest < ActiveSupport::TestCase
     end
   end
 
+  test "upsert_from_snaptrade! keeps the stored currency and brokerage name when the listing has neither" do
+    account = SnaptradeAccount.create!(
+      snaptrade_item: @item_a,
+      snaptrade_account_id: "cad_account",
+      name: "TFSA",
+      brokerage_name: "Wealthsimple",
+      currency: "CAD",
+      current_balance: 100
+    )
+
+    account.upsert_from_snaptrade!({ "id" => "cad_account", "name" => "TFSA", "balance" => {} })
+    account.reload
+
+    assert_equal "CAD", account.currency
+    assert_equal "Wealthsimple", account.brokerage_name
+  end
+
   test "suggested_account_type maps SnapTrade account categories" do
     account = SnaptradeAccount.new(snaptrade_item: @item_a, name: "Account", currency: "USD")
 

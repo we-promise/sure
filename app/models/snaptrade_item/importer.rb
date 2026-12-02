@@ -86,8 +86,8 @@ class SnaptradeItem::Importer
       accounts_data.each do |account_data|
         begin
           import_account(account_data)
-          if account_data["id"].to_s.present?
-            upstream_account_ids << account_data["id"].to_s
+          if (account_id = account_id_from(account_data))
+            upstream_account_ids << account_id
           else
             all_accounts_identified = false
           end
@@ -107,8 +107,8 @@ class SnaptradeItem::Importer
 
     def import_account(account_data)
       # Find or create the SnaptradeAccount by SnapTrade's account ID
-      snaptrade_account_id = account_data["id"].to_s
-      return if snaptrade_account_id.blank?
+      snaptrade_account_id = account_id_from(account_data)
+      return if snaptrade_account_id.nil?
 
       snaptrade_account = snaptrade_item.snaptrade_accounts.find_or_initialize_by(
         snaptrade_account_id: snaptrade_account_id
@@ -418,6 +418,13 @@ class SnaptradeItem::Importer
       }.compact
       stats["errors"] = stats["errors"].last(10)
       stats["total_errors"] = stats.fetch("total_errors", 0) + 1
+    end
+
+    # SnapTrade account IDs are nonblank strings. Anything else (nil, "", " ",
+    # or an Array whose to_s is "[]") is treated as a row without an ID.
+    def account_id_from(account_data)
+      account_id = account_data["id"]
+      account_id if account_id.is_a?(String) && account_id.present?
     end
 
     # Called from register_error, so it must not raise on a malformed row: an

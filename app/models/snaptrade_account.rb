@@ -105,8 +105,9 @@ class SnaptradeAccount < ApplicationRecord
     balance_data = (data[:balance] || {}).with_indifferent_access
     total_balance = (balance_data[:total] || {}).with_indifferent_access
 
-    # Institution name can be at top level or in meta
-    institution_name = data[:institution_name] || meta_data[:institution_name]
+    # Institution name can be at top level or in meta. A listing without one
+    # (GET /accounts/all when the connection lookup failed) keeps the stored name.
+    institution_name = data[:institution_name] || meta_data[:institution_name] || brokerage_name
 
     # brokerage_authorization is just a string ID, not an object
     auth_id = data[:brokerage_authorization]
@@ -118,7 +119,9 @@ class SnaptradeAccount < ApplicationRecord
       account_number: data[:number],
       name: data[:name] || "#{institution_name} Account",
       brokerage_name: institution_name,
-      currency: extract_currency_code(total_balance[:currency]) || "USD",
+      # Without a balance currency, keep the known one: the cash balance is
+      # stored against it, so defaulting to USD would relabel a CAD balance.
+      currency: extract_currency_code(total_balance[:currency]) || currency.presence || "USD",
       account_type: meta_data[:type] || data[:raw_type],
       account_status: data[:status],
       current_balance: total_balance[:amount],
