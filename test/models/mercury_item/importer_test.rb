@@ -133,18 +133,24 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert_equal %w[tx_old], mercury_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
   end
 
-  test "a later page that is not a Hash leaves the stored transactions unchanged" do
-    _account, mercury_account = create_linked_account("acc_bad_page", raw_transactions: [ tx_payload("tx_old") ])
-    use_paging_provider("acc_bad_page")
-    MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
-    expect_page("acc_bad_page", offset: 0, limit: 2, ids: %w[tx_1 tx_2])
-    @provider.expects(:get_account_transactions).with("acc_bad_page", has_entries(offset: 2, limit: 2)).returns("<html>")
+  [ "<html>", { error: "temporary failure" }, { transactions: nil }, { transactions: {} } ].each do |page|
+    test "rejects a malformed later page (#{page.inspect}) without storing earlier pages" do
+      _account, mercury_account = create_linked_account("acc_bad_page", raw_transactions: [ tx_payload("tx_old") ])
+      original_payload = mercury_account.reload.raw_transactions_payload
+      use_paging_provider("acc_bad_page")
+      MercuryItem::Importer.any_instance.stubs(:transactions_page_size).returns(2)
+      expect_page("acc_bad_page", offset: 0, limit: 2, ids: %w[tx_1 tx_2])
+      @provider.expects(:get_account_transactions).with("acc_bad_page", has_entries(offset: 2, limit: 2)).returns(page)
 
-    result = run_import
+      result = run_import
 
-    assert_not result[:success]
-    assert_equal 1, result[:transactions_failed]
-    assert_equal %w[tx_old], mercury_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+      assert_not result[:success]
+      assert_equal 1, result[:transactions_failed]
+      assert_equal 0, result[:transactions_imported]
+      assert_equal original_payload, mercury_account.reload.raw_transactions_payload
+      entry = DebugLogEntry.where(account_provider: mercury_account.account_provider, category: "provider_sync_error").sole
+      assert_equal 2, entry.metadata["offset"]
+    end
   end
 
   test "paging stops at the page cap when every page is full of new transactions" do
@@ -157,8 +163,9 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
              .returns(*pages)
 
     assert_difference -> { DebugLogEntry.where(category: "provider_sync_warning").count }, 1 do
-      run_import
+      assert_not run_import[:success]
     end
+    assert_empty mercury_account.reload.raw_transactions_payload
 
     entry = DebugLogEntry.where(category: "provider_sync_warning").recent.first
     assert_equal [ "mercury", "warn", mercury_account.account_provider ], [ entry.provider_key, entry.level, entry.account_provider ]
@@ -176,13 +183,13 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
              .returns({ transactions: [ tx_payload("tx_1"), tx_payload("tx_2") ] })
 
     assert_difference -> { DebugLogEntry.where(category: "provider_sync_warning", source: MercuryItem::Importer.name).count }, 1 do
-      run_import
+      assert_not run_import[:success]
     end
 
     warning = DebugLogEntry.where(category: "provider_sync_warning", source: MercuryItem::Importer.name).sole
     assert_equal "Stopped paging transactions: a full page repeated earlier ids; later transactions may not be fetched", warning.message
     assert_equal 2, warning.metadata["offset"]
-    assert_equal %w[tx_1 tx_2], mercury_account.reload.raw_transactions_payload.map { |tx| tx["id"] }
+    assert_empty mercury_account.reload.raw_transactions_payload
   end
 
   # ---------------------------------------------------------------------------

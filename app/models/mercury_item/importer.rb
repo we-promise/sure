@@ -195,7 +195,8 @@ class MercuryItem::Importer
     end
 
     def fetch_and_store_transactions(mercury_account)
-      start_date = determine_sync_start_date(mercury_account)
+      start_date = transaction_window_start(mercury_account)
+      fetched_on = Date.current
       Rails.logger.info "MercuryItem::Importer - Fetching transactions for account #{mercury_account.account_id} from #{start_date}"
 
       begin
@@ -210,66 +211,12 @@ class MercuryItem::Importer
         transactions_count = transactions_data[:transactions]&.count || 0
         Rails.logger.info "MercuryItem::Importer - Fetched #{transactions_count} transactions for account #{mercury_account.account_id}"
 
-        # Store transactions in the account
-        if transactions_data[:transactions].present?
-          begin
-            existing_transactions = mercury_account.raw_transactions_payload.to_a
-
-            # Build a map of existing transaction IDs for efficient lookup
-            existing_by_id = existing_transactions.index_by { |tx| tx.with_indifferent_access[:id] }
-
-            new_transactions = []
-            updated_transactions = []
-
-            transactions_data[:transactions].each do |tx|
-              next unless tx.is_a?(Hash)
-
-              tx_data = tx.with_indifferent_access
-              tx_id   = tx_data[:id]
-              next unless tx_id.present?
-
-              if existing_by_id.key?(tx_id)
-                existing = existing_by_id[tx_id].with_indifferent_access
-                # Mercury reuses the same transaction ID when a pending entry posts.
-                # Replace the stored copy so the processor clears the pending flag.
-                if existing[:status] == "pending" && tx_data[:status] != "pending"
-                  existing_by_id[tx_id] = tx
-                  updated_transactions << tx_id
-                end
-              else
-                new_transactions << tx
-              end
-            end
-
-            if new_transactions.any? || updated_transactions.any?
-              merged = existing_by_id.values + new_transactions
-              DebugLogEntry.capture(
-                category: "provider_sync",
-                level: "info",
-                message: "Storing #{new_transactions.count} new, #{updated_transactions.count} status-updated transactions for account #{mercury_account.account_id}",
-                source: self.class.name,
-                provider_key: "mercury",
-                family: mercury_item.family,
-                metadata: { account_id: mercury_account.account_id, new_count: new_transactions.count, updated_count: updated_transactions.count }
-              )
-              mercury_account.upsert_mercury_transactions_snapshot!(merged)
-            else
-              DebugLogEntry.capture(
-                category: "provider_sync",
-                level: "info",
-                message: "No new or updated transactions for account #{mercury_account.account_id}",
-                source: self.class.name,
-                provider_key: "mercury",
-                family: mercury_item.family,
-                metadata: { account_id: mercury_account.account_id }
-              )
-            end
-          rescue => e
-            Rails.logger.error "MercuryItem::Importer - Failed to store transactions for account #{mercury_account.account_id}: #{e.message}"
-            return { success: false, transactions_count: 0, error: "Failed to store transactions: #{e.message}" }
+        mercury_account.with_lock do
+          store_transactions(mercury_account, transactions_data[:transactions]) if transactions_count.positive?
+          resume_from = mercury_account.transactions_sync_start_date
+          if start_date <= resume_from
+            mercury_account.update!(transactions_sync_start_date: [ resume_from, fetched_on - 7.days ].max)
           end
-        else
-          Rails.logger.info "MercuryItem::Importer - No transactions to store for account #{mercury_account.account_id}"
         end
 
         { success: true, transactions_count: transactions_count }
@@ -286,6 +233,60 @@ class MercuryItem::Importer
       end
     end
 
+    def store_transactions(mercury_account, transactions)
+      existing_transactions = mercury_account.raw_transactions_payload.to_a
+
+      # Build a map of existing transaction IDs for efficient lookup
+      existing_by_id = existing_transactions.index_by { |tx| tx.with_indifferent_access[:id] }
+
+      new_transactions = []
+      updated_transactions = []
+
+      transactions.each do |tx|
+        next unless tx.is_a?(Hash)
+
+        tx_data = tx.with_indifferent_access
+        tx_id   = tx_data[:id]
+        next unless tx_id.present?
+
+        if existing_by_id.key?(tx_id)
+          existing = existing_by_id[tx_id].with_indifferent_access
+          # Mercury reuses the same transaction ID when a pending entry posts.
+          # Replace the stored copy so the processor clears the pending flag.
+          if existing[:status] == "pending" && tx_data[:status] != "pending"
+            existing_by_id[tx_id] = tx
+            updated_transactions << tx_id
+          end
+        else
+          new_transactions << tx
+        end
+      end
+
+      if new_transactions.any? || updated_transactions.any?
+        merged = existing_by_id.values + new_transactions
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: "info",
+          message: "Storing #{new_transactions.count} new, #{updated_transactions.count} status-updated transactions for account #{mercury_account.account_id}",
+          source: self.class.name,
+          provider_key: "mercury",
+          family: mercury_item.family,
+          metadata: { account_id: mercury_account.account_id, new_count: new_transactions.count, updated_count: updated_transactions.count }
+        )
+        mercury_account.upsert_mercury_transactions_snapshot!(merged)
+      else
+        DebugLogEntry.capture(
+          category: "provider_sync",
+          level: "info",
+          message: "No new or updated transactions for account #{mercury_account.account_id}",
+          source: self.class.name,
+          provider_key: "mercury",
+          family: mercury_item.family,
+          metadata: { account_id: mercury_account.account_id }
+        )
+      end
+    end
+
     # Every page from start_date, each transaction id once. A short page is the
     # last: Mercury does not document what the response's total counts. A full
     # page with no new ids ends it too, with a warning, for an API that ignores
@@ -295,15 +296,28 @@ class MercuryItem::Importer
       seen_ids = Set.new
 
       MAX_TRANSACTION_PAGES.times do |page|
+        offset = page * transactions_page_size
         data = mercury_provider.get_account_transactions(
           mercury_account.account_id,
           start_date: start_date,
-          offset: page * transactions_page_size,
+          offset: offset,
           limit: transactions_page_size
         )
-        return nil unless data.is_a?(Hash)
+        unless data.is_a?(Hash) && data[:transactions].is_a?(Array)
+          DebugLogEntry.capture(
+            category: "provider_sync_error",
+            level: "error",
+            message: "Mercury transaction page did not contain a transactions array",
+            source: self.class.name,
+            provider_key: "mercury",
+            family: mercury_item.family,
+            account_provider: mercury_account.account_provider,
+            metadata: { mercury_item_id: mercury_item.id, account_id: mercury_account.account_id, offset: offset }
+          )
+          return nil
+        end
 
-        batch = data[:transactions].to_a
+        batch = data[:transactions]
         transactions.concat(batch)
         return { transactions: unique_transactions(transactions) } if batch.size < transactions_page_size
 
@@ -318,9 +332,9 @@ class MercuryItem::Importer
             provider_key: "mercury",
             family: mercury_item.family,
             account_provider: mercury_account.account_provider,
-            metadata: { mercury_item_id: mercury_item.id, account_id: mercury_account.account_id, offset: page * transactions_page_size, page_size: transactions_page_size }
+            metadata: { mercury_item_id: mercury_item.id, account_id: mercury_account.account_id, offset: offset, page_size: transactions_page_size }
           )
-          return { transactions: unique_transactions(transactions) }
+          raise Provider::Mercury::MercuryError.new("Mercury repeated a full transaction page", :incomplete_pagination)
         end
 
         seen_ids.merge(new_ids)
@@ -337,7 +351,7 @@ class MercuryItem::Importer
         account_provider: mercury_account.account_provider,
         metadata: { mercury_item_id: mercury_item.id, account_id: mercury_account.account_id, pages: MAX_TRANSACTION_PAGES, page_size: transactions_page_size }
       )
-      { transactions: unique_transactions(transactions) }
+      raise Provider::Mercury::MercuryError.new("Mercury transaction page limit reached", :incomplete_pagination)
     end
 
     def unique_transactions(transactions)
@@ -348,32 +362,25 @@ class MercuryItem::Importer
       TRANSACTIONS_PAGE_SIZE
     end
 
-    def determine_sync_start_date(mercury_account)
-      return sync_start_date if sync_start_date.present?
-
-      # Check if this account has any stored transactions
-      # If not, treat it as a first sync for this account even if the item has been synced before
-      has_stored_transactions = mercury_account.raw_transactions_payload.to_a.any?
-
-      if has_stored_transactions
-        # Account has been synced before, use item-level logic with buffer
-        # For subsequent syncs, fetch from last sync date with a buffer
-        if mercury_item.last_synced_at
-          mercury_item.last_synced_at - 7.days
-        else
-          # Fallback if item hasn't been synced but account has transactions
-          90.days.ago
-        end
-      else
-        # Account has no stored transactions - this is a first sync for this account
-        # Use account creation date or a generous historical window
-        account_baseline = mercury_account.created_at || Time.current
-        first_sync_window = [ account_baseline - 7.days, 90.days.ago ].max
-
-        # Use the more recent of: (account created - 7 days) or (90 days ago)
-        # This caps old accounts at 90 days while respecting recent account creation dates
-        first_sync_window
+    # Pin the earliest unverified date before the request. Failed fetches and
+    # successful explicit windows starting later must leave it available to retry.
+    def transaction_window_start(account)
+      account.with_lock do
+        resume_from = account.transactions_sync_start_date || initial_sync_start_date(account)
+        start_date = sync_start_date&.to_date || resume_from
+        earliest = [ resume_from, start_date ].min
+        account.update!(transactions_sync_start_date: earliest) unless account.transactions_sync_start_date == earliest
+        start_date
       end
+    end
+
+    def initial_sync_start_date(account)
+      if account.raw_transactions_payload.present?
+        last_sync = mercury_item.last_synced_at
+        return last_sync ? last_sync.to_date - 7.days : 90.days.ago.to_date
+      end
+
+      [ account.created_at.to_date - 7.days, 90.days.ago.to_date ].max
     end
 
     def handle_error(error_message)
