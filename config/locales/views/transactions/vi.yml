@@ -405,6 +405,7 @@ vi:
           ai_history: Lịch sử AI
           attachment_with: Có đính kèm
           attachment_without: Không đính kèm
+          budget: "Ngân sách: %{name}"
         attachment_filter:
           with: Có đính kèm
           without: Không đính kèm

@@ -5,13 +5,6 @@ vi:
     enable_banking_history_truncated:
       one: "Enable Banking: toàn bộ lịch sử giao dịch của %{count} tài khoản không lấy được, nên giao dịch cũ hơn có thể thiếu"
       other: "Enable Banking: toàn bộ lịch sử giao dịch của %{count} tài khoản không lấy được, nên giao dịch cũ hơn có thể thiếu"
-    lunchflow_accounts_failed:
-      one: "Nhập Lunchflow: %{count} tài khoản cập nhật thất bại"
-      other: "Nhập Lunchflow: %{count} tài khoản cập nhật thất bại"
-    lunchflow_transactions_failed:
-      one: "Nhập Lunchflow: lấy giao dịch thất bại cho %{count} tài khoản"
-      other: "Nhập Lunchflow: lấy giao dịch thất bại cho %{count} tài khoản"
-    lunchflow_import_error: "Nhập Lunchflow: %{error}"
     truelayer_accounts_failed:
       one: "Nhập TrueLayer: %{count} tài khoản cập nhật thất bại"
       other: "Nhập TrueLayer: %{count} tài khoản cập nhật thất bại"

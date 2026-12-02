@@ -31,6 +31,10 @@ vi:
       operator_subtract: Trừ
       operator_multiply: Nhân
       operator_divide: Chia
+      operator_equals: Tính
+      calculator_show: Hiện máy tính
+      calculator_hide: Ẩn máy tính
+      expression_placeholder: "vd: %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: Tính tỷ giá ngoại tệ
       convert_tab: Chuyển đổi với tỷ giá
