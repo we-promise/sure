@@ -38,11 +38,6 @@ class BunqItem::Importer
       import_account_data(bunq_account, credentials)
     end
 
-    # Both legs of a move between the item's own accounts are only in the database once
-    # every linked account has been processed, and the peer account may only be synced
-    # later, so this runs on every sync and links whatever has become linkable.
-    BunqItem::SelfTransferLinker.new(bunq_item, stats: stats).link!
-
     # Update raw payload on the item
     bunq_item.upsert_bunq_snapshot!(stats)
   rescue Provider::Bunq::AuthenticationError, Provider::Bunq::IpNotWhitelistedError
