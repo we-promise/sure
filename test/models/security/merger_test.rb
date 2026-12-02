@@ -159,6 +159,20 @@ class Security::MergerTest < ActiveSupport::TestCase
     assert_empty rolled_back_ids, "a rolled-back group adds no accounts to sync"
   end
 
+  test "a failed sync dispatch is captured in the debug log and the rest still go out" do
+    first, second = [ @account, accounts(:depository) ].sort_by(&:id)
+    Account.any_instance.expects(:sync_later).twice.raises(RuntimeError, "queue down").then.returns(nil)
+
+    assert_difference -> { DebugLogEntry.count }, 1 do
+      Security::Merger.sync_accounts(Set[first.id, second.id])
+    end
+
+    entry = DebugLogEntry.recent.first
+    assert_equal [ "sync", "error", "Security::Merger" ], [ entry.category, entry.level, entry.source ]
+    assert_equal [ first.id, first.family_id ], [ entry.account_id, entry.family_id ]
+    assert_equal({ "error_class" => "RuntimeError", "error_message" => "queue down" }, entry.metadata)
+  end
+
   test "a group keeps the most recently written holding when two sources collide" do
     Account.any_instance.stubs(:sync_later)
 

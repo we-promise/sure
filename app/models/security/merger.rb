@@ -32,13 +32,22 @@ class Security::Merger
     counts
   end
 
-  # Queues one sync per account. A failed dispatch is logged and the rest
-  # still go out: the merges are committed, so a rerun cannot repeat them.
+  # Queues one sync per account. A failed dispatch is recorded in the debug
+  # log and the rest still go out: the merges are committed, so a rerun
+  # cannot rediscover the account.
   def self.sync_accounts(account_ids)
     Account.where(id: account_ids.to_a).find_each do |account|
       account.sync_later
     rescue StandardError => e
       Rails.logger.error("Security merge: sync dispatch failed for account #{account.id}: #{e.message}")
+      DebugLogEntry.capture(
+        category: "sync",
+        level: "error",
+        message: "Sync dispatch failed after a security merge",
+        source: name,
+        account: account,
+        metadata: { error_class: e.class.name, error_message: e.message }
+      )
     end
   end
 
