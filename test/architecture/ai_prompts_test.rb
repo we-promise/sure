@@ -31,6 +31,11 @@ class AiPromptsTest < ActiveSupport::TestCase
     "bill_setup_anthropic" => [ "propose the bill's configuration via the\nreport_bill_setup tool.", "propose the bill's configuration." ]
   }.freeze
 
+  # Fixes to today's text: the weekday numbering that main's Anthropic schema carried.
+  FIXED = {
+    "bill_setup_anthropic" => [ "weekday\n  only for", "weekday\n  (0=Sunday) only for" ]
+  }.freeze
+
   FEATURES = {
     "categorize_transactions" => [ :categorize, { transactions: TRANSACTIONS, categories: CATEGORIES } ],
     "detect_merchants" => [ :detect_merchants, { transactions: TRANSACTIONS, merchants: USER_MERCHANTS } ],
@@ -44,8 +49,9 @@ class AiPromptsTest < ActiveSupport::TestCase
 
   def golden(variant, part, name: variant)
     text = GOLDEN.join("#{variant}.#{part}.txt").read
-    old, new = TOOL_SENTENCE_REMOVED[name] if part == "instructions"
-    old ? text.sub(old, new) : text
+    return text unless part == "instructions"
+
+    [ TOOL_SENTENCE_REMOVED[name], FIXED[name] ].compact.reduce(text) { |fixed, (old, new)| fixed.sub(old, new) }
   end
 
   FEATURES.each do |base, (feature, locals)|
