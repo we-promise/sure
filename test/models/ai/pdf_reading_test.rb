@@ -188,6 +188,28 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a page whose text layer holds only Unicode spaces counts as blank, with no unit built for it" do
+    reader = reading(@bac)
+    pages = [ "Statement body", " ", " 　\n" ]
+
+    units, _source, blank_pages = reader.send(:text_units, pages)
+
+    assert_equal [ 2, 3 ], blank_pages
+    assert_equal [ 1 ], units.map(&:first_page).uniq
+  end
+
+  test "a text layer whose scanned page holds only a no-break space keeps the extraction incomplete" do
+    stub_ai(:extract_pdf, returns: statement(BAC_ROWS))
+    Pdf::TextExtractor.stubs(:pages).returns([ "Cardpayment-HighStPetrolStation", " " ])
+    Pdf::PageImages.stubs(:page_count).returns(2)
+
+    with_reading_routes(text_model) do
+      outcome = reading(@bac).extract(read_as: :text)
+
+      assert_equal false, outcome.checks.complete, "the second page may be a scan with transactions"
+    end
+  end
+
   test "when nothing passes, the best extraction is kept and flagged, never dropped" do
     skip_without_pdftoppm
     missing = BAC_ROWS.drop(1)
