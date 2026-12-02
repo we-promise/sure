@@ -11,6 +11,18 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
     assert_match "page 1 would be 900 million pixels at 150 dpi", error.message
   end
 
+  test "a page pdftoppm couldn't allocate is caught, not sent as 1x1" do
+    Dir.mktmpdir do |dir|
+      one_pixel = Base64.decode64("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+      File.binwrite(File.join(dir, "1x1.png"), one_pixel)
+      binary = fake_pdftoppm(dir, %(for last; do :; done; cp #{dir}/1x1.png "$last-1.png"))
+
+      error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(statement("bac_ocr"), binary:) }
+      assert_equal :blank_page, error.code
+      assert_equal "pdftoppm rendered page 1 as 1x1", error.message
+    end
+  end
+
   test "pdftoppm gets an empty environment: no keys or database URL" do
     Dir.mktmpdir do |dir|
       binary = fake_pdftoppm(dir, "env > #{dir}/env; exit 1")

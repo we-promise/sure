@@ -309,5 +309,7 @@ VCR.configure do |config|
     body = body.gsub(AiTestHelper::INLINE_FILE, '\\1<FILE>') if body&.match?(AiTestHelper::INLINE_FILE)
     body = AiTestHelper.redact_base64_sources(body) if body&.include?('"base64"')
     interaction.request.body = body
+    # A gateway's session or routing cookie isn't needed to replay and isn't ours to publish.
+    interaction.response.headers.delete("Set-Cookie")
   end
 end

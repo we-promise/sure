@@ -36,6 +36,12 @@ class AiTransportEmbedTest < ActiveSupport::TestCase
     assert_match(/Expected 2 embeddings, got 1/, error.message)
   end
 
+  test "a vector of the wrong size is InvalidOutput" do
+    stub_embeddings(rows([ 0.1, 0.2 ]))
+
+    assert_raises(Ai::Error::InvalidOutput) { embed([ "only" ]) }
+  end
+
   test "a single-text probe with extra vectors is InvalidOutput" do
     # RubyLLM skips its own count check when the input is a string, so this guard is the only
     # thing stopping an extra vector from being treated as the probe's answer.
@@ -46,6 +52,19 @@ class AiTransportEmbedTest < ActiveSupport::TestCase
 
     error = assert_raises(Ai::Error::InvalidOutput) { Ai::Transport.for(endpoint).probe(model, :embedding) }
     assert_match(/expected 1 vectors, got 2/, error.message)
+  end
+
+  test "one embed.ai event per call, without the texts, and a usage row under the feature" do
+    stub_embeddings(rows([ 0.1, 0.2, 0.3 ], [ 0.4, 0.5, 0.6 ]))
+
+    events = capture_ai_events { embed([ "ACME PAYROLL", "RENT" ], family: @family) }
+
+    event = events.sole
+    assert_equal "embed.ai", event.name
+    assert_equal({ items: 2 }, event.payload[:request])
+    assert_equal({ vectors: 2, dimensions: 3 }, event.payload[:output])
+    assert_not_includes event.payload.to_s, "ACME"
+    assert_equal [ "embed" ], @family.llm_usages.where(operation: "embed").pluck(:operation)
   end
 
   test "Ai::Embeddings indexes in batches of 50 on the embed route and queries under search_documents" do
