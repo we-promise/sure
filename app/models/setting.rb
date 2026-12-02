@@ -56,7 +56,7 @@ class Setting < RailsSettings::Base
   # (categorization, merchants) in turns. On: prompt work first, for an install with few families
   # and a local model, where a document someone uploaded shouldn't wait for an import's
   # categorization. Read by Ai::LaneFetch on every fetch.
-  field :ai_prompt_before_background, type: :boolean, default: ENV["AI_PROMPT_BEFORE_BACKGROUND"] == "true"
+  field :ai_local_chat_first, type: :boolean, default: ENV["AI_LOCAL_CHAT_FIRST"] == "true"
   field :external_assistant_url, type: :string
   field :external_assistant_token, type: :string
   field :external_assistant_model, type: :string

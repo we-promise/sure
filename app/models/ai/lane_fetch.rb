@@ -2,8 +2,8 @@ require "sidekiq/fetch"
 
 # Sidekiq's fetch for every capsule (through ChatReservation::Fetch). The ai capsule's queues weigh
 # the same in config/sidekiq.yml, so Sidekiq takes them in random order and prompt and background
-# work take turns. An install with few families and a local model can turn on
-# Setting.ai_prompt_before_background: the AI queues are then taken in lane order (interactive,
+# work take turns. One household on a local model can turn on
+# Setting.ai_local_chat_first: the AI queues are then taken in lane order (interactive,
 # prompt, background, each lane's own queue before its legacy one), so background work waits while
 # prompt work is queued. Sidekiq builds the queue list on every fetch, so the setting applies
 # without a restart.
@@ -13,7 +13,7 @@ class Ai::LaneFetch < Sidekiq::BasicFetch
   def queues_cmd
     queues = super
     ai, others = queues.partition { lane_rank(_1) }
-    return queues unless ai.many? && Setting.ai_prompt_before_background
+    return queues unless ai.many? && Setting.ai_local_chat_first
 
     ai.sort_by { lane_rank(_1) } + others
   end

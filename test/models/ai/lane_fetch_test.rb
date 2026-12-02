@@ -4,10 +4,10 @@ require "sidekiq/capsule"
 class Ai::LaneFetchTest < ActiveSupport::TestCase
   AI_QUEUES = [ [ "ai_high_priority", 1 ], [ "ai_prompt", 1 ], [ "ai_background", 1 ], [ "ai_low_priority", 1 ] ].freeze
 
-  teardown { Setting.ai_prompt_before_background = false }
+  teardown { Setting.ai_local_chat_first = false }
 
   test "by default prompt and background work take turns" do
-    Setting.ai_prompt_before_background = false
+    Setting.ai_local_chat_first = false
     fetch = fetch_for(AI_QUEUES)
 
     firsts = 50.times.map { fetch.queues_cmd.first }
@@ -16,8 +16,8 @@ class Ai::LaneFetchTest < ActiveSupport::TestCase
     assert_includes firsts, "queue:ai_background"
   end
 
-  test "with prompt before background, the AI queues are taken in lane order" do
-    Setting.ai_prompt_before_background = true
+  test "with local chat first, the AI queues are taken in lane order" do
+    Setting.ai_local_chat_first = true
     fetch = fetch_for(AI_QUEUES)
 
     10.times do
@@ -26,14 +26,14 @@ class Ai::LaneFetchTest < ActiveSupport::TestCase
   end
 
   test "the default capsule's queues are left alone" do
-    Setting.ai_prompt_before_background = true
-    Setting.expects(:ai_prompt_before_background).never
+    Setting.ai_local_chat_first = true
+    Setting.expects(:ai_local_chat_first).never
 
     assert_equal %w[queue:default], fetch_for([ "default" ]).queues_cmd
   end
 
   test "the chat reservation's fetch orders the lanes too" do
-    Setting.ai_prompt_before_background = true
+    Setting.ai_local_chat_first = true
     capsule = capsule_for(AI_QUEUES)
 
     assert_equal %w[queue:ai_high_priority queue:ai_prompt queue:ai_background queue:ai_low_priority],
