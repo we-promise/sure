@@ -3,13 +3,14 @@
 require "test_helper"
 require "rake"
 
-RakeTaskTestHelper.load_task("data_migration:migrate_duplicate_securities", "data_migration")
-
 class MigrateDuplicateSecuritiesTest < ActiveSupport::TestCase
   include EntriesTestHelper
 
   setup do
-    RakeTaskTestHelper.prepare("data_migration:migrate_duplicate_securities")
+    # The other data_migration tasks' tests load every task; loading this one
+    # file alone would make a later load_tasks define its tasks twice.
+    Rails.application.load_tasks unless Rake::Task.task_defined?("data_migration:migrate_duplicate_securities")
+    Rake::Task["data_migration:migrate_duplicate_securities"].reenable
     # Duplicates cannot be written while the unique index and validation
     # stand; the index is dropped inside the test's transaction and the row
     # saved without validation.
