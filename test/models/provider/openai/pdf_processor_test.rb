@@ -102,6 +102,56 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
     assert_equal expected, processor.process
   end
 
+  test "vision marks the result when a statement is longer than the page cap" do
+    client = mock
+    client.expects(:chat).returns(
+      "choices" => [ { "message" => { "content" => {
+        document_type: "bank_statement",
+        summary: "Statement",
+        extracted_data: { "transaction_count" => 10, "closing_balance" => 500 }
+      }.to_json } } ],
+      "usage" => { "prompt_tokens" => 10, "completion_tokens" => 20, "total_tokens" => 30 }
+    )
+    processor = Provider::Openai::PdfProcessor.new(
+      client,
+      model: "gpt-4.1",
+      pdf_content: @pdf_content,
+      max_response_tokens: 512,
+      processing_mode: :vision
+    )
+    processor.stubs(:convert_pdf_to_images).returns(Array.new(7, "synthetic-image"))
+
+    result = processor.process
+
+    assert_equal "Statement Only the first 5 of 7 pages were analyzed.", result.summary
+    assert_equal 5, result.extracted_data["pages_analyzed"]
+    assert_equal 7, result.extracted_data["pages_total"]
+    assert_equal 10, result.extracted_data["transaction_count"]
+  end
+
+  test "vision leaves a short statement unmarked" do
+    client = mock
+    client.expects(:chat).returns(
+      "choices" => [ { "message" => { "content" => {
+        document_type: "bank_statement", summary: "Statement", extracted_data: {}
+      }.to_json } } ],
+      "usage" => { "prompt_tokens" => 10, "completion_tokens" => 20, "total_tokens" => 30 }
+    )
+    processor = Provider::Openai::PdfProcessor.new(
+      client,
+      model: "gpt-4.1",
+      pdf_content: @pdf_content,
+      max_response_tokens: 512,
+      processing_mode: :vision
+    )
+    processor.stubs(:convert_pdf_to_images).returns(Array.new(3, "synthetic-image"))
+
+    result = processor.process
+
+    assert_equal "Statement", result.summary
+    refute result.extracted_data.key?("pages_analyzed")
+  end
+
   test "vision mode exercises only vision processing" do
     expected = Provider::LlmConcept::PdfProcessingResult.new(
       summary: "Synthetic PDF",

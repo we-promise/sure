@@ -5,6 +5,10 @@ class Provider::Openai::PdfProcessor
   attr_reader :client, :model, :pdf_content, :custom_provider, :langfuse_trace, :family, :max_response_tokens,
               :processing_mode, :json_mode
 
+  # Vision requests carry at most this many page images. Kept as a constant so
+  # the result can say when a document was only partly analyzed.
+  MAX_VISION_PAGES = 5
+
   def initialize(client, model: "", pdf_content: nil, custom_provider: false, langfuse_trace: nil, family: nil,
                  max_response_tokens:, processing_mode: :auto, json_mode: nil)
     @client = client
@@ -166,9 +170,9 @@ class Provider::Openai::PdfProcessor
       images_base64 = convert_pdf_to_images
       raise Provider::Openai::Error, "Could not convert PDF to images" if images_base64.blank?
 
-      # Build message content with images (max 5 pages to avoid token limits)
+      # Build message content with images (capped to avoid token limits)
       content = []
-      images_base64.first(5).each do |img_base64|
+      images_base64.first(MAX_VISION_PAGES).each do |img_base64|
         content << {
           type: "image_url",
           image_url: {
@@ -179,7 +183,7 @@ class Provider::Openai::PdfProcessor
       end
       content << {
         type: "text",
-        text: "Please analyze this PDF document (#{images_base64.size} pages total, showing first #{[ images_base64.size, 5 ].min}) and respond with valid JSON only."
+        text: "Please analyze this PDF document (#{images_base64.size} pages total, showing first #{[ images_base64.size, MAX_VISION_PAGES ].min}) and respond with valid JSON only."
       }
 
       # Note: response_format is not compatible with vision, so we ask for JSON in the prompt
@@ -207,7 +211,26 @@ class Provider::Openai::PdfProcessor
         metadata: { pdf_size: pdf_content&.bytesize, pages: images_base64.size }
       )
 
-      parse_response_generic(response)
+      result, usage = parse_response_generic(response)
+      [ mark_partial_pages(result, total_pages: images_base64.size), usage ]
+    end
+
+    # The request carries at most MAX_VISION_PAGES images. A longer statement
+    # would otherwise come back with balances and counts for part of the
+    # document while looking like a complete reading.
+    def mark_partial_pages(result, total_pages:)
+      return result if total_pages <= MAX_VISION_PAGES
+
+      result.with(
+        summary: [
+          result.summary,
+          "Only the first #{MAX_VISION_PAGES} of #{total_pages} pages were analyzed."
+        ].compact_blank.join(" "),
+        extracted_data: result.extracted_data.merge(
+          "pages_analyzed" => MAX_VISION_PAGES,
+          "pages_total" => total_pages
+        )
+      )
     end
 
     # Render each PDF page to a base64-encoded PNG using pdftoppm
