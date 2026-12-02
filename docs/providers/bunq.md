@@ -62,9 +62,23 @@ Each sync then reads the **payments** (booked movements) of every linked account
   expense of `12.50`.
 - The payment's id is the deduplication key, so re-reading a window never duplicates an
   entry. A payment that is later amended updates the entry in place.
-- The description becomes the entry name, with the counterparty's display name as the
-  fallback. Counterparty name, IBAN, `type`/`sub_type`, merchant reference and
-  `balance_after_mutation` are stored under the entry's `bunq` metadata.
+- The entry name combines the two halves: `"{counterparty} - {description}"`, the form
+  SimpleFIN and Plaid also emit. Neither half is a usable title alone — an invoice
+  carries bookkeeping text (`Kundennummer: … Rechnungsnummer: …`), and the counterparty
+  alone would collapse every invoice from one issuer. A move between your own bunq
+  accounts keeps the description alone, because bunq names that counterparty after the
+  account holder. When the description does not fit the 255-character name, the
+  counterparty stays whole, the description is cut with an ellipsis, and the full text
+  goes into the entry's notes.
+- The counterparty becomes a **merchant** (`ProviderMerchant`, source `bunq`), so the
+  row shows the payee beside the account and the merchant pages and filters work. A move
+  between your own accounts gets none. bunq documents no website for a payment, so these
+  merchants start without a logo until one is assigned or the AI merchant detection
+  resolves one.
+- Counterparty name, IBAN, country, `label_user` name, avatar uuid, merchant category
+  code, `is_light`, `type`/`sub_type`, merchant reference and `balance_after_mutation`
+  are stored under the entry's `bunq` metadata. `type` is the payment's own type
+  (`BUNQ`, `EBA_SCT`, `IDEAL`, `SWIFT`, `FIS`), not the object wrapper name.
 - A payment in a currency other than the account's keeps its own currency — the amount
   is only honest in it — and records the pair (`account_currency`, `fx_from`,
   `fx_amount`, `fx_date`) alongside.
@@ -132,8 +146,9 @@ Sandbox steps are above; this is the production check.
    `session-server`; a failure there names the endpoint in `metadata.endpoint`.
 3. Create or link an account from the wizard. Verify the reported balance matches the
    bunq app to the cent, and that the IBAN shown matches the account's.
-4. Open the account and check that payments carry the bunq description, the counterparty
-   name, and (for foreign-currency payments) the `fx_*` pair in the entry's metadata.
+4. Open the account and check that a payment's name reads `"{counterparty} -
+   {description}"`, that the row shows the counterparty as its merchant, and that
+   foreign-currency payments carry the `fx_*` pair in the entry's metadata.
 5. Press sync a second time: the entry count must not change. bunq's payment id is the
    deduplication key, so a re-read updates entries in place.
 6. Revoke the key in the bunq app and sync once. The connection should switch to
@@ -151,6 +166,9 @@ Every non-obvious behaviour above comes from bunq's documentation:
 - Pagination (`count` max 200, `older_id`/`newer_id`) — <https://doc.bunq.com/basics/pagination>
 - Rate limits (3 `GET`s per 3 seconds per IP, exact budget in the `429`) — <https://doc.bunq.com/basics/rate-limits> and <https://doc.bunq.com/basics/errors>
 - Payment objects and their signed amounts — <https://doc.bunq.com/basics/bunq-api-objects/payment>
+- The `Payment` object's own fields, including `counterparty_alias` with its display name,
+  country, `label_user`, avatar, `is_light` and `merchant_category_code` —
+  <https://doc.bunq.com/payment/payment>
 - Monetary account types — <https://doc.bunq.com/basics/bunq-api-objects/monetary-account>
 - Sandbox user endpoint and settled-only feed — <https://doc.bunq.com/basics/environments>
 - Sandbox money via a request to Sugar Daddy — <https://doc.bunq.com/tutorials/your-first-payment/setting-up-a-sandbox-user/getting-sandbox-money-on-the-user-account>

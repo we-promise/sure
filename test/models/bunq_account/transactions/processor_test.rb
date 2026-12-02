@@ -23,7 +23,7 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     entry = account.reload.entries.sole
     assert_equal 12.5, entry.amount.to_f
     assert_equal "26174613", entry.external_id
-    assert_equal "Groceries", entry.name
+    assert_equal "ALBERT HEIJN - Groceries", entry.name
   end
 
   test "stores an incoming payment as a negative amount" do
@@ -46,6 +46,111 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "NL00INGB0000000000", metadata["counterparty_iban"]
     assert_equal "1487.75", metadata["balance_after_mutation"]
     assert_equal "BUNQ", metadata["type"]
+  end
+
+  test "attributes a payment to a provider merchant named after the counterparty" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [ payment ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    merchant = account.reload.entries.sole.transaction.merchant
+    assert_equal "ALBERT HEIJN", merchant.name
+    assert_equal "ProviderMerchant", merchant.type
+    assert_equal "bunq", merchant.source
+  end
+
+  test "reuses one merchant for a counterparty across payments and syncs" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [ payment(id: 1), payment(id: 2) ])
+
+    2.times { BunqAccount::Transactions::Processor.new(@bunq_account).process }
+
+    merchant_ids = account.reload.entries.map { |entry| entry.transaction.merchant_id }.uniq
+    assert_equal 1, merchant_ids.size
+    assert_equal 1, ProviderMerchant.where(source: "bunq").count
+  end
+
+  test "treats counterparty names differing only in case as one merchant" do
+    link
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(id: 1, counterparty_name: "Albert Heijn"),
+      payment(id: 2, counterparty_name: "ALBERT HEIJN")
+    ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal [ "Albert Heijn" ], ProviderMerchant.where(source: "bunq").pluck(:name)
+  end
+
+  test "creates a merchant for a light bunq.me alias" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [ payment(counterparty_name: "Sidsel", is_light: true) ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal "Sidsel", account.reload.entries.sole.transaction.merchant.name
+  end
+
+  test "imports a payment without a counterparty alias and leaves it merchant-less" do
+    account = link
+    payload = payment
+    payload["counterparty_alias"] = nil
+    @bunq_account.update!(raw_transactions_payload: [ payload ])
+
+    result = BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert result[:success]
+    assert_nil account.reload.entries.sole.transaction.merchant_id
+  end
+
+  test "leaves a move between the connection's own accounts merchant-less" do
+    account = link
+    other = BunqAccount.create!(
+      bunq_item: @item,
+      bunq_account_id: "8888888",
+      name: "bunq Savings",
+      currency: "EUR",
+      current_balance: 10,
+      account_number: "NL00BUNQ0000000002"
+    )
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(counterparty_iban: other.account_number, counterparty_name: "B.O. Lorenzen")
+    ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    entry = account.reload.entries.sole
+    assert_equal "Groceries", entry.name
+    assert_nil entry.transaction.merchant_id
+    assert_empty ProviderMerchant.where(source: "bunq")
+  end
+
+  test "keeps the merchant a person replaced" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [ payment ])
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    entry = account.reload.entries.sole
+    mine = ProviderMerchant.create!(provider_merchant_id: "manual", name: "My AH", source: "plaid")
+    entry.transaction.update!(merchant: mine)
+    entry.update!(user_modified: true)
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal mine.id, entry.reload.transaction.merchant_id
+  end
+
+  test "imports the payment when bunq's name cannot become a merchant" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(counterparty_name: Merchant::NO_MERCHANT_FILTER_VALUE)
+    ])
+
+    result = BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert result[:success]
+    assert_nil account.reload.entries.sole.transaction.merchant_id
   end
 
   test "keeps a foreign-currency payment in its own currency and records the pair" do
@@ -80,9 +185,30 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "bunq", entry.source
     assert_equal(-88.0, entry.amount.to_f)
     assert_equal "EUR", entry.currency
-    assert_equal "Sure sandbox probe", entry.name
+    assert_equal "Sugar Daddy - Sure sandbox probe", entry.name
     assert_equal "Sugar Daddy", entry.transaction.extra.dig("bunq", "counterparty_name")
     assert_equal "88.00", entry.transaction.extra.dig("bunq", "balance_after_mutation")
+  end
+
+  # The documented `Payment` shape carries what the sandbox recording did not: the
+  # payment's own type (FIS, not the wrapper name) and the alias detail bunq returns
+  # for a counterparty with an avatar, a country and a merchant category code.
+  test "stores the documented alias detail and the payment's own type" do
+    account = link
+    documented = JSON.parse(Rails.root.join("test/fixtures/files/bunq/payment_card.json").read)
+    @bunq_account.update!(raw_transactions_payload: documented)
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    metadata = account.reload.entries.sole.transaction.extra.fetch("bunq")
+    assert_equal "FIS", metadata["type"]
+    assert_equal "5734", metadata["merchant_category_code"]
+    assert_equal "DE", metadata["counterparty_country"]
+    assert_equal "Hetzner Online GmbH", metadata["counterparty_label_user"]
+    assert_equal "0f1a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8", metadata["counterparty_avatar_uuid"]
+    assert_equal false, metadata["is_light"]
+    refute metadata.key?("payment_type")
+    refute metadata.key?("object_type"), "object_type is added by the provider's unwrap, not by the payload"
   end
 
   test "re-syncing the same payments does not duplicate them" do
@@ -92,6 +218,79 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     2.times { BunqAccount::Transactions::Processor.new(@bunq_account).process }
 
     assert_equal 1, account.reload.entries.count
+  end
+
+  # The name is what a person reads in the list, and bunq puts the only human text
+  # into two halves that are useless apart. These pin the combination rules.
+  test "combines the payee and the payment's own text into the name" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(description: "Invoice 42", counterparty_name: "Hetzner Online GmbH")
+    ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    entry = account.reload.entries.sole
+    assert_equal "Hetzner Online GmbH - Invoice 42", entry.name
+    assert_nil entry.notes
+  end
+
+  test "uses the payee alone when the payment carries no text of its own" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [ payment(description: "") ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal "ALBERT HEIJN", account.reload.entries.sole.name
+  end
+
+  test "uses the payment's own text when there is no counterparty" do
+    account = link
+    payload = payment(description: "ATM withdrawal")
+    payload["counterparty_alias"] = nil
+    @bunq_account.update!(raw_transactions_payload: [ payload ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal "ATM withdrawal", account.reload.entries.sole.name
+  end
+
+  test "does not repeat a payee that is the payment's own text" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(description: "ALBERT HEIJN", counterparty_name: "ALBERT HEIJN")
+    ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal "ALBERT HEIJN", account.reload.entries.sole.name
+  end
+
+  test "falls back to a generic name when bunq sends nothing to name it by" do
+    account = link
+    payload = payment(description: "")
+    payload["counterparty_alias"] = nil
+    @bunq_account.update!(raw_transactions_payload: [ payload ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal "Transaction", account.reload.entries.sole.name
+  end
+
+  test "cuts the description to fit the name and keeps the full text in the notes" do
+    account = link
+    description = "Kundennummer: K0800590005 " + ("Rechnungsnummer 082001329258 " * 20).strip
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(description: description, counterparty_name: "Hetzner Online GmbH")
+    ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    entry = account.reload.entries.sole
+    assert_operator entry.name.length, :<=, BunqAccount::Transactions::Processor::NAME_LIMIT
+    assert entry.name.start_with?("Hetzner Online GmbH - "), "the payee is never cut"
+    assert entry.name.end_with?("…")
+    assert_equal description, entry.notes
   end
 
   test "skips a payment without an id instead of failing the account" do
@@ -119,7 +318,9 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
       account
     end
 
-    def payment(id: 26_174_613, value: "-12.50", currency: "EUR", description: "Groceries")
+    def payment(id: 26_174_613, value: "-12.50", currency: "EUR", description: "Groceries",
+                counterparty_name: "ALBERT HEIJN", counterparty_iban: "NL00INGB0000000000",
+                is_light: false)
       {
         "id" => id,
         "created" => "2026-11-20 09:16:50.008916",
@@ -131,9 +332,9 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
         "sub_type" => "PAYMENT",
         "merchant_reference" => nil,
         "counterparty_alias" => {
-          "iban" => "NL00INGB0000000000",
-          "display_name" => "ALBERT HEIJN",
-          "is_light" => false
+          "iban" => counterparty_iban,
+          "display_name" => counterparty_name,
+          "is_light" => is_light
         },
         "balance_after_mutation" => { "value" => "1487.75", "currency" => "EUR" }
       }
