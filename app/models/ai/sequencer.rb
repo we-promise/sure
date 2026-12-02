@@ -58,11 +58,12 @@ module Ai::Sequencer
   end
 
   # The gate of a local endpoint's host, shared by every endpoint on that host, or nil for a cloud
-  # endpoint, which has none. Servers on one host's ports (a chat model and an embedding model, say)
+  # endpoint, which has none, and for every endpoint unless Setting.ai_local_chat_first is on:
+  # without it a local server queues requests itself, as it would for any other client. Servers on one host's ports (a chat model and an embedding model, say)
   # share its GPU, so they share one gate, as many places as the smallest of them has slots. Each
   # server is asked for its slots when first seen and again after RESIZE_AFTER.
   def gate_for(endpoint)
-    return unless endpoint.local?
+    return unless endpoint.local? && Setting.ai_local_chat_first
 
     sized = GATES[host_key(endpoint)]
     server = sized&.servers&.[](server_key(endpoint))

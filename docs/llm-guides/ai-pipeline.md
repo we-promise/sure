@@ -231,8 +231,9 @@ flowchart LR
   the interactive lane, where someone waits, tries the routes anyway; prompt and background jobs
   fail at once with `Ai::Error::MarkedDown`, which `Ai::GenerationJob` waits out without spending
   a try. Marks are written in every lane, and a marked route is skipped while another is up.
-- **Each local model host has a gate.** Every request to a local endpoint holds a place at its
-  host's `Ai::Gate` while it runs (`Ai::Transport::Instrumenter`), one gate per host and port in
+- **With `Setting.ai_local_chat_first`, each local model host has a gate.** Off (the default),
+  `Ai::Sequencer.gate_for` returns nil and a local server queues requests itself. On, every
+  request to a local endpoint holds a place at its host's `Ai::Gate` while it runs (`Ai::Transport::Instrumenter`), one gate per host and port in
   each process (`Ai::Sequencer.gate_for`), sized by llama.cpp's `total_slots` (`GET /props`),
   else `parallel_requests`, else 1. Interactive requests wait first and interrupt the lowest
   running lane by shutting its socket (`ProxyNetHttp` reports each request's connection); prompt
@@ -241,9 +242,13 @@ flowchart LR
   again in 5 to 15 seconds (`retry_on`, uncapped; a generation step stays in `next_job`). The
   interrupted request raises `Ai::Gate::Interrupted` (its usage row is `cancelled`) and the
   transport's `attempt` sends it again as `Ai::Error::Preempted`: not a try, a down mark or a
-  failover. Local generations stream so the server stops when the socket closes, and check the
+  failover. After `Ai::Gate::MAX_INTERRUPTS` (2) it's sent `Ai::Gate.uninterruptible`, so it
+  ends. Only a connection error after its socket was shut is the interrupt (`Holder#cut?`).
+  Joining the gate runs under `Thread.handle_interrupt`, so a Timeout or kill can't strand a
+  place. A job outside the AI queues calls in the prompt lane. Local generations stream so the server stops when the socket closes, and check the
   call's budget on each chunk. Time waiting at the gate, and an interrupted request's run, are
-  added to the call's deadline. Cloud endpoints have no gate. Tests: `ai_gate_test`,
+  added to the call's deadline. Cloud endpoints have no gate. Gates are per process, so the
+  setting is for one household with one worker process. Tests: `ai_gate_test`,
   `gate_interrupt_test` (real sockets, direct and through a proxy), `ai_transport_local_stream_test`.
 - **No prompt heredocs.** `Sure/NoPromptHeredoc` flags heredocs over ten lines in
   `app/models/ai/**` and controllers.

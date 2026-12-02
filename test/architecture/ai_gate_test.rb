@@ -35,6 +35,7 @@ class AiGateTest < ActiveSupport::TestCase
   end
 
   setup do
+    Setting.ai_local_chat_first = true
     @occupants = []
   end
 
@@ -165,6 +166,18 @@ class AiGateTest < ActiveSupport::TestCase
     assert_nil Ai::Sequencer.gate_for(cloud)
   end
 
+  test "without ai_local_chat_first a local endpoint has no gate, so nothing waits, interrupts or is Busy" do
+    Setting.ai_local_chat_first = false
+    local = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
+    instrumenter = Ai::Transport::Instrumenter.new(nil, endpoint: local)
+
+    assert_nil Ai::Sequencer.gate_for(local)
+    holders = %i[interactive prompt background].map do |lane|
+      Ai::Sequencer.with_lane(lane) { instrumenter.instrument("request.ruby_llm", {}) { Ai::Gate.holder } }
+    end
+    assert_equal [ nil, nil, nil ], holders
+  end
+
   test "endpoints on one host share its gate, whichever port they use" do
     gpu = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1", location: :local)
     sibling = gpu.with(name: "gpu_large")
@@ -265,6 +278,66 @@ class AiGateTest < ActiveSupport::TestCase
     sent, moved = result.pop(timeout: 1)
     assert_equal 2, sent
     assert_in_delta 0.5, moved, 0.15, "0.3 s waiting plus 0.2 s running, each once"
+  end
+
+  test "a request interrupted twice is sent once more so that nothing interrupts it, and it ends" do
+    local = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
+    transport = Ai::Transport::Compatible.new(local)
+    instrumenter = Ai::Transport::Instrumenter.new(nil, endpoint: local)
+    interruptible = []
+
+    with_ai_call_context(model: ai_model(endpoint: local), budget: 30) do
+      Ai::Sequencer.with_lane(:prompt) do
+        transport.send(:attempt) do
+          transport.send(:mapping_errors) do
+            instrumenter.instrument("request.ruby_llm", {}) do
+              interruptible << Ai::Gate.holder.interruptible?
+              raise Ai::Gate::Interrupted, "an interactive request needed the model host" if Ai::Gate.holder.interruptible?
+            end
+          end
+        end
+      end
+    end
+
+    assert_equal [ true, true, false ], interruptible
+    assert_empty Ai::Sequencer.gate_for(local).holders
+  end
+
+  test "an interactive request waits for a running request that can't be interrupted" do
+    gate = Ai::Gate.new(1)
+    running = Ai::Gate.uninterruptible { occupy(gate, :prompt) }
+    interactive = occupy(gate, :interactive, admitted: false)
+
+    assert_not running.holder.preempted?
+    assert_not interactive.admitted?(timeout: 0.2)
+
+    running.release
+    assert interactive.admitted?
+  end
+
+  test "a thread killed just after it got its place, or while it waits, leaves no place or waiter behind" do
+    gate = Ai::Gate.new(1)
+    entered = Queue.new
+    gate.define_singleton_method(:enter) do |*args|
+      super(*args).tap do
+        entered << true
+        sleep 0.2 # the moment between getting a place and the ensure that gives it back
+      end
+    end
+    admitted = Thread.new { gate.hold(:prompt) { flunk "the kill should land first" } }
+    admitted.report_on_exception = false
+    entered.pop(timeout: 2)
+    admitted.raise(Timeout::Error)
+
+    assert_raises(Timeout::Error) { admitted.join(2) }
+    assert_empty gate.holders
+
+    running = occupy(gate, :interactive)
+    waiting = occupy(gate, :prompt, admitted: false)
+    waiting.stop
+    assert_empty gate.waiters
+    running.release
+    occupy(gate, :prompt)
   end
 
   test "the call's cancel check runs once the request has a place" do

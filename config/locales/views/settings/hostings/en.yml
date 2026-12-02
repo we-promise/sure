@@ -117,7 +117,7 @@ en:
           body: This will remove the saved URL, token, and agent ID, and switch to the builtin assistant. You can reconnect later by entering new credentials.
       ai_local_chat_first_settings:
         title: Local model, one household
-        description: For one household running a local model on its own hardware, with one worker process. Reads uploaded PDFs and indexes documents before categorizing transactions or detecting merchants. Leave it off when many families or users share the AI, so background work keeps moving.
+        description: For one household running a local model on its own hardware, with one worker process. Reads uploaded PDFs and indexes documents before categorizing transactions or detecting merchants, and lets a waiting request such as a bill suggestion interrupt them on the local model. Leave it off when many families or users share the AI, so background work keeps moving.
         env_configured_message: Set by the AI_LOCAL_CHAT_FIRST environment variable.
       brand_fetch_settings:
         description: Enter the Client ID provided by Brandfetch

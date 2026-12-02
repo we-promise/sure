@@ -9,10 +9,15 @@
 # - background: never waits. With no place free, or anyone waiting, it raises Ai::Error::Busy,
 #   and its job comes back later.
 #
+# A request interrupted MAX_INTERRUPTS times can't be interrupted again: it keeps its place
+# until it ends, and interactive requests wait for it.
+#
 # With two or more places, one is kept for interactive requests. A gate lives in one worker's
-# memory (Ai::Sequencer.gate_for), so a worker that dies takes its places with it.
+# memory (Ai::Sequencer.gate_for), so a worker that dies takes its places with it. Gates exist
+# only with Setting.ai_local_chat_first, for one household and one worker process.
 class Ai::Gate
   RANKS = { interactive: 0, prompt: 1, background: 2 }.freeze
+  MAX_INTERRUPTS = 2
 
   # Raised in the interrupted request's adapter (Ai::Transport::Http::ProxyNetHttp). A
   # RubyLLM::CancelledError, so RubyLLM records that request's usage as cancelled, not failed;
@@ -25,19 +30,25 @@ class Ai::Gate
   class Holder
     attr_reader :lane, :feature, :arrival, :since
 
-    def initialize(lane:, feature: nil, arrival: 0)
+    def initialize(lane:, feature: nil, arrival: 0, interruptible: true)
       raise ArgumentError, "unknown lane: #{lane.inspect}" unless RANKS.key?(lane)
 
       @lane = lane
       @feature = feature
       @arrival = arrival
+      @interruptible = interruptible
       @lock = Mutex.new
       @preempted = false
+      @cut = false
     end
 
     def interactive? = lane == :interactive
     def rank = RANKS.fetch(lane)
     def preempted? = @preempted
+    def interruptible? = !interactive? && @interruptible
+
+    # Whether the interrupt shut the request's open connection: only then is its error the interrupt's.
+    def cut? = @cut
 
     def admitted!
       @since = Process.clock_gettime(Process::CLOCK_MONOTONIC)
@@ -61,6 +72,7 @@ class Ai::Gate
     private
       def shut(socket)
         socket.to_io.shutdown(Socket::SHUT_RDWR)
+        @cut = true
       rescue IOError, SystemCallError
         # Already closed: the request has finished or failed on its own.
       end
@@ -89,6 +101,17 @@ class Ai::Gate
     ensure
       Fiber[:ai_gate_holder] = previous
     end
+
+    # Runs the block's requests so that no interactive request interrupts them (Ai::Transport::Base#attempt).
+    def uninterruptible
+      previous = Fiber[:ai_gate_uninterruptible]
+      Fiber[:ai_gate_uninterruptible] = true
+      yield
+    ensure
+      Fiber[:ai_gate_uninterruptible] = previous
+    end
+
+    def interruptible? = !Fiber[:ai_gate_uninterruptible]
 
     # For ProxyNetHttp: a connection opened for a request that holds a place reports its socket.
     def watch(http)
@@ -125,22 +148,28 @@ class Ai::Gate
   # Runs the block holding a place and yields the seconds it waited for one. Raises
   # Ai::Error::Busy for a background request that would wait, and Ai::Error::Cancelled when
   # `cancelled` answers true once a place is free, before the request is sent.
+  #
+  # A Timeout or a killed thread lands only while the request waits or runs, never between
+  # joining the line and the `ensure` that leaves it, so no place or waiter is left behind.
   def hold(lane, feature: nil, cancelled: nil)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    holder = enter(lane, feature)
-    begin
-      raise Ai::Error::Cancelled, "cancelled while waiting for the model host" if cancelled&.call
+    holder = nil
+    Thread.handle_interrupt(Object => :never) do
+      holder = enter(lane, feature)
+      Thread.handle_interrupt(Object => :immediate) do
+        raise Ai::Error::Cancelled, "cancelled while waiting for the model host" if cancelled&.call
 
-      self.class.holding(holder) { yield Process.clock_gettime(Process::CLOCK_MONOTONIC) - started }
+        self.class.holding(holder) { yield Process.clock_gettime(Process::CLOCK_MONOTONIC) - started }
+      end
     ensure
-      leave(holder)
+      leave(holder) if holder
     end
   end
 
   private
     def enter(lane, feature)
       @monitor.synchronize do
-        holder = Holder.new(lane:, feature:, arrival: @arrivals += 1)
+        holder = Holder.new(lane:, feature:, arrival: @arrivals += 1, interruptible: self.class.interruptible?)
         raise Ai::Error::Busy, "the local model host is busy" if holder.lane == :background && !(@waiters.empty? && room_for?(holder))
 
         @waiters << holder
@@ -148,7 +177,7 @@ class Ai::Gate
         begin
           until @waiters.first.equal?(holder) && room_for?(holder)
             interrupt_for_interactive
-            @changed.wait
+            Thread.handle_interrupt(Object => :immediate) { @changed.wait }
           end
           @holders << holder
           holder.admitted!
@@ -179,7 +208,7 @@ class Ai::Gate
       wanted = @waiters.count(&:interactive?) - @holders.count(&:preempted?) - [ size - @holders.size, 0 ].max
       return unless wanted.positive?
 
-      @holders.reject { _1.interactive? || _1.preempted? }
+      @holders.select { _1.interruptible? && !_1.preempted? }
               .sort_by { [ -_1.rank, -_1.since ] }
               .first(wanted)
               .each(&:interrupt)

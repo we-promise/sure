@@ -16,12 +16,12 @@ class Ai::LaneFetchTest < ActiveSupport::TestCase
     assert_includes firsts, "queue:ai_background"
   end
 
-  test "with local chat first, the AI queues are taken in lane order" do
+  test "with local chat first, the AI queues are taken in lane order, ai_low_priority in the prompt lane" do
     Setting.ai_local_chat_first = true
     fetch = fetch_for(AI_QUEUES)
 
     10.times do
-      assert_equal %w[queue:ai_high_priority queue:ai_prompt queue:ai_background queue:ai_low_priority], fetch.queues_cmd
+      assert_equal %w[queue:ai_high_priority queue:ai_prompt queue:ai_low_priority queue:ai_background], fetch.queues_cmd
     end
   end
 
@@ -36,7 +36,7 @@ class Ai::LaneFetchTest < ActiveSupport::TestCase
     Setting.ai_local_chat_first = true
     capsule = capsule_for(AI_QUEUES)
 
-    assert_equal %w[queue:ai_high_priority queue:ai_prompt queue:ai_background queue:ai_low_priority],
+    assert_equal %w[queue:ai_high_priority queue:ai_prompt queue:ai_low_priority queue:ai_background],
                  ChatReservation::Fetch.new(capsule).queues_cmd
   end
 

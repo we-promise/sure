@@ -166,14 +166,14 @@ module Ai::Transport::Http
   # without a key, since RubyLLM requires one: a server that checks the header rejects a fake one.
   #
   # A request holding a place at a local host's gate reports its connection to the gate, so an
-  # interactive request can interrupt it (Ai::Gate). Whatever the interrupted request then raises
-  # becomes Ai::Gate::Interrupted.
+  # interactive request can interrupt it (Ai::Gate). The connection error a shut connection raises
+  # becomes Ai::Gate::Interrupted; an error response, a timeout or a refused connection stays itself.
   class ProxyNetHttp < Faraday::Adapter::NetHttp
     def call(env)
       env.request_headers.delete("Authorization") if env.request_headers["Authorization"] == "Bearer #{NO_KEY}"
       super
-    rescue StandardError
-      raise unless Ai::Gate.holder&.preempted?
+    rescue Faraday::ConnectionFailed
+      raise unless Ai::Gate.holder&.cut?
 
       raise Ai::Gate::Interrupted, "an interactive request needed the model host"
     end

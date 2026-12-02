@@ -15,6 +15,7 @@ class AiTransportJudgeTest < ActiveSupport::TestCase
   OPENROUTER_QUESTIONS = { category: { type: :choice, instructions: "Which category fits?", options: OPENROUTER_OPTIONS } }.freeze
 
   setup do
+    Setting.ai_local_chat_first = true
     @family = families(:dylan_family)
     Ai::Transport::Base.any_instance.stubs(:retry_delay).returns(0)
   end

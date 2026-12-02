@@ -231,17 +231,20 @@ class Ai::Transport::Base
     # included, be checked between tries.
     #
     # A request an interactive one interrupted (Ai::Gate) is sent again once the gate lets it back
-    # in. It isn't a try, and the instrumenter has already given back the time it ran.
+    # in. It isn't a try, and the instrumenter has already given back the time it ran. After
+    # Ai::Gate::MAX_INTERRUPTS it's sent so that nothing interrupts it, so it always ends.
     def attempt
       tries = 0
+      interrupts = 0
       begin
         tries += 1
         Ai::CallContext.check_budget!
-        result = yield
+        result = interrupts < Ai::Gate::MAX_INTERRUPTS ? yield : Ai::Gate.uninterruptible { yield }
         Ai::CallContext.check_budget!(after: true)
         result
       rescue Ai::Error::Preempted
         tries -= 1
+        interrupts += 1
         retry
       rescue *Ai::Error::RETRYABLE => error
         delay = retry_delay(tries)
