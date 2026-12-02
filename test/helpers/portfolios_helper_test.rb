@@ -59,8 +59,8 @@ class PortfoliosHelperTest < ActionView::TestCase
 
     test "the unpriced transfer out reason reads in German" do
       I18n.with_locale(:de) do
-        assert_equal "Zeitraum · 1 Konto mit unbewertetem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 1)
-        assert_equal "Zeitraum · 3 Konten mit unbewertetem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 3)
+        assert_equal "Zeitraum · 1 Konto mit unbewertetem ausgehendem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 1)
+        assert_equal "Zeitraum · 3 Konten mit unbewertetem ausgehendem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 3)
       end
     end
   end
