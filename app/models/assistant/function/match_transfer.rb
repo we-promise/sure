@@ -147,18 +147,11 @@ class Assistant::Function::MatchTransfer < Assistant::Function
         transaction: serialize_transaction(transaction),
         counterpart: account ? nil : serialize_transaction(counterpart),
         creates_counterpart_in: account && { account_id: account.id, account: account.name, name: counterpart.entry.name },
-        outflow_kind: preview_outflow_kind(transfer)
+        outflow_kind: Transfer.initial_kind_for_account(
+          transfer.inflow_transaction.entry.account,
+          from_account: transfer.outflow_transaction.entry.account
+        )
       }.compact
-    end
-
-    # The kind Transfer#confirm! will leave on the outflow, including the
-    # family's default for new transfers into investment and crypto accounts.
-    def preview_outflow_kind(transfer)
-      destination = transfer.inflow_transaction.entry.account
-      kind = Transfer.kind_for_account(destination, from_account: transfer.outflow_transaction.entry.account)
-      return "funds_movement" if kind == "investment_contribution" && !destination.family.new_investment_transfers_as_spending?
-
-      kind
     end
 
     def transfer_result(transfer)

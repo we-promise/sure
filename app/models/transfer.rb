@@ -49,6 +49,16 @@ class Transfer < ApplicationRecord
         "funds_movement"
       end
     end
+
+    # The outflow kind a NEW transfer into this account starts with: the
+    # destination's kind, except that a contribution starts as a plain
+    # transfer when the family turned new_investment_transfers_as_spending off.
+    def initial_kind_for_account(account, from_account: nil)
+      kind = kind_for_account(account, from_account: from_account)
+      return "funds_movement" if kind == "investment_contribution" && !account.family.new_investment_transfers_as_spending?
+
+      kind
+    end
   end
 
   def has_source_fee?
@@ -177,8 +187,8 @@ class Transfer < ApplicationRecord
   # all leave it alone. Only the paths that create or confirm a transfer call
   # this; imports restore the kinds they carry.
   def apply_new_transfer_contribution_default!
-    return if to_account.nil? || to_account.family.new_investment_transfers_as_spending?
     return unless outflow_transaction.kind == "investment_contribution" && !outflow_transaction.locked?(:kind)
+    return if to_account.nil? || Transfer.initial_kind_for_account(to_account, from_account: from_account) == "investment_contribution"
 
     update_investment_contribution!(false)
   end

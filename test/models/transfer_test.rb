@@ -436,6 +436,15 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal "funds_movement", Transfer.kind_for_account(accounts(:investment), from_account: accounts(:crypto))
   end
 
+  test "initial_kind_for_account starts a contribution as a plain transfer when the family turned the default off" do
+    assert_equal "investment_contribution", Transfer.initial_kind_for_account(accounts(:investment), from_account: accounts(:depository))
+
+    families(:dylan_family).update!(new_investment_transfers_as_spending: false)
+
+    assert_equal "funds_movement", Transfer.initial_kind_for_account(accounts(:investment).reload, from_account: accounts(:depository))
+    assert_equal "cc_payment", Transfer.initial_kind_for_account(accounts(:credit_card).reload, from_account: accounts(:depository))
+  end
+
   test "kind_for_account still returns investment_contribution when the source isn't an investment account" do
     assert_equal "investment_contribution", Transfer.kind_for_account(accounts(:investment), from_account: accounts(:depository))
   end
