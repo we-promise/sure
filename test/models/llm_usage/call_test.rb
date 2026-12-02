@@ -24,6 +24,19 @@ class LlmUsage::CallTest < ActiveSupport::TestCase
     assert_not calls.first.multiple_requests?
   end
 
+  test "statistics count calls, not requests" do
+    call_id = SecureRandom.uuid
+    2.times { usage(call_id:, estimated_cost: 0.01) }
+    usage(estimated_cost: 0.02)
+
+    stats = LlmUsage.statistics_for_family(@family)
+
+    assert_equal 2, stats[:total_calls]
+    assert_equal 3, stats[:total_requests]
+    assert_equal 2, stats[:calls_with_cost]
+    assert_in_delta 0.02, stats[:avg_cost]
+  end
+
   test "stored costs are summed as stored; statistics never reprice a row" do
     usage(estimated_cost: 3.21)
     LlmUsage.stubs(:calculate_cost).raises("a stored cost is never recalculated")
