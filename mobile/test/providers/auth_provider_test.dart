@@ -165,6 +165,135 @@ void main() {
     }
   });
 
+  test('a stale profile response does not overwrite the AI state', () async {
+    final profileStarted = Completer<void>();
+    final releaseProfile = Completer<void>();
+    final profileSent = Completer<void>();
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) async {
+      if (request.method == 'POST' &&
+          request.uri.path == '/api/v1/auth/login') {
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'access_token': 'access-a',
+            'refresh_token': 'refresh-a',
+            'token_type': 'Bearer',
+            'expires_in': 3600,
+            'created_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            'user': _userPayload(id: 'user-a'),
+          }));
+        await request.response.close();
+      } else if (request.method == 'GET' &&
+          request.uri.path == '/api/v1/users/me') {
+        if (!profileStarted.isCompleted) profileStarted.complete();
+        await releaseProfile.future;
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(_userPayload(id: 'user-a')));
+        await request.response.close();
+        if (!profileSent.isCompleted) profileSent.complete();
+      } else if (request.method == 'PATCH' &&
+          request.uri.path == '/api/v1/auth/enable_ai') {
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'user': _userPayload(id: 'user-a', aiEnabled: true),
+          }));
+        await request.response.close();
+      } else {
+        request.response.statusCode = 404;
+        await request.response.close();
+      }
+    });
+
+    try {
+      ApiConfig.setBaseUrl('http://${server.address.host}:${server.port}');
+      final provider = AuthProvider();
+      await _waitForInitialization(provider);
+
+      expect(
+        await provider.login(
+          email: 'user@example.test',
+          password: 'password',
+        ),
+        isTrue,
+      );
+      expect(provider.user?.aiEnabled, isFalse);
+
+      final profile = provider.refreshCurrentUser();
+      await profileStarted.future.timeout(const Duration(seconds: 5));
+
+      expect(await provider.enableAi(), isTrue);
+      expect(provider.user?.aiEnabled, isTrue);
+
+      releaseProfile.complete();
+      await profileSent.future.timeout(const Duration(seconds: 5));
+      await profile;
+
+      expect(provider.user?.aiEnabled, isTrue);
+      expect((await AuthService().getStoredUser())?.aiEnabled, isTrue);
+    } finally {
+      if (!releaseProfile.isCompleted) releaseProfile.complete();
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('logout detaches credentials before persistence completes', () async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) async {
+      if (request.method == 'POST' &&
+          request.uri.path == '/api/v1/auth/login') {
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'access_token': 'access-a',
+            'refresh_token': 'refresh-a',
+            'token_type': 'Bearer',
+            'expires_in': 3600,
+            'created_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            'user': _userPayload(id: 'user-a'),
+          }));
+        await request.response.close();
+      } else {
+        request.response.statusCode = 404;
+        await request.response.close();
+      }
+    });
+
+    try {
+      ApiConfig.setBaseUrl('http://${server.address.host}:${server.port}');
+      final provider = AuthProvider();
+      await _waitForInitialization(provider);
+
+      expect(
+        await provider.login(
+          email: 'user@example.test',
+          password: 'password',
+        ),
+        isTrue,
+      );
+      expect(provider.tokens, isNotNull);
+
+      final logout = provider.logout();
+      expect(provider.tokens, isNull);
+      expect(await provider.getValidAccessToken(), isNull);
+
+      await logout;
+      expect(await AuthService().getStoredTokens(), isNull);
+      expect(await AuthService().getStoredUser(), isNull);
+    } finally {
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
   test('does not restore credentials when logout happens during renewal',
       () async {
     final refreshStarted = Completer<void>();
@@ -319,13 +448,17 @@ Future<void> _waitForInitialization(AuthProvider provider) async {
   }
 }
 
-Map<String, dynamic> _userPayload({required String id, String? email}) {
+Map<String, dynamic> _userPayload({
+  required String id,
+  String? email,
+  bool aiEnabled = false,
+}) {
   return {
     'id': id,
     'email': email ?? '$id@example.test',
     'first_name': 'Test',
     'last_name': 'User',
     'ui_layout': 'dashboard',
-    'ai_enabled': false,
+    'ai_enabled': aiEnabled,
   };
 }

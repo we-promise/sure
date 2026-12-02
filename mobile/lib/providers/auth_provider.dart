@@ -128,10 +128,12 @@ class AuthProvider with ChangeNotifier {
       notifyListeners();
 
       await _queuePersistence(() async {
-        // Logout or another sign-in may have happened while the response was
-        // being applied. Never let this profile recreate a cleared session or
-        // replace the new session's cached user.
-        if (!_isCurrentSession(generation, accessToken)) return;
+        // Logout, a new sign-in, or a newer user update may have happened
+        // while this write waited. Never let it replace newer state.
+        if (requestId != _profileRequestSequence ||
+            !_isCurrentSession(generation, accessToken)) {
+          return;
+        }
         await _authService.saveUser(refreshed);
       });
     } catch (e) {
@@ -634,9 +636,9 @@ class AuthProvider with ChangeNotifier {
 
   Future<void> logout() async {
     _sessionGeneration++;
-    // Queue the delete after any profile write that was already accepted, so
-    // a stale refresh cannot recreate user_data after logout clears it.
-    await _queuePersistence(_authService.logout);
+    // Detach credentials before waiting for queued writes. Otherwise code
+    // running during that wait could still see the ending session's tokens
+    // and start a renewal that outlives the logout.
     _tokens = null;
     _user = null;
     _apiKey = null;
@@ -644,6 +646,9 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _mfaRequired = false;
     ApiConfig.clearApiKeyAuth();
+    // Queue the delete after any profile write that was already accepted, so
+    // a stale refresh cannot recreate user_data after logout clears it.
+    await _queuePersistence(_authService.logout);
     _safeTelemetry(() async {
       TelemetryService.instance.addBreadcrumb('auth', 'logout');
       await TelemetryService.instance.clearUser();
@@ -780,8 +785,13 @@ class AuthProvider with ChangeNotifier {
       return false;
     }
 
+    final generation = _sessionGeneration;
     final result = await _authService.enableAi(accessToken: accessToken);
     if (result['success'] == true) {
+      if (generation != _sessionGeneration) return false;
+      // Invalidate profile requests that started before this update so their
+      // stale ai_enabled value cannot replace it.
+      _profileRequestSequence++;
       _user = result['user'] as User?;
       _errorMessage = null;
       notifyListeners();
