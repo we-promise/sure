@@ -268,13 +268,13 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
     end
 
     entry = DebugLogEntry.order(:created_at).last
-    assert_equal "provider_sync", entry.category
+    assert_equal "provider_sync_error", entry.category
     assert_equal "error", entry.level
     assert_equal "brex", entry.provider_key
     assert_equal @brex_item.family_id, entry.family_id
-    assert_equal @account.id, entry.account_id
     assert_equal @brex_account.account_provider, entry.account_provider
     assert_equal "trace_400", entry.metadata["trace_id"]
+    assert_equal 400, entry.metadata["http_status"]
     assert_equal '{"message":"posted_at_start is invalid"}', entry.metadata["response_body"]
   end
 
@@ -339,7 +339,7 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
     assert_nil entry.account_provider
     assert_equal(
       { "brex_item_id" => @brex_item.id, "error_class" => "Provider::Brex::BrexError",
-        "error_message" => "Brex API server error", "trace_id" => "trace_456" },
+        "error_message" => "Brex API server error", "trace_id" => "trace_456", "http_status" => 500 },
       entry.metadata
     )
   end
@@ -363,7 +363,7 @@ class BrexItem::ImporterTest < ActiveSupport::TestCase
     assert_equal @brex_account.account_provider, entry.account_provider
     assert_equal(
       { "brex_item_id" => @brex_item.id, "account_id" => "cash_1", "error_class" => "Provider::Brex::BrexError",
-        "error_message" => "Rate limit exceeded", "trace_id" => "trace_789" },
+        "error_message" => "Rate limit exceeded", "trace_id" => "trace_789", "http_status" => 429 },
       entry.metadata
     )
   end

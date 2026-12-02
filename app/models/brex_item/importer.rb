@@ -166,7 +166,6 @@ class BrexItem::Importer
     rescue Provider::Brex::BrexError => e
       mark_requires_update_if_credentials_error(e)
       Rails.logger.error "BrexItem::Importer - Brex API error for account #{brex_account.account_id}: #{e.message} trace_id=#{e.trace_id}"
-      capture_transaction_fetch_error(brex_account, e)
       # Also when the token can list accounts but not read their transactions
       raise if credentials_error?(e)
       capture_import_failure("Failed to fetch transactions", error: e, brex_account: brex_account)
@@ -180,31 +179,6 @@ class BrexItem::Importer
       Rails.logger.error Array(e.backtrace).join("\n")
       capture_import_failure("Unexpected error fetching transactions", error: e, brex_account: brex_account)
       { success: false, transactions_count: 0, error: "Unexpected error: #{e.message}" }
-    end
-
-    # The provider rejects the request before any row reaches us, so the reason
-    # only exists in the response body. Record it where support can find it,
-    # scoped to the connection and family that hit it.
-    def capture_transaction_fetch_error(brex_account, error)
-      DebugLogEntry.capture(
-        category: "provider_sync",
-        level: "error",
-        message: "Brex transaction fetch failed",
-        source: self.class.name,
-        provider_key: "brex",
-        family: brex_item.family,
-        account: brex_account.account,
-        account_provider: brex_account.account_provider,
-        metadata: {
-          brex_item_id: brex_item.id,
-          brex_account_id: brex_account.id,
-          brex_account_kind: brex_account.account_kind,
-          error_type: error.error_type,
-          http_status: error.http_status,
-          trace_id: error.trace_id,
-          response_body: error.response_body
-        }.compact
-      )
     end
 
     def store_new_transactions(brex_account, transactions, window_start_date:)
@@ -293,7 +267,11 @@ class BrexItem::Importer
           account_id: account_id,
           error_class: error&.class&.name,
           error_message: error&.message,
-          trace_id: error.try(:trace_id)
+          trace_id: error.try(:trace_id),
+          # Brex rejects a request before any row reaches us, so the reason only
+          # exists in the response body carried by BrexError.
+          http_status: error.try(:http_status),
+          response_body: error.try(:response_body)
         }.compact
       )
     end
