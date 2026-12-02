@@ -343,21 +343,23 @@ namespace :evals do
   # EVAL_RECORDED=1: replay the model's answers from test/vcr_cassettes/ai/evals/ instead of
   # calling it (the free gate on every AI change: parsing, coercion and mapping, not prompt
   # quality, since a changed prompt was never shown to the model). With RECORD_CASSETTES=1 too,
-  # record them. The cassette's name carries the dataset's recording digest, so editing a sample's
-  # input or context leaves no cassette for it rather than replaying answers to the old version.
+  # record them. The cassette's name carries the dataset's recording digest and the runner's
+  # batching, so editing a sample's input or context, or a setting that splits the requests
+  # differently (LLM_CONTEXT_WINDOW), leaves no cassette rather than replaying the wrong answers.
   # A missing cassette skips the check, saying so; with EVAL_REQUIRE_RECORDING=1 (CI) it fails.
-  def with_recorded_responses(dataset_name, model, &block)
+  def with_recorded_responses(dataset_name, model, batching: nil, &block)
     return block.call unless ENV["EVAL_RECORDED"] == "1"
 
     require "vcr"
     require "webmock"
     digest = Eval::Dataset.find_by!(name: dataset_name).recording_digest
-    name = "ai/evals/#{dataset_name}_#{model.parameterize}_#{digest}"
+    name = [ "ai/evals/#{dataset_name}", model.parameterize, digest, batching ].compact.join("_")
     recording = ENV["RECORD_CASSETTES"] == "1"
     path = Rails.root.join("test/vcr_cassettes/#{name}.yml")
     unless recording || path.exist?
       message = "No recorded responses at #{path.relative_path_from(Rails.root)}. Record them with RECORD_CASSETTES=1; " \
-                "the dataset's inputs changed if an older cassette for it is there."
+                "if an older cassette for it is there, the dataset's inputs or the batching settings changed, " \
+                "or the dataset was imported before its sample ids were stable and needs importing again."
       abort(message) if ENV["EVAL_REQUIRE_RECORDING"] == "1"
 
       puts "#{message} Skipping."
@@ -377,6 +379,8 @@ namespace :evals do
         end
       end
       config.filter_sensitive_data("<JEV_API_KEY>") { Ai::LegacyEnvConfig::Jev.api_key } # pipelock:ignore
+      # A gateway's session or routing cookie isn't needed to replay and isn't ours to publish.
+      config.before_record { |interaction| interaction.response.headers.delete("Set-Cookie") }
     end
     VCR.use_cassette(name, record: recording ? :all : :none, drop_unused_requests: recording, match_requests_on: %i[method uri], &block)
   end
@@ -390,6 +394,8 @@ namespace :evals do
     dataset = Eval::Dataset.find_by(name: dataset_name)
 
     unless dataset
+      abort("Dataset '#{dataset_name}' not found.") if ENV["EVAL_REQUIRE_RECORDING"] == "1"
+
       puts "Dataset '#{dataset_name}' not found. Skipping CI regression test."
       exit 0
     end
@@ -407,7 +413,7 @@ namespace :evals do
     )
 
     runner = dataset.runner_class.new(eval_run)
-    result = with_recorded_responses(dataset_name, model) { runner.run }
+    result = with_recorded_responses(dataset_name, model, batching: runner.batching_key) { runner.run }
     next if result.nil?
 
     current_accuracy = result.metrics["accuracy"] || 0
