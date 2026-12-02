@@ -14,8 +14,8 @@ queues:
 # capsules and can't starve syncs. Chat and other interactive AI work has as
 # many threads as the rest, so it never waits for a background job's. The ai
 # capsule's queues weigh the same, so Sidekiq takes them in random order and
-# prompt and background work take turns; the self-hosting setting "prompt
-# before background" puts them in lane order instead (Ai::LaneFetch). It also
+# prompt and background work take turns; the self-hosting setting "Local
+# model, one household" puts them in lane order instead (Ai::LaneFetch). It also
 # drains the queues from before lanes (ai_high_priority, ai_low_priority) for
 # one release. RAILS_AI_MAX_THREADS=0 (or less) leaves both out, for every
 # worker but one that shares a local model host.
