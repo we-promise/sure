@@ -97,6 +97,7 @@ class Entry < ApplicationRecord
 
   before_destroy :prevent_individual_child_deletion, if: :split_child?
   after_save :track_earliest_saved_date, if: :saved_change_to_date?
+  after_update :propagate_time_to_split_children, if: -> { split_parent? && saved_change_to_time? }
 
   # Any other write of `excluded` (a user toggling it, a reconciliation) ends the
   # "excluded automatically" state, so a later booking cannot override it. This
@@ -1134,6 +1135,13 @@ class Entry < ApplicationRecord
       return unless excluded_changed?(from: true, to: false) && split_parent?
 
       errors.add(:excluded, "cannot be toggled off for a split transaction")
+    end
+
+    # Split parts share the parent's date (see split_child_date_matches_parent).
+    # Keep their time in step too, so editing the parent does not leave the
+    # same-day rows sorting at the old hour.
+    def propagate_time_to_split_children
+      child_entries.update_all(time: time, updated_at: Time.current)
     end
 
     def split_child_date_matches_parent
