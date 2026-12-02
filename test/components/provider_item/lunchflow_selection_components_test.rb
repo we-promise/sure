@@ -5,15 +5,11 @@ require "test_helper"
 class ProviderItem::LunchflowSelectionComponentsTest < ActiveSupport::TestCase
   include ProviderItemSnapshots
 
-  # Lunch Flow's form writes its own authenticity token field, whose
-  # attributes put an id between the name and the value.
-  AUTHENTICITY_TOKEN = /(id="authenticity_token" value=)"[^"]+"/
-
   setup do
     @item = lunchflow_items(:one)
     Current.stubs(:user).returns(users(:family_admin))
     @accounts = [
-      { id: 101, name: "Everyday Checking", institution_name: "Example Bank", iban: "GB33BUKB20201555555555", currency: "GBP", status: "ACTIVE" },
+      { id: 101, name: "Everyday Checking", institution_name: "Example Bank", iban: "••••5555", currency: "GBP", status: "ACTIVE" },
       { id: 102, name: "Joint Savings", institution_name: "Example & Co", currency: "EUR", status: "DISCONNECTED" },
       { id: 103, name: "", institution_name: "Example Bank", currency: "GBP", status: "ACTIVE" }
     ]
@@ -58,14 +54,13 @@ class ProviderItem::LunchflowSelectionComponentsTest < ActiveSupport::TestCase
     ApplicationController.render(partial: "lunchflow_items/setup_required")
   end
 
-  test "the form's own token field treats a blank token as a difference" do
-    assert_equal %(id="authenticity_token" value=""), %(id="authenticity_token" value="").gsub(AUTHENTICITY_TOKEN, '\1"CSRF"')
-    assert_equal %(id="authenticity_token" value="CSRF"), %(id="authenticity_token" value="abc123").gsub(AUTHENTICITY_TOKEN, '\1"CSRF"')
+  test "snapshot normalization preserves an empty authenticity field" do
+    assert_equal 'id="authenticity_token" value=""', normalise_provider_item_html('id="authenticity_token" value=""').strip
+    assert_equal 'id="authenticity_token" value="CSRF"', normalise_provider_item_html('id="authenticity_token" value="example"').strip
   end
 
   private
     def render_template(template, **assigns)
       ApplicationController.render(template: template, assigns: assigns, layout: false)
-                           .gsub(AUTHENTICITY_TOKEN, '\1"CSRF"')
     end
 end
