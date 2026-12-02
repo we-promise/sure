@@ -28,6 +28,18 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
       accountable_type == "CreditCard" ? credit : !credit
     end
 
+    def provider_account_offered_as?(provider_account, accountable_type)
+      account_offered_as?(provider_account_payload(provider_account), accountable_type)
+    end
+
+    def provider_account_payload(provider_account)
+      payload = provider_account.raw_payload.presence || {}
+      return payload if payload.present?
+
+      meta = provider_account.institution_metadata || {}
+      { kind: meta["account_kind"], type: meta["account_type"] }.compact
+    end
+
     def empty_selection_message(scope, key, compatible_accounts)
       return I18n.t("mercury_items.select_accounts.no_accounts_found") if compatible_accounts.empty?
 

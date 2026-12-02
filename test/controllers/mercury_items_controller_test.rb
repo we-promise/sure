@@ -336,12 +336,14 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
       account_id: "cred_setup_1",
       name: "Mercury Credit",
       currency: "USD",
-      current_balance: -300.0
+      current_balance: -300.0,
+      raw_payload: { id: "cred_setup_1", name: "Mercury Credit", kind: "credit", type: "credit", currentBalance: -300.0 }
     )
 
     get setup_accounts_mercury_item_url(@second_item)
     assert_response :success
     assert_includes @response.body, "CreditCard"
+    assert_not_select "select[name='account_types[#{mercury_credit.id}]'] option[value='Depository']"
 
     assert_difference "AccountProvider.count", 1 do
       post complete_account_setup_mercury_item_url(@second_item), params: {
@@ -354,6 +356,40 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "CreditCard", created.accountable_type
     assert_equal "credit_card", created.accountable.subtype
     assert_in_delta 300.0, created.balance, 0.01
+  end
+
+  test "setup_accounts omits CreditCard for checking and complete_account_setup rejects mismatched types" do
+    mercury_checking = @second_item.mercury_accounts.create!(
+      account_id: "dep_setup_1",
+      name: "Mercury Checking",
+      currency: "USD",
+      current_balance: 1000.0,
+      raw_payload: { id: "dep_setup_1", name: "Mercury Checking", kind: "checking", type: "checking", currentBalance: 1000.0 }
+    )
+    mercury_credit = @second_item.mercury_accounts.create!(
+      account_id: "cred_setup_mismatch",
+      name: "Mercury Credit",
+      currency: "USD",
+      current_balance: -300.0,
+      raw_payload: { id: "cred_setup_mismatch", name: "Mercury Credit", kind: "credit", type: "credit", currentBalance: -300.0 }
+    )
+
+    get setup_accounts_mercury_item_url(@second_item)
+    assert_response :success
+
+    assert_no_difference "Account.count" do
+      assert_no_difference "AccountProvider.count" do
+        post complete_account_setup_mercury_item_url(@second_item), params: {
+          account_types: {
+            mercury_checking.id => "CreditCard",
+            mercury_credit.id => "Depository"
+          }
+        }
+      end
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("mercury_items.complete_account_setup.all_skipped"), flash[:alert]
   end
 
   test "link_existing_account links an existing CreditCard account to a credit account" do

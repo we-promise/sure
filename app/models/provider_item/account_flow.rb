@@ -192,7 +192,7 @@ class ProviderItem::AccountFlow
     ActiveRecord::Base.transaction do
       account_ids.each do |account_id|
         account_data = accounts_by_id[account_id.to_s]
-        next unless account_data
+        next unless account_data && account_offered_as?(account_data, accountable_type)
 
         account_name = provider_account_class.name_for(account_data)
 
@@ -237,7 +237,7 @@ class ProviderItem::AccountFlow
 
   def link_existing_account!(account:, provider_account_id:)
     account_data = indexed_accounts(account.accountable_type)[provider_account_id.to_s]
-    raise AccountNotFoundError unless account_data
+    raise AccountNotFoundError unless account_data && account_offered_as?(account_data, account.accountable_type)
 
     account_name = provider_account_class.name_for(account_data)
     raise InvalidAccountNameError if account_name.blank?
@@ -445,6 +445,10 @@ class ProviderItem::AccountFlow
     end
 
     def account_offered_as?(_account, _accountable_type)
+      true
+    end
+
+    def provider_account_offered_as?(_provider_account, _accountable_type)
       true
     end
 
