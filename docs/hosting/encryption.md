@@ -20,6 +20,9 @@ commands are in the [Docker guide](docker.md#upgrading-an-install-that-is-alread
 > requires administrator-only access restrictions before starting `web`, with
 > workers stopped until verification succeeds. This also applies when returning
 > here to identify previous keys or review what a secret change invalidates.
+> Before editing keys, check the Docker guide's
+> [effective key configuration](docker.md#verify-the-effective-key-configuration)
+> so custom environment files or shell overrides cannot silently keep old keys active.
 
 ## Before you start: find the values in use
 
@@ -32,7 +35,8 @@ in the `active_record_encryption` block), or, for an install that never
 set `SECRET_KEY_BASE`, in the default of the `compose.yml` it was started
 with. If that file was already
 replaced, read the value from the old `web` container instead. Run this in
-your Sure directory, adding the `-f` and `-p` options you normally pass to
+your Sure directory, using the same shell environment and adding the `-f`, `-p`,
+`--project-directory` and `--env-file` options you normally pass to
 `docker compose`. It works whether the container is running or stopped:
 
 ```sh

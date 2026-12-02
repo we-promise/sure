@@ -623,7 +623,7 @@ sets, stop and establish the required current and previous keys using
 [Encryption key rotation](encryption.md). Do not select a path from the current
 `.env` contents alone or discard either key set.
 
-1. Generate new keys with `docker compose run --rm --no-deps web bin/rails db:encryption:init` and put the three values into `.env` as `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY` and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT`. For an older Compose file, follow the [key-forwarding instructions](#generate-the-keys) so both `web` and `worker` receive them. Keep `SECRET_KEY_BASE` unchanged for now.
+1. Generate new keys with `docker compose run --rm --no-deps web bin/rails db:encryption:init` and set `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY`, `ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY` and `ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT` in the [effective Compose key source](#verify-the-effective-key-configuration). For an older Compose file, follow the [key-forwarding instructions](#generate-the-keys) so both `web` and `worker` receive them. Verify both services resolve to the new keys before step 2, with `SECRET_KEY_BASE` still unchanged.
 2. Stop the app and re-encrypt everything under the new keys. `ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE` holds the `SECRET_KEY_BASE` your data was encrypted with; it makes the keys derived from it a `previous` scheme ([key rotation](https://guides.rubyonrails.org/active_record_encryption.html#key-rotation)), so existing data still decrypts:
 
 ```bash
@@ -673,9 +673,11 @@ are in place. The change also invalidates sessions, previously issued reset and
 confirmation links, calendar subscription links, and in-progress connection flows;
 see [What a new `SECRET_KEY_BASE` invalidates](encryption.md#what-a-new-secret_key_base-invalidates).
 After completing any required Active Record conversion above, set a new, unique
-`SECRET_KEY_BASE` in `.env`. If you already changed it, retain that new value rather
-than generating another one. Keep the current secret stable throughout settings
-recovery. With writers still stopped, preview the settings conversion using the
+`SECRET_KEY_BASE` in the [effective Compose key source](#verify-the-effective-key-configuration).
+Verify that both services resolve to this new secret while the effective Active
+Record keys remain unchanged. If you already changed it, retain that new value
+rather than generating another one. Keep the current secret stable throughout
+settings recovery. With writers still stopped, preview the settings conversion using the
 old secret only for this one-off command:
 
 ```bash
@@ -757,7 +759,11 @@ Keep workers and other writers stopped; only the administrator-only `web` sessio
 needed for manual recovery may be running. Keep the current `SECRET_KEY_BASE`
 unchanged. Use the same `OLD_SECRET_KEY_BASE` retained for recovery. If resuming
 in a new shell, repeat the hidden-input `read`/`export` command above with the
-original secret first.
+original secret first. Reapply the same Compose options and key sources, and
+[verify the resolved configuration](#verify-the-effective-key-configuration);
+otherwise this one-off check could use a different secret from the restricted
+web session that saved the settings. If those sources changed, stop that session
+and reconcile them before continuing.
 
 Run the final dry run after the write pass or manual re-entry:
 
@@ -802,7 +808,8 @@ startup chain to resume a recovering instance.
 
 1. Keep `worker` and all other writers stopped. Before starting `web`, complete
    any database and local/external-upload restore. Confirm the image,
-   configuration and effective keys match the data now in the target. After a
+   configuration and effective keys match the data now in the target, using the
+   [effective key configuration check](#verify-the-effective-key-configuration). After a
    successful conversion, retain the converted keys; do not restore the
    pre-conversion configuration onto converted data. Require the successful
    conversion reports specified by the procedure you followed. If settings still need re-entry, use
@@ -853,7 +860,10 @@ restore described in the [backup prerequisites](#backup-and-restore-prerequisite
 Use the [supported restore method](#backup-and-restore-prerequisites)
 and restore the matching image and configuration, including credentials files and
 keys stored outside `.env`. An in-place restore does not replace your live
-configuration automatically.
+configuration automatically. Restore or adjust the actual environment files and
+shell overrides used by this target, then
+[verify its resolved key configuration](#verify-the-effective-key-configuration);
+copying only the backed-up `.env` may leave other key sources active.
 
 Choose keys for the data **inside that backup**, not just for the current `.env`:
 
@@ -1242,6 +1252,64 @@ one-off commands. Preserve the original configuration and any keys outside `.env
 alongside a verified backup. Missing old keys must be recovered before proceeding;
 a backfill cannot recover lost keys.
 
+### Verify the effective key configuration
+
+Use this check before a conversion, after each intentional key/configuration
+change, and before restarting recovered services. Keep the same working directory,
+Compose files, project, profiles and environment sources for the check and every
+subsequent command, including commands run in a new shell.
+
+Before changing anything, preserve the original effective keys using
+[Find the values in use](encryption.md#before-you-start-find-the-values-in-use).
+Rendered configuration describes new containers; it does not prove which keys
+existing containers or encrypted rows used if the configuration has already changed.
+
+`.env` is only the default source for Compose interpolation. Update the file(s)
+actually selected by `--env-file` or `COMPOSE_ENV_FILES`, if used; with multiple
+files, later files override earlier ones. Exported shell variables override file
+values, even when empty. Reconcile any stale overrides without discarding the
+original keys needed for recovery. Service-level `environment`/`env_file` mappings
+and Compose override files also determine which values reach each container;
+putting a key in an interpolation file alone does not pass it to the app. See
+[Compose interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)
+and [container environment precedence](https://docs.docker.com/compose/how-tos/environment-variables/envvars-precedence/).
+
+Privately inspect the resolved service configuration below. Add your usual Compose
+options to the command as described above. It starts no services. The temporary
+file is owner-only and removed when the subshell exits; `less` displays secrets,
+so use a private terminal without session recording or shared output. Do not copy
+this file or its contents into logs, issues, screenshots or chat.
+
+```bash
+(
+  umask 077
+  key_check_dir=$(mktemp -d) || exit 1
+  trap 'rm -rf "$key_check_dir"' EXIT
+  docker compose config --format json > "$key_check_dir/compose.json" || exit 1
+  less "$key_check_dir/compose.json"
+)
+```
+
+In **both** `services.web.environment` and `services.worker.environment`, compare
+`SECRET_KEY_BASE` and all three current `ACTIVE_RECORD_ENCRYPTION_*` values with
+the intended, securely retained values for this step. For an explicit-key switch,
+all three must equal the new keys in both services; for plaintext-only backfill,
+the current key source must remain unchanged. When using Rails credentials or
+derived keys instead, confirm no unintended environment keys override that source
+and preserve the credentials file and its decryption key separately. Compose
+configuration does not inspect Rails credentials or custom entrypoint logic.
+
+Stop on a render error, missing mapping, wrong value or disagreement between
+services. `config --quiet`, a successful backfill, or a changed `.env` file alone
+cannot prove the intended new keys were used. Do not override current keys with
+`docker compose run -e` just to make a one-off command pass: persistent `web` and
+`worker` must use the same current keys. Pass previous-key variables and
+`OLD_SECRET_KEY_BASE` only to the conversion commands that explicitly require them,
+not to normal service startup. Editing configuration does not update existing
+containers; after successful conversion, follow the staged `up` commands in
+[Verify recovery before resuming services](#verify-recovery-before-resuming-services),
+not `start` or `restart` of containers with their old environment.
+
 ### Backup and restore prerequisites
 
 The existing-install encryption procedures below and the [secret-rotation procedure](#upgrading-an-install-that-is-already-running-keep-your-secret_key_base)
@@ -1281,14 +1349,16 @@ Run this three times and keep the three values:
 openssl rand -hex 32
 ```
 
-Compose files from before this section existed don't pass the keys to the containers. If the `x-rails-env` block of your `compose.yml` has no `ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY` line, copy the three `ACTIVE_RECORD_ENCRYPTION_*` lines from [`compose.example.yml`](../../compose.example.yml) into it. Until you do, keys in `.env` have no effect.
+Compose files from before this section existed don't pass the keys to the containers. If the `x-rails-env` block of your `compose.yml` lacks the three current `ACTIVE_RECORD_ENCRYPTION_*` mappings, copy them from [`compose.example.yml`](../../compose.example.yml) and ensure both `web` and `worker` use them. Verify the [resolved service environments](#verify-the-effective-key-configuration); a file or shell variable alone is not proof that the app receives it.
 
 > [!IMPORTANT]
-> If `.env` already holds the keys but your `compose.yml` didn't pass them on, they were never active. Passing them on changes the keys of your instance, so remove the three lines from `.env` before you update `compose.yml`, and add them back only as described in [Switching an existing instance to your own keys](#switching-an-existing-instance-to-your-own-keys).
+> If keys were stored in an environment file but never reached the app, forwarding them changes the instance's keys. First preserve the effective keys that encrypted existing data. Keep the unused keys out of all effective file/shell sources while repairing the mappings, and introduce them only at the prescribed step in [Switching an existing instance to your own keys](#switching-an-existing-instance-to-your-own-keys). If they have already encrypted any rows, keep them available and follow interrupted-rotation recovery instead of removing them.
 
 ### On a new instance
 
-Add the keys to `.env` before the first `docker compose up`:
+Set the keys in the [effective Compose key source](#verify-the-effective-key-configuration)
+(`.env` for the default setup), and verify both service environments before the
+first `docker compose up`:
 
 ```txt
 ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY="first value"
@@ -1314,7 +1384,7 @@ Update Sure to a version that includes this guide first and let it start once, s
    docker compose run --rm --no-deps backup create
    ```
 
-3. Preview the conversion. The `1` makes it a dry run that changes nothing. Its report must show `"dry_run":true`, list every table with `"failed_count":0` and include a `session_ip_digests` entry:
+3. [Verify the effective key configuration](#verify-the-effective-key-configuration) still uses the existing keys, then preview the conversion. The `1` makes it a dry run that changes nothing. Its report must show `"dry_run":true`, list every table with `"failed_count":0` and include a `session_ip_digests` entry:
 
    ```bash
    docker compose run --rm --no-deps web bin/rails "security:backfill_encryption[100,1]"
@@ -1365,7 +1435,7 @@ Update Sure to a version that includes this guide first and let it start once, s
    docker compose run --rm --no-deps backup create
    ```
 
-3. Add the three keys to `.env` (and the three lines to `compose.yml` if they are missing; see above).
+3. Set the three new keys in the [effective Compose key source](#verify-the-effective-key-configuration), including any custom environment file or shell overrides. Repair missing service mappings as described above. Before step 4, privately verify that both `web` and `worker` resolve to those new keys and that `SECRET_KEY_BASE` remains unchanged.
 
 4. Preview the conversion with the new keys. The `1` makes it a dry run that changes nothing; its report must show `"dry_run":true`:
 
@@ -1376,7 +1446,7 @@ Update Sure to a version that includes this guide first and let it start once, s
    If every table shows `"failed_count":0` and the report includes `session_ip_digests`, proceed to step 5. Otherwise inspect `failed_samples`: if the failures are undecryptable ciphertext written with the derived keys, preview again with the `SECRET_KEY_BASE` that encrypted those rows as previous keys:
 
    ```bash
-   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # paste the SECRET_KEY_BASE from .env
+   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # paste the original SECRET_KEY_BASE that encrypted these rows
    docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE web bin/rails "security:backfill_encryption[100,1]"
    ```
 
