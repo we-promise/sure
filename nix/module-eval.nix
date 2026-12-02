@@ -31,6 +31,31 @@ let
     ];
   };
 
+  # Same module, opt-in provisioning switched on: this is the half of the
+  # contract that eval-only tests otherwise miss.
+  provisioned = lib.nixosSystem {
+    inherit system;
+    modules = [
+      module
+      {
+        system.stateVersion = lib.trivial.release;
+        services.sure = {
+          enable = true;
+          secrets.secretKeyBaseFile = "/run/secrets/sure/secret_key_base";
+          database = {
+            name = "sure";
+            user = "sure";
+            createLocally = true;
+          };
+          stateDir = {
+            path = "/srv/sure";
+            create = true;
+          };
+        };
+      }
+    ];
+  };
+
   services = evaluated.config.systemd.services;
 
   exists = name: services ? ${name};
@@ -72,6 +97,29 @@ let
         "sure-migrate.service"
       ];
 
+    "provisioning/create-locally-off" = evaluated.config.services.sure.database.createLocally == false;
+    "provisioning/state-dir-create-off" = evaluated.config.services.sure.stateDir.create == false;
+    "provisioning/postgres-untouched" =
+      (evaluated.config.services.postgresql.ensureDatabases or [ ]) == [ ];
+    "provisioning/no-tmpfiles-rule" =
+      !(builtins.any (r: lib.hasInfix "/srv/sure" r) (evaluated.config.systemd.tmpfiles.rules or [ ]));
+
+    "provisioning/ensure-databases" =
+      provisioned.config.services.postgresql.ensureDatabases == [ "sure" ];
+    "provisioning/ensure-users" =
+      builtins.map (u: u.name) provisioned.config.services.postgresql.ensureUsers == [
+        "sure"
+      ];
+    "provisioning/db-ownership" = builtins.all (
+      u: u.ensureDBOwnership
+    ) provisioned.config.services.postgresql.ensureUsers;
+    "provisioning/postgres-enabled" = provisioned.config.services.postgresql.enable;
+    "provisioning/tmpfiles-rule" = builtins.any (r: lib.hasInfix "/srv/sure" r) (
+      provisioned.config.systemd.tmpfiles.rules or [ ]
+    );
+    "provisioning/state-dir-default-off" =
+      evaluated.config.services.sure.stateDir.path == "/var/lib/sure";
+
     "user/created" = evaluated.config.users.users.sure.isSystemUser;
     "package/from-consumer-nixpkgs" = evaluated.config.services.sure.package.pname or null == "sure";
   };
@@ -92,8 +140,11 @@ else
     # The migration unit also writes the backup stamp the container entrypoint
     # used to write; losing it silently degrades a consumer's backups.
     grep -q "\.sure-runtime" ${scriptOf "sure-migrate"}
-    # The setup unit must exclude the three writable trees from the symlink farm.
-    grep -q "storage|tmp|log" ${scriptOf "sure-setup"}
+    # The setup unit materialises the app tree (a symlinked tree makes Rails.root
+    # resolve into the read-only store) and refreshes it only per version.
+    grep -q "\.sure-version-store" ${scriptOf "sure-setup"}
+    grep -q "cp -a" ${scriptOf "sure-setup"}
+    grep -q "storage" ${scriptOf "sure-setup"}
     {
       echo "sure module-eval (structure)"
       cat <<'REPORT'

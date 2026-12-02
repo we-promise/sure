@@ -27,7 +27,7 @@ $ nix flake check              # build + rubocop + brakeman + biome, no database
 | `overlays.default` | adds `pkgs.sure`, so `services.sure.package = pkgs.sure` is the same build |
 | `lib.mkApp` | build with a caller's nixpkgs/commit/version — `sure.lib.mkApp { pkgs; version = "2026.12.1"; }` |
 | `nixosModules.default` | `services.sure.*` |
-| `checks.<system>` | `package`, `formatting`, `module-eval`, `gem-inputs-fresh`, `gemset-drift`, `ruby-version`, `rubocop`, `brakeman`, `biome` |
+| `checks.<system>` | `package`, `formatting`, `module-eval`, `boot` (nixosTest, needs KVM), `source-entries`, `gemset-drift`, `ruby-version`, `rubocop`, `brakeman`, `biome` |
 | `devShells`, `formatter` | dev shell and `nixfmt` |
 
 ## NixOS module
@@ -115,16 +115,64 @@ inputs.sure.url = "git+ssh://git@github.com/Finkregh/sure?ref=refs/tags/v2026.12
   through `lib.mkApp` (or `packages.default.override`-style call) if a release
   tag should be visible to the app.
 
+## Packaging shape (and where it deviates from nixpkgs)
+
+The package follows `pkgs/by-name/su/sure` — one `gemdir`-based `bundlerEnv`, an
+explicit allow list for the install set, no writable directories in the store
+path — with three deliberate deviations:
+
+1. **`Gemfile`, `Gemfile.lock` and `.ruby-version` are installed.** The units run
+   `bundle exec` against the installed tree, so bundler needs the lockfile it was
+   built with; nixpkgs' package omits them because it has no NixOS module.
+2. **The app tree is materialised, not symlinked, by the module.** Rails derives
+   `Rails.root` from `config/environment.rb` and resolves symlinks, so a symlink
+   farm points the root back into the read-only store and every write fails with
+   `EROFS … /share/sure/tmp`. `sure-setup` therefore copies the 27 MiB tree into
+   `stateDir/app` once per packaged version (marker file `.sure-version-store`).
+3. **The `tailwindcss-ruby` gem stays in the bundle.** We compile with nixpkgs'
+   `tailwindcss_4` (`TAILWINDCSS_INSTALL_DIR`), so the gem's ~96 MiB payload is
+   unused at build time, but removing it needs a `Gemfile` change (frozen
+   bundler). Same for `selenium-webdriver` (~22 MiB): restricting `groups`
+   breaks `assets:precompile` with "missing gems". Both are recorded as
+   candidates for the app side, not silently dropped.
+
+Measured closure (x86_64-linux): **835.9 MiB / 482 paths**, of which our
+derivation is 33 MiB (was 104.7 MiB before the allow-list install and the
+dropped bootsnap seed; the app tree went 61 → 27 MiB).
+
+`services.sure.database.createLocally` relies on nixpkgs'
+`ensureDBOwnership`, which matches a database named after the role; the module
+asserts `database.name == database.user` when that option is on instead of
+producing an unusable database.
+
+## Support matrix
+
+| System | Package | Checks |
+| --- | --- | --- |
+| `x86_64-linux` | built and boot-tested here | all, including `boot` (KVM) |
+| `aarch64-linux` | declared, evaluated | eval-only; build and `boot` need an ARM host |
+
+`nix flake check` builds the current system's checks; `nix flake check
+--all-systems --no-build` is the eval sweep. The `boot` check starts a VM and
+therefore needs a usable `/dev/kvm`; consumers whose CI lacks nested
+virtualisation must not re-export it into their own `checks`.
+
 ## Gem inputs
 
-`nix/Gemfile.lock.<platform>` (single `PLATFORMS` entry) and
-`nix/gemset.<platform>.nix` (bundix gemset with `platform` attributes) are
-generated, one pair per supported system:
+`nix/gemset.nix` is generated from the repository's multi-platform
+`Gemfile.lock`:
 
 ```console
 $ nix shell nixpkgs#ruby_3_4 nixpkgs#bundix nixpkgs#python3 --command ./nix/update-gemset.sh
 $ ./nix/update-gemset.sh --check      # what checks.<system>.gemset-drift runs
+$ GEMSET_PLATFORM=aarch64-linux-gnu ./nix/update-gemset.sh   # other build platform
 ```
+
+One file, one platform: a gemset has a single entry per gem, and a platform gem
+(`ffi-1.17.2-x86_64-linux-gnu.gem`) hashes differently from its source `.gem`,
+so the committed gemset targets `GEMSET_PLATFORM` (default `x86_64-linux-gnu`).
+The file carries a `# generated-from-lockfile: sha256:… platform:…` header that
+`gemset-drift` compares with the current lockfile.
 
 `bundlerEnv` needs a lockfile filtered to one platform: the multi-platform copy
 in the repo root would re-resolve, and bundix hashes the platform-specific `.gem`
@@ -139,3 +187,22 @@ The `tailwindcss-ruby` platform gem ships a bun-compiled CLI whose payload the
 default strip destroys, so asset compilation uses nixpkgs' `tailwindcss_4`
 instead; both it and `ruby` are `mkApp` arguments, so a consumer can override the
 packaging without patching this flake.
+
+## Version and release tags
+
+`nix/VERSION` holds the release identity (`<upstream>+bunq.<n>`), the package
+stamps `<VERSION>+g<shortsha>` into `share/sure/.sure-version` and
+`passthru.version`, and `nix/tag-release.sh` creates the matching annotated tag:
+
+```console
+$ ./nix/tag-release.sh --dry-run   # v2026.11.30+bunq.1.g2aa969e
+$ ./nix/tag-release.sh             # refuses an uncommitted flake/nix tree
+```
+
+## Source filter
+
+`lib.nix` decides what enters the build source with an exclusion list
+(`sourceFilter`); `nix/source-entries.nix` classifies every top-level entry as
+`kept` or `excluded` (by regex) and `checks.<system>.source-entries` fails on an
+entry that matches neither, so a new directory becomes a one-line decision
+instead of silent store growth.

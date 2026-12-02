@@ -40,7 +40,7 @@ let
   defaultPackage = glue.mkApp { inherit pkgs commit; };
 
   appRoot = "${cfg.package}/share/sure";
-  inherit (cfg) stateDir;
+  stateDir = cfg.stateDir.path;
   appDir = "${stateDir}/app";
 
   gemPath = cfg.package.passthru.gemPath;
@@ -205,7 +205,7 @@ let
   # systemd can only create `/var/lib/<name>`; a customized `stateDir` (a ZFS
   # dataset, a tmpfs, …) is the consumer's business. Without this, `sure-setup`
   # would have to `mkdir /var/lib/sure` as the unprivileged service user.
-  stateDirConfig = optionalAttrs (cfg.stateDir == "/var/lib/sure") {
+  stateDirConfig = optionalAttrs (cfg.stateDir.path == "/var/lib/sure") {
     StateDirectory = "sure";
     StateDirectoryMode = "0750";
   };
@@ -272,19 +272,33 @@ in
       description = "Service group.";
     };
 
-    stateDir = mkOption {
-      type = types.str;
-      default = "/var/lib/sure";
-      description = ''
-        Writable application root (`app/`, `tmp/`, `log/`). Created by
-        `StateDirectory` when left at the default; a customized path must exist
-        and be writable by {option}`user` (for example a ZFS dataset).
-      '';
+    stateDir = {
+      path = mkOption {
+        type = types.str;
+        default = "/var/lib/sure";
+        description = ''
+          Writable application root (`app/`, `tmp/`, `log/`). The default is
+          created by `StateDirectory`; a customized path must exist and be
+          writable by {option}`user` (for example a ZFS dataset), or set
+          {option}`stateDir.create`.
+        '';
+      };
+
+      create = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Create {option}`stateDir.path` (0750, owned by {option}`user`) through
+          `systemd.tmpfiles` when it is not the default. Off by default: on the
+          default path `StateDirectory` already creates it, and elsewhere the
+          filesystem is usually the consumer's job (a dataset, a mount).
+        '';
+      };
     };
 
     storageDir = mkOption {
       type = types.str;
-      default = "${cfg.stateDir}/storage";
+      default = "${cfg.stateDir.path}/storage";
       description = "Uploads (Active Storage) directory.";
     };
 
@@ -396,6 +410,18 @@ in
     };
 
     database = {
+      createLocally = mkOption {
+        type = types.bool;
+        default = false;
+        description = ''
+          Provision {option}`database.name` and {option}`database.user` through
+          `services.postgresql.ensureDatabases`/`ensureUsers` (peer auth, which
+          is what socket mode expects) and enable PostgreSQL unless the consumer
+          already did. Off by default: a consumer that provisions its own roles
+          must stay in control.
+        '';
+      };
+
       mode = mkOption {
         type = types.enum [
           "socket"
@@ -611,6 +637,16 @@ in
   config = mkIf cfg.enable {
     assertions = [
       {
+        assertion = !cfg.database.createLocally || cfg.database.name == cfg.database.user;
+        message = ''
+          services.sure: `database.createLocally` needs `database.name` ==
+          `database.user` (${cfg.database.user}), because
+          `services.postgresql.ensureUsers.ensureDBOwnership` only matches a
+          database named after the role. Rename the database or provision the
+          role/database yourself and drop the option.
+        '';
+      }
+      {
         assertion = cfg.secrets.secretKeyBaseFile != null;
         message = ''
           services.sure: `secrets.secretKeyBaseFile` is required. Rails refuses
@@ -636,6 +672,28 @@ in
 
     networking.firewall.allowedTCPPorts = optional cfg.openFirewall cfg.port;
 
+    # Opt-in provisioning: the module never claims ownership of the database
+    # server, it only asks it for a role/database when told to.
+    services.postgresql = mkIf cfg.database.createLocally {
+      enable = lib.mkDefault true;
+      ensureDatabases = [ cfg.database.name ];
+      # nixpkgs ties `ensureDBOwnership` to a database named after the role, so
+      # it is only set when the two names match; the assertion below refuses the
+      # combination it cannot express.
+      ensureUsers = [
+        {
+          name = cfg.database.user;
+          ensureDBOwnership = cfg.database.name == cfg.database.user;
+        }
+      ];
+    };
+
+    # systemd's StateDirectory only knows /var/lib/<name>; anything else needs an
+    # explicit rule, and only when the consumer asked for it.
+    systemd.tmpfiles.rules = optional (
+      cfg.stateDir.create && cfg.stateDir.path != "/var/lib/sure"
+    ) "d ${cfg.stateDir.path} 0750 ${cfg.user} ${cfg.group} -";
+
     systemd.services = lib.mkMerge [
       {
         sure-setup = {
@@ -657,33 +715,27 @@ in
               set -eu
 
               app=${escapeShellArg appDir}
-              mkdir -p "$app"
+              store=${appRoot}
+              marker="$app/.sure-version-store"
+              want=$(cat "$store/.sure-version")
 
-              # The application tree is read-only in the store: symlink every
-              # entry in, except the three trees that must stay writable.
-              for entry in ${appRoot}/* ${appRoot}/.[!.]*; do
-                [ -e "$entry" ] || continue
-                name=$(basename "$entry")
-                case "$name" in
-                  storage|tmp|log) continue ;;
-                esac
-                ln -sfn "$entry" "$app/$name"
-              done
+              # Rails derives `Rails.root` from `config/environment.rb`, resolving
+              # symlinks: a symlinked app tree points it back into the read-only
+              # store, and every write (`tmp`, `log`) fails with EROFS. So the app
+              # tree is materialised instead of linked — 27 MiB, refreshed only
+              # when the packaged version changes.
+              if [ ! -f "$marker" ] || [ "$(cat "$marker")" != "$want" ]; then
+                rm -rf "$app"
+                mkdir -p "$app"
+                cp -a "$store/." "$app/"
+                chmod -R u+w "$app"
+                printf '%s\n' "$want" > "$marker"
+              fi
 
               mkdir -p ${escapeShellArg stateDir}/tmp ${escapeShellArg stateDir}/log ${escapeShellArg cfg.storageDir}
               ln -sfn ${escapeShellArg stateDir}/tmp "$app/tmp"
               ln -sfn ${escapeShellArg stateDir}/log "$app/log"
               ln -sfn ${escapeShellArg cfg.storageDir} "$app/storage"
-
-              # Bootsnap was precompiled at build time; seed the writable cache
-              # with it once, otherwise the store copy would never be used.
-              cache=${escapeShellArg stateDir}/tmp/cache/bootsnap
-              if [ -d ${appRoot}/tmp/cache/bootsnap ] && [ ! -e "$cache" ]; then
-                mkdir -p "${escapeShellArg stateDir}/tmp/cache"
-                cp -r ${appRoot}/tmp/cache/bootsnap "$cache"
-                # The store copy is read-only; bootsnap must be able to update it.
-                chmod -R u+w "$cache"
-              fi
             '';
           }
           // stateDirConfig

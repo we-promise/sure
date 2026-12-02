@@ -144,6 +144,16 @@
           # Cheap gate: a consumer's CI can build this instead of the lint set.
           package = app;
           formatting = import ./nix/formatting.nix { inherit pkgs lib self; };
+          # Needs KVM; documented in nix/README.md. Not re-exported by consumers
+          # whose CI lacks nested virtualisation.
+          boot = import ./nix/boot.nix {
+            inherit
+              pkgs
+              lib
+              module
+              system
+              ;
+          };
           module-eval = import ./nix/module-eval.nix {
             inherit
               pkgs

@@ -21,8 +21,7 @@
 # identity lives in `nix/VERSION`; the commit is appended so every build has a
 # unique stamp.
 let
-  release =
-    if version != null then version else lib.removeSuffix "\n" (builtins.readFile ./VERSION);
+  release = if version != null then version else lib.removeSuffix "\n" (builtins.readFile ./VERSION);
 
   shortCommit = if commit == null || commit == "" then null else builtins.substring 0 7 commit;
 

@@ -6,8 +6,8 @@
 }:
 
 # Lint-only checks: no database, no network. Each one runs against a writable
-# copy of the source with the single-platform lockfile the bundle was built
-# from, so `bundle exec` resolves against the packaged gem set.
+# copy of the source; `bundle exec` resolves against the packaged gem set, whose
+# `gemdir` is that same source tree.
 let
   inherit (pkgs) stdenvNoCC;
 
@@ -37,7 +37,6 @@ let
       buildPhase = ''
         runHook preBuild
         chmod -R u+w .
-        cp ${app.passthru.lockfile} Gemfile.lock
         ${commonEnv}
         ${command}
         runHook postBuild
@@ -85,7 +84,7 @@ in
     installPhase = ''
       runHook preInstall
       want="$(sha256sum Gemfile.lock | cut -d' ' -f1)"
-      have="$(sed -n 's/^# generated-from-lockfile: sha256:\([0-9a-f]*\)$/\1/p' nix/gemset.nix | head -1)"
+      have="$(sed -n 's/^# generated-from-lockfile: sha256:\([0-9a-f]*\).*/\1/p' nix/gemset.nix | head -1)"
       if [ "$want" != "$have" ]; then
         echo "nix/gemset.nix was not regenerated from the current Gemfile.lock" >&2
         echo "  Gemfile.lock sha256: $want" >&2
