@@ -256,6 +256,34 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert run.finished?
   end
 
+  test "a mixed rule whose AI job can't be queued still counts what its other actions changed" do
+    use_ai_routes
+    rule = create_rule("Mixed", "o", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+    Ai::GenerationJob.stubs(:perform_later).returns(false)
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first.reload
+
+    assert_equal [ @tag_a ], @other.reload.tags, "the tags were saved before the job failed"
+    assert_equal [ "failed", 2, 2, 0 ], run.values_at(:status, :transactions_processed, :transactions_modified, :pending_jobs_count)
+    assert_match "couldn't be queued", run.error_message
+    assert_not_includes run.error_message, "Rule::ApplyFailed"
+    assert_equal 2, runner.changed_now_count
+  end
+
+  test "an action that raises keeps the changes of the actions before it in the run" do
+    rule = create_rule("Two actions", "o", tags: [ @tag_a ], category: @groceries)
+    Rule::ActionExecutor::SetTransactionTags.any_instance.stubs(:execute).raises(StandardError, "boom")
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first.reload
+
+    assert_equal [ "failed", 2, "StandardError: boom" ], run.values_at(:status, :transactions_modified, :error_message)
+    assert_equal 2, runner.changed_now_count
+    assert_equal [ "boom" ], runner.errors.map(&:message)
+  end
+
   test "a rule above that cannot be matched does not stop the applied rule" do
     broken = create_rule("Broken", "Whole Foods", category: @groceries)
     broken.conditions.first.update!(condition_type: "transaction_notes")
@@ -287,6 +315,126 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal %w[scheduled scheduled], runs.map(&:execution_type)
     # The bottom rule no longer sees the transaction the top rule stopped
     assert_equal 1, runs.last.transactions_queued
+  end
+
+  test "a rule with an AI action records its other actions' changes as modified" do
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    @whole_foods.tags << @tag_a
+    rule = create_rule("Mixed", "o", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    # The AI action counted its job in the database (RuleRun#await_ai!).
+    run = runner.run.first.reload
+
+    # Whole Foods already carries the tag, so only the other match changes now.
+    assert_equal 1, runner.changed_now_count
+    assert_equal "pending", run.status
+    assert_equal 2, run.transactions_queued
+    assert_equal 2, run.transactions_processed
+    assert_equal 1, run.transactions_modified
+
+    assert_equal 0, run.transactions_blocked
+
+    # The AI's changes cannot take modified past the matched count.
+    run.ai_handled!(handled: 2, modified: 2)
+    run.complete_job!
+
+    assert_equal "success", run.reload.status
+    assert_equal 2, run.transactions_modified
+    assert_equal 0, run.transactions_blocked
+  end
+
+  test "an AI job that reports before the run records its own changes keeps them" do
+    # The job finishes inside rule.apply, before the runner writes its counts.
+    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |_transactions, rule_run_id:|
+      RuleRun.find(rule_run_id).ai_handled!(handled: 4, modified: 4)
+      true
+    end.returns(true)
+    extra = [ "Coffee shop", "Bookstore", "Toy outlet" ].map { |name| create_transaction(account: @account, name: name).transaction }
+    [ @whole_foods, extra.first, extra.second ].each { |transaction| transaction.tags << @tag_a }
+    rule = create_rule("Mixed", "o", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first   # as returned, not reloaded
+
+    assert_equal 5, run.transactions_queued
+    assert_equal 4, run.job_transactions_modified
+    # The tag changed 2 and the job 4; the sum is capped at the 5 matched.
+    assert_equal 5, run.transactions_modified
+  end
+
+  test "a rule with only an AI action records nothing modified until its job reports" do
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    rule = @family.rules.create!(
+      name: "AI only",
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "o") ],
+      actions: [ Rule::Action.new(action_type: "auto_categorize") ]
+    )
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first
+
+    assert_equal 0, runner.changed_now_count
+    assert_equal "pending", run.status
+    assert_equal 2, run.transactions_processed
+    assert_equal 0, run.transactions_modified
+  end
+
+  test "a rule with only an AI action counts a locked match as processed" do
+    handed_to_ai = []
+    Family.any_instance.stubs(:auto_categorize_transactions_later).with do |transactions, rule_run_id:|
+      handed_to_ai.concat(transactions.pluck(:id))
+      true
+    end.returns(true)
+    @whole_foods.lock_attr!(:category_id)
+    rule = @family.rules.create!(
+      name: "AI only",
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "o") ],
+      actions: [ Rule::Action.new(action_type: "auto_categorize") ]
+    )
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first
+
+    # The lock keeps Whole Foods from the AI, yet the run still processed it.
+    assert_equal [ @other.id ], handed_to_ai
+    assert_equal 2, run.transactions_queued
+    assert_equal 2, run.transactions_processed
+  end
+
+  test "a rule without an AI action records processed and modified as before" do
+    @whole_foods.tags << @tag_a
+    rule = create_rule("Tags", "o", tags: [ @tag_a ])
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first
+
+    assert_equal "success", run.status
+    assert_equal 2, run.transactions_processed
+    assert_equal 1, run.transactions_modified
+  end
+
+  test "a run never records more modified than it matched" do
+    rule = create_rule("Two actions", "o", category: @groceries, tags: [ @tag_a ])
+
+    runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
+    run = runner.run.first
+
+    assert_equal 2, run.transactions_queued
+    assert_equal 2, run.transactions_modified
+    assert_equal 2, runner.changed_now_count
+  end
+
+  test "a run with an AI action never records more modified than it matched" do
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    rule = create_rule("Two actions and AI", "o", name: "Renamed", tags: [ @tag_a ])
+    rule.actions.create!(action_type: "auto_categorize")
+
+    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.first.reload
+
+    assert_equal "pending", run.status
+    assert_equal 2, run.transactions_modified
   end
 
   test "a failing rule is recorded and the remaining rules still run" do
