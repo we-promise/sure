@@ -652,25 +652,49 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<bool> _refreshToken() async {
-    if (_tokens == null) return false;
+    final currentTokens = _tokens;
+    if (currentTokens == null) return false;
+
+    // Capture before any await so a logout or new sign-in can invalidate the
+    // renewal before its tokens are saved or installed.
+    final generation = _sessionGeneration;
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
+      if (generation != _sessionGeneration || _isApiKeyAuth) return false;
+
       final result = await _authService.refreshToken(
-        refreshToken: _tokens!.refreshToken,
+        refreshToken: currentTokens.refreshToken,
         deviceInfo: deviceInfo,
       );
 
       if (result['success'] == true) {
-        _tokens = result['tokens'] as AuthTokens?;
+        final refreshed = result['tokens'] as AuthTokens?;
+        if (refreshed == null) return false;
+        if (generation != _sessionGeneration || _isApiKeyAuth) return false;
+
+        await _queuePersistence(() async {
+          // Logout may have started while this write waited for earlier
+          // persistence work, so re-check immediately before saving.
+          if (generation != _sessionGeneration || _isApiKeyAuth) return;
+          await _authService.saveTokens(refreshed);
+        });
+
+        if (generation != _sessionGeneration || _isApiKeyAuth) return false;
+        _tokens = refreshed;
         return true;
-      } else {
-        // Token refresh failed, clear auth state
-        await logout();
-        return false;
       }
+
+      // A failed renewal from an obsolete session must not sign out the
+      // session that replaced it.
+      if (generation == _sessionGeneration && !_isApiKeyAuth) {
+        await logout();
+      }
+      return false;
     } catch (e) {
-      await logout();
+      if (generation == _sessionGeneration && !_isApiKeyAuth) {
+        await logout();
+      }
       return false;
     }
   }

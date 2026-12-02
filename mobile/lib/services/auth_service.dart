@@ -295,7 +295,6 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final tokens = AuthTokens.fromJson(responseData);
-        await _saveTokens(tokens);
 
         return {
           'success': true,
@@ -710,6 +709,10 @@ class AuthService {
       value: jsonEncode(tokens.toJson()),
     );
   }
+
+  /// Persists renewed tokens. Callers must verify the renewal still belongs to
+  /// the active session before saving.
+  Future<void> saveTokens(AuthTokens tokens) => _saveTokens(tokens);
 
   /// Persists the signed-in user so the next cold start can render before the
   /// network responds.

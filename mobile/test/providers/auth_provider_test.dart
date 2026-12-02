@@ -4,6 +4,8 @@ import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sure_mobile/models/auth_tokens.dart';
 import 'package:sure_mobile/models/user.dart';
 import 'package:sure_mobile/providers/auth_provider.dart';
@@ -13,6 +15,14 @@ import 'package:sure_mobile/services/auth_service.dart';
 void main() {
   setUp(() {
     FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
+    PackageInfo.setMockInitialValues(
+      appName: 'Sure',
+      packageName: 'com.sure.mobile',
+      version: '1.0.0',
+      buildNumber: '1',
+      buildSignature: '',
+    );
   });
 
   tearDown(() {
@@ -150,6 +160,84 @@ void main() {
       );
     } finally {
       if (!releaseOlderResponse.isCompleted) releaseOlderResponse.complete();
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
+  test('does not restore credentials when logout happens during renewal',
+      () async {
+    final refreshStarted = Completer<void>();
+    final releaseRefresh = Completer<void>();
+    final refreshResponseSent = Completer<void>();
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) async {
+      if (request.method == 'POST' &&
+          request.uri.path == '/api/v1/auth/login') {
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'access_token': 'expired-access',
+            'refresh_token': 'refresh-old',
+            'token_type': 'Bearer',
+            'expires_in': 0,
+            'created_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            'user': _userPayload(id: 'user-a'),
+          }));
+        await request.response.close();
+      } else if (request.method == 'POST' &&
+          request.uri.path == '/api/v1/auth/refresh') {
+        if (!refreshStarted.isCompleted) refreshStarted.complete();
+        await releaseRefresh.future;
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'access_token': 'renewed-access',
+            'refresh_token': 'renewed-refresh',
+            'token_type': 'Bearer',
+            'expires_in': 3600,
+            'created_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          }));
+        await request.response.close();
+        if (!refreshResponseSent.isCompleted) refreshResponseSent.complete();
+      } else {
+        request.response.statusCode = 404;
+        await request.response.close();
+      }
+    });
+
+    try {
+      ApiConfig.setBaseUrl('http://${server.address.host}:${server.port}');
+      final provider = AuthProvider();
+      await _waitForInitialization(provider);
+
+      expect(
+        await provider.login(
+          email: 'user@example.test',
+          password: 'password',
+        ),
+        isTrue,
+      );
+      expect(provider.tokens?.accessToken, 'expired-access');
+
+      final accessToken = provider.getValidAccessToken();
+      await refreshStarted.future.timeout(const Duration(seconds: 5));
+
+      await provider.logout();
+      expect(provider.tokens, isNull);
+
+      releaseRefresh.complete();
+      await refreshResponseSent.future.timeout(const Duration(seconds: 5));
+
+      expect(await accessToken, isNull);
+      expect(provider.tokens, isNull);
+      expect(await AuthService().getStoredTokens(), isNull);
+      expect(await AuthService().getStoredUser(), isNull);
+    } finally {
+      if (!releaseRefresh.isCompleted) releaseRefresh.complete();
       await subscription.cancel();
       await server.close(force: true);
     }
