@@ -4,6 +4,7 @@
               method: :get,
               data: { controller: "auto-submit-form" } do |form| %>
   <%= hidden_field_tag :per_page, params[:per_page] %>
+  <%= form.hidden_field :budget_id, value: @q[:budget_id] if @q[:budget_id] %>
 
   <div class="flex gap-2 mb-4">
     <div class="grow">
@@ -27,7 +28,11 @@
       ) %>
 
       <% popover.with_custom_content do %>
-        <%= render "transactions/searches/menu", form: form %>
+        <%= turbo_frame_tag "transaction-filters", src: filters_transactions_path(q: @q), loading: :lazy do %>
+          <div class="flex items-center justify-center h-[50vh] md:h-80 w-full md:w-[540px] p-6">
+            <p class="text-sm text-secondary animate-pulse"><%= t("transactions.searches.menu.loading") %></p>
+          </div>
+        <% end %>
       <% end %>
     <% end %>
 
