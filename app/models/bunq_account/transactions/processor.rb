@@ -3,6 +3,11 @@
 class BunqAccount::Transactions::Processor
   include BunqAccount::DataHelpers
 
+  # Joins the payee and the payment's own text, as SimpleFIN and Plaid do.
+  NAME_SEPARATOR = " - "
+  # entries.name is a varchar(255); the combined name has to fit it.
+  NAME_LIMIT = 255
+
   attr_reader :bunq_account
 
   def initialize(bunq_account)
@@ -97,7 +102,7 @@ class BunqAccount::Transactions::Processor
       return nil if date.nil?
 
       currency = payment_currency(data)
-      name = entry_name(data)
+      name, notes = entry_name(data)
 
       Rails.logger.info "BunqAccount::Transactions::Processor - Importing transaction: id=#{external_id} amount=#{amount} date=#{date}"
 
@@ -108,8 +113,10 @@ class BunqAccount::Transactions::Processor
         amount: amount,
         currency: currency,
         date: date,
-        name: name[0..254], # Limit to 255 chars
+        name: name,
+        notes: notes,
         source: "bunq",
+        merchant: merchant(data),
         extra: build_extra_metadata(data, date: date),
         replace_extra_namespaces: [ "bunq" ]
       )
@@ -131,13 +138,88 @@ class BunqAccount::Transactions::Processor
         account.currency
     end
 
-    # bunq puts the readable text in `description`; the counterparty name is the
-    # fallback for the payments that carry an empty description.
+    # bunq splits a payment into the payee (`counterparty_alias`) and the text the
+    # payer wrote into `description`. Neither half is a usable title alone: the
+    # description is often pure bookkeeping ("Kundennummer: … Rechnungsnummer: …")
+    # and the payee alone collapses every invoice from one issuer into one name.
+    # Combining them follows SimplefinEntry::Processor and PlaidEntry::Processor.
+    #
+    # Two cases keep the description by itself: a move between this connection's own
+    # accounts, where bunq names the counterparty after the holder, and a payment
+    # whose two halves are the same text.
+    #
+    # When the description does not fit the name column, the payee is kept whole and
+    # the description is cut, and the full text is returned as notes so nothing is
+    # lost: the cut part is exactly the invoice number a person looks for.
+    #
+    # @return [Array(String, String|nil)] the entry name and provider notes
     def entry_name(data)
-      data[:description].presence ||
-        counterparty(data)[:display_name].presence ||
-        counterparty(data)[:name].presence ||
-        "Transaction"
+      payee = own_account?(data) ? nil : counterparty_name(data).presence
+      description = data[:description].to_s.strip
+
+      return [ "Transaction", nil ] if payee.blank? && description.blank?
+      return [ description, nil ] if payee.blank? || payee.casecmp?(description)
+      return [ payee, nil ] if description.blank?
+
+      room = NAME_LIMIT - payee.length - NAME_SEPARATOR.length
+      return [ payee[0, NAME_LIMIT - 1] + "…", description ] if room < 1
+      return [ "#{payee}#{NAME_SEPARATOR}#{description}", nil ] if description.length <= room
+
+      [ "#{payee}#{NAME_SEPARATOR}#{description[0, room - 1]}…", description ]
+    end
+
+    # The counterparty's display name is bunq's own label for the payee. A bunq user
+    # without a display name still carries a `label_user` name, which is the same
+    # person and a better name than none.
+    def counterparty_name(data)
+      counterparty(data)[:display_name].presence ||
+        counterparty(data).dig(:label_user, :display_name).presence
+    end
+
+    # The merchant for an entry, following the other providers: a payment's
+    # counterparty is the payee, and the display name is the name it is known by.
+    #
+    # Two cases stay merchant-less:
+    # - a payment to another of this connection's own accounts. bunq names the
+    #   counterparty after the account holder there, so a merchant would collect the
+    #   user's own name; those rows are transfers, not purchases.
+    # - the payments bunq sends without a counterparty alias at all.
+    #
+    # `is_light` aliases (a bunq.me contact, no bank account behind it) do get a
+    # merchant: Sure's merchant is "the payee or vendor", which such a payment has.
+    def merchant(data)
+      name = counterparty_name(data).to_s.strip
+      return nil if name.blank? || own_account?(data)
+
+      @merchants ||= {}
+      @merchants.fetch(name.downcase) { @merchants[name.downcase] = create_merchant(name) }
+    end
+
+    def create_merchant(name)
+      import_adapter.find_or_create_merchant(
+        provider_merchant_id: "bunq_merchant_#{Digest::SHA256.hexdigest(name.downcase)}",
+        name: name,
+        source: "bunq"
+      )
+    rescue ActiveRecord::RecordInvalid => e
+      # One unusable merchant name must not cost the entry its import.
+      Rails.logger.error "BunqAccount::Transactions::Processor - Failed to create merchant '#{name}': #{e.message}"
+      nil
+    end
+
+    # bunq reports a move between two of the user's own monetary accounts as a normal
+    # payment whose counterparty is the holder, so recognising the counterparty IBAN
+    # as one of this connection's accounts is what tells a transfer from a purchase.
+    def own_account?(data)
+      iban = counterparty(data)[:iban].to_s
+      iban.present? && own_account_numbers.include?(iban)
+    end
+
+    def own_account_numbers
+      @own_account_numbers ||= begin
+        numbers = bunq_account.bunq_item&.bunq_accounts&.pluck(:account_number) || []
+        (numbers + [ bunq_account.account_number ]).compact_blank.to_set
+      end
     end
 
     def build_extra_metadata(data, date:)
@@ -146,11 +228,15 @@ class BunqAccount::Transactions::Processor
           "id" => data[:id],
           "type" => data[:type],
           "sub_type" => data[:sub_type],
-          "payment_type" => data[:payment_type],
           "description" => data[:description],
           "merchant_reference" => data[:merchant_reference],
           "counterparty_name" => counterparty(data)[:display_name],
           "counterparty_iban" => counterparty(data)[:iban],
+          "counterparty_country" => counterparty(data)[:country],
+          "counterparty_label_user" => counterparty(data).dig(:label_user, :display_name),
+          "counterparty_avatar_uuid" => counterparty(data).dig(:avatar, :uuid),
+          "merchant_category_code" => counterparty(data)[:merchant_category_code],
+          "is_light" => counterparty(data)[:is_light],
           "balance_after_mutation" => balance_after_mutation(data)
         }.merge(fx_metadata(data, date: date)).compact
       }

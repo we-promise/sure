@@ -69,9 +69,13 @@ imported at all). Its `Payment` objects carry the amount in the payment's own cu
 which may differ from the monetary account's: the entry keeps that currency (the amount
 is only honest in it) and stores `account_currency`, `fx_from`, `fx_amount` and `fx_date`
 inside the `bunq` namespace, which the provider replaces wholesale on every sync via
-`replace_extra_namespaces: ["bunq"]`. bunq exposes no merchant object, so the
-counterparty display name is the merchant hint, stored as `counterparty_name` and used as
-the entry-name fallback when the description is empty.
+`replace_extra_namespaces: ["bunq"]`. bunq has no merchant *object* and no merchant id,
+but its `counterparty_alias` carries a display name, a country, a
+`merchant_category_code` and a bunq-hosted avatar. The display name becomes a
+`ProviderMerchant` with `source: "bunq"` — without a logo, since a payment documents no
+website and Brandfetch needs one — and the entry name combines it with the description
+the way SimpleFIN and Plaid do. A payment to another account of the same connection is a
+self-transfer: it gets no merchant and keeps the description alone.
 
 Pending inclusion is provider- and layer-specific:
 
