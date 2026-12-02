@@ -117,6 +117,14 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
     assert_equal 1, enqueued.size, "the primary enqueues its shadow; the shadow enqueues nothing of its own"
   end
 
+  test "a deadlock is discarded, not retried" do
+    Family.stubs(:find_by).raises(ActiveRecord::Deadlocked)
+
+    assert_no_enqueued_jobs(only: Ai::ShadowJob) do
+      Ai::ShadowJob.perform_now("categorize", @family.id, {}, {})
+    end
+  end
+
   test "a transaction edited while the shadow waits isn't compared; the others still are" do
     @family.update!(categorization_shadow_rate: 1.0)
     edited, kept = [ "Coffee shop", "Corner cafe" ].map { create_transaction(account: @account, name: _1).transaction }
@@ -128,6 +136,19 @@ class Ai::ShadowJobTest < ActiveJob::TestCase
     perform_enqueued_jobs(only: Ai::ShadowJob)
 
     assert_equal [ kept.id ], Ai::Comparison.pluck(:subject_id)
+  end
+
+  test "a shadow whose categories changed while it waited is skipped" do
+    @family.update!(categorization_shadow_rate: 1.0)
+    txn = create_transaction(account: @account, name: "Coffee shop").transaction
+    category = @family.categories.create!(name: "Coffee")
+    answer_both(llm: { txn.id => category.name }, jev: { txn.id => [ category.name, 0.9 ] })
+
+    categorize([ txn.id ])
+    @family.categories.create!(name: "Groceries")
+    perform_enqueued_jobs(only: Ai::ShadowJob)
+
+    assert_equal 0, Ai::Comparison.count
   end
 
   test "each comparison records the route that answered its own item" do

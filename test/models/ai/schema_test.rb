@@ -48,4 +48,9 @@ class Ai::SchemaTest < ActiveSupport::TestCase
     nulls = { "name" => nil, "amount" => nil, "day_of_month" => nil, "bill_type" => nil, "autopay" => nil }
     assert_equal({ name: nil, amount: nil, day_of_month: nil, bill_type: nil, autopay: nil }, Ai::Schema.coerce(nulls, BILL))
   end
+
+  test "an answer that isn't an object, or lacks its list, is invalid output" do
+    assert_raises(Ai::Error::InvalidOutput) { Ai::Schema.coerce("text", BILL) }
+    assert_raises(Ai::Error::InvalidOutput) { Ai::Schema.coerce({ "something" => [] }, LIST) }
+  end
 end

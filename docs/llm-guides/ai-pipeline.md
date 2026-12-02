@@ -210,10 +210,13 @@ flowchart LR
   `GET /api/v1/rule_runs/:id/progress` lets a client watch the count reach 0.
 - **Runs are an outbox.** A run keeps its next step's job in `next_job` from the transaction that
   creates the run (with the rule run's count) or commits the step before, until the step
-  commits; the job is queued after that commit. A step the queue refused or lost, or whose job
-  died, is queued again by `Ai::GenerationDeliveryJob` once no job has touched the run for an
-  hour, at most three times; then the requester hears `Ai::GenerationJob::Undelivered`. Nothing
-  counted is ever given back, and the step claims make a second copy harmless.
+  commits; the job is queued after that commit. `next_job["job_id"]` names the job that owns
+  the step: any other copy stops when it loads the run, before calling the model. A step the
+  queue refused or lost, or whose job died, is queued again by `Ai::GenerationDeliveryJob` as a
+  new owner once no job has touched the run for an hour, then after 2, 4, 8 … more hours. A job
+  that was only waiting in the queue costs a few no-op copies. A run no job touches for a week
+  is given up by `Ai::GenerationRun.sweep`, so the requester hears
+  `Ai::GenerationJob::Undelivered`. Nothing counted is ever given back.
 - **Each lane has a queue, named only in `Ai::Routes`.** `Ai::Routes::QUEUES` maps interactive,
   prompt and background to `ai_interactive`, `ai_prompt` and `ai_background`; a job picks its
   queue with `queue_as { Ai::Routes.queue_for(:feature) }`, never a name (`ai_lane_test`).

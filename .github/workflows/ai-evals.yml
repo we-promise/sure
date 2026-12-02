@@ -65,7 +65,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        dataset: [ categorization_golden_v1_light, merchant_detection_golden_v1 ]
+        # Replay is deterministic, so each floor is the recorded accuracy less one sample:
+        # 96.0% of 50, and 94.44% of 90.
+        include:
+          - dataset: categorization_golden_v1_light
+            threshold: "94"
+          - dataset: merchant_detection_golden_v1
+            threshold: "93.3"
 
     steps:
       - name: Checkout code
@@ -92,4 +98,5 @@ jobs:
       - name: Run the evals against recorded answers
         env:
           EVAL_DATASET: ${{ matrix.dataset }}
+          EVAL_THRESHOLD: ${{ matrix.threshold }}
         run: bundle exec rake evals:ci_regression

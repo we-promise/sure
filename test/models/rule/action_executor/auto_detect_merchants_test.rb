@@ -36,7 +36,7 @@ class Rule::ActionExecutor::AutoDetectMerchantsTest < ActiveSupport::TestCase
   test "a job the queue refuses, or raises on, stays counted with its run saved for delivery" do
     3.times { |i| create_transaction(account: @account, name: "Coffee #{i}") }
     rule_run = RuleRun.create!(rule: @rule, execution_type: "manual", status: "pending", transactions_queued: 3, executed_at: Time.current)
-    Ai::GenerationJob.stubs(:perform_later).returns(false).then.raises(RedisClient::CannotConnectError)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false).then.raises(RedisClient::CannotConnectError)
 
     2.times { assert_equal({ async: true }, @executor.execute(@account.transactions, rule_run:)) }
 
