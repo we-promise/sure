@@ -116,6 +116,23 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     assert_nil Ai::Capsule.outside { Ai::Capsule.check! }
   end
 
+  test "a model call in a job outside the AI queues raises in development and test, and is logged in production" do
+    transport = Ai::Transport::Compatible.new(ai_endpoint)
+    job = Class.new(ApplicationJob) do
+      define_method(:perform) { |outside = false| outside ? Ai::Capsule.outside { transport.send(:attempt) { :sent } } : transport.send(:attempt) { :sent } }
+    end
+
+    error = assert_raises(Ai::Capsule::Violation) { job.set(queue: "default").perform_now }
+    assert_includes error.message, "Ai::Routes.queue_for"
+    assert_equal :sent, job.set(queue: Ai::Routes::QUEUES.fetch(:prompt)).perform_now
+    assert_equal :sent, job.set(queue: "default").perform_now(true), "evals and the console opt out"
+    assert_equal :sent, transport.send(:attempt) { :sent }, "a call outside any job waits for PR 3d's check"
+
+    Rails.env.stubs(:local?).returns(false)
+    Rails.logger.expects(:warn).with(includes("outside the AI queues"))
+    assert_equal :sent, job.set(queue: "default").perform_now
+  end
+
   test "threads a job starts are inside too, and the mark is restored after a raise" do
     assert with_ai_capsule { Thread.new { Ai::Capsule.inside? }.value }
     assert_raises(RuntimeError) { with_ai_capsule { raise "boom" } }
