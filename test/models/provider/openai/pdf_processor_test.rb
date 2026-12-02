@@ -128,7 +128,7 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
       pdf_content: @pdf_content,
       max_response_tokens: 512
     )
-    Pdf::TextExtractor.stubs(:pages).returns([ "", " \n " ])
+    Pdf::TextExtractor.stubs(:pages).returns([ "", " \n ", "\u00A0" ])
 
     assert_nil processor.send(:extract_text_from_pdf)
   end

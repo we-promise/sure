@@ -153,7 +153,9 @@ class Provider::Openai::PdfProcessor
       # A scanned PDF is one image per page with no text layer. Without this
       # check the page markers alone make the extraction look non-blank, so
       # :auto mode never reaches the vision fallback meant for scanned files.
-      return nil if page_texts.all? { |text| text.to_s.strip.empty? }
+      # blank? rather than strip.empty?, because some text layers contain only
+      # Unicode whitespace such as a nonbreaking space.
+      return nil if page_texts.all?(&:blank?)
 
       page_texts.each_with_index.flat_map do |text, index|
         [ "--- Page #{index + 1} ---", text ]
