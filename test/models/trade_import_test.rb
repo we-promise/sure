@@ -348,6 +348,47 @@ class TradeImportTest < ActiveSupport::TestCase
     assert row.errors.added?(:amount, :required_for_trade_activity)
   end
 
+  test "an income row needs no quantity or price" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,,,24,Dividend,Apple dividend
+    CSV
+
+    row = @import.rows.sole
+    assert_equal [ "", "" ], [ row.qty, row.price ]
+    assert row.valid?, row.errors.full_messages.inspect
+
+    @import.publish
+
+    trade = imported_trades.sole
+    assert_equal [ 0, 0 ], [ trade.qty, trade.price ]
+    assert_equal BigDecimal("-24"), trade.entry.amount
+  end
+
+  test "an income row still needs a ticker and a date" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      ,,,,24,Dividend,Apple dividend
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:ticker, "is required")
+    assert row.errors.added?(:date, "is required")
+  end
+
+  test "a buy row without a quantity or price is still invalid" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,,,24,Buy,Apple buy
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:qty, "is required")
+    assert row.errors.added?(:price, "is required")
+  end
+
   test "a transaction import is unaffected by the trade-only validation" do
     import = imports(:transaction)
     import.update!(

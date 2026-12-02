@@ -142,8 +142,15 @@ class Import::Row < ApplicationRecord
 
     def required_columns
       import.required_column_keys.each do |required_key|
+        next if required_key.in?(%i[qty price]) && income_trade_row?
+
         errors.add(required_key, "is required") if self[required_key].blank?
       end
+    end
+
+    # Income and fee rows import with no quantity or price, so neither is required.
+    def income_trade_row?
+      import.is_a?(TradeImport) && TradeImport.amount_label_for(entity_type).present?
     end
 
     def date_valid
