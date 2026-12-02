@@ -101,6 +101,13 @@ const WHOLE_NUMBER_DECIMAL_FACTOR = /^(?:0[.,](?!0+$)\d+|[1-9]\d*[.,](?!0{1,2}$)
 
 // Reads an unsigned digit string with a dot or comma in it as a grouped
 // whole number, or returns null when it is not exactly that shape.
+// Whether text is a whole number as written: plain digits, thousands grouped
+// with one of "." "," or a space ("1.500.000", "1 234 567"), or Indian
+// comma grouping ("1,00,000"). The one grouping rule a paste checks too.
+export function isGroupedWholeNumberText(text) {
+  return /^\d+$/.test(text) || WHOLE_NUMBER_GROUPED.test(text) || WHOLE_NUMBER_INDIAN_GROUPED.test(text)
+}
+
 export function parseGroupedWholeNumber(input) {
   let digits = input
   // A zero cents part ("1.500.000,00", "1500.00") is still a whole amount, as
