@@ -214,7 +214,12 @@ class Provider::Bunq
         next unless body.is_a?(Hash)
         next if type == "Pagination"
 
-        body.merge("type" => type)
+        # The wrapper key names the flavour, not the object: a Payment carries its own
+        # `type` (BUNQ, EBA_SCT, IDEAL, SWIFT, FIS), and merging the wrapper into that
+        # key overwrote it with the literal "Payment". Keep the wrapper name beside it
+        # and only fill `type` when the object has none, which is how a
+        # MonetaryAccountBank (whose wrapper name *is* its type) stays readable.
+        body.merge("object_type" => type).tap { |object| object["type"] ||= type }
       end
       pagination = payload.filter_map { |element| element["Pagination"] if element.is_a?(Hash) }.first || {}
 
