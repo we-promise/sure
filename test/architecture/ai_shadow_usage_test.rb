@@ -24,7 +24,7 @@ class AiShadowUsageTest < ActiveSupport::TestCase
     responses_ok(@category, @txn.id)
     jev_ok(@category)
 
-    perform_enqueued_jobs { Ai::GenerationJob.perform_now(:categorize, { ids: [ @txn.id ], family_id: @family.id }) }
+    perform_enqueued_jobs { Ai::GenerationJob.perform_now(:categorize, ai_run_args(:categorize, ids: [ @txn.id ], family: @family)) }
 
     primary = @family.llm_usages.where(operation: "categorize")
     shadow = @family.llm_usages.where(operation: "shadow_categorize")
