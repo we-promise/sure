@@ -94,6 +94,46 @@ class Provider::BunqTest < ActiveSupport::TestCase
     assert_equal Provider::Bunq::PAGE_SIZE, @calls.first[:query][:count]
   end
 
+  test "keeps a payment's own type when unwrapping the response" do
+    @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+
+    stub_bunq(
+      "user/18221791/monetary-account/2428053/payment" => [
+        response(
+          { "Payment" => { "id" => 1, "created" => "2026-11-20 09:16:50.000000", "type" => "FIS" } },
+          "Pagination" => { "older_id" => nil }
+        )
+      ]
+    ) do
+      row = Provider::Bunq.new(@item).list_payments("2428053", since: Date.new(2026, 11, 1)).sole
+
+      # `type` is the payment's own documented type; the wrapper name lives beside it.
+      assert_equal "FIS", row["type"]
+      assert_equal "Payment", row["object_type"]
+    end
+  end
+
+  test "falls back to the wrapper name for an object without its own type" do
+    @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+
+    stub_bunq(
+      "user/18221791/monetary-account" => [ response(
+        "MonetaryAccountSavings" => {
+          "id" => 2_428_054,
+          "description" => "Rainy day",
+          "balance" => { "value" => "250.00", "currency" => "EUR" },
+          "status" => "ACTIVE"
+        },
+        "Pagination" => { "older_id" => nil }
+      ) ]
+    ) do
+      account = Provider::Bunq.new(@item).list_monetary_accounts.sole
+
+      assert_equal "MonetaryAccountSavings", account["type"]
+      assert_equal "MonetaryAccountSavings", account["object_type"]
+    end
+  end
+
   test "follows older_id across pages and stops at the sync window" do
     @item.update!(session_token: "session-token", bunq_user_id: "18221791")
 
