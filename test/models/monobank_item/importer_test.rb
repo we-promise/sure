@@ -276,6 +276,19 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert_nil result[:rate_limited_at]
   end
 
+  # No public path records an account twice today, so this drives the private helpers
+  # directly to keep a future path that reaches both from double-counting it.
+  test "an account already recorded as skipped is counted once" do
+    importer = MonobankItem::Importer.new(@monobank_item, monobank_provider: FakeMonobankProvider.new)
+    importer.send(:record_skip, @monobank_account, "budget")
+
+    result = importer.send(:throttled_result)
+
+    assert_equal 1, result[:accounts_skipped]
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "budget" } ],
+                 result[:skipped_accounts]
+  end
+
   # A statement response that hits Monobank's per-response item cap only covers part of
   # the window. Coverage that is still contiguous with what was already stored must not
   # throw away backfill progress.
