@@ -66,7 +66,8 @@ class ProviderItem::CardComponent < ApplicationComponent
     return unless Current.user&.admin?
 
     if unlinked_count > 0
-      { title: card_t("setup_needed"), description: card_t("setup_description", linked: linked_count, total: total_count) }
+      description = card_t("setup_description", linked: linked_count, total: total_count) if whole_connection_visible?
+      { title: card_t("setup_needed"), description: description }
     elsif item.accounts.empty? && total_count == 0
       { title: card_t("no_accounts_title"), description: card_t("no_accounts_description") }
     end

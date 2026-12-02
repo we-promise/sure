@@ -504,11 +504,10 @@ class AccountsController < ApplicationController
       end
     end
 
-    # The accounts a provider card on this page may list. A card is admitted
-    # by visible_provider_items as soon as ONE of its accounts is accessible,
-    # so it must not then render the rest (#3630). Admins see every account.
+    # Kit cards use the viewer's account access for every role. Older provider
+    # cards retain their family-wide admin view.
     def visible_card_accounts(item)
-      return item.accounts if Current.user.admin?
+      return item.accounts if Current.user.admin? && !item.is_a?(ProviderItem)
 
       @accessible_account_id_set ||= @accessible_account_ids.to_set
       item.accounts.select { |account| @accessible_account_id_set.include?(account.id) }
