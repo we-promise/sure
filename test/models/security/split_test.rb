@@ -174,6 +174,39 @@ class Security::SplitTest < ActiveSupport::TestCase
     assert_equal [ holder.id ], enqueued_account_ids
   end
 
+  # The caller loaded the row before a provider sync rewrote its terms. Only
+  # the attributes that differ from the stale copy would be written, so the
+  # provider's ratio would survive under the caller's source.
+  test "revise! applies the caller's terms over a provider write made after the row was loaded" do
+    split = record(2, 1, "snaptrade")
+    record(5, 4, "snaptrade")
+
+    split.revise!(ex_date: @ex_date, numerator: 2, denominator: 1, source: "manual")
+
+    assert_equal [ 2, 1, "manual" ], split.reload.values_at(:numerator, :denominator, :source)
+  end
+
+  # Under the security's lock, as .record! is, so a provider write cannot
+  # land between the revision's read and its write. The stubbed lock never
+  # yields, so a write made outside it shows.
+  test "revise! writes only under the security's lock" do
+    split = record(2, 1, "snaptrade")
+    Security.any_instance.stubs(:with_lock)
+
+    split.revise!(ex_date: @ex_date, numerator: 3, denominator: 1, source: "manual")
+
+    assert_equal [ 2, 1 ], split.reload.values_at(:numerator, :denominator)
+  end
+
+  test "remove! deletes only under the security's lock" do
+    split = record(2, 1, "snaptrade")
+    Security.any_instance.stubs(:with_lock)
+
+    assert_no_difference "Security::Split.count" do
+      split.remove!
+    end
+  end
+
   test "a duplicate's split moves to the canonical security" do
     canonical = Security.create!(ticker: "CANO", name: "Canonical")
     split = record(2, 1, "snaptrade")

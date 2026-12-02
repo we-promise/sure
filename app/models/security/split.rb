@@ -160,16 +160,24 @@ class Security::Split < ApplicationRecord
 
   # Changes an existing row in place, a moved ex-date included. Unlike
   # .record!, this edits a row the caller already holds, so precedence is
-  # the caller's decision.
+  # the caller's decision. It takes the same security lock as .record! and
+  # re-reads the row under it: only attributes that differ from the copy in
+  # hand are written, so a provider write since it was loaded would
+  # otherwise keep its ratio under the caller's source.
   def revise!(ex_date:, numerator:, denominator:, source:)
-    update!(ex_date: ex_date, numerator: numerator, denominator: denominator, source: source)
-    rematerialize_holders if saved_changes?
+    security.with_lock do
+      lock!
+      update!(ex_date: ex_date, numerator: numerator, denominator: denominator, source: source)
+      rematerialize_holders if saved_changes?
+    end
     self
   end
 
   def remove!
-    destroy!
-    rematerialize_holders
+    security.with_lock do
+      destroy!
+      rematerialize_holders
+    end
   end
 
   # The scale of the `qty` columns on `holdings` and `trades`. A quantity this
