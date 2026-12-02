@@ -18,7 +18,7 @@ class ProviderItem::AccountSetupComponent < ApplicationComponent
     @provider_accounts = provider_accounts
     @api_error = api_error
     @account_type_options = account_type_options
-    @account_type_options_by_account = account_type_options_by_account
+    @account_type_options_by_account = account_type_options_by_account || {}
     @displayable_account_type_options = displayable_account_type_options
     @subtype_options = subtype_options
     @defaults = defaults
