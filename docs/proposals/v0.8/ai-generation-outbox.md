@@ -1,6 +1,6 @@
 # AI generation outbox: record the job with its count, queue after commit, deliver again
 
-Status: built as #5745 (2026-11-24), in review · Its own PR, the first in the stack after #5504
+Status: built as #5745 (2026-11-24); fence and time-based give-up after review (2026-12-03, `51d9eff6d`), in review · Its own PR, the first in the stack after #5504
 ([`stack-sequencer-off-the-web-thread.md`](stack-sequencer-off-the-web-thread.md)), before the
 sequencer · Lessons from Workbench's code added 2026-11-24 (O1–O6) · Companion to
 [`ai-plumbing-redesign.md`](ai-plumbing-redesign.md), [`ai-generation-windowing.md`](ai-generation-windowing.md)
@@ -103,7 +103,8 @@ sequenceDiagram
    up.
 5. **`Ai::GenerationDeliveryJob`.** [product] Runs every 15 minutes, by sidekiq-cron in
    `config/schedule.yml` like `PushDelivery`'s claim timeout. For runs with `next_job` set and
-   `updated_at` older than an hour, it queues `next_job` again and touches the run.
+   `updated_at` older than an hour, it queues `next_job` again as a new owner (§2a), backing off
+   between deliveries. It doesn't touch the run.
    - **`next_job` stays until the step commits** (O1, call by @josh-sanders, 2026-11-24). The
      commit that claims a step writes the next step's `next_job`, or deletes the run with the
      last step. Today a job clears it when it starts (`generation_job.rb:39` at `14ae81544`),
@@ -114,27 +115,62 @@ sequenceDiagram
        step's route budget is minutes, well under the hour.
    - **The idle check uses the database's clock:** `updated_at < now() - interval '1 hour'` in
      SQL (O2).
-   - A job queued behind other families' work for more than an hour gets a second copy. That's
-     expected: the step claims make the second copy stop, or re-queue the step after it, without
-     a second model call.
-   - **At most 3 deliveries per step**, counted in `next_job["deliveries"]`.
-     - The count goes up in the same `UPDATE … WHERE … deliveries < 3 RETURNING id` that selects
-       the run, before enqueueing, so two overlapping cron runs can't both pass the cap (O3).
-     - After the third, the run gives up through its requester (`give_up` → `ai_failed`, "the job
-       couldn't be queued"), so a rule run finishes as failed instead of waiting for the 7-day
-       sweep, which never tells it (O4, call by @josh-sanders, 2026-11-24).
+   - A job queued behind other families' work for more than an hour gets a copy. Only the
+     copy's job id owns the step now, so the waiting original stops when it loads, before the
+     model (§2a).
+   - **Backoff, no cap.** After the first delivery a run is due again 2, 4, 8 … hours after the
+     last one (`next_job["deliveries"]`, `next_job["delivered_at"]`), so a job that is only
+     waiting costs about eight no-op copies a week.
+     - The count, the time and the new owner are written in the same `UPDATE … WHERE` that checks
+       the run is due, before enqueueing, so two overlapping cron runs deliver once (O3).
+   - **A week idle gives up** (replaces O4's "after 3 deliveries", call by @josh-sanders,
+     2026-12-02). `Ai::GenerationRun.sweep` gives up a run no job has touched for 7 days through
+     its requester (`give_up` → `ai_failed`, `Undelivered`) under the run's row lock, so a rule
+     run finishes as failed. A run with no saved step is deleted, as before.
    - **Visible.** Each redelivery and each give-up writes a `DebugLogEntry` (category `ai`).
      `SidekiqHealth` counts runs whose `next_job` has been idle for more than an hour (O5).
+
+## 2a. After review: the step's job owns it (2026-12-02)
+
+Luis's tests on `032e5fb0c` (#5745 review 6102863993) and jjmata's hold found three problems,
+all because the outbox couldn't tell a job waiting in the queue from a lost one:
+
+1. A step waiting over an hour got a copy, and every copy queued the next step again (`resume`),
+   so a backlog multiplied: 100 waiting runs ran 1,523 jobs instead of 400.
+2. Two overlapping copies both called the model.
+3. A run was given up after 3 deliveries while its job was still queued.
+
+Luis suggested looking in Sidekiq's queues before delivering. We chose RubyLLM Workbench's
+approach instead (call by @josh-sanders, 2026-12-02), which is also the plain Rails one: the
+database owns the step, and a duplicate job is a no-op guard at the top of `perform`.
+
+- **The owner.** `next_job["job_id"]` is the ActiveJob id of the job that may run the step. A
+  job is built before its step is saved (`Ai::GenerationJob#saved_step`), and that same instance
+  is queued after the commit. `job_id` survives `retry_on`, 4b's Busy re-run and Sidekiq's
+  shutdown push-back.
+- **Other copies stop at load** (`Ai::GenerationJob#owns_step?`), before calling the model or
+  touching the run. A delivery names a new owner, so the waiting original becomes a no-op.
+- **`resume` is gone.** A replay of a committed step stops. A next step that was never queued
+  is delivered by the outbox.
+- **Time, not a count, gives up** (§2.5): delivery backs off and never touches the run, and the
+  7-day sweep tells the requester.
+
+Why not look in Sidekiq: ActiveJob has no way to ask "is this job queued?", so it would tie the
+outbox to Sidekiq's API and Redis. It needs scan limits and a fail-closed rule, it can miss a job
+that has just started (Sidekiq reports running jobs up to ~10 s late), and it can only be tested
+through stubs. Workbench (`Run::AgentExecutionLease`, `AgentRunDeliveryDispatcherJob`) doesn't
+look in its queue either: it redelivers, and the claim at start fences copies. Our fence needs no
+heartbeat, because a step is delivered again only after an hour idle, far past its route budget.
 
 ## 3. What it doesn't cover
 
 - **A job lost after it started is now covered** (O1). The step keeps `next_job` until it
   commits, so a worker killed mid-step leaves the run to be delivered again after an hour, and
-  after 3 deliveries the requester hears (O4). No `started_at` column is needed.
-- **Exactly-once model calls.** Two copies of a step that both start before either commits both
-  call the model; one commits and the other stops at its claim (#5608). With O1 this also
-  happens when a replay of the step before queues a step that's still running. The outbox
-  doesn't change that, and Workbench states the same limit (its `docs/ARCHITECTURE.md:457`).
+  a run no job touches for a week is given up through its requester (§2.5). No `started_at`
+  column is needed.
+- **Exactly-once model calls, almost.** A copy stops before the model unless it owns the step
+  (§2a). The one case left is when the owner's worker dies mid-call: after an hour the delivered
+  copy calls the model again. Workbench states the same limit (its `docs/ARCHITECTURE.md:457`).
 
 ## 4. Side effects
 
@@ -150,11 +186,12 @@ sequenceDiagram
 
 | Choice | Proposed | Why |
 |---|---|---|
-| Deliver again after a run is idle | 1 hour | Longer than a normal queue wait, so second copies stay rare |
+| Deliver again after a run is idle | 1 hour, then backing off 2, 4, 8 … hours | A waiting job's copies are no-ops (§2a); the backoff keeps them few |
 | Delivery job cadence | every 15 minutes | Matches `PushDelivery`'s claim timeout; cheap, one indexed query |
-| Deliveries per step | 3 | A queue that refuses three times needs an operator, not a fourth try |
+| Deliveries per step | no cap (was 3) | The cap gave up jobs that were only waiting (§2a); time decides instead |
 | Recovering a job lost after it started | in this PR: `next_job` stays until the step commits (O1) | Call by @josh-sanders, 2026-11-24, after Workbench's lease recovery; §2 |
-| After the delivery cap | give up through the requester (O4) | Call by @josh-sanders, 2026-11-24; the sweep never tells a rule run |
+| Giving up | after 7 days idle, through the requester (the sweep) | Call by @josh-sanders, 2026-12-02, replacing O4's 3 deliveries (2026-11-24) |
+| Waiting or lost | the step's job id owns it; no Sidekiq lookup | Call by @josh-sanders, 2026-12-02; §2a |
 | A batch that can't be queued | the outbox, not #5710's or #5608's behaviour | Call by @josh-sanders, 2026-11-24. #5710 (on `main`) fails the run and still queues the batches after it; #5608 gives the counts back and queues nothing after it. Both are replaced here. |
 
 ## 6. Tests
@@ -173,7 +210,12 @@ sequenceDiagram
   run exists, and the run is delivered.
 - A worker killed mid-step (after the step loaded, before it committed): `next_job` is still set,
   and the delivery job queues the step after an hour (O1).
-- The cap: after the third delivery the requester's `ai_failed` runs once, and the rule run
-  finishes as failed (O4). Two delivery jobs at once pass the cap once (O3).
+- A job left waiting in the queue across 12 hourly passes: three backed-off copies, one model
+  call, the run finishes once and is never given up (jjmata). A job the queue lost is delivered
+  after an hour and finishes once (jjmata).
+- A copy replaced by a delivery stops before the model and leaves the run idle. A retried job
+  keeps its id and still owns the step.
+- The sweep: a run idle a week → `ai_failed` once and the rule run finishes as failed. A copy
+  that starts during the sweep's lock wins. Two delivery jobs at once deliver once (O3).
 - The queue took the job but the answer was lost, so the job is delivered twice: one commit and
   one count (O6, as Workbench's `agent_run_delivery_dispatcher_job_test.rb:85`).

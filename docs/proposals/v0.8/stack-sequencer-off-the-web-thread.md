@@ -389,7 +389,9 @@ in the gem. O1, O4 and M2 are calls by @josh-sanders, 2026-11-24; the rest follo
 - **O4. After 3 deliveries, the run gives up through its requester** (`ai_failed`: "couldn't be
   queued"). Before this, a run was left to the 7-day sweep, which never tells the requester, so a
   rule run stayed pending. Workbench fails such work with a reason the user sees
-  (`media_run_recovery_job.rb:39-52`).
+  (`media_run_recovery_job.rb:39-52`). *Changed 2026-12-02:* the cap gave up jobs that were only
+  waiting in the queue, so the cap is gone and the 7-day sweep tells the requester instead, and
+  the step's job id fences copies ([`ai-generation-outbox.md`](ai-generation-outbox.md) §2a).
 - **O5.** Each redelivery and each give-up writes a `DebugLogEntry`. `SidekiqHealth` counts runs
   whose `next_job` has been idle for over an hour, as Workbench's `QueueReadiness` counts due
   deliveries.
