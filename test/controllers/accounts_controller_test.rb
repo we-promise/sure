@@ -17,6 +17,99 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.ml-auto.privacy-sensitive"
   end
 
+  # FinanceKit and Scalable Capital list their accounts separately. The other
+  # providers show connections through the queries their adapters declare.
+  test "index loads each provider's connections with its declared query" do
+    listed = Provider::Factory.connection_declarations.select { |declaration| declaration[:lists][:accounts_index] }
+    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit scalable_capital],
+                 listed.map { |declaration| declaration[:key] }
+
+    get accounts_url
+    assert_response :success
+
+    listed.each do |declaration|
+      expected = declaration[:lists][:accounts_index].call(@user.family.public_send(declaration[:association])).to_a
+      assert_equal expected.map(&:id), @controller.view_assigns["#{declaration[:key]}_items"].map(&:id), declaration[:key]
+    end
+  end
+
+  # `ordered` lists the newest connection first; /accounts shows Trading 212 and
+  # Sharesight connections oldest first.
+  test "index lists Trading 212 connections oldest first" do
+    family = @user.family
+    family.trading212_items.destroy_all
+    older = family.trading212_items.create!(name: "Older", api_key: "k1", api_secret: "s1", created_at: 2.days.ago)
+    newer = family.trading212_items.create!(name: "Newer", api_key: "k2", api_secret: "s2", created_at: 1.day.ago)
+    assert_equal [ newer.id, older.id ], family.trading212_items.ordered.ids
+
+    get accounts_url
+
+    assert_equal [ older.id, newer.id ], @controller.view_assigns["trading212_items"].map(&:id)
+  end
+
+  test "the index is empty only when no account or connection is listed" do
+    controller = AccountsController.new
+    lists = %i[@manual_accounts @financekit_accounts @scalable_capital_accounts @plaid_items @simplefin_items @lunchflow_items
+               @truelayer_items @redbark_items @akahu_items @up_items @monobank_items @fio_items
+               @enable_banking_items @coinstats_items @coinbase_items @mercury_items @brex_items
+               @ibkr_items @snaptrade_items @indexa_capital_items @sophtron_items @binance_items
+               @kraken_items @coinspot_items @questrade_items @wise_items @onchain_wallet_items
+               @trade_republic_items @trading212_items @sharesight_items]
+    assert_equal Provider::Factory.connection_declarations.size + 1, lists.size
+
+    lists.each { |list| controller.instance_variable_set(list, []) }
+    assert controller.send(:accounts_index_empty?)
+
+    lists.each do |list|
+      controller.instance_variable_set(list, [ :listed ])
+      assert_not controller.send(:accounts_index_empty?), "#{list} is not counted"
+      controller.instance_variable_set(list, [])
+    end
+  end
+
+  test "index shows the empty state for a family with nothing to list, and not once it has a connection" do
+    sign_in user = users(:empty)
+    AccountsController::INDEX_CONNECTIONS.each { |connection| user.family.public_send(connection[:association]).destroy_all }
+    assert_empty user.family.accounts
+
+    get accounts_url
+    assert_response :success
+    assert_includes response.body, I18n.t("accounts.empty.no_accounts")
+
+    brex = user.family.brex_items.create!(name: "Brex", token: "token")
+    get accounts_url
+    assert_response :success
+    assert_not_includes response.body, I18n.t("accounts.empty.no_accounts")
+
+    brex.destroy!
+    item = user.family.scalable_capital_items.create!(portfolio_id: "portfolio", owner: user)
+    account = item.scalable_capital_accounts.create!(kind: :brokerage)
+      .create_linked_account!(balance: 125, cash_balance: 0)
+
+    get accounts_url
+    assert_response :success
+    assert_select "#scalable-capital-accounts turbo-frame#account_#{account.id}", count: 1
+    assert_not_includes response.body, I18n.t("accounts.empty.no_accounts")
+  end
+
+  test "the index sync preload covers provider connections and accounts listed separately" do
+    keys = Provider::Factory.connection_declarations.filter_map { |declaration| declaration[:key] if declaration[:lists][:accounts_index] }
+    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit scalable_capital], keys
+
+    controller = AccountsController.new
+    controller.instance_variable_set(:@manual_accounts, [])
+    controller.instance_variable_set(:@financekit_accounts, [])
+    controller.instance_variable_set(:@scalable_capital_accounts, [ @account ])
+    keys.each { |key| controller.instance_variable_set(:"@#{key}_items", [ key ]) }
+    controller.instance_variable_set(:@financekit_items, [ "financekit" ])
+
+    Sync.expects(:latest_by_syncable).with { |syncables| syncables == keys + [ @account ] }.returns({})
+    Sync.stubs(:latest_completed_by_syncable).returns({})
+    Sync.stubs(:syncing_by_syncable).returns({})
+
+    controller.send(:preload_latest_sync_metadata_for_index!)
+  end
+
   test "account reconciliation indicator renders only on the account page" do
     create_transaction(account: @account, name: "Unreconciled", amount: 10)
 
@@ -1608,6 +1701,10 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     account = accounts(:credit_card)
     account.credit_card.update!(statement_close_day: 10, due_day: 26)
 
+    # Keep an activity date equal to the upcoming due date, regardless of
+    # when fixtures were loaded. It is valid outside the billing summary.
+    entries(:transfer_in).update!(date: Date.new(2026, 11, 26))
+
     # Read after the 26th: the due date has rolled to the statement still
     # building, and the cardholder has paid down more than that statement has
     # accrued. The credit is the fact worth stating; a due date here would
@@ -1626,8 +1723,12 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), response.body
-      assert_no_match I18n.l(Date.new(2026, 11, 26), format: :long), response.body
+      due_date_label = I18n.l(Date.new(2026, 11, 26), format: :long)
+      assert_match due_date_label, response.body
+      assert_select '[data-testid="credit-card-summary-grid"]', count: 1 do |summary|
+        assert_match I18n.t("credit_cards.tabs.overview.credit_toward_next"), summary.text
+        assert_no_match due_date_label, summary.text
+      end
     end
   end
 

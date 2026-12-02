@@ -4,6 +4,11 @@ class Provider::ScalableCapitalAdapter < Provider::Base
 
   Provider::Factory.register("ScalableCapitalAccount", self)
 
+  declares_connection key: "scalable_capital", name: "Scalable Capital", panel: { turbo_id: "scalable-capital" },
+                      metadata: { region: "EU", kinds: %w[Bank Investment], maturity: :alpha, logo_text: "SC",
+                                  logo_color: nil, domain: "scalable.capital" },
+                      lists: { settings_page: %i[ordered], accounts_index: nil }
+
   def provider_name
     "scalable_capital"
   end
