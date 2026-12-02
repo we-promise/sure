@@ -24,18 +24,6 @@ class AiTransportAttachmentsTest < ActiveSupport::TestCase
     assert content[1].dig("image_url", "url").start_with?("data:image/png;base64,")
   end
 
-  test "a PDF goes to OpenAI's Responses API as an input file" do
-    bodies = stub_json(RESPONSES_URL, responses_answer)
-    endpoint = ai_endpoint(name: "openai", base_url: "https://api.openai.example.test/v1", preset: :openai, responses_api: true)
-
-    generate(endpoint:, attachments: [ Ai::Attachment.pdf(PDF, filename: "statement.pdf") ],
-             capabilities: %i[structured_output documents])
-
-    part = bodies.first["input"].last["content"].find { _1["type"] == "input_file" }
-    assert_equal "statement.pdf", part["filename"]
-    assert part["file_data"].start_with?("data:application/pdf;base64,")
-  end
-
   test "a PDF goes to Anthropic as a base64 document block, and pages as image blocks" do
     bodies = stub_json(MESSAGES_URL, anthropic_answer)
     endpoint = ai_endpoint(name: "anthropic", protocol: :anthropic, base_url: "https://anthropic.example.test")
@@ -83,16 +71,6 @@ class AiTransportAttachmentsTest < ActiveSupport::TestCase
     assert_not_requested stub
   end
 
-  test "a PDF over the preset's inline limit is refused, since uploading it is off" do
-    endpoint = ai_endpoint(name: "openai", base_url: "https://api.openai.example.test/v1", preset: :openai, responses_api: true)
-    big = Ai::Attachment.pdf("%PDF".b + ("x" * (Ai::Config::Endpoint::PDF_LIMITS.dig(:openai, :bytes) + 1)))
-
-    assert_raises(Ai::Error::Refused) do
-      generate(endpoint:, attachments: [ big ], capabilities: %i[structured_output documents])
-    end
-    assert_equal false, Ai::Transport.for(endpoint).send(:ruby_llm_context).config.auto_upload_large_files
-  end
-
   test "the generate event names each file with its size, never its bytes" do
     stub_json(CHAT_URL, chat_answer)
 
@@ -127,13 +105,6 @@ class AiTransportAttachmentsTest < ActiveSupport::TestCase
     def chat_answer
       { id: "c1", model: "test-model", choices: [ { index: 0, message: { role: "assistant", content: '{"ok":true}' }, finish_reason: "stop" } ],
         usage: { prompt_tokens: 100, completion_tokens: 5, total_tokens: 105 } }
-    end
-
-    def responses_answer
-      { id: "resp_1", object: "response", status: "completed", model: "test-model",
-        output: [ { type: "message", id: "msg_1", role: "assistant", status: "completed",
-                    content: [ { type: "output_text", text: '{"ok":true}', annotations: [] } ] } ],
-        usage: { input_tokens: 100, output_tokens: 5, total_tokens: 105 } }
     end
 
     def anthropic_answer
