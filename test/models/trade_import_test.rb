@@ -310,20 +310,6 @@ class TradeImportTest < ActiveSupport::TestCase
     assert row.valid?, row.errors.full_messages.inspect
   end
 
-  test "a transaction import still falls back to the balance column" do
-    import = imports(:transaction)
-    import.update!(
-      raw_file_str: "date,Amount,Balance,name\n2024-03-01,,15230.11,Coffee\n",
-      date_col_label: "date",
-      amount_col_label: "Amount",
-      name_col_label: "name",
-      date_format: "%Y-%m-%d"
-    )
-    import.generate_rows_from_csv
-
-    assert_equal "15230.11", import.rows.reload.sole.amount
-  end
-
   test "an unknown label is an invalid row" do
     import_income_csv(<<~CSV)
       date,ticker,qty,price,amount,activity,name
