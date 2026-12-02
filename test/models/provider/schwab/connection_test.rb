@@ -66,11 +66,12 @@ class Provider::Schwab::ConnectionTest < ActiveSupport::TestCase
   end
 
   test "a rejected refresh disconnects Schwab and logs it for the administrator" do
-    store_tokens(access_expires_in: 0.seconds)
     stub_request(:post, TOKEN_URL)
       .to_return(status: 400, body: { error: "invalid_grant", error_description: "refresh_token_authentication_error" }.to_json)
 
     travel_to Time.zone.parse("2026-12-03 09:00") do
+      store_tokens(access_expires_in: 0.seconds)
+
       assert_difference -> { DebugLogEntry.where(provider_key: "schwab", category: "provider_auth").count }, 1 do
         error = assert_raises(Provider::Schwab::AuthorizationError) { @connection.access_token! }
         assert_includes error.message, "refresh_token_authentication_error"

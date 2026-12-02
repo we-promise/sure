@@ -77,8 +77,12 @@ class Security::HealthChecker
   private
     attr_reader :security
 
+    # Memoized: the registry builds a new provider on each lookup, and
+    # latest_price_from compares candidates with it by identity.
     def provider
-      security.price_data_provider
+      return @provider if defined?(@provider)
+
+      @provider = security.price_data_provider
     end
 
     # The assigned provider, plus a preferred one that prices the security in

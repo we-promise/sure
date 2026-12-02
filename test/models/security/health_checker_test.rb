@@ -63,6 +63,17 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     Security::HealthChecker.check_all
   end
 
+  test "an Alpha Vantage security is not fetched, though each lookup builds a new provider" do
+    Security.any_instance.unstub(:price_data_provider)
+    Security.any_instance.stubs(:price_data_provider).returns(Provider::AlphaVantage.new("key"), Provider::AlphaVantage.new("key"))
+    Provider::AlphaVantage.any_instance.expects(:fetch_security_prices).never
+    @due_for_check_security.update!(failed_fetch_count: 2)
+
+    Security::HealthChecker.new(@due_for_check_security).run_check
+
+    assert_equal 0, @due_for_check_security.reload.failed_fetch_count
+  end
+
   test "a preferred provider that still prices the security keeps it healthy when the assigned one fails" do
     preferred = mock("schwab")
     @due_for_check_security.stubs(:preferred_price_provider).returns(preferred)

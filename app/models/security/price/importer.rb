@@ -11,11 +11,17 @@ class Security::Price::Importer
 
   attr_reader :provider_error
 
-  # history_floor: false ignores and leaves alone security.first_provider_price_on,
-  # which records where the assigned provider's history starts. A provider tried
-  # ahead of the assigned one (Security#preferred_price_provider) may reach
-  # further back, and must not move the assigned provider's floor.
-  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, history_floor: true)
+  # The earliest date the provider had a price for, when it was later than the
+  # requested start (a listing, or the start of the provider's history).
+  attr_reader :first_price_on
+
+  # history_floor: where the provider's history starts, so dates before it are
+  # not requested again. :security (the default) reads and records
+  # security.first_provider_price_on, the assigned provider's floor. A provider
+  # tried ahead of the assigned one (Security#preferred_price_provider) passes
+  # its own floor as a Date, or nil, and records first_price_on itself, so the
+  # assigned provider's floor is neither used nor moved.
+  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, history_floor: :security)
     @security          = security
     @security_provider = security_provider
     @start_date        = start_date
@@ -55,6 +61,7 @@ class Security::Price::Importer
     # before that are intentionally left out of the DB (honest gap) rather
     # than backfilled from a future price.
     advanced_first_price_on = nil
+    @first_price_on = nil
 
     # Filter for valid rows BEFORE picking the earliest — otherwise a
     # single listing-day / halt-day row with a nil or zero price would
@@ -74,6 +81,7 @@ class Security::Price::Importer
         prev_currency           = earliest_provider_price.currency || prev_currency
         @fill_start_date        = earliest_provider_price.date
         advanced_first_price_on = earliest_provider_price.date
+        @first_price_on         = advanced_first_price_on
       end
     end
 
@@ -161,7 +169,7 @@ class Security::Price::Importer
     # want subsequent syncs to reflect the new earlier clamp. We never
     # move the column forward from a previously-discovered earlier value,
     # since that would silently hide older rows already in the DB.
-    if @history_floor && advanced_first_price_on.present? &&
+    if @history_floor == :security && advanced_first_price_on.present? &&
        (security.first_provider_price_on.blank? ||
         advanced_first_price_on < security.first_provider_price_on)
       security.update_column(:first_provider_price_on, advanced_first_price_on)
@@ -291,7 +299,7 @@ class Security::Price::Importer
     # to start_date for any security that has never tripped the fallback.
     def clamped_start_date
       @clamped_start_date ||= begin
-        listed = @history_floor ? security.first_provider_price_on : nil
+        listed = @history_floor == :security ? security.first_provider_price_on : @history_floor
         listed.present? && listed > start_date ? listed : start_date
       end
     end

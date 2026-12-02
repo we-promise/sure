@@ -106,6 +106,19 @@ class Security::SchwabPreferenceTest < ActiveSupport::TestCase
     assert_equal floor, @security.reload.first_provider_price_on
   end
 
+  test "remembers where Schwab's history starts so later syncs don't ask for earlier dates again" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    schwab_start = 3.days.ago.to_date
+    @schwab.expects(:fetch_security_prices).once
+      .returns(provider_success_response((schwab_start..Date.current).map { |d| price_on(d, 350.00) }))
+    @assigned.stubs(:fetch_security_prices).returns(provider_success_response([]))
+
+    2.times { @security.import_provider_prices(start_date: 10.days.ago.to_date, end_date: Date.current) }
+
+    assert_equal schwab_start, @security.preferred_history_floor
+    assert_nil @security.reload.first_provider_price_on
+  end
+
   test "uses the assigned provider when Schwab is not connected" do
     Security.stubs(:provider_for).with("schwab").returns(nil)
     @assigned.expects(:fetch_security_prices).returns(provider_success_response(prices(350.00)))

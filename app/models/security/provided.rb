@@ -1,6 +1,10 @@
 module Security::Provided
   extend ActiveSupport::Concern
 
+  # How long the preferred provider's history floor is remembered. It expires,
+  # so a provider that later extends its history back is asked again.
+  PREFERRED_HISTORY_FLOOR_TTL = 30.days
+
   SecurityInfoMissingError = Class.new(StandardError)
 
   # Needs no API key, so it can stand in for an enabled provider that can't be built
@@ -295,7 +299,26 @@ module Security::Provided
     provider.fetch_security_price(symbol: ticker, exchange_operating_mic: exchange_operating_mic, date: date)
   end
 
-  def build_price_importer(provider, start_date:, end_date:, clear_cache:, history_floor: true)
+  # Where the preferred provider's history starts for this security, kept apart
+  # from first_provider_price_on (the assigned provider's).
+  def preferred_history_floor
+    Rails.cache.read(preferred_history_floor_key)
+  end
+
+  def record_preferred_history_floor(date)
+    return if date.blank?
+
+    known = preferred_history_floor
+    return if known.present? && known <= date
+
+    Rails.cache.write(preferred_history_floor_key, date, expires_in: PREFERRED_HISTORY_FLOOR_TTL)
+  end
+
+  def preferred_history_floor_key
+    "security_preferred_history_floor:#{id}"
+  end
+
+  def build_price_importer(provider, start_date:, end_date:, clear_cache:, history_floor: :security)
     Security::Price::Importer.new(
       security: self,
       security_provider: provider,
@@ -421,9 +444,10 @@ module Security::Provided
     preferred_empty = false
 
     if !clear_cache && (preferred = preferred_price_provider)
-      preferred_importer = build_price_importer(preferred, start_date:, end_date:, clear_cache: false, history_floor: false)
+      preferred_importer = build_price_importer(preferred, start_date:, end_date:, clear_cache: false, history_floor: preferred_history_floor)
       preferred_count = preferred_importer.import_provider_prices
       preferred_empty = preferred_importer.provider_came_up_empty?
+      record_preferred_history_floor(preferred_importer.first_price_on)
     end
 
     unless price_data_provider.present?
