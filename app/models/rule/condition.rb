@@ -1,4 +1,6 @@
 class Rule::Condition < ApplicationRecord
+  include Rule::PickerValue
+
   SUPPORTED_CONDITION_TYPES = (Rule::Registry::TransactionResource.condition_filter_keys + [ "compound" ]).freeze
 
   LEGACY_CONDITION_TYPE_ALIASES = {
@@ -100,13 +102,6 @@ class Rule::Condition < ApplicationRecord
 
   def picker_records
     rule.option_list([ :condition_picker, condition_type ]) { filter.picker_records }
-  end
-
-  # See Rule::Action#picker_fallback_label.
-  def picker_fallback_label
-    return if value.blank? || picker_records.any? { |record| record.id.to_s == value.to_s }
-
-    options&.find { |_label, id| id.to_s == value.to_s }&.first || I18n.t("rules.value_picker.unavailable")
   end
 
   def operators

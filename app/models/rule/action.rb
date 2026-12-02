@@ -1,4 +1,6 @@
 class Rule::Action < ApplicationRecord
+  include Rule::PickerValue
+
   # The action_type of the "Send email notification" action: the key of
   # Rule::ActionExecutor::SendEmailNotification, which is derived from its class
   # name. Rule::ActionTest checks the two agree.
@@ -121,14 +123,6 @@ class Rule::Action < ApplicationRecord
 
   def picker_records
     rule.option_list([ :action_picker, action_type ]) { executor.picker_records }
-  end
-
-  # The label for a saved value the picker doesn't list (see #options), so the
-  # picker shows it instead of an empty selection.
-  def picker_fallback_label
-    return if value.blank? || picker_records.any? { |record| record.id.to_s == value.to_s }
-
-    options&.find { |_label, id| id.to_s == value.to_s }&.first || I18n.t("rules.value_picker.unavailable")
   end
 
   def claimed_attributes
