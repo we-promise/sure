@@ -167,10 +167,16 @@ class MercuryItem::Importer
       credit_error = mercury_provider.last_credit_error
       return if credit_error.blank?
 
-      level = credit_error[:error_type].in?(%i[access_forbidden not_found]) ? "info" : "warn"
+      if credit_error[:error_type].in?(%i[access_forbidden not_found])
+        Rails.logger.debug do
+          "MercuryItem::Importer - Skipped Mercury GET /credit (#{credit_error[:error_type]}): #{credit_error[:message]}"
+        end
+        return
+      end
+
       DebugLogEntry.capture(
         category: "provider_sync",
-        level: level,
+        level: "warn",
         message: "Skipped Mercury GET /credit (#{credit_error[:error_type]}): #{credit_error[:message]}",
         source: self.class.name,
         provider_key: "mercury",

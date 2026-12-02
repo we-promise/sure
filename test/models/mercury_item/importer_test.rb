@@ -328,15 +328,33 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 1, mercury_account.raw_transactions_payload.size
   end
 
-  test "captures diagnostic debug log when /credit returns 403 during depository sync" do
+  test "does not create DebugLogEntry rows when /credit returns expected 403 or 404 across repeated syncs" do
+    [ 403, 404 ].each do |status|
+      real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+        .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+      stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+        .to_return(status: status, body: { errors: { message: "Unavailable" } }.to_json)
+
+      assert_no_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count } do
+        2.times do
+          result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+          assert result[:success]
+        end
+      end
+    end
+  end
+
+  test "captures warn DebugLogEntry when /credit returns unexpected 500 during depository sync" do
     real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
 
     stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
       .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
     stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
-      .to_return(status: 403, body: { errors: { message: "Forbidden" } }.to_json)
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
 
-    assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count }, 1 do
+    assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync", level: "warn").count }, 1 do
       result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
       assert result[:success]
       assert_equal 1, result[:accounts_created]
