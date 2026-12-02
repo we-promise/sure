@@ -236,6 +236,9 @@ class Transfer < ApplicationRecord
       # transfer kind.
       Transfer.lock.find(id)
       update!(status: "confirmed")
+      # Reload under lock: a kind lock or other locked attribute committed since
+      # the outflow was loaded must survive the locked_attributes written below.
+      outflow_transaction.lock!
 
       # The kind is determined by the DESTINATION account (inflow), matching
       # Transfer::Creator logic, unless the user (or the family default) already
