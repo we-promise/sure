@@ -122,6 +122,19 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     assert_not Ai::Capsule.inside?
   end
 
+  test "delete_if deletes a key in Sidekiq's Redis only while it holds the value" do
+    Ai::SharedState.store = Ai::SharedState::RedisStore.new
+    key = "ai/test/#{SecureRandom.hex(4)}"
+    Ai::SharedState.write(key, 7, expires_in: 5.seconds)
+
+    Ai::SharedState.delete_if(key, 8)
+    assert_equal 7, Ai::SharedState.read(key)
+    Ai::SharedState.delete_if(key, 7)
+    assert_nil Ai::SharedState.read(key)
+  ensure
+    Ai::SharedState.delete(key)
+  end
+
   test "shared state is JSON in Sidekiq's Redis, and every value must expire" do
     Ai::SharedState.store = Ai::SharedState::RedisStore.new
     key = "ai/test/#{SecureRandom.hex(4)}"

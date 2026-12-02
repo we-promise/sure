@@ -2,6 +2,7 @@ require "test_helper"
 
 class ChatReservationTest < ActiveSupport::TestCase
   setup do
+    Setting.ai_local_chat_first = true
     @endpoint = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
     @host = "gpu.local"
     @reservation = ChatReservation.new([ @endpoint ], lanes: %i[prompt background], user: users(:family_admin))
@@ -44,6 +45,19 @@ class ChatReservationTest < ActiveSupport::TestCase
     assert ChatReservation.held?(@host, :prompt)
     ChatReservation.release([ @endpoint ], user: users(:family_member))
     assert_not ChatReservation.held?(@host, :prompt)
+  end
+
+  test "without ai_local_chat_first nothing is held, for a built-in chat or an external one" do
+    Setting.ai_local_chat_first = false
+    use_ai_routes(chat: %w[gpu/qwen3-8b agent/openclaw/main])
+    user = users(:family_admin)
+    Ai::SharedState.expects(:write).never
+
+    %w[builtin external].each do |type|
+      user.family.update!(assistant_type: type)
+      assert_nil ChatReservation.for(user).hold!
+    end
+    assert_nil Ai::Sequencer.chat_endpoint(user)
   end
 
   test "back-to-back holds stop at the cap and resume a TTL later" do
