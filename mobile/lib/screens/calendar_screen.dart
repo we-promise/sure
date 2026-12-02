@@ -685,7 +685,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
       (auth) => auth.amountFormat,
     );
     final sign = amount >= 0 ? '+' : '';
-    return '$sign${MoneyFormatter.decimal(amount.abs(), format, maxFractionDigits: 8)}';
+    return '$sign${MoneyFormatter.decimal(amount, format, maxFractionDigits: 8)}';
   }
 
   String _formatCurrency(double amount) {
@@ -694,6 +694,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
       (auth) => auth.amountFormat,
     );
     final sign = amount >= 0 ? '+' : '';
-    return '$sign${MoneyFormatter.currency(amount.abs(), format, symbol: currencySymbol, maxFractionDigits: 8)}';
+    return '$sign${MoneyFormatter.currency(amount, format, symbol: currencySymbol, maxFractionDigits: 8)}';
   }
 }

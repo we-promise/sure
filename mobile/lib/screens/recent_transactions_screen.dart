@@ -95,6 +95,9 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final transactionsProvider = context.watch<TransactionsProvider>();
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
+    final amountFormat = context.select<AuthProvider, AmountFormat>(
+      (auth) => auth.amountFormat,
+    );
 
     final recentTransactions = _getSortedTransactions(
       transactionsProvider.transactions,
@@ -150,6 +153,7 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
                         transaction,
                         colorScheme,
                         hideAmounts,
+                        amountFormat,
                       );
                     },
                   ),
@@ -187,7 +191,7 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
   }
 
   Widget _buildTransactionItem(BuildContext context, Transaction transaction,
-      ColorScheme colorScheme, bool hideAmounts) {
+      ColorScheme colorScheme, bool hideAmounts, AmountFormat amountFormat) {
     final account = _getAccount(transaction.accountId);
     final accountName = account?.name ??
         AppLocalizations.of(context).recentTransactionsUnknownAccount;
@@ -286,7 +290,7 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
         MoneyMasker.mask(
           amount == null
               ? transaction.amount
-              : '$sign${transaction.currency} ${_formatAmount(amount.abs())}',
+              : '$sign${transaction.currency} ${_formatAmount(amount.abs(), amountFormat)}',
           hidden: hideAmounts,
         ),
         trend: moneyTrend,
@@ -298,10 +302,7 @@ class _RecentTransactionsScreenState extends State<RecentTransactionsScreen> {
     );
   }
 
-  String _formatAmount(double amount) {
-    final format = context.select<AuthProvider, AmountFormat>(
-      (auth) => auth.amountFormat,
-    );
-    return MoneyFormatter.decimal(amount, format, maxFractionDigits: 8);
+  String _formatAmount(double amount, AmountFormat amountFormat) {
+    return MoneyFormatter.decimal(amount, amountFormat, maxFractionDigits: 8);
   }
 }

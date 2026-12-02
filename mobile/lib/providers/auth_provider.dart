@@ -28,6 +28,14 @@ class AuthProvider with ChangeNotifier {
   bool _mfaRequired = false;
   bool _showMfaInput = false; // Track if we should show MFA input field
 
+  // Auth responses can arrive after the session they belong to has ended.
+  // Increment this whenever tokens or the signed-in user change, and check it
+  // before applying a late profile response or writing it to secure storage.
+  int _sessionGeneration = 0;
+  // Serializes profile writes so a logout's delete cannot interleave with a
+  // stale write and leave a removed user behind in secure storage.
+  Future<void> _persistenceQueue = Future<void>.value();
+
   // SSO onboarding state
   bool _ssoOnboardingPending = false;
   String? _ssoLinkingCode;
@@ -72,6 +80,25 @@ class AuthProvider with ChangeNotifier {
     );
   }
 
+  /// Starts a new auth generation and waits for writes from the previous
+  /// session to settle before the caller persists new credentials.
+  Future<void> _beginSessionChange() async {
+    _sessionGeneration++;
+    await _persistenceQueue;
+  }
+
+  Future<T> _queuePersistence<T>(Future<T> Function() write) {
+    final result = _persistenceQueue.then((_) => write());
+    _persistenceQueue = result.then<void>((_) {}, onError: (_) {});
+    return result;
+  }
+
+  bool _isCurrentSession(int generation, String accessToken) {
+    return generation == _sessionGeneration &&
+        !_isApiKeyAuth &&
+        _tokens?.accessToken == accessToken;
+  }
+
   /// Refreshes the signed-in user from the API, including the resolved amount
   /// format, and persists it for the next cold start.
   ///
@@ -80,13 +107,23 @@ class AuthProvider with ChangeNotifier {
   Future<void> refreshCurrentUser() async {
     final accessToken = _tokens?.accessToken;
     if (accessToken == null || accessToken.isEmpty || _isApiKeyAuth) return;
+    final generation = _sessionGeneration;
 
     try {
       final payload = await UserService.fetchCurrentUser(accessToken);
+      if (!_isCurrentSession(generation, accessToken)) return;
+
       final refreshed = User.fromJson(payload);
       _user = refreshed;
-      await _authService.saveUser(refreshed);
       notifyListeners();
+
+      await _queuePersistence(() async {
+        // Logout or another sign-in may have happened while the response was
+        // being applied. Never let this profile recreate a cleared session or
+        // replace the new session's cached user.
+        if (!_isCurrentSession(generation, accessToken)) return;
+        await _authService.saveUser(refreshed);
+      });
     } catch (e) {
       _logAuthException('refreshCurrentUser', e);
     }
@@ -170,6 +207,7 @@ class AuthProvider with ChangeNotifier {
       _showMfaInput = false;
     }
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -252,6 +290,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.loginWithApiKey(apiKey: apiKey);
@@ -308,6 +347,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final deviceInfo = await _deviceService.getDeviceInfo();
@@ -393,6 +433,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.handleSsoCallback(uri);
@@ -466,6 +507,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.ssoLink(
@@ -520,6 +562,7 @@ class AuthProvider with ChangeNotifier {
     _errorMessage = null;
     _isLoading = true;
     notifyListeners();
+    await _beginSessionChange();
 
     try {
       final result = await _authService.ssoCreateAccount(
@@ -580,7 +623,10 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await _authService.logout();
+    _sessionGeneration++;
+    // Queue the delete after any profile write that was already accepted, so
+    // a stale refresh cannot recreate user_data after logout clears it.
+    await _queuePersistence(_authService.logout);
     _tokens = null;
     _user = null;
     _apiKey = null;

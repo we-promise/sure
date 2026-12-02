@@ -228,10 +228,11 @@ class DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  String _formatAmount(String currency, double amount) {
-    final format = context.select<AuthProvider, AmountFormat>(
-      (auth) => auth.amountFormat,
-    );
+  String _formatAmount(
+    AmountFormat format,
+    String currency,
+    double amount,
+  ) {
     final symbol = _getCurrencySymbol(currency);
     final isSmallAmount = amount.abs() < 1 && amount != 0;
     final formatted = MoneyFormatter.currency(
@@ -414,6 +415,8 @@ class DashboardScreenState extends State<DashboardScreen> {
           Expanded(
             child: Consumer2<AuthProvider, AccountsProvider>(
               builder: (context, authProvider, accountsProvider, _) {
+                final amountFormat = authProvider.amountFormat;
+
                 // Show loading state during initialization or when loading
                 if (accountsProvider.isInitializing || accountsProvider.isLoading) {
                   return const Center(
@@ -510,7 +513,8 @@ class DashboardScreenState extends State<DashboardScreen> {
                         _accountFilter = filter;
                       });
                     },
-                    formatAmount: _formatAmount,
+                    formatAmount: (currency, amount) =>
+                        _formatAmount(amountFormat, currency, amount),
                     netWorthFormatted: accountsProvider.netWorthFormatted,
                     isStale: accountsProvider.isBalanceSheetStale,
                   ),

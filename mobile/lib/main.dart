@@ -173,7 +173,7 @@ class _AppWrapperState extends State<AppWrapper> with WidgetsBindingObserver {
     } else if (state == AppLifecycleState.resumed) {
       // Refresh the server-resolved amount format when returning to the app.
       // A locked screen is already showing via build() and unlocks separately.
-      context.read<AuthProvider>().refreshCurrentUser();
+      unawaited(context.read<AuthProvider>().refreshCurrentUser());
     }
   }
 

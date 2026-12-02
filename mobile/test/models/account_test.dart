@@ -1,12 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sure_mobile/models/account.dart';
 
-Account accountWithBalance(String balance) {
+Account accountWithBalance(
+  String balance, {
+  String currency = 'USD',
+}) {
   return Account(
     id: 'account-1',
     name: 'Checking',
     balance: balance,
-    currency: 'USD',
+    currency: currency,
     accountType: 'depository',
   );
 }
@@ -35,6 +38,29 @@ void main() {
       expect(accountWithBalance('1 234,56 €').balanceAsDouble, 1234.56);
       expect(
           accountWithBalance('1\u00A0234,56\u00A0€').balanceAsDouble, 1234.56);
+    });
+
+    test('excludes punctuation from currency symbols', () {
+      expect(accountWithBalance('Rs.12.34', currency: 'NPR').balanceAsDouble,
+          12.34);
+      expect(
+          accountWithBalance('Rs.1,23,456.78', currency: 'NPR').balanceAsDouble,
+          123456.78);
+      expect(accountWithBalance('-Rs.12.34', currency: 'NPR').balanceAsDouble,
+          -12.34);
+    });
+
+    test('parses three-decimal currencies as decimals, not grouping', () {
+      expect(
+          accountWithBalance('1.234', currency: 'KWD').balanceAsDouble, 1.234);
+      expect(accountWithBalance('12.345', currency: 'OMR').balanceAsDouble,
+          12.345);
+      expect(accountWithBalance('1,234.567', currency: 'BHD').balanceAsDouble,
+          1234.567);
+      expect(accountWithBalance('1.234,567', currency: 'KWD').balanceAsDouble,
+          1234.567);
+      expect(accountWithBalance('-1.234', currency: 'KWD').balanceAsDouble,
+          -1.234);
     });
 
     test('parses zero-decimal currencies', () {
