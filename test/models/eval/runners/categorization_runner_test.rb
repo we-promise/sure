@@ -52,7 +52,7 @@ class Eval::Runners::CategorizationRunnerTest < ActiveSupport::TestCase
     assert_equal "gpt-4.1", requests.first.model.name
     assert_equal "openai", requests.first.model.endpoint.name
     assert_includes requests.first.instructions, "You are an assistant to a consumer personal finance app."
-    assert_equal [ "Fast Food", nil ], result.results.order(:created_at).map { _1.actual_output["category_name"] }
+    assert_equal [ "Fast Food", nil ], [ sample1, sample2 ].map { |sample| result.results.find_by!(sample:).actual_output["category_name"] }
 
     assert_equal "completed", result.status
     assert_equal 2, result.results.count
@@ -254,5 +254,32 @@ class Eval::Runners::CategorizationRunnerTest < ActiveSupport::TestCase
     result = eval_run.reload.results.sole
     assert result.correct
     assert_in_delta 0.91, result.metadata["confidence"], 0.0001
+  end
+
+  test "a near-miss category name from the model scores as the family's category" do
+    dataset = Eval::Dataset.create!(name: "test_cat_fuzzy_#{SecureRandom.hex(4)}", eval_type: "categorization", version: "1.0")
+    sample = dataset.samples.create!(
+      input_data: { "id" => "txn_1", "amount" => 10, "classification" => "expense", "description" => "McDonalds" },
+      expected_output: { "category_name" => "Fast Food" }, context_data: { "categories" => @categories }, difficulty: "easy"
+    )
+    eval_run = Eval::Run.create!(dataset:, provider: "openai", model: "gpt-4.1", name: "fuzzy_run",
+                                 provider_config: { "access_token" => "test-token", "uri_base" => "https://api.openai.com/v1" }, status: "pending")
+    stub_ai(:categorize, returns: { categorizations: [ { transaction_id: sample.id, category_name: "fast-food" } ] })
+
+    Eval::Runners::CategorizationRunner.new(eval_run).run
+
+    result = eval_run.reload.results.sole
+    assert result.correct, "the generation's fuzzy match maps the answer before scoring"
+    assert_equal "Fast Food", result.actual_output["category_name"]
+  end
+
+  test "a run's batching key names the model's context window and batch size, which a recording depends on" do
+    dataset = Eval::Dataset.create!(name: "test_cat_key_#{SecureRandom.hex(4)}", eval_type: "categorization", version: "1.0")
+    eval_run = Eval::Run.create!(dataset:, provider: "openai", model: "gpt-4.1", name: "key_run",
+                                 provider_config: { "access_token" => "test-token", "uri_base" => "https://api.openai.com/v1" }, status: "pending")
+    model = Ai::Config::Model.new(endpoint: nil, name: "gpt-4.1", context_window: 32_000, batch_size: 25)
+    Eval::GenerationClient.any_instance.stubs(:ai_config).returns(stub(routes_for: [ stub(model:) ]))
+
+    assert_equal "w32000-b25", Eval::Runners::CategorizationRunner.new(eval_run).batching_key
   end
 end
