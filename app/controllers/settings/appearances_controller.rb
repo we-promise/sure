@@ -37,8 +37,8 @@ class Settings::AppearancesController < ApplicationController
     # Bottom bar entries: each offered entry posts "0" from its hidden field,
     # then "1" from its checkbox when ticked. Saved after the block above,
     # which would otherwise write its own copy of the preferences over it.
-    if (bar = params.dig(:user, :bottom_bar)).respond_to?(:to_unsafe_h)
-      choices = bar.to_unsafe_h
+    if (bar = params.dig(:user, :bottom_bar)).respond_to?(:permit)
+      choices = bar.permit(*User::BOTTOM_BAR_KEYS).to_h
       @user.update_bottom_bar(
         hidden: choices.filter_map { |key, value| key if value == "0" },
         shown: choices.filter_map { |key, value| key if value == "1" }
