@@ -649,6 +649,7 @@ en:
           needs_ocr_route: No OCR model is set up on this instance.
           too_large: This PDF is over what the AI provider accepts as one file. Read it as text or images instead.
           unreadable: This file couldn't be opened as a PDF.
+          invalid_output: The AI model set up here answered, but not in a form Sure could read as a statement. Try another way to read it, or a model that follows JSON instructions.
       read_as:
         label: Read PDFs as
         options:
