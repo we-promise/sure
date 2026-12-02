@@ -1,5 +1,5 @@
 <div class="space-y-4">
-  <div class="flex items-center justify-between">
+  <%= render DS::SettingRow.new do %>
     <div class="space-y-1">
       <p class="text-sm"><%= t(".title") %></p>
       <p class="text-secondary text-sm"><%= t(".description", product: product_name) %></p>
@@ -9,7 +9,7 @@
                          url: settings_hosting_path,
                          method: :patch,
                          data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
-      <div class="form-field w-fit">
+      <div class="form-field w-full sm:w-fit">
         <%= form.select :onboarding_state,
                         options_for_select(
                           [
@@ -23,7 +23,7 @@
                         { data: { auto_submit_form_target: "auto" } } %>
       </div>
     <% end %>
-  </div>
+  <% end %>
 
   <div class="flex items-center justify-between">
     <div class="space-y-1">
@@ -40,7 +40,7 @@
   </div>
 
   <% if Setting.onboarding_state == "invite_only" %>
-    <div class="flex items-center justify-between">
+    <%= render DS::SettingRow.new do %>
       <div class="space-y-1">
         <p class="text-sm"><%= t(".default_family_title") %></p>
         <p class="text-secondary text-sm"><%= t(".default_family_description") %></p>
@@ -50,7 +50,7 @@
                            url: settings_hosting_path,
                            method: :patch,
                            data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
-        <div class="form-field w-fit">
+        <div class="form-field w-full sm:w-fit">
           <%= form.select :invite_only_default_family_id,
                           options_for_select(
                             [ [ t(".default_family_none"), "" ] ] +
@@ -61,7 +61,7 @@
                           { data: { auto_submit_form_target: "auto" } } %>
         </div>
       <% end %>
-    </div>
+    <% end %>
 
     <div class="flex items-center justify-between mb-4">
       <div>
