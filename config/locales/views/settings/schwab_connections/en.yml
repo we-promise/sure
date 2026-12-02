@@ -1,0 +1,12 @@
+---
+en:
+  settings:
+    schwab_connections:
+      new:
+        not_configured: Enter your Schwab App Key and Secret before connecting.
+      destroy:
+        success: Disconnected from Schwab.
+      callback:
+        success: Connected to Schwab. Prices will update on the next market data sync.
+        failed: Couldn't connect to Schwab. Try again, and check the callback URL registered on your Schwab app.
+        state_mismatch: The Schwab sign-in expired or came from another session. Try connecting again.

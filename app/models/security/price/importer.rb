@@ -19,6 +19,12 @@ class Security::Price::Importer
     @clear_cache       = clear_cache
   end
 
+  # Whether the provider was asked for prices and returned none, through an
+  # error or an empty response. False when every price already existed.
+  def provider_came_up_empty?
+    defined?(@provider_prices) && @provider_prices.empty?
+  end
+
   # Constructs a daily series of prices for a single security over the date range.
   # Returns the number of rows upserted.
   def import_provider_prices

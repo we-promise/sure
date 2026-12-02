@@ -1,0 +1,102 @@
+<div class="space-y-4">
+  <div>
+    <h2 class="font-medium mb-1"><%= t(".title") %></h2>
+    <div class="text-secondary text-sm mb-4">
+      <span><%= t(".description") %></span>
+      <%= render DS::Disclosure.new(variant: :inline) do |disclosure| %>
+        <% disclosure.with_summary_content do %>
+          <span class="font-medium text-secondary underline"><%= t(".show_details") %></span>
+        <% end %>
+        <ol class="text-sm text-secondary mt-2 list-decimal ml-6 space-y-2">
+          <li><%= t(".step_1_html") %></li>
+          <li><%= t(".step_2_html", callback_url: @schwab_redirect_uri) %></li>
+          <li><%= t(".step_3") %></li>
+          <li><%= t(".step_4") %></li>
+        </ol>
+      <% end %>
+    </div>
+  </div>
+
+  <% if Provider::Schwab::Connection.credentials_from_env? %>
+    <p class="text-sm text-secondary"><%= t(".env_configured_message") %></p>
+  <% else %>
+    <%= styled_form_with model: Setting.new,
+                         url: settings_hosting_path,
+                         method: :patch,
+                         class: "space-y-4",
+                         data: {
+                           controller: "auto-submit-form",
+                           "auto-submit-form-trigger-event-value": "blur"
+                         } do |form| %>
+      <%= form.text_field :schwab_client_id,
+                          label: t(".client_id_label"),
+                          placeholder: t(".client_id_placeholder"),
+                          value: Setting.schwab_client_id,
+                          data: { "auto-submit-form-target": "auto" } %>
+      <%= form.text_field :schwab_client_secret,
+                          label: t(".client_secret_label"),
+                          type: "password",
+                          placeholder: t(".client_secret_placeholder"),
+                          value: Setting.schwab_client_secret.present? ? "********" : "",
+                          data: { "auto-submit-form-target": "auto" } %>
+    <% end %>
+  <% end %>
+
+  <% if @schwab_connection.configured? %>
+    <% if @schwab_connection.expired? %>
+      <%= render DS::Alert.new(variant: :error, message: t(".expired", date: l(@schwab_connection.expires_at, format: :long))) %>
+    <% elsif @schwab_connection.expiring_soon? %>
+      <%= render DS::Alert.new(variant: :warning, message: t(".expiring_soon", date: l(@schwab_connection.expires_at, format: :long))) %>
+    <% end %>
+
+    <div class="flex items-center justify-between gap-4">
+      <div class="space-y-1">
+        <p class="text-sm"><%= t(".preferred_label") %></p>
+        <p class="text-xs text-secondary"><%= t(".preferred_description") %></p>
+      </div>
+      <%= styled_form_with model: Setting.new,
+                           url: settings_hosting_path,
+                           method: :patch,
+                           data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
+        <%= form.toggle :schwab_preferred,
+                        checked: Setting.schwab_preferred,
+                        data: { auto_submit_form_target: "auto" } %>
+      <% end %>
+    </div>
+
+    <div class="flex items-center justify-between gap-4 p-3 rounded-lg border border-primary">
+      <div>
+        <p class="text-sm font-medium text-primary">
+          <%= @schwab_connection.connected? ? t(".connected") : t(".not_connected") %>
+        </p>
+        <p class="text-xs text-secondary">
+          <% if @schwab_connection.connected? %>
+            <%= t(".connected_until", date: l(@schwab_connection.expires_at, format: :long)) %>
+          <% else %>
+            <%= t(".not_connected_description") %>
+          <% end %>
+        </p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <%= render DS::Link.new(
+          text: @schwab_connection.connected? ? t(".reconnect_button") : t(".connect_button"),
+          icon: "external-link",
+          variant: :primary,
+          size: :sm,
+          href: new_settings_schwab_connection_path,
+          data: { turbo: false }
+        ) %>
+        <% if Setting.schwab_refresh_token.present? %>
+          <%= render DS::Button.new(
+            text: t(".disconnect_button"),
+            href: settings_schwab_connection_path,
+            method: :delete,
+            variant: :outline_destructive,
+            size: :sm,
+            confirm: t(".disconnect_confirm")
+          ) %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</div>

@@ -162,6 +162,51 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "shows the Schwab callback and connection status when Schwab is enabled" do
+    Setting.securities_providers = "schwab"
+    Setting.schwab_client_id = "app-key"
+    Setting.schwab_client_secret = "app-secret"
+    Setting.schwab_refresh_token = "refresh"
+    Setting.schwab_refresh_token_expires_at = 12.hours.from_now.iso8601
+
+    with_self_hosting do
+      get settings_hosting_url
+
+      assert_response :success
+      assert_select "code", text: schwab_callback_url
+      assert_select "a[href='#{new_settings_schwab_connection_path}']", text: I18n.t("settings.hostings.schwab_settings.reconnect_button")
+      assert_match I18n.t("settings.hostings.schwab_settings.connected"), response.body
+      assert_match "runs out on", response.body
+    end
+  ensure
+    Setting.schwab_client_id = nil
+    Setting.schwab_client_secret = nil
+    Setting.schwab_refresh_token = nil
+    Setting.schwab_refresh_token_expires_at = nil
+  end
+
+  test "saves the Schwab preference" do
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { schwab_preferred: "1" } }
+      assert Setting.schwab_preferred
+
+      patch settings_hosting_url, params: { setting: { schwab_preferred: "0" } }
+      assert_not Setting.schwab_preferred
+    end
+  end
+
+  test "saves the Schwab app key and secret" do
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { schwab_client_id: " app-key ", schwab_client_secret: "app-secret" } }
+
+      assert_equal "app-key", Setting.schwab_client_id
+      assert_equal "app-secret", Setting.schwab_client_secret
+    end
+  ensure
+    Setting.schwab_client_id = nil
+    Setting.schwab_client_secret = nil
+  end
+
   test "caps the Twelve Data usage bar at full width when usage exceeds the daily limit" do
     @provider.stubs(:usage).returns(provider_success_response(
       OpenStruct.new(used: 900, limit: 800, utilization: 112.5, plan: "free")

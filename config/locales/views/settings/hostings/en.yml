@@ -63,6 +63,7 @@ en:
         moex_public_hint: free, no API key -- Russian stocks, funds & bonds (MOEX), incl. RUB FX
         tinkoff_invest_hint: requires read-only token -- Russian stocks/funds/bonds prices + brand logos
         requires_api_key_mansa: requires API key, 100 calls/day free tier -- African exchanges (NGX, JSE, NSE, GSE, BRVM and more)
+        schwab_hint: requires a Schwab developer app and a sign-in every 7 days -- US stocks, ETFs and mutual funds
         providers:
           twelve_data: Twelve Data
           yahoo_finance: Yahoo Finance
@@ -75,6 +76,7 @@ en:
           tinkoff_invest: T-Invest (T-Bank)
           frankfurter: Frankfurter
           mansa: Mansa
+          schwab: Charles Schwab
       assistant_settings:
         title: AI Assistant
         description: Choose how the chat assistant responds. Builtin uses your configured LLM provider directly. External delegates to a remote AI agent that can call back to Sure's financial tools via MCP. None in app removes the in-app chat and keeps MCP available for your own agents.
@@ -303,6 +305,31 @@ en:
         step_1_html: 'Visit <a href="https://mansaapi.com" target="_blank" rel="noopener noreferrer" class="underline">mansaapi.com</a> and claim your free API key -- no card required.'
         step_2: Copy your API key and paste it below.
         rate_limit_warning: "Mansa's free tier is limited to 100 API calls per day, and only exposes current quotes -- historical prices require a paid plan."
+      schwab_settings:
+        title: Charles Schwab
+        description: Prices US stocks, ETFs and mutual funds through the Schwab Trader API. Schwab requires an administrator to sign in again every 7 days.
+        show_details: "(show details)"
+        step_1_html: 'Create an app on the <a href="https://developer.schwab.com" target="_blank" rel="noopener noreferrer" class="underline">Schwab Developer Portal</a> with the Market Data Production product.'
+        step_2_html: "Register this callback URL on the app, exactly as shown: <code>%{callback_url}</code>"
+        step_3: Once Schwab approves the app, enter its App Key and Secret below.
+        step_4: Connect to Schwab and approve access. Connect again before the 7-day sign-in runs out.
+        env_configured_message: Successfully configured through the SCHWAB_CLIENT_ID and SCHWAB_CLIENT_SECRET environment variables.
+        client_id_label: App Key
+        client_id_placeholder: Enter your Schwab App Key
+        client_secret_label: Secret
+        client_secret_placeholder: Enter your Schwab app Secret
+        connected: Connected to Schwab
+        connected_until: Prices sync until %{date}, when Schwab requires a new sign-in.
+        not_connected: Not connected
+        not_connected_description: Sign in to Schwab to start fetching prices.
+        expiring_soon: Schwab's sign-in runs out on %{date}. Reconnect before then to keep prices updating.
+        expired: Schwab's sign-in ran out on %{date}, so prices stopped updating. Reconnect to resume.
+        connect_button: Connect to Schwab
+        reconnect_button: Reconnect
+        disconnect_button: Disconnect
+        disconnect_confirm: Disconnect Schwab? Securities priced by Schwab stop updating until you connect again.
+        preferred_label: Use Schwab for US securities while connected
+        preferred_description: Prices every US stock, ETF and mutual fund from Schwab, whichever provider it was added with. A security Schwab can't price, and every security once the sign-in runs out, uses its own provider.
       alpha_vantage_settings:
         title: Alpha Vantage
         description: Enter the API key from Alpha Vantage. Supports EU ETFs on London Stock Exchange, XETRA, and other exchanges.

@@ -132,6 +132,13 @@ class Provider::Registry
         Provider::Tiingo.new(api_key)
       end
 
+      def schwab
+        connection = Provider::Schwab::Connection.new
+        return nil unless connection.connected?
+
+        Provider::Schwab.new(connection)
+      end
+
       def eodhd
         api_key = ENV["EODHD_API_KEY"].presence || Setting.eodhd_api_key # pipelock:ignore
 
@@ -243,7 +250,7 @@ class Provider::Registry
       when :exchange_rates
         %i[twelve_data yahoo_finance moex_public frankfurter]
       when :securities
-        %i[twelve_data yahoo_finance tiingo eodhd alpha_vantage mfapi binance_public moex_public tinkoff_invest mansa]
+        %i[twelve_data yahoo_finance tiingo eodhd alpha_vantage mfapi binance_public moex_public tinkoff_invest mansa schwab]
       when :llm
         %i[openai anthropic]
       when :classification

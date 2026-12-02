@@ -256,6 +256,10 @@ Rails.application.routes.draw do
     end
   end
 
+  # The OAuth callback registered with the Schwab app; the path cannot change
+  # without Schwab re-reviewing the app.
+  get "schwab_items/callback", to: "settings/schwab_connections#callback", as: :schwab_callback
+
   resources :enable_banking_items, only: [ :new, :create, :update, :destroy ] do
     collection do
       get :callback
@@ -427,6 +431,7 @@ Rails.application.routes.draw do
       delete :reset_market_data, on: :collection
       delete :disconnect_external_assistant, on: :collection
     end
+    resource :schwab_connection, only: %i[new destroy]
     resource :payment, only: :show
     resource :security, only: :show
     resources :webauthn_credentials, only: %i[create destroy] do

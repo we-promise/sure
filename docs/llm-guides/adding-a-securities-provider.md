@@ -494,6 +494,37 @@ security.price_provider present?
   └── NO  → Security.providers.first (first enabled provider)
 ```
 
+## OAuth Providers
+
+Most providers take an API key. A provider that signs in with OAuth instead
+(see `Provider::Schwab` and `Provider::Schwab::Connection`) needs:
+
+- **Instance-wide tokens** in encrypted `Setting` fields, so web and worker
+  share one connection. Serialize refreshes (Schwab uses a Postgres advisory
+  lock), or two workers will refresh the same expired token.
+- **A registry factory that returns nil until connected**, so the provider
+  drops out of `Security.providers` instead of failing every request.
+- **Connect, callback and disconnect actions** limited to instance settings
+  managers, with an OAuth `state` checked on the callback. The callback URL must
+  match the one registered with the provider exactly: show it in the settings
+  partial and allow an ENV override for deployments behind another host.
+- **Visible expiry** when the provider limits how long a sign-in lasts, and a
+  `DebugLogEntry` when a refresh is rejected.
+
+## Preferring a Provider
+
+`Security#price_data_provider` returns the security's assigned provider. A
+preferred provider can be tried first with `Security#preferred_price_provider`
+(today only Schwab, behind `Setting.schwab_preferred`). Keep its two guards:
+
+- **Identity:** a provider asked for a stored ticker can return another
+  security's prices after a rename reuses the ticker. `Security::ProviderIdentity`
+  compares its recent closes with the stored ones and only trusts it when they
+  agree.
+- **Fill only:** the preferred provider never runs with `clear_cache`, so it
+  cannot replace stored prices with differently adjusted ones (Schwab lowers
+  closes before a special dividend). A cache clear goes to the assigned provider.
+
 ## Checklist
 
 - [ ] Provider class at `app/models/provider/your_provider.rb`

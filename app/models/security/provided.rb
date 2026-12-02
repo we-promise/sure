@@ -267,18 +267,19 @@ module Security::Provided
     # Don't fetch prices for offline securities (e.g., custom tickers from SimpleFIN)
     return nil if offline?
 
-    # Make sure we have a data provider before fetching
-    provider = price_data_provider
-    return nil unless provider.present?
-    response = provider.fetch_security_price(
-      symbol: ticker,
-      exchange_operating_mic: exchange_operating_mic,
-      date: date
-    )
+    preferred = preferred_price_provider
+    response = fetch_price_from(preferred, date) if preferred
 
-    unless response.success? # Provider error
-      log_failed_price_fetch(response.error, provider)
-      return nil
+    unless response&.success?
+      # Make sure we have a data provider before fetching
+      provider = price_data_provider
+      return nil unless provider.present?
+      response = fetch_price_from(provider, date)
+
+      unless response.success? # Provider error
+        log_failed_price_fetch(response.error, provider)
+        return nil
+      end
     end
 
     price = response.data
@@ -288,6 +289,20 @@ module Security::Provided
       currency: price.currency
     ) { |record| record.price = price.price } if cache
     price
+  end
+
+  def fetch_price_from(provider, date)
+    provider.fetch_security_price(symbol: ticker, exchange_operating_mic: exchange_operating_mic, date: date)
+  end
+
+  def build_price_importer(provider, start_date:, end_date:, clear_cache:)
+    Security::Price::Importer.new(
+      security: self,
+      security_provider: provider,
+      start_date: start_date,
+      end_date: end_date,
+      clear_cache: clear_cache
+    )
   end
 
   # Throttled so a page with many holdings missing today's price doesn't
@@ -390,19 +405,37 @@ module Security::Provided
     nil
   end
 
+  # The preferred provider only fills prices Sure is missing; a cache clear,
+  # which replaces stored prices, always goes to the assigned provider. Schwab
+  # lowers every close before a special dividend by its amount, so replacing
+  # stored history with Schwab's would understate past holdings.
   def import_provider_prices(start_date:, end_date:, clear_cache: false)
+    if !clear_cache && (preferred = preferred_price_provider)
+      importer = build_price_importer(preferred, start_date:, end_date:, clear_cache: false)
+      count = importer.import_provider_prices
+      return [ count, nil ] unless importer.provider_came_up_empty?
+    end
+
     unless price_data_provider.present?
       Rails.logger.warn("No provider configured for Security.import_provider_prices")
       return 0
     end
 
-    importer = Security::Price::Importer.new(
-      security: self,
-      security_provider: price_data_provider,
-      start_date: start_date,
-      end_date: end_date,
-      clear_cache: clear_cache
-    )
+    importer = build_price_importer(price_data_provider, start_date:, end_date:, clear_cache:)
     [ importer.import_provider_prices, importer.provider_error ]
+  end
+
+  # A provider tried ahead of the assigned one, falling back to it when it
+  # fails or has nothing. Only Schwab, while connected and preferred in
+  # Settings, for the US securities it covers whose recent prices it matches
+  # (see Security::ProviderIdentity); nil otherwise.
+  def preferred_price_provider
+    return if offline? || price_provider == "schwab"
+    return unless Setting.schwab_preferred && Provider::Schwab.covers?(self)
+
+    schwab = self.class.provider_for("schwab")
+    return unless schwab && Security::ProviderIdentity.new(self, schwab, provider_key: "schwab").verified?
+
+    schwab
   end
 end
