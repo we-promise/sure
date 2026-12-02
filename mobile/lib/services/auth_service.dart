@@ -654,7 +654,6 @@ class AuthService {
       if (response.statusCode == 200) {
         _logUserPayloadShape('enable_ai', responseData['user']);
         final user = User.fromJson(responseData['user']);
-        await saveUser(user);
         return {
           'success': true,
           'user': user,

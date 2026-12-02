@@ -789,12 +789,27 @@ class AuthProvider with ChangeNotifier {
     final result = await _authService.enableAi(accessToken: accessToken);
     if (result['success'] == true) {
       if (generation != _sessionGeneration) return false;
+
+      final updated = result['user'] as User?;
+      if (updated == null) return false;
+
       // Invalidate profile requests that started before this update so their
       // stale ai_enabled value cannot replace it.
       _profileRequestSequence++;
-      _user = result['user'] as User?;
+      _user = updated;
       _errorMessage = null;
       notifyListeners();
+
+      try {
+        await _queuePersistence(() async {
+          // Logout or another sign-in may have happened while this write
+          // waited for earlier persistence work.
+          if (generation != _sessionGeneration) return;
+          await _authService.saveUser(updated);
+        });
+      } catch (e) {
+        _logAuthException('enableAi persistence', e);
+      }
       return true;
     }
 

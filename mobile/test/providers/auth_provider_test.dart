@@ -244,6 +244,77 @@ void main() {
     }
   });
 
+  test('does not persist an AI update that finishes after logout', () async {
+    final enableStarted = Completer<void>();
+    final releaseEnable = Completer<void>();
+    final enableSent = Completer<void>();
+
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final subscription = server.listen((request) async {
+      if (request.method == 'POST' &&
+          request.uri.path == '/api/v1/auth/login') {
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'access_token': 'access-a',
+            'refresh_token': 'refresh-a',
+            'token_type': 'Bearer',
+            'expires_in': 3600,
+            'created_at': DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            'user': _userPayload(id: 'user-a'),
+          }));
+        await request.response.close();
+      } else if (request.method == 'PATCH' &&
+          request.uri.path == '/api/v1/auth/enable_ai') {
+        if (!enableStarted.isCompleted) enableStarted.complete();
+        await releaseEnable.future;
+        request.response
+          ..statusCode = 200
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode({
+            'user': _userPayload(id: 'user-a', aiEnabled: true),
+          }));
+        await request.response.close();
+        if (!enableSent.isCompleted) enableSent.complete();
+      } else {
+        request.response.statusCode = 404;
+        await request.response.close();
+      }
+    });
+
+    try {
+      ApiConfig.setBaseUrl('http://${server.address.host}:${server.port}');
+      final provider = AuthProvider();
+      await _waitForInitialization(provider);
+
+      expect(
+        await provider.login(
+          email: 'user@example.test',
+          password: 'password',
+        ),
+        isTrue,
+      );
+      expect(provider.user?.aiEnabled, isFalse);
+
+      final enable = provider.enableAi();
+      await enableStarted.future.timeout(const Duration(seconds: 5));
+
+      await provider.logout();
+      releaseEnable.complete();
+      await enableSent.future.timeout(const Duration(seconds: 5));
+
+      expect(await enable, isFalse);
+      expect(provider.user, isNull);
+      expect(await AuthService().getStoredUser(), isNull);
+      expect(await AuthService().getStoredTokens(), isNull);
+    } finally {
+      if (!releaseEnable.isCompleted) releaseEnable.complete();
+      await subscription.cancel();
+      await server.close(force: true);
+    }
+  });
+
   test('logout detaches credentials before persistence completes', () async {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     final subscription = server.listen((request) async {
