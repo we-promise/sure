@@ -85,6 +85,51 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     assert_equal [ 1000, 1000, 1000, 1000, 1000 ], values_of(security_lines(widget).first.series)
   end
 
+  test "a buy or sale counts the same whichever way its provider signs the amount" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: account, security: coin, qty: 10, price: 100, date: day(-4), amount: -1000)
+    create_trade_for(account: account, security: coin, qty: -5, price: 120, date: day(-2), amount: 600)
+    (-4..-3).each { |offset| set_holding(account, coin, date: day(offset), qty: 10, amount: 1100) }
+    (-2..0).each { |offset| set_holding(account, coin, date: day(offset), qty: 5, amount: 600) }
+
+    widget = series_for(account).widget([ coin.id ])
+    assert_equal [ 100, 100, 200, 200, 200 ], values_of(security_lines(widget).first.series)
+  end
+
+  test "income paid in the asset itself costs nothing" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: account, security: coin, qty: 1, price: 100, date: day(-2), amount: -100, label: "Interest")
+    (-2..0).each { |offset| set_holding(account, coin, date: day(offset), qty: 1, amount: 100) }
+
+    widget = series_for(account).widget([ coin.id ])
+    assert_equal [ 0, 0, 100, 100, 100 ], values_of(security_lines(widget).first.series)
+  end
+
+  test "an open position its provider last valued before the rest keeps that value" do
+    account = create_investment_account(balance: 0)
+    coinstats_item = @family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    coinstats_account = coinstats_item.coinstats_accounts.create!(name: "Brokerage", currency: "USD")
+    provider = AccountProvider.create!(account: account, provider: coinstats_account)
+    fresh = Security.create!(ticker: "FRE", name: "Fresh")
+    stale = Security.create!(ticker: "STA", name: "Stale")
+    gone = Security.create!(ticker: "GON", name: "Gone")
+
+    [ fresh, stale, gone ].each { |security| create_trade_for(account: account, security: security, qty: 10, price: 100, date: day(-4)) }
+    (-4..0).each { |offset| set_holding(account, fresh, date: day(offset), qty: 10, amount: 1100) }
+    (-4..-1).each { |offset| set_holding(account, stale, date: day(offset), qty: 10, amount: 1200) }
+    (-4..-1).each { |offset| set_holding(account, gone, date: day(offset), qty: 10, amount: 1000) }
+    account.holdings.update_all(account_provider_id: provider.id)
+    account.holdings.where(security: gone).update_all(updated_at: 1.day.ago)
+
+    series = series_for(account)
+    assert_equal [ fresh, stale ], series.active_options
+    assert_equal [ 200, 200, 200, 200, 200 ], values_of(security_lines(series.widget([ stale.id ])).first.series)
+  end
+
   test "a foreign-currency position is converted at the day's rate" do
     account = create_investment_account(balance: 0, currency: "EUR")
     alpha = Security.create!(ticker: "AAA", name: "Alpha")
@@ -416,7 +461,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
       )
     end
 
-    def create_trade_for(account:, security:, qty:, price:, date: Date.current, amount: qty * price, excluded: false)
+    def create_trade_for(account:, security:, qty:, price:, date: Date.current, amount: qty * price, excluded: false, label: nil)
       account.entries.create!(
         name: "Trade #{SecureRandom.hex(3)}",
         amount: amount,
@@ -427,7 +472,8 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
           security: security,
           qty: qty,
           price: price,
-          currency: account.currency
+          currency: account.currency,
+          investment_activity_label: label
         )
       )
     end
