@@ -781,7 +781,7 @@ If you download the new `bin/db-backup.sh` without updating the compose file, th
 Before you change it:
 
 - **Update Sure first, still on PostgreSQL 16.** The upgrade needs a Sure release whose image ships the PostgreSQL 18 tools: `docker compose run --rm --no-deps --entrypoint pg_dump web --version` should print 18 or newer. Set `SURE_IMAGE_TAG` to that release (or `docker compose pull` if you follow `stable`) and run `docker compose up -d` once with your PostgreSQL 16 setup, so Sure migrates the database and records its version. Coming from 0.7.5 or older this step is required; the command stops and tells you if it was skipped.
-- **Check the free disk space.** The upgrade keeps the old data until you remove it, writes a backup, and restores a second copy, so it needs about 1.2 times the database's size free in the volume, plus room for the backup in `backups/` (or `BACKUP_DIR`). It checks this before it stops Sure.
+- **Check the free disk space.** The upgrade keeps the old data until you remove it, writes a backup, and restores a second copy, so it needs about 1.2 times the database's size free in the volume, plus room for the backup (about half the database plus your uploaded files) in `backups/` (or `BACKUP_DIR`). It checks this before it stops Sure.
 
 The image and the volume mount of the `db` service change, and the `db-version-check` service is new. Copy them from the current [`compose.example.yml`](https://github.com/we-promise/sure/blob/main/compose.example.yml), or re-download the file. The image is set once, near the top, and used by both services:
 

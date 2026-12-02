@@ -255,19 +255,24 @@ check_upgraded versioned
 
 section "5. Refused before anything stops: disk space, a release that hasn't run yet"
 new_project space root
+vol "${project}_app-storage" 'head -c 3145728 /dev/zero > /v/receipt.bin'
 out=$(SURE_UPGRADE_SPACE_PERCENT=100000000 sh "$SB" upgrade-postgres --yes 2>&1)
 check_has "too little free space is refused" "not enough free disk space" "$out"
+check_has "the uploaded files count toward the backup" "uploaded files 3 MB" "$out"
 check_has "and says nothing changed" "Nothing was changed" "$out"
 check_eq "the data stays at the volume root" "from-16" "$(old_server "$volume" "" "COPY e2e_canary TO STDOUT" sure_production)"
 check_eq "no upgrade marker is left" "" "$(vol "$volume" 'ls -A /v | grep sure-upgrade || true')"
+check_has "a margin that isn't a number is refused" "must be a whole number" "$(SURE_UPGRADE_SPACE_PERCENT=12x sh "$SB" upgrade-postgres --yes 2>&1)"
 # A margin that leaves room for the second copy but not also for the backup on the same disk.
 # shellcheck disable=SC2016
 m=$(vol "$volume" 'du -sk /v | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"; stat -c %d /v')
 data_kb=$(echo "$m" | sed -n 1p)
 if [ "$(echo "$m" | sed -n 3p)" = "$(stat -c %d "$dir")" ]; then
-  percent=$(($(echo "$m" | sed -n 2p) * 100 / data_kb - 10))
+  percent=$(($(echo "$m" | sed -n 2p) * 100 / data_kb - 25))
   out=$(SURE_UPGRADE_SPACE_PERCENT=$percent sh "$SB" upgrade-postgres --yes 2>&1)
   check_has "the backup and the copy on one disk are counted together" "all on the same disk" "$out"
+elif [ -n "${CI:-}" ]; then
+  fail "the volume and the backups must share a disk in CI, or the same-disk check goes untested"
 else
   printf '  skip  the volume and the backups are on different disks here\n'
 fi
@@ -281,6 +286,12 @@ check_has "a release that hasn't run on the database yet is refused" "hasn't run
 check_has "and says how to go on" "Start this release on PostgreSQL 16 first" "$out"
 check_eq "nothing was moved" "$(vol_ls "${SEED}")" "$(vol_ls "$volume")"
 check_eq "no upgrade marker is left" "" "$(vol "$volume" 'ls -A /v | grep sure-upgrade || true')"
+# Once this release has started, the backup can be labelled without the stamp; the space check
+# is the next stop.
+# Started directly: Compose would wait for db, which the version check keeps down.
+docker start "$(docker compose ps -aq web)" >/dev/null
+out=$(SURE_UPGRADE_SPACE_PERCENT=100000000 sh "$SB" upgrade-postgres --yes 2>&1)
+check_has "a release that has started goes past that check" "not enough free disk space" "$out"
 
 # -----------------------------------------------------------------------------
 
