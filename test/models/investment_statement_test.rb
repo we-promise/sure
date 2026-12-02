@@ -558,9 +558,10 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   end
 
   test "totals aggregate directly from trade entries" do
-    # Use the full current month: a month-to-date period collapses to a single
-    # day on the 1st, which would drop the start_date + 1.day trade below.
-    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    # Use a completed month: entries dated after today are excluded, so a
+    # current-month period would drop the start_date + 1.day trade on the 1st.
+    month = Date.current.prev_month
+    period = Period.custom(start_date: month.beginning_of_month, end_date: month.end_of_month)
     shared_user = users(:new_email)
     investment_account = create_investment_account(balance: 500)
     hidden_account = create_investment_account(balance: 500)
@@ -594,7 +595,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   end
 
   test "totals aggregate dividend and interest income from income trades" do
-    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    month = Date.current.prev_month
+    period = Period.custom(start_date: month.beginning_of_month, end_date: month.end_of_month)
     account = create_investment_account(balance: 500)
 
     create_income_trade(account: account, label: "Dividend", amount: 50, date: period.start_date)
