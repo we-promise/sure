@@ -127,6 +127,25 @@ class ApplyImmediateRulesJobTest < ActiveJob::TestCase
     assert_equal [ tag ], @changed.reload.tags
   end
 
+  test "offers what a rule changed when its AI job can't be queued" do
+    tag = @family.tags.create!(name: "Food")
+    @family.rules.create!(
+      name: "Mixed", resource_type: "transaction", active: true, apply_immediately: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [
+        Rule::Action.new(action_type: "set_transaction_tags", value: tag.id),
+        Rule::Action.new(action_type: "auto_categorize")
+      ]
+    )
+    Ai::GenerationJob.stubs(:perform_later).returns(false)
+
+    RuleRun.expects(:offer_immediate_result).with(@family).once
+    ApplyImmediateRulesJob.perform_now(@family, transaction_ids: [ @changed.id ])
+
+    assert_equal [ tag ], @changed.reload.tags
+    assert_equal "failed", RuleRun.for_family(@family).sole.status
+  end
+
   test "leaves the emails of rules above to the nightly run" do
     email = create_rule("Email", action: Rule::Action.new(action_type: "send_email_notification"))
     create_rule("Immediate", category: @groceries, apply_immediately: true)
