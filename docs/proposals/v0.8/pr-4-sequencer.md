@@ -20,7 +20,7 @@ doesn't have to share a release with any part of PR 3.
 before background work is an install setting, off by default. It was designed for one household
 running a local model, and doesn't suit an instance many families and users share. See
 [Opt-in: chat first on a local model](#opt-in-chat-first-on-a-local-model); the fixes there are
-planned, not built.
+built.
 Every decision below was made by @josh-sanders on 2026-11-13. Where the build differs, the
 section [Built differently](#built-differently-4a-4b-and-4c) is what counts.
 **Delivery (2026-11-24):** after #5504, with base, branches and order in
@@ -58,7 +58,8 @@ PR 4 ships as three PRs: 4a (steps 0–2), 4b (steps 3–4) and 4c (steps 5–9)
 
 ### Opt-in: chat first on a local model
 
-Planned 2026-12-03 from @luis-ibanez's reviews of #5758 (2dd0ee98f) and #5784 (b1460d197). Not built.
+Planned 2026-12-03 from @luis-ibanez's reviews of #5758 (2dd0ee98f) and #5784 (b1460d197), and built
+the same day after merging 4a up into 4b and 4c.
 
 **One setting.** `Setting.ai_prompt_before_background` (4a) is renamed to `ai_local_chat_first`,
 with `AI_LOCAL_CHAT_FIRST`, and turns on all of chat first together:
@@ -79,11 +80,10 @@ families. Both are accepted only for an install that turns the setting on.
 | 4b | an interrupted prompt request is resent without a cap, and its time is credited back (21 sends on a 3 s budget) | after 2 interrupts a request can't be interrupted again: it keeps its place until it ends, and chat waits for it, as on `main` |
 | 4b | once a request is preempted, any error counts as the interrupt (500, refused connection, read timeout) | only a connection error after its own socket was shut counts as the interrupt |
 | 4b | a thread killed between joining the gate and its `ensure` leaves a dead waiter, and prompt work then blocks until a restart | joining and admission can't be interrupted (`Thread.handle_interrupt`), only the wait can; @luis-ibanez's Timeout stress test becomes a regression test |
-| 4b | a job outside the AI queues calls in the interactive lane, so it can interrupt | a job on any other queue calls in the background lane |
+| 4b | a job outside the AI queues calls in the interactive lane, so it can interrupt | a job on any other queue calls in the prompt lane: it waits and can't interrupt, and never meets `Busy`, which would run a whole non-AI job (a sync, say) again |
 | 4c | `ChatReservation.release` reads and then deletes, so it can delete another user's hold | one atomic compare-and-delete in Redis |
 | 4c | gate state is published per host, so two worker processes overwrite each other | recorded as a limit of the setting: one worker process (call by @josh-sanders, 2026-12-03) |
 
-The fixes land after 4a is merged up into 4b and 4c, when @josh-sanders says.
 
 The baseline (step 0) is in #5756's description. Step 9's numbers are in #5784's: chat replies in
 6.1, 2.7 and 1.9 s, against 106.2, 78.6 and 97.6 s. #5784 also records the browser tests with
