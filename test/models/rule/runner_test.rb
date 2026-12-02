@@ -203,7 +203,7 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     use_ai_routes
     rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
     seen = []
-    Ai::GenerationJob.stubs(:perform_later).with do |*|
+    Ai::GenerationJob.any_instance.stubs(:enqueue).with do |*|
       run = RuleRun.last
       run.complete_job! if seen.empty?   # the first job is done before the second action counts its own
       seen << run.reload.values_at(:status, :pending_jobs_count)
@@ -220,15 +220,15 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal "success", run.reload.status
   end
 
-  test "a run whose second AI action can't be queued still waits for the first action's job" do
+  test "an AI job the queue refuses stays counted, and the run waits for its delivery" do
     use_ai_routes
     rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
-    Ai::GenerationJob.stubs(:perform_later).returns(true).then.returns(false)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(true).then.returns(false)
 
     run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
 
-    assert_equal [ "failed", 1, 1 ], run.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
-    assert_not run.finished?, "the first action's job is still queued"
+    assert_equal [ "pending", 2, 2 ], run.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
+    assert_equal 2, Ai::GenerationRun.count
   end
 
   test "an action that raises after an AI action still queues the AI job the rule counted" do
@@ -245,30 +245,34 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal [ "failed", 1, 1 ], run.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
   end
 
-  test "when the first counted AI job can't be queued, the ones after it give their counts back too" do
+  test "when one of a rule's AI runs can't be saved, none is counted or queued" do
     use_ai_routes
     rule = ai_rule("AI", "Whole Foods", "auto_categorize", "auto_detect_merchants")
-    Ai::GenerationJob.stubs(:perform_later).returns(false)
+    Family.any_instance.stubs(:auto_detect_transaction_merchants_later).raises(ActiveRecord::StatementInvalid, "connection lost")
 
-    run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
+    run = nil
+    assert_no_enqueued_jobs only: Ai::GenerationJob do
+      run = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual").run.last.reload
+    end
 
     assert_equal [ "failed", 0, 0 ], run.values_at(:status, :pending_jobs_count, :transactions_awaiting_ai)
     assert run.finished?
+    assert_equal 0, Ai::GenerationRun.count
   end
 
-  test "a mixed rule whose AI job can't be queued still counts what its other actions changed" do
+  test "a mixed rule whose AI job the queue refuses counts what its other actions changed, and waits for delivery" do
     use_ai_routes
     rule = create_rule("Mixed", "o", tags: [ @tag_a ])
     rule.actions.create!(action_type: "auto_categorize")
-    Ai::GenerationJob.stubs(:perform_later).returns(false)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)
 
     runner = Rule::Runner.new(@family, rules: [ rule ], execution_type: "manual")
     run = runner.run.first.reload
 
-    assert_equal [ @tag_a ], @other.reload.tags, "the tags were saved before the job failed"
-    assert_equal [ "failed", 2, 2, 0 ], run.values_at(:status, :transactions_processed, :transactions_modified, :pending_jobs_count)
-    assert_match "couldn't be queued", run.error_message
-    assert_not_includes run.error_message, "Rule::ApplyFailed"
+    assert_equal [ @tag_a ], @other.reload.tags
+    assert_equal [ "pending", 2, 2, 1 ], run.values_at(:status, :transactions_processed, :transactions_modified, :pending_jobs_count)
+    assert_nil run.error_message
+    assert Ai::GenerationRun.sole.next_job, "the job is saved for Ai::GenerationDeliveryJob"
     assert_equal 2, runner.changed_now_count
   end
 

@@ -50,28 +50,25 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
       assert_equal 0, @rule_run.transactions_modified
     end
 
-    test "#{job_class.name} from main fails its rule run once when the #{feature} run can't be queued" do
-      {
-        "couldn't be queued" => -> { false },
-        Errno::ECONNREFUSED.new.message => -> { raise Errno::ECONNREFUSED },
-        "a bug" => -> { raise ArgumentError, "a bug" }
-      }.each do |reason, refusal|
+    # Ai::GenerationRun.enqueue is an outbox: a step the queue refuses stays in the run for
+    # Ai::GenerationDeliveryJob; only a run no job touches for a week gives the rule run up.
+    test "#{job_class.name} from main leaves a #{feature} run the queue refuses for delivery" do
+      [ -> { false }, -> { raise Errno::ECONNREFUSED }, -> { raise ArgumentError, "a bug" } ].each do |refusal|
+        Ai::GenerationRun.where(family: @family).delete_all
         @rule_run.update!(status: "pending", pending_jobs_count: 2, error_message: nil)
         tries = 0
-        stub_enqueue = ->(*) { tries += 1; refusal.call }
 
-        with_generation_enqueue(stub_enqueue) do
+        with_generation_enqueue(->(*) { tries += 1; refusal.call }) do
           perform_enqueued_jobs(only: job_class) do
             job_class.perform_later(@family, transaction_ids: [ @transaction.id ], rule_run_id: @rule_run.id)
           end
         end
 
-        assert_equal 5, tries
+        assert_equal 1, tries, "the shim isn't retried: the run is already saved"
+        assert_equal @rule_run.id, Ai::GenerationRun.where(family: @family).sole.next_job.dig("args", "rule_run_id")
         @rule_run.reload
-        assert_equal "failed", @rule_run.status
-        assert_equal 1, @rule_run.pending_jobs_count, "the run's other job is still out"
-        assert_includes @rule_run.error_message, reason
-        assert_empty Ai::GenerationRun.where(family: @family)
+        assert @rule_run.pending?
+        assert_equal 2, @rule_run.pending_jobs_count
       end
     end
 
@@ -90,26 +87,19 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
     end
   end
 
-  test "EnhanceProviderMerchantsJob from main starts a merchant enhancement, though main's lock is still set" do
-    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
-    key = ProviderMerchant::Enhancer.lock_key(@family)
-
-    # main's controller sets the lock, then queues the job without merchant_ids.
-    Rails.cache.write(key, true, expires_in: 10.minutes, unless_exist: true)
+  test "EnhanceProviderMerchantsJob from main starts a merchant enhancement" do
     Ai::GenerationRun.expects(:enqueue).with(:enhance_merchants, has_entries(family: @family)).returns(true)
-    EnhanceProviderMerchantsJob.perform_now(@family)
-    assert Rails.cache.exist?(key), "the run holds its own lock"
+
+    EnhanceProviderMerchantsJob.perform_now(@family, merchant_ids: [ "a" ])
   end
 
-  test "EnhanceProviderMerchantsJob's batch jobs from main start one run between them" do
-    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
-    key = ProviderMerchant::Enhancer.lock_key(@family)
+  # main's lock may have expired while its job waited in the queue: a run started here since then
+  # is the one in progress, and the late job starts no second one.
+  test "EnhanceProviderMerchantsJob from main starts nothing while a merchant enhancement is going" do
+    Ai::GenerationRun.enqueue(:enhance_merchants, family: @family, ids: [])
+    Ai::GenerationRun.expects(:enqueue).never
 
-    # main's first job left the number of batch jobs it queued in the lock.
-    Rails.cache.write(key, 2, raw: true, expires_in: 10.minutes)
-    Ai::GenerationRun.expects(:enqueue).with(:enhance_merchants, has_entries(family: @family)).once.returns(true)
-    EnhanceProviderMerchantsJob.perform_now(@family, merchant_ids: [ "a" ])
-    EnhanceProviderMerchantsJob.perform_now(@family, merchant_ids: [ "b" ])
+    EnhanceProviderMerchantsJob.perform_now(@family)
   end
 
   test "WorkerAiHealthCheckJob from main queues the AI probes" do
@@ -125,9 +115,9 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
   private
     # Mocha can't run a block per call, and the tries must be counted.
     def with_generation_enqueue(stub)
-      Ai::GenerationJob.singleton_class.define_method(:perform_later) { |*args, **options| stub.call(*args, **options) }
+      Ai::GenerationJob.define_method(:enqueue) { |*args, **options| stub.call(*args, **options) }
       yield
     ensure
-      Ai::GenerationJob.singleton_class.remove_method(:perform_later)
+      Ai::GenerationJob.remove_method(:enqueue)
     end
 end
