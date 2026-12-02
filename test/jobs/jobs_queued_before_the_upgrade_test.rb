@@ -6,6 +6,7 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
   setup do
     @family = families(:dylan_family)
     @transaction = @family.transactions.first
+    use_ai_routes
     # As main's runner left it: the job counted, nothing else waited for.
     @rule_run = RuleRun.create!(rule: rules(:one), rule_name: "Rule", execution_type: "manual", status: "pending",
                                 transactions_queued: 1, transactions_processed: 1, transactions_modified: 0,
@@ -26,7 +27,7 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
     end
 
     test "#{job_class.name} from main ends its rule run once when the AI run ends" do
-      use_no_ai
+      stub_ai(feature, raises: Ai::Error::Refused.new("no"))
 
       perform_enqueued_jobs do
         job_class.perform_now(@family, transaction_ids: [ @transaction.id ], rule_run_id: @rule_run.id)
@@ -35,6 +36,18 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
       @rule_run.reload
       assert_equal 0, @rule_run.pending_jobs_count
       assert_not @rule_run.pending?, "the rule run doesn't stay pending"
+    end
+
+    test "#{job_class.name} from main ends its rule run as main did when AI is no longer set up: success, nothing changed" do
+      use_no_ai
+
+      job_class.perform_now(@family, transaction_ids: [ @transaction.id ], rule_run_id: @rule_run.id)
+
+      assert_no_enqueued_jobs
+      @rule_run.reload
+      assert_equal "success", @rule_run.status
+      assert_equal 0, @rule_run.pending_jobs_count
+      assert_equal 0, @rule_run.transactions_modified
     end
 
     test "#{job_class.name} from main fails its rule run once when the #{feature} run can't be queued" do
@@ -77,10 +90,26 @@ class JobsQueuedBeforeTheUpgradeTest < ActiveJob::TestCase
     end
   end
 
-  test "EnhanceProviderMerchantsJob from main starts a merchant enhancement" do
-    Ai::GenerationRun.expects(:enqueue).with(:enhance_merchants, has_entries(family: @family)).returns(true)
+  test "EnhanceProviderMerchantsJob from main starts a merchant enhancement, though main's lock is still set" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    key = ProviderMerchant::Enhancer.lock_key(@family)
 
+    # main's controller sets the lock, then queues the job without merchant_ids.
+    Rails.cache.write(key, true, expires_in: 10.minutes, unless_exist: true)
+    Ai::GenerationRun.expects(:enqueue).with(:enhance_merchants, has_entries(family: @family)).returns(true)
+    EnhanceProviderMerchantsJob.perform_now(@family)
+    assert Rails.cache.exist?(key), "the run holds its own lock"
+  end
+
+  test "EnhanceProviderMerchantsJob's batch jobs from main start one run between them" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    key = ProviderMerchant::Enhancer.lock_key(@family)
+
+    # main's first job left the number of batch jobs it queued in the lock.
+    Rails.cache.write(key, 2, raw: true, expires_in: 10.minutes)
+    Ai::GenerationRun.expects(:enqueue).with(:enhance_merchants, has_entries(family: @family)).once.returns(true)
     EnhanceProviderMerchantsJob.perform_now(@family, merchant_ids: [ "a" ])
+    EnhanceProviderMerchantsJob.perform_now(@family, merchant_ids: [ "b" ])
   end
 
   test "WorkerAiHealthCheckJob from main queues the AI probes" do
