@@ -234,11 +234,10 @@ class ProviderItemsController < ApplicationController
 
       render turbo_stream: [
         manual_accounts_stream,
-        # Admin-only action (require_admin!), so the card lists every account.
         turbo_stream.replace(
           ActionView::RecordIdentifier.dom_id(@item),
           partial: "#{provider_key}_items/#{provider_key}_item",
-          locals: { "#{provider_key}_item": @item, visible_accounts: @item.accounts }
+          locals: { "#{provider_key}_item": @item, visible_accounts: @item.accounts.accessible_by(Current.user) }
         )
       ] + Array(flash_notification_stream_items)
     end
