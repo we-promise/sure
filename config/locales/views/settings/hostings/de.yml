@@ -79,7 +79,7 @@ de:
         yahoo_finance_hint: kostenlos, ohne API-Key
       ai_local_chat_first_settings:
         title: Lokales Modell, ein Haushalt
-        description: Für einen Haushalt mit einem lokalen Modell auf eigener Hardware und einem Worker-Prozess. Liest hochgeladene PDFs und indexiert Dokumente, bevor Transaktionen kategorisiert oder Händler erkannt werden, und lässt eine wartende Anfrage wie einen Rechnungsvorschlag diese Arbeit am lokalen Modell unterbrechen. Ausgeschaltet lassen, wenn viele Familien oder Nutzer die KI teilen, damit die Hintergrundarbeit weiterläuft.
+        description: Für einen Haushalt mit einem lokalen Modell auf eigener Hardware und einem Worker-Prozess. Liest hochgeladene PDFs und indexiert Dokumente, bevor Transaktionen kategorisiert oder Händler erkannt werden, und lässt den Chat und andere wartende Anfragen diese Arbeit am lokalen Modell unterbrechen; Tippen im Chatfeld hält sie eine Minute zurück. Ausgeschaltet lassen, wenn viele Familien oder Nutzer die KI teilen, damit die Hintergrundarbeit weiterläuft.
         env_configured_message: Durch die Umgebungsvariable AI_LOCAL_CHAT_FIRST festgelegt.
       brand_fetch_settings:
         description: Gib die von Brandfetch bereitgestellte Client-ID ein.
