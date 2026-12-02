@@ -131,11 +131,6 @@ http_interactions:
       - strict-origin-when-cross-origin
       Server:
       - Vercel
-      Set-Cookie:
-      - _vcrr_29a0f54ab1d200c5=dpl_Dd7o1pJ8NFj88Mzcw7txWejkcHNT|0.2317; Path=/; Secure;
-        HttpOnly; SameSite=None
-      - _vcrr_99197b56da7577df=dpl_4FNvQgM2PZYvS4uuJbYL421KeGn8|0.8835; Path=/; Secure;
-        HttpOnly; SameSite=None
       Strict-Transport-Security:
       - max-age=31536000; includeSubDomains
       X-Content-Type-Options:
@@ -297,11 +292,6 @@ http_interactions:
       - strict-origin-when-cross-origin
       Server:
       - Vercel
-      Set-Cookie:
-      - _vcrr_29a0f54ab1d200c5=dpl_Dd7o1pJ8NFj88Mzcw7txWejkcHNT|0.2317; Path=/; Secure;
-        HttpOnly; SameSite=None
-      - _vcrr_99197b56da7577df=dpl_4FNvQgM2PZYvS4uuJbYL421KeGn8|0.8835; Path=/; Secure;
-        HttpOnly; SameSite=None
       Strict-Transport-Security:
       - max-age=31536000; includeSubDomains
       X-Content-Type-Options:

@@ -2,6 +2,7 @@ require "test_helper"
 
 class ChatReservationsControllerTest < ActionDispatch::IntegrationTest
   setup do
+    Setting.ai_local_chat_first = true
     sign_in users(:family_admin)
     use_ai_routes(chat: %w[gpu/qwen3-8b])
   end

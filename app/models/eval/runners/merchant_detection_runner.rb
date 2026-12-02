@@ -2,10 +2,11 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
   FUZZY_MATCH_THRESHOLD = 0.8
 
   protected
+    def feature = :detect_merchants
 
     def process_samples
       all_samples = samples.to_a
-      batch_size = Eval::GenerationClient.batch_size_for(provider, :detect_merchants)
+      batch_size = Eval::GenerationClient.batch_size_for(provider, feature)
       log_progress("Processing #{all_samples.size} samples in batches of #{batch_size}")
 
       all_samples.each_slice(batch_size).with_index do |batch, batch_idx|

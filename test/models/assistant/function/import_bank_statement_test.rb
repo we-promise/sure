@@ -278,6 +278,17 @@ class Assistant::Function::ImportBankStatementTest < ActiveSupport::TestCase
     assert_not import.viewable_by?(users(:family_member)), "another member can read a private statement's transactions"
   end
 
+  test "the tool returns the router's reason when called anyway" do
+    use_no_ai
+    Assistant.expects(:builtin_provider).never
+
+    result = Assistant::Function::ImportBankStatement.new(@user)
+                                                     .call("pdf_import_id" => imports(:pdf_with_rows).id, "account_id" => accounts(:depository).id)
+
+    assert_equal "ai_unavailable", result[:error]
+    assert_equal "not_configured", result[:reason]
+  end
+
   private
     def statement(opening: 44_079.83, closing: 44_079.83 - 24.5 + 2575.0)
       { bank_name: "YourBank", account_holder: nil, account_number: nil, currency: "GBP", opening_balance: opening, closing_balance: closing,

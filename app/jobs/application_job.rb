@@ -30,8 +30,9 @@ class ApplicationJob < ActiveJob::Base
   around_perform :run_in_ai_capsule
 
   private
-    # A job on an AI queue may call a model, in its queue's lane.
+    # A job on an AI queue calls a model in its queue's lane; any other job in the prompt lane, so
+    # it waits for a local host without interrupting anything, and never meets Ai::Error::Busy midway.
     def run_in_ai_capsule(&block)
-      Ai::Capsule.within(queue_name) { Ai::Sequencer.with_lane(Ai::Routes.lane_for_queue(queue_name), &block) }
+      Ai::Capsule.within(queue_name) { Ai::Sequencer.with_lane(Ai::Routes.lane_for_queue(queue_name) || :prompt, &block) }
     end
 end

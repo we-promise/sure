@@ -12,6 +12,7 @@ class AiTransportLocalStreamTest < ActiveSupport::TestCase
   }.freeze
 
   setup do
+    Setting.ai_local_chat_first = true
     @family = families(:dylan_family)
     @local = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1", location: :local)
   end

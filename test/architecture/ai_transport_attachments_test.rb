@@ -37,6 +37,17 @@ class AiTransportAttachmentsTest < ActiveSupport::TestCase
     assert_equal "base64", content[1].dig("source", "type")
   end
 
+  test "images to a model without vision are refused before anything is sent" do
+    stub = stub_request(:post, CHAT_URL)
+
+    error = assert_raises(Ai::Error::Refused) do
+      generate(attachments: [ Ai::Attachment.png(PNG, filename: "page-1.png") ], capabilities: %i[structured_output])
+    end
+
+    assert_match(/needs vision/, error.message)
+    assert_not_requested stub
+  end
+
   test "a server without a vision projector answering images with a 500 is Refused, after one request" do
     stub_request(:post, CHAT_URL).to_return(
       status: 500, headers: JSON_HEADERS,
@@ -49,6 +60,15 @@ class AiTransportAttachmentsTest < ActiveSupport::TestCase
                endpoint: ai_endpoint(name: "llm", base_url: "https://llm.example.test/v1", max_retries: 2))
     end
     assert_requested :post, CHAT_URL, times: 1
+  end
+
+  test "a PDF to a model without documents is refused before anything is sent" do
+    stub = stub_request(:post, CHAT_URL)
+
+    assert_raises(Ai::Error::Refused) do
+      generate(attachments: [ Ai::Attachment.pdf(PDF) ], capabilities: %i[structured_output vision])
+    end
+    assert_not_requested stub
   end
 
   test "the generate event names each file with its size, never its bytes" do
