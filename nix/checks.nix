@@ -76,38 +76,6 @@ in
     installPhase = "touch $out";
   };
 
-  # Guard against the generated gem inputs drifting from Gemfile.lock: both are
-  # plain files in the tree, so this check is a cheap text comparison.
-  gem-inputs-fresh = stdenvNoCC.mkDerivation {
-    name = "sure-gem-inputs-fresh";
-    inherit src;
-    dontConfigure = true;
-    dontBuild = true;
-
-    installPhase = ''
-      runHook preInstall
-      for platform in x86_64-linux-gnu aarch64-linux-gnu; do
-        lockfile="nix/Gemfile.lock.$platform"
-        if [ ! -f "$lockfile" ]; then
-          echo "$lockfile is missing; run nix/update-gemset.sh" >&2
-          exit 1
-        fi
-        # The PLATFORMS section must hold exactly the one platform the gemset
-        # was generated for, otherwise bundlerEnv fetches the wrong gem files.
-        platforms=$(sed -n '/^PLATFORMS$/,/^$/p' "$lockfile" | sed '1d;$d' | tr -d ' \r' | grep -v '^$' || true)
-        if [ "$platforms" != "$platform" ]; then
-          echo "$lockfile has platforms [$platforms], expected exactly [$platform]; run nix/update-gemset.sh" >&2
-          exit 1
-        fi
-      done
-      touch "$out"
-      runHook postInstall
-    '';
-  };
-  # The lockfiles are inputs of the build; the gemsets are *derived* from them by
-  # `nix/update-gemset.sh`. Nothing in the derivation notices when the two drift
-  # apart, so the generator stamps the lockfile's sha256 into the gemset header
-  # and this check compares them.
   gemset-drift = stdenvNoCC.mkDerivation {
     name = "sure-gemset-drift";
     inherit src;
@@ -116,19 +84,15 @@ in
 
     installPhase = ''
       runHook preInstall
-      for platform in x86_64-linux-gnu aarch64-linux-gnu; do
-        lockfile="nix/Gemfile.lock.$platform"
-        gemset="nix/gemset.$platform.nix"
-        want="$(sha256sum "$lockfile" | cut -d' ' -f1)"
-        have="$(sed -n 's/^# generated-from-lockfile: sha256:\([0-9a-f]*\)$/\1/p' "$gemset" | head -1)"
-        if [ "$want" != "$have" ]; then
-          echo "$gemset was not regenerated from the current $lockfile" >&2
-          echo "  lockfile sha256: $want" >&2
-          echo "  gemset marker:   ${"$"}{have:-<missing>}" >&2
-          echo "run nix/update-gemset.sh" >&2
-          exit 1
-        fi
-      done
+      want="$(sha256sum Gemfile.lock | cut -d' ' -f1)"
+      have="$(sed -n 's/^# generated-from-lockfile: sha256:\([0-9a-f]*\)$/\1/p' nix/gemset.nix | head -1)"
+      if [ "$want" != "$have" ]; then
+        echo "nix/gemset.nix was not regenerated from the current Gemfile.lock" >&2
+        echo "  Gemfile.lock sha256: $want" >&2
+        echo "  gemset marker:       ${"$"}{have:-<missing>}" >&2
+        echo "run nix/update-gemset.sh" >&2
+        exit 1
+      fi
       touch "$out"
       runHook postInstall
     '';
@@ -146,17 +110,15 @@ in
     installPhase = ''
       runHook preInstall
       expected="${app.passthru.ruby.version.majMin}"
-      for platform in x86_64-linux-gnu aarch64-linux-gnu; do
-        locked="$(awk '/^RUBY VERSION$/{getline; print $2}' "nix/Gemfile.lock.$platform")"
-        case "$locked" in
-          "$expected".*) ;;
-          *)
-            echo "nix/Gemfile.lock.$platform wants ruby $locked, this nixpkgs ships $expected" >&2
-            echo "bump ruby_3_4 in the flake (or regenerate the lockfiles)" >&2
-            exit 1
-            ;;
-        esac
-      done
+      locked="$(awk '/^RUBY VERSION$/{getline; print $2}' Gemfile.lock)"
+      case "$locked" in
+        "$expected".*) ;;
+        *)
+          echo "Gemfile.lock wants ruby $locked, this nixpkgs ships $expected" >&2
+          echo "bump ruby_3_4 in the flake (or update the lockfile)" >&2
+          exit 1
+          ;;
+      esac
       touch "$out"
       runHook postInstall
     '';

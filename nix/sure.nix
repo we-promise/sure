@@ -6,33 +6,37 @@
   pkgs,
   ruby_3_4,
   src,
-  platform,
-  lockfile,
-  gemset,
+  gemset ? ./gemset.nix,
   ruby ? ruby_3_4,
   tailwindcss ? pkgs.tailwindcss_4,
   commit ? null,
+  version ? null,
 }:
 
+# The packaged application.
+#
+# Shape follows nixpkgs' `pkgs/by-name/su/sure`: one `gemdir`-based gem set, an
+# explicit allow list for the install set, and no writable directories in the
+# store path (the deployment owns `tmp`, `log` and `storage`). The release
+# identity lives in `nix/VERSION`; the commit is appended so every build has a
+# unique stamp.
 let
-  env = bundlerEnv {
-    name = "sure-gems";
-    gemfile = ../Gemfile;
-    inherit lockfile gemset ruby;
-  };
+  release =
+    if version != null then version else lib.removeSuffix "\n" (builtins.readFile ./VERSION);
 
-  # The tailwindcss-ruby platform gem ships a bun-compiled CLI whose payload is
-  # destroyed by the default strip, so the matching nixpkgs Tailwind 4 CLI is
-  # used for asset compilation instead. Gemfile.lock still pins the gem itself
-  # (it is only needed for its `tailwindcss:*` rake tasks).
   shortCommit = if commit == null || commit == "" then null else builtins.substring 0 7 commit;
 
-  version = if shortCommit == null then "unstable" else "unstable-${shortCommit}";
+  fullVersion = if shortCommit == null then release else "${release}+g${shortCommit}";
 
-  # One binary per systemd role. The units and `nix run .# -- <role>` then run
-  # the same code path, instead of every consumer re-deriving
-  # `bundle exec puma -C …` (or discovering that `nix run .# -- worker` used to
-  # reach `rails worker`).
+  env = bundlerEnv {
+    name = "sure-gems-${release}";
+    gemfile = src + "/Gemfile";
+    gemdir = src;
+    inherit ruby gemset;
+  };
+
+  # One binary per systemd role, so the units and `nix run .# -- <role>` execute
+  # the same code path instead of every consumer re-deriving `bundle exec …`.
   mkEntrypoint =
     name: command:
     pkgs.writeShellScriptBin name ''
@@ -40,7 +44,7 @@ let
       export GEM_HOME=${lib.escapeShellArg "${env}/${ruby.gemPath}"}
       export GEM_PATH="$GEM_HOME"
       # A unit sets BUNDLE_GEMFILE to its writable app root; interactive use
-      # (`nix run .# -- web`) works from a checkout too.
+      # (`nix run .# -- web`) works from the package tree.
       export BUNDLE_GEMFILE="''${BUNDLE_GEMFILE:-$PWD/Gemfile}"
       export RAILS_ENV="''${RAILS_ENV:-production}"
       cd "''${SURE_APP_ROOT:-$PWD}"
@@ -52,12 +56,30 @@ let
     worker = mkEntrypoint "sure-worker" "sidekiq -C config/sidekiq.yml";
     migrate = mkEntrypoint "sure-migrate" "rails db:prepare";
   };
+
+  # Copied verbatim from the build tree. `Gemfile`/`Gemfile.lock`/`.ruby-version`
+  # are part of the runtime contract: the units run `bundle exec` against this
+  # directory, and bundler needs the lockfile it was built with.
+  installedPaths = [
+    "app"
+    "bin"
+    "config"
+    "db"
+    "lib"
+    "public"
+    "vendor"
+    "Gemfile"
+    "Gemfile.lock"
+    ".ruby-version"
+    "Rakefile"
+    "config.ru"
+  ];
 in
 stdenv.mkDerivation (finalAttrs: {
   pname = "sure";
-  inherit version src;
+  version = fullVersion;
+  inherit src;
 
-  # The bundle comes from bundlerEnv; nothing else is compiled at build time.
   nativeBuildInputs = [
     ruby
     env
@@ -69,7 +91,7 @@ stdenv.mkDerivation (finalAttrs: {
   buildPhase = ''
     runHook preBuild
 
-    # Writable copy: asset precompilation and bootsnap both write into the tree.
+    # Writable copy: asset precompilation writes into the tree.
     cp -a . "$TMPDIR/app"
     cd "$TMPDIR/app"
     chmod -R u+w .
@@ -78,19 +100,15 @@ stdenv.mkDerivation (finalAttrs: {
     export RAILS_ENV=production
     export BUNDLE_FROZEN=true
     export BUNDLE_APP_CONFIG="$TMPDIR/.bundle"
-    # The lockfile shipped here is the single-platform one the gemset was
-    # generated from; the repo copy is multi-platform and would re-resolve.
-    cp ${lockfile} Gemfile.lock
     export GEM_HOME="${env}/${ruby.gemPath}"
     export GEM_PATH="$GEM_HOME"
 
     export SECRET_KEY_BASE_DUMMY=1
-    # The gem's bundled binary cannot be executed in the sandbox; use the
-    # patched copy of the same upstream version.
+    # The gem's bundled CLI cannot run in the sandbox; use the patched copy of the
+    # same upstream version.
     export TAILWINDCSS_INSTALL_DIR="${tailwindcss}/bin"
 
     bundle exec rails assets:precompile
-    bundle exec bootsnap precompile -j 0 app/ lib/
 
     runHook postBuild
   '';
@@ -98,24 +116,18 @@ stdenv.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/share"
-    cp -a "$TMPDIR/app" "$out/share/sure"
-
-    # Written at runtime instead; seeded empty so the module can bind-mount or
-    # symlink them into the writable app root.
-    mkdir -p "$out/share/sure"/{tmp,log,storage}
+    mkdir -p "$out/share/sure"
+    for path in ${lib.concatStringsSep " " installedPaths}; do
+      cp -a "$TMPDIR/app/$path" "$out/share/sure/"
+    done
 
     # Always present, even for a `path:` input where no revision exists: the
-    # migration unit writes the backup stamp from it, and a missing file there
-    # makes a backup tool refuse the archive version.
-    printf '%s\n' "${version}" > "$out/share/sure/.sure-version"
+    # migration unit writes the backup stamp from it.
+    printf '%s\n' "${fullVersion}" > "$out/share/sure/.sure-version"
 
     runHook postInstall
   '';
 
-  # `sure` runs rails; the role binaries cover web/worker/migrate. Kept as
-  # symlinks into the store so `passAsFile`/`PATH` behave and `nix run .#`
-  # resolves `mainProgram` (sure).
   postFixup = ''
     mkdir -p "$out/bin"
     makeWrapper ${ruby}/bin/ruby "$out/bin/sure" \
@@ -135,12 +147,10 @@ stdenv.mkDerivation (finalAttrs: {
     inherit
       env
       ruby
-      platform
-      lockfile
-      gemset
       commit
-      version
+      release
       ;
+    version = fullVersion;
     inherit entrypoints;
     appRoot = "${finalAttrs.finalPackage}/share/sure";
     gemPath = "${env}/${ruby.gemPath}";

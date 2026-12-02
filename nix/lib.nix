@@ -16,11 +16,6 @@ let
     "aarch64-linux"
   ];
 
-  gemPlatform = {
-    x86_64-linux = "x86_64-linux-gnu";
-    aarch64-linux = "aarch64-linux-gnu";
-  };
-
   # Local artifacts and parts of the tree no build step reads. Blacklist, not
   # whitelist: a forgotten directory breaks the build loudly, while a forgotten
   # exclusion only costs store space.
@@ -84,34 +79,28 @@ let
     {
       pkgs,
       commit ? null,
+      # Defaults to the release identity in `nix/VERSION`; the package appends
+      # `+g<shortsha>` from `commit`.
+      version ? null,
       ruby ? pkgs.ruby_3_4,
       # nixpkgs' Tailwind CLI (4.x). Passed in rather than hardcoded so a
       # consumer can override it with a different packaging.
       tailwindcss ? pkgs.tailwindcss_4,
       src ? defaultSrc,
     }:
-    let
-      system = pkgs.stdenv.hostPlatform.system;
-      platform =
-        gemPlatform.${system}
-          or (throw "sure: unsupported system '${system}' (supported: ${lib.concatStringsSep ", " systems})");
-    in
     pkgs.callPackage ./sure.nix {
       inherit
         src
         ruby
         tailwindcss
         commit
-        platform
+        version
         ;
-      lockfile = ./Gemfile.lock.${platform};
-      gemset = ./gemset.${platform}.nix;
     };
 in
 {
   inherit
     systems
-    gemPlatform
     sourceFilter
     allSourceFilter
     mkSourceWith

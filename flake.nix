@@ -12,7 +12,6 @@
       inherit (glue)
         systems
         mkApp
-        gemPlatform
         sourceFilter
         allSourceFilter
         ;
@@ -59,7 +58,6 @@
         inherit
           mkApp
           systems
-          gemPlatform
           sourceFilter
           allSourceFilter
           ;
