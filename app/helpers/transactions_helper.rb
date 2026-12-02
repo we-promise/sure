@@ -154,6 +154,7 @@ module TransactionsHelper
     other_leg = transfer && (outflow_leg ? transfer.inflow_transaction : transfer.outflow_transaction)
     split_parent = @split_parent_entry_ids ? @split_parent_entry_ids.include?(entry.id) : entry.split_parent?
     account_key = ->(account) { account && [ account.id, account.name, account.accountable_type, account.supports_trades? ] }
+    account_logo_key = ->(account) { account && transaction.activity_security&.fund_scheme_identifier? ? account.cache_key_with_version : nil }
     category_key = ->(category) { category && [ category.id, category.name, category.color, category.lucide_icon ] }
 
     [
@@ -179,6 +180,7 @@ module TransactionsHelper
       entry.cache_key_with_version,
       transaction.cache_key_with_version,
       account_key.(entry.account),
+      account_logo_key.(entry.account),
       category_key.(transaction.category),
       transaction.merchant&.cache_key_with_version,
       transaction.tags.map(&:cache_key_with_version).sort,

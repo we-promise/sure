@@ -83,7 +83,10 @@ class InvestmentStatement
   # unrealized gains and the holdings table do not run
   # Holding#calculate_avg_cost's two queries per holding. Memoized.
   def holdings_with_avg_costs
-    @holdings_with_avg_costs ||= current_holdings.to_a.tap { |holdings| Holding.preload_avg_costs(holdings) }
+    @holdings_with_avg_costs ||= current_holdings.to_a.tap do |holdings|
+      Holding.preload_avg_costs(holdings)
+      preload_fund_scheme_account_logos(holdings)
+    end
   end
 
   # Top investments rolled up by security across accounts, ranked by
@@ -1012,6 +1015,13 @@ class InvestmentStatement
         .or(Transfer.where(outflow_transaction_id: leg_ids))
         .pick(Arel.sql("count(*)"), Arel.sql("max(transfers.updated_at)"))
       "#{count}-#{max_at&.to_f}"
+    end
+
+    private def preload_fund_scheme_account_logos(holdings)
+      accounts = holdings.select { |h| h.security.fund_scheme_identifier? }.map(&:account).uniq
+      return if accounts.empty?
+
+      ActiveRecord::Associations::Preloader.new(records: accounts, associations: { logo_attachment: :blob }).call
     end
 
     def monetizable_currency

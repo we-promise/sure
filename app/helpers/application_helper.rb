@@ -338,6 +338,50 @@ module ApplicationHelper
     number_with_precision(qty, precision: precision, strip_insignificant_zeros: true)
   end
 
+  # Prefers the account institution logo for fund-scheme identifiers (e.g.
+  # 0P0000YWL1) when the security has no real stored (non-Brandfetch) logo and
+  # the holding is unambiguous to a single account. Falls back to the
+  # security's display logo.
+  def security_logo_url(security, account: nil, accounts: nil)
+    return nil unless security
+
+    security_logo = security.display_logo_url
+    return security_logo unless security.fund_scheme_identifier?
+
+    candidate_accounts = (Array(accounts).presence || Array(account).compact).uniq
+    account_logos = candidate_accounts.filter_map { |candidate| cached_account_logo_url(candidate) }.uniq
+    account_logo = account_logos.first if account_logos.size == 1
+
+    prefer_account_logo = account_logo.present? &&
+      (security.logo_url.blank? || security.logo_url.include?("cdn.brandfetch.io"))
+
+    prefer_account_logo ? account_logo : security_logo
+  end
+
+  def cached_account_logo_url(account)
+    return nil unless account
+
+    @_account_logo_urls ||= {}
+    return @_account_logo_urls[account.id] if @_account_logo_urls.key?(account.id)
+
+    @_account_logo_urls[account.id] = cheap_account_logo_url(account)
+  end
+
+  # Avoids N+1 on fund-scheme holdings: use cheap brandfetch-domain logo when
+  # possible; only touch attachment/provider-backed logo paths when preloaded.
+  def cheap_account_logo_url(account)
+    brandfetch = Setting.brand_fetch_icon_url(account.institution_domain) if account.institution_domain.present?
+    return brandfetch if account.logo_brandfetch? && brandfetch.present?
+
+    if account.association(:logo_attachment).loaded?
+      return account.logo_url.presence
+    end
+
+    return brandfetch if brandfetch.present?
+
+    nil
+  end
+
   private
     def safe_lucide_icon(key, **opts)
       lucide_icon(key, **opts)

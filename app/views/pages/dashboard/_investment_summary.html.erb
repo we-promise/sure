@@ -43,8 +43,8 @@
               <tr class="<%= idx < holdings.size - 1 ? "table-divider" : "" %>">
                 <td class="p-4">
                   <div class="flex items-center gap-3">
-                    <% if holding.security.logo_url.present? %>
-                      <img src="<%= holding.security.logo_url %>" alt="<%= holding.ticker %>" class="w-8 h-8 rounded-full border border-secondary">
+                    <% if (logo = holding.security.display_logo_url).present? %>
+                      <img src="<%= Setting.transform_brand_fetch_url(logo) %>" alt="<%= holding.ticker %>" class="w-8 h-8 rounded-full border border-secondary">
                     <% else %>
                       <div class="w-8 h-8 rounded-full bg-container-inset flex items-center justify-center text-xs font-medium text-secondary">
                         <%= holding.ticker.to_s.first(2).presence || "—" %>

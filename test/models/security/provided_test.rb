@@ -629,4 +629,62 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "IE00B579F325", results.first.to_combobox_option.isin
     assert_nil results.last.to_combobox_option.isin
   end
+
+  test "lettermark_logo? is true for ticker fallback brandfetch URL with no website" do
+    security = Security.new(ticker: "0P0000YWL1", logo_url: "https://cdn.brandfetch.io/0P0000YWL1/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    assert security.lettermark_logo?
+  end
+
+  test "lettermark_logo? is false for domain-resolved brandfetch logo when website is present" do
+    security = Security.new(
+      ticker: "0P0000YWL1",
+      website_url: "amc.ppfas.com",
+      logo_url: "https://cdn.brandfetch.io/amc.ppfas.com/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+
+    assert_not security.lettermark_logo?
+  end
+
+  test "lettermark_logo? is false for non-brandfetch logo" do
+    security = Security.new(ticker: "AAPL", logo_url: "https://example.com/logo.png")
+
+    assert_not security.lettermark_logo?
+  end
+
+  test "import_brand_logo falls back to brandfetch domain search for fund scheme identifiers" do
+    security = Security.create!(ticker: "0PTEST001", name: "Parag Parikh Flexi Cap Dir Gr", logo_url: "https://cdn.brandfetch.io/0PTEST001/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    Provider::Registry.stubs(:get_provider).with(:tinkoff_invest).returns(nil)
+
+    stub_request(:get, "https://api.brandfetch.io/v2/search/Parag%20Parikh%20Flexi%20Cap%20Dir%20Gr?c=test-client-id")
+      .to_return(status: 200, body: [ { "domain" => "paragparikh.in", "name" => "Parag Parikh", "_score" => 77 } ].to_json, headers: { "Content-Type" => "application/json" })
+
+    security.import_brand_logo
+
+    assert_equal "paragparikh.in", security.reload.website_url
+  end
+
+  test "import_brand_logo does not overwrite existing website when brandfetch fallback finds domain" do
+    security = Security.create!(ticker: "0PTEST002", name: "Parag Parikh Flexi Cap Dir Gr", website_url: "amc.ppfas.com", logo_url: "https://cdn.brandfetch.io/0PTEST002/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    Provider::Registry.stubs(:get_provider).with(:tinkoff_invest).returns(nil)
+
+    security.import_brand_logo
+
+    assert_equal "amc.ppfas.com", security.reload.website_url
+  end
+
+  test "fund_scheme_identifier? detects opaque fund scheme codes and excludes normal tickers" do
+    assert Security.new(ticker: "0P0000YWL1").fund_scheme_identifier?
+    assert Security.new(ticker: "123456").fund_scheme_identifier?
+    assert Security.new(ticker: "INF879O01019").fund_scheme_identifier?
+
+    assert_not Security.new(ticker: "AAPL").fund_scheme_identifier?
+    assert_not Security.new(ticker: "VTI").fund_scheme_identifier?
+    assert_not Security.new(ticker: "3M").fund_scheme_identifier?
+    assert_not Security.new(ticker: "BRK.B").fund_scheme_identifier?
+  end
 end

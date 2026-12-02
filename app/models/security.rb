@@ -140,6 +140,21 @@ class Security < ApplicationRecord
     kind == "cash"
   end
 
+  # Fund-scheme identifiers (e.g. Yahoo "0P0000YWL1", numeric AMFI/ISIN-like
+  # codes) are opaque instrument codes, not brand-resolvable tickers. Use this
+  # to prefer account/institution branding over ticker-based logo lookups.
+  def fund_scheme_identifier?
+    return false if cash? || crypto?
+
+    t = ticker.to_s.strip
+    return false if t.blank?
+
+    # Yahoo mutual fund prefix, digit-leading opaque code, or ISIN-shaped identifier.
+    t.match?(/\A0P[0-9A-Z]+\z/i) ||
+      t.match?(/\A\d[0-9A-Z]{5,}\z/i) ||
+      t.match?(/\A[A-Z]{2}[0-9A-Z]{10}\z/i)
+  end
+
   # `family`'s tags on this security, and no other family's.
   def tags_for(family)
     family.tags.where(id: taggings.select(:tag_id))

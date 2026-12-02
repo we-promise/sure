@@ -318,7 +318,10 @@ module Security::Provided
     # already have a name plus a logo or website. This gate must be evaluated
     # before any brand-logo enrichment, otherwise setting logo_url first would
     # trip it and skip website_url backfill from providers that return links.
-    unless self.name.present? && (self.logo_url.present? || self.website_url.present?) && !clear_cache
+    # A ticker-based lettermark is a placeholder, not a real logo, so it must
+    # not count as "logo present" and block website backfill.
+    has_real_logo = logo_url.present? && !lettermark_logo?
+    unless self.name.present? && (has_real_logo || self.website_url.present?) && !clear_cache
       response = price_data_provider.fetch_security_info(
         symbol: ticker,
         exchange_operating_mic: exchange_operating_mic
@@ -358,18 +361,28 @@ module Security::Provided
   # Enriches the security with a brand logo from a dedicated logo provider
   # (T-Invest), independent of which provider supplies prices. No-op when the
   # logo is already set, for crypto (own logo path), or when no logo provider /
-  # token is configured. Runs every details import while the logo is missing.
+  # token is configured. Runs every details import while the logo is missing;
+  # a ticker-lookup fallback lettermark is a placeholder rather than a real
+  # logo, so it counts as unset and gets refreshed.
   def import_brand_logo(clear_cache: false)
     return if crypto?
-    return if logo_url.present? && !clear_cache
+    return if logo_url.present? && !clear_cache && !lettermark_logo?
 
     provider = brand_logo_provider
-    return unless provider
+    if provider
+      # A ticker-shaped identifier does not always resolve — mutual-fund scheme
+      # codes such as "0P0000YWL1" are not real tickers — so try the instrument's
+      # name before giving up, and keep the first real logo the provider returns.
+      [ ticker, name ].compact.uniq.each do |symbol|
+        response = provider.fetch_security_info(symbol: symbol, exchange_operating_mic: exchange_operating_mic)
+        if response.success? && response.data.logo_url.present?
+          update(logo_url: response.data.logo_url)
+          return
+        end
+      end
+    end
 
-    response = provider.fetch_security_info(symbol: ticker, exchange_operating_mic: exchange_operating_mic)
-    return unless response.success? && response.data.logo_url.present?
-
-    update(logo_url: response.data.logo_url)
+    import_brandfetch_domain_fallback
   rescue => e
     DebugLogEntry.capture(
       category: "security_metadata_fetch",
@@ -379,6 +392,86 @@ module Security::Provided
       provider: brand_logo_provider,
       metadata: { security_id: self.id, ticker: ticker, provider_error: e.message }
     )
+  end
+
+  # When provider/logo lookups cannot resolve a real logo (common for
+  # fund-scheme identifiers like "0P0000YWL1"), fall back to Brandfetch's
+  # name search and persist the matched domain as website_url. display_logo_url
+  # then renders the domain icon instead of the ticker lettermark.
+  private def import_brandfetch_domain_fallback
+    return if website_url.present?
+    return unless lettermark_logo? || logo_url.blank?
+    return if Setting.brand_fetch_client_id.blank?
+    return if name.blank?
+
+    domain = brandfetch_domain_for(name)
+    return if domain.blank?
+
+    update(website_url: domain)
+  end
+
+  private def brandfetch_domain_for(query)
+    require "net/http"
+
+    cleaned = query.to_s.gsub(/\b(Dir|Direct|Reg|Regular|Gr|Growth|Div|Dividend|Plan|Option|Fund|Cap|Flexi|Index|ETF|Scheme)\b/i, " ").squeeze(" ").strip
+    candidates = [ query.to_s.strip, cleaned ].uniq.reject(&:blank?)
+    tokens = brandfetch_name_tokens(cleaned.presence || query)
+
+    candidates.each do |candidate|
+      uri = URI("https://api.brandfetch.io/v2/search/#{ERB::Util.url_encode(candidate)}")
+      uri.query = URI.encode_www_form(c: Setting.brand_fetch_client_id)
+
+      response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
+        http.request(Net::HTTP::Get.new(uri))
+      end
+
+      next unless response.is_a?(Net::HTTPSuccess)
+
+      results = JSON.parse(response.body)
+      next unless results.is_a?(Array)
+
+      match = results.find do |r|
+        next false unless r.is_a?(Hash) && r["domain"].present?
+
+        score = r["_score"].to_f
+        score >= 60 && brandfetch_domain_relevant?(r, tokens, score: score)
+      end
+      return match["domain"] if match
+    end
+
+    nil
+  rescue StandardError => e
+    DebugLogEntry.capture(
+      category: "security_metadata_fetch",
+      level: "warn",
+      message: "Brandfetch domain search failed",
+      source: self.class.name,
+      metadata: { security_id: id, ticker: ticker, provider_error: e.message }
+    )
+    nil
+  end
+
+  private def brandfetch_name_tokens(name)
+    name.to_s.downcase.scan(/[a-z0-9]{3,}/) - %w[dir direct reg regular growth dividend plan option fund cap flexi index etf scheme inc ltd limited corp company group holdings trust]
+  end
+
+  private def brandfetch_domain_relevant?(result, tokens, score:)
+    return false if tokens.empty?
+
+    haystack = [ result["name"], result["domain"] ].compact.join(" ").downcase
+    overlap = tokens.count { |token| haystack.include?(token) }
+    distinctive_overlap = tokens.count { |token| token.length >= 5 && haystack.include?(token) }
+
+    (score >= 70 && overlap >= 1) || (overlap >= 2) || (score >= 80 && distinctive_overlap >= 1)
+  end
+
+  # A Brandfetch URL written by the ticker-based fallback carries
+  # `/icon/fallback/lettermark/`: that is a placeholder the lookup fell back
+  # to, not a logo the user or a provider chose, so it must not satisfy the
+  # "logo already set" skip in #import_brand_logo. A domain-resolved Brandfetch
+  # icon (website_url present) is not treated as a ticker lettermark placeholder.
+  def lettermark_logo?
+    logo_url.present? && logo_url.include?("/icon/fallback/lettermark/") && website_url.blank?
   end
 
   # The provider consulted for brand logos regardless of price provider. Returns
