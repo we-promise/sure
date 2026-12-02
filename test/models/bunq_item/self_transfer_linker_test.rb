@@ -1,0 +1,142 @@
+require "test_helper"
+
+class BunqItem::SelfTransferLinkerTest < ActiveSupport::TestCase
+  include EntriesTestHelper
+
+  setup do
+    @family = families(:empty)
+    @item = BunqItem.create!(family: @family, name: "bunq", api_key: "sandbox_bunq_api_key")
+    @main_bunq = bunq_account(id: "1", iban: "NL00BUNQ0000000001", name: "bunq Main")
+    @savings_bunq = bunq_account(id: "2", iban: "NL00BUNQ0000000002", name: "bunq Savings")
+    @main = link(@main_bunq, "bunq Main")
+    @savings = link(@savings_bunq, "bunq Savings")
+  end
+
+  test "links the two legs of a move between the connection's own accounts" do
+    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+
+    assert_equal 1, BunqItem::SelfTransferLinker.new(@item).link!
+
+    transfer = outgoing.reload.transaction.transfer
+    assert_not_nil transfer
+    assert transfer.confirmed?
+    assert_equal incoming.transaction, transfer.inflow_transaction
+    assert_equal outgoing.transaction, transfer.outflow_transaction
+    assert_equal "funds_movement", incoming.reload.transaction.kind
+  end
+
+  test "leaves a pair on different days unlinked" do
+    leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number, date: Date.new(2026, 12, 1))
+    leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number, date: Date.new(2026, 12, 2))
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_empty family_transfers
+    assert_equal "standard", @main.entries.sole.reload.transaction.kind
+  end
+
+  test "leaves a pair whose amounts do not mirror unlinked" do
+    leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    leg(account: @savings, amount: -24.50, counterparty_iban: @main_bunq.account_number)
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_empty family_transfers
+  end
+
+  test "never links against an account of a different bunq connection" do
+    other_item = BunqItem.create!(family: families(:dylan_family), name: "other bunq", api_key: "another_key")
+    other_bunq = BunqAccount.create!(
+      bunq_item: other_item, bunq_account_id: "9", name: "other", currency: "EUR",
+      current_balance: 0, account_number: "NL00BUNQ0000000009"
+    )
+    other_account = Account.create!(
+      family: families(:dylan_family), name: "other", accountable: Depository.new(subtype: "checking"),
+      balance: 0, currency: "EUR"
+    )
+    AccountProvider.create!(account: other_account, provider: other_bunq)
+
+    leg(account: @main, amount: 25, counterparty_iban: other_bunq.account_number)
+    leg(account: other_account, amount: -25, counterparty_iban: @main_bunq.account_number)
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_empty family_transfers
+  end
+
+  test "links a pair once the second leg arrives on a later sync" do
+    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_nil outgoing.reload.transaction.transfer
+
+    leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+
+    assert_equal 1, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_not_nil outgoing.reload.transaction.transfer
+  end
+
+  test "does not recreate a pair a person removed" do
+    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+    Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction).reject!
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_empty family_transfers
+    assert_equal 1, RejectedTransfer.where(inflow_transaction_id: @family.transactions.select(:id)).count
+  end
+
+  test "records the linked count in the sync stats" do
+    leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+    stats = {}
+
+    BunqItem::SelfTransferLinker.new(@item, stats: stats).link!
+
+    assert_equal 1, stats["transfers_linked"]
+  end
+
+  private
+
+    # Fixture families carry their own transfers, so assertions stay inside this one.
+    def family_transfers
+      Transfer.where(inflow_transaction_id: @family.transactions.select(:id))
+    end
+
+    def bunq_account(id:, iban:, name:)
+      BunqAccount.create!(
+        bunq_item: @item,
+        bunq_account_id: id,
+        name: name,
+        currency: "EUR",
+        current_balance: 0,
+        account_number: iban
+      )
+    end
+
+    def link(bunq_account, name)
+      account = Account.create!(
+        family: @family,
+        name: name,
+        accountable: Depository.new(subtype: "checking"),
+        balance: 0,
+        currency: "EUR"
+      )
+      AccountProvider.create!(account: account, provider: bunq_account)
+      account
+    end
+
+    # One bunq payment: the entry the processor would have written, carrying the
+    # counterparty IBAN in the provider metadata the linker reads.
+    def leg(account:, amount:, counterparty_iban:, date: Date.new(2026, 12, 1), currency: "EUR",
+            name: "B.O. Lorenzen", external_id: SecureRandom.hex(4))
+      create_transaction(
+        account: account,
+        amount: amount,
+        date: date,
+        currency: currency,
+        name: name,
+        source: "bunq",
+        external_id: external_id,
+        entryable: Transaction.new(extra: { "bunq" => { "counterparty_iban" => counterparty_iban } })
+      )
+    end
+end

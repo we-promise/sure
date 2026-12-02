@@ -1,0 +1,126 @@
+# frozen_string_literal: true
+
+# Links the two legs of a move between one bunq connection's own monetary accounts as a
+# confirmed Transfer.
+#
+# bunq books such a move as an ordinary payment on each account and names the
+# counterparty after the account holder, so nothing in the text says "transfer". The
+# counterparty IBAN does: when it belongs to another linked account of the same
+# connection, the pair is known rather than guessed, so it is confirmed straight away —
+# the same reasoning as WiseItem::InterbalanceLinker for Wise's own balances.
+#
+# Both legs must be imported before a pair can be linked, and the second account is not
+# guaranteed to be synced in the same run, so this runs on every sync and links whatever
+# has become linkable since the last one. A pair a person removed is recorded in
+# RejectedTransfer and stays unlinked.
+class BunqItem::SelfTransferLinker
+  # The converse of the sync window: this many pairs can be too old to pair and fail on
+  # every run, so the reasons go into one log line per sync instead of one per pair.
+  MAX_LOGGED_PROBLEMS = 20
+
+  attr_reader :bunq_item, :stats
+
+  def initialize(bunq_item, stats: {})
+    @bunq_item = bunq_item
+    @stats = stats
+  end
+
+  # @return [Integer] the number of pairs linked in this run
+  def link!
+    linked = 0
+    problems = []
+
+    linked_accounts.each do |bunq_account|
+      each_unlinked_self_transfer(bunq_account) do |entry|
+        counterpart = counterpart_entry(entry, bunq_account)
+        next if counterpart.nil?
+
+        begin
+          Transfer::Matcher.new(entry.transaction).match_with!(counterpart.transaction)
+          linked += 1
+        rescue Transfer::Matcher::Error => e
+          # Another pair claimed one of the two transactions first, or the amounts moved.
+          # Neither is worth failing a sync over; the next sync retries.
+          problems << "#{entry.id}: #{e.message}"
+        end
+      end
+    end
+
+    record(linked, problems)
+    linked
+  end
+
+  private
+    def linked_accounts
+      @linked_accounts ||= bunq_item.bunq_accounts.includes(:account_provider).select(&:account_provider).select do |bunq_account|
+        bunq_account.account.present?
+      end
+    end
+
+    # The IBAN a payment's counterparty is reachable at, when that IBAN is one of this
+    # connection's own accounts. Anything else is an ordinary payee.
+    def account_by_iban
+      @account_by_iban ||= linked_accounts.index_by(&:account_number)
+    end
+
+    def each_unlinked_self_transfer(bunq_account)
+      bunq_account.account.entries
+        .where(source: "bunq", entryable_type: "Transaction", excluded: false)
+        .includes(:entryable)
+        .find_each do |entry|
+          peer = account_by_iban[counterparty_iban(entry)]
+          next if peer.nil? || peer.account.id == entry.account_id
+          next if entry.transaction.nil? || entry.transaction.transfer.present?
+
+          yield entry
+        end
+    end
+
+    # The mirrored leg in the peer account: same day, opposite amount, same currency, and
+    # its own counterparty IBAN pointing back at this account. Same day is what bunq's
+    # own booking does, and a wider window would only add ways to pair a coincidence.
+    def counterpart_entry(entry, bunq_account)
+      peer = account_by_iban[counterparty_iban(entry)]
+      return nil if peer.nil?
+
+      peer.account.entries
+        .where(
+          source: "bunq",
+          entryable_type: "Transaction",
+          excluded: false,
+          date: entry.date,
+          amount: -entry.amount,
+          currency: entry.currency
+        )
+        .includes(:entryable)
+        .find do |candidate|
+          next false if candidate.id == entry.id
+
+          transaction = candidate.transaction
+          next false if transaction.nil? || transaction.transfer.present?
+          next false unless counterparty_iban(candidate) == bunq_account.account_number
+
+          !rejected_pair?(entry.transaction, transaction)
+        end
+    end
+
+    def counterparty_iban(entry)
+      entry.transaction&.extra&.dig("bunq", "counterparty_iban").presence
+    end
+
+    def rejected_pair?(outflow, inflow)
+      RejectedTransfer.exists?(inflow_transaction_id: inflow.id, outflow_transaction_id: outflow.id) ||
+        RejectedTransfer.exists?(inflow_transaction_id: outflow.id, outflow_transaction_id: inflow.id)
+    end
+
+    def record(linked, problems)
+      stats["transfers_linked"] = linked if linked.positive?
+      return if problems.empty?
+
+      stats["transfers_unlinked"] = problems.size
+      Rails.logger.info(
+        "BunqItem::SelfTransferLinker - #{problems.size} own-account " \
+        "pair(s) left unlinked: #{problems.first(MAX_LOGGED_PROBLEMS).join('; ')}"
+      )
+    end
+end
