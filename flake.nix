@@ -8,82 +8,112 @@
     let
       inherit (nixpkgs) lib;
 
-      # The gem inputs (nix/Gemfile.lock.<platform>, nix/gemset.<platform>.nix)
-      # are generated per platform; regenerate them with nix/update-gemset.sh.
-      systems = [
-        "x86_64-linux"
-        "aarch64-linux"
-      ];
+      glue = import ./nix/lib.nix { inherit lib; };
+      inherit (glue)
+        systems
+        mkApp
+        gemPlatform
+        sourceFilter
+        allSourceFilter
+        ;
 
-      gemPlatform = {
-        x86_64-linux = "x86_64-linux-gnu";
-        aarch64-linux = "aarch64-linux-gnu";
-      };
+      # `self.rev` exists for a branch, a tag and a pinned rev alike — a tag
+      # input is just a ref, so the version stamp, `BUILD_COMMIT_SHA` and the
+      # backup stamp all work. Only a `path:` input has no revision; the
+      # `-dirty` suffix must not leak into either.
+      commit =
+        if self ? rev then
+          self.rev
+        else if self ? dirtyRev then
+          builtins.head (lib.splitString "-dirty" self.dirtyRev)
+        else
+          null;
 
-      # Keep local artifacts (direnv, build results, caches) out of the source,
-      # so the derivation also builds when the tree is dirty or a devShell ran.
-      sourceFilter =
-        path: _type:
-        let
-          base = baseNameOf path;
-        in
-        !(builtins.elem base [
-          ".direnv"
-          ".git"
-          ".pi"
-          "node_modules"
-          "result"
-          "storage"
-          "log"
-          "tmp"
-        ])
-        && !(lib.hasPrefix "result-" base);
+      # Lint checks read files the app build does not (spec/, test/, config/,
+      # linter configs), so they get the full tree instead of the build filter.
+      srcAll = glue.mkSourceWith allSourceFilter self;
 
-      mkApp =
-        system:
-        let
-          pkgs = nixpkgs.legacyPackages.${system};
-          platform = gemPlatform.${system};
-        in
-        pkgs.callPackage ./nix/sure.nix {
-          src = lib.cleanSourceWith {
-            src = self;
-            filter = sourceFilter;
-          };
-          inherit platform;
-          lockfile = ./nix/Gemfile.lock.${platform};
-          gemset = ./nix/gemset.${platform}.nix;
-          # dirtyRev carries a "-dirty" suffix that must not leak into
-          # BUILD_COMMIT_SHA or the backup stamp.
-          commit =
-            if self ? rev then
-              self.rev
-            else if self ? dirtyRev then
-              builtins.head (lib.splitString "-dirty" self.dirtyRev)
-            else
-              null;
-        };
+      module = import ./nix/module.nix { inherit commit; };
 
       eachSystem =
         f:
         lib.genAttrs systems (
           system:
-          let
-            pkgs = nixpkgs.legacyPackages.${system};
-          in
           f {
-            inherit system pkgs;
-            app = mkApp system;
-            biome = pkgs.callPackage ./nix/biome.nix { };
+            inherit system;
+            pkgs = nixpkgs.legacyPackages.${system};
+            app = mkApp {
+              pkgs = nixpkgs.legacyPackages.${system};
+              inherit commit;
+            };
+            biome = nixpkgs.legacyPackages.${system}.callPackage ./nix/biome.nix { };
           }
         );
     in
     {
+      # A downstream flake can build with *its own* nixpkgs and an explicit
+      # version (e.g. from a release tag) without going through `packages`:
+      #
+      #   packages.foo = sure.lib.mkApp { pkgs = final; version = "2026.12.1"; };
+      lib = {
+        inherit
+          mkApp
+          systems
+          gemPlatform
+          sourceFilter
+          allSourceFilter
+          ;
+        inherit (glue) mkSourceWith;
+      };
+
+      # `nixpkgs.overlays = [ inputs.sure.overlays.default ]` → `pkgs.sure` is the
+      # same derivation `packages.default` provides, so one build serves both.
+      overlays.default = _final: prev: {
+        sure = mkApp {
+          pkgs = prev;
+          inherit commit;
+        };
+      };
+
       packages = eachSystem (
-        { app, biome, ... }:
+        {
+          pkgs,
+          app,
+          biome,
+          system,
+          ...
+        }:
+        let
+          docs = import ./nix/docs.nix {
+            inherit
+              pkgs
+              lib
+              nixpkgs
+              module
+              system
+              ;
+          };
+        in
         {
           default = app;
           inherit app biome;
+          # Same derivation, two roles: a container deployment needs both, and a
+          # consumer that cannot run the native unit still has this escape hatch.
+          image = import ./nix/image.nix {
+            inherit pkgs app;
+            entrypoint = "sure-web";
+            tag = if commit == null then "latest" else builtins.substring 0 12 commit;
+          };
+          image-worker = import ./nix/image.nix {
+            inherit pkgs app;
+            entrypoint = "sure-worker";
+            name = "sure-worker";
+            tag = if commit == null then "latest" else builtins.substring 0 12 commit;
+          };
+          # Option reference as JSON (a derivation directory with
+          # `share/doc/nixos/options.json`) and as Markdown.
+          docs = docs.optionsJSON;
+          docs-commonmark = docs.optionsCommonMark;
         }
       );
 
@@ -104,26 +134,36 @@
           pkgs,
           app,
           biome,
+          system,
           ...
         }:
         (import ./nix/checks.nix {
           inherit pkgs app biome;
-          src = self;
+          src = srcAll;
         })
         // {
           default = app;
+          # Cheap gate: a consumer's CI can build this instead of the lint set.
+          package = app;
+          formatting = import ./nix/formatting.nix { inherit pkgs lib self; };
+          module-eval = import ./nix/module-eval.nix {
+            inherit
+              pkgs
+              lib
+              module
+              system
+              ;
+          };
         }
       );
 
-      formatter = eachSystem (
-        { pkgs, ... }:
-        pkgs.nixfmt
-      );
+      formatter = eachSystem ({ pkgs, ... }: pkgs.nixfmt);
 
-      nixosModules.default = import ./nix/module.nix { inherit self; };
+      nixosModules.default = module;
       nixosModules.sure = self.nixosModules.default;
 
       # Evaluated by `nix flake check`/CI to prove the module stands alone.
+      # `checks.<system>.module-eval` does the same without the fake disks.
       nixosConfigurations.example = nixpkgs.lib.nixosSystem {
         system = "x86_64-linux";
         modules = [

@@ -1,7 +1,7 @@
 # Minimal standalone configuration used to prove the module evaluates without a
 # consumer (and to document the smallest useful option set). It is not meant to
 # be deployed as-is: the secret paths must exist on the target host.
-{ ... }:
+_: # no module arguments are used
 {
   system.stateVersion = "25.11";
   networking.hostName = "sure-example";

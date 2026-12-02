@@ -1,4 +1,6 @@
-{ self }:
+{
+  commit ? null,
+}:
 {
   config,
   lib,
@@ -11,13 +13,19 @@
 #
 # Standalone by design: nothing here knows about containers, reverse proxies or
 # a specific database server. Everything the app needs at runtime arrives through
-# `environmentFile`, the typed `secrets.*File` paths or `extraEnvironment`, so a
+# `environmentFile`, the typed `secrets.*File` paths (installed as systemd
+# credentials, so they may stay root-owned) or `extraEnvironment`, so a
 # downstream flake can drive it with a handful of options.
+#
+# The package defaults to `nix/lib.nix`'s `mkApp` built with *this
+# configuration's* nixpkgs, so a consumer that pins nixpkgs does not inherit the
+# flake's pin, and `services.sure.package = pkgs.sure` (overlay) is equivalent.
 let
   cfg = config.services.sure;
 
   inherit (lib)
     concatMapStrings
+    escapeShellArg
     mkEnableOption
     mkIf
     mkOption
@@ -27,15 +35,32 @@ let
     types
     ;
 
-  defaultPackage = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  glue = import ./lib.nix { inherit lib; };
+
+  defaultPackage = glue.mkApp { inherit pkgs commit; };
 
   appRoot = "${cfg.package}/share/sure";
-  stateDir = cfg.stateDir;
+  inherit (cfg) stateDir;
   appDir = "${stateDir}/app";
 
-  ruby = cfg.package.passthru.ruby;
   gemPath = cfg.package.passthru.gemPath;
-  commit = cfg.package.passthru.commit or null;
+
+  # The package may come from a `path:` input (no revision). The module argument
+  # is the fallback, and `version` is always written by the package now, so the
+  # backup stamp never degrades to "unknown".
+  appCommit = cfg.package.passthru.commit or commit;
+  appVersion = cfg.package.passthru.version or "unstable";
+
+  # `environmentFile` accepts one path or a list; everything below works on the
+  # normalized list. Multiple files are appended in order, which is what a
+  # consumer needs to layer a generated file under an operator-owned one.
+  envFiles =
+    if cfg.environmentFile == null then
+      [ ]
+    else if builtins.isList cfg.environmentFile then
+      cfg.environmentFile
+    else
+      [ cfg.environmentFile ];
 
   # Only assemble an authority when there is something to authenticate with,
   # otherwise "redis://@host" would be malformed.
@@ -55,8 +80,10 @@ let
     else
       "redis://${redisAuth}${cfg.redis.host}:${toString cfg.redis.port}/${toString cfg.redis.db}";
 
-  # Secrets are read at service start; only paths live in the store. When the
-  # unit is started with LoadCredential, the credential of the same name wins.
+  # Secrets are read at service start; only paths live in the store. They are
+  # installed with `LoadCredential`, so the files themselves may stay
+  # root-owned — that is what makes this work with sops-nix, clan vars and any
+  # other "secret file" scheme without a chown step.
   secretList =
     optional (cfg.secrets.secretKeyBaseFile != null) {
       name = "SECRET_KEY_BASE";
@@ -105,7 +132,7 @@ let
       export "$_var=$_value"
     }
     ${concatMapStrings (
-      s: "read_secret ${s.name} ${lib.escapeShellArg (toString s.file)}" + "\n"
+      s: "read_secret ${s.name} ${escapeShellArg (toString s.file)}" + "\n"
     ) secretList}
     ${optionalString (cfg.redis.passwordFile != null) ''
       if [ -n "''${REDIS_PASSWORD:-}" ]; then
@@ -133,9 +160,6 @@ let
   // optionalAttrs (cfg.database.mode == "url" && cfg.database.url != null) {
     DATABASE_URL = cfg.database.url;
   }
-  // optionalAttrs (commit != null) {
-    BUILD_COMMIT_SHA = commit;
-  }
   // cfg.extraEnvironment;
 
   # Helper tools used by the ExecStart scripts (cat/date/tr/sed/mkdir/ln/cp).
@@ -144,7 +168,8 @@ let
     pkgs.gnused
     pkgs.gnugrep
     pkgs.findutils
-  ];
+  ]
+  ++ optional cfg.web.healthCheck.enable pkgs.curl;
 
   hardened = {
     NoNewPrivileges = true;
@@ -167,7 +192,8 @@ let
     ReadWritePaths = [
       stateDir
       cfg.storageDir
-    ];
+    ]
+    ++ cfg.hardening.extraReadWritePaths;
     RestrictAddressFamilies = [
       "AF_UNIX"
       "AF_INET"
@@ -175,6 +201,43 @@ let
       "AF_NETLINK"
     ];
   };
+
+  # systemd can only create `/var/lib/<name>`; a customized `stateDir` (a ZFS
+  # dataset, a tmpfs, …) is the consumer's business. Without this, `sure-setup`
+  # would have to `mkdir /var/lib/sure` as the unprivileged service user.
+  stateDirConfig = optionalAttrs (cfg.stateDir == "/var/lib/sure") {
+    StateDirectory = "sure";
+    StateDirectoryMode = "0750";
+  };
+
+  credentialConfig = optionalAttrs (secretList != [ ]) {
+    LoadCredential = map (s: "${s.name}:${toString s.file}") secretList;
+  };
+
+  healthCheckScript = pkgs.writeShellScript "sure-healthcheck" ''
+    set -eu
+    url="http://${cfg.bindAddress}:${toString cfg.port}${cfg.web.healthCheck.path}"
+    i=0
+    while [ "$i" -lt ${toString cfg.web.healthCheck.attempts} ]; do
+      if ${pkgs.curl}/bin/curl -fsS --max-time 5 "$url" >/dev/null 2>&1; then
+        exit 0
+      fi
+      i=$((i + 1))
+      sleep ${toString cfg.web.healthCheck.intervalSeconds}
+    done
+    echo "sure: health check failed for $url" >&2
+    exit 1
+  '';
+
+  # The unit names the rest of a deployment has to order against and restart.
+  # Read-only so a consumer (clan vars, sops-nix, a deploy script) can read them
+  # instead of hardcoding strings that this module owns.
+  units = [
+    "sure-setup.service"
+    "sure-web.service"
+  ]
+  ++ optional cfg.worker.enable "sure-worker.service"
+  ++ optional cfg.migrations.enable "sure-migrate.service";
 in
 {
   options.services.sure = {
@@ -183,11 +246,11 @@ in
     package = mkOption {
       type = types.package;
       default = defaultPackage;
-      defaultText = lib.literalExpression "sure.packages.\${system}.default";
+      defaultText = lib.literalExpression "sure.mkApp { inherit pkgs; }";
       description = ''
         The Sure application package. It must provide `$out/share/sure` (the
-        application tree) plus `passthru` attributes `ruby` and `gemPath`, which
-        the flake's default package does.
+        application tree), `$out/bin/sure-{web,worker,migrate}` plus `passthru`
+        attributes `ruby` and `gemPath`, which the flake's package does.
       '';
     };
 
@@ -200,39 +263,35 @@ in
     user = mkOption {
       type = types.str;
       default = "sure";
-      description = "User the services run as.";
+      description = "Service user.";
     };
 
     group = mkOption {
       type = types.str;
       default = "sure";
-      description = "Group the services run as.";
+      description = "Service group.";
     };
 
     stateDir = mkOption {
       type = types.str;
       default = "/var/lib/sure";
       description = ''
-        Writable state. Holds the symlinked application root (`app/`), uploads
-        (`storage/`) and the `tmp/` and `log/` directories.
+        Writable application root (`app/`, `tmp/`, `log/`). Created by
+        `StateDirectory` when left at the default; a customized path must exist
+        and be writable by {option}`user` (for example a ZFS dataset).
       '';
     };
 
     storageDir = mkOption {
       type = types.str;
-      default = "${stateDir}/storage";
-      defaultText = lib.literalExpression ''"''${config.services.sure.stateDir}/storage"'';
-      description = ''
-        Active Storage uploads. Symlinked into the application root as
-        `storage/`; point this at a separate volume if uploads should live
-        outside `stateDir`.
-      '';
+      default = "${cfg.stateDir}/storage";
+      description = "Uploads (Active Storage) directory.";
     };
 
     port = mkOption {
       type = types.port;
       default = 3000;
-      description = "Port puma listens on.";
+      description = "TCP port puma listens on.";
     };
 
     bindAddress = mkOption {
@@ -251,12 +310,18 @@ in
     };
 
     environmentFile = mkOption {
-      type = types.nullOr types.str;
+      type = types.nullOr (types.either types.str (types.listOf types.str));
       default = null;
+      example = [
+        "/run/secrets/sure/env"
+        "/run/secrets/sure/operator-env"
+      ];
       description = ''
-        Optional systemd `EnvironmentFile` with additional environment variables
-        (`APP_DOMAIN`, `ALLOWED_HOSTS`, SMTP, provider keys, …). Values are read
-        at service start; prefer this for secrets so they never enter the store.
+        Optional systemd `EnvironmentFile`(s) with additional environment
+        variables (`APP_DOMAIN`, `ALLOWED_HOSTS`, SMTP, provider keys, …). Values
+        are read at service start; prefer this for secrets that have no typed
+        option of their own. Multiple files are read in order, later ones
+        winning.
       '';
     };
 
@@ -273,13 +338,35 @@ in
       '';
     };
 
+    restartTriggers = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      example = [ "/run/secrets/sure/env" ];
+      description = ''
+        Additional `restartTriggers` for every unit that reads the environment
+        (web, worker, migrate). Use this instead of hardcoding unit names in a
+        secret manager's `restartUnits`.
+      '';
+    };
+
+    units = mkOption {
+      type = types.listOf types.str;
+      readOnly = true;
+      default = units;
+      description = ''
+        The systemd units this module owns. Read-only: order against it, do not
+        rename it.
+      '';
+    };
+
     secrets = {
       secretKeyBaseFile = mkOption {
         type = types.nullOr types.str;
         default = null;
         description = ''
           File with `SECRET_KEY_BASE`. Required for production. Rotating it
-          invalidates sessions and cookies.
+          invalidates sessions and cookies. Installed via `LoadCredential`, so
+          the file may stay root-owned.
         '';
       };
 
@@ -304,11 +391,7 @@ in
       railsMasterKeyFile = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = ''
-          File with `RAILS_MASTER_KEY`, only needed when
-          `config/credentials.yml.enc` must be decrypted. Sure builds and runs
-          without it when the encryption variables above are set.
-        '';
+        description = "File with `RAILS_MASTER_KEY` (only for encrypted credentials).";
       };
     };
 
@@ -320,17 +403,17 @@ in
         ];
         default = "socket";
         description = ''
-          `socket` connects over the Unix socket directory via `DB_HOST`, which
-          is the natural choice for a local PostgreSQL and needs no password when
-          peer authentication matches the service user. `url` sets
-          `DATABASE_URL` and is the escape hatch for remote databases.
+          `socket` connects through `socketDir` and relies on peer
+          authentication, which is how `clan.core.postgresql` and
+          `services.postgresql` create their roles. `url` uses
+          {option}`database.url`/`database.urlFile` instead.
         '';
       };
 
       socketDir = mkOption {
         type = types.str;
         default = "/run/postgresql";
-        description = "Directory holding the PostgreSQL Unix socket (`socket` mode).";
+        description = "Directory holding the Unix socket (socket mode).";
       };
 
       name = mkOption {
@@ -342,37 +425,28 @@ in
       user = mkOption {
         type = types.str;
         default = cfg.user;
-        defaultText = lib.literalExpression "config.services.sure.user";
-        description = "Database role.";
+        description = ''
+          Database role. In socket mode peer auth means this must match
+          {option}`user`.
+        '';
       };
 
       passwordFile = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = ''
-          File with the database password for {option}`services.sure.database.user`.
-          Not needed with peer authentication over the socket.
-        '';
+        description = "File with the role's password (only needed in `url` mode / over TCP).";
       };
 
       urlFile = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = ''
-          File with a full `DATABASE_URL`, used in `url` mode. Prefer this over
-          {option}`services.sure.database.url` because it keeps credentials out of
-          the Nix store.
-        '';
+        description = "File with a complete `DATABASE_URL`.";
       };
 
       url = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = ''
-          Full `DATABASE_URL` in `url` mode. Anything containing a password
-          belongs in {option}`services.sure.database.urlFile` or
-          {option}`services.sure.environmentFile` instead.
-        '';
+        description = "Complete `DATABASE_URL`. Contains a password: prefer urlFile.";
       };
     };
 
@@ -380,43 +454,37 @@ in
       url = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = ''
-          Value for `REDIS_URL` (Sidekiq and the Rails cache). When null it is
-          assembled from the options below.
-        '';
+        description = "Complete `REDIS_URL`, bypassing host/port/db/username below.";
       };
 
       host = mkOption {
         type = types.str;
         default = "127.0.0.1";
-        description = "Redis/Valkey host used to assemble `REDIS_URL`.";
+        description = "Redis/Valkey host for Sidekiq.";
       };
 
       port = mkOption {
         type = types.port;
         default = 6379;
-        description = "Redis/Valkey port used to assemble `REDIS_URL`.";
+        description = "Redis/Valkey port.";
       };
 
       db = mkOption {
         type = types.int;
         default = 0;
-        description = "Redis/Valkey database index.";
+        description = "Logical database index.";
       };
 
       username = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = "Redis/Valkey ACL user, if the server requires one.";
+        description = "ACL user (Valkey). Omit for a password-only instance.";
       };
 
       passwordFile = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = ''
-          File with the Redis/Valkey password. Sidekiq calls `INFO` on connect, so
-          an ACL'd user needs `+info`.
-        '';
+        description = "File with the password, spliced into `REDIS_URL` at start.";
       };
     };
 
@@ -424,19 +492,41 @@ in
       workers = mkOption {
         type = types.ints.unsigned;
         default = 1;
-        description = "Puma worker processes (`WEB_CONCURRENCY`).";
+        description = "puma workers (`WEB_CONCURRENCY`).";
       };
 
       threads = mkOption {
         type = types.ints.positive;
         default = 3;
-        description = "Puma threads per worker (`RAILS_MAX_THREADS`, also the DB pool size).";
+        description = "puma/Rails threads (`RAILS_MAX_THREADS`).";
+      };
+
+      healthCheck = {
+        enable = mkEnableOption "a `/up` health check as `ExecStartPost` of the web unit";
+
+        path = mkOption {
+          type = types.str;
+          default = "/up";
+          description = "Path polled on {option}`bindAddress`:port.";
+        };
+
+        attempts = mkOption {
+          type = types.ints.positive;
+          default = 60;
+          description = "Poll attempts before the unit start is declared failed.";
+        };
+
+        intervalSeconds = mkOption {
+          type = types.ints.positive;
+          default = 2;
+          description = "Seconds between attempts.";
+        };
       };
 
       extraServiceConfig = mkOption {
         type = types.attrsOf types.anything;
         default = { };
-        description = "Extra systemd service configuration for `sure-web`.";
+        description = "Extra `serviceConfig` for `sure-web`.";
       };
     };
 
@@ -444,28 +534,25 @@ in
       enable = mkOption {
         type = types.bool;
         default = true;
-        description = "Run the Sidekiq worker. Disable for web-only instances.";
+        description = "Run Sidekiq.";
       };
 
       concurrency = mkOption {
         type = types.nullOr types.ints.positive;
         default = null;
-        description = ''
-          Pass `-c` to Sidekiq. When null, `config/sidekiq.yml` derives the
-          concurrency from `RAILS_MAX_THREADS`.
-        '';
+        description = "Sidekiq concurrency (`-c`).";
       };
 
       queues = mkOption {
         type = types.nullOr (types.listOf types.str);
         default = null;
-        description = "Pass `-q` per queue. When null, `config/sidekiq.yml` decides.";
+        description = "Sidekiq queues to process (`-q`), defaults to `config/sidekiq.yml`.";
       };
 
       extraServiceConfig = mkOption {
         type = types.attrsOf types.anything;
         default = { };
-        description = "Extra systemd service configuration for `sure-worker`.";
+        description = "Extra `serviceConfig` for `sure-worker`.";
       };
     };
 
@@ -473,24 +560,31 @@ in
       enable = mkOption {
         type = types.bool;
         default = true;
-        description = "Define the `sure-migrate` oneshot unit.";
+        description = "Provide the `sure-migrate` oneshot (`rails db:prepare` + the backup stamp).";
       };
 
       autoRun = mkOption {
         type = types.bool;
         default = false;
         description = ''
-          Run `db:prepare` before the web and worker units start. Keep this off
-          when migrations are applied out of band; `systemctl start sure-migrate`
-          works either way.
+          Run `sure-migrate` at boot, ordering web and worker after it. Leave
+          off when a deploy pipeline runs migrations itself.
         '';
+      };
+
+      extraServiceConfig = mkOption {
+        type = types.attrsOf types.anything;
+        default = { };
+        description = "Extra `serviceConfig` for `sure-migrate`.";
       };
     };
 
-    extraPackages = mkOption {
-      type = types.listOf types.package;
-      default = [ ];
-      description = "Extra runtime packages on the services' `PATH` (e.g. for backups).";
+    setup = {
+      extraServiceConfig = mkOption {
+        type = types.attrsOf types.anything;
+        default = { };
+        description = "Extra `serviceConfig` for `sure-setup` (the symlink farm).";
+      };
     };
 
     hardening = {
@@ -499,57 +593,48 @@ in
         default = true;
         description = "Apply the standard systemd sandboxing options.";
       };
+
+      extraReadWritePaths = mkOption {
+        type = types.listOf types.str;
+        default = [ ];
+        description = "Paths outside `stateDir`/`storageDir` the app may write (mail spool, tmp, …).";
+      };
+    };
+
+    extraPackages = mkOption {
+      type = types.listOf types.package;
+      default = [ ];
+      description = "Extra packages on the units' `PATH`.";
     };
   };
 
   config = mkIf cfg.enable {
     assertions = [
       {
-        assertion =
-          cfg.secrets.secretKeyBaseFile != null
-          || cfg.environmentFile != null
-          || cfg.extraEnvironment ? SECRET_KEY_BASE;
+        assertion = cfg.secrets.secretKeyBaseFile != null;
         message = ''
-          services.sure: no SECRET_KEY_BASE configured. Set
-          services.sure.secrets.secretKeyBaseFile (or provide SECRET_KEY_BASE via
-          services.sure.environmentFile / extraEnvironment).
-        '';
-      }
-      {
-        assertion = cfg.database.mode != "url" || cfg.database.urlFile != null || cfg.database.url != null;
-        message = ''
-          services.sure: database.mode = "url" needs database.urlFile or
-          database.url.
+          services.sure: `secrets.secretKeyBaseFile` is required. Rails refuses
+          to boot in production without SECRET_KEY_BASE, and failing here turns
+          that runtime crash into an evaluation error.
         '';
       }
     ];
-
-    warnings =
-      if cfg.worker.enable && cfg.redis.url == null && cfg.redis.passwordFile == null then
-        [ "services.sure: no Redis password configured; Sidekiq expects an unauthenticated Redis/Valkey." ]
-      else
-        [ ];
-
-    users.groups = optionalAttrs cfg.createUser { ${cfg.group} = { }; };
 
     users.users = optionalAttrs cfg.createUser {
       ${cfg.user} = {
         isSystemUser = true;
-        group = cfg.group;
+        inherit (cfg) group;
         home = stateDir;
         homeMode = "0750";
-        description = "Sure personal finance";
+        description = "Sure (self-hosted personal finance)";
       };
     };
 
-    networking.firewall.allowedTCPPorts = optional cfg.openFirewall cfg.port;
+    users.groups = optionalAttrs cfg.createUser {
+      ${cfg.group} = { };
+    };
 
-    # systemd ignores an absolute StateDirectory, so the writable roots are
-    # created (and owned) by tmpfiles before any unit starts.
-    systemd.tmpfiles.rules = [
-      "d ${cfg.stateDir} 0750 ${cfg.user} ${cfg.group} - -"
-      "d ${cfg.storageDir} 0750 ${cfg.user} ${cfg.group} - -"
-    ];
+    networking.firewall.allowedTCPPorts = optional cfg.openFirewall cfg.port;
 
     systemd.services = lib.mkMerge [
       {
@@ -562,6 +647,7 @@ in
             "sure-worker.service"
             "sure-migrate.service"
           ];
+          inherit (cfg) restartTriggers;
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
@@ -570,7 +656,7 @@ in
             ExecStart = pkgs.writeShellScript "sure-setup" ''
               set -eu
 
-              app=${lib.escapeShellArg appDir}
+              app=${escapeShellArg appDir}
               mkdir -p "$app"
 
               # The application tree is read-only in the store: symlink every
@@ -584,22 +670,24 @@ in
                 ln -sfn "$entry" "$app/$name"
               done
 
-              mkdir -p ${lib.escapeShellArg stateDir}/tmp ${lib.escapeShellArg stateDir}/log ${lib.escapeShellArg cfg.storageDir}
-              ln -sfn ${lib.escapeShellArg stateDir}/tmp "$app/tmp"
-              ln -sfn ${lib.escapeShellArg stateDir}/log "$app/log"
-              ln -sfn ${lib.escapeShellArg cfg.storageDir} "$app/storage"
+              mkdir -p ${escapeShellArg stateDir}/tmp ${escapeShellArg stateDir}/log ${escapeShellArg cfg.storageDir}
+              ln -sfn ${escapeShellArg stateDir}/tmp "$app/tmp"
+              ln -sfn ${escapeShellArg stateDir}/log "$app/log"
+              ln -sfn ${escapeShellArg cfg.storageDir} "$app/storage"
 
               # Bootsnap was precompiled at build time; seed the writable cache
               # with it once, otherwise the store copy would never be used.
-              cache=${lib.escapeShellArg stateDir}/tmp/cache/bootsnap
+              cache=${escapeShellArg stateDir}/tmp/cache/bootsnap
               if [ -d ${appRoot}/tmp/cache/bootsnap ] && [ ! -e "$cache" ]; then
-                mkdir -p "${lib.escapeShellArg stateDir}/tmp/cache"
+                mkdir -p "${escapeShellArg stateDir}/tmp/cache"
                 cp -r ${appRoot}/tmp/cache/bootsnap "$cache"
                 # The store copy is read-only; bootsnap must be able to update it.
                 chmod -R u+w "$cache"
               fi
             '';
-          };
+          }
+          // stateDirConfig
+          // cfg.setup.extraServiceConfig;
         };
       }
 
@@ -618,10 +706,12 @@ in
           ++ optional (cfg.migrations.enable && cfg.migrations.autoRun) "sure-migrate.service";
           environment = sharedEnv // {
             PORT = toString cfg.port;
+            BIND_ADDRESS = cfg.bindAddress;
             WEB_CONCURRENCY = toString cfg.web.workers;
             RAILS_MAX_THREADS = toString cfg.web.threads;
           };
-          path = unitPath;
+          path = unitPath ++ cfg.extraPackages;
+          inherit (cfg) restartTriggers;
           serviceConfig = {
             Type = "simple";
             User = cfg.user;
@@ -629,16 +719,17 @@ in
             WorkingDirectory = appDir;
             Restart = "on-failure";
             RestartSec = 5;
-            EnvironmentFile = optional (cfg.environmentFile != null) cfg.environmentFile;
+            EnvironmentFile = envFiles;
             ExecStart = pkgs.writeShellScript "sure-web" ''
               set -eu
               ${secretPreamble}
-              cd ${lib.escapeShellArg appDir}
-              exec ${ruby}/bin/bundle exec puma \
-                -C config/puma.rb \
-                -b tcp://${cfg.bindAddress}:${toString cfg.port}
+              cd ${escapeShellArg appDir}
+              exec ${cfg.package}/bin/sure-web
             '';
+            ExecStartPost = optional cfg.web.healthCheck.enable healthCheckScript;
           }
+          // stateDirConfig
+          // credentialConfig
           // optionalAttrs cfg.hardening.enable hardened
           // cfg.web.extraServiceConfig;
         };
@@ -660,7 +751,8 @@ in
           environment = sharedEnv // {
             RAILS_MAX_THREADS = toString cfg.web.threads;
           };
-          path = unitPath;
+          path = unitPath ++ cfg.extraPackages;
+          inherit (cfg) restartTriggers;
           serviceConfig = {
             Type = "simple";
             User = cfg.user;
@@ -668,19 +760,18 @@ in
             WorkingDirectory = appDir;
             Restart = "on-failure";
             RestartSec = 5;
-            EnvironmentFile = optional (cfg.environmentFile != null) cfg.environmentFile;
+            EnvironmentFile = envFiles;
             ExecStart = pkgs.writeShellScript "sure-worker" ''
               set -eu
               ${secretPreamble}
-              cd ${lib.escapeShellArg appDir}
-              exec ${ruby}/bin/bundle exec sidekiq \
-                -C config/sidekiq.yml \
+              cd ${escapeShellArg appDir}
+              exec ${cfg.package}/bin/sure-worker \
                 ${optionalString (cfg.worker.concurrency != null) "-c ${toString cfg.worker.concurrency}"} \
-                ${lib.concatMapStrings (q: "-q ${q} ") (
-                  if cfg.worker.queues == null then [ ] else cfg.worker.queues
-                )}
+                ${concatMapStrings (q: "-q ${q} ") (if cfg.worker.queues == null then [ ] else cfg.worker.queues)}
             '';
           }
+          // stateDirConfig
+          // credentialConfig
           // optionalAttrs cfg.hardening.enable hardened
           // cfg.worker.extraServiceConfig;
         };
@@ -694,32 +785,33 @@ in
             "network-online.target"
             "sure-setup.service"
           ];
-          path = unitPath;
+          path = unitPath ++ cfg.extraPackages;
           requires = [ "sure-setup.service" ];
           environment = sharedEnv;
+          inherit (cfg) restartTriggers;
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
             User = cfg.user;
             Group = cfg.group;
             WorkingDirectory = appDir;
-            EnvironmentFile = optional (cfg.environmentFile != null) cfg.environmentFile;
+            EnvironmentFile = envFiles;
             ExecStart = pkgs.writeShellScript "sure-migrate" ''
               set -eu
               ${secretPreamble}
-              cd ${lib.escapeShellArg appDir}
-              ${ruby}/bin/bundle exec rails db:prepare
+              cd ${escapeShellArg appDir}
+              ${cfg.package}/bin/sure-migrate
 
               # Same contract as the container entrypoint: the backup sidecar
               # reads this stamp and refuses a stale one.
-              stamp=${lib.escapeShellArg cfg.storageDir}/.sure-runtime
+              stamp=${escapeShellArg cfg.storageDir}/.sure-runtime
               version=$(tr -d '[:space:]' < .sure-version 2>/dev/null || true)
+              [ -n "$version" ] || version=${escapeShellArg appVersion}
               schema=$(sed -n 's/.*define(version: \([0-9_]*\)).*/\1/p' db/schema.rb 2>/dev/null | tr -d _ || true)
               if [ -n "$version" ] && [ -n "$schema" ] \
                 && printf 'SURE_VERSION=%s\nSURE_COMMIT=%s\nSURE_SCHEMA_VERSION=%s\nSURE_STAMPED_AT=%s\n' \
-                  "$version" ${
-                    lib.escapeShellArg (if commit == null then "" else commit)
-                  } "$schema" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$stamp.tmp" \
+                  "$version" ${escapeShellArg (if appCommit == null then "" else appCommit)} \
+                  "$schema" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$stamp.tmp" \
                 && mv "$stamp.tmp" "$stamp"; then
                 :
               else
@@ -728,7 +820,10 @@ in
               fi
             '';
           }
-          // optionalAttrs cfg.hardening.enable hardened;
+          // stateDirConfig
+          // credentialConfig
+          // optionalAttrs cfg.hardening.enable hardened
+          // cfg.migrations.extraServiceConfig;
         };
       })
     ];

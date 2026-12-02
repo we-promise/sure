@@ -1,3 +1,4 @@
+# generated-from-lockfile: sha256:7db70d4ba86a9bd8fbf8bb2d8630a8ca0c495c28717a6a6868577242a3626873
 {
   aasm = {
     dependencies = [ "concurrent-ruby" ];
