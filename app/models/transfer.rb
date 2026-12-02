@@ -225,16 +225,20 @@ class Transfer < ApplicationRecord
   # The transfer kinds (and the Investment Contributions category) only apply
   # once the user confirms the match.
   def confirm!
-    # A re-confirm of a transfer that was already confirmed (e.g. a provider
-    # linker replaying its pairs) must not apply the family default again. A
-    # pending pair saved as confirmed just before this call is still new.
-    newly_confirmed = pending? || previously_new_record? || saved_change_to_status?(to: "confirmed")
+    # A pending pair saved as confirmed by this instance just before this call
+    # is still new; the persisted status can no longer show it.
+    saved_as_confirmed = previously_new_record? || saved_change_to_status?(to: "confirmed")
 
     Transfer.transaction do
       # Raises RecordNotFound when the transfer was removed in the meantime,
       # for example with an unsplit part, instead of giving its surviving leg a
       # transfer kind.
-      Transfer.lock.find(id)
+      persisted_status = Transfer.lock.find(id).status
+      # Read under the lock: a re-confirm of a transfer another instance (or a
+      # provider linker replaying its pairs) already confirmed must not apply
+      # the family default again.
+      newly_confirmed = persisted_status == "pending" || saved_as_confirmed
+
       update!(status: "confirmed")
       # Reload under lock: a kind lock or other locked attribute committed since
       # the outflow was loaded must survive the locked_attributes written below.
