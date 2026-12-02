@@ -44,6 +44,10 @@ class Provider::Mercury
     extract_credit_accounts(payload).filter_map { |acc| normalize_credit_account(acc) }
   end
 
+  def credit_fetch_transient_error?
+    last_credit_error.present? && !last_credit_error[:error_type].in?(%i[access_forbidden not_found])
+  end
+
   # Get a single account by ID
   # Returns: { id, name, currentBalance, availableBalance, status, type, kind, ... }
   def get_account(account_id)

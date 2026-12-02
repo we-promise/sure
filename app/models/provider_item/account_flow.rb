@@ -342,6 +342,7 @@ class ProviderItem::AccountFlow
     def selection_result_for(scope:, accountable_type:, empty_message_key:, log_context:)
       return selection_failure_result(scope, accountable_type: accountable_type) unless selected?
 
+      @selection_accountable_type = accountable_type
       compatible_accounts = filter_accounts(accounts, accountable_type)
       available_accounts = unlinked_accounts(compatible_accounts)
       if available_accounts.empty?
@@ -421,8 +422,14 @@ class ProviderItem::AccountFlow
       available_accounts = fetch_accounts
       # Uncached: the request's query cache would answer with the old row.
       current = item.class.uncached { item.class.find_by(id: item.id) }
-      Rails.cache.write(key, available_accounts, expires_in: CACHE_TTL) if current && key == self.class.cache_key(family, current)
+      if cache_fetched_accounts? && current && key == self.class.cache_key(family, current)
+        Rails.cache.write(key, available_accounts, expires_in: CACHE_TTL)
+      end
       available_accounts
+    end
+
+    def cache_fetched_accounts?
+      true
     end
 
     def unlinked_accounts(accounts)

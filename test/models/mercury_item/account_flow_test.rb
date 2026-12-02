@@ -96,4 +96,51 @@ class MercuryItem::AccountFlowTest < ActiveSupport::TestCase
       flow.link_existing_account!(account: credit_card, provider_account_id: "dep_1")
     end
   end
+
+  test "transient /credit failure skips cache, shows retry message, and succeeds on retry" do
+    dep_account = { id: "dep_1", name: "Checking", status: "active", kind: "checking", type: "checking" }
+    cred_account = { id: "cred_1", name: "Mercury Credit", status: "active", kind: "credit", type: "credit" }
+
+    stub_request(:get, %r{/api/v1/accounts\z})
+      .to_return(status: 200, body: { accounts: [ dep_account ] }.to_json)
+    stub_request(:get, %r{/api/v1/credit\z})
+      .to_return(
+        { status: 500, body: { errors: { message: "Server Error" } }.to_json },
+        { status: 200, body: { creditAccounts: [ cred_account ] }.to_json }
+      )
+
+    cache_key = MercuryItem::AccountFlow.cache_key(@family, @mercury_item)
+    Rails.cache.stubs(:read).with(cache_key).returns(nil)
+    Rails.cache.expects(:write).with(cache_key, anything, expires_in: ProviderItem::AccountFlow::CACHE_TTL).once
+
+    first_result = MercuryItem::AccountFlow.new(family: @family, item: @mercury_item)
+                                           .select_accounts_result(accountable_type: "CreditCard")
+    assert_equal :empty, first_result.status
+    assert_equal I18n.t("mercury_items.select_accounts.credit_accounts_temporarily_unavailable"), first_result.message
+
+    retry_result = MercuryItem::AccountFlow.new(family: @family, item: @mercury_item)
+                                           .select_accounts_result(accountable_type: "CreditCard")
+    assert retry_result.success?
+    assert_equal [ "cred_1" ], retry_result.available_accounts.map { |a| a[:id] }
+  end
+
+  test "expected 403/404 /credit response stays cacheable and shows no_accounts_found" do
+    dep_account = { id: "dep_1", name: "Checking", status: "active", kind: "checking", type: "checking" }
+
+    stub_request(:get, %r{/api/v1/accounts\z})
+      .to_return(status: 200, body: { accounts: [ dep_account ] }.to_json)
+    stub_request(:get, %r{/api/v1/credit\z})
+      .to_return(status: 403, body: { errors: { message: "Forbidden" } }.to_json)
+
+    cache_key = MercuryItem::AccountFlow.cache_key(@family, @mercury_item)
+    Rails.cache.stubs(:read).with(cache_key).returns(nil)
+    Rails.cache.expects(:write).with(cache_key, anything, expires_in: ProviderItem::AccountFlow::CACHE_TTL).once
+
+    assert_no_difference -> { DebugLogEntry.count } do
+      result = MercuryItem::AccountFlow.new(family: @family, item: @mercury_item)
+                                       .select_accounts_result(accountable_type: "CreditCard")
+      assert_equal :empty, result.status
+      assert_equal I18n.t("mercury_items.select_accounts.no_accounts_found"), result.message
+    end
+  end
 end

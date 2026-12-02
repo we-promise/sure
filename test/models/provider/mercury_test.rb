@@ -161,4 +161,20 @@ class Provider::MercuryTest < ActiveSupport::TestCase
     err = assert_raises(Provider::Mercury::MercuryError) { @provider.get_accounts }
     assert_equal :unauthorized, err.error_type
   end
+
+  test "get_accounts records transient error status for 429/500 and clears on 403/404" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Server Error" } }.to_json)
+
+    @provider.get_accounts
+    assert @provider.credit_fetch_transient_error?
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 403, body: { errors: { message: "Forbidden" } }.to_json)
+
+    @provider.get_accounts
+    assert_not @provider.credit_fetch_transient_error?
+  end
 end

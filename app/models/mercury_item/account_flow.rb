@@ -19,7 +19,17 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
       provider = item&.mercury_provider
       raise NoApiTokenError unless provider.present?
 
-      provider.get_accounts[:accounts] || []
+      accounts_data = provider.get_accounts
+      @last_credit_error = provider.respond_to?(:last_credit_error) ? provider.last_credit_error : nil
+      accounts_data[:accounts] || []
+    end
+
+    def cache_fetched_accounts?
+      !transient_credit_error?
+    end
+
+    def transient_credit_error?
+      @last_credit_error.present? && !@last_credit_error[:error_type].in?(%i[access_forbidden not_found])
     end
 
     def account_offered_as?(account, accountable_type)
@@ -41,6 +51,9 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
     end
 
     def empty_selection_message(scope, key, compatible_accounts)
+      if compatible_accounts.empty? && @selection_accountable_type == "CreditCard" && transient_credit_error?
+        return I18n.t("mercury_items.select_accounts.credit_accounts_temporarily_unavailable")
+      end
       return I18n.t("mercury_items.select_accounts.no_accounts_found") if compatible_accounts.empty?
 
       super
