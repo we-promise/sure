@@ -342,8 +342,10 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
 
     get setup_accounts_mercury_item_url(@second_item)
     assert_response :success
-    assert_includes @response.body, "CreditCard"
-    assert_not_select "select[name='account_types[#{mercury_credit.id}]'] option[value='Depository']"
+    assert_select "div[data-account-type-selector-account-id-value='#{mercury_credit.id}']" do
+      assert_select "[data-select-target='option'][data-value='CreditCard']", count: 1
+      assert_select "[data-select-target='option'][data-value='Depository']", count: 0
+    end
 
     assert_difference "AccountProvider.count", 1 do
       post complete_account_setup_mercury_item_url(@second_item), params: {
@@ -376,6 +378,14 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
 
     get setup_accounts_mercury_item_url(@second_item)
     assert_response :success
+    assert_select "div[data-account-type-selector-account-id-value='#{mercury_checking.id}']" do
+      assert_select "[data-select-target='option'][data-value='Depository']", count: 1
+      assert_select "[data-select-target='option'][data-value='CreditCard']", count: 0
+    end
+    assert_select "div[data-account-type-selector-account-id-value='#{mercury_credit.id}']" do
+      assert_select "[data-select-target='option'][data-value='CreditCard']", count: 1
+      assert_select "[data-select-target='option'][data-value='Depository']", count: 0
+    end
 
     assert_no_difference "Account.count" do
       assert_no_difference "AccountProvider.count" do
