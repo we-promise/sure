@@ -40,6 +40,19 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal Ai::LegacyEnvConfig::VECTOR_STORE_MODEL, first_model(config, :embed).name
   end
 
+  test "documents only on OpenAI's own API and Anthropic, vision as today" do
+    openai = first_model(build("OPENAI_ACCESS_TOKEN" => "sk-test"), :extract_pdf)
+    assert openai.capable?(:vision, :documents)
+
+    custom = first_model(build("OPENAI_ACCESS_TOKEN" => "sk-test", "OPENAI_URI_BASE" => "http://llama:8080/v1",
+                               "OPENAI_MODEL" => "qwen3"), :extract_pdf)
+    assert custom.capable?(:vision)
+    assert_not custom.capable?(:documents)
+
+    claude = first_model(build("ANTHROPIC_API_KEY" => "sk-ant", "LLM_PROVIDER" => "anthropic"), :extract_pdf)
+    assert claude.capable?(:vision, :documents)
+  end
+
   test "a custom Anthropic gateway is trusted with images but not native PDFs" do
     claude = first_model(build("ANTHROPIC_API_KEY" => "sk-ant", "ANTHROPIC_MODEL" => "claude-haiku-4-5",
                                "ANTHROPIC_BASE_URL" => "https://gateway.example.test", "LLM_PROVIDER" => "anthropic"), :extract_pdf)
@@ -83,6 +96,23 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_nil config.routes_for(:bill_setup).first.json_mode
   end
 
+  test "each generation entry names today's prompt variant" do
+    native = build("OPENAI_ACCESS_TOKEN" => "sk-test")
+    custom = build("OPENAI_ACCESS_TOKEN" => "x", "OPENAI_URI_BASE" => "http://llm:8080/v1", "OPENAI_MODEL" => "qwen3")
+    anthropic = build("ANTHROPIC_API_KEY" => "ak-test")
+
+    assert_equal "categorize_transactions", native.routes_for(:categorize).first.prompt
+    assert_equal "categorize_transactions_simple", custom.routes_for(:categorize).first.prompt
+    assert_equal "categorize_transactions_anthropic", anthropic.routes_for(:categorize).first.prompt
+    assert_equal "detect_merchants_simple", custom.routes_for(:detect_merchants).first.prompt
+    assert_equal "enhance_merchants_anthropic", anthropic.routes_for(:enhance_merchants).first.prompt
+    assert_equal "bill_setup", custom.routes_for(:bill_setup).first.prompt
+    assert_equal "bill_setup_anthropic", anthropic.routes_for(:bill_setup).first.prompt
+    assert_equal "categorize_transactions_simple", Ai::LegacyEnvConfig.prompt_for(:shadow_categorize, custom.routes_for(:categorize).first.endpoint),
+                 "a shadow runs its primary's variant"
+    assert_nil native.routes_for(:chat).first.prompt
+  end
+
   # #4836: a regional OpenAI host is native OpenAI — its client uses the Responses API, so its
   # prompt must not be the simplified one written for small local models.
   test "a regional OpenAI host keeps the native endpoint, preset and detailed prompt" do
@@ -94,6 +124,20 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert endpoint.responses_api
     assert_equal "categorize_transactions", config.routes_for(:categorize).first.prompt
     assert_nil config.routes_for(:categorize).first.model.context_window
+  end
+
+  test "batch size prefers ENV, then the setting, then 25" do
+    Setting.stubs(:llm_max_items_per_call).returns(40)
+    assert_equal 7, build("OPENAI_ACCESS_TOKEN" => "sk-test", "LLM_MAX_ITEMS_PER_CALL" => "7").model(:openai, "gpt-4.1").batch_size
+    assert_equal 40, build("OPENAI_ACCESS_TOKEN" => "sk-test").model(:openai, "gpt-4.1").batch_size
+  end
+
+  test "the OpenAI endpoint's JSON mode comes from LLM_JSON_MODE, then the setting, then auto" do
+    Setting.stubs(:openai_json_mode).returns("json_object")
+    assert_equal :none, build("OPENAI_ACCESS_TOKEN" => "sk-test", "LLM_JSON_MODE" => "none").endpoint(:openai).json_mode
+    assert_equal :json_object, build("OPENAI_ACCESS_TOKEN" => "sk-test", "LLM_JSON_MODE" => "bogus").endpoint(:openai).json_mode
+    Setting.stubs(:openai_json_mode).returns(nil)
+    assert_equal :auto, build("OPENAI_ACCESS_TOKEN" => "sk-test").endpoint(:openai).json_mode
   end
 
   test "a custom OpenAI URL gets no OpenAI vector store" do
@@ -188,16 +232,29 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_equal "https://gw.example.test/or/api/v1", jev.base_url("https://gw.example.test/or/api/alpha/decisions")
   end
 
+  test "the external assistant is an agent endpoint at the end of chat's list" do
+    config = build("OPENAI_ACCESS_TOKEN" => "sk-test", "EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1",
+                   "EXTERNAL_ASSISTANT_TOKEN" => "agent-token", "EXTERNAL_ASSISTANT_ALLOWED_EMAILS" => " A@example.com ,b@example.com")
+    agent = config.routes_for(:chat).last
+
+    assert agent.agent?
+    assert_equal "openclaw/main", agent.model.name
+    assert_equal %w[a@example.com b@example.com], agent.endpoint.agent_settings[:allowed_emails]
+    assert_not config.routes_for(:bill_setup).any?(&:agent?)
+  end
+
   test "the Jev host shown to members is never the raw endpoint, which can carry credentials" do
     assert_equal "jev.example.test", Ai::LegacyEnvConfig::Jev.host_for("https://user:secret@jev.example.test/v1/systemone")
     assert_equal Ai::LegacyEnvConfig::Jev::UNREADABLE_HOST, Ai::LegacyEnvConfig::Jev.host_for("https://user:secret@bad host/v1")
     assert_equal Ai::LegacyEnvConfig::Jev::UNREADABLE_HOST, Ai::LegacyEnvConfig::Jev.host_for("user:secret")
   end
+
   test "OpenAI's own URL, set explicitly, keeps the OpenAI vector store" do
     config = build("OPENAI_ACCESS_TOKEN" => "sk-test", "OPENAI_URI_BASE" => "https://api.openai.com/v1")
 
     assert_equal :openai, config.vector_store_backend
   end
+
   test "OPENAI_SUPPORTS_PDF_PROCESSING set but empty keeps PDF import off, as it always has" do
     config = build("OPENAI_ACCESS_TOKEN" => "sk-test", "OPENAI_URI_BASE" => "http://llama:8080/v1",
                    "OPENAI_MODEL" => "qwen3", "OPENAI_SUPPORTS_PDF_PROCESSING" => "")

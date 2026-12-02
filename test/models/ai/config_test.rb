@@ -12,6 +12,15 @@ class Ai::ConfigTest < ActiveSupport::TestCase
     end
   end
 
+  test "a model checks its capabilities" do
+    model = ai_model(capabilities: %i[tools streaming])
+
+    assert model.capable?(:tools)
+    assert model.capable?(%w[tools streaming])
+    assert_not model.capable?(:vision)
+    assert_raises(ArgumentError) { ai_model(capabilities: [ :telepathy ]) }
+  end
+
   test "the snapshot is built once per request and rebuilt when an input changes" do
     Ai::LegacyEnvConfig.expects(:build).twice.returns(Ai::Config.new, Ai::Config.new)
 
@@ -21,5 +30,11 @@ class Ai::ConfigTest < ActiveSupport::TestCase
     with_env_overrides("OPENAI_MODEL" => "gpt-4.1-nano") do
       assert_not_same first, Ai::Config.current
     end
+  end
+
+  test "an endpoint refuses unknown protocols, locations and probe checks" do
+    assert_raises(ArgumentError) { Ai::Config::Endpoint.new(name: "x", protocol: :grpc) }
+    assert_raises(ArgumentError) { Ai::Config::Endpoint.new(name: "x", protocol: :compatible, location: :moon) }
+    assert_raises(ArgumentError) { Ai::Config::Endpoint.new(name: "x", protocol: :compatible, probe_check: :ping) }
   end
 end

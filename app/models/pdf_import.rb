@@ -111,9 +111,10 @@ class PdfImport < Import
         .order(updated_at: :desc).pick(:read_with)
     end
 
-    # Why no model could read a PDF, from Ai::Error::Unavailable's reason.
+    # Why no model could read a PDF, from Ai::Error::Unavailable's reason: a reading reason
+    # (:no_text_layer) or the last way's error class ("InvalidOutput").
     def unavailable_message(reason)
-      I18n.t("imports.pdf_import.errors.unavailable.#{reason}", default: I18n.t("imports.pdf_import.errors.unavailable.default"))
+      I18n.t("imports.pdf_import.errors.unavailable.#{reason.to_s.underscore}", default: I18n.t("imports.pdf_import.errors.unavailable.default"))
     end
   end
 

@@ -38,6 +38,14 @@ class AiTransportOcrTest < ActiveSupport::TestCase
     assert_equal [ "Impact page", "Impact page" ], response.texts
   end
 
+  test "a model without ocr, or a PDF instead of pages, is refused before anything is sent" do
+    stub = stub_request(:post, CHAT_URL)
+
+    assert_raises(Ai::Error::Refused) { ocr(local_model.with(capabilities: %w[vision])) }
+    assert_raises(Ai::Error::Refused) { ocr(local_model, pages: [ Ai::Attachment.pdf("%PDF-1.4") ]) }
+    assert_not_requested stub
+  end
+
   test "a transcription cut at the output limit is unusable, so Auto reads another way" do
     stub_json(CHAT_URL, chat_answer("| Date | Amount |\n| 1 Feb | 24.50 |").tap { _1[:choices].first[:finish_reason] = "length" })
 

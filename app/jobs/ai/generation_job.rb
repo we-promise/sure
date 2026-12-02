@@ -6,13 +6,14 @@
 # one window of them, so a job's work and payload stay at about one batch however long the run is.
 #
 # Each job is one step of the run. It claims its step in the transaction that applies its batch,
-# which also saves the next job's arguments or, on the last step, ends the run. A replayed job
-# whose step already committed queues that next job rather than reporting the batch again, and a
-# second copy of a job stops at the claim, so the requester hears each batch, and the end, once.
+# which also saves the next job or, on the last step, ends the run. A replayed job whose step
+# already committed stops, and a second copy of a job stops at the claim, so the requester hears
+# each batch, and the end, once.
 #
 # The run keeps the step's job in next_job until the step commits (Ai::GenerationRun.enqueue saves
-# the first). A step whose job the queue refused, lost, or that died before committing is queued
-# again from there by Ai::GenerationDeliveryJob.
+# the first), with its job_id as the step's owner. A step whose job the queue refused, lost, or that
+# died before committing is queued again from there by Ai::GenerationDeliveryJob, as a new owner,
+# so an older copy still waiting in the queue stops when it loads, before it calls the model.
 #
 # A local model host too busy for a background step (Ai::Error::Busy) isn't a failure: the job
 # runs again in a few seconds (ApplicationJob), with no retry or delivery counted. The step stays
@@ -27,7 +28,7 @@ class Ai::GenerationJob < ApplicationJob
 
   # Another copy of this job committed its step first; that copy carries the run on.
   StepTaken = Class.new(StandardError)
-  # The run's step was delivered Ai::GenerationRun::MAX_DELIVERIES times and never committed.
+  # No job ran the run's step for Ai::GenerationRun::IDLE_BEFORE_GIVE_UP (Ai::GenerationRun.sweep).
   Undelivered = Class.new(StandardError)
 
   MARKED_DOWN_WAITS = 10
@@ -49,7 +50,8 @@ class Ai::GenerationJob < ApplicationJob
   # whether any earlier batch was answered.
   def perform(feature, args, applied = 0, answered_before = false)
     return if requester.nil?
-    return resume if @window.run.step > @step
+    # A replay of a step that committed: the step after it is saved in the run, queued or delivered.
+    return if @window.run.step > @step
 
     Ai::CallContext.job(correlation_id) do
       generation = requester.ai_generation
@@ -63,12 +65,12 @@ class Ai::GenerationJob < ApplicationJob
         next finish(applied) if last
 
         # A result has a route only when a batch was answered.
-        { args: args.to_h.symbolize_keys.merge(cursor: @window.cursor, pending: result.remaining_ids, step: @step + 1),
-          applied:, answered_before: answered_before || result.route.present? }
+        self.class.new(feature, args.to_h.symbolize_keys.merge(cursor: @window.cursor, pending: result.remaining_ids, step: @step + 1),
+                       applied, answered_before || result.route.present?)
       end
       # Only once committed: a deadlock in the step retries the whole job, which would sample again.
       Ai::Shadow.enqueue(generation, result)
-      enqueue_next if !last && become(next_job)
+      self.class.enqueue_step(next_job) unless last
     end
   rescue StepTaken
     Rails.logger.info("[Ai::GenerationJob] #{feature} step #{@step} was committed by another copy; stopping")
@@ -81,20 +83,29 @@ class Ai::GenerationJob < ApplicationJob
     give_up(error)
   end
 
-  # Queues a step. Returns whether it was queued: a queue that refuses or raises is logged here,
-  # and the step stays in its run's next_job for Ai::GenerationDeliveryJob.
-  def self.enqueue_step(*arguments)
-    return true if perform_later(*arguments)
+  # Queues a step's job, saved in its run (saved_step). Returns whether it was queued: a queue that
+  # refuses or raises is logged here, and the step stays in its run's next_job for
+  # Ai::GenerationDeliveryJob.
+  def self.enqueue_step(job)
+    return true if job.enqueue
 
-    Rails.logger.warn("[Ai::GenerationJob] #{arguments.first} step couldn't be queued; left for delivery")
+    Rails.logger.warn("[Ai::GenerationJob] #{job.arguments.first} step couldn't be queued; left for delivery")
     false
   rescue StandardError => error
-    Rails.error.report(error, handled: true, context: { feature: arguments.first })
+    feature, args = job.arguments
+    Rails.error.report(error, handled: true, context: { feature: })
     DebugLogEntry.capture(category: "ai", level: "error", message: "AI job couldn't be queued; left for delivery",
-                          source: name, family_id: arguments.second[:family_id],
-                          metadata: { feature: arguments.first, **arguments.second.slice(:run_id, :step),
+                          source: name, family_id: args[:family_id],
+                          metadata: { feature:, **args.slice(:run_id, :step),
                                       error_class: error.class.name, error_message: error.message.truncate(200) })
     false
+  end
+
+  # What the run saves in next_job for this job: its arguments, and its job_id, which owns the
+  # step. Only this job, its own retries included, runs the step until a delivery names another.
+  def saved_step
+    feature_args, applied, answered_before = arguments.drop(1)
+    { args: feature_args, applied: applied || 0, answered_before: answered_before || false, job_id: }
   end
 
   # retry_on doesn't check that the retry was queued, so one the queue refused, or failed to take,
@@ -129,7 +140,7 @@ class Ai::GenerationJob < ApplicationJob
         else
           raise StepTaken unless runs.where(step: @step).update_all(step: @step + 1, updated_at: Time.current).positive?
 
-          yield.tap { |next_job| runs.update_all(next_job:) }
+          yield.tap { |next_job| runs.update_all(next_job: next_job.saved_step) }
         end
       end
     end
@@ -147,26 +158,6 @@ class Ai::GenerationJob < ApplicationJob
 
     def runs = Ai::GenerationRun.where(id: @window.run.id)
 
-    # This job's step committed already: it's a replay, or a second copy. When the step is the
-    # run's latest, the job that committed it may have ended before queuing the next, so that one
-    # is queued from what the step saved; if it was queued already, one of the two stops at its claim.
-    def resume
-      run = @window.run
-      return unless run.step == @step + 1 && run.next_job
-
-      enqueue_next if become(run.next_job.deep_symbolize_keys)
-    end
-
-    # From here the job stands for the step it queues, so giving up releases that step's window
-    # and the ids after it, not this step's, which committed. Returns the new requester.
-    def become(next_job)
-      self.arguments = [ arguments.first, next_job[:args], next_job[:applied], next_job[:answered_before] ]
-      remove_instance_variable(:@requester)
-      requester
-    end
-
-    def enqueue_next = self.class.enqueue_step(*arguments)
-
     # Inside commit_step, which has ended the run.
     def finish(applied)
       requester.ai_finished(applied)
@@ -179,6 +170,8 @@ class Ai::GenerationJob < ApplicationJob
       klass = Ai::Requesters.fetch(arguments.first)
       args = arguments.second.to_h.symbolize_keys
       run = Ai::GenerationRun.find_by!(id: args.delete(:run_id), family_id: args[:family_id])
+      return @requester = nil unless owns_step?(run)
+
       run.touch   # progress, which the sweep and Ai::GenerationDeliveryJob go by
       @step = args.delete(:step).to_i
       @window = run.window(cursor: args.delete(:cursor), pending: args.delete(:pending),
@@ -193,6 +186,17 @@ class Ai::GenerationJob < ApplicationJob
       # A stale job for a feature no longer registered: give up once, don't poison the queue.
       Rails.logger.error("[Ai::GenerationJob] no requester registered for #{arguments.first.inspect}; dropping")
       @requester = nil
+    end
+
+    # Whether this job may run the run's saved step: it's the job the run names (saved_step), or
+    # the run names none. Another copy of the step, delivered again or replayed, stops here, before
+    # it calls the model or touches the run.
+    def owns_step?(run)
+      owner = run.next_job&.dig("job_id")
+      return true if owner.nil? || owner == job_id
+
+      Rails.logger.info("[Ai::GenerationJob] #{arguments.first} job #{job_id} doesn't own run #{run.id}'s step (#{owner} does); stopping")
+      false
     end
 
     def correlation_id
