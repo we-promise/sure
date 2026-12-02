@@ -90,7 +90,7 @@ else
     grep -q "/bin/sure-worker" ${scriptOf "sure-worker"}
     grep -q "/bin/sure-migrate" ${scriptOf "sure-migrate"}
     # The migration unit also writes the backup stamp the container entrypoint
-    # used to write; losing it silently degrades `clan backups`/borg.
+    # used to write; losing it silently degrades a consumer's backups.
     grep -q "\.sure-runtime" ${scriptOf "sure-migrate"}
     # The setup unit must exclude the three writable trees from the symlink farm.
     grep -q "storage|tmp|log" ${scriptOf "sure-setup"}

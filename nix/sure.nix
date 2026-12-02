@@ -107,7 +107,7 @@ stdenv.mkDerivation (finalAttrs: {
 
     # Always present, even for a `path:` input where no revision exists: the
     # migration unit writes the backup stamp from it, and a missing file there
-    # makes `clan backups`/borg refuse the archive version.
+    # makes a backup tool refuse the archive version.
     printf '%s\n' "${version}" > "$out/share/sure/.sure-version"
 
     runHook postInstall

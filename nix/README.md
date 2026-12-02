@@ -42,8 +42,8 @@ $ nix flake check              # build + rubocop + brakeman + biome, no database
     enable = true;
 
     # Secrets: file paths only, never inline values. They are installed with
-    # systemd `LoadCredential`, so they may stay root-owned (sops-nix, clan vars,
-    # agenix, …) — no chown step.
+    # systemd `LoadCredential`, so they may stay root-owned (any file-based
+    # secret manager) — no chown step.
     secrets = {
       secretKeyBaseFile = "/run/secrets/sure/secret_key_base";
       activeRecordEncryptionPrimaryKeyFile = "/run/secrets/sure/encryption_primary_key";

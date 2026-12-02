@@ -82,8 +82,8 @@ let
 
   # Secrets are read at service start; only paths live in the store. They are
   # installed with `LoadCredential`, so the files themselves may stay
-  # root-owned — that is what makes this work with sops-nix, clan vars and any
-  # other "secret file" scheme without a chown step.
+  # root-owned — that is what makes this work with any file-based secret manager
+  # without a chown step.
   secretList =
     optional (cfg.secrets.secretKeyBaseFile != null) {
       name = "SECRET_KEY_BASE";
@@ -230,7 +230,7 @@ let
   '';
 
   # The unit names the rest of a deployment has to order against and restart.
-  # Read-only so a consumer (clan vars, sops-nix, a deploy script) can read them
+  # Read-only so a consumer (a secret manager, a deploy script) can read them
   # instead of hardcoding strings that this module owns.
   units = [
     "sure-setup.service"
@@ -404,8 +404,8 @@ in
         default = "socket";
         description = ''
           `socket` connects through `socketDir` and relies on peer
-          authentication, which is how `clan.core.postgresql` and
-          `services.postgresql` create their roles. `url` uses
+          authentication, which is how `services.postgresql` and most
+          provisioning modules create their roles. `url` uses
           {option}`database.url`/`database.urlFile` instead.
         '';
       };
