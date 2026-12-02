@@ -288,8 +288,13 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     stub_ai(:detect_merchants) { flunk "no route should be called" }
 
     Ai::GenerationJob.perform_later(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a]), family: @family))
-    run_queue
+    runs = 0
+    until enqueued_jobs.empty?
+      runs += 1
+      ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys)
+    end
 
+    assert_equal Ai::GenerationJob::MARKED_DOWN_WAITS, runs, "a mark is waited out up to its own limit, not the five tries"
     assert_equal [ [ :failed, @family.id, Ai::Error::MarkedDown ] ], Requester.log
   end
 
