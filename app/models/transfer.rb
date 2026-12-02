@@ -194,8 +194,9 @@ class Transfer < ApplicationRecord
   end
 
   # The outflow kind confirm! leaves on this transfer once newly confirmed: the
-  # choice locked on the outflow, otherwise the family's default for the
-  # destination. Match previews report it.
+  # contribution choice locked on the outflow, otherwise the family's default
+  # for the destination (any other locked kind is replaced). Match previews
+  # report it; the Investment Contributions category follows the kind.
   def initial_outflow_kind
     return outflow_transaction.kind if investment_contribution_chosen?(outflow_transaction)
 
@@ -239,12 +240,17 @@ class Transfer < ApplicationRecord
       # The kind is determined by the DESTINATION account (inflow), matching
       # Transfer::Creator logic, unless the user (or the family default) already
       # chose whether it is an investment contribution.
-      outflow_kind = if investment_contribution_chosen?(outflow_transaction)
-        outflow_transaction.kind
-      else
-        Transfer.kind_for_account(to_account, from_account: from_account)
-      end
+      chosen = investment_contribution_chosen?(outflow_transaction)
+      outflow_kind = chosen ? outflow_transaction.kind : Transfer.kind_for_account(to_account, from_account: from_account)
       outflow_attrs = { kind: outflow_kind }
+
+      # Any other locked kind (e.g. one_time) is replaced, and its lock goes
+      # with it: a kind lock on a contribution leg means the user's choice, and
+      # the family default below must still apply, as initial_outflow_kind
+      # reports.
+      if !chosen && contribution_by_default? && outflow_transaction.locked?(:kind)
+        outflow_attrs[:locked_attributes] = outflow_transaction.locked_attributes.except("kind")
+      end
 
       if outflow_kind == "investment_contribution" && outflow_transaction.category_id.blank?
         category = to_account.family.investment_contributions_category
