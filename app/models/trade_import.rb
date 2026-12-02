@@ -3,8 +3,8 @@ class TradeImport < Import
   # cash only, as Trade::CreateForm records income: no quantity or price, and
   # the amount column with the sign set by the label. Buy and Sell set the
   # trade's direction. A row without a label keeps the quantity's sign.
-  AMOUNT_LABELS = { "dividend" => "Dividend", "interest" => "Interest", "fee" => "Fee" }.freeze
-  DIRECTION_LABELS = { "buy" => "Buy", "sell" => "Sell" }.freeze
+  AMOUNT_LABELS = Trade::CreateForm::CASH_TRADE_LABELS
+  DIRECTION_LABELS = Trade::CreateForm::SECURITY_TRADE_LABELS.slice("buy", "sell").freeze
   ACCEPTED_LABELS = (AMOUNT_LABELS.keys + DIRECTION_LABELS.keys).freeze
 
   def self.amount_label_for(value)
