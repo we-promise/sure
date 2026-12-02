@@ -361,6 +361,36 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "marks sync partial when /credit returns 500 for an item with a linked CreditCard" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+    _dep_account, dep_ma = create_linked_account("dep_ok")
+    cred_account = @family.accounts.create!(
+      name: "Mercury Credit", balance: 100.0, currency: "USD", accountable: CreditCard.new
+    )
+    cred_ma = @item.mercury_accounts.create!(
+      name: "Mercury Credit", account_id: "cred_partial", currency: "USD", current_balance: -100.0
+    )
+    AccountProvider.create!(provider: cred_ma, account: cred_account)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_ok", "Checking", balance: 2_500.0) ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: { errors: { message: "Internal Server Error" } }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/dep_ok/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("dep_tx_1") ] }.to_json)
+    stub_request(:get, %r{\Ahttps://api-sandbox\.mercury\.com/api/v1/account/cred_partial/transactions})
+      .to_return(status: 200, body: { transactions: [ tx_payload("cred_tx_1") ] }.to_json)
+
+    result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+
+    assert_not result[:success]
+    assert_equal 1, result[:accounts_updated]
+    assert_equal 1, result[:accounts_failed]
+    assert_equal 2, result[:transactions_imported]
+    assert_in_delta 2_500.0, dep_ma.reload.current_balance, 0.01
+    assert_in_delta(-100.0, cred_ma.reload.current_balance, 0.01)
+  end
+
   private
 
     def run_import
