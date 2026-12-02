@@ -75,6 +75,12 @@ Each sync then reads the **payments** (booked movements) of every linked account
   between your own accounts gets none. bunq documents no website for a payment, so these
   merchants start without a logo until one is assigned or the AI merchant detection
   resolves one.
+- A move between two of your own bunq accounts is linked as one **transfer**. bunq reports
+  it as an ordinary payment on each side and only the counterparty IBAN says the two legs
+  belong together, so they are matched on the same day with mirrored amount and currency,
+  each leg's counterparty IBAN pointing at the other, and the transfer is confirmed
+  straight away rather than suggested. Both legs have to be imported first, so a pair can
+  be linked on a later sync; a pair you reject stays unlinked.
 - Counterparty name, IBAN, country, `label_user` name, avatar uuid, merchant category
   code, `is_light`, `type`/`sub_type`, merchant reference and `balance_after_mutation`
   are stored under the entry's `bunq` metadata. `type` is the payment's own type

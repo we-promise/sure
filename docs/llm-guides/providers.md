@@ -75,7 +75,14 @@ but its `counterparty_alias` carries a display name, a country, a
 `ProviderMerchant` with `source: "bunq"` — without a logo, since a payment documents no
 website and Brandfetch needs one — and the entry name combines it with the description
 the way SimpleFIN and Plaid do. A payment to another account of the same connection is a
-self-transfer: it gets no merchant and keeps the description alone.
+self-transfer: it gets no merchant, keeps the description alone, and its two legs are
+linked as one confirmed Transfer by
+[`BunqItem::SelfTransferLinker`](../../app/models/bunq_item/self_transfer_linker.rb) once
+both have been imported — same day, mirrored amount and currency, each leg's counterparty
+IBAN pointing at the other. The counterparty IBAN makes that knowledge rather than a
+guess from amount and date, so the pair is confirmed instead of suggested. The linker
+runs on every sync because the peer account may only be imported later, and a pair a
+person rejected is never linked again.
 
 Pending inclusion is provider- and layer-specific:
 
