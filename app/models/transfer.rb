@@ -193,6 +193,15 @@ class Transfer < ApplicationRecord
     update_investment_contribution!(false)
   end
 
+  # The outflow kind confirm! leaves on this transfer once newly confirmed: the
+  # choice locked on the outflow, otherwise the family's default for the
+  # destination. Match previews report it.
+  def initial_outflow_kind
+    return outflow_transaction.kind if investment_contribution_chosen?(outflow_transaction)
+
+    Transfer.initial_kind_for_account(to_account, from_account: from_account)
+  end
+
   # Based on the destination account rather than outflow_transaction.kind,
   # which can be stale on rows a provider sync overwrote before
   # Account::ProviderImportAdapter derived matched legs from their transfer

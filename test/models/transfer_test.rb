@@ -272,6 +272,19 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal "funds_movement", transfer.outflow_transaction.reload.kind
   end
 
+  test "confirming the same instance again does not treat it as newly confirmed" do
+    transfer = create_pending_transfer(from: accounts(:depository), to: accounts(:investment))
+    transfer = Transfer.find(transfer.id)
+    transfer.update!(status: "confirmed")
+    transfer.confirm!
+
+    transfer.to_account.family.update!(new_investment_transfers_as_spending: false)
+    transfer.confirm!
+
+    assert_equal "investment_contribution", transfer.outflow_transaction.reload.kind
+    assert_not transfer.outflow_transaction.locked?(:kind)
+  end
+
   test "the contribution default leaves transfers that are not contributions alone" do
     families(:dylan_family).update!(new_investment_transfers_as_spending: false)
     payment = create_pending_transfer(from: accounts(:depository), to: accounts(:credit_card))
