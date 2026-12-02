@@ -62,6 +62,22 @@ class BunqItem::SelfTransferLinkerTest < ActiveSupport::TestCase
     assert_empty family_transfers
   end
 
+  test "leaves a pair in different currencies unlinked" do
+    leg(account: @main, amount: 25, currency: "EUR", counterparty_iban: @savings_bunq.account_number)
+    leg(account: @savings, amount: -25, currency: "USD", counterparty_iban: @main_bunq.account_number)
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_empty family_transfers
+  end
+
+  test "leaves a pair unlinked when the counterpart leg points somewhere else" do
+    leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    leg(account: @savings, amount: -25, counterparty_iban: "NL00BUNQ0000000099")
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_empty family_transfers
+  end
+
   test "links a pair once the second leg arrives on a later sync" do
     outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
 
