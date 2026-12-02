@@ -3,7 +3,10 @@
 namespace :securities do
   desc "De-duplicate securities based on ticker + exchange_operating_mic"
   task :deduplicate, [ :dry_run ] => :environment do |_t, args|
-    dry_run = args[:dry_run].present?
+    dry_run = case args[:dry_run].to_s.strip.downcase
+    when "", "0", "false", "no", "n" then false
+    else true
+    end
     puts "Starting securities de-duplication... #{dry_run ? '(DRY RUN)' : ''}"
 
     # First handle securities without exchange_operating_mic
