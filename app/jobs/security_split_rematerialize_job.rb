@@ -28,13 +28,15 @@ class SecuritySplitRematerializeJob < ApplicationJob
     # In the account's own family zone: the write that enqueued this ran in
     # whichever family's zone recorded the split, and the holding calculators
     # end their walk on Date.current. An unknown zone keeps the current one,
-    # as Localize#resolved_timezone does.
+    # as Localize#resolved_timezone does. A provider's reported balances go
+    # back over the rebuilt ones, as they do after a sync.
     def materialize(account, security)
       zone = ActiveSupport::TimeZone[account.family.timezone.to_s] || Time.zone
 
       Time.use_zone(zone) do
         strategy = account.linked? ? :reverse : :forward
         Balance::Materializer.new(account, strategy: strategy, security_ids: [ security.id ]).materialize_balances
+        Account::Syncer.new(account).apply_provider_balance_overrides
       end
     end
 
