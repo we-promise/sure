@@ -1,8 +1,8 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
 
-  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
-  before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices manual_prices import_manual_prices]
+  before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices manual_prices import_manual_prices]
 
   def index
     @account = accessible_accounts.find(params[:account_id])
@@ -21,6 +21,7 @@ class HoldingsController < ApplicationController
     # cleared.
     @lots_provider_cost = @lots.any? && @holding.provider_cost_position?
     @can_write_lots = Account.writable_by(Current.user).exists?(id: @holding.account_id)
+    @can_import_manual_prices = manual_price_import_eligible?(@holding)
   end
 
   def update
@@ -179,7 +180,81 @@ class HoldingsController < ApplicationController
     end
   end
 
+  # Prices for a security no provider tracks are shared by every family that
+  # holds it, so the import stays self-hosted-only, as the API import is. The
+  # eligibility check is deliberately the same one the API applies: a security
+  # with a provider, or an account whose holding a forward sync would purge,
+  # must not be priced here.
+  def manual_prices
+    unless manual_price_import_eligible?(@holding)
+      redirect_to account_path(@holding.account, tab: "holdings"), alert: t("holdings.manual_prices.unavailable")
+      return
+    end
+
+    @prices = @holding.security.prices.order(:date).limit(10)
+    @currency = manual_price_currency(@holding)
+  end
+
+  def import_manual_prices
+    unless manual_price_import_eligible?(@holding)
+      redirect_to account_path(@holding.account, tab: "holdings"), alert: t("holdings.manual_prices.unavailable")
+      return
+    end
+
+    @currency = manual_price_currency(@holding)
+    @holding.security.import_manual_prices!(manual_price_rows, accounts: Account.where(id: @holding.account_id))
+    @holding.account.sync_later
+
+    flash[:notice] = t(".success")
+    redirect_to account_path(@holding.account, tab: "holdings")
+  rescue Security::ManualPriceImport::Invalid => e
+    @errors = e.errors
+    @prices = @holding.security.prices.order(:date).limit(10)
+    flash.now[:alert] = t(".error")
+
+    respond_to do |format|
+      format.html { render :manual_prices, status: :unprocessable_entity }
+      format.turbo_stream { render :manual_prices, status: :unprocessable_entity }
+    end
+  end
+
   private
+
+    # Mirrors Api::V1::SecurityPricesController's eligibility rules. Prices are
+    # shared across families and a holding without a trade would be purged by
+    # the next forward sync, so neither case may be priced from the UI.
+    def manual_price_import_eligible?(holding)
+      return false unless self_hosted?
+      return false if Current.user&.guest?
+
+      security = holding.security
+      return false if security.cash?
+      return false unless security.offline? && security.offline_reason.blank? && security.price_provider.blank?
+
+      traded = Trade.joins(:entry).where(security: security, entries: { account_id: holding.account_id }).exists?
+      traded || Account.linked.exists?(id: holding.account_id)
+    end
+
+    # Existing prices fix the currency. Without any, the holding's currency is
+    # used, which is the currency of its trade for a manual account.
+    def manual_price_currency(holding)
+      existing = holding.security.prices.distinct.order(:currency).pluck(:currency)
+      return existing.first if existing.one?
+
+      holding.currency
+    end
+
+    # One "YYYY-MM-DD, price" close per line. Currency is filled from the
+    # position rather than asked for, since the importer allows only the one
+    # already fixed by the security's prices or by its trades.
+    def manual_price_rows
+      params[:prices_text].to_s.each_line.filter_map do |line|
+        date, price = line.strip.split(/[,\s]+/, 2)
+        next if date.blank? || price.blank?
+
+        { "date" => date, "price" => price, "currency" => @currency }
+      end
+    end
 
     def trade_republic_categories_for(account)
       provider = account.account_providers.includes(:provider).map(&:provider).find do |candidate|

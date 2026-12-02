@@ -1,0 +1,58 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="max-w-2xl mx-auto py-6 space-y-6">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-medium text-primary"><%= t(".title") %></h1>
+    <p class="text-sm text-secondary"><%= t(".description", ticker: @holding.ticker) %></p>
+  </div>
+
+  <%= render DS::Link.new(
+        text: t(".back"),
+        variant: :secondary,
+        href: account_path(@holding.account, tab: "holdings")
+      ) %>
+
+  <div class="bg-container shadow-border-xs rounded-lg p-4 space-y-4">
+    <%= styled_form_with url: import_manual_prices_holding_path(@holding),
+          method: :post,
+          class: "space-y-4",
+          data: { turbo_frame: "_top" } do |f| %>
+      <%= f.text_area :prices_text,
+            label: t(".prices_label"),
+            value: params[:prices_text],
+            required: true,
+            rows: 10,
+            placeholder: t(".prices_placeholder") %>
+      <p class="text-xs text-secondary"><%= t(".prices_hint", currency: @currency) %></p>
+
+      <% if @errors.present? %>
+        <div class="rounded-lg bg-surface-inset p-3 space-y-1">
+          <p class="text-sm font-medium text-destructive"><%= t(".error_title") %></p>
+          <ul class="list-disc pl-5 text-sm text-secondary space-y-1">
+            <% @errors.each do |error| %>
+              <li>
+                <% if error[:index] %><%= t(".error_row", index: error[:index] + 1) %><% end %>
+                <%= error[:message] %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+
+      <div class="flex justify-end">
+        <%= render DS::Button.new(text: t(".submit"), type: "submit") %>
+      </div>
+    <% end %>
+  </div>
+
+  <% if @prices.any? %>
+    <div class="bg-container shadow-border-xs rounded-lg p-4 space-y-2">
+      <h2 class="text-sm font-medium text-primary"><%= t(".recent_title") %></h2>
+      <ul class="text-sm text-secondary space-y-1">
+        <% @prices.each do |price| %>
+          <li><%= l(price.date, format: :long) %> — <%= format_money(Money.new(price.price, price.currency)) %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+</div>

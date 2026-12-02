@@ -20,6 +20,21 @@ zh-CN:
       success: 市场数据同步成功。
       unavailable: 离线证券无法同步市场数据。
       provider_error: 无法获取最新价格。请几分钟后再试。
+    import_manual_prices:
+      success: 价格已保存，账户正在更新。
+      error: 价格未保存。
+    manual_prices:
+      title: 录入收盘价
+      description: "为 %{ticker} 添加每日收盘价，Sure 会用它们计算持仓价值。"
+      back: 返回持仓
+      prices_label: 收盘价
+      prices_placeholder: "2026-12-01, 105.50"
+      prices_hint: "每行一条。币种：%{currency}。"
+      submit: 保存价格
+      unavailable: 该证券不支持手动录入价格。
+      error_title: 部分价格未保存
+      error_row: "第 %{index} 行："
+      recent_title: 最近价格
     errors:
       security_collision: 无法重新映射：您已在 %{date} 拥有 %{ticker} 的持仓。
     cost_basis_sources:
@@ -101,6 +116,9 @@ zh-CN:
       last_price_update: 最后价格更新
       syncing: 正在同步...
       never: 从未
+      manual_price_label: 手动价格
+      manual_price_description: 没有价格提供商跟踪此证券。请自行录入收盘价以计算持仓价值。
+      manual_price_button: 录入价格
     lots:
       title: 持仓批次
       opening: 首次交易前已持有

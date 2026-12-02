@@ -595,6 +595,8 @@ Rails.application.routes.draw do
       patch :remap_security
       post :reset_security
       post :sync_prices
+      get :manual_prices
+      post :import_manual_prices
     end
 
     resources :lots, only: :update, controller: "holding_lots" do

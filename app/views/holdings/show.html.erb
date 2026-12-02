@@ -250,6 +250,20 @@
                   ) %>
             </div>
           <% end %>
+          <% if @can_import_manual_prices %>
+            <div id="<%= dom_id(@holding, :manual_prices_section) %>" class="p-3 border-b border-tertiary space-y-2">
+              <div class="text-sm space-y-1">
+                <h4 class="text-primary"><%= t(".manual_price_label") %></h4>
+                <p class="text-secondary"><%= t(".manual_price_description") %></p>
+              </div>
+              <%= render DS::Link.new(
+                    text: t(".manual_price_button"),
+                    variant: :secondary,
+                    href: manual_prices_holding_path(@holding),
+                    data: { turbo_frame: "_top" }
+                  ) %>
+            </div>
+          <% end %>
           <% if @holding.cost_basis_locked? %>
             <div class="flex items-center justify-between gap-2 p-3 border-b border-tertiary">
               <div class="text-sm space-y-1">
