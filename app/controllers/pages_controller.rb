@@ -19,6 +19,7 @@ class PagesController < ApplicationController
     "outflows_donut"     => { col_span: "single", grow: false, min_height: 0 },
     "cashflow_donut"     => { col_span: "single", grow: false, min_height: 0 },
     "investment_summary" => { col_span: "single", grow: false, min_height: 0, width_toggle: true },
+    "investment_gains"   => { col_span: "single", grow: true,  min_height: 208, width_toggle: true },
     "net_worth_chart"    => { col_span: "single", grow: true,  min_height: 208, width_toggle: true },
     "balance_sheet"      => { col_span: "single", grow: false, min_height: 0, width_toggle: true }
   }.freeze
@@ -141,6 +142,9 @@ class PagesController < ApplicationController
         permitted["dashboard_section_layout"] = prefs[:dashboard_section_layout].to_unsafe_h if prefs[:dashboard_section_layout].respond_to?(:to_unsafe_h)
         permitted["cashflow_sankey_group_by"] = prefs[:cashflow_sankey_group_by] if User::CASHFLOW_SANKEY_GROUPINGS.include?(prefs[:cashflow_sankey_group_by])
         permitted["cashflow_preview_enabled"] = ActiveModel::Type::Boolean.new.cast(prefs[:cashflow_preview_enabled]) if prefs.key?(:cashflow_preview_enabled)
+        permitted["investment_gains_security_ids"] = Current.family.investment_statement.gains_selection_to_save(prefs[:investment_gains_security_ids]) if prefs[:investment_gains_security_ids].is_a?(Array)
+        # Blank follows the dashboard's period again.
+        permitted["investment_gains_period"] = prefs[:investment_gains_period].presence if prefs.key?(:investment_gains_period) && (prefs[:investment_gains_period].blank? || Period.valid_key?(prefs[:investment_gains_period]))
       end
     end
 
@@ -259,6 +263,24 @@ class PagesController < ApplicationController
             collapsible: true
           }
         },
+        "investment_gains" => -> {
+          period_key = Current.user.dashboard_investment_gains_period
+          {
+            key: "investment_gains",
+            title: "pages.dashboard.investment_gains.title",
+            partial: "pages/dashboard/investment_gains",
+            layout: section_layout("investment_gains"),
+            locals: {
+              widget: @investment_statement.gains_widget(
+                period: period_key ? period_for_key(period_key) : @period,
+                security_ids: Current.user.dashboard_investment_gains_security_ids
+              ),
+              period_key: period_key
+            },
+            visible: investment_summary_available?,
+            collapsible: true
+          }
+        },
         "net_worth_chart" => -> {
           {
             key: "net_worth_chart",
@@ -287,13 +309,13 @@ class PagesController < ApplicationController
     # Just enough for the hidden list, without running the widget's queries.
     # Widgets whose data depends on the period stay on offer, since another
     # period may have something to show. Without investment accounts the
-    # investment summary never has anything to show, and without insights
-    # neither does the feed.
+    # investment summary and gains widgets never have anything to show, and
+    # without insights neither does the feed.
     def hidden_dashboard_section(key)
       return nil if key == "insights_feed" && !preview_features_enabled?
 
       visible = case key
-      when "investment_summary" then investment_summary_available?
+      when "investment_summary", "investment_gains" then investment_summary_available?
       when "insights_feed" then Current.family.insights.visible.exists?
       else @accounts.any?
       end

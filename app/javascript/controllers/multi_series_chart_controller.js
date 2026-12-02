@@ -6,10 +6,11 @@ import {
   CHART_TOOLTIP_VALUE_CLASSES,
 } from "utils/chart_tooltip";
 
-// One line per selected category for the Reports activity breakdown. The
-// dashboard charts are single-series or fixed two-series, so this controller
-// keeps the same lifecycle (ResizeObserver, turbo:load reinstall, page-relative
-// tooltip) but takes an arbitrary number of category series.
+// One line per series: a category in the Reports activity breakdown, or an
+// investment in the dashboard gains widget. Other dashboard charts are
+// single-series. This controller keeps the same lifecycle (ResizeObserver,
+// turbo:load reinstall, page-relative tooltip) but takes an arbitrary number
+// of series.
 export default class extends Controller {
   static values = {
     data: Object,
@@ -58,7 +59,8 @@ export default class extends Controller {
 
     const margin = {
       top: 12,
-      right: 12,
+      // Day labels are wider than month ones; the last is centred on the edge.
+      right: granularity === "day" ? 28 : 12,
       bottom: showYearRow ? 44 : 28,
       left: 56,
     };
@@ -265,7 +267,7 @@ export default class extends Controller {
       if (
         index === 0 ||
         index === points - 1 ||
-        index % step === 0 ||
+        (index % step === 0 && xAt(points - 1) - xAt(index) >= 56) ||
         (showYearRow && isYearStart)
       ) {
         labelled.add(index);

@@ -1911,4 +1911,13 @@ class UserTest < ActiveSupport::TestCase
     assert @user.update_reports_preferences("reports_biggest_expenses_limit" => "1000")
     assert_equal 5, @user.reload.preferences["reports_biggest_expenses_limit"]
   end
+
+  test "dashboard_investment_gains_security_ids is nil until something is saved and reads the saved ids as strings" do
+    @user.update!(preferences: {})
+    assert_nil @user.dashboard_investment_gains_security_ids
+
+    @user.update_dashboard_preferences({ "investment_gains_security_ids" => [ 42, "7" ] })
+
+    assert_equal %w[42 7], @user.reload.dashboard_investment_gains_security_ids
+  end
 end
