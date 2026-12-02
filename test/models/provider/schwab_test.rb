@@ -242,6 +242,31 @@ class Provider::SchwabTest < ActiveSupport::TestCase
     assert_kind_of Provider::Schwab::RateLimitError, response.error
   end
 
+  test "refuses a listing on a non-US exchange instead of returning the US listing's prices" do
+    response = @provider.fetch_security_prices(
+      symbol: "SHOP", exchange_operating_mic: "XTSE", start_date: Date.new(2026, 11, 27), end_date: Date.new(2026, 11, 30)
+    )
+    single = @provider.fetch_security_price(symbol: "SHOP", exchange_operating_mic: "XTSE", date: Date.new(2026, 11, 30))
+    info = @provider.fetch_security_info(symbol: "SHOP", exchange_operating_mic: "XTSE")
+
+    [ response, single, info ].each { |r| assert_kind_of Provider::Schwab::UnsupportedListingError, r.error }
+    assert_not_requested :get, %r{api\.schwabapi\.com}
+  end
+
+  test "fetch_security_cusip returns the CUSIP Schwab lists for the ticker" do
+    stub_request(:get, "#{BASE_URL}/quotes")
+      .with(query: { symbols: "META", fields: "reference" })
+      .to_return(status: 200, body: { "META" => { "symbol" => "META", "reference" => { "cusip" => "30303M102" } } }.to_json)
+
+    assert_equal "30303M102", @provider.fetch_security_cusip(symbol: "META").data
+  end
+
+  test "an empty SCHWAB_MAX_REQUESTS_PER_MINUTE uses the default budget" do
+    with_env_overrides("SCHWAB_MAX_REQUESTS_PER_MINUTE" => "") do
+      assert_equal Provider::Schwab::MAX_REQUESTS_PER_MINUTE, @provider.send(:max_requests_per_minute)
+    end
+  end
+
   test "an unconnected instance fails without calling Schwab" do
     @connection.stubs(:access_token!).raises(Provider::Schwab::NotConnectedError, "Schwab is not connected")
 

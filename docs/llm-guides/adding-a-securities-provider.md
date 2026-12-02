@@ -519,11 +519,20 @@ preferred provider can be tried first with `Security#preferred_price_provider`
 
 - **Identity:** a provider asked for a stored ticker can return another
   security's prices after a rename reuses the ticker. `Security::ProviderIdentity`
-  compares its recent closes with the stored ones and only trusts it when they
-  agree.
-- **Fill only:** the preferred provider never runs with `clear_cache`, so it
-  cannot replace stored prices with differently adjusted ones (Schwab lowers
-  closes before a special dividend). A cache clear goes to the assigned provider.
+  compares the provider's CUSIP for the ticker with the security's stored one.
+  A security without a CUSIP is verified once by comparing recent closes with
+  the stored ones, and the provider's CUSIP is then stored. Checks that cannot
+  be made yet (no stored prices, a failed request) are retried, not cached.
+- **Replacement scope:** the preferred provider never runs with `clear_cache`.
+  It fills missing prices and may replace provisional and carried-forward ones,
+  but never a stored quote (Schwab lowers closes before a special dividend). The
+  assigned provider then fills what is still missing; a cache clear goes to the
+  assigned provider alone. The preferred pass ignores `first_provider_price_on`,
+  which records the assigned provider's history.
+
+A request budget kept in `Rails.cache` (Schwab's per-minute budget, Tiingo's
+hourly one) is shared across web and worker processes only when `REDIS_URL` is
+set; without it, each process counts separately.
 
 ## Checklist
 

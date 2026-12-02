@@ -5,8 +5,10 @@
 # not extend it, so an administrator signs in again every week.
 #
 # Tokens live in encrypted Setting fields so the web and worker processes share
-# one connection. Refreshes are serialized with a Postgres advisory lock: two
-# workers that both see an expired token would otherwise both refresh it.
+# one connection. Every change to them (refresh, sign-in, disconnect) runs under
+# one Postgres advisory lock: two workers that both see an expired token would
+# otherwise both refresh it, and a refresh finishing after a disconnect would
+# put the old tokens back.
 class Provider::Schwab::Connection
   AUTHORIZE_URL = "https://api.schwabapi.com/v1/oauth/authorize".freeze
   TOKEN_URL = "https://api.schwabapi.com/v1/oauth/token".freeze
@@ -28,8 +30,12 @@ class Provider::Schwab::Connection
       ENV["SCHWAB_CLIENT_SECRET"].presence || Setting.schwab_client_secret.presence # pipelock:ignore
     end
 
-    def credentials_from_env?
-      ENV["SCHWAB_CLIENT_ID"].present? && ENV["SCHWAB_CLIENT_SECRET"].present?
+    def client_id_from_env?
+      ENV["SCHWAB_CLIENT_ID"].present?
+    end
+
+    def client_secret_from_env?
+      ENV["SCHWAB_CLIENT_SECRET"].present?
     end
 
     # The callback registered with the Schwab app must match exactly, so an
@@ -44,7 +50,7 @@ class Provider::Schwab::Connection
   end
 
   def connected?
-    configured? && Setting.schwab_refresh_token.present? && !expired?
+    configured? && Setting.schwab_refresh_token.present? && expires_at.present? && !expired?
   end
 
   def expired?
@@ -58,6 +64,12 @@ class Provider::Schwab::Connection
   # When the refresh token stops working and a new sign-in is needed.
   def expires_at
     parse_time(Setting.schwab_refresh_token_expires_at)
+  end
+
+  # When Schwab refused to refresh the sign-in before it ran out (revoked, or
+  # the app's credentials changed). Cleared by the next sign-in.
+  def rejected_at
+    parse_time(Setting.schwab_refresh_rejected_at)
   end
 
   def authorize_url(redirect_uri:, state:)
@@ -74,7 +86,9 @@ class Provider::Schwab::Connection
   def complete_authorization!(code:, redirect_uri:)
     tokens = request_tokens(grant_type: "authorization_code", code: code, redirect_uri: redirect_uri)
 
-    store_tokens!(tokens, refresh_token_expires_at: REFRESH_TOKEN_LIFETIME.from_now)
+    with_refresh_lock do
+      store_tokens!(tokens, refresh_token_expires_at: REFRESH_TOKEN_LIFETIME.from_now)
+    end
   end
 
   # A current access token, refreshed first if it is about to expire.
@@ -84,22 +98,35 @@ class Provider::Schwab::Connection
     token = current_access_token
     return token if token
 
-    with_refresh_lock do
-      # Another process may have refreshed while this one waited for the lock.
+    rejection = nil
+    token = with_refresh_lock do
+      # Another process may have refreshed, disconnected or signed in again
+      # while this one waited for the lock.
       Setting.clear_cache
-      current_access_token || refresh!
+      raise Provider::Schwab::NotConnectedError, "Schwab is not connected" unless connected?
+
+      begin
+        current_access_token || refresh!
+      rescue Provider::Schwab::AuthorizationError => e
+        # Schwab will not refresh this sign-in again. Clearing it under the lock
+        # takes Schwab out of the registry until an administrator reconnects,
+        # so nothing (a market data reset, say) relies on a revoked connection.
+        clear_tokens!(rejected_at: Time.current)
+        rejection = e
+        nil
+      end
     end
-  rescue Provider::Schwab::AuthorizationError => e
-    # Logged outside the lock's transaction, which the error rolls back.
-    log_rejected_refresh(e)
-    raise
+
+    if rejection
+      log_rejected_refresh(rejection)
+      raise rejection
+    end
+
+    token
   end
 
   def disconnect!
-    Setting.schwab_access_token = nil
-    Setting.schwab_refresh_token = nil
-    Setting.schwab_access_token_expires_at = nil
-    Setting.schwab_refresh_token_expires_at = nil
+    with_refresh_lock { clear_tokens! }
   end
 
   private
@@ -118,6 +145,14 @@ class Provider::Schwab::Connection
       store_tokens!(tokens, refresh_token_expires_at: expires_at)
     end
 
+    def clear_tokens!(rejected_at: nil)
+      Setting.schwab_access_token = nil
+      Setting.schwab_refresh_token = nil
+      Setting.schwab_access_token_expires_at = nil
+      Setting.schwab_refresh_token_expires_at = nil
+      Setting.schwab_refresh_rejected_at = rejected_at&.iso8601
+    end
+
     def log_rejected_refresh(error)
       DebugLogEntry.capture(
         category: "provider_auth",
@@ -125,7 +160,7 @@ class Provider::Schwab::Connection
         message: "Schwab token refresh was rejected; an administrator must sign in again",
         source: self.class.name,
         provider_key: "schwab",
-        metadata: { error: error.message, refresh_token_expires_at: Setting.schwab_refresh_token_expires_at }
+        metadata: { error: error.message }
       )
     end
 
@@ -139,6 +174,7 @@ class Provider::Schwab::Connection
         Setting.schwab_access_token_expires_at = tokens.fetch("expires_in", 1800).to_i.seconds.from_now.iso8601
         Setting.schwab_refresh_token = refresh_token
         Setting.schwab_refresh_token_expires_at = refresh_token_expires_at&.iso8601
+        Setting.schwab_refresh_rejected_at = nil
       end
 
       access_token
@@ -147,6 +183,8 @@ class Provider::Schwab::Connection
     def request_tokens(**form)
       response = token_client.post(TOKEN_URL, form)
       JSON.parse(response.body)
+    rescue JSON::ParserError
+      raise Provider::Schwab::Error, "Schwab returned a token response that is not JSON"
     rescue Faraday::BadRequestError, Faraday::UnauthorizedError => e
       raise Provider::Schwab::AuthorizationError, "Schwab rejected the token request (#{e.response_status}): #{error_description(e)}"
     rescue Faraday::Error => e

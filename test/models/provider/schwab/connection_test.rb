@@ -65,15 +65,63 @@ class Provider::Schwab::ConnectionTest < ActiveSupport::TestCase
     assert_equal "access-2", Setting.schwab_access_token
   end
 
-  test "a rejected refresh raises AuthorizationError and logs it for the administrator" do
+  test "a rejected refresh disconnects Schwab and logs it for the administrator" do
     store_tokens(access_expires_in: 0.seconds)
     stub_request(:post, TOKEN_URL)
-      .to_return(status: 400, body: { error: "invalid_client", error_description: "refresh_token_authentication_error" }.to_json)
+      .to_return(status: 400, body: { error: "invalid_grant", error_description: "refresh_token_authentication_error" }.to_json)
 
-    assert_difference -> { DebugLogEntry.where(provider_key: "schwab", category: "provider_auth").count }, 1 do
-      error = assert_raises(Provider::Schwab::AuthorizationError) { @connection.access_token! }
-      assert_includes error.message, "refresh_token_authentication_error"
+    travel_to Time.zone.parse("2026-12-03 09:00") do
+      assert_difference -> { DebugLogEntry.where(provider_key: "schwab", category: "provider_auth").count }, 1 do
+        error = assert_raises(Provider::Schwab::AuthorizationError) { @connection.access_token! }
+        assert_includes error.message, "refresh_token_authentication_error"
+      end
+
+      assert_not @connection.connected?
+      assert_nil Setting.schwab_refresh_token
+      assert_equal Time.zone.parse("2026-12-03 09:00"), @connection.rejected_at
+      assert_raises(Provider::Schwab::NotConnectedError) { @connection.access_token! }
     end
+  end
+
+  test "signing in again clears a rejected refresh" do
+    Setting.schwab_refresh_rejected_at = 1.day.ago.iso8601
+    stub_request(:post, TOKEN_URL).to_return(status: 200, body: token_body(access: "access-1", refresh: "refresh-1"))
+
+    @connection.complete_authorization!(code: "code", redirect_uri: "https://sure.example.com/cb")
+
+    assert_nil @connection.rejected_at
+    assert @connection.connected?
+  end
+
+  test "a token response that is not JSON fails as a provider error and keeps the stored tokens" do
+    store_tokens(access_expires_in: 20.minutes)
+    stub_request(:post, TOKEN_URL).to_return(status: 200, body: "<html>maintenance</html>")
+
+    assert_raises(Provider::Schwab::Error) do
+      @connection.complete_authorization!(code: "code", redirect_uri: "https://sure.example.com/cb")
+    end
+    assert_equal "stored-refresh", Setting.schwab_refresh_token
+  end
+
+  test "a refresh waiting for the lock does nothing once Schwab was disconnected" do
+    store_tokens(access_expires_in: 0.seconds)
+    connection = @connection
+    connection.define_singleton_method(:with_refresh_lock) do |&block|
+      connection.disconnect_without_lock!
+      block.call
+    end
+    connection.define_singleton_method(:disconnect_without_lock!) { send(:clear_tokens!) }
+
+    assert_raises(Provider::Schwab::NotConnectedError) { connection.access_token! }
+    assert_not_requested :post, TOKEN_URL
+    assert_nil Setting.schwab_refresh_token
+  end
+
+  test "is not connected without a sign-in deadline" do
+    store_tokens(access_expires_in: 20.minutes)
+    Setting.schwab_refresh_token_expires_at = nil
+
+    assert_not @connection.connected?
   end
 
   test "is not connected once the 7-day sign-in has run out" do

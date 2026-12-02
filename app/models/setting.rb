@@ -126,6 +126,7 @@ class Setting < RailsSettings::Base
   field :schwab_refresh_token, type: :string
   field :schwab_access_token_expires_at, type: :string
   field :schwab_refresh_token_expires_at, type: :string
+  field :schwab_refresh_rejected_at, type: :string
   # Price US securities from Schwab while it is connected, whichever provider
   # each security is assigned; see Security#preferred_price_provider.
   field :schwab_preferred, type: :boolean, default: false

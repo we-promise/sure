@@ -185,6 +185,39 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     Setting.schwab_refresh_token_expires_at = nil
   end
 
+  test "locks only the Schwab credential set by an environment variable" do
+    Setting.securities_providers = "schwab"
+
+    with_self_hosting do
+      with_env_overrides("SCHWAB_CLIENT_ID" => "env-app-key", "SCHWAB_CLIENT_SECRET" => nil) do
+        get settings_hosting_url
+      end
+
+      assert_response :success
+      assert_select "input[name='setting[schwab_client_id]'][disabled][value='env-app-key']"
+      assert_select "input[name='setting[schwab_client_secret]']:not([disabled])"
+    end
+  end
+
+  test "labels the prefer-Schwab switch and explains a rejected sign-in" do
+    Setting.securities_providers = "schwab"
+    Setting.schwab_client_id = "app-key"
+    Setting.schwab_client_secret = "app-secret"
+    Setting.schwab_refresh_rejected_at = 1.hour.ago.iso8601
+
+    with_self_hosting do
+      get settings_hosting_url
+
+      assert_response :success
+      assert_select "input[name='setting[schwab_preferred]'][aria-label='#{I18n.t("settings.hostings.schwab_settings.preferred_label")}']"
+      assert_match "Schwab refused to renew the sign-in", response.body
+    end
+  ensure
+    Setting.schwab_client_id = nil
+    Setting.schwab_client_secret = nil
+    Setting.schwab_refresh_rejected_at = nil
+  end
+
   test "saves the Schwab preference" do
     with_self_hosting do
       patch settings_hosting_url, params: { setting: { schwab_preferred: "1" } }

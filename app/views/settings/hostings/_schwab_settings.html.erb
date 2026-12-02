@@ -17,33 +17,38 @@
     </div>
   </div>
 
-  <% if Provider::Schwab::Connection.credentials_from_env? %>
+  <% id_from_env = Provider::Schwab::Connection.client_id_from_env? %>
+  <% secret_from_env = Provider::Schwab::Connection.client_secret_from_env? %>
+  <% if id_from_env || secret_from_env %>
     <p class="text-sm text-secondary"><%= t(".env_configured_message") %></p>
-  <% else %>
-    <%= styled_form_with model: Setting.new,
-                         url: settings_hosting_path,
-                         method: :patch,
-                         class: "space-y-4",
-                         data: {
-                           controller: "auto-submit-form",
-                           "auto-submit-form-trigger-event-value": "blur"
-                         } do |form| %>
-      <%= form.text_field :schwab_client_id,
-                          label: t(".client_id_label"),
-                          placeholder: t(".client_id_placeholder"),
-                          value: Setting.schwab_client_id,
-                          data: { "auto-submit-form-target": "auto" } %>
-      <%= form.text_field :schwab_client_secret,
-                          label: t(".client_secret_label"),
-                          type: "password",
-                          placeholder: t(".client_secret_placeholder"),
-                          value: Setting.schwab_client_secret.present? ? "********" : "",
-                          data: { "auto-submit-form-target": "auto" } %>
-    <% end %>
+  <% end %>
+  <%= styled_form_with model: Setting.new,
+                       url: settings_hosting_path,
+                       method: :patch,
+                       class: "space-y-4",
+                       data: {
+                         controller: "auto-submit-form",
+                         "auto-submit-form-trigger-event-value": "blur"
+                       } do |form| %>
+    <%= form.text_field :schwab_client_id,
+                        label: t(".client_id_label"),
+                        placeholder: t(".client_id_placeholder"),
+                        value: Provider::Schwab::Connection.client_id,
+                        disabled: id_from_env,
+                        data: { "auto-submit-form-target": "auto" } %>
+    <%= form.text_field :schwab_client_secret,
+                        label: t(".client_secret_label"),
+                        type: "password",
+                        placeholder: t(".client_secret_placeholder"),
+                        value: Provider::Schwab::Connection.client_secret.present? ? "********" : "",
+                        disabled: secret_from_env,
+                        data: { "auto-submit-form-target": "auto" } %>
   <% end %>
 
   <% if @schwab_connection.configured? %>
-    <% if @schwab_connection.expired? %>
+    <% if @schwab_connection.rejected_at.present? && !@schwab_connection.connected? %>
+      <%= render DS::Alert.new(variant: :error, message: t(".rejected", date: l(@schwab_connection.rejected_at, format: :long))) %>
+    <% elsif @schwab_connection.expired? %>
       <%= render DS::Alert.new(variant: :error, message: t(".expired", date: l(@schwab_connection.expires_at, format: :long))) %>
     <% elsif @schwab_connection.expiring_soon? %>
       <%= render DS::Alert.new(variant: :warning, message: t(".expiring_soon", date: l(@schwab_connection.expires_at, format: :long))) %>
@@ -60,6 +65,7 @@
                            data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
         <%= form.toggle :schwab_preferred,
                         checked: Setting.schwab_preferred,
+                        aria: { label: t(".preferred_label") },
                         data: { auto_submit_form_target: "auto" } %>
       <% end %>
     </div>

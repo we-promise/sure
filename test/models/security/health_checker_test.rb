@@ -63,6 +63,37 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     Security::HealthChecker.check_all
   end
 
+  test "a preferred provider that still prices the security keeps it healthy when the assigned one fails" do
+    preferred = mock("schwab")
+    @due_for_check_security.stubs(:preferred_price_provider).returns(preferred)
+    @due_for_check_security.update!(failed_fetch_count: 3)
+
+    preferred.expects(:fetch_security_prices).returns(provider_success_response([
+      OpenStruct.new(date: Date.current, price: 101.0)
+    ]))
+    @provider.expects(:fetch_security_prices).never
+
+    Security::HealthChecker.new(@due_for_check_security).run_check
+
+    @due_for_check_security.reload
+    assert_not @due_for_check_security.offline?
+    assert_equal 0, @due_for_check_security.failed_fetch_count
+  end
+
+  test "the assigned provider is still checked when the preferred one fails" do
+    preferred = mock("schwab")
+    @due_for_check_security.stubs(:preferred_price_provider).returns(preferred)
+
+    preferred.expects(:fetch_security_prices).returns(provider_error_response(StandardError.new("down")))
+    @provider.expects(:fetch_security_prices).returns(provider_success_response([
+      OpenStruct.new(date: Date.current, price: 100.0)
+    ]))
+
+    Security::HealthChecker.new(@due_for_check_security).run_check
+
+    assert_equal 0, @due_for_check_security.reload.failed_fetch_count
+  end
+
   test "offline security with no health check that fails stays offline" do
     hc = Security::HealthChecker.new(@new_offline_security)
 

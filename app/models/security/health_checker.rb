@@ -59,7 +59,7 @@ class Security::HealthChecker
     # when an admin disables a provider) with the generic "health_check_failed",
     # which then makes the bulk reactivation-on-re-enable in
     # Settings::HostingsController#update stop finding this security.
-    return if provider.blank?
+    return if providers.empty?
 
     if latest_provider_price
       handle_success
@@ -81,6 +81,13 @@ class Security::HealthChecker
       security.price_data_provider
     end
 
+    # The assigned provider, plus a preferred one that prices the security in
+    # its place (Security#preferred_price_provider). Either supplying a recent
+    # price keeps the security online.
+    def providers
+      @providers ||= [ security.preferred_price_provider, provider ].compact.uniq
+    end
+
     # Some providers (e.g., Alpha Vantage) have very low daily limits and no
     # lightweight endpoint — each health check burns a full API call that
     # fetches ~100 data points. Skip health checks for those providers to
@@ -91,10 +98,13 @@ class Security::HealthChecker
     end
 
     def latest_provider_price
-      return nil unless provider.present?
-      return true if skip_health_check? # treat as healthy — quota too precious
+      providers.lazy.filter_map { |candidate| latest_price_from(candidate) }.first
+    end
 
-      response = provider.fetch_security_prices(
+    def latest_price_from(candidate)
+      return true if candidate == provider && skip_health_check? # treat as healthy — quota too precious
+
+      response = candidate.fetch_security_prices(
         symbol: security.ticker,
         exchange_operating_mic: security.exchange_operating_mic,
         start_date: Date.current - LOOKBACK_DAYS,

@@ -295,13 +295,14 @@ module Security::Provided
     provider.fetch_security_price(symbol: ticker, exchange_operating_mic: exchange_operating_mic, date: date)
   end
 
-  def build_price_importer(provider, start_date:, end_date:, clear_cache:)
+  def build_price_importer(provider, start_date:, end_date:, clear_cache:, history_floor: true)
     Security::Price::Importer.new(
       security: self,
       security_provider: provider,
       start_date: start_date,
       end_date: end_date,
-      clear_cache: clear_cache
+      clear_cache: clear_cache,
+      history_floor: history_floor
     )
   end
 
@@ -405,24 +406,38 @@ module Security::Provided
     nil
   end
 
-  # The preferred provider only fills prices Sure is missing; a cache clear,
-  # which replaces stored prices, always goes to the assigned provider. Schwab
-  # lowers every close before a special dividend by its amount, so replacing
-  # stored history with Schwab's would understate past holdings.
+  # The preferred provider goes first and only fills prices Sure is missing
+  # (or holds provisionally); a cache clear, which replaces stored prices,
+  # always goes to the assigned provider. Schwab lowers every close before a
+  # special dividend by its amount, so replacing stored history with Schwab's
+  # would understate past holdings.
+  #
+  # The assigned provider then runs without a cache clear for whatever is still
+  # missing or carried forward: when Schwab had no quote for a day, its import
+  # carries the previous close forward, and the assigned provider may have the
+  # real one. When Schwab filled everything, that pass sends no request.
   def import_provider_prices(start_date:, end_date:, clear_cache: false)
+    preferred_count = 0
+    preferred_empty = false
+
     if !clear_cache && (preferred = preferred_price_provider)
-      importer = build_price_importer(preferred, start_date:, end_date:, clear_cache: false)
-      count = importer.import_provider_prices
-      return [ count, nil ] unless importer.provider_came_up_empty?
+      preferred_importer = build_price_importer(preferred, start_date:, end_date:, clear_cache: false, history_floor: false)
+      preferred_count = preferred_importer.import_provider_prices
+      preferred_empty = preferred_importer.provider_came_up_empty?
     end
 
     unless price_data_provider.present?
-      Rails.logger.warn("No provider configured for Security.import_provider_prices")
-      return 0
+      Rails.logger.warn("No provider configured for Security.import_provider_prices") if preferred.blank?
+      return preferred ? [ preferred_count, nil ] : 0
     end
 
     importer = build_price_importer(price_data_provider, start_date:, end_date:, clear_cache:)
-    [ importer.import_provider_prices, importer.provider_error ]
+    count = importer.import_provider_prices
+
+    # A gap the assigned provider also cannot fill is only an error when the
+    # preferred provider supplied nothing either.
+    error = importer.provider_error if preferred.blank? || preferred_empty
+    [ [ preferred_count, count ].max, error ]
   end
 
   # A provider tried ahead of the assigned one, falling back to it when it

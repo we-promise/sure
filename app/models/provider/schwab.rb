@@ -13,6 +13,7 @@ class Provider::Schwab < Provider
   AuthorizationError = Class.new(Error)
   NotConnectedError = Class.new(Error)
   InvalidSecurityPriceError = Class.new(Error)
+  UnsupportedListingError = Class.new(Error)
 
   BASE_URL = "https://api.schwabapi.com/marketdata/v1".freeze
 
@@ -87,6 +88,13 @@ class Provider::Schwab < Provider
     security.country_code.to_s.upcase == COUNTRY_CODE
   end
 
+  # Schwab looks tickers up without an exchange and always answers with the US
+  # listing, so a request for another exchange (SHOP on XTSE) would get the US
+  # listing's USD prices.
+  def self.supported_exchange?(exchange_operating_mic)
+    exchange_operating_mic.blank? || US_EXCHANGE_MICS.include?(exchange_operating_mic.to_s.upcase)
+  end
+
   def initialize(connection = Connection.new)
     @connection = connection
   end
@@ -130,6 +138,7 @@ class Provider::Schwab < Provider
 
   def fetch_security_info(symbol:, exchange_operating_mic:)
     with_provider_response do
+      ensure_supported_exchange!(exchange_operating_mic)
       quote = get("quotes", symbols: symbol, fields: "reference")[symbol]
       raise Error, "Schwab has no quote for #{symbol}" if quote.blank?
 
@@ -148,6 +157,17 @@ class Provider::Schwab < Provider
     end
   end
 
+  # The CUSIP of the instrument Schwab currently lists under this ticker. A
+  # CUSIP survives a rename while the ticker does not, so it tells a renamed
+  # security apart from a new one that took over its old ticker.
+  def fetch_security_cusip(symbol:, exchange_operating_mic: nil)
+    with_provider_response do
+      ensure_supported_exchange!(exchange_operating_mic)
+
+      get("quotes", symbols: symbol, fields: "reference").dig(symbol, "reference", "cusip").presence
+    end
+  end
+
   def fetch_security_price(symbol:, exchange_operating_mic: nil, date:)
     with_provider_response do
       historical = fetch_security_prices(symbol:, exchange_operating_mic:, start_date: date, end_date: date)
@@ -161,6 +181,7 @@ class Provider::Schwab < Provider
 
   def fetch_security_prices(symbol:, exchange_operating_mic: nil, start_date:, end_date:)
     with_provider_response do
+      ensure_supported_exchange!(exchange_operating_mic)
       parsed = get("pricehistory",
         symbol: symbol,
         periodType: "year",
@@ -194,6 +215,12 @@ class Provider::Schwab < Provider
 
   private
     attr_reader :connection
+
+    def ensure_supported_exchange!(exchange_operating_mic)
+      return if self.class.supported_exchange?(exchange_operating_mic)
+
+      raise UnsupportedListingError, "Schwab prices US listings only, not #{exchange_operating_mic}"
+    end
 
     def get(path, **params)
       response = client.get(path) do |req|
@@ -267,7 +294,9 @@ class Provider::Schwab < Provider
 
     # Adds an instance-wide per-minute budget on top of RateLimitable's
     # interval, since each sync job builds its own provider. Over budget, the
-    # request fails and the security falls back to its own provider.
+    # request fails and the security falls back to its own provider. The
+    # count is shared through Rails.cache, so it covers every process only
+    # with REDIS_URL set (as for Tiingo's and Twelve Data's budgets).
     def throttle_request
       super
 
@@ -280,7 +309,7 @@ class Provider::Schwab < Provider
     end
 
     def max_requests_per_minute
-      ENV.fetch("SCHWAB_MAX_REQUESTS_PER_MINUTE", MAX_REQUESTS_PER_MINUTE).to_i
+      (ENV["SCHWAB_MAX_REQUESTS_PER_MINUTE"].presence || MAX_REQUESTS_PER_MINUTE).to_i
     end
 
     def default_error_transformer(error)

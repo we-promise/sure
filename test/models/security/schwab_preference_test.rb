@@ -79,6 +79,33 @@ class Security::SchwabPreferenceTest < ActiveSupport::TestCase
     assert_equal 352.10, @security.prices.find_by(date: Date.current).price.to_f
   end
 
+  test "asks the assigned provider for days Schwab only carried forward" do
+    friday = 3.days.ago.to_date
+    @security.prices.create!(date: friday - 1, price: 340.00, currency: "USD")
+    @schwab.expects(:fetch_security_prices).returns(provider_success_response([ price_on(friday, 341.00) ]))
+    @assigned.expects(:fetch_security_prices).returns(provider_success_response((friday..Date.current).map { |d| price_on(d, 345.00) }))
+
+    _count, error = @security.import_provider_prices(start_date: friday, end_date: Date.current)
+
+    assert_nil error
+    assert_equal 341.00, @security.prices.find_by(date: friday).price.to_f, "Schwab's quote is kept"
+    latest = @security.prices.find_by(date: Date.current)
+    assert_equal 345.00, latest.price.to_f
+    assert_not latest.carried_forward
+  end
+
+  test "the Schwab pass neither stops at nor moves the assigned provider's history floor" do
+    floor = 1.day.ago.to_date
+    @security.update!(first_provider_price_on: floor)
+    @schwab.expects(:fetch_security_prices).with { |args| args[:start_date] <= 5.days.ago.to_date }
+      .returns(provider_success_response((5.days.ago.to_date..Date.current).map { |d| price_on(d, 350.00) }))
+
+    @security.import_provider_prices(start_date: 5.days.ago.to_date, end_date: Date.current)
+
+    assert @security.prices.exists?(date: 5.days.ago.to_date)
+    assert_equal floor, @security.reload.first_provider_price_on
+  end
+
   test "uses the assigned provider when Schwab is not connected" do
     Security.stubs(:provider_for).with("schwab").returns(nil)
     @assigned.expects(:fetch_security_prices).returns(provider_success_response(prices(350.00)))

@@ -313,7 +313,7 @@ en:
         step_2_html: "Register this callback URL on the app, exactly as shown: <code>%{callback_url}</code>"
         step_3: Once Schwab approves the app, enter its App Key and Secret below.
         step_4: Connect to Schwab and approve access. Connect again before the 7-day sign-in runs out.
-        env_configured_message: Successfully configured through the SCHWAB_CLIENT_ID and SCHWAB_CLIENT_SECRET environment variables.
+        env_configured_message: Fields set through the SCHWAB_CLIENT_ID or SCHWAB_CLIENT_SECRET environment variables cannot be changed here.
         client_id_label: App Key
         client_id_placeholder: Enter your Schwab App Key
         client_secret_label: Secret
@@ -324,6 +324,7 @@ en:
         not_connected_description: Sign in to Schwab to start fetching prices.
         expiring_soon: Schwab's sign-in runs out on %{date}. Reconnect before then to keep prices updating.
         expired: Schwab's sign-in ran out on %{date}, so prices stopped updating. Reconnect to resume.
+        rejected: Schwab refused to renew the sign-in on %{date}, so prices stopped updating. Reconnect to resume.
         connect_button: Connect to Schwab
         reconnect_button: Reconnect
         disconnect_button: Disconnect

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -2371,6 +2371,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.string "classification_source"
     t.string "country_code"
     t.datetime "created_at", null: false
+    t.string "cusip"
     t.string "exchange_acronym"
     t.string "exchange_mic"
     t.string "exchange_operating_mic"
