@@ -217,6 +217,20 @@ flowchart LR
   that was only waiting in the queue costs a few no-op copies. A run no job touches for a week
   is given up by `Ai::GenerationRun.sweep`, so the requester hears
   `Ai::GenerationJob::Undelivered`. Nothing counted is ever given back.
+- **Each lane has a queue, named only in `Ai::Routes`.** `Ai::Routes::QUEUES` maps interactive,
+  prompt and background to `ai_interactive`, `ai_prompt` and `ai_background`; a job picks its
+  queue with `queue_as { Ai::Routes.queue_for(:feature) }`, never a name (`ai_lane_test`).
+  Interactive work runs in the worker's `ai_chat` capsule, the rest in `ai`, whose queues weigh
+  the same so prompt and background take turns; `Setting.ai_prompt_before_background` (off by
+  default, for one household on a local model) puts them in lane order (`Ai::LaneFetch`). `ai`
+  drains the old `ai_high_priority` and `ai_low_priority` (`Ai::Routes::LEGACY_QUEUES`) for
+  one release. `ApplicationJob` runs each job in its queue's lane (`Ai::Sequencer.lane`, fiber
+  storage, so Jev's threads share it); evals and the console choose one with
+  `Ai::Sequencer.with_lane(:prompt) { }`, and a call outside any lane counts as interactive.
+- **Down marks wait only for jobs.** When every route is marked down (`Ai::DownMarks`), a call in
+  the interactive lane, where someone waits, tries the routes anyway; prompt and background jobs
+  fail at once with `Ai::Error::MarkedDown`, which `Ai::GenerationJob` waits out without spending
+  a try. Marks are written in every lane, and a marked route is skipped while another is up.
 - **No prompt heredocs.** `Sure/NoPromptHeredoc` flags heredocs over ten lines in
   `app/models/ai/**` and controllers.
 - **Prompts change only with evals.** `test/architecture/ai_prompts_test.rb` renders each prompt
