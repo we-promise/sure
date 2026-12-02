@@ -89,7 +89,7 @@ Pass the old keys in the environment of the backfill command only:
   `ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT`.
 
 ```sh
-read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # keeps it out of your shell history
+IFS= read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # keeps it out of your shell history
 bin/rails "security:backfill_encryption[100,1]"      # dry run: reports what would change
 bin/rails "security:backfill_encryption[100,0]"      # writes
 unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE
@@ -122,7 +122,7 @@ Existing sessions are signed out. Re-encrypt the settings once, with the
 old value in `OLD_SECRET_KEY_BASE`:
 
 ```sh
-read -rs OLD_SECRET_KEY_BASE && export OLD_SECRET_KEY_BASE
+IFS= read -rs OLD_SECRET_KEY_BASE && export OLD_SECRET_KEY_BASE
 bin/rails "security:rotate_setting_secrets[1]"     # dry run, check "dry_run":true
 bin/rails "security:rotate_setting_secrets[0]"     # writes
 unset OLD_SECRET_KEY_BASE

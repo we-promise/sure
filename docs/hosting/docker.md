@@ -628,7 +628,7 @@ sets, stop and establish the required current and previous keys using
 
 ```bash
 docker compose stop web worker
-read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # paste the SECRET_KEY_BASE the data was encrypted with
+IFS= read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # paste the SECRET_KEY_BASE the data was encrypted with
 docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE web bin/rails "security:backfill_encryption[100,1]"  # dry run
 ```
 
@@ -681,7 +681,7 @@ settings recovery. With writers still stopped, preview the settings conversion u
 old secret only for this one-off command:
 
 ```bash
-read -rs OLD_SECRET_KEY_BASE && export OLD_SECRET_KEY_BASE   # paste the previous value; keeps it out of your shell history
+IFS= read -rs OLD_SECRET_KEY_BASE && export OLD_SECRET_KEY_BASE   # paste the previous value; keeps it out of your shell history
 docker compose run --rm --no-deps -e OLD_SECRET_KEY_BASE web bin/rails "security:rotate_setting_secrets[1]"
 ```
 
@@ -1320,8 +1320,23 @@ cannot prove the intended new keys were used. Do not override current keys with
 `worker` must use the same current keys. Pass previous-key variables and
 `OLD_SECRET_KEY_BASE` only to the conversion commands that explicitly require them,
 not to normal service startup. Verify that neither persistent service environment
-contains those previous-key variables. Editing configuration does not update existing
-containers; after successful conversion, follow the staged `up` commands in
+contains those previous-key variables.
+
+For customized Rails images, also inspect the initialized
+`ActiveRecord::Encryption.config.previous_schemes` and any attribute-level
+previous schemes supplied by custom initializers or model declarations in both
+services. Unsetting ENV variables does not remove these. Preserve the original
+configuration and any previous keys needed to read old rows during conversion.
+After a successful conversion, remove obsolete deterministic previous schemes
+from the persistent configuration and verify the effective schemes in fresh
+processes before resuming writers. Otherwise Rails can still select an old scheme
+for deterministic writes and lookups even though the backfill wrote current-key
+ciphertext. Do not discard a scheme that data still requires; if the custom
+configuration cannot be reconciled with the converted data, keep writers stopped
+and resolve it before startup.
+
+Editing configuration does not update existing containers; after successful
+conversion, follow the staged `up` commands in
 [Verify recovery before resuming services](#verify-recovery-before-resuming-services),
 not `start` or `restart` of containers with their old environment.
 
@@ -1463,7 +1478,7 @@ Update Sure to a version that includes this guide first and let it start once, s
 
    ```bash
    unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT
-   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # paste the original SECRET_KEY_BASE that encrypted these rows
+   IFS= read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # paste the original SECRET_KEY_BASE that encrypted these rows
    docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE web bin/rails "security:backfill_encryption[100,1]"
    ```
 
@@ -1473,9 +1488,9 @@ Update Sure to a version that includes this guide first and let it start once, s
 
    ```bash
    unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE
-   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY
-   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY
-   read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT
+   IFS= read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY
+   IFS= read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY
+   IFS= read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT
    docker compose run --rm --no-deps -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_PRIMARY_KEY -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_DETERMINISTIC_KEY -e ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT web bin/rails "security:backfill_encryption[100,1]"
    ```
 
