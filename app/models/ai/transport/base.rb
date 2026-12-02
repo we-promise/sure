@@ -234,6 +234,7 @@ class Ai::Transport::Base
     # in. It isn't a try, and the instrumenter has already given back the time it ran. After
     # Ai::Gate::MAX_INTERRUPTS it's sent so that nothing interrupts it, so it always ends.
     def attempt
+      Ai::Capsule.check_job!
       tries = 0
       interrupts = 0
       begin
