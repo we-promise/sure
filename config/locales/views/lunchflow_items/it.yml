@@ -1,6 +1,8 @@
 ---
 it:
   lunchflow_items:
+    syncer:
+      balances_failed: "Conti di cui non è stato possibile aggiornare il saldo: %{count}"
     api_error:
       title: Errore di connessione Lunch Flow
       unable_to_connect: Impossibile connettersi a Lunch Flow

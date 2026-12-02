@@ -2,6 +2,7 @@
 pl:
   lunchflow_items:
     syncer:
+      balances_failed: "Liczba kont, których salda nie udało się odświeżyć: %{count}"
       accounts_failed:
         few: 'Import Lunch Flow: nie udało się zaktualizować %{count} konta'
         many: 'Import Lunch Flow: nie udało się zaktualizować %{count} kont'

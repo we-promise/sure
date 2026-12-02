@@ -2,6 +2,7 @@
 ru:
   lunchflow_items:
     syncer:
+      balances_failed: "Не удалось обновить баланс счетов: %{count}"
       accounts_failed:
         one: 'Импорт Lunchflow: не удалось обновить %{count} счёт'
         few: 'Импорт Lunchflow: не удалось обновить %{count} счёта'

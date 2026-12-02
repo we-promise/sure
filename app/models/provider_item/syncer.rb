@@ -30,12 +30,9 @@ class ProviderItem::Syncer
     # Phase 2: Collect setup statistics
     update_status(sync, :checking_account_configuration)
 
-    linked_count = provider_item.provider_accounts.joins(:account_provider).count
-    unlinked_count = provider_item.provider_accounts
-                             .left_joins(:account_provider)
-                             .where(account_providers: { id: nil })
-                             .count
-    total_count = linked_count + unlinked_count
+    total_count, linked_count = provider_item.provider_accounts.left_joins(:account_provider)
+                                             .pick(Arel.sql("COUNT(*)"), Arel.sql("COUNT(account_providers.id)"))
+    unlinked_count = total_count - linked_count
     collect_provider_setup_stats(
       sync,
       total_count: total_count,
@@ -141,6 +138,8 @@ class ProviderItem::Syncer
 
       errors << sync_error(:account_import_error, :accounts_failed, count: accounts_failed) if accounts_failed.positive?
       errors << sync_error(:transaction_import_error, :transactions_failed, count: transactions_failed) if transactions_failed.positive?
+      balances_failed = result[:balances_failed].to_i
+      errors << sync_error(:balance_import_error, :balances_failed, count: balances_failed) if balances_failed.positive?
       if errors.empty?
         errors << (result[:error].present? ? sync_error(:import_error, :import_failed_with_error, error: result[:error]) : sync_error(:import_error, :import_failed))
       end

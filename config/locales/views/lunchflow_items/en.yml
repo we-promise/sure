@@ -10,6 +10,7 @@ en:
       description: "Connect using %{name}"
       name: "Lunch Flow - %{name}"
     syncer:
+      balances_failed: "Accounts whose balance could not be refreshed: %{count}"
       account_processing_failed:
         one: "%{count} Lunch Flow account failed while processing."
         other: "%{count} Lunch Flow accounts failed while processing."

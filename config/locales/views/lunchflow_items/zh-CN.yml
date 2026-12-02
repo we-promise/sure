@@ -2,6 +2,7 @@
 zh-CN:
   lunchflow_items:
     syncer:
+      balances_failed: "余额更新失败的账户数：%{count}"
       accounts_failed:
         one: Lunchflow 导入：%{count} 个账户更新失败
         other: Lunchflow 导入：%{count} 个账户更新失败

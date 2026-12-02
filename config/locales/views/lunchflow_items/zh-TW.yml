@@ -1,6 +1,8 @@
 ---
 zh-TW:
   lunchflow_items:
+    syncer:
+      balances_failed: "餘額更新失敗的帳戶數：%{count}"
     api_error:
       title: Lunch Flow 連線錯誤
       unable_to_connect: 無法連線到 Lunch Flow

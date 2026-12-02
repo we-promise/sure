@@ -2,6 +2,7 @@
 ca:
   lunchflow_items:
     syncer:
+      balances_failed: "Comptes amb errors en actualitzar el saldo: %{count}"
       accounts_failed:
         one: 'Importació de Lunchflow: no s''ha pogut actualitzar %{count} compte'
         other: 'Importació de Lunchflow: no s''han pogut actualitzar %{count} comptes'

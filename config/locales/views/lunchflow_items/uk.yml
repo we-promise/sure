@@ -1,6 +1,7 @@
 uk:
   lunchflow_items:
     syncer:
+      balances_failed: "Кількість рахунків, баланс яких не вдалося оновити: %{count}"
       accounts_failed:
         one: 'Імпорт Lunchflow: не вдалося оновити %{count} рахунок'
         few: 'Імпорт Lunchflow: не вдалося оновити %{count} рахунки'

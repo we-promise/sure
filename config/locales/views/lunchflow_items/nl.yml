@@ -2,6 +2,7 @@
 nl:
   lunchflow_items:
     syncer:
+      balances_failed: "Rekeningen waarvan het saldo niet kon worden bijgewerkt: %{count}"
       accounts_failed:
         one: "Lunchflow-import: %{count} account kon niet worden bijgewerkt"
         other: "Lunchflow-import: %{count} accounts konden niet worden bijgewerkt"

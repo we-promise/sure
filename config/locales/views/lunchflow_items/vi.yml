@@ -1,6 +1,8 @@
 ---
 vi:
   lunchflow_items:
+    syncer:
+      balances_failed: "Số tài khoản không thể cập nhật số dư: %{count}"
     api_error:
       title: Lỗi kết nối Lunchflow
       unable_to_connect: Không thể kết nối với Lunchflow

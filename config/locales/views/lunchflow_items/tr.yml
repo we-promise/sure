@@ -2,6 +2,7 @@
 tr:
   lunchflow_items:
     syncer:
+      balances_failed: "Bakiyesi güncellenemeyen hesap sayısı: %{count}"
       accounts_failed:
         one: 'Lunchflow içe aktarma: %{count} hesap güncellenemedi'
         other: 'Lunchflow içe aktarma: %{count} hesap güncellenemedi'

@@ -1,6 +1,8 @@
 ---
 ro:
   lunchflow_items:
+    syncer:
+      balances_failed: "Conturi pentru care soldul nu a putut fi actualizat: %{count}"
     create:
       success: Conexiunea Lunch Flow a fost creată cu succes
     destroy:

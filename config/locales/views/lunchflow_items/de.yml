@@ -1,6 +1,8 @@
 ---
 de:
   lunchflow_items:
+    syncer:
+      balances_failed: "Konten mit fehlgeschlagener Saldoaktualisierung: %{count}"
     create:
       success: Lunch‑Flow-Verbindung erfolgreich erstellt
     destroy:

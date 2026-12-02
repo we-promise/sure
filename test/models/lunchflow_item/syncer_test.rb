@@ -8,6 +8,16 @@ class LunchflowItem::SyncerTest < ActiveSupport::TestCase
     @syncer = LunchflowItem::Syncer.new(@lunchflow_item)
   end
 
+  test "reports balance failures alongside transaction failures" do
+    sync = recording_sync
+    @lunchflow_item.stubs(:import_latest_lunchflow_data).returns(success: false, transactions_failed: 1, balances_failed: 2)
+
+    @syncer.perform_sync(sync)
+
+    assert_equal [ "transaction_import_error", "balance_import_error" ], sync.sync_stats.fetch("errors").pluck("category")
+    assert_equal I18n.t("lunchflow_items.syncer.balances_failed", count: 2), sync.sync_stats.fetch("errors").last["message"]
+  end
+
   test "marks sync healthy when import succeeds with no failures" do
     sync = recording_sync
     @lunchflow_item.expects(:import_latest_lunchflow_data).returns(

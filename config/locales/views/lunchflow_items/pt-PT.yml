@@ -2,6 +2,7 @@
 pt-PT:
   lunchflow_items:
     syncer:
+      balances_failed: "Contas cujo saldo não foi possível atualizar: %{count}"
       accounts_failed:
         one: "Importação Lunchflow: a atualização de %{count} conta falhou"
         other: "Importação Lunchflow: a atualização de %{count} contas falhou"
