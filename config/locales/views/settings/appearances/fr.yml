@@ -3,6 +3,9 @@ fr:
   settings:
     appearances:
       show:
+        pin_lock_title: "Verrouillage par code PIN"
+        pin_lock_subtitle: "Ajoutez une demande de code PIN à ce navigateur."
+        pin_lock_browser_session: "Votre code PIN est demandé une fois par session d’onglet. Sure reste déverrouillé lorsque vous naviguez dans cet onglet."
         dashboard_subtitle: Personnalisez l'affichage du tableau de bord
         dashboard_title: Tableau de bord
         dashboard_two_column_description: Affiche les widgets du tableau de bord sur deux colonnes sur les grands écrans. Lorsque cette option est désactivée, les widgets sont empilés dans une seule colonne.

@@ -1,7 +1,26 @@
----
+﻿---
 nb:
   layouts:
     application:
+      disable_pin: Deaktiver PIN-lås
+      pin_disable_message: Skriv inn PIN-koden din for å deaktivere PIN-låsen. Etterpå kan du konfigurere en ny PIN-kode.
+      pin_status_enabled: PIN-lås er aktivert i denne nettleseren.
+      pin_status_disabled: PIN-lås er ikke aktivert i denne nettleseren.
+      pin_lock: PIN-lås
+      pin_setup_title: Konfigurer PIN-kode
+      pin_setup_message: Velg en PIN-kode på 4-8 sifre for å låse appen på denne enheten.
+      pin_setup_confirm_message: Skriv inn PIN-koden på nytt for å bekrefte.
+      pin_label: PIN-kode
+      enable_pin: Aktiver PIN-lås
+      confirm_pin: Bekreft PIN
+      unlock: Lås opp
+      pin_prompt: Skriv inn PIN-koden for å fortsette.
+      pin_invalid: Skriv inn en PIN-kode på 4-8 sifre.
+      storage_error: PIN-låsen kunne ikke lagres i denne nettleseren.
+      pin_incorrect: PIN-koden er feil.
+      pin_try_later: For mange forsøk. Prøv igjen om 30 sekunder.
+      cancel: Avbryt
+      backspace: Slett
       privacy_mode: Slå personvernmodus av/på
       skip_to_main: Hopp til hovedinnhold
       nav:

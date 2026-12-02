@@ -1,7 +1,26 @@
----
+﻿---
 nl:
   layouts:
     application:
+      disable_pin: Pincodevergrendeling uitschakelen
+      pin_disable_message: Voer je huidige pincode in om de vergrendeling uit te schakelen. Daarna kun je een nieuwe pincode instellen.
+      pin_status_enabled: Pincodevergrendeling is ingeschakeld in deze browser.
+      pin_status_disabled: Pincodevergrendeling is niet ingeschakeld in deze browser.
+      pin_lock: Pincodevergrendeling
+      pin_setup_title: Pincode instellen
+      pin_setup_message: Kies een pincode van 4 tot 8 cijfers om deze app op dit apparaat te vergrendelen.
+      pin_setup_confirm_message: Voer je pincode nogmaals in om te bevestigen.
+      pin_label: Pincode
+      enable_pin: Pincodevergrendeling inschakelen
+      confirm_pin: Pincode bevestigen
+      unlock: Ontgrendelen
+      pin_prompt: Voer je pincode in om door te gaan.
+      pin_invalid: Voer een pincode van 4 tot 8 cijfers in.
+      storage_error: De pincodevergrendeling kon niet in deze browser worden opgeslagen.
+      pin_incorrect: Deze pincode is onjuist.
+      pin_try_later: Te veel pogingen. Probeer het over 30 seconden opnieuw.
+      cancel: Annuleren
+      backspace: Verwijderen
       insights: "Inzichten"
       privacy_mode: "Privacymodus in-/uitschakelen"
       resize_left_sidebar: "Grootte van de accountzijbalk aanpassen"

@@ -3,6 +3,9 @@ hu:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN-zár"
+        pin_lock_subtitle: "PIN-kódos feloldást adhatsz hozzá ehhez a böngészőhöz."
+        pin_lock_browser_session: "A PIN-kódot böngészőlaponként egyszer kéri a rendszer. A Sure feloldva marad, miközben ezen a lapon navigálsz."
         page_title: Megjelenés
         theme_title: Téma
         theme_subtitle: Válassz egy előnyben részesített témát az alkalmazáshoz

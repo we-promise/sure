@@ -3,6 +3,9 @@ pt-PT:
   settings:
     appearances:
       show:
+        pin_lock_title: "Bloqueio por PIN"
+        pin_lock_subtitle: "Adicione um pedido de PIN a este navegador."
+        pin_lock_browser_session: "O PIN é pedido uma vez por sessão do separador. O Sure permanece desbloqueado enquanto navega nesse separador."
         page_title: Aparência
         theme_title: Tema
         theme_subtitle: Escolha um tema preferido para a aplicação

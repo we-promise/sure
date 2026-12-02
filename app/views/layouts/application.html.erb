@@ -26,10 +26,13 @@ end %>
 <%= render "layouts/shared/htmldoc", sidebar_aware: true do %>
   <div
     class="flex flex-col lg:flex-row h-full bg-surface"
-    data-controller="app-layout privacy-mode sidebar-resize"
+    data-controller="app-layout privacy-mode sidebar-resize pin-lock"
     data-app-layout-expanded-sidebar-class="<%= expanded_sidebar_class %>"
     data-app-layout-collapsed-sidebar-class="<%= collapsed_sidebar_class %>"
-    data-app-layout-user-id-value="<%= Current.user.id %>">
+    data-app-layout-user-id-value="<%= Current.user.id %>"
+    <% %w[pin_lock pin_setup_title pin_setup_message pin_label enable_pin unlock pin_prompt pin_invalid storage_error pin_incorrect pin_try_later cancel disable_pin pin_disable_message pin_status_enabled pin_status_disabled].each do |key| %>
+    data-pin-lock-<%= key.tr("_", "-") %>-value="<%= t("layouts.application.#{key}") %>"
+    <% end %>>
     <%= link_to t("layouts.application.skip_to_main"), "#main",
         class: "sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2 focus:rounded-lg focus:bg-container focus:text-primary focus:shadow-border-xs" %>
 
@@ -392,5 +395,19 @@ end %>
   })();
 
 </script>
+  <%= render DS::PinLockDialog.new %>
+  <script nonce="<%= content_security_policy_nonce %>">
+    try {
+      const pinLock = localStorage.getItem('sure.pinLock.v1')
+      const authenticated = sessionStorage.getItem('sure.pinLock.authenticated')
+      if (pinLock && authenticated !== 'true') {
+        const dialog = document.querySelector('[data-pin-lock-target="overlay"]')
+        if (dialog) {
+          dialog.setAttribute('open', '')
+          document.body.style.overflow = 'hidden'
+        }
+      }
+    } catch (_error) {}
+  </script>
   </div>
 <% end %>

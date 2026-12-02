@@ -3,6 +3,9 @@ pl:
   settings:
     appearances:
       show:
+        pin_lock_title: "Blokada kodem PIN"
+        pin_lock_subtitle: "Dodaj prośbę o PIN w tej przeglądarce."
+        pin_lock_browser_session: "PIN jest wymagany raz na sesję karty przeglądarki. Sure pozostaje odblokowany podczas nawigacji w tej karcie."
         dashboard_subtitle: Dostosuj sposób wyświetlania pulpitu
         dashboard_title: Pulpit
         dashboard_two_column_description: Wyświetlaj widżety pulpitu w dwóch kolumnach

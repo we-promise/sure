@@ -3,6 +3,9 @@ id:
   settings:
     appearances:
       show:
+        pin_lock_title: "Kunci PIN"
+        pin_lock_subtitle: "Tambahkan permintaan PIN di browser ini."
+        pin_lock_browser_session: "PIN diminta sekali setiap sesi tab browser. Sure tetap terbuka saat Anda berpindah halaman di tab tersebut."
         page_title: "Tampilan"
         theme_title: "Tema"
         theme_subtitle: "Pilih tema yang disukai untuk aplikasi"

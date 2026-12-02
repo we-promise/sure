@@ -1,7 +1,26 @@
----
+﻿---
 vi:
   layouts:
     application:
+      disable_pin: Tắt khóa bằng mã PIN
+      pin_disable_message: Nhập mã PIN hiện tại để tắt khóa. Sau đó, bạn có thể thiết lập mã PIN mới.
+      pin_status_enabled: Đã bật khóa bằng mã PIN trong trình duyệt này.
+      pin_status_disabled: Chưa bật khóa bằng mã PIN trong trình duyệt này.
+      pin_lock: Khóa bằng mã PIN
+      pin_setup_title: Thiết lập mã PIN
+      pin_setup_message: Chọn mã PIN gồm 4-8 chữ số để khóa ứng dụng trên thiết bị này.
+      pin_setup_confirm_message: Nhập lại mã PIN để xác nhận.
+      pin_label: Mã PIN
+      enable_pin: Bật khóa bằng mã PIN
+      confirm_pin: Xác nhận mã PIN
+      unlock: Mở khóa
+      pin_prompt: Nhập mã PIN để tiếp tục.
+      pin_invalid: Nhập mã PIN gồm 4-8 chữ số.
+      storage_error: Không thể lưu khóa mã PIN trong trình duyệt này.
+      pin_incorrect: Mã PIN không đúng.
+      pin_try_later: Bạn đã thử quá nhiều lần. Hãy thử lại sau 30 giây.
+      cancel: Hủy
+      backspace: Xóa
       privacy_mode: Bật/tắt chế độ riêng tư
       skip_to_main: Chuyển đến nội dung chính
       nav:

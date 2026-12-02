@@ -1,6 +1,25 @@
-uk:
+﻿uk:
   layouts:
     application:
+      disable_pin: Відключити блокування PIN
+      pin_disable_message: Введіть поточний PIN-код, щоб вимкнути блокування. Потім ви можете налаштувати новий PIN-код.
+      pin_status_enabled: Блокування PIN увімкнено в цьому браузері.
+      pin_status_disabled: Блокування PIN вимкнено в цьому браузері.
+      pin_lock: Блокування PIN
+      pin_setup_title: Налаштуйте PIN-код
+      pin_setup_message: Оберіть PIN-код з 4-8 цифр, щоб заблокувати додаток на цьому пристрої.
+      pin_setup_confirm_message: Введіть PIN-код ще раз для підтвердження.
+      pin_label: PIN-код
+      enable_pin: Увімкнути блокування PIN
+      confirm_pin: Підтвердити PIN
+      unlock: Розблокувати
+      pin_prompt: Введіть PIN-код, щоб продовжити.
+      pin_invalid: Введіть PIN-код з 4-8 цифр.
+      storage_error: Не вдалося зберегти блокування PIN в цьому браузері.
+      pin_incorrect: Невірний PIN-код.
+      pin_try_later: Занадто багато спроб. Спробуйте ще раз через 30 секунд.
+      cancel: Скасувати
+      backspace: Видалити
       insights: Аналітика
       privacy_mode: Переключити режим конфіденційності
       resize_left_sidebar: Змінити розмір лівої бічної панелі рахунків

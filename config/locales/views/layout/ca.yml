@@ -1,7 +1,26 @@
----
+﻿---
 ca:
   layouts:
     application:
+      disable_pin: Desactiva el bloqueig amb PIN
+      pin_disable_message: Introdueix el PIN actual per desactivar el bloqueig. Després en podràs configurar un de nou.
+      pin_status_enabled: El bloqueig amb PIN està activat en aquest navegador.
+      pin_status_disabled: El bloqueig amb PIN no està activat en aquest navegador.
+      pin_lock: Bloqueig amb PIN
+      pin_setup_title: Configura un PIN
+      pin_setup_message: Tria un PIN de 4 a 8 dígits per bloquejar l'aplicació en aquest dispositiu.
+      pin_setup_confirm_message: Torna a introduir el PIN per confirmar.
+      pin_label: PIN
+      enable_pin: Activa el bloqueig amb PIN
+      confirm_pin: Confirmar PIN
+      unlock: Desbloqueja
+      pin_prompt: Introdueix el PIN per continuar.
+      pin_invalid: Introdueix un PIN de 4 a 8 dígits.
+      storage_error: No s'ha pogut desar el bloqueig amb PIN en aquest navegador.
+      pin_incorrect: El PIN no és correcte.
+      pin_try_later: Hi ha massa intents. Torna-ho a provar d'aquí a 30 segons.
+      cancel: Cancel·la
+      backspace: Suprimeix enrere
       nav:
         assistant: Assistent
         budgets: Pressupostos

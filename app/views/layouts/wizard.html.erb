@@ -1,37 +1,42 @@
 <%= render "layouts/shared/htmldoc" do %>
-  <div class="bg-surface flex flex-col h-full pt-[env(safe-area-inset-top)]">
-    <header class="flex items-center justify-between p-8">
-      <% if content_for?(:prev_nav) %>
-        <%= yield :prev_nav %>
-      <% else %>
-        <%= render DS::Link.new(
-          variant: "icon",
-          icon: "arrow-left",
-          href: content_for(:previous_path) || root_path
-        ) %>
+    <div class="bg-surface flex flex-col h-full pt-[env(safe-area-inset-top)]"
+      data-controller="pin-lock"
+      <% %w[pin_lock pin_setup_title pin_setup_message pin_label enable_pin unlock pin_prompt pin_invalid storage_error pin_incorrect pin_try_later cancel disable_pin pin_disable_message pin_status_enabled pin_status_disabled].each do |key| %>
+      data-pin-lock-<%= key.tr("_", "-") %>-value="<%= t("layouts.application.#{key}") %>"
+      <% end %>>
+      <header class="flex items-center justify-between p-8">
+        <% if content_for?(:prev_nav) %>
+          <%= yield :prev_nav %>
+        <% else %>
+          <%= render DS::Link.new(
+            variant: "icon",
+            icon: "arrow-left",
+            href: content_for(:previous_path) || root_path
+          ) %>
+        <% end %>
+
+        <nav>
+          <%= yield :header_nav %>
+        </nav>
+
+        <% if content_for?(:cancel_action) %>
+          <%= yield :cancel_action %>
+        <% else %>
+          <%= render DS::Link.new(
+            variant: "icon",
+            icon: "x",
+            href: content_for(:cancel_path) || root_path
+          ) %>
+        <% end %>
+      </header>
+
+      <main class="grow px-8 pt-12 pb-32 overflow-y-auto">
+        <%= yield %>
+      </main>
+
+      <% if content_for?(:footer) %>
+        <%= yield :footer %>
       <% end %>
-
-      <nav>
-        <%= yield :header_nav %>
-      </nav>
-
-      <% if content_for?(:cancel_action) %>
-        <%= yield :cancel_action %>
-      <% else %>
-        <%= render DS::Link.new(
-          variant: "icon",
-          icon: "x",
-          href: content_for(:cancel_path) || root_path
-        ) %>
-      <% end %>
-    </header>
-
-    <main class="grow px-8 pt-12 pb-32 overflow-y-auto">
-      <%= yield %>
-    </main>
-
-    <% if content_for?(:footer) %>
-      <%= yield :footer %>
-    <% end %>
-  </div>
+      <%= render DS::PinLockDialog.new %>
+    </div>
 <% end %>

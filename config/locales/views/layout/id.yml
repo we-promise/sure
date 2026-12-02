@@ -1,7 +1,26 @@
----
+﻿---
 id:
   layouts:
     application:
+      disable_pin: Nonaktifkan kunci PIN
+      pin_disable_message: Masukkan PIN saat ini untuk menonaktifkan kunci PIN. Setelah itu, Anda dapat mengatur PIN baru.
+      pin_status_enabled: Kunci PIN aktif di browser ini.
+      pin_status_disabled: Kunci PIN tidak aktif di browser ini.
+      pin_lock: Kunci PIN
+      pin_setup_title: Atur PIN
+      pin_setup_message: Pilih PIN 4 hingga 8 digit untuk mengunci aplikasi ini di perangkat ini.
+      pin_setup_confirm_message: Masukkan ulang PIN Anda untuk konfirmasi.
+      pin_label: PIN
+      enable_pin: Aktifkan kunci PIN
+      confirm_pin: Konfirmasi PIN
+      unlock: Buka kunci
+      pin_prompt: Masukkan PIN untuk melanjutkan.
+      pin_invalid: Masukkan PIN 4 hingga 8 digit.
+      storage_error: Kunci PIN tidak dapat disimpan di browser ini.
+      pin_incorrect: PIN salah.
+      pin_try_later: Terlalu banyak percobaan. Coba lagi dalam 30 detik.
+      cancel: Batal
+      backspace: Hapus
       insights: Wawasan
       privacy_mode: Beralih mode privasi
       resize_left_sidebar: Ubah ukuran bilah samping rekening

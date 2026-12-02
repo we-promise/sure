@@ -3,6 +3,9 @@ en:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN lock"
+        pin_lock_subtitle: "Add a PIN prompt to this browser."
+        pin_lock_browser_session: "Your PIN is requested once per browser tab session. It stays unlocked as you navigate Sure in that tab."
         page_title: Appearance
         theme_title: Theme
         theme_subtitle: Choose a preferred theme for the app

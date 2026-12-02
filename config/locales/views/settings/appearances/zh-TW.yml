@@ -3,6 +3,9 @@ zh-TW:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN 鎖定"
+        pin_lock_subtitle: "為此瀏覽器新增 PIN 碼驗證。"
+        pin_lock_browser_session: "每個瀏覽器分頁工作階段只需輸入一次 PIN 碼。在該分頁中瀏覽 Sure 時，會保持解鎖。"
         page_title: 外觀
         theme_title: 主題
         theme_subtitle: 選擇您偏好的應用程式主題

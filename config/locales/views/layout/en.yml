@@ -1,7 +1,26 @@
----
+﻿---
 en:
   layouts:
     application:
+      disable_pin: "Disable PIN lock"
+      pin_disable_message: "Enter your current PIN to turn off PIN lock. You can set up a new PIN afterward."
+      pin_status_enabled: "PIN lock is enabled in this browser."
+      pin_status_disabled: "PIN lock is not enabled in this browser."
+      pin_lock: 'PIN lock'
+      pin_setup_title: 'Set up a PIN'
+      pin_setup_message: 'Choose a PIN between 4 and 8 digits to lock this app on this device.'
+      pin_setup_confirm_message: 'Re-enter your PIN to confirm.'
+      pin_label: 'PIN'
+      enable_pin: 'Enable PIN lock'
+      confirm_pin: 'Confirm PIN'
+      unlock: 'Unlock'
+      pin_prompt: 'Enter your PIN to continue.'
+      pin_invalid: 'Enter a PIN with 4 to 8 digits.'
+      storage_error: 'PIN lock could not be saved in this browser.'
+      pin_incorrect: 'That PIN is incorrect.'
+      pin_try_later: 'Too many attempts. Try again in 30 seconds.'
+      cancel: 'Cancel'
+      backspace: Backspace
       insights: Insights
       privacy_mode: Toggle privacy mode
       resize_left_sidebar: Resize the accounts sidebar

@@ -3,6 +3,9 @@ de:
   settings:
     appearances:
       show:
+        pin_lock_title: "PIN-Sperre"
+        pin_lock_subtitle: "Füge diesem Browser eine PIN-Abfrage hinzu."
+        pin_lock_browser_session: "Deine PIN wird einmal pro Browser-Tab-Sitzung abgefragt. In diesem Tab bleibt Sure beim Navigieren entsperrt."
         modals_title: Modale Fenster
         modals_subtitle: Verhalten der modalen Fenster anpassen
         disable_modal_click_outside_title: Modale Fenster bei Klick außerhalb geöffnet lassen
