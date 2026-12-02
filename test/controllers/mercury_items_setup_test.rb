@@ -43,6 +43,8 @@ class MercuryItemsSetupTest < ActionDispatch::IntegrationTest
     get setup_accounts_mercury_item_url(@item)
 
     assert_includes response.body, I18n.t("mercury_items.setup_accounts.api_error", message: I18n.t("mercury_items.errors.unexpected_error"))
+    assert_select "input[name='account_types[#{@account.id}]']"
+    assert_select "button[type=submit]:not([disabled])"
     assert_not_includes response.body, "raw internal detail"
   end
 

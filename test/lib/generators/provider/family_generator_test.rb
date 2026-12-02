@@ -612,21 +612,37 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   # ProviderItem::AccountFlow::Setup labels each account type the adapter supports, and
   # its subtype picker or message, from <key>_items.setup_accounts.
   test "the generated locale names every setup option the account flow reads for a supported type" do
-    kit_types = %w[Depository CreditCard Investment Loan OtherAsset]
     messaged_types = %w[CreditCard OtherAsset]
+    item = brex_items(:one)
+    flow = BrexItem::AccountFlow.new(family: item.family, item: item)
+    flow.stubs(:provider_key).returns("gocardless")
 
     [ true, false ].each do |banking|
-      setup = YAML.safe_load(render_provider_template("locale.en.yml.tt", banking: banking)).dig("en", "gocardless_items", "setup_accounts")
+      locale = YAML.safe_load(render_provider_template("locale.en.yml.tt", banking: banking)).fetch("en")
+      I18n.backend.store_translations(:en, locale)
+      setup = locale.dig("gocardless_items", "setup_accounts")
       supported = render_adapter(skip_view: false, banking: banking)[/def self\.supported_account_types.*?%w\[([^\]]*)\]/m, 1].split
+      Provider::BrexAdapter.stubs(:supported_account_types).returns(supported)
 
-      assert_not_empty supported & kit_types, "banking: #{banking}"
-      (supported & kit_types).each do |type|
+      assert_equal supported.sort, flow.displayable_account_type_options.map(&:last).sort
+      assert_equal supported.sort, flow.subtype_options.keys.sort
+      supported.each do |type|
         key = type.underscore
-        assert setup.dig("account_types", key).present?, "banking: #{banking}: no setup_accounts.account_types.#{key}"
+        assert_includes flow.account_type_options, [ setup.fetch("account_types").fetch(key), type ]
         assert setup.fetch("subtype_labels", {}).key?(key), "banking: #{banking}: no setup_accounts.subtype_labels.#{key}"
         assert setup.dig("subtype_messages", key).present?, "banking: #{banking}: no setup_accounts.subtype_messages.#{key}" if type.in?(messaged_types)
       end
+
+      unless banking
+        crypto = flow.subtype_options.fetch("Crypto")
+        assert_equal setup.fetch("subtype_labels").fetch("crypto"), crypto[:label]
+        assert_predicate crypto[:label], :present?
+        assert_equal Crypto::SUBTYPES.keys.sort, crypto[:options].map(&:last).sort
+        crypto[:options].each { |label, value| assert_equal setup.fetch("subtypes").fetch("crypto").fetch(value), label }
+      end
     end
+  ensure
+    I18n.reload!
   end
 
   # Bank sync lists a provider through FAMILY_PANELS, which reads the adapter's

@@ -25,7 +25,14 @@ class ProviderAccountSetupTest < ApplicationSystemTestCase
 
     choose_option "account_types_#{@brex_account.id}", "Checking or Savings Account"
     assert_selector depository_subtype, visible: true
-    choose_option "account_subtypes_#{@brex_account.id}", "Savings"
+    subtype_field = "depository_account_subtypes_#{@brex_account.id}"
+    choose_option subtype_field, "Savings"
+    trigger = find("##{subtype_field}_trigger")
+    trigger.send_keys(:arrow_down)
+    find("[role='option']:focus").send_keys(:home)
+    find("[role='option'][data-value='']:focus").send_keys(:enter)
+    assert_equal "", find("input[name='account_subtypes[#{@brex_account.id}]']", visible: :all).value
+    choose_option subtype_field, "Savings"
 
     assert_difference -> { @item.family.accounts.count }, 1 do
       click_on I18n.t("brex_items.setup_accounts.create_accounts")

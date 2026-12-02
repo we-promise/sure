@@ -20,7 +20,7 @@ class ProviderItem::LunchflowAccountSetupComponentTest < ActiveSupport::TestCase
   end
 
   test "lunchflow_setup_accounts_api_error renders as before" do
-    assert_matches_provider_item_snapshot("lunchflow_setup_accounts_api_error", render_setup(api_error: "Unauthorized"))
+    assert_matches_provider_item_snapshot("lunchflow_setup_accounts_api_error", render_setup(api_error: "Unauthorized", accounts: @item.lunchflow_accounts.none))
   end
 
   test "lunchflow_setup_accounts_all_linked renders as before" do

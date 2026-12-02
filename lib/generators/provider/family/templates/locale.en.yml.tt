@@ -219,16 +219,13 @@ en:
         credit_card: ""
 <% if investment_provider? -%>
         investment: "Investment Type:"
-        crypto: ""
+        crypto: "Cryptocurrency Account Type:"
 <% end -%>
         loan: "Loan Type:"
         other_asset: ""
       subtype_messages:
         credit_card: "Credit cards will be automatically set up as credit card accounts."
         other_asset: "No additional options needed for Other Assets."
-<% if investment_provider? -%>
-        crypto: "Cryptocurrency accounts will be set up to track holdings and transactions."
-<% end -%>
       subtypes:
         depository:
           checking: "Checking"
@@ -237,6 +234,9 @@ en:
           cd: "Certificate of Deposit"
           money_market: "Money Market"
 <% if investment_provider? -%>
+        crypto:
+          wallet: "Crypto Wallet"
+          exchange: "Crypto Exchange"
         investment:
           brokerage: "Brokerage"
           pension: "Pension"

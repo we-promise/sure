@@ -21,8 +21,11 @@
       <div class="space-y-4">
         <% if api_error.present? %>
           <%= render DS::Alert.new(title: setup_t("fetch_failed"), message: api_error, variant: :error) %>
-        <% elsif provider_accounts.empty? %>
-          <%= render DS::EmptyState.new(icon: "check-circle", title: setup_t("no_accounts_to_setup"), description: setup_t("all_accounts_linked")) %>
+        <% end %>
+        <% if provider_accounts.empty? %>
+          <% unless api_error.present? %>
+            <%= render DS::EmptyState.new(icon: "check-circle", title: setup_t("no_accounts_to_setup"), description: setup_t("all_accounts_linked")) %>
+          <% end %>
         <% else %>
           <%= render DS::Alert.new(title: setup_t("choose_account_type"), variant: :info) do %>
             <ul class="text-xs text-secondary space-y-1 list-disc list-inside">
@@ -61,7 +64,7 @@
                 <% subtype_options.each do |account_type, subtype_config| %>
                   <div class="subtype-select<%= " hidden" unless classic? %>" data-type="<%= account_type %>"<% if classic? %> style="display: none;"<% end %>>
                     <% if subtype_config[:options].present? %>
-                      <%= fields :account_subtypes do |subtypes| %>
+                      <%= fields :account_subtypes, namespace: account_type.underscore do |subtypes| %>
                         <%= render DS::Select.new(
                               form: subtypes,
                               method: provider_account.id,
@@ -92,7 +95,7 @@
           icon: "plus",
           type: "submit",
           class: "flex-1",
-          disabled: api_error.present? || provider_accounts.empty?,
+          disabled: provider_accounts.empty?,
           data: { loading_button_target: "button" }
         ) %>
         <%= render DS::Link.new(

@@ -20,7 +20,7 @@ class ProviderItem::MercuryAccountSetupComponentTest < ActiveSupport::TestCase
   end
 
   test "mercury_setup_accounts_api_error renders as before" do
-    assert_matches_provider_item_snapshot("mercury_setup_accounts_api_error", render_setup(api_error: "Unauthorized"))
+    assert_matches_provider_item_snapshot("mercury_setup_accounts_api_error", render_setup(api_error: "Unauthorized", accounts: @item.mercury_accounts.none))
   end
 
   test "mercury_setup_accounts_all_linked renders as before" do

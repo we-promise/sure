@@ -36,6 +36,7 @@ class ProviderItem::AccountFlow
         "depository" => "Depository",
         "credit_card" => "CreditCard",
         "investment" => "Investment",
+        "crypto" => "Crypto",
         "loan" => "Loan",
         "other_asset" => "OtherAsset"
       }
@@ -79,6 +80,13 @@ class ProviderItem::AccountFlow
           message: I18n.t("#{i18n_scope}.setup_accounts.subtype_messages.other_asset")
         }
       }
+
+      if supported_types.include?("Crypto")
+        all_subtype_options["Crypto"] = {
+          label: I18n.t("#{i18n_scope}.setup_accounts.subtype_labels.crypto"),
+          options: translate_subtypes("crypto", Crypto::SUBTYPES)
+        }
+      end
 
       all_subtype_options.slice(*supported_types)
     end

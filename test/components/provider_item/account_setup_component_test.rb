@@ -17,7 +17,7 @@ class ProviderItem::AccountSetupComponentTest < ActiveSupport::TestCase
   end
 
   test "brex_setup_accounts_api_error renders as before" do
-    assert_matches_provider_item_snapshot("brex_setup_accounts_api_error", render_setup(api_error: "Unauthorized"))
+    assert_matches_provider_item_snapshot("brex_setup_accounts_api_error", render_setup(api_error: "Unauthorized", accounts: @item.brex_accounts.none))
   end
 
   test "brex_setup_accounts_all_linked renders as before" do
