@@ -6,7 +6,7 @@ class LunchflowItemsAccountCacheTest < ActionDispatch::IntegrationTest
   setup do
     sign_in users(:family_admin)
     @item = lunchflow_items(:one)
-    @key = "lunchflow_accounts_#{@item.family_id}_#{@item.id}"
+    @key = LunchflowItem::AccountFlow.cache_key(@item.family, @item)
     @original_cache = Rails.cache
     Rails.cache = ActiveSupport::Cache::MemoryStore.new
     Provider::Lunchflow.any_instance.stubs(:get_accounts).returns(accounts: [ { id: 1, name: "Everyday" } ])
@@ -60,15 +60,32 @@ class LunchflowItemsAccountCacheTest < ActionDispatch::IntegrationTest
     test "#{action} does not cache accounts fetched under an API key changed mid-fetch" do
       item = @item
       Provider::Lunchflow.any_instance.unstub(:get_accounts)
-      Provider::Lunchflow.any_instance.stubs(:get_accounts).with do
+      Provider::Lunchflow.any_instance.expects(:get_accounts).with do
         rotate_api_key_elsewhere(item, "rotated_key")
         true
       end.returns(accounts: [ { id: 1, name: "Old key's account" } ])
 
       instance_exec(&request)
+      assert_response :success
+      assert_not_equal @key, LunchflowItem::AccountFlow.cache_key(item.family, item.reload)
 
       assert_nil Rails.cache.read(@key)
     end
+  end
+
+  test "an old fetch that writes after credential rotation cannot populate the new key" do
+    item = @item
+    cache = Rails.cache
+    original_write = cache.method(:write)
+    cache.define_singleton_method(:write) do |key, value, **options|
+      item.update!(api_key: "rotated_key")
+      original_write.call(key, value, **options)
+    end
+
+    get preload_accounts_lunchflow_items_url, as: :json
+    assert_response :success
+    assert_equal [ { id: 1, name: "Everyday" } ], cache.read(@key)
+    assert_nil cache.read(LunchflowItem::AccountFlow.cache_key(item.family, item.reload))
   end
 
   test "renaming the connection keeps its cached accounts" do

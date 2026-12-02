@@ -85,7 +85,7 @@ class ProviderItemsController < ApplicationController
   def select_existing_account
     return redirect_to accounts_path, alert: t("#{provider_key}_items.select_existing_account.no_account_specified") if params[:account_id].blank?
 
-    @account = Current.family.accounts.find_by(id: params[:account_id])
+    @account = Current.family.accounts.writable_by(Current.user).find_by(id: params[:account_id])
     return redirect_to accounts_path, alert: t("#{provider_key}_items.select_existing_account.no_account_specified") unless @account
 
     result = account_flow.select_existing_account_result(account: @account)
@@ -102,7 +102,7 @@ class ProviderItemsController < ApplicationController
   def link_existing_account
     return redirect_to accounts_path, alert: t("#{provider_key}_items.link_existing_account.no_account_specified") if params[:account_id].blank?
 
-    account = Current.family.accounts.find_by(id: params[:account_id])
+    account = Current.family.accounts.writable_by(Current.user).find_by(id: params[:account_id])
     return redirect_to accounts_path, alert: t("#{provider_key}_items.link_existing_account.no_account_specified") unless account
 
     result = account_flow.link_existing_account_result(

@@ -31,7 +31,7 @@ class MercuryItemsSelectionTest < ActionDispatch::IntegrationTest
   end
 
   test "a cached empty account list is served from the cache" do
-    Rails.cache.write("mercury_accounts_#{@family.id}_#{@item.id}", [])
+    Rails.cache.write(MercuryItem::AccountFlow.cache_key(@family, @item), [])
     Provider::Mercury.any_instance.expects(:get_accounts).never
 
     get preload_accounts_mercury_items_url, as: :json
@@ -82,12 +82,30 @@ class MercuryItemsSelectionTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("mercury_items.link_accounts.link_failed"), flash[:alert]
   end
 
-  test "linking reads the connection's cached account list" do
-    Rails.cache.write("mercury_accounts_#{@family.id}_#{@item.id}", [ { id: "acc_cached", name: "Cached" } ])
+  test "linking rejects a cached account that the provider no longer lists" do
+    Rails.cache.write(MercuryItem::AccountFlow.cache_key(@family, @item), [ { id: "acc_cached", name: "Cached" } ])
+    Provider::Mercury.any_instance.expects(:get_accounts).returns(accounts: [])
+
+    assert_no_difference "AccountProvider.count" do
+      post link_accounts_mercury_items_url, params: { account_ids: [ "acc_cached" ], accountable_type: "Depository" }
+    end
+  end
+
+  test "both existing-account actions require owner or full control access" do
+    account = accounts(:depository)
+    account.update!(owner: users(:family_member))
+    account.account_shares.where(user: users(:family_admin)).delete_all
+    share = account.account_shares.create!(user: users(:family_admin), permission: :read_only)
     Provider::Mercury.any_instance.expects(:get_accounts).never
 
-    assert_difference "AccountProvider.count", 1 do
-      post link_accounts_mercury_items_url, params: { account_ids: [ "acc_cached" ], accountable_type: "Depository" }
+    [ share, nil ].each do |current_share|
+      share.destroy! unless current_share
+      get select_existing_account_mercury_items_url(account_id: account.id)
+      assert_redirected_to accounts_path
+      assert_no_difference "AccountProvider.count" do
+        post link_existing_account_mercury_items_url, params: { account_id: account.id, mercury_account_id: "acc_1" }
+      end
+      assert_redirected_to accounts_path
     end
   end
 

@@ -36,6 +36,15 @@ class ProviderItem::PanelComponent < ApplicationComponent
     @panel_declaration ||= Provider::Factory.panel_declarations.find { |declaration| declaration[:key] == provider_key }
   end
 
+  def show_sync_summary?(connection)
+    return false unless Current.user&.admin?
+
+    @restricted_item_ids ||= connection.class.where(id: items.map(&:id)).joins(:accounts)
+                                       .where.not(accounts: { id: Current.user.accessible_accounts.select(:id) })
+                                       .distinct.pluck(:id).to_set
+    !@restricted_item_ids.include?(connection.id)
+  end
+
   def panel_dom_id
     "#{panel_declaration[:turbo_id]}-providers-panel"
   end

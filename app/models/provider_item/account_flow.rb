@@ -66,7 +66,10 @@ class ProviderItem::AccountFlow
   end
 
   def self.cache_key(family, item)
-    "#{provider_key}_accounts_#{family.id}_#{item.id}"
+    credentials = cache_sensitive_params.map { |param| item.public_send(param) }
+    secret = Rails.application.key_generator.generate_key("provider-account-cache", 32)
+    revision = OpenSSL::HMAC.hexdigest("SHA256", secret, credentials.to_json)
+    "#{provider_key}_accounts_#{family.id}_#{item.id}_#{revision}"
   end
 
   def self.cache_sensitive_update?(permitted_params)
@@ -74,10 +77,10 @@ class ProviderItem::AccountFlow
   end
 
   def self.update_item_with_cache_expiration(item, family:, attributes:)
-    expire_accounts_cache = cache_sensitive_update?(attributes)
+    previous_key = cache_key(family, item) if cache_sensitive_update?(attributes)
     updated = item.update(attributes)
 
-    Rails.cache.delete(cache_key(family, item)) if updated && expire_accounts_cache
+    Rails.cache.delete(previous_key) if updated && previous_key
 
     updated
   end
@@ -406,20 +409,15 @@ class ProviderItem::AccountFlow
       fetch_and_cache_accounts
     end
 
-    # The list is cached only if the connection's credentials are unchanged
-    # since the fetch began: an update that drops the cache mid-fetch must not
-    # have the old credentials' accounts written back under the same key.
+    # Capture the key before fetching. If credentials rotate between the
+    # database check and the cache write, the write still uses the old key.
     def fetch_and_cache_accounts
-      credentials = cache_credentials(item)
+      key = cache_key
       available_accounts = fetch_accounts
       # Uncached: the request's query cache would answer with the old row.
-      current = item.class.uncached { cache_credentials(item.class.find_by(id: item.id)) }
-      Rails.cache.write(cache_key, available_accounts, expires_in: CACHE_TTL) if current == credentials
+      current = item.class.uncached { item.class.find_by(id: item.id) }
+      Rails.cache.write(key, available_accounts, expires_in: CACHE_TTL) if current && key == self.class.cache_key(family, current)
       available_accounts
-    end
-
-    def cache_credentials(record)
-      record && self.class.cache_sensitive_params.map { |param| record.public_send(param) }
     end
 
     def unlinked_available_accounts
@@ -490,7 +488,7 @@ class ProviderItem::AccountFlow
     end
 
     def indexed_accounts
-      accounts.index_by { |account| account.with_indifferent_access[:id].to_s }
+      fetch_accounts.index_by { |account| account.with_indifferent_access[:id].to_s }
     end
 
     def provider_account_class

@@ -99,7 +99,7 @@ class LunchflowItemsSelectionTest < ActionDispatch::IntegrationTest
   end
 
   test "a cached empty account list is served from the cache" do
-    Rails.cache.write("lunchflow_accounts_#{@family.id}_#{@item.id}", [])
+    Rails.cache.write(LunchflowItem::AccountFlow.cache_key(@family, @item), [])
     Provider::Lunchflow.any_instance.expects(:get_accounts).never
 
     get preload_accounts_lunchflow_items_url, as: :json
@@ -173,11 +173,11 @@ class LunchflowItemsSelectionTest < ActionDispatch::IntegrationTest
     assert_equal "EUR", @item.lunchflow_accounts.find_by!(account_id: "acc_eur").account.currency
   end
 
-  test "linking reads the connection's cached account list" do
-    Rails.cache.write("lunchflow_accounts_#{@family.id}_#{@item.id}", [ { id: "acc_cached", name: "Cached" } ])
-    provider_for(@item).expects(:get_accounts).never
+  test "linking rejects a cached account that the provider no longer lists" do
+    Rails.cache.write(LunchflowItem::AccountFlow.cache_key(@family, @item), [ { id: "acc_cached", name: "Cached" } ])
+    provider_for(@item).expects(:get_accounts).returns(accounts: [])
 
-    assert_difference "AccountProvider.count", 1 do
+    assert_no_difference "AccountProvider.count" do
       post link_accounts_lunchflow_items_url, params: { account_ids: [ "acc_cached" ], accountable_type: "Depository" }
     end
   end
@@ -190,7 +190,8 @@ class LunchflowItemsSelectionTest < ActionDispatch::IntegrationTest
   end
 
   test "linking an existing account to a provider account the list lacks says it was not found" do
-    provider_for(@item).stubs(:get_accounts).returns(accounts: [ { id: "acc_1", name: "Checking" } ])
+    Rails.cache.write(LunchflowItem::AccountFlow.cache_key(@family, @item), [ { id: "acc_missing", name: "Removed" } ])
+    provider_for(@item).expects(:get_accounts).returns(accounts: [ { id: "acc_1", name: "Checking" } ])
 
     post link_existing_account_lunchflow_items_url, params: { account_id: accounts(:depository).id, lunchflow_account_id: "acc_missing" }
 

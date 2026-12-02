@@ -15,7 +15,9 @@
                 <%= render ProviderLogo.new(provider_key: provider_key.to_sym) %>
                 <div>
                   <p class="font-medium text-primary"><%= item.name %></p>
-                  <p class="text-xs text-secondary"><%= item.sync_status_summary %></p>
+                  <% if show_sync_summary?(item) %>
+                    <p class="text-xs text-secondary"><%= item.sync_status_summary %></p>
+                  <% end %>
                 </div>
               </div>
             </div>

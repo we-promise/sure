@@ -331,6 +331,6 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
     end
 
     def mercury_cache_key(mercury_item)
-      "mercury_accounts_#{@family.id}_#{mercury_item.id}"
+      MercuryItem::AccountFlow.cache_key(@family, mercury_item)
     end
 end

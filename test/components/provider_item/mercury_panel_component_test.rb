@@ -30,6 +30,18 @@ class ProviderItem::MercuryPanelComponentTest < ActiveSupport::TestCase
     render_panel(items: :one)
   end
 
+  test "a restricted admin sees the connection summary only after gaining access to its linked account" do
+    account = accounts(:depository)
+    account.update!(owner: users(:family_member))
+    account.account_shares.where(user: users(:family_admin)).delete_all
+    AccountProvider.create!(provider: @item.mercury_accounts.first, account: account)
+    MercuryItem.any_instance.stubs(:sync_status_summary).returns("Connection-wide totals")
+
+    assert_not_includes render_panel(items: :one), "Connection-wide totals"
+    account.account_shares.create!(user: users(:family_admin), permission: :read_only)
+    assert_includes render_panel(items: :one), "Connection-wide totals"
+  end
+
   private
     def render_panel(options)
       @item.class.any_instance.stubs(:syncing?).returns(true) if options[:syncing]

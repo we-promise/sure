@@ -519,6 +519,7 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     family = families(:dylan_family)
     item = mock("gocardless_item")
     item.stubs(:id).returns("item-1")
+    item.stubs(api_key: "old", region: "default")
     item.stubs(:persisted?).returns(true)
 
     update = lambda do |submitted|
@@ -531,7 +532,7 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     end
 
     # A new key expires the cached accounts; a rename with the key left blank does not.
-    Rails.cache.expects(:delete).with("gocardless_accounts_#{family.id}_item-1").once
+    Rails.cache.expects(:delete).with(flow_class.cache_key(family, item)).once
     assert update.call(name: "Main", api_key: "new-key")
     assert update.call(name: "Renamed", api_key: "")
   ensure
