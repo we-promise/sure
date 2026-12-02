@@ -52,26 +52,51 @@ describe("parseAmountPaste", () => {
     })
   })
 
-  describe("reads one separator repeated as grouping, in any currency", () => {
-    it("reads whole thousands", () => {
+  describe("reads every grouping shape, the same way as typing", () => {
+    const at = (text, options = {}) => parseAmountPaste(text, options)
+
+    it("reads Indian grouping, with or without a symbol, sign or decimals", () => {
+      for (const precision of [2, 3, undefined]) {
+        assert.equal(at("1,00,000", { precision }), 100000)
+        assert.equal(at("\u20b915,00,000", { precision }), 1500000)
+        assert.equal(at("-\u20b91,00,000", { precision }), -100000)
+        assert.equal(at("(\u20b91,00,000)", { precision }), -100000)
+        assert.equal(at("1,00,000.50", { precision }), 100000.5)
+        assert.equal(at("12,34,567.89", { precision }), 1234567.89)
+      }
+      assert.equal(at("1,00,000", { precision: 0 }), 100000)
+    })
+
+    it("reads thousands grouping with either separator, in any currency", () => {
       for (const separator of [".", ",", undefined]) {
-        assert.equal(parseAmountPaste("1.500.000", { separator }), 1500000)
-        assert.equal(parseAmountPaste("1,500,000", { separator }), 1500000)
-        assert.equal(parseAmountPaste("12.345.678", { separator }), 12345678)
-        assert.equal(parseAmountPaste("-150.000.000", { separator }), -150000000)
-        assert.equal(parseAmountPaste("\u20ac 1.500.000", { separator }), 1500000)
+        assert.equal(at("1.500.000", { separator, precision: 2 }), 1500000)
+        assert.equal(at("1,500,000", { separator, precision: 2 }), 1500000)
+        assert.equal(at("1.500.000,50", { separator, precision: 2 }), 1500000.5)
+        assert.equal(at("12.345.678", { separator, precision: 3 }), 12345678)
+      }
+      assert.equal(at("1,234.56", { separator: ",", precision: 2 }), 1234.56)
+      assert.equal(at("1.500.000", { precision: 0 }), 1500000)
+    })
+
+    it("reads space grouping", () => {
+      assert.equal(at("1 234,56", { precision: 2 }), 1234.56)
+      assert.equal(at("1 234.56", { precision: 2 }), 1234.56)
+      assert.equal(at("1 234 567", { precision: 2 }), 1234567)
+      assert.equal(at("1\u00a0234\u00a0567", { precision: 2 }), 1234567)
+    })
+
+    it("refuses a shape that does not group properly", () => {
+      for (const text of ["1.50.000", "1.00.000", "1,5.25", "1,00.000,50", "1.234.56", "1,0,00", "1 2 3",
+        "1.5.0", "0.500.000", "1 23,45", "1.234,5.6"]) {
+        for (const precision of [2, 3]) assert.equal(at(text, { separator: ",", precision }), null, text)
       }
     })
 
-    it("refuses groups that are not whole thousands", () => {
-      for (const text of ["1.50.000", "1.5.0", "0.500.000", "1.500.00", "1,5,000"]) {
-        assert.equal(parseAmountPaste(text, { separator: "," }), null, text)
-      }
-    })
-
-    it("still reads a decimal part after grouping", () => {
-      assert.equal(parseAmountPaste("1.500.000,50"), 1500000.5)
-      assert.equal(parseAmountPaste("1,500,000.50"), 1500000.5)
+    it("leaves a plain decimal and the one ambiguous shape as they were", () => {
+      assert.equal(at("12,50", { separator: ",", precision: 2 }), 12.5)
+      assert.equal(at("12.50", { separator: ".", precision: 2 }), 12.5)
+      assert.equal(at("1,234", { separator: ".", precision: 2 }), 1234)
+      assert.equal(at("1,234", { separator: ",", precision: 3 }), 1.234)
     })
   })
 
