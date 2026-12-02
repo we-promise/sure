@@ -1295,11 +1295,12 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
   fi
 
   # The upgrade keeps the old data, writes a backup and restores a second copy, so the volume
-  # needs room for about one more copy of the data (1.2x) and the backups folder for a backup.
+  # needs room for about one more copy of the data (1.2x) and the backups folder for a backup
+  # (0.5x); when both are on the same disk, it needs the sum.
   # SURE_UPGRADE_SPACE_PERCENT raises the margin (tests use it); --skip-space-check skips this.
   if [ "$skip_space_check" != true ]; then
     # shellcheck disable=SC2016
-    space=$(vol_sh 'du -sk "/v$1" | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"' "$old_rel")
+    space=$(vol_sh 'du -sk "/v$1" | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"; stat -c %d /v' "$old_rel")
     data_kb=$(printf '%s\n' "$space" | sed -n '1p')
     volume_free_kb=$(printf '%s\n' "$space" | sed -n '2p')
     percent=${SURE_UPGRADE_SPACE_PERCENT:-120}
@@ -1311,12 +1312,20 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
     existing=$backups
     while [ ! -d "$existing" ]; do existing=$(dirname "$existing"); done
     backups_free_kb=$(df -Pk "$existing" | awk 'NR==2 {print $4}')
+    # Same device: the backup and the second copy share the free space.
+    volume_dev=$(printf '%s\n' "$space" | sed -n '3p')
+    backups_dev=$(stat -c %d "$existing" 2>/dev/null || stat -f %d "$existing" 2>/dev/null)
     case "${data_kb}${volume_free_kb}${backups_free_kb}" in
       "" | *[!0-9]*) warn "could not measure the free disk space; continuing without the check" ;;
       *)
         need_volume_kb=$((data_kb * percent / 100))
         need_backups_kb=$((data_kb / 2))
-        if [ "$volume_free_kb" -lt "$need_volume_kb" ] || [ "$backups_free_kb" -lt "$need_backups_kb" ]; then
+        if [ -n "$volume_dev" ] && [ "$volume_dev" = "$backups_dev" ]; then
+          need_kb=$((need_volume_kb + need_backups_kb))
+          if [ "$volume_free_kb" -lt "$need_kb" ]; then
+            die "not enough free disk space for the upgrade. Nothing was changed. The PostgreSQL ${old_major} data takes $((data_kb / 1024)) MB; the upgrade keeps it, writes a backup to ${backups} and restores a second copy, all on the same disk, so it needs about $((need_kb / 1024)) MB free (has $((volume_free_kb / 1024)) MB). Free some space, or pass --skip-space-check if you know it fits."
+          fi
+        elif [ "$volume_free_kb" -lt "$need_volume_kb" ] || [ "$backups_free_kb" -lt "$need_backups_kb" ]; then
           die "not enough free disk space for the upgrade. Nothing was changed. The PostgreSQL ${old_major} data takes $((data_kb / 1024)) MB; the upgrade keeps it and restores a second copy, so ${volume} needs about $((need_volume_kb / 1024)) MB free (has $((volume_free_kb / 1024)) MB), and the backup folder ${backups} about $((need_backups_kb / 1024)) MB (has $((backups_free_kb / 1024)) MB). Free some space, or pass --skip-space-check if you know it fits."
         fi
         log "Disk space: data $((data_kb / 1024)) MB; free $((volume_free_kb / 1024)) MB in the volume, $((backups_free_kb / 1024)) MB for the backup"

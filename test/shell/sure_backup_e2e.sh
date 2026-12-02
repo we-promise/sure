@@ -260,6 +260,17 @@ check_has "too little free space is refused" "not enough free disk space" "$out"
 check_has "and says nothing changed" "Nothing was changed" "$out"
 check_eq "the data stays at the volume root" "from-16" "$(old_server "$volume" "" "COPY e2e_canary TO STDOUT" sure_production)"
 check_eq "no upgrade marker is left" "" "$(vol "$volume" 'ls -A /v | grep sure-upgrade || true')"
+# A margin that leaves room for the second copy but not also for the backup on the same disk.
+# shellcheck disable=SC2016
+m=$(vol "$volume" 'du -sk /v | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"; stat -c %d /v')
+data_kb=$(echo "$m" | sed -n 1p)
+if [ "$(echo "$m" | sed -n 3p)" = "$(stat -c %d "$dir")" ]; then
+  percent=$(($(echo "$m" | sed -n 2p) * 100 / data_kb - 10))
+  out=$(SURE_UPGRADE_SPACE_PERCENT=$percent sh "$SB" upgrade-postgres --yes 2>&1)
+  check_has "the backup and the copy on one disk are counted together" "all on the same disk" "$out"
+else
+  printf '  skip  the volume and the backups are on different disks here\n'
+fi
 out=$(SURE_UPGRADE_SPACE_PERCENT=100000000 sh "$SB" upgrade-postgres --yes --skip-space-check 2>&1)
 check_has "--skip-space-check skips it" "Sure now runs on PostgreSQL 18" "$out"
 
