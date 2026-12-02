@@ -89,7 +89,7 @@ Options worth knowing:
 | `migrations.autoRun` | `false` | `true` orders web/worker after `sure-migrate` |
 | `hardening.extraReadWritePaths` | `[ ]` | extra `ReadWritePaths` under `ProtectSystem=strict` |
 
-The units are `sure-setup` (symlink farm into `stateDir/app`), `sure-web`
+The units are `sure-setup` (materialises the app tree into `stateDir/app`), `sure-web`
 (puma), `sure-worker` (Sidekiq) and `sure-migrate` (`rails db:prepare` plus the
 `.sure-runtime` backup stamp).
 
@@ -108,37 +108,41 @@ inputs.sure.url = "git+ssh://git@github.com/Finkregh/sure?ref=refs/tags/v2026.12
   can therefore land without a release decision).
 - A tag input pins the tagged commit; bumping means tagging again and running
   `nix flake update sure` (after force-moving a tag, add `--refresh`).
-- Only a `path:` input has no revision: the package is then `sure-unstable`, and
-  for local iteration prefer `git+file:/path/to/sure?ref=local-deployment`, which
-  keeps `rev`/`dirtyRev`.
-- The version string is derived from the revision; pass an explicit `version`
-  through `lib.mkApp` (or `packages.default.override`-style call) if a release
-  tag should be visible to the app.
+- Only a `path:` input has no revision, so the build cannot append `+g<sha>`; the
+  stamp then falls back to `nix/VERSION` alone. For local iteration prefer
+  `git+file:/path/to/sure?ref=local-deployment`, which keeps `rev`/`dirtyRev`.
+- `nix/VERSION` is the release identity; the build appends the commit, so a tag
+  can be derived from both (`./nix/tag-release.sh`).
 
 ## Packaging shape (and where it deviates from nixpkgs)
 
-The package follows `pkgs/by-name/su/sure` — one `gemdir`-based `bundlerEnv`, an
-explicit allow list for the install set, no writable directories in the store
-path — with three deliberate deviations:
+The package follows `pkgs/by-name/su/sure`: one `gemdir`-based `bundlerEnv`, an
+explicit allow list for the install set (`app bin config config.ru db lib public
+vendor` + `Rakefile`, `config.ru`, `.sure-version`), and no writable directories
+in the store path. Two additions, both outside the application tree:
 
-1. **`Gemfile`, `Gemfile.lock` and `.ruby-version` are installed.** The units run
-   `bundle exec` against the installed tree, so bundler needs the lockfile it was
-   built with; nixpkgs' package omits them because it has no NixOS module.
-2. **The app tree is materialised, not symlinked, by the module.** Rails derives
-   `Rails.root` from `config/environment.rb` and resolves symlinks, so a symlink
-   farm points the root back into the read-only store and every write fails with
-   `EROFS … /share/sure/tmp`. `sure-setup` therefore copies the 27 MiB tree into
-   `stateDir/app` once per packaged version (marker file `.sure-version-store`).
-3. **The `tailwindcss-ruby` gem stays in the bundle.** We compile with nixpkgs'
-   `tailwindcss_4` (`TAILWINDCSS_INSTALL_DIR`), so the gem's ~96 MiB payload is
-   unused at build time, but removing it needs a `Gemfile` change (frozen
-   bundler). Same for `selenium-webdriver` (~22 MiB): restricting `groups`
-   breaks `assets:precompile` with "missing gems". Both are recorded as
-   candidates for the app side, not silently dropped.
+- `$out/share/bundle/{Gemfile,Gemfile.lock,.ruby-version}` — the units run
+  `bundle exec`, so bundler needs the lockfile it was built with. Keeping it
+  out of `share/sure` leaves the app tree exactly upstream's allow list;
+  `sure-setup` copies it into the writable app root.
+- The `tailwindcss-ruby` gem keeps its place in the bundle but loses the
+  ~35 MiB bun-compiled `exe/` payload (a `postInstall` in the gemset override),
+  because we compile with nixpkgs' `tailwindcss_4` via `TAILWINDCSS_INSTALL_DIR`.
 
-Measured closure (x86_64-linux): **835.9 MiB / 482 paths**, of which our
-derivation is 33 MiB (was 104.7 MiB before the allow-list install and the
-dropped bootsnap seed; the app tree went 61 → 27 MiB).
+One deliberate deviation from nixpkgs' *deployment* assumption: **the module
+materialises the app tree instead of symlinking it.** Rails derives `Rails.root`
+from `config/environment.rb` and resolves symlinks, so a symlinked tree points
+the root back into the read-only store and every write fails with
+`EROFS … /share/sure/tmp` (found by `checks.boot`). `sure-setup` copies the
+27 MiB tree into `stateDir/app` once per packaged version (marker
+`.sure-version-store`) and only symlinks `tmp`, `log` and `storage`.
+
+Measured closure (x86_64-linux): **740.3 MiB / 482 paths**, of which our
+derivation is 33 MiB (was 104.7 before the allow-list install and the dropped
+bootsnap seed; the app tree went 61 → 27 MiB). `selenium-webdriver` (~22 MiB)
+is still in the bundle: restricting `bundlerEnv { groups = ["default"
+"production"]; }` breaks `assets:precompile` with "missing gems", so that needs
+a `Gemfile` group audit on the app side.
 
 `services.sure.database.createLocally` relies on nixpkgs'
 `ensureDBOwnership`, which matches a database named after the role; the module

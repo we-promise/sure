@@ -728,7 +728,17 @@ in
                 rm -rf "$app"
                 mkdir -p "$app"
                 cp -a "$store/." "$app/"
+                # `cp -a src/. dst/` copies the source directory's mode onto
+                # dst, so make it writable before adding anything else.
                 chmod -R u+w "$app"
+                # Bundler inputs live outside the application tree (upstream's
+                # allow list), the units still need them under the app root.
+                # Explicit files, not `dir/.`: copying a directory onto the app
+                # root would re-apply that directory's mode and make it read-only.
+                for f in Gemfile Gemfile.lock .ruby-version; do
+                  cp -a "$store/../bundle/$f" "$app/$f"
+                  chmod u+w "$app/$f"
+                done
                 printf '%s\n' "$want" > "$marker"
               fi
 

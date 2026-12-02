@@ -27,11 +27,29 @@ let
 
   fullVersion = if shortCommit == null then release else "${release}+g${shortCommit}";
 
+  # `tailwindcss-ruby` ships a ~35 MiB bun-compiled CLI that the default strip
+  # destroys and that we never execute (asset compilation uses
+  # `TAILWINDCSS_INSTALL_DIR`). Dropping its `exe/` payload keeps the gem
+  # resolvable for bundler while removing the dead weight from the closure.
+  gemsetStripped = lib.mapAttrs (
+    name: attrs:
+    if name == "tailwindcss-ruby" then
+      attrs
+      // {
+        postInstall = ''
+          rm -rf "$out"/lib/ruby/gems/*/gems/tailwindcss-ruby-*/exe
+        '';
+      }
+    else
+      attrs
+  ) (import gemset);
+
   env = bundlerEnv {
     name = "sure-gems-${release}";
     gemfile = src + "/Gemfile";
     gemdir = src;
-    inherit ruby gemset;
+    inherit ruby;
+    gemset = gemsetStripped;
   };
 
   # One binary per systemd role, so the units and `nix run .# -- <role>` execute
@@ -67,9 +85,6 @@ let
     "lib"
     "public"
     "vendor"
-    "Gemfile"
-    "Gemfile.lock"
-    ".ruby-version"
     "Rakefile"
     "config.ru"
   ];
@@ -119,6 +134,12 @@ stdenv.mkDerivation (finalAttrs: {
     for path in ${lib.concatStringsSep " " installedPaths}; do
       cp -a "$TMPDIR/app/$path" "$out/share/sure/"
     done
+
+    # The bundler inputs the units run `bundle exec` against. They live outside
+    # `share/sure` so that the application tree is exactly the upstream allow
+    # list; `sure-setup` copies them into the writable app root.
+    mkdir -p "$out/share/bundle"
+    cp -a "$TMPDIR/app/Gemfile" "$TMPDIR/app/Gemfile.lock" "$TMPDIR/app/.ruby-version" "$out/share/bundle/"
 
     # Always present, even for a `path:` input where no revision exists: the
     # migration unit writes the backup stamp from it.
