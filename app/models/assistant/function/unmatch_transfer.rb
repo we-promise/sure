@@ -88,12 +88,16 @@ class Assistant::Function::UnmatchTransfer < Assistant::Function
       Transfer.transaction do
         locked = scoped_transfers.lock.find_by(id: transfer.id)
         next false unless locked
+        next :other_account_not_writable unless locked.removal_permitted_for?(user)
 
         snapshot = serialize_transfer(locked)
         accounts = ([ locked.from_account, locked.to_account ] + locked.fee_transactions.map { |t| t.entry.account }).compact.uniq
         reject ? locked.reject! : locked.destroy!
         true
       end
+    end
+    if unmatched == :other_account_not_writable
+      return error("other_account_not_writable", "Unlinking this transfer also changes an account you can't edit, so it was not unlinked.")
     end
     return error("not_found", "The transfer was already unlinked, or you can no longer write to its accounts.") unless unmatched
 

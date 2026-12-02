@@ -261,6 +261,15 @@ class Transfer < ApplicationRecord
     fee_split_part_transfers.each { |transfer| transfer.lock_split_fees!(seen) }
   end
 
+  # Whether the user may write every account that removing this transfer
+  # changes. Locks the split fees first, so call it under this transfer's row
+  # lock right before removing it: a confirm on a fee part waits until then.
+  def removal_permitted_for?(user)
+    lock_split_fees!
+    ids = accounts_changed_by_removal.map(&:id)
+    Account.writable_by(user).where(id: ids).count == ids.size
+  end
+
   # Transfers whose leg is a part of one of this transfer's split fees.
   def fee_split_part_transfers
     fee_entry_ids = Entry.where(entryable_type: "Transaction", entryable_id: fee_transactions.select(:id)).select(:id)
