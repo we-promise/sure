@@ -417,7 +417,9 @@ Rails.application.routes.draw do
   resource :onboarding, only: :show do
     collection do
       get :preferences
-      get :goals
+      get :tools
+      patch :tools, action: :update_tools
+      get :goals, to: redirect("/onboarding/tools")
       get :trial
     end
   end
@@ -910,6 +912,7 @@ Rails.application.routes.draw do
         get "test_family_access", to: "test#family_access"
         get "test_scope_required", to: "test#scope_required"
         get "test_multiple_scopes_required", to: "test#multiple_scopes_required"
+        get "test_filters", to: "test#filters"
       end
     end
   end
