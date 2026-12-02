@@ -46,6 +46,16 @@ class EntryTest < ActiveSupport::TestCase
     assert_equal %w[14:35:00 14:35:00], children.map { |child| child.time.strftime("%H:%M:%S") }
   end
 
+  test "changing a split parent's time keeps its children in step" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, name: "Split parent", amount: 100, date: Date.new(2026, 5, 5), time: "10:00")
+    children = parent.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+
+    parent.update!(time: "15:00")
+
+    assert_equal %w[15:00:00 15:00:00], children.map { |child| child.reload.time.strftime("%H:%M:%S") }
+  end
+
   test "an entryable preloaded from its entry reads that entry without a query" do
     entry = create_transaction(account: accounts(:depository), name: "Preloaded", date: Date.new(2026, 5, 5))
 
