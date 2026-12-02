@@ -328,6 +328,21 @@ class MercuryItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 1, mercury_account.raw_transactions_payload.size
   end
 
+  test "captures diagnostic debug log when /credit returns 403 during depository sync" do
+    real_provider = Provider::Mercury.new("tok", base_url: "https://api-sandbox.mercury.com/api/v1")
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [ account_payload("dep_only", "Checking") ] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 403, body: { errors: { message: "Forbidden" } }.to_json)
+
+    assert_difference -> { DebugLogEntry.where(provider_key: "mercury", category: "provider_sync").count }, 1 do
+      result = MercuryItem::Importer.new(@item, mercury_provider: real_provider).import
+      assert result[:success]
+      assert_equal 1, result[:accounts_created]
+    end
+  end
+
   private
 
     def run_import

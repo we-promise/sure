@@ -22,6 +22,12 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
       provider.get_accounts[:accounts] || []
     end
 
+    def account_offered_as?(account, accountable_type)
+      data = account.with_indifferent_access
+      credit = data[:kind].to_s.casecmp?("credit") || data[:type].to_s.casecmp?("credit")
+      accountable_type == "CreditCard" ? credit : !credit
+    end
+
     def provider_account_snapshot_changed?(mercury_account, account_data)
       mercury_account.raw_payload.to_h.deep_stringify_keys != account_data.to_h.deep_stringify_keys
     end

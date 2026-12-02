@@ -156,7 +156,31 @@ class MercuryItem::Importer
         return nil
       end
 
+      capture_credit_fetch_diagnostic
+
       accounts_data
+    end
+
+    def capture_credit_fetch_diagnostic
+      return unless mercury_provider.respond_to?(:last_credit_error)
+
+      credit_error = mercury_provider.last_credit_error
+      return if credit_error.blank?
+
+      level = credit_error[:error_type].in?(%i[access_forbidden not_found]) ? "info" : "warn"
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: level,
+        message: "Skipped Mercury GET /credit (#{credit_error[:error_type]}): #{credit_error[:message]}",
+        source: self.class.name,
+        provider_key: "mercury",
+        family: mercury_item.family,
+        metadata: {
+          endpoint: "/credit",
+          error_type: credit_error[:error_type].to_s,
+          error: credit_error[:message]
+        }
+      )
     end
 
     def import_account(account_data)

@@ -187,7 +187,7 @@ class ProviderItem::AccountFlow
     created_accounts = []
     already_linked_names = []
     invalid_account_ids = []
-    accounts_by_id = indexed_accounts
+    accounts_by_id = indexed_accounts(accountable_type)
 
     ActiveRecord::Base.transaction do
       account_ids.each do |account_id|
@@ -236,7 +236,7 @@ class ProviderItem::AccountFlow
   end
 
   def link_existing_account!(account:, provider_account_id:)
-    account_data = indexed_accounts[provider_account_id.to_s]
+    account_data = indexed_accounts(account.accountable_type)[provider_account_id.to_s]
     raise AccountNotFoundError unless account_data
 
     account_name = provider_account_class.name_for(account_data)
@@ -487,8 +487,8 @@ class ProviderItem::AccountFlow
       NavigationResult.new(target: target, flash_type: flash_type, message: message)
     end
 
-    def indexed_accounts
-      fetch_accounts.index_by { |account| account.with_indifferent_access[:id].to_s }
+    def indexed_accounts(accountable_type)
+      filter_accounts(fetch_accounts, accountable_type).index_by { |account| account.with_indifferent_access[:id].to_s }
     end
 
     def provider_account_class

@@ -418,6 +418,57 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to accounts_path
   end
 
+  test "select_accounts filters choices by accountable_type" do
+    mixed_accounts = [
+      { id: "dep_1", name: "Main Checking", status: "active", type: "checking", kind: "checking" },
+      { id: "cred_1", name: "Mercury Credit", status: "active", type: "credit", kind: "credit" }
+    ]
+
+    Rails.cache.expects(:read).twice.returns(mixed_accounts)
+
+    get select_accounts_mercury_items_url, params: {
+      mercury_item_id: @second_item.id,
+      accountable_type: "CreditCard"
+    }
+    assert_response :success
+    assert_includes @response.body, "cred_1"
+    assert_not_includes @response.body, "dep_1"
+
+    get select_accounts_mercury_items_url, params: {
+      mercury_item_id: @second_item.id,
+      accountable_type: "Depository"
+    }
+    assert_response :success
+    assert_includes @response.body, "dep_1"
+    assert_not_includes @response.body, "cred_1"
+  end
+
+  test "link_existing_account refuses linking a checking account to a CreditCard" do
+    credit_card = @family.accounts.create!(
+      name: "Manual Mercury Card",
+      balance: 0,
+      currency: "USD",
+      accountable: CreditCard.new
+    )
+
+    provider = mock("mercury_provider")
+    provider.expects(:get_accounts).returns(accounts: mercury_accounts_payload)
+    Provider::Mercury.expects(:new)
+      .with(@second_item.token, base_url: @second_item.effective_base_url)
+      .returns(provider)
+
+    assert_no_difference "AccountProvider.count" do
+      post link_existing_account_mercury_items_url, params: {
+        mercury_item_id: @second_item.id,
+        account_id: credit_card.id,
+        mercury_account_id: "shared_mercury_account"
+      }
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("mercury_items.link_existing_account.provider_account_not_found"), flash[:alert]
+  end
+
   private
 
     def mercury_accounts_payload

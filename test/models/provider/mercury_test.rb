@@ -116,4 +116,49 @@ class Provider::MercuryTest < ActiveSupport::TestCase
       assert_equal [ "dep_1" ], result[:accounts].map { |a| a[:id] }
     end
   end
+
+  test "get_accounts replaces blank credit account name and preserves non-blank name" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        status: 200,
+        body: {
+          creditAccounts: [
+            { id: "cred_blank", name: "   ", status: "active", currentBalance: -10.0 },
+            { id: "cred_named", name: "Founder Card", status: "active", currentBalance: -20.0 }
+          ]
+        }.to_json
+      )
+
+    accounts = @provider.get_accounts[:accounts]
+    assert_equal [ "Mercury Credit", "Founder Card" ], accounts.map { |a| a[:name] }
+  end
+
+  test "get_accounts keeps depository accounts when /credit returns 500 or 429 and records last_credit_error" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(
+        status: 200,
+        body: { accounts: [ { id: "dep_1", name: "Checking", status: "active", type: "checking" } ] }.to_json
+      )
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 500, body: "Internal Server Error")
+
+    result = @provider.get_accounts
+    assert_equal [ "dep_1" ], result[:accounts].map { |a| a[:id] }
+    assert_equal :fetch_failed, @provider.last_credit_error[:error_type]
+  end
+
+  test "get_accounts still raises unauthorized if /credit returns 401" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(status: 401, body: { errors: { message: "Expired" } }.to_json)
+
+    err = assert_raises(Provider::Mercury::MercuryError) { @provider.get_accounts }
+    assert_equal :unauthorized, err.error_type
+  end
 end

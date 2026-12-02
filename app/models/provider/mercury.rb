@@ -15,11 +15,12 @@ class Provider::Mercury
   no_follow true
   default_options.merge!({ timeout: 120 }.merge(httparty_ssl_options))
 
-  attr_reader :token, :base_url
+  attr_reader :token, :base_url, :last_credit_error
 
   def initialize(token, base_url: DEFAULT_BASE_URL)
     @token = token
     @base_url = self.class.normalize_base_url(base_url)
+    @last_credit_error = nil
     raise ArgumentError, "Mercury base URL must be blank or one of: #{ALLOWED_BASE_URLS.join(', ')}" if @base_url.blank?
   end
 
@@ -27,6 +28,7 @@ class Provider::Mercury
   # Returns: { accounts: [...] }
   # Account structure: { id, name, currentBalance, availableBalance, status, type, kind, legalBusinessName, nickname }
   def get_accounts
+    @last_credit_error = nil
     accounts_data = fetch_json("/accounts")
     depository_accounts = Array(accounts_data[:accounts])
     existing_ids = depository_accounts.filter_map { |acc| acc[:id]&.to_s }
@@ -129,11 +131,15 @@ class Provider::Mercury
     def fetch_credit_accounts_best_effort
       get_credit_accounts
     rescue MercuryError => e
+      raise if e.error_type == :unauthorized
+
+      @last_credit_error = { error_type: e.error_type, message: e.message }
       if e.error_type.in?(%i[access_forbidden not_found])
         Rails.logger.info "Mercury API: skipping GET /credit (#{e.error_type}): #{e.message}"
-        return []
+      else
+        Rails.logger.warn "Mercury API: GET /credit failed (#{e.error_type}): #{e.message}"
       end
-      raise
+      []
     end
 
     def extract_credit_accounts(payload)
@@ -151,7 +157,7 @@ class Provider::Mercury
 
       normalized = account.dup
       has_name = normalized[:nickname].present? || normalized[:name].present? || normalized[:legalBusinessName].present?
-      normalized[:name] ||= "Mercury Credit" unless has_name
+      normalized[:name] = "Mercury Credit" unless has_name
       normalized[:kind] = normalized[:kind].presence || "credit"
       normalized[:type] = normalized[:type].presence || "credit"
       normalized
