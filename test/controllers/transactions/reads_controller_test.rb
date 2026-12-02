@@ -92,6 +92,34 @@ class Transactions::ReadsControllerTest < ActionDispatch::IntegrationTest
     assert_includes unread_ids, @card.id
   end
 
+  test "with a budget filter marks only the rows that budget's drill-down lists read" do
+    month = 2.months.ago
+    budget = @user.family.budgets.create!(start_date: month.beginning_of_month.to_date, end_date: month.end_of_month.to_date,
+      budgeted_spending: 100, currency: "USD")
+    @checking.update!(date: month.to_date)
+
+    post transactions_read_url(q: { budget_id: budget.id })
+
+    unread_ids = @user.unread_entries.pluck(:id)
+    assert_not_includes unread_ids, @checking.id
+    assert_includes unread_ids, @card.id
+  end
+
+  test "a budget filter for a budget the user cannot see is dropped, as on the list" do
+    family = @user.family
+    family.update!(personal_budgets: true)
+    month = 2.months.ago
+    hidden_budget = family.budgets.create!(user: users(:family_member), start_date: month.beginning_of_month.to_date,
+      end_date: month.end_of_month.to_date, budgeted_spending: 100, currency: "USD")
+    @checking.update!(date: month.to_date)
+
+    post transactions_read_url(q: { budget_id: hidden_budget.id, search: "Card" })
+
+    unread_ids = @user.unread_entries.pluck(:id)
+    assert_includes unread_ids, @checking.id
+    assert_not_includes unread_ids, @card.id
+  end
+
   test "with only an ai_status filter marks only the matching transactions read" do
     @checking.entryable.enrich_attribute(:category_id, categories(:food_and_drink).id, source: "ai")
 

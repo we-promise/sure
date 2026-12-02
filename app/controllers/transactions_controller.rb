@@ -23,8 +23,12 @@ class TransactionsController < ApplicationController
 
   def index
     @q = search_params
+    # q[budget_id] keeps the rows that budget's drill-down counts, within the
+    # accounts the user can see, as budget_id does in the API.
+    @budget_filter = Budget.find_viewable(@q[:budget_id], user: Current.user) if @q[:budget_id]
+    @q.delete(:budget_id) unless @budget_filter
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
-    @search = Transaction::Search.new(Current.family, filters: @q, accessible_account_ids: @accessible_account_ids, user: Current.user)
+    @search = Transaction::Search.new(Current.family, filters: @q.except(:budget_id), accessible_account_ids: @accessible_account_ids, budget: @budget_filter, user: Current.user)
 
     base_scope = @search.transactions_scope
                        .reverse_chronological

@@ -13,10 +13,14 @@ class Transactions::ReadsController < ApplicationController
       Current.user.mark_all_transactions_read!(account.entries, as_of: as_of)
       redirect_back_or_to account_path(account), notice: t(".success")
     elsif filter_params.present?
+      # As on the list: q[budget_id] narrows to that budget's drill-down rows
+      # when the user can view the budget, and is dropped otherwise.
+      budget = Budget.find_viewable(filter_params[:budget_id], user: Current.user) if filter_params[:budget_id]
       search = Transaction::Search.new(
         Current.family,
-        filters: filter_params,
+        filters: filter_params.except(:budget_id),
         accessible_account_ids: Current.user.accessible_accounts.pluck(:id),
+        budget: budget,
         user: Current.user
       )
       Current.user.mark_all_transactions_read!(Entry.where(id: search.transactions_scope.select("entries.id")), as_of: as_of)
