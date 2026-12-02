@@ -143,4 +143,30 @@ class MercuryItem::AccountFlowTest < ActiveSupport::TestCase
       assert_equal I18n.t("mercury_items.select_accounts.no_accounts_found"), result.message
     end
   end
+
+  test "untyped payload is not offered as CreditCard in setup and complete_setup! skips it" do
+    untyped = @mercury_item.mercury_accounts.create!(
+      account_id: "untyped_1",
+      name: "Mercury Untyped",
+      currency: "USD",
+      current_balance: 500.0,
+      raw_payload: { id: "untyped_1", name: "Mercury Untyped" }
+    )
+
+    flow = MercuryItem::AccountFlow.new(family: @family, item: @mercury_item)
+    offered_types = flow.account_type_options_for(untyped).map(&:last)
+
+    assert_includes offered_types, "Depository"
+    assert_not_includes offered_types, "CreditCard"
+
+    result = assert_no_difference([ "Account.count", "AccountProvider.count" ]) do
+      flow.complete_setup!(
+        account_types: { untyped.id.to_s => "CreditCard" },
+        account_subtypes: { untyped.id.to_s => "credit_card" }
+      )
+    end
+
+    assert_equal 0, result.created_count
+    assert_equal 1, result.skipped_count
+  end
 end

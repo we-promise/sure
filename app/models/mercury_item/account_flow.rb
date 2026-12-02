@@ -39,10 +39,7 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
     end
 
     def provider_account_offered_as?(provider_account, accountable_type)
-      payload = provider_account_payload(provider_account).with_indifferent_access
-      return true if payload[:kind].blank? && payload[:type].blank?
-
-      account_offered_as?(payload, accountable_type)
+      account_offered_as?(provider_account_payload(provider_account), accountable_type)
     end
 
     def provider_account_payload(provider_account)

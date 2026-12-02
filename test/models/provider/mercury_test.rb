@@ -177,4 +177,22 @@ class Provider::MercuryTest < ActiveSupport::TestCase
     @provider.get_accounts
     assert_not @provider.credit_fetch_transient_error?
   end
+
+  test "get_accounts resets last_credit_error when /credit recovers from 500 to 200" do
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/accounts")
+      .to_return(status: 200, body: { accounts: [] }.to_json)
+    stub_request(:get, "https://api-sandbox.mercury.com/api/v1/credit")
+      .to_return(
+        { status: 500, body: { errors: { message: "Server Error" } }.to_json },
+        { status: 200, body: { creditAccounts: [ { id: "cred_1", name: "Mercury Credit", status: "active", currentBalance: -120.0 } ] }.to_json }
+      )
+
+    @provider.get_accounts
+    assert @provider.credit_fetch_transient_error?
+
+    result = @provider.get_accounts
+    assert_nil @provider.last_credit_error
+    assert_not @provider.credit_fetch_transient_error?
+    assert_equal [ "cred_1" ], result[:accounts].map { |a| a[:id] }
+  end
 end
