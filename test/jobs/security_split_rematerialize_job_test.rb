@@ -139,8 +139,9 @@ class SecuritySplitRematerializeJobTest < ActiveJob::TestCase
     assert_equal BigDecimal("1234.56"), balance_on(@ex_date)
   end
 
-  test "a rebuild of an account not linked to IBKR leaves its balances to the materializer" do
-    IbkrAccount::HistoricalBalancesSync.any_instance.expects(:sync!).never
+  # The job reaches the IBKR sync only through the syncer's provider check.
+  test "a rebuild of an account not linked to IBKR never builds the IBKR balance sync" do
+    IbkrAccount::HistoricalBalancesSync.expects(:new).never
 
     SecuritySplitRematerializeJob.perform_now(@account, @security)
 
