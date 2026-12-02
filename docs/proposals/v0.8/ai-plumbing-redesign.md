@@ -2103,11 +2103,21 @@ adding a feature never adds a queue.
 | Lane | Queue | Capsule | Features |
 |---|---|---|---|
 | Interactive | `ai_interactive` | `ai_chat`, `RAILS_AI_MAX_THREADS` threads | `chat`, `bill_setup`, `search_documents` |
-| Prompt | `ai_prompt` | `ai`, strict order | `extract_pdf`, `embed` |
-| Background | `ai_background` | `ai`, strict order | `categorize`, `shadow_categorize`, `detect_merchants`, `enhance_merchants`, and probes |
+| Prompt | `ai_prompt` | `ai`, in turns with background | `extract_pdf`, `embed` |
+| Background | `ai_background` | `ai`, in turns with prompt | `categorize`, `shadow_categorize`, `detect_merchants`, `enhance_merchants`, and probes |
 
 They replace `ai_high_priority` and `ai_low_priority`. For one release the `ai` capsule also
-drains the old queues. The old AI job classes are gone since 2c, with no shims.
+drains the old queues.
+
+**Prompt and background take turns by default** (call by @josh-sanders, 2026-12-03, after
+@luis-ibanez's test on #5756: in strict order, 152 prompt jobs ran and no background job while
+`ai_prompt` stayed busy). The `ai` capsule's queues all weigh 1, so Sidekiq picks among them at
+random on each fetch, as PDF reading and categorization took turns in `ai_low_priority` on
+`main`. Strict lane order, with prompt before background, is an install setting
+(`Setting.ai_prompt_before_background`, off by default; `Ai::LaneFetch` reorders the queues on
+each fetch) for an install with few families, few concurrent users and a local model on home
+hardware. Rule 1 below orders callers waiting at a local host's gate; this setting orders the
+jobs a free AI thread takes next. The old AI job classes are gone since 2c, with no shims.
 
 - **Chat has its own threads.** In the spike, one `ai` capsule of four threads took four merchant
   jobs (three at the server, one waiting for the host), and the chat job sat in Sidekiq's queue
@@ -2120,7 +2130,10 @@ drains the old queues. The old AI job classes are gone since 2c, with no shims.
   thread before), which come on top and aren't counted in the database pool:
   Rails 8.1 returns a connection after each query outside a transaction, and in the spike a pool
   of 3 served 200 threads making AI calls. The exception is a transaction held across an AI call,
-  which keeps its connection; the plumbing never opens one around a call.
+  which keeps its connection; the plumbing never opens one around a call. @luis-ibanez's review on #5756
+  forced a `ConnectionTimeoutError` by holding connections in a test, which ends a run as failed;
+  no real job was shown to hold one that long, so the pool stays as it is (call by
+  @josh-sanders, 2026-12-03).
 - **Cloud parallelism comes from `RAILS_AI_MAX_THREADS`.** Cloud endpoints have no gate, so their
   calls run as many at once as there are AI threads; RubyLLM retries 429s with backoff. In the
   spike 200 threads and 200 fibers made 200 cloud calls in the same time (3.1 s and 3.0 s) with
