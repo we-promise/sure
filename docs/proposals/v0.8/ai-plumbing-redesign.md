@@ -971,9 +971,11 @@ end
 
 ### 5.5 Chat continuation and the vector store
 
-- **Chat on a `responses_api` endpoint** continues the conversation with `previous_response_id`
-  when the previous turn ran on the same endpoint. Otherwise, including after a failover, chat
-  sends the history rebuilt from `messages`. Failover happens only at the start of a turn, never
+- **Chat on a `responses_api` endpoint** sends the history rebuilt from `messages`, through
+  RubyLLM's stateless Responses protocol (`store: false`, encrypted reasoning replayed each round);
+  `previous_response_id` and `chats.latest_assistant_response_id` go in PR 6. The endpoint's
+  `responses_api` flag stays the seam: if crmne/ruby_llm#1724 lands, chaining is one provider
+  option per endpoint (call by @josh-sanders, 2026-12-03; see [`pr-6-chat.md`](pr-6-chat.md)). Failover happens only at the start of a turn, never
   in the middle of a stream. That's a product choice, not a limit: the spike moved a turn from
   gpt-oss to Gemini after a tool call, using Google's placeholder signature, and RubyLLM's own
   fallbacks switch models even after chunks have streamed. What it avoids is an answer half
@@ -994,9 +996,12 @@ end
   next turn (spike: "Switching providers partway through a chat"). Where the rule plugs in is
   open: see "Open for PR 6's spike" in section 8.4.
 - **Gemini and other models' tool calls.** Gemini refuses a tool round another model started
-  (400, missing `thought_signature`). On a Gemini route, `History` gives such a call Google's
-  documented placeholder signature, `skip_thought_signature_validator`, as RubyLLM's native
-  Gemini protocol does. Without it, a resumed or failed-over turn can't continue on Gemini.
+  (400, missing `thought_signature`). Sure doesn't add Google's placeholder signature
+  (`skip_thought_signature_validator`): failover happens only before a turn's first chunk, so
+  Gemini never continues another model's round, and it checks only the current turn. The one
+  case left, a Retry of a failed turn whose tools ran on another model, gets an error; PR 7's
+  Gemini preset can use RubyLLM's native Gemini protocol, which sends the placeholder itself
+  (call by @josh-sanders, 2026-12-03).
 - **Bounded turns.** Sure drives the turn and RubyLLM runs the tools, a product decision with the
   spike's evidence on both sides (section 8.4). The driver bounds the turn twice: at most `Setting.ai_max_tool_rounds` rounds, with the last
   round sent without tools so the model must answer, and at most `Setting.ai_response_timeout`
@@ -1760,6 +1765,13 @@ overridden by a family.
 
 ### 8.4 `Ai::Conversation` — chat
 
+> **PR 6's delivery plan is [`pr-6-chat.md`](pr-6-chat.md)** (2026-12-03). Where it differs, it wins: the
+> driver is `complete` (not a loop of `step`); history uses a RubyLLM provider slug per endpoint,
+> `with_context_budget` and `with_compaction` instead of `HistoryTrimmer`; one `Message` model
+> with the gem's `role` replaces STI; `messages.status`, the pending bubble and the server-side
+> watchdog go; approvals ship in PR 6 (destructive tools ask by default); a message sent
+> mid-turn joins the running turn (`steer: true`).
+
 Chat isn't a generation: it streams, calls tools in rounds and continues a history. A tool loop
 has three parts, and they're owned in different places:
 
@@ -2043,6 +2055,10 @@ ActiveSupport::Notifications.subscribe("compare.ai_shadow", Ai::Instrumentation:
   llama.cpp), and local models have no price. No backfill, no display, and Sure pays one
   INSERT in a savepoint per attempt — the price of not fighting framework internals on the
   very path PR 6 rebuilds (spike: "the usage ledger writes rows for each attempt").
+  Sure does depend on it, though: RubyLLM's `NativeContent` reads each message's usage rows to
+  decide whose reasoning and signatures to strip, so it isn't only a log. PR 6 replaces 2a's
+  "never create `ruby_llm_usages`" rule, owns the rows by the family, and keeps generations off
+  it if `Usage.ledger = nil` allows ([`pr-6-chat.md`](pr-6-chat.md)).
 - **A row per request, shown per call** (call by @josh-sanders during development of PR #4440). An `.ai` event wraps a whole call, so
   RubyLLM's retries and the `auto` chain's resends inside it would go uncounted: in the spike,
   four requests were one event with the last one's tokens, and an answer the chain rejects as
@@ -2315,7 +2331,7 @@ and a PDF import.
 
   | Work | Record | Change |
   |---|---|---|
-  | Chat response | `AssistantMessage` | `cancelled` added to `Message`'s `status` enum (a string column, no migration) |
+  | Chat response | The assistant `Message` | RubyLLM's own: `chats.cancelled` and the kept reply's `Message#cancelled?` (PR 6 drops `messages.status`; [`pr-6-chat.md`](pr-6-chat.md)) |
   | PDF import | `PdfImport` | `cancelled` added to `Import`'s `status` enum (a string column, no migration) |
   | Smart-fill, smart-configure | `RecurringTransaction::Suggestion`, new | A table: `recurring_transaction_id`, `family_id`, `mode` (`fill` or `configure`), `status` (`pending`, `complete`, `failed`, `cancelled`), `result` (jsonb). The controller creates one and enqueues the job; it's the `bill_setup` requester, and its `apply_ai` stores the result and broadcasts it, so a reload still shows it |
 
@@ -2762,7 +2778,7 @@ Any release can carry breaking changes. Each ships with a migration and an upgra
 | The `embed` route picks the vector adapter | `VECTOR_STORE_PROVIDER` defaulting from `LLM_PROVIDER` | The deprecated ENV path maps it | Check which adapter `embed` uses |
 | Smart-fill and smart-configure become asynchronous | Response shape of `smart_fills#create` and `smart_configurations#show` | System tests for both dialogs land first | The dialog shows progress |
 | `AssistantMessage` stores the route that served it | Adds a column the mobile API reads | Additive | — |
-| Chat storage moves onto RubyLLM 2.2's persisted chat | `acts_as_chat` / `acts_as_message` on Sure's `chats`/`messages`; new tables `ruby_llm_models`, `ruby_llm_tool_calls`, `ruby_llm_queued_messages`, `ruby_llm_usages`; `chats` gains `claim_token`, `claimed_until`, `cancelled` and a `ruby_llm_model_id` FK; `messages` gains the persisted-reply columns | Additive backfill seeds `ruby_llm_models`; Gemini's signatures move from `tool_calls.extra_content` into `ruby_llm_tool_calls` | — |
+| Chat storage moves onto RubyLLM 2.2's persisted chat (PR 6) | `acts_as_chat` / `acts_as_message` on Sure's `chats`/`messages`; new tables `ruby_llm_models`, `ruby_llm_tool_calls`, `ruby_llm_queued_messages`, `ruby_llm_usages`; `chats` gains `claim_token`, `claimed_until`, `cancelled`, `reply_error` and a `ruby_llm_model_id` FK; `messages` gains `role` and the persisted-reply columns. Dropped: the `tool_calls` table, `messages.type` (STI), `status`, `debug`, `provider_id`, `reasoning`, and `chats.error`, `instructions`, `latest_assistant_response_id` | Five migrations ([`pr-6-chat.md`](pr-6-chat.md#migrations)): tool rounds split into the shape RubyLLM replays, Gemini's signatures from `tool_calls.extra_content` into `ruby_llm_tool_calls`, `chats.error` into `reply_error`; the data move is irreversible | Stop workers and back up before migrating. The API keeps its fields (`type` is built from `role`) |
 | The route chooses the chat model | The API's `model` parameter on chats and messages is accepted and ignored | None | API clients: `model` in the response says which model served the turn |
 | Cancel statuses | `cancelled` added to `Import` and `Message` statuses; `RecurringTransaction::Suggestion` added | Additive (string enums) | — |
 | The ENV override of the family confidence threshold goes | `CATEGORIZATION_CONFIDENCE_THRESHOLD` | None | Set it on the categorization page |
@@ -3045,6 +3061,14 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 
    The results rewrite section 8.4's driver and `History`. A case that needs an upstream change
    goes to crmne/ruby_llm as an issue before PR 6 builds around it.
+
+   **Delivery plan:** [`pr-6-chat.md`](pr-6-chat.md) (2026-12-03): spikes A–E (Sure's real tables, the
+   driver and claims, history and bytes, live transports, a UI prototype), five migrations,
+   and four feature PRs continuing stack #5504 above #5896: 6a chat runs on RubyLLM, 6b Stop,
+   Retry and messages sent mid-turn, 6d the external assistant and chat's entry points, 6c ask
+   before a destructive change (after #5708). PR 6 deletes only the chat paths of
+   `Provider::Openai` and `Provider::Anthropic`; their config-reading remainder goes with PR 7
+   (calls by @josh-sanders, 2026-12-03).
 7. **Configuration in the database**, in four parts, each its own PR into `main` and each a
    release. PR 7 is the one PR built by layer and by feature at once: tables and a loader, the
    instance pages, and the family's consent page. Split by feature, each part replaces something
