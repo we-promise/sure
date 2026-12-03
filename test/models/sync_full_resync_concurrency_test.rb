@@ -47,9 +47,8 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
 
   private
     # Holds the sync's row lock in another connection, as its finalizer
-    # does, and completes the sync once the block has run or a second has
-    # passed, whichever is later; a caller that waits for the lock sees it
-    # finished.
+    # does, for a second and then completes the sync. The block must not wait
+    # for the lock; a caller that did would see the sync finished.
     def while_finalizing(sync)
       locked = Queue.new
       release = Queue.new
@@ -67,6 +66,8 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
       timer = Thread.new { sleep 1; release << true }
 
       result = yield
+      # SKIP LOCKED: the caller went on while the finalizer still held the row.
+      assert finalizer.alive?, "the caller waited for the finalizer's lock"
       timer.join
       finalizer.join
       result
