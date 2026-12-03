@@ -20,6 +20,9 @@ class TradesController < ApplicationController
     @account = accessible_accounts.find(params[:account_id])
 
     return unless require_account_permission!(@account)
+    # The type list offers a vest, which is recorded on its own screen. A post
+    # here that skipped the redirect in #new goes there too.
+    return redirect_to new_vest_path(account_id: @account.id) if create_params[:type] == "vest"
 
     # A deposit or withdrawal also books an entry on the other account, so that
     # account needs the same write permission, as in TransfersController#create.

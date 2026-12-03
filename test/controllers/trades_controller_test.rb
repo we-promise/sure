@@ -436,6 +436,16 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_url(created_entry.account)
   end
 
+  test "a vest posted to the trade form goes to the vest screen, saving nothing" do
+    assert_no_difference [ "Entry.count", "Trade.count" ] do
+      post trades_url(account_id: @entry.account_id), params: {
+        model: { type: "vest", date: Date.current, ticker: "NVDA (NASDAQ)", qty: 10, price: 10, currency: "USD" }
+      }
+    end
+
+    assert_redirected_to new_vest_path(account_id: @entry.account_id)
+  end
+
   test "creates trade sell entry" do
     assert_difference [ "Entry.count", "Trade.count" ], 1 do
       post trades_url(account_id: @entry.account_id), params: {
