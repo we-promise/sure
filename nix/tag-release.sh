@@ -75,7 +75,7 @@ git tag -a "$tag" -m "$message"
 
 # The tag must name the commit it points at: VERSION and the tree agree only if
 # the derived name survives a round-trip through git.
-resolved=$(git rev-parse --short "$tag")
+resolved=$(git rev-parse --short "$tag^{commit}")
 if [ "$resolved" != "$sha" ]; then
   echo "tag-release: $tag resolves to $resolved, expected $sha" >&2
   git tag -d "$tag" >/dev/null
