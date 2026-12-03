@@ -25,15 +25,16 @@ let
 
   shortCommit = if commit == null || commit == "" then null else builtins.substring 0 7 commit;
 
-  fullVersion = if shortCommit == null then release else "${release}+g${shortCommit}";
+  fullVersion = if shortCommit == null then release else "${release}.g${shortCommit}";
 
   # `.sure-version` is parsed by the application (`lib/calver.rb` wraps
-  # `Gem::Version`), and a RubyGems version allows no `+`: the full stamp
-  # "2026.11.30+bunq.1+g<sha>" raises `ArgumentError (Malformed version number
-  # string …)` on every page that renders `Sure.version` (the dashboard, via
-  # `pages/dashboard/_cashflow_preview`). Ship the calver only; the fork/tag
-  # identity stays in `passthru.version`, and the commit is BUILD_COMMIT_SHA.
-  appVersion = lib.head (lib.splitString "+" fullVersion);
+  # `Gem::Version`), and a RubyGems version accepts no `+`. The release identity
+  # therefore uses a dot: "2026.11.30.bunq.1", and the build appends
+  # ".g<shortsha>". Verified: `Gem::Version.new("2026.11.30.bunq.1.g16c0916")`
+  # is valid, while the same string with `+` raises
+  # `ArgumentError (Malformed version number string …)` — which is exactly what
+  # made every dashboard render 500.
+  appVersion = fullVersion;
 
   # Gems that ship payload the deployment never executes. `postInstall` runs after
   # buildRubyGem's install, so the gem keeps its spec and `lib/` (bundler can

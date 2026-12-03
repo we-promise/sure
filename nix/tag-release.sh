@@ -29,9 +29,9 @@ fi
 
 version=$(tr -d '[:space:]' < nix/VERSION)
 case "$version" in
-  *+bunq.*) ;;
+  *+bunq.* | *.bunq.*) ;;
   *)
-    echo "tag-release: nix/VERSION must be a fork release (<upstream>+bunq.<n>), got '$version'" >&2
+    echo "tag-release: nix/VERSION must be a fork release (<upstream>+bunq.<n> or .bunq.<n>), got '$version'" >&2
     exit 1
     ;;
 esac
