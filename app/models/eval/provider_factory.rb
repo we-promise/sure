@@ -73,7 +73,7 @@ class Eval::ProviderFactory
         end
       # The installed model's limits only when the eval runs that model on that server.
       budget = Ai::Config.current.models.find { _1.endpoint == installed && _1.name == model } if own_server
-      Eval::GenerationClient.new(endpoint:, model:, budget:, chat_provider:)
+      Eval::GenerationClient.new(endpoint:, model:, budget:, chat_provider:, fail_fast: config[:fail_fast].present?)
     end
 
     # As the transport reaches them: `…/v1`, `…/v1/` and `…:443/v1` are one server; `/TeamA` and `/teama` aren't.
@@ -94,6 +94,6 @@ class Eval::ProviderFactory
       end
 
       endpoint = jev.endpoint(url, api_key:, timeout_seconds: 30, parallel_requests: config[:concurrency])
-      Eval::GenerationClient.new(endpoint:, model:)
+      Eval::GenerationClient.new(endpoint:, model:, fail_fast: config[:fail_fast].present?)
     end
 end

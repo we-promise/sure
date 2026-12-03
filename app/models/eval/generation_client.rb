@@ -20,22 +20,23 @@ class Eval::GenerationClient
   end
 
   # endpoint: the Ai::Config::Endpoint the run measures; model: its model name; budget: the
-  # installed model whose context window, output limit and batch size the run keeps.
-  def initialize(endpoint:, model:, budget: nil, chat_provider: nil)
-    @endpoint, @model_name, @budget, @chat_provider = endpoint, model, budget, chat_provider
+  # installed model whose context window, output limit and batch size the run keeps; fail_fast: a
+  # batch whose answer is unusable fails at once, without the generation's bisection.
+  def initialize(endpoint:, model:, budget: nil, chat_provider: nil, fail_fast: false)
+    @endpoint, @model_name, @budget, @chat_provider, @fail_fast = endpoint, model, budget, chat_provider, fail_fast
   end
 
   # json_mode overrides every request's (the Langfuse runner forces strict on null-heavy batches).
   def auto_categorize(transactions:, user_categories:, json_mode: nil, **)
     respond(:categorize, json_mode) do
-      value = Ai::Generations::CategorizeTransactions.new(transactions:, categories: user_categories, family: nil).call!
+      value = Ai::Generations::CategorizeTransactions.new(transactions:, categories: user_categories, family: nil).call!(bisect: !@fail_fast)
       value[:categorizations].map { Categorization.new(**_1.slice(:transaction_id, :category_name, :confidence, :probabilities)) }
     end
   end
 
   def auto_detect_merchants(transactions:, user_merchants:, json_mode: nil, **)
     respond(:detect_merchants, json_mode) do
-      value = Ai::Generations::DetectMerchants.new(transactions:, merchants: user_merchants, family: nil).call!
+      value = Ai::Generations::DetectMerchants.new(transactions:, merchants: user_merchants, family: nil).call!(bisect: !@fail_fast)
       value[:merchants].map { DetectedMerchant.new(**_1.slice(:transaction_id, :business_name, :business_url)) }
     end
   end

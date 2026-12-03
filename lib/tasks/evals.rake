@@ -94,7 +94,7 @@ namespace :evals do
       model: model,
       name: run_name,
       status: "pending",
-      provider_config: split_config
+      provider_config: split_config.merge(fail_fast_config)
     )
 
     runner = runner_class_for(dataset, provider).new(eval_run)
@@ -943,6 +943,10 @@ namespace :evals do
         "split_ratio" => (ENV["SPLIT_RATIO"].presence || Eval::Runners::SampleSplit::DEFAULT_TRAIN_RATIO).to_f
       }
     end
+
+    # FAIL_FAST=1: no bisection of an unusable batch, and the run stops after
+    # Eval::Runners::Base::FAIL_FAST_BATCHES unusable batches in a row.
+    def fail_fast_config = ENV["FAIL_FAST"] == "1" ? { "fail_fast" => true } : {}
 
     def format_metric_value(value)
       case value
