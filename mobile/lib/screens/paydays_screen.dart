@@ -169,6 +169,8 @@ class _PaydayEditorState extends State<_PaydayEditor> {
   bool _saveFailed = false;
 
   Future<void> _apply({bool? enabled, PaySchedule? draft}) async {
+    // Also reached after the date picker closes, when this screen may be gone.
+    if (!mounted) return;
     setState(() {
       _enabled = enabled ?? _enabled;
       _draft = draft ?? _draft;
