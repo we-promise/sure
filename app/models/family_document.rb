@@ -3,6 +3,8 @@ class FamilyDocument < ApplicationRecord
   # Optional: a tax return or a contract belongs to the family, not to one
   # account. Only a document that names an account is filtered on it.
   belongs_to :account, optional: true
+  # Who uploaded it from the imports page; nil for a statement's search copy.
+  belongs_to :uploader, class_name: "User", optional: true
 
   has_one_attached :file
 
@@ -28,25 +30,21 @@ class FamilyDocument < ApplicationRecord
   scope :unattached, -> { where.not("metadata->>'cleanup_error' IS NULL") }
   scope :search_copies, -> { where("metadata->>'cleanup_error' IS NULL") }
 
-  # The documents a user may see: those on an account they can reach, and those with no account.
-  # The store is family-wide, so this is the only filter between members. A statement not yet
+  # The documents a user may read, among those whose indexing succeeded (an error or unreadable
+  # one has nothing usable): those on an account they can reach, and those with no account. The
+  # store is family-wide, so this is the only filter between members. A statement not yet
   # matched to an account follows AccountStatement#viewable_by?: statement managers only. Other
   # documents without an account (a tax return) are the whole family's, except a PDF processed
   # before documents recorded their statement: it carries only its document type and could come
-  # from any account, so nobody sees it.
-  scope :visible_to, ->(user) {
+  # from any account, so nobody reads it.
+  scope :readable_by, ->(user) {
     unlinked = where(account_id: nil).where.not(UNKNOWN_STATEMENT)
     unlinked = unlinked.where("metadata->>'account_statement_id' IS NULL") unless AccountStatement.statement_manager?(user)
 
     unlinked.or(where(account_id: Account.accessible_by(user).select(:id)))
+            .where(status: "ready")
   }
-  # Those whose indexing succeeded: an error or unreadable one has nothing usable.
-  scope :readable_by, ->(user) { visible_to(user).where(status: "ready") }
-  # Uploads from the imports page whose indexing failed lately. A PDF import's copy reports on its import.
-  scope :failed_uploads_visible_to, ->(user) {
-    visible_to(user).search_copies.where(status: "error", updated_at: 7.days.ago..)
-                    .where("metadata->>'pdf_import_id' IS NULL")
-  }
+  scope :failed_uploads_by, ->(user) { where(uploader: user, status: "error", updated_at: 7.days.ago..) }
 
   # Watches an asynchronous index until it settles (VectorStore::IndexStatusJob). The enqueue runs
   # after commit, so a queue failure must not fail the insert: the row and its file are already in
@@ -57,29 +55,17 @@ class FamilyDocument < ApplicationRecord
   INDEXING_CLAIM_TTL = 1.hour
 
   # Recovery for work whose job was lost: a copy still `processing` whose poll was lost (polling
-  # again is harmless), an upload whose enqueue raised, and an upload left pending with no live job.
+  # again is harmless), and an upload left pending with no live job, whether its enqueue raised or
+  # the queue lost the job.
   def self.requeue_index_polls
     where(status: "processing").find_each(&:poll_index_later)
-    where.not("metadata->>'enqueue_error' IS NULL")
-         .or(where(status: "pending", updated_at: ...INDEXING_CLAIM_TTL.ago))
-         .find_each(&:index_again_later)
+    where(status: "pending", updated_at: ...INDEXING_CLAIM_TTL.ago).find_each(&:index_again_later)
   end
 
   # Sends a kept upload to IndexFamilyDocumentJob again. The enqueue runs after the row lock is
   # released, so a queue error lands here and the sweep goes on to the next row.
   def index_again_later
-    resend = with_lock do
-      if metadata.to_h["enqueue_error"].present?
-        # The bytes were kept because the enqueue outcome was unknown. The marker stays until a
-        # job claims the row, so a rejected retry stays selectable.
-        next false unless status.in?(%w[pending error])
-
-        update!(status: "pending") unless status == "pending"
-        true
-      else
-        status == "pending" && !indexing_claimed? && updated_at < INDEXING_CLAIM_TTL.ago
-      end
-    end
+    resend = with_lock { status == "pending" && !indexing_claimed? && updated_at < INDEXING_CLAIM_TTL.ago }
     IndexFamilyDocumentJob.perform_later(self) if resend
   rescue StandardError => e
     DebugLogEntry.capture(
@@ -98,15 +84,9 @@ class FamilyDocument < ApplicationRecord
     with_lock do
       next false unless status == "pending" && !indexing_claimed?
 
-      update!(metadata: metadata.to_h.except("enqueue_error", "error")
-                                    .merge("indexing_since" => Time.current.iso8601))
+      update!(metadata: metadata.to_h.merge("indexing_since" => Time.current.iso8601))
       true
     end
-  end
-
-  # A job that has to wait (Ai::Error::Busy) gives the row back for its retry.
-  def release_indexing_claim!
-    with_lock { update!(metadata: metadata.to_h.except("indexing_since")) if status == "pending" }
   end
 
   def indexing_claimed?
@@ -145,10 +125,8 @@ class FamilyDocument < ApplicationRecord
   end
 
   # A retry before the terminal status commits must still find the bytes; a poll keeps them until
-  # the store reports a settled status. An uncertain enqueue keeps them until the retry actually
-  # indexes, so an accepted job must not purge them out from under that retry.
+  # the store reports a settled status.
   def purge_file_if_settled
-    return false if metadata.to_h["enqueue_error"].present?
     return false unless file.attached? && status.in?(%w[ready unreadable error])
 
     # Active Storage destroys the blob record before it deletes the stored file. If that delete
@@ -157,6 +135,21 @@ class FamilyDocument < ApplicationRecord
     file.blob.service.delete(file.blob.key)
     file.purge
     true
+  end
+
+  # Cleanup never changes the recorded result: a failed purge is retried by its own job.
+  def purge_settled_file
+    purge_file_if_settled
+  rescue StandardError => e
+    DebugLogEntry.capture(
+      category: "documents",
+      level: "warn",
+      message: "Couldn't purge the uploaded file for document: #{e.class}",
+      source: "FamilyDocument#purge_settled_file",
+      family: family,
+      metadata: { family_document_id: id }
+    )
+    VectorStore::PurgeDocumentFileJob.set(wait: 1.minute).perform_later(self)
   end
 
   def supported_extension?
