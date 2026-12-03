@@ -151,7 +151,7 @@ class Security::SchwabPreferenceTest < ActiveSupport::TestCase
   test "a weekday Schwab skipped is retried after the assigned provider's request failed" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
 
-    travel_to Time.zone.parse("2026-11-20 18:00") do
+    travel_to Time.zone.parse("2026-11-10 18:00") do
       week = Date.new(2026, 11, 2)..Date.new(2026, 11, 6)
       tuesday = Date.new(2026, 11, 3)
       @schwab.expects(:fetch_security_prices).once
@@ -170,6 +170,49 @@ class Security::SchwabPreferenceTest < ActiveSupport::TestCase
 
       # Nothing is pending any more, so a third sync asks neither provider.
       @security.import_provider_prices(start_date: Date.new(2026, 11, 5), end_date: week.last)
+    end
+  end
+
+  test "a skipped weekday stays pending while the assigned provider is unavailable" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Security.stubs(:provider_for).with("yahoo_finance").returns(nil)
+
+    travel_to Time.zone.parse("2026-11-10 18:00") do
+      week = Date.new(2026, 11, 2)..Date.new(2026, 11, 6)
+      @schwab.expects(:fetch_security_prices)
+        .returns(provider_success_response(week.reject { |d| d == Date.new(2026, 11, 3) }.map { |d| price_on(d, 350.00) }))
+
+      @security.import_provider_prices(start_date: week.first, end_date: week.last)
+
+      assert_equal [ Date.new(2026, 11, 3) ], @security.pending_assigned_refetch_dates
+    end
+  end
+
+  test "a pending weekday after an import's window stays pending" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Setting.schwab_preferred = false
+
+    travel_to Time.zone.parse("2026-11-10 18:00") do
+      @security.record_pending_assigned_refetch_dates([ Date.new(2026, 11, 6) ])
+      @assigned.expects(:fetch_security_prices)
+        .returns(provider_success_response((Date.new(2026, 11, 2)..Date.new(2026, 11, 4)).map { |d| price_on(d, 355.00) }))
+
+      @security.import_provider_prices(start_date: Date.new(2026, 11, 2), end_date: Date.new(2026, 11, 4))
+
+      assert_equal [ Date.new(2026, 11, 6) ], @security.pending_assigned_refetch_dates
+    end
+  end
+
+  test "a pending weekday is given up on once it is older than the retry window, however often it is retried" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    tuesday = Date.new(2026, 11, 3)
+
+    travel_to Time.zone.parse("2026-11-10 18:00") do
+      @security.record_pending_assigned_refetch_dates([ tuesday ])
+    end
+
+    travel_to tuesday + Security::ASSIGNED_REFETCH_DAYS.days + 1.day do
+      assert_empty @security.pending_assigned_refetch_dates
     end
   end
 

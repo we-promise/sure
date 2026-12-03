@@ -5,9 +5,11 @@ module Security::Provided
   # so a provider that later extends its history back is asked again.
   PREFERRED_HISTORY_FLOOR_TTL = 30.days
 
-  # How long weekdays the preferred provider carried forward wait for a
-  # successful request to the assigned provider before they are given up on.
-  ASSIGNED_REFETCH_TTL = 30.days
+  # How far back a weekday the preferred provider carried forward is kept
+  # waiting for a successful request to the assigned provider. Counted from the
+  # day itself, so retrying does not extend it, and it bounds how far a pending
+  # day widens the assigned provider's request.
+  ASSIGNED_REFETCH_DAYS = 14
 
   SecurityInfoMissingError = Class.new(StandardError)
 
@@ -323,15 +325,22 @@ module Security::Provided
   end
 
   def pending_assigned_refetch_dates
-    Array(Rails.cache.read(pending_assigned_refetch_key))
+    retainable_refetch_dates(Array(Rails.cache.read(pending_assigned_refetch_key)))
   end
 
   def record_pending_assigned_refetch_dates(dates)
+    dates = retainable_refetch_dates(dates)
+
     if dates.empty?
       Rails.cache.delete(pending_assigned_refetch_key)
     else
-      Rails.cache.write(pending_assigned_refetch_key, dates.sort, expires_in: ASSIGNED_REFETCH_TTL)
+      Rails.cache.write(pending_assigned_refetch_key, dates, expires_in: ASSIGNED_REFETCH_DAYS.days)
     end
+  end
+
+  def retainable_refetch_dates(dates)
+    cutoff = ASSIGNED_REFETCH_DAYS.days.ago.to_date
+    dates.select { |date| date >= cutoff }.uniq.sort
   end
 
   def pending_assigned_refetch_key
@@ -473,21 +482,24 @@ module Security::Provided
       record_preferred_history_floor(preferred_importer.first_price_on)
     end
 
+    # Weekdays the preferred provider had no quote for are asked of the assigned
+    # one even when a later quote settled them. Recent ones stay pending until
+    # a request to the assigned provider covering them succeeds, so one that
+    # failed (or could not be made) is retried by a later import, whatever its
+    # window; a day neither provider has (a market holiday) is then asked about
+    # once and left carried.
+    pending = (pending_assigned_refetch_dates + carried_by_preferred).uniq
+
     unless price_data_provider.present?
+      record_pending_assigned_refetch_dates(pending)
       Rails.logger.warn("No provider configured for Security.import_provider_prices") if preferred.blank?
       return preferred ? [ preferred_count, nil ] : 0
     end
 
-    # Weekdays the preferred provider had no quote for are asked of the assigned
-    # one even when a later quote settled them. They stay pending until a
-    # request to the assigned provider succeeds, so one that failed is retried
-    # by a later import, whatever its window; a day neither provider has (a
-    # market holiday) is then asked about once and left carried.
-    pending = (pending_assigned_refetch_dates + carried_by_preferred).uniq
     assigned_start = [ start_date, pending.min ].compact.min
     importer = build_price_importer(price_data_provider, start_date: assigned_start, end_date:, clear_cache:, refetch_dates: pending)
     count = importer.import_provider_prices
-    record_pending_assigned_refetch_dates(importer.provider_error.present? ? pending : [])
+    record_pending_assigned_refetch_dates(importer.provider_error.present? ? pending : pending.select { |date| date > end_date })
 
     # A gap the assigned provider also cannot fill is only an error when the
     # preferred provider supplied no prices either.

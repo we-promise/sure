@@ -59,7 +59,9 @@ class Security::HealthChecker
     # when an admin disables a provider) with the generic "health_check_failed",
     # which then makes the bulk reactivation-on-re-enable in
     # Settings::HostingsController#update stop finding this security.
-    return if providers.empty?
+    # A preferred provider only stands in for an assigned one, so it does not
+    # make a security without one checkable.
+    return if provider.blank?
 
     if latest_provider_price
       handle_success

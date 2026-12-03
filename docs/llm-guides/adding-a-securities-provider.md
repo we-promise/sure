@@ -533,6 +533,12 @@ preferred provider can be tried first with `Security#preferred_price_provider`
   assigned provider alone. The preferred pass keeps its own history floor
   (`Security#preferred_history_floor`, cached for 30 days) instead of
   `first_provider_price_on`, which records the assigned provider's history.
+  Weekdays the preferred pass carried forward are asked of the assigned
+  provider; those from the last `ASSIGNED_REFETCH_DAYS` stay pending in the
+  cache until a request covering them succeeds.
+- **Health checks:** a verified preferred provider can keep a security online
+  when its assigned provider fails, but a security with no assigned provider is
+  not checked at all, as before.
 
 A request budget kept in `Rails.cache` (Schwab's per-minute budget, Tiingo's
 hourly one) is shared across web and worker processes only when `REDIS_URL` is

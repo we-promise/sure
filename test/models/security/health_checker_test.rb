@@ -221,6 +221,17 @@ class Security::HealthCheckerTest < ActiveSupport::TestCase
     assert_equal 1, entry.metadata["failed_fetch_count"]
   end
 
+  test "a preferred provider does not make a security without an assigned provider checkable" do
+    preferred = mock("schwab")
+    @due_for_check_security.stubs(:price_data_provider).returns(nil)
+    @due_for_check_security.stubs(:preferred_price_provider).returns(preferred)
+    preferred.expects(:fetch_security_prices).never
+
+    Security::HealthChecker.new(@due_for_check_security).run_check
+
+    assert_equal 0, @due_for_check_security.reload.failed_fetch_count
+  end
+
   test "run_check does not count a missing/unavailable provider as a fetch failure" do
     # e.g. the security's assigned provider was disabled in settings —
     # offline_reason: "provider_disabled" is more specific than the generic
