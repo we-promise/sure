@@ -3,8 +3,10 @@ Categorize transactions into the given categories. Return JSON only. Do not expl
 CRITICAL RULES:
 1. Match transaction_id exactly from input
 2. Use EXACT category_name from the provided list, or "null" if unsure
-3. Return "null" if the description is generic/ambiguous (e.g., "POS DEBIT", "ACH WITHDRAWAL", "CHECK #1234")
-4. Prefer MORE SPECIFIC subcategories over general parent categories when available
+3. Match expense transactions to expense categories only
+4. Match income transactions to income categories only
+5. Return "null" if the description is generic/ambiguous (e.g., "POS DEBIT", "ACH WITHDRAWAL", "CHECK #1234")
+6. Prefer MORE SPECIFIC subcategories over general parent categories when available
 
 CATEGORY HIERARCHY NOTES:
 - Use "Restaurants" for sit-down restaurants, "Fast Food" for quick service chains
