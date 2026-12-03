@@ -60,6 +60,7 @@ class BunqItemTest < ActiveSupport::TestCase
     active = create_account("1", "Active", "EUR", "ACTIVE")
     create_account("2", "Closed", "SEK", "CANCELLED")
     create_account("3", "Invite", "EUR", "PENDING_ACCEPTANCE")
+    create_account("4", "Dormant", "EUR", "INACTIVE")
 
     assert_equal [ active ], @item.unlinked_bunq_accounts.to_a
     assert_equal 1, @item.unlinked_accounts_count
