@@ -331,7 +331,7 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
     client = mock
     client.expects(:chat).never
     processor = build_processor_for(client, processing_mode: :auto)
-    Pdf::TextExtractor.stubs(:pages).with(@pdf_content).returns([ "", " \n" ])
+    Pdf::TextExtractor.stubs(:pages).with(@pdf_content).returns([ "", " \n", "\u00A0" ])
     processor.expects(:process_with_vision).returns([ expected, nil ])
 
     assert_equal expected, processor.process
