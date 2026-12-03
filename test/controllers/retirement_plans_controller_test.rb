@@ -132,6 +132,32 @@ class RetirementPlansControllerTest < ActionDispatch::IntegrationTest
     assert_equal 85, winner.reload.end_age
   end
 
+  # A double submit of a saved plan would otherwise leave the union of both
+  # requests' funding accounts.
+  test "a save of a saved plan locks it before changing it" do
+    plan = RetirementPlan.create!(user: @user, end_age: 90)
+    RetirementPlan.stubs(:for).returns(plan)
+    # Seeding takes the lock again later; only the first one is under test.
+    plan.stubs(:lock!).returns(plan)
+    plan.expects(:lock!).with { plan.end_age == 90 }.returns(plan)
+
+    patch retirement_plan_url, params: { retirement_plan: { end_age: "85" } }
+
+    assert_redirected_to retirement_plan_path
+    assert_equal 85, plan.reload.end_age
+  end
+
+  test "a first save does not lock a plan that is not saved yet" do
+    plan = RetirementPlan.new(user: @user)
+    RetirementPlan.stubs(:for).returns(plan)
+    plan.stubs(:lock!).returns(plan)
+    plan.expects(:lock!).with { plan.new_record? }.never
+
+    assert_difference "RetirementPlan.count", 1 do
+      patch retirement_plan_url, params: { retirement_plan: { end_age: "85" } }
+    end
+  end
+
   test "a user id in the request is ignored" do
     patch retirement_plan_url, params: { retirement_plan: { user_id: @other.id, safe_withdrawal_rate_percent: "5" } }
 
