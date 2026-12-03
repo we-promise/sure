@@ -257,7 +257,7 @@ class AkahuItemsController < ApplicationController
       return t("akahu_items.setup_accounts.no_credentials") unless akahu_item.credentials_configured?
 
       provider = akahu_item.akahu_provider
-      accounts = AkahuAccount::PortfolioSplitter.expand(provider.get_accounts)
+      accounts = AkahuAccount::PortfolioSplitter.expand(provider.get_accounts, previous: akahu_item.synthetic_account_payloads)
       accounts.each do |account_data|
         account = account_data.with_indifferent_access
         account_id = account[:_id].presence || account[:id].presence

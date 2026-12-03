@@ -133,6 +133,21 @@ class AkahuAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal [ [ BigDecimal("100000"), "NZD" ] ], pinned.pluck(:amount, :currency)
   end
 
+  test "closes a fund's holding once when the fund is reported at zero" do
+    fund = { "name" => "Global 100", "value" => 103_157.91, "shares" => 914_568, "fund_id" => "143705" }
+    akahu_account = build_synthetic_account(portfolio: [ fund ])
+    account = link_account(akahu_account)
+    AkahuAccount::HoldingsProcessor.new(akahu_account).process
+    assert_equal 1, account.current_holdings.count
+
+    akahu_account.update!(raw_payload: { "_id" => akahu_account.account_id, "meta" => { "portfolio" => [ fund.merge("value" => 0, "shares" => 0) ] } })
+    AkahuAccount::HoldingsProcessor.new(akahu_account).process
+    AkahuAccount::HoldingsProcessor.new(akahu_account).process
+
+    assert_empty account.reload.current_holdings
+    assert_equal [ BigDecimal("0") ], account.holdings.pluck(:qty)
+  end
+
   test "omits cost basis when lifetime returns exceed remaining value" do
     akahu_account = build_synthetic_account(
       portfolio: [ {

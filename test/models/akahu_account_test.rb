@@ -118,6 +118,18 @@ class AkahuAccountTest < ActiveSupport::TestCase
     assert_includes linkable, @account
   end
 
+  test "a multi-fund account sold down to one fund is still offered as its fund" do
+    parent, *funds = create_split_portfolio
+    payload = parent.raw_payload.deep_dup
+    payload["meta"]["portfolio"] = payload["meta"]["portfolio"].first(1)
+    parent.update!(raw_payload: payload)
+
+    linkable = @item.linkable_akahu_accounts
+
+    refute_includes linkable, parent
+    funds.each { |fund| assert_includes linkable, fund }
+  end
+
   private
     def create_split_portfolio
       payload = {

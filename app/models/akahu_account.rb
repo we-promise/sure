@@ -50,8 +50,8 @@ class AkahuAccount < ApplicationRecord
   end
 
   # A multi-fund account whose funds are offered as separate accounts.
-  def split_parent?
-    !synthetic? && AkahuAccount::PortfolioSplitter.new(raw_payload).split?
+  def split_parent?(previous = akahu_item.synthetic_account_payloads)
+    !synthetic? && AkahuAccount::PortfolioSplitter.new(raw_payload, previous: previous).split?
   end
 
   def suggested_account_type

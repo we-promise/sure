@@ -56,7 +56,7 @@ class AkahuItem::Importer
 
     def import_accounts(accounts_data)
       stats = { updated: 0, created: 0, failed: 0 }
-      accounts = AkahuAccount::PortfolioSplitter.expand(accounts_data[:items])
+      accounts = AkahuAccount::PortfolioSplitter.expand(accounts_data[:items], previous: akahu_item.synthetic_account_payloads)
       linked_account_ids = akahu_item.akahu_accounts.joins(:account_provider).pluck(:account_id).map(&:to_s)
       all_existing_ids = akahu_item.akahu_accounts.pluck(:account_id).map(&:to_s)
 
