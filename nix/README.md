@@ -27,7 +27,7 @@ $ nix flake check              # build + rubocop + brakeman + biome, no database
 | `overlays.default` | adds `pkgs.sure`, so `services.sure.package = pkgs.sure` is the same build |
 | `lib.mkApp` | build with a caller's nixpkgs/commit/version — `sure.lib.mkApp { pkgs; version = "2026.12.1"; }` |
 | `nixosModules.default` | `services.sure.*` |
-| `checks.<system>` | `package`, `formatting`, `module-eval`, `boot` (nixosTest, needs KVM), `source-entries`, `gemset-drift`, `ruby-version`, `rubocop`, `brakeman`, `biome` |
+| `checks.<system>` | `package` (build only), `package-runs` (executes `bin/sure --version` and the role binaries), `formatting`, `module-eval`, `boot` (nixosTest, needs KVM), `source-entries`, `gemset-drift`, `ruby-version`, `rubocop`, `brakeman`, `biome` |
 | `devShells`, `formatter` | dev shell and `nixfmt` |
 
 ## NixOS module
@@ -108,7 +108,7 @@ inputs.sure.url = "git+ssh://git@github.com/Finkregh/sure?ref=refs/tags/v2026.12
   can therefore land without a release decision).
 - A tag input pins the tagged commit; bumping means tagging again and running
   `nix flake update sure` (after force-moving a tag, add `--refresh`).
-- Only a `path:` input has no revision, so the build cannot append `+g<sha>`; the
+- Only a `path:` input has no revision, so the build cannot append `.g<sha>`; the
   stamp then falls back to `nix/VERSION` alone. For local iteration prefer
   `git+file:/path/to/sure?ref=local-deployment`, which keeps `rev`/`dirtyRev`.
 - `nix/VERSION` is the release identity; the build appends the commit, so a tag
@@ -198,24 +198,31 @@ packaging without patching this flake.
 
 ## Version and release tags
 
-`nix/VERSION` holds the release identity (`<upstream>+bunq.<n>`), the package
-reports `<VERSION>+g<shortsha>` as `passthru.version`, and `nix/tag-release.sh`
-creates the matching annotated tag:
+`nix/VERSION` holds the release identity (`<upstream>.bunq.<n>`), the package
+reports `<VERSION>.g<shortsha>` as `passthru.version` and in
+`share/sure/.sure-version`, and `nix/tag-release.sh` creates the matching
+annotated tag:
 
 ```console
-$ ./nix/tag-release.sh --dry-run   # v2026.11.30+bunq.1.g2aa969e
+$ ./nix/tag-release.sh --dry-run   # v2026.11.30.bunq.1.g2aa969e
 $ ./nix/tag-release.sh             # refuses an uncommitted flake/nix tree
 ```
 
-`share/sure/.sure-version` deliberately holds the **calver only**
-(`2026.11.30`), not the full stamp: the application parses that file with
-`lib/calver.rb`, which wraps `Gem::Version`, and a RubyGems version accepts no
-`+`. Shipping `2026.11.30+bunq.1+g<sha>` there raises
-`ArgumentError (Malformed version number string …)` on every page that renders
-`Sure.version` — the dashboard, via `pages/dashboard/_cashflow_preview`. The fork
-identity stays in `passthru.version`/the tag and the commit travels in
-`BUILD_COMMIT_SHA` and in the backup stamp (`.sure-runtime`), which records
-`SURE_VERSION` and `SURE_COMMIT` separately.
+`share/sure/.sure-version` holds the **full** identity
+(`2026.11.30.bunq.1.g<shortsha>`), parseable by the application: `lib/calver.rb`
+wraps `Gem::Version`, and a RubyGems version accepts no `+`. That is why the
+release identity uses dots — `Gem::Version.new("2026.11.30.bunq.1.g16c0916")` is
+valid, while the `+` spelling raises `ArgumentError (Malformed version number
+string …)` on every page that renders `Sure.version` (the dashboard, via
+`pages/dashboard/_cashflow_preview`). `passthru.version` reports the same string,
+`BUILD_COMMIT_SHA` carries the full commit, and the backup stamp
+(`.sure-runtime`) records `SURE_VERSION` and `SURE_COMMIT` separately.
+
+`$out/bin/sure` sets `BUNDLE_GEMFILE` to `share/bundle/Gemfile` — the bundler
+inputs are not in `share/sure`, so pointing at the app tree fails with
+`Bundler::GemfileNotFound`. `checks.<system>.package-runs` executes
+`bin/sure --version` to keep that honest, and `sure-setup` copies the same three
+files into the writable app root for the units.
 
 ## Source filter
 
