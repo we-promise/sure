@@ -393,9 +393,149 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='preview']", text: "", exact_text: true, visible: :all
   end
 
+  test "the bracket buttons build a group" do
+    amount = find("[data-money-field-target='amount']")
+    amount.click
+    find("button[aria-label='Show calculator']").click
+
+    amount.send_keys "2"
+    find("button[aria-label='Multiply']").click
+    find("button[aria-label='Open bracket']").click
+    amount.send_keys "3"
+    find("button[aria-label='Add']").click
+    amount.send_keys "4"
+    find("button[aria-label='Close bracket']").click
+
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "2*(3+4)" }
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 14.00"
+    assert_selector "[data-money-field-target='amount']:focus"
+  end
+
+  test "a bracket left open is named after leaving, = or Enter, never completed" do
+    amount = find("[data-money-field-target='amount']")
+    amount.click
+    find("button[aria-label='Show calculator']").click
+    amount.send_keys "2*(3+4"
+    # While typing, the open group previews as if closed.
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 14.00"
+
+    find("button[aria-label='Calculate']").click
+    assert_finished_with_hint "2*(3+4", "Close the bracket"
+
+    amount.send_keys ")"
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+    amount.send_keys :backspace, :enter
+    assert_finished_with_hint "2*(3+4", "Close the bracket"
+    assert_current_path new_transaction_path
+
+    amount.send_keys :tab
+    assert_finished_with_hint "2*(3+4", "Close the bracket"
+
+    # Back in the field, the text is being typed again and previews as before.
+    amount.click
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 14.00"
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+    amount.send_keys ")"
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 14.00"
+  end
+
+  test "a trailing operator or separator is named after leaving, never dropped" do
+    amount = find("[data-money-field-target='amount']")
+    [ "12+", "12+4*", "2*(3+", "12−" ].each do |text|
+      amount.fill_in with: ""
+      amount.send_keys text
+      amount.send_keys :tab
+      assert_finished_with_hint text.tr("−", "-"), "Finish the expression"
+    end
+
+    # A trailing separator reads on its own ("12."), so it is no hint.
+    amount.fill_in with: ""
+    amount.send_keys "12+4.", :tab
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "16.00" }
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+
+    # More closing brackets than opening ones cannot be finished by adding.
+    amount.fill_in with: ""
+    amount.send_keys "(2+3))", :tab
+    assert_finished_with_hint "(2+3))", "Not a valid amount"
+  end
+
+  test "parentheses and other expressions round exactly like the bare amount" do
+    amount = find("[data-money-field-target='amount']")
+    tiny = "0.0049999999999999999999"
+    [ tiny, "(#{tiny})", "#{tiny}+0", "#{tiny}*1" ].each do |text|
+      amount.fill_in with: ""
+      amount.send_keys text
+      if text.match?(/[+*]/)
+        assert_selector "[data-money-field-target='preview']", exact_text: "= 0.00"
+      end
+      # The submitted value, read before leaving the field.
+      assert_equal "0.00", submitted_amount, text
+      amount.send_keys :tab
+      assert_selector("[data-money-field-target='amount']") { |input| input.value == "0.00" }
+    end
+  end
+
+  test "a pasted group reads as the same text typed, in every currency" do
+    amount = find("[data-money-field-target='amount']")
+    { "USD" => [ "(25)", "+(25)", "( 25 )", "(25.50)" ],
+      "EUR" => [ "(25)", "+(25)", "( 25 )", "(25,50)", "(25.50)" ],
+      "JPY" => [ "(25)", "+(25)", "( 25 )" ] }.each do |currency, texts|
+      choose_currency currency
+      texts.each do |text|
+        amount.fill_in with: ""
+        amount.send_keys text, :tab
+        typed = submitted_amount
+
+        amount.fill_in with: ""
+        paste_into amount, text
+        amount.send_keys :tab
+        assert_equal typed, submitted_amount, "#{currency} #{text}"
+        assert_operator typed.to_d, :>, 0, "#{currency} #{text}"
+      end
+    end
+  end
+
+  test "pasted parentheses with a currency symbol or grouping stay negative" do
+    amount = find("[data-money-field-target='amount']")
+    { "$(25)" => "-25.00", "(1,200.00)" => "-1200.00", "(1,200)" => "-1200.00", "(25) €" => "-25.00" }.each do |text, value|
+      amount.fill_in with: ""
+      paste_into amount, text
+      assert_selector("[data-money-field-target='amount']") { |input| input.value == value }
+    end
+  end
+
   private
     def choose_currency(code)
       find("select[name='entry[currency]']").find("option[value='#{code}']").select_option
       assert_selector "[data-money-field-separator-currency-value='#{code}']"
+    end
+
+    def assert_finished_with_hint(value, hint)
+      assert_selector("[data-money-field-target='amount']") { |input| input.value == value }
+      assert_selector "[data-money-field-target='hint']", exact_text: hint
+      assert_selector "[data-money-field-target='preview']", text: "", exact_text: true, visible: :all
+      assert_selector "[data-money-field-target='amount']:invalid"
+    end
+
+    # The value the form submits, after the field's own formdata handler.
+    def submitted_amount
+      page.evaluate_script(<<~JS)
+        new FormData(document.querySelector("[data-money-field-target='amount']").form).get("entry[amount]")
+      JS
+    end
+
+    # Fires a real paste event, as for text copied from a statement.
+    def paste_into(input, text)
+      page.execute_script(<<~JS, input, text)
+        const [input, text] = arguments
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        input.focus()
+        if (input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))) {
+          input.setRangeText(text, input.selectionStart, input.selectionEnd, "end")
+          input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
+        }
+      JS
     end
 end

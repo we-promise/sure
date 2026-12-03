@@ -249,6 +249,15 @@ class IncomeStatement
       included_account_ids:).reportable_transactions
   end
 
+  # The accounts these reports count; nil means every family account.
+  def included_account_ids
+    @included_account_ids ||= if @accounts
+      @accounts.pluck(:id)
+    elsif user
+      user.finance_accounts.pluck(:id)
+    end
+  end
+
   private
     ScopeTotals = Data.define(:transactions_count, :income_money, :expense_money, :invested_money)
     PeriodTotal = Data.define(:classification, :total, :currency, :category_totals)
@@ -390,14 +399,6 @@ class IncomeStatement
       @category_stats[interval] ||= Rails.cache.fetch([
         "income_statement", "category_stats", CategoryStats::CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION, family.id, user&.id, interval, included_account_ids_hash, *cache_freshness_key
       ]) { CategoryStats.new(family, interval:, account_ids: included_account_ids).call }
-    end
-
-    def included_account_ids
-      @included_account_ids ||= if @accounts
-        @accounts.pluck(:id)
-      elsif user
-        user.finance_accounts.pluck(:id)
-      end
     end
 
     def included_account_ids_hash
