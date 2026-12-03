@@ -125,30 +125,35 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal Date.new(2027, 1, 5), top.intro_apr_expires_on
   end
 
-  # The card refuses an intro missing a part, so the import keeps the APR and drops the intro.
+  # The card refuses an intro missing a part, so the import drops the intro.
+  # The APR it leaves follows what the export says about the rate in force:
+  # an end date with no usable rate after leaves it unknown, a rate after with
+  # no readable end date has already taken over, and a card with no intro
+  # keeps its APR.
   test "imports a credit card without an intro that is missing a part" do
     intros = {
-      "Expiry Only" => { apr: "0", intro_apr_expires_on: "2027-01-05" },
-      "Step-up Only" => { apr: "0", after_intro_apr: "22.9" },
-      "Intro Without APR" => { intro_apr_expires_on: "2027-01-05", after_intro_apr: "22.9" },
-      "Unreadable Expiry" => { apr: "0", intro_apr_expires_on: "not-a-date", after_intro_apr: "22.9" },
-      "Unreadable Step-up" => { apr: "0", intro_apr_expires_on: "2027-01-05", after_intro_apr: "abc" },
-      "Whole Intro" => { apr: "0", intro_apr_expires_on: "2027-01-05", after_intro_apr: "22.9" }
+      "Expiry Only" => [ { apr: "0", intro_apr_expires_on: "2027-01-05" }, nil ],
+      "Unreadable Expiry Only" => [ { apr: "0", intro_apr_expires_on: "not-a-date" }, nil ],
+      "Unreadable Step-up" => [ { apr: "0", intro_apr_expires_on: "2027-01-05", after_intro_apr: "abc" }, nil ],
+      "Intro Without APR" => [ { intro_apr_expires_on: "2027-01-05", after_intro_apr: "22.9" }, nil ],
+      "Step-up Only" => [ { apr: "0", after_intro_apr: "22.9" }, BigDecimal("22.9") ],
+      "Unreadable Expiry" => [ { apr: "0", intro_apr_expires_on: "not-a-date", after_intro_apr: "22.9" }, BigDecimal("22.9") ],
+      "No Intro" => [ { apr: "19.9" }, BigDecimal("19.9") ]
     }
-    ndjson = build_ndjson(intros.map.with_index do |(name, intro), index|
+    records = intros.map.with_index do |(name, (intro, _)), index|
       { type: "Account", data: { id: "card-intro-#{index}", name: name, balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", annual_fee: "45" }.merge(intro) } }
-    end)
+    end
+    records << { type: "Account", data: { id: "card-intro-whole", name: "Whole Intro", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", apr: "0", intro_apr_expires_on: "2027-01-05", after_intro_apr: "22.9" } } }
 
-    Family::DataImporter.new(@family, ndjson).import!
+    Family::DataImporter.new(@family, build_ndjson(records)).import!
 
-    intros.keys.without("Whole Intro").each do |name|
+    intros.each do |name, (_, apr)|
       card = @family.accounts.find_by!(name: name).accountable
       assert_nil card.intro_apr_expires_on, name
       assert_nil card.after_intro_apr, name
+      apr.nil? ? assert_nil(card.apr, name) : assert_equal(apr, card.apr, name)
       assert_equal BigDecimal("45"), card.annual_fee, name
     end
-    assert_equal 0, @family.accounts.find_by!(name: "Expiry Only").accountable.apr
-    assert_nil @family.accounts.find_by!(name: "Intro Without APR").accountable.apr
 
     whole = @family.accounts.find_by!(name: "Whole Intro").accountable
     assert_equal 0, whole.apr

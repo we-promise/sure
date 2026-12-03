@@ -363,8 +363,15 @@ class Family::DataImporter
       end
 
       # An intro missing its end date, its rate after or the APR it starts
-      # from is one the card would refuse, so it goes and the APR stays.
+      # from is one the card would refuse, so it goes. A rate after with no
+      # readable end date becomes the APR, as clearing the end date does on the
+      # card; an end date with no usable rate after leaves the APR unknown.
       if accountable.is_a?(CreditCard) && !(accountable.intro_apr_expires_on && accountable.after_intro_apr && accountable.apr)
+        if accountable.after_intro_apr && accountable.intro_apr_expires_on.nil?
+          accountable.apr = accountable.after_intro_apr
+        elsif accountable.intro_apr_expires_on_before_type_cast.present?
+          accountable.apr = nil
+        end
         accountable.after_intro_apr = nil
         accountable.intro_apr_expires_on = nil
       end
