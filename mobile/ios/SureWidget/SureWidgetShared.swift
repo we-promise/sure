@@ -61,6 +61,7 @@ enum SureWidgetStore {
     private static let configFile = "sure-widget-config.json"
     private static let snapshotFile = "sure-widget-snapshot.json"
     private static let generationFile = "sure-widget-generation.json"
+    private static let refreshFailureFile = "sure-widget-refresh-failure.json"
 
     static func candidateGroups() -> [String] {
         var groups: [String] = []
@@ -108,6 +109,22 @@ enum SureWidgetStore {
         guard (snapshot.generation ?? 0) == currentGeneration() else { return }
         write(snapshot, to: snapshotFile)
     }
+
+    /// Records that a widget fetch just failed (offline, server error or a
+    /// rejected key). A snapshot saved before this is no longer reused as
+    /// live data, so the refresh button's failure reaches the next timeline.
+    static func recordRefreshFailure() {
+        write(RefreshFailure(at: Date()), to: refreshFailureFile)
+    }
+
+    /// Whether a widget fetch failed at or after `date`. Both times are saved
+    /// in whole seconds, so a failure in the same second counts as after.
+    static func refreshFailed(since date: Date) -> Bool {
+        guard let failedAt = read(RefreshFailure.self, from: refreshFailureFile)?.at else { return false }
+        return failedAt >= date
+    }
+
+    private struct RefreshFailure: Codable { var at: Date }
 
     private static func read<T: Decodable>(_ type: T.Type, from name: String) -> T? {
         guard let url = containerURL()?.appendingPathComponent(name),
@@ -225,8 +242,10 @@ enum SureWidgetAPI {
         } catch SureWidgetFetchError.unauthorized {
             // The key was revoked or lacks access: ask for a new one instead of
             // showing old balances.
+            SureWidgetStore.recordRefreshFailure()
             return (nil, false, true)
         } catch {
+            SureWidgetStore.recordRefreshFailure()
             // Same check on failure: after a logout, don't fall back to the
             // previous account's saved balances.
             guard SureWidgetStore.currentGeneration() == generation else { return (nil, false, true) }

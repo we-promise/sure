@@ -71,9 +71,12 @@ struct AccountsProvider: AppIntentTimelineProvider {
         let config = SureWidgetStore.loadConfig()
         // Fail closed like the app: mask unless the app said not to.
         let hideBalances = config?.hideBalances ?? true
-        // Reuse only data fetched from the server just now, not the app's cache.
+        // Reuse only data fetched from the server just now, not the app's cache,
+        // and not after a fetch failed since (e.g. the refresh button found the
+        // server offline or the key revoked): fetch again so that shows.
         if let saved = SureWidgetStore.loadSnapshot(), saved.cached != true,
-           Date().timeIntervalSince(saved.updatedAt) < reuseWindow {
+           Date().timeIntervalSince(saved.updatedAt) < reuseWindow,
+           !SureWidgetStore.refreshFailed(since: saved.updatedAt) {
             // Fresh data from the app or a refresh just now. Without a key the
             // widget can't refresh it itself, so show that.
             let hasKey = config?.apiKey?.isEmpty == false

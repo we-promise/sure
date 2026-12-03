@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../models/account.dart';
 import '../models/offline_transaction.dart';
 import '../models/transaction.dart';
 import 'offline_storage_service.dart';
@@ -496,22 +497,28 @@ class SyncService with ChangeNotifier {
     // A request that was in flight across a logout must not refill the cache
     // with the previous account's data (the widget may share that cache).
     final epoch = WidgetBridgeService.instance.epoch;
+    bool stillCurrent() => epoch == WidgetBridgeService.instance.epoch;
     try {
       final result =
           await _accountsService.getAllAccounts(accessToken: accessToken);
-      if (epoch != WidgetBridgeService.instance.epoch) {
+      if (!stillCurrent()) {
         return SyncResult(success: false, error: 'Signed out during sync');
       }
 
       if (result['success'] == true) {
-        final accountsList = result['accounts'] as List<dynamic>? ?? [];
-
-        // Clear and update local account cache
-        await _offlineStorage.clearAccounts();
-
         // The accounts list contains Account objects, not raw JSON
-        for (final account in accountsList) {
-          await _offlineStorage.saveAccount(account);
+        final accountsList =
+            (result['accounts'] as List<dynamic>? ?? []).cast<Account>();
+
+        // Replace the local account cache in one transaction, re-checking for
+        // a logout right before the write, so none of these rows can land
+        // after the next account's sync has refilled the cache.
+        final written = await _offlineStorage.replaceAccounts(
+          accountsList,
+          stillValid: stillCurrent,
+        );
+        if (!written) {
+          return SyncResult(success: false, error: 'Signed out during sync');
         }
 
         notifyListeners();

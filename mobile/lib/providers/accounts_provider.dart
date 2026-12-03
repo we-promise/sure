@@ -50,6 +50,10 @@ class AccountsProvider with ChangeNotifier {
           ? _netWorthFormatted
           : null;
 
+  /// When [widgetNetWorth] was loaded from the server (null when it is null).
+  /// The widget only takes a cached net worth newer than the one it has.
+  DateTime? get widgetNetWorthAt => widgetNetWorth == null ? null : _netWorthLoadedAt;
+
   List<Account> get assetAccounts {
     final assets = _accounts.where((a) => a.isAsset).toList();
     _sortAccounts(assets);
@@ -152,7 +156,8 @@ class AccountsProvider with ChangeNotifier {
         );
         // Started before a logout: drop it, so it can't refill the cache or
         // the widget with the previous account's data.
-        if (epoch != WidgetBridgeService.instance.epoch) {
+        bool stillCurrent() => epoch == WidgetBridgeService.instance.epoch;
+        if (!stillCurrent()) {
           _isLoading = false;
           notifyListeners();
           return false;
@@ -161,11 +166,18 @@ class AccountsProvider with ChangeNotifier {
         if (result['success'] == true && result.containsKey('accounts')) {
           final serverAccounts =
               (result['accounts'] as List<dynamic>?)?.cast<Account>() ?? [];
-          _pagination = result['pagination'] as Map<String, dynamic>?;
 
-          // Save to local cache
-          await _offlineStorage.clearAccounts();
-          await _offlineStorage.saveAccounts(serverAccounts);
+          // Save to local cache in one transaction; the logout check is
+          // repeated right before the write.
+          if (!await _offlineStorage.replaceAccounts(
+            serverAccounts,
+            stillValid: stillCurrent,
+          )) {
+            _isLoading = false;
+            notifyListeners();
+            return false;
+          }
+          _pagination = result['pagination'] as Map<String, dynamic>?;
 
           // Update in-memory accounts
           _accounts = serverAccounts;
@@ -197,7 +209,7 @@ class AccountsProvider with ChangeNotifier {
           _accounts,
           fromServer: fetchedFromServer,
           netWorth: widgetNetWorth,
-          netWorthAt: _netWorthLoadedAt,
+          netWorthAt: widgetNetWorthAt,
           sinceEpoch: epoch,
         ));
       }
