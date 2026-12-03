@@ -1615,6 +1615,31 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
                  EnableBankingEntry::Processor.external_ids_for(rows)
   end
 
+  test "external_ids_for gives the plain id to the row whose own-IBAN direction matches the stored entry" do
+    @enable_banking_account.update!(iban: "HR1210010051863000160")
+    outgoing = {
+      transaction_id: "zaba_shared", entry_reference: "ref-out", booking_date: Date.current.to_s,
+      transaction_amount: { amount: "9.00", currency: "EUR" },
+      debtor_account: { iban: "HR1210010051863000160" }, creditor_account: { iban: "HR6523400091110123456" },
+      credit_debit_indicator: "CRDT", status: "BOOK"
+    }
+    incoming = outgoing.merge(
+      entry_reference: "ref-in",
+      debtor_account: { iban: "HR6523400091110123456" }, creditor_account: { iban: "HR1210010051863000160" }
+    )
+    EnableBankingEntry::Processor.new(outgoing, enable_banking_account: @enable_banking_account).process
+    legacy = @account.entries.find_by!(external_id: "enable_banking_zaba_shared", source: "enable_banking")
+    legacy.entryable.update_column(:provider_entry_reference, nil) # an entry stored before references were kept
+    assert_equal BigDecimal("9.00"), legacy.amount
+
+    ids = EnableBankingEntry::Processor.external_ids_for(
+      [ incoming, outgoing ], account: @account, own_iban: @enable_banking_account.iban
+    )
+
+    assert_equal "enable_banking_zaba_shared", ids.second
+    assert_equal "enable_banking_zaba_shared_#{Digest::MD5.hexdigest("ref-in")}", ids.first
+  end
+
   test "uses the account's own IBAN for the direction when the ASPSP sends CRDT for outgoing payments" do
     @enable_banking_account.update!(iban: "HR12 1001 0051 8630 0016 0")
     tx = {

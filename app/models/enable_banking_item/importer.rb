@@ -1518,8 +1518,8 @@ class EnableBankingItem::Importer
       return if account.blank? || superseded_rows.empty?
 
       processor = EnableBankingEntry::Processor
-      old_ids = existing_transactions.zip(processor.external_ids_for(existing_transactions, account: account)).to_h
-      new_ids = next_snapshot.zip(processor.external_ids_for(next_snapshot, account: account)).to_h
+      old_ids = existing_transactions.zip(processor.external_ids_for(existing_transactions, account: account, own_iban: enable_banking_account.iban)).to_h
+      new_ids = next_snapshot.zip(processor.external_ids_for(next_snapshot, account: account, own_iban: enable_banking_account.iban)).to_h
 
       renames = content_pairs(superseded_rows, fetched_rows, old_ids, new_ids).filter_map do |old_row, new_row|
         old_id = old_ids[old_row]
