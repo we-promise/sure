@@ -1056,6 +1056,13 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil card.statement_summary(as_of: as_of, viewer: users(:family_admin)).estimated_interest
   end
 
+  test "a printed balance with no entries or balance records behind it leaves the forecast unknown" do
+    card = interest_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1200)
+
+    assert_nil card.statement_summary(as_of: Date.new(2026, 7, 20), viewer: users(:family_admin)).forecast
+  end
+
   test "a printed zero balance after a carried statement accrues nothing" do
     card = interest_card(close_day: 13, due_day: 27)
     stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1200)
