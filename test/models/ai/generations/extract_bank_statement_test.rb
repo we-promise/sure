@@ -144,6 +144,18 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
     assert_nil Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].sole[:date]
   end
 
+  test "a yearless date must fall within a week of the statement period" do
+    year = Date.current.year   # Date.parse misreads "14-02-xx" into this year, where the year check can't see it
+    extraction = value([ [ "14-02-xx", -1.0 ], [ "--03-05", -2.0 ], [ "--03-20", -3.0 ] ])
+    extraction[:statement_period] = { start_date: "#{year}-02-01", end_date: "#{year}-02-28" }
+
+    assert_equal [ nil, "#{year}-03-05", nil ], Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].map { _1[:date] }
+
+    early = value([ [ "--12-18", -1.0 ] ])   # posted two days before a December-to-January period
+    early[:statement_period] = { start_date: "2025-12-20", end_date: "2026-01-19" }
+    assert_equal "2025-12-18", Ai::Generations::ExtractBankStatement.statement(early)[:transactions].sole[:date]
+  end
+
   test "a row cut at a boundary is dropped when only one side printed its year" do
     generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: families(:dylan_family))
     first = { statement_period: { start_date: "2025-12-20", end_date: "2026-01-19" }, transactions: [ row("2026-01-05", -20.0) ] }

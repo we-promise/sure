@@ -186,39 +186,48 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
     # A batch can print "1 February" or "02/01" without the year, and the prompt asks for --MM-DD
     # then. Resolve it against the whole statement period: for a December-to-January statement,
     # "1 January" belongs to the closing year, not the opening one. When the period doesn't
-    # identify a single year for the date, leave it unresolved so the checks flag it rather than
-    # guessing.
+    # identify a single year for the date, or the date falls outside the period, leave it
+    # unresolved so the checks flag it rather than guessing.
     def normal_date(text, period: nil)
       string = text.to_s.strip.sub(/\A0000-/, "--")   # a placeholder year, not year 0
       return if string.blank?
       return Date.parse(string).iso8601 if string.match?(/(?<!\d)\d{4}(?!\d)/)
 
-      year = year_for(string, period)
-      return if year.nil?
-
-      in_year(string, year)&.iso8601
+      window = period_window(period)
+      date = year_for(string, period, window)&.then { in_year(string, _1) }
+      date&.iso8601 if window.nil? || window.cover?(date)
     rescue ArgumentError
       nil
     end
 
     private
+      # A row can be posted a few days either side of the printed period.
+      PERIOD_SLACK = 7.days
+
       # Date.parse ignores a year after --MM-DD and reads "02-14 2023" or "XXXX-02-14 2023" as
-      # 2 December of this year, so a month and day, with or without a placeholder year (XXXX, YYYY), is built
-      # from its parts. Any other parse that lands outside the year is left unresolved.
+      # 2 December of this year, so a month and day, with or without a placeholder year (XXXX,
+      # YYYY), is built from its parts. Any other parse that lands outside the year is left
+      # unresolved; inside the year, the period window catches it.
       def in_year(string, year)
         month_day = string.match(/\A(?:--|[XY?]{4}-)?(\d\d)-(\d\d)\z/i)
         date = month_day ? Date.new(year, month_day[1].to_i, month_day[2].to_i) : Date.parse("#{string} #{year}")
         date if date.year == year
       end
 
-      def year_for(string, period)
-        bounds = [ period&.[](:start_date), period&.[](:end_date) ].filter_map { normal_date(_1) }.map { Date.iso8601(_1) }.uniq
-        years = bounds.map(&:year).uniq
-        return years.first if years.size == 1
-        return if bounds.size != 2
+      def period_bounds(period) = [ period&.[](:start_date), period&.[](:end_date) ].filter_map { normal_date(_1) }.map { Date.iso8601(_1) }
 
-        matches = years.filter_map { |year| in_year(string, year) rescue nil }
-                       .select { |date| date.between?(*bounds.minmax) }.uniq
+      # The dates a yearless date may resolve to, when the period has both ends; nil otherwise.
+      def period_window(period)
+        bounds = period_bounds(period)
+        (bounds.min - PERIOD_SLACK)..(bounds.max + PERIOD_SLACK) if bounds.size == 2
+      end
+
+      def year_for(string, period, window)
+        years = period_bounds(period).map(&:year).uniq
+        return years.first if years.size == 1
+        return if window.nil?
+
+        matches = years.filter_map { |year| in_year(string, year) rescue nil }.select { window.cover?(_1) }.uniq
         matches.first.year if matches.size == 1
       end
 
