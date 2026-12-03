@@ -82,7 +82,8 @@ function readGroupedNumber(number) {
 // pasting gives what typing gives. They are the accounting negative used by
 // statement exports only where the text carries what typing never does — a
 // currency symbol ("$(25)", "(25) €") or thousands grouping ("(1,200.00)",
-// "(1.200)" in a euro field, "(1,200)" in a whole-number field).
+// "(1.200)" in a euro field, "(1,200)" in a whole-number field), and in a
+// field where typing reads no brackets at all (typedGroups: false).
 export default function parseAmountPaste(text, options = {}) {
   // A typographic minus (U+2212, as spreadsheets and PDFs write negatives)
   // or an en dash is the same sign as "-".
@@ -112,15 +113,22 @@ export default function parseAmountPaste(text, options = {}) {
 
   const match = rest.match(GROUPED_NUMBER)
   if (!match) return null
-  // One minus only: "--12", "-(12)" or "(-12)" is not an amount a statement
-  // writes (parentheses are a minus). A plus changes nothing, so "+12.50"
-  // and "+(12)" read as 12.50 and -12.
-  const minuses = [outerSign?.[1] === "-", parenthesised, match[1] === "-"].filter(Boolean).length
-  if (minuses > 1 || (match[1] && outerSign)) return null
-  if (match[1] === "-") negative = true
-
   const { separator, precision } = options
-  if (parenthesised && (symbol || hasGrouping(match[2], options))) negative = true
+  // Parentheses typing would read are a group; otherwise they are the
+  // accounting minus. A field that reads no typed brackets (typedGroups:
+  // false, a field without the calculator) takes them as that minus
+  // whatever is inside.
+  const accounting =
+    Boolean(parenthesised) &&
+    (options.typedGroups === false || symbol || hasGrouping(match[2], options))
+
+  // One minus only: "--12", "-$(12)" or "-(1,200.00)" is not an amount a
+  // statement writes. A plus changes nothing, so "+12.50" reads as 12.50,
+  // and a group typing reads keeps its own sign ("-(12)" and "(-12)" are -12).
+  // A plus and a minus together ("+-12", "+(-12)") are refused too.
+  const minuses = [outerSign?.[1] === "-", accounting, match[1] === "-"].filter(Boolean).length
+  if (minuses > 1 || (match[1] && outerSign)) return null
+  if (match[1] === "-" || accounting) negative = true
 
   // A whole-number field (precision 0) reads a dot or comma as grouping, the
   // same rule as typing there: "150.000.000" is 150000000, and any other shape

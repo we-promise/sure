@@ -23,7 +23,9 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     # One separator before three digits is the decimal point here, as when
     # typed, whether or not a symbol or sign came with it.
     { "$1,234" => "1.234", "+1,234" => "1.234", "1 234,567" => "1234.567", "1 234" => "1234.000",
-      "\u221212.5" => "-12.500", "$-7" => "-7.000", "1.500.000" => "1500000.000" }.each do |pasted, shown|
+      "\u221212.5" => "-12.500", "$-7" => "-7.000", "1.500.000" => "1500000.000",
+      # Typing reads no brackets here, so they are the statement's minus.
+      "(12)" => "-12.000", "( 12 )" => "-12.000", "+(12)" => "-12.000", "$(1,5)" => "-1.500" }.each do |pasted, shown|
       paste_into_rate(pasted, clear: true)
       assert_selector(RATE) { |input| input.value == shown }
     end
