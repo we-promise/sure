@@ -313,6 +313,30 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='transfer[exchange_rate]']:not([value])"
   end
 
+  test "a rejected transfer keeps a rate with every exact decimal the money field sends" do
+    { "1.123456789012345678901" => "1.123456789012345678901",
+      "0.#{"1" * 60}" => "0.#{"1" * 60}",
+      "0.#{"1" * 61}" => nil }.each do |rate, shown|
+      post transfers_url, params: {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:credit_card).id,
+          date: "not-a-date",
+          amount: "100",
+          exchange_rate: rate,
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+
+      assert_response :unprocessable_entity
+      if shown
+        assert_select "input[name='transfer[exchange_rate]'][value=?]", shown
+      else
+        assert_select "input[name='transfer[exchange_rate]']:not([value])"
+      end
+    end
+  end
+
   test "a transfer to the same account comes back as the form with its error" do
     assert_no_difference "Transfer.count" do
       post transfers_url, params: {

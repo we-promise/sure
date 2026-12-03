@@ -234,10 +234,15 @@ class TransfersController < ApplicationController
 
     # The money fields submit a plain number; anything else (a submit without
     # JavaScript, or exponent notation that would print as millions of
-    # digits) is dropped rather than shown as a different number.
+    # digits) is dropped rather than shown as a different number. An
+    # unrounded field (the rate) sends the exact digits of what was typed, up
+    # to the 60 decimals money_field keeps exact (MAX_EXACT_DIGITS), so those
+    # are kept too.
+    SUBMITTED_DECIMAL = /\A-?\d{1,20}(\.\d{1,60})?\z/
+
     def submitted_decimal(key)
       text = transfer_params[key].to_s.strip
-      BigDecimal(text) if text.match?(/\A-?\d{1,20}(\.\d{1,20})?\z/)
+      BigDecimal(text) if text.match?(SUBMITTED_DECIMAL)
     end
 
     # Date.parse raises a plain ArgumentError, not Date::Error, for a string
