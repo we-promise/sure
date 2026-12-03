@@ -27,21 +27,39 @@ let
 
   fullVersion = if shortCommit == null then release else "${release}+g${shortCommit}";
 
-  # `tailwindcss-ruby` ships a ~35 MiB bun-compiled CLI that the default strip
-  # destroys and that we never execute (asset compilation uses
-  # `TAILWINDCSS_INSTALL_DIR`). Dropping its `exe/` payload keeps the gem
-  # resolvable for bundler while removing the dead weight from the closure.
+  # Gems that ship payload the deployment never executes. `postInstall` runs after
+  # buildRubyGem's install, so the gem keeps its spec and `lib/` (bundler can
+  # still resolve it, and nothing has to be pruned from the Gemfile) while the
+  # dead weight leaves the closure:
+  #
+  #   tailwindcss-ruby    +35 MiB  bun CLI; asset compilation uses
+  #                                 `TAILWINDCSS_INSTALL_DIR` (nixpkgs tailwindcss_4)
+  #   selenium-webdriver  +11 MiB  cross-platform `selenium-manager` drivers, only
+  #                                 reachable from integration tests we never run
+  #
+  # Both removals are anchored on the gem name, so a version bump cannot silently
+  # turn them into a no-op; the boot test and `assets:precompile` are the proofs
+  # that production paths do not load them.
+  payloadStrips = {
+    tailwindcss-ruby = [ "exe" ];
+    selenium-webdriver = [ "bin" ];
+  };
+
   gemsetStripped = lib.mapAttrs (
     name: attrs:
-    if name == "tailwindcss-ruby" then
+    let
+      dirs = payloadStrips.${name} or [ ];
+    in
+    if dirs == [ ] then
       attrs
-      // {
-        postInstall = ''
-          rm -rf "$out"/lib/ruby/gems/*/gems/tailwindcss-ruby-*/exe
-        '';
-      }
     else
       attrs
+      // {
+        postInstall = lib.concatMapStrings (
+          dir: ''rm -rf "$out"/lib/ruby/gems/*/gems/${name}-*/${dir}'' + "
+"
+        ) dirs;
+      }
   ) (import gemset);
 
   env = bundlerEnv {

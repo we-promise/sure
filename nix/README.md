@@ -125,9 +125,14 @@ in the store path. Two additions, both outside the application tree:
   `bundle exec`, so bundler needs the lockfile it was built with. Keeping it
   out of `share/sure` leaves the app tree exactly upstream's allow list;
   `sure-setup` copies it into the writable app root.
-- The `tailwindcss-ruby` gem keeps its place in the bundle but loses the
-  ~35 MiB bun-compiled `exe/` payload (a `postInstall` in the gemset override),
-  because we compile with nixpkgs' `tailwindcss_4` via `TAILWINDCSS_INSTALL_DIR`.
+- Two gems keep their place in the bundle but lose payload the deployment never
+  executes, via `postInstall` in a gemset override (spec + `lib/` stay, so
+  bundler still resolves them and no `Gemfile` edit is needed):
+  `tailwindcss-ruby` → `exe/` (+35 MiB bun CLI; assets compile with nixpkgs'
+  `tailwindcss_4` via `TAILWINDCSS_INSTALL_DIR`) and `selenium-webdriver` →
+  `bin/` (+11 MiB of cross-platform `selenium-manager` drivers, reachable only
+  from integration tests). The removals are anchored on gem names, so a version
+  bump cannot silently turn them into a no-op.
 
 One deliberate deviation from nixpkgs' *deployment* assumption: **the module
 materialises the app tree instead of symlinking it.** Rails derives `Rails.root`
@@ -137,12 +142,11 @@ the root back into the read-only store and every write fails with
 27 MiB tree into `stateDir/app` once per packaged version (marker
 `.sure-version-store`) and only symlinks `tmp`, `log` and `storage`.
 
-Measured closure (x86_64-linux): **740.3 MiB / 482 paths**, of which our
+Measured closure (x86_64-linux): **719.5 MiB / 482 paths**, of which our
 derivation is 33 MiB (was 104.7 before the allow-list install and the dropped
-bootsnap seed; the app tree went 61 → 27 MiB). `selenium-webdriver` (~22 MiB)
-is still in the bundle: restricting `bundlerEnv { groups = ["default"
-"production"]; }` breaks `assets:precompile` with "missing gems", so that needs
-a `Gemfile` group audit on the app side.
+bootsnap seed; the app tree went 61 → 27 MiB). `bundlerEnv { groups = ["default"
+"production"]; }` was tried and breaks `assets:precompile` with "missing gems",
+so groups are left untouched and the payload strips above do the work instead.
 
 `services.sure.database.createLocally` relies on nixpkgs'
 `ensureDBOwnership`, which matches a database named after the role; the module
