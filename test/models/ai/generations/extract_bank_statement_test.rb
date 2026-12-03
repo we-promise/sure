@@ -84,7 +84,7 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
   end
 
   test "a row the model gave no date or a non-numeric amount stays in the extraction and fails the checks" do
-    generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: nil)
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: nil)
     answer = { "opening_balance" => 100, "closing_balance" => 110, "transactions" => [
       { "date" => "2019-02-01", "description" => "Fee", "amount" => 10 },
       { "date" => "", "description" => "In", "amount" => 20 }, { "date" => nil, "description" => "Out", "amount" => -20 },
@@ -124,7 +124,7 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
   end
 
   test "batches merge in order, dropping a row repeated at a boundary but not within a batch" do
-    generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: families(:dylan_family))
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: families(:dylan_family))
     first = { bank_name: "YourBank", opening_balance: 40_000.0, closing_balance: 41_000.0, statement_period: { start_date: "2019-02-01", end_date: nil },
               transactions: [ row("2019-02-01", -5.0), row("2019-02-01", -5.0), row("2019-02-10", -20.0) ] }
     second = { bank_name: nil, opening_balance: nil, closing_balance: 44_079.83, statement_period: { start_date: nil, end_date: "2019-03-01" },
@@ -139,7 +139,7 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
   end
 
   test "no answer at all is not an empty statement" do
-    generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: families(:dylan_family))
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: families(:dylan_family))
 
     assert_raises(Ai::Error::InvalidOutput) { generation.merge_values([]) }
     assert_equal [], generation.merge_values([ { transactions: [] } ])[:transactions], "an explicit empty answer is still valid"
@@ -181,7 +181,7 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
   test "only a row repeated across a batch boundary is dropped; equal rows inside a batch are two purchases" do
     coffee = { date: "2019-02-01", description: "Coffee", amount: -12.5, reference: nil, category: nil }
     lunch = { date: "2019-02-01", description: "Lunch", amount: -9.0, reference: nil, category: nil }
-    generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: nil)
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: nil)
 
     merged = generation.merge_values([ { transactions: [ lunch, coffee ] }, { transactions: [ coffee, coffee, lunch ] } ])
 
@@ -189,7 +189,7 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
   end
 
   test "batches with no transactions still supply the opening and closing balances" do
-    generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: nil)
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: nil)
     first = { opening_balance: 40_000.0, statement_period: { start_date: "2019-02-01" }, transactions: [] }
     middle = { transactions: [ row("2019-02-04", -5.0) ] }
     last = { closing_balance: 44_079.83, statement_period: { end_date: "2019-03-01" }, transactions: [] }
@@ -219,7 +219,7 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
       page.(number)
     end
 
-    result = Ai::Generations::ExtractBankStatement.new(units:, content: "", family: families(:dylan_family)).call
+    result = Ai::Generations::ExtractBankStatement.new(units:, file: DocumentFile.new(""), family: families(:dylan_family)).call
 
     assert result.success?
     assert_equal [ -5.0, 30.0 ], result.value[:transactions].map { _1[:amount] }, "the cut row is still deduped at the boundary"

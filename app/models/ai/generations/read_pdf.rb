@@ -3,6 +3,7 @@
 class Ai::Generations::ReadPdf < Ai::Generation
   include Ai::PdfReading::Pages
 
+  feature :extract_pdf
   prompt "read_pdf"
   schema_name "document_analysis"
 

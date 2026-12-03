@@ -89,7 +89,7 @@ class Assistant::Function::ImportBankStatement < Assistant::Function
     end
 
     read_as = params["read_as"].presence_in(PdfImport::READ_AS) || "auto"   # omitted is Auto, as the tool says
-    reading = Ai::PdfReading.new(content: pdf_import.pdf_file_content, filename: pdf_import.pdf_filename, family:, user:)
+    reading = Ai::PdfReading.new(file: DocumentFile.new(pdf_import.pdf_file_content, filename: pdf_import.pdf_filename), family:, user:)
     outcome = reading.extract(read_as: read_as.to_sym, start: PdfImport.last_passing_way(account:, model: reading.model&.name))
     result = Ai::Generations::ExtractBankStatement.statement(outcome.value)
 

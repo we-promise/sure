@@ -1,4 +1,6 @@
 class PdfImport < Import
+  include Ai::PdfReading::Remembered
+
   has_one_attached :pdf_file, dependent: :purge_later
 
   # The transaction import an AI tool derived from this statement. One per source,
@@ -100,21 +102,6 @@ class PdfImport < Import
 
       create!(family: statement.family, account: statement.account, account_statement: statement, date_format: statement.family.date_format,
               status: :pending, read_as:)
-    end
-
-    # Where Auto starts: the way the last extraction for this account and model that passed, or
-    # that had nothing another way could fix (a statement without balances), used.
-    # Keyed by the model Auto started from (`tuned_model`), not the one that answered: when a
-    # fallback answered, the next upload still starts from the same primary. Readings from before
-    # the key was stored fall back to their answering model.
-    def last_passing_way(account:, model:)
-      return if account.nil? || model.blank?
-
-      where(account:).where.not(read_with: nil)
-        .where("extraction_checks ->> 'tuned_model' = :model OR (extraction_checks ->> 'tuned_model' IS NULL AND read_model = :model)",
-               model:)
-        .where("extraction_checks ->> 'passed' = 'true' OR extraction_checks ->> 'settled' = 'true'")
-        .order(updated_at: :desc).pick(:read_with)
     end
 
     # Why no model could read a PDF, from Ai::Error::Unavailable's reason: a reading reason
@@ -340,11 +327,7 @@ class PdfImport < Import
     # String keys: every reader here digs with strings, and jsonb keeps the hash as assigned
     # until the record is reloaded.
     data = Ai::Generations::ExtractBankStatement.statement(outcome.value).deep_stringify_keys
-    return unless with_claim(reread_token) do
-      update!(extracted_data: data, read_with: outcome.way.to_s, read_model: outcome.model,
-              extraction_checks: (outcome.checks&.to_h || {}).merge(attempts: outcome.attempts, tuned_model: reading.model&.name)
-                                                             .deep_stringify_keys)
-    end
+    return unless with_claim(reread_token) { update!(extracted_data: data, **reading_attributes(outcome, tuned_model: reading.model&.name)) }
     return unless with_claim(reread_token) { sync_statement_metadata_from_extracted_data(data); true }
 
     data
@@ -438,7 +421,7 @@ class PdfImport < Import
   end
 
   # One reader per record, so a job's ReadPdf and extraction share one download and text layer.
-  def pdf_reading = @pdf_reading ||= Ai::PdfReading.new(content: pdf_file_content, filename: pdf_filename, family:)
+  def pdf_reading = @pdf_reading ||= Ai::PdfReading.new(file: DocumentFile.new(pdf_file_content, filename: pdf_filename), family:)
 
   def bank_statement?
     document_type == "bank_statement"

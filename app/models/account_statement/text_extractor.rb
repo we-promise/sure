@@ -59,7 +59,7 @@ class AccountStatement
       # page renderer when it isn't installed, isn't suggested.
       def scan_hint(content)
         reasons = begin
-          Ai::PdfReading.new(content:, family: @statement.family, filename: @statement.filename, user: @user).ways
+          Ai::PdfReading.new(file: DocumentFile.new(content, filename: @statement.filename), family: @statement.family, user: @user).ways
         rescue Ai::Error::Unavailable
           {}
         end

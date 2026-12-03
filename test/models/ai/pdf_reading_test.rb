@@ -355,7 +355,7 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     end
 
     with_reading_routes(text_model.with(batch_size: 1)) do
-      result = Ai::Generations::ExtractBankStatement.new(units:, content: "", family: @family).call
+      result = Ai::Generations::ExtractBankStatement.new(units:, file: DocumentFile.new(""), family: @family).call
 
       assert result.success?
       assert_equal [ units.last ], result.skipped
@@ -612,7 +612,7 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
   end
 
   private
-    def reading(content) = Ai::PdfReading.new(content:, family: @family, filename: "statement.pdf")
+    def reading(content) = Ai::PdfReading.new(file: DocumentFile.new(content, filename: "statement.pdf"), family: @family)
 
     def statement(rows, opening: 40_000.0, closing: 44_079.83)
       { bank_name: "YourBank", account_holder: nil, account_number: nil, currency: "GBP", opening_balance: opening, closing_balance: closing,

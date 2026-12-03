@@ -51,11 +51,11 @@ class Ai::Generations::ReadPdfTest < ActiveSupport::TestCase
   end
 
   test "no batch answered is unusable, not a document of no type" do
-    generation = Ai::Generations::ReadPdf.new(units: [], content: "", family: nil)
+    generation = Ai::Generations::ReadPdf.new(units: [], file: DocumentFile.new(""), family: nil)
 
     assert_raises(Ai::Error::InvalidOutput) { generation.merge_values([]) }
   end
 
   private
-    def generation(units) = Ai::Generations::ReadPdf.new(units:, content: "%PDF", family: @family)
+    def generation(units) = Ai::Generations::ReadPdf.new(units:, file: DocumentFile.new("%PDF"), family: @family)
 end

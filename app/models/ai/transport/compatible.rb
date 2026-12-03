@@ -91,8 +91,9 @@ class Ai::Transport::Compatible < Ai::Transport::Base
     # one message per page (Unlimited-OCR-2's "<PAGE>"), goes before each page. RubyLLM puts a
     # message's text before its files, so per-page messages are the only way to get that order.
     def ocr_through_chat(request)
-      prompt = Ai::Prompt.for(:extract_pdf, default: "ocr_#{request.model.ocr_prompt || "markdown"}", route: nil, family: nil,
-                                            locale: nil, locals: { pages: request.pages.size })
+      # A feature reading on extract_pdf's routes (route_of) transcribes with the same prompt.
+      prompt = Ai::Prompt.for(Ai::Routes.source_of(request.feature), default: "ocr_#{request.model.ocr_prompt || "markdown"}",
+                                                                     route: nil, family: nil, locale: nil, locals: { pages: request.pages.size })
       max_tokens = request.model.max_output_tokens
       # Build the chat inside the attempt: every retry gets what's left of the call's budget, and
       # fresh attachments (the last attempt consumed the previous ones' IO).
