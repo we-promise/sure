@@ -3,7 +3,7 @@
 #
 #   :pdf     the PDF itself, when the model has `documents` and the file is within the preset's
 #            inline limits (Anthropic and OpenAI's own API)
-#   :text    the text layer (DocumentFile::TextLayer), page by page, packed into batches by tokens
+#   :text    the text layer (DocumentFile#text_pages), page by page, packed into batches by tokens
 #   :images  page images at 150 dpi, when the model has `vision`
 #   :ocr     an OCR route entry (a model with `ocr`) transcribes the pages, then the text model
 #            reads the transcription like a text layer
@@ -152,20 +152,15 @@ class Ai::PdfReading
     raise_unavailable(attempts, read_as)
   end
 
-  # The text layer, page by page ("" for a page without one).
-  def text_pages
-    @text_pages ||= DocumentFile::TextLayer.pages(content)
-  rescue StandardError => error
-    Rails.logger.warn("[Ai::PdfReading] no text layer: #{error.class}: #{error.message}")
-    @text_pages = []
-  end
+  def file = @file ||= DocumentFile.new(content, filename:)
 
-  def text_layer? = text_pages.any? { _1.strip.present? }
+  delegate :text_pages, :text_layer?, to: :file
 
+  # nil for a file that can't be opened; the reason is kept for the error Auto raises.
   def page_count
     return @page_count if defined?(@page_count)
 
-    @page_count = DocumentFile::PageImages.page_count(content)
+    @page_count = file.page_count
   rescue DocumentFile::Error => error
     @page_count = nil
     @page_count_error = error.code

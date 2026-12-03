@@ -372,7 +372,7 @@ flowchart LR
 | Embeddings and OCR on the wire | `transport/base.rb` (`embed`, `ocr`), `transport/compatible.rb` |
 | The input step: ways of reading, Auto's order, fallback on failed checks | `app/models/ai/pdf_reading.rb`, `pdf_reading/unit.rb`, `pdf_reading/pages.rb` |
 | What a PDF is, and a statement's rows and checks | `app/models/ai/generations/read_pdf.rb`, `extract_bank_statement.rb` |
-| Page rendering | `app/models/document_file/page_images.rb` |
+| A document's pages, text layer and photo cleaning (no AI) | `app/models/document_file.rb`, `document_file/page_images.rb`, `document_file/image_cleaner.rb` |
 | Embedding for the vector store | `app/models/ai/embeddings.rb`, `vector_store/pgvector.rb` |
 | OpenAI's vector store and its indexing status | `vector_store/openai.rb`, `app/jobs/vector_store/index_status_job.rb` |
 | OCR prompts, one folder per model family | `app/prompts/ocr_<name>/` (`Ai::Config::Model::OCR_PROMPTS`) |
@@ -407,8 +407,10 @@ flowchart LR
   vector store; pgvector's scores depend on the embedding model, and 0.3 rarely filters there.
   An embedding model whose dimensions don't match the chunks table is `InvalidOutput`, and Sure
   sends no `dimensions`.
-- **Render pages only through `DocumentFile::PageImages`**, which keeps poppler in a hardened child
-  process; don't call `pdftoppm` or libvips's PDF loader yourself.
+- **Read a file only through `DocumentFile`**: its PDF pages render in `pdftoppm`, hardened in a
+  child process, and a photo is cleaned (upright, resized, metadata and location stripped) by
+  libvips behind a loader allowlist and a pixel cap. Don't call `pdftoppm` or libvips yourself,
+  and keep file handling out of `Ai::`.
 
 **Tests**
 
