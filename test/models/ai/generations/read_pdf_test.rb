@@ -24,6 +24,7 @@ class Ai::Generations::ReadPdfTest < ActiveSupport::TestCase
   end
 
   test "page images are rendered and sent for the batch's own pages only, even when they aren't contiguous" do
+    DocumentFile::PageImages.stubs(:page_count).returns(4)
     DocumentFile::PageImages.expects(:render).with("%PDF", pages: [ 2, 4 ]).returns(%w[png2 png4])
 
     attachments = generation([ Ai::PdfReading::Unit.page(2), Ai::PdfReading::Unit.page(4) ]).attachments
