@@ -2,7 +2,7 @@ AVAILABLE CATEGORIES: Coffee Shops, Salary
 
 TRANSACTIONS TO CATEGORIZE:
 - ID: txn_1, Amount: 12.5, Type: expense, Description: "STARBUCKS 1234 SEATTLE"
-- ID: txn_2, Amount: 2500, Type: income, Description: "ACME CORP PAYROLL"
+- ID: txn_2, Amount: 2500, Type: income, Description: "ACME CORP PAYROLL", Merchant: "Acme"
 
 CATEGORIZATION GUIDELINES:
 - Prefer specific subcategories over general parent categories when confident
