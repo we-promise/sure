@@ -104,6 +104,19 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_nil account.reload.entries.sole.transaction.merchant_id
   end
 
+  test "imports a payment whose counterparty has no display name" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [ payment(counterparty_name: "") ])
+
+    result = BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert result[:success]
+    entry = account.reload.entries.sole
+    assert_equal "Groceries", entry.name
+    assert_nil entry.transaction.merchant_id
+    assert_empty ProviderMerchant.where(source: "bunq")
+  end
+
   test "leaves a move between the connection's own accounts merchant-less" do
     account = link
     other = BunqAccount.create!(
