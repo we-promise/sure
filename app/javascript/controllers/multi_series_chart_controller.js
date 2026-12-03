@@ -15,6 +15,8 @@ export default class extends Controller {
   static values = {
     data: Object,
     currency: { type: String, default: "USD" },
+    // Decimals of the amounts in the tooltip.
+    precision: { type: Number, default: 2 },
   };
 
   _resizeObserver = null;
@@ -227,6 +229,12 @@ export default class extends Controller {
 
   _drawGrid(group, y, innerWidth) {
     const ticks = y.ticks(4);
+    // As many decimals as tell the ticks apart, for currencies whose amounts
+    // are small (a chart in BTC).
+    const decimals = Math.max(
+      1,
+      d3.precisionFixed(d3.tickStep(...y.domain(), 4)),
+    );
 
     group
       .append("g")
@@ -251,7 +259,7 @@ export default class extends Controller {
       .attr("text-anchor", "end")
       .attr("class", "text-secondary fill-current")
       .style("font-size", "11px")
-      .text((tick) => this._formatCompact(tick));
+      .text((tick) => this._formatCompact(tick, decimals));
   }
 
   _drawXAxisLabels(group, xAt, values, innerWidth, innerHeight, showYearRow) {
@@ -377,20 +385,20 @@ export default class extends Controller {
       return new Intl.NumberFormat(undefined, {
         style: "currency",
         currency: this.currencyValue,
-        maximumFractionDigits: 2,
+        maximumFractionDigits: this.precisionValue,
       }).format(value);
     } catch {
       return value;
     }
   }
 
-  _formatCompact(value) {
+  _formatCompact(value, decimals) {
     try {
       return new Intl.NumberFormat(undefined, {
         style: "currency",
         currency: this.currencyValue,
         notation: "compact",
-        maximumFractionDigits: 1,
+        maximumFractionDigits: decimals,
       }).format(value);
     } catch {
       return value;

@@ -40,6 +40,13 @@ class PeriodTest < ActiveSupport::TestCase
     assert_equal "Last 30 Days", period.label
   end
 
+  test "label_for names a period without building its dates" do
+    Period.expects(:from_key).never
+    Period.expects(:new).never
+
+    assert_equal "All Time", Period.label_for("all_time")
+  end
+
   test "label returns Custom Period for unknown period" do
     period = Period.new(start_date: Date.current - 15.days, end_date: Date.current)
     assert_equal "Custom Period", period.label

@@ -4,10 +4,10 @@ require "digest/md5"
 # from inception, not from the period start, and are converted to the family
 # currency on each day's rate, so every point is comparable with the others.
 #
-# A security's gain on a date is what its holdings are worth that day, less
-# what was paid for them up to that day. Trades with no quantity (dividends,
-# interest) are not payments for a position. The total is the sum of the same
-# per-security gains, so the lines always add up to it.
+# A security's gain on a date is what its holdings are worth that day, less the
+# money put into them up to then (see InvestmentStatement::PositionGains). The
+# total is the sum of the same per-security gains, so the lines always add up to
+# it. A security with no rate into the family currency is in neither.
 class InvestmentStatement::GainsSeries
   # One line of the chart: its name, the color it is drawn in, its series, and
   # the security it is for (nil for the total line).
@@ -21,9 +21,6 @@ class InvestmentStatement::GainsSeries
       active_options + closed_options
     end
   end
-
-  # A security's gain on one grid date.
-  GainRow = Struct.new(:security_id, :date, :gain, keyword_init: true)
 
   # The total line's color: the design system's neutral secondary text token.
   TOTAL_COLOR = "var(--utility-text-secondary)".freeze
@@ -51,23 +48,13 @@ class InvestmentStatement::GainsSeries
     end
   end
 
-  # The options with an open position: a quantity other than zero in their
-  # account's latest holdings snapshot, or one last valued before it (see
-  # carried_dates), which is also how a position is valued today. The rest have
-  # been sold or moved out.
+  # The options with an open position, as positions are valued today. The rest
+  # have been sold or moved out.
   def active_options
     return [] if account_ids.empty?
 
     @active_options ||= begin
-      latest = Holding.where(account_id: account_ids, date: ..Date.current).group(:account_id).select("account_id, MAX(date) AS date")
-      open_ids = Holding
-        .joins("JOIN (#{latest.to_sql}) latest ON latest.account_id = holdings.account_id AND latest.date = holdings.date")
-        .where.not(qty: 0)
-        .distinct
-        .pluck(:security_id)
-        .to_set
-        .merge(carried_dates.keys.map(&:last))
-
+      open_ids = position_gains(Date.current).open_security_ids
       security_options.select { |security| open_ids.include?(security.id) }
     end
   end
@@ -131,11 +118,12 @@ class InvestmentStatement::GainsSeries
         rows_by_security = rows.group_by { |row| row.security_id.to_s }
 
         total = SeriesLine.new(name: I18n.t("pages.dashboard.investment_gains.total"), color: TOTAL_COLOR, series: series_of(daily_points(rows)), security: nil)
-        lines = selected.each_with_index.map do |security, index|
+        charted = selected.select { |security| rows_by_security.key?(security.id.to_s) }
+        lines = charted.each_with_index.map do |security, index|
           SeriesLine.new(
             name: security.name.presence || security.ticker,
             color: Category::COLORS[index % Category::COLORS.size],
-            series: series_of(daily_points(rows_by_security.fetch(security.id.to_s, []))),
+            series: series_of(daily_points(rows_by_security.fetch(security.id.to_s))),
             security: security
           )
         end
@@ -149,59 +137,14 @@ class InvestmentStatement::GainsSeries
       [ period.end_date, Date.current ].min
     end
 
-    # One row per security and grid date: what its holdings are worth that
-    # day, less what its trades with a quantity cost up to that day, summed
-    # over the accounts. Holdings count only on the day they are recorded, so
-    # a position that is gone is worth nothing. An account is read as of its
-    # latest holdings snapshot when the grid runs past it (today, before the
-    # day's sync), so its last known value is carried forward rather than
-    # dropped to zero. So is an open position last valued before that snapshot.
-    #
-    # Two flat queries and a running sum here: the data is a few thousand rows
-    # at most, and a single query joining the grid to running totals left
-    # Postgres misjudging its size and picking slow plans.
+    # One row per security and grid date.
     def gains_rows(security_ids)
-      pairs = account_security_pairs(security_ids)
-      return [] if pairs.empty?
-
-      dates = grid_dates
-      snapshot_dates = latest_snapshot_dates
-      as_of = ->(pair, date) { [ date, snapshot_dates[pair.first], carried_dates[pair] ].compact.min }
-      read_dates = pairs.flat_map { |pair| dates.map { |date| as_of.(pair, date) } }.uniq
-
-      values = held_values(pairs, read_dates)
-      payments = paid_amounts(pairs)
-
-      gains = Hash.new(0)
-      pairs.each do |pair|
-        paid = payments.fetch(pair, [])
-        invested = 0
-        next_payment = 0
-
-        dates.each do |date|
-          read_date = as_of.(pair, date)
-          while next_payment < paid.size && paid[next_payment].first <= read_date
-            invested += paid[next_payment].last
-            next_payment += 1
-          end
-          gains[[ pair.last, date ]] += values.fetch([ *pair, read_date ], 0) - invested
-        end
-      end
-
-      gains.map { |(security_id, date), gain| GainRow.new(security_id: security_id, date: date, gain: gain) }
-        .sort_by { |row| [ row.security_id.to_s, row.date ] }
+      position_gains(effective_end_date).rows(security_ids, grid_dates)
     end
 
-    # [account_id, security_id] for each position in `security_ids` the accounts
-    # hold or trade.
-    def account_security_pairs(security_ids)
-      held = Holding.where(account_id: account_ids, security_id: security_ids)
-      traded = Entry.where(entryable_type: "Trade", account_id: account_ids)
-        .joins("JOIN trades ON trades.id = entries.entryable_id")
-        .where("trades.qty <> 0")
-        .where(trades: { security_id: security_ids })
-
-      held.distinct.pluck(:account_id, :security_id) | traded.distinct.pluck("entries.account_id", "trades.security_id")
+    def position_gains(end_date)
+      @position_gains ||= {}
+      @position_gains[end_date] ||= InvestmentStatement::PositionGains.new(family: family, account_ids: account_ids, end_date: end_date)
     end
 
     # The period's dates, a step of its interval apart from its start, plus
@@ -223,7 +166,7 @@ class InvestmentStatement::GainsSeries
     end
 
     def chart_value(value)
-      { value: value.value.amount.to_f.round(2) }
+      { value: value.value.amount.to_f.round(value.value.currency.default_precision) }
     end
 
     # The chart names the years under a monthly axis. A weekly one covers more
@@ -262,73 +205,5 @@ class InvestmentStatement::GainsSeries
         values: values,
         favorable_direction: "up"
       )
-    end
-
-    # Each account's latest holdings date up to the last day charted.
-    def latest_snapshot_dates
-      Holding.where(account_id: account_ids)
-        .where(date: ..effective_end_date)
-        .group(:account_id)
-        .maximum(:date)
-    end
-
-    # { [account_id, security_id] => date } of the open positions last valued
-    # before their account's latest snapshot. A provider can date each holding
-    # by its own price, so one import can span several days.
-    def carried_dates
-      @carried_dates ||= begin
-        last_dates = Holding.where(account_id: account_ids, date: ..Date.current).group(:account_id, :security_id).maximum(:date)
-        snapshot_dates = last_dates.group_by { |(account_id, _), _| account_id }.transform_values { |rows| rows.map(&:last).max }
-
-        Holding::CurrentForInvestmentAccounts.new(account_ids).relation
-          .where(date: ..Date.current)
-          .where.not(account_provider_id: nil)
-          .group(:account_id, :security_id)
-          .maximum(:date)
-          .select { |pair, date| date == last_dates[pair] && date < snapshot_dates[pair.first] }
-      end
-    end
-
-    # { [account_id, security_id, date] => value in the family currency } for
-    # the holdings of `pairs` on `dates`.
-    def held_values(pairs, dates)
-      rows = Holding
-        .where(account_id: pairs.map(&:first).uniq, security_id: pairs.map(&:last).uniq, date: dates)
-        .group(:account_id, :security_id, :date)
-        .pluck(:account_id, :security_id, :date, converted_sum_sql("holdings"))
-
-      rows.each_with_object({}) do |(account_id, security_id, date, value), values|
-        values[[ account_id, security_id, date ]] = value.to_d if value
-      end
-    end
-
-    # { [account_id, security_id] => [[date, amount], ...] sorted by date }:
-    # what each position's trades with a quantity cost each day, in the family
-    # currency, up to the last day charted. As in Totals, the quantity says
-    # whether it was a buy or a sale, since some providers sign the amount the
-    # other way round, and income paid in the asset itself cost nothing.
-    def paid_amounts(pairs)
-      rows = Entry
-        .where(entryable_type: "Trade", account_id: pairs.map(&:first).uniq)
-        .where(date: ..effective_end_date)
-        .joins("JOIN trades ON trades.id = entries.entryable_id")
-        .where("trades.qty <> 0")
-        .where("COALESCE(trades.investment_activity_label, '') NOT IN ('Dividend', 'Interest')")
-        .where(trades: { security_id: pairs.map(&:last).uniq })
-        .group("entries.account_id", "trades.security_id", "entries.date")
-        .order("entries.date")
-        .pluck("entries.account_id", "trades.security_id", "entries.date", converted_sum_sql("entries", "SIGN(trades.qty) * ABS(entries.amount)"))
-
-      rows.each_with_object(Hash.new { |hash, key| hash[key] = [] }) do |(account_id, security_id, date, amount), paid|
-        paid[[ account_id, security_id ]] << [ date, amount.to_d ] if amount
-      end
-    end
-
-    # The sum of `amount` over `table` in the family currency, each row converted
-    # at the stored rate on its own date (see ExchangeRate.rate_sql).
-    def converted_sum_sql(table, amount = "#{table}.amount")
-      rate = ExchangeRate.rate_sql(from: "#{table}.currency", to: ":currency", on: "#{table}.date")
-      sum = Entry.sanitize_sql_array([ "SUM(#{amount} * #{rate})", { currency: family.currency } ])
-      Arel.sql(sum)
     end
 end
