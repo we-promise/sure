@@ -247,41 +247,49 @@ class WidgetBridgeService {
   }) async {
     if (!isSupported) return;
     final epoch = sinceEpoch ?? _epoch;
-    if (!fromServer && await _isCacheBlocked()) return;
     // The offline cache may not keep update times; then the widget is told
     // the time is unknown instead of treating old balances as current.
     final cachedAt = fromServer ? null : _latestUpdate(accounts);
     final updatedAt = cachedAt ?? DateTime.now();
-    final written = await _enqueue(() => _update(epoch, () async => {
-      'config': await _config(),
-      'replaceExisting': fromServer,
-      'snapshot': {
-        'updatedAt': _iso8601Seconds(updatedAt),
-        if (!fromServer) 'cached': true,
-        if (!fromServer && cachedAt == null) 'timeUnknown': true,
-        if (netWorth != null) 'netWorth': netWorth,
-        if (netWorth != null && netWorthAt != null)
-          'netWorthUpdatedAt': _iso8601Seconds(netWorthAt),
-        'accounts': [
-          for (final a in accounts)
-            if (a.status == null || a.status == 'active')
-              {
-                'id': a.id,
-                'name': a.name,
-                'balance': a.balance,
-                if (a.balanceCents != null) 'balanceCents': a.balanceCents,
-                'currency': a.currency,
-                if (a.classification != null) 'classification': a.classification,
-                'accountType': a.accountType,
-                if (a.institutionName != null) 'institutionName': a.institutionName,
-              },
-        ],
-      },
-    }));
-    if (fromServer && written) {
-      _cacheBlocked = false;
-      await _setPref(_cacheBlockedPref, false);
-    }
+    await _enqueue(() async {
+      // Checked in the queue, so a logout or connection change queued before
+      // this has already set the block.
+      if (!fromServer && await _isCacheBlocked()) return;
+      final written = await _update(epoch, () async => {
+        'config': await _config(),
+        'replaceExisting': fromServer,
+        'snapshot': {
+          'updatedAt': _iso8601Seconds(updatedAt),
+          if (!fromServer) 'cached': true,
+          if (!fromServer && cachedAt == null) 'timeUnknown': true,
+          if (netWorth != null) 'netWorth': netWorth,
+          if (netWorth != null && netWorthAt != null)
+            'netWorthUpdatedAt': _iso8601Seconds(netWorthAt),
+          'accounts': [
+            for (final a in accounts)
+              if (a.status == null || a.status == 'active')
+                {
+                  'id': a.id,
+                  'name': a.name,
+                  'balance': a.balance,
+                  if (a.balanceCents != null) 'balanceCents': a.balanceCents,
+                  'currency': a.currency,
+                  if (a.classification != null) 'classification': a.classification,
+                  'accountType': a.accountType,
+                  if (a.institutionName != null) 'institutionName': a.institutionName,
+                },
+          ],
+        },
+      });
+      // A server load lifts the cache block, but only for the connection it
+      // was loaded for: inside the queue and after an epoch check, so a
+      // logout or connection change during the write keeps the block (their
+      // own queued block write runs after this).
+      if (fromServer && written && epoch == _epoch) {
+        _cacheBlocked = false;
+        await _setPref(_cacheBlockedPref, false);
+      }
+    });
   }
 
   /// Logout cleanup: removes the widget's saved key, so it can't be reused by
@@ -295,8 +303,10 @@ class WidgetBridgeService {
   Future<void> clear() {
     if (!isSupported) return Future.value();
     _epoch++;
+    // Set right away (like connectionChanged), not only once the queue gets
+    // here, so the offline cache is refused from this moment on.
+    _cacheBlocked = true;
     return _enqueue(() async {
-      _cacheBlocked = true;
       await _setPref(_cacheBlockedPref, true);
       try {
         await _storage.delete(key: _widgetApiKeyKey);
