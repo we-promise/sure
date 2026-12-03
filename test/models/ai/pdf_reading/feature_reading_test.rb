@@ -6,6 +6,8 @@ require "test_helper"
 class Ai::PdfReading::FeatureReadingTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
 
+  ai_capsule!
+
   ROW = { lane: :prompt, route_of: :extract_pdf, consent: :user, sends: %i[uploaded_document] }.freeze
   ANSWER = { document_type: "other", summary: "A receipt from the corner shop", extracted_data: nil }.freeze
 
