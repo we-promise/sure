@@ -127,7 +127,7 @@ class McpController < ApplicationController
       # A tool with an AI feature runs in the worker. One with no route keeps
       # its own fallback (search_family_files' metadata search) on this thread.
       if fn_class.ai_feature && Ai.available?(fn_class.ai_feature, family: mcp_user.family, user: mcp_user)
-        result = Ai::ToolJob.run(fn_class, mcp_user, arguments, timeout: Ai::ToolJob.timeout_for(fn_class))
+        result = Ai::ToolJob.run(fn_class, mcp_user, arguments)
       else
         result = fn_class.new(mcp_user).call(arguments)
       end

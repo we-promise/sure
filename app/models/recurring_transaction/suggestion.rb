@@ -102,13 +102,7 @@ class RecurringTransaction::Suggestion < ApplicationRecord
   # a cancelled suggestion keeps its status and never broadcasts an answer.
   def apply_ai(result)
     normalized = normalize(result.value)
-    applied = false
-    with_lock do
-      next unless pending?
-
-      update!(result: normalized.to_h, status: :complete, error: nil)
-      applied = true
-    end
+    applied = with_lock { pending? && update!(result: normalized.to_h, status: :complete, error: nil) }
     applied ? 1 : 0
   end
 
@@ -124,14 +118,17 @@ class RecurringTransaction::Suggestion < ApplicationRecord
       metadata: { error_class: error.class.name, error_message: scrub_error(error.message).truncate(500), suggestion_id: id }
     )
 
-    with_lock do
-      next unless pending?
-
-      update!(status: :failed, error: code)
-    end
+    with_lock { update!(status: :failed, error: code) if pending? }
   end
 
-  def ai_cancelled? = reload.cancelled?
+  # Asks the database, not this object, so a request already sent sees a Stop made meanwhile.
+  def ai_cancelled? = self.class.cancelled.exists?(id)
+
+  # Stop is cooperative: the row is marked, never a request interrupted, and an answer that
+  # arrived first stays. True when this call stopped it.
+  def cancel!
+    with_lock { pending? && update!(status: :cancelled) }
+  end
 
   def ai_correlation_id = "recurring_transaction_suggestion:#{id}"
 
@@ -221,7 +218,7 @@ class RecurringTransaction::Suggestion < ApplicationRecord
     # Same account, sign and name shape, newest first. A generic name (the
     # "Unknown transaction" fallback) would match unrelated entries.
     def evidence_entries(source)
-      found = if source.generic_name?
+      if source.generic_name?
         [ source ]
       else
         pattern = "%#{ActiveRecord::Base.sanitize_sql_like(source.name.to_s)}%"
@@ -234,7 +231,6 @@ class RecurringTransaction::Suggestion < ApplicationRecord
           .limit(MAX_CHARGES)
           .to_a.presence || [ source ]
       end
-      found
     end
 
     def current_config(series)

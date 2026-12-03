@@ -109,8 +109,6 @@ class Assistant::Function::ImportBankStatement < Assistant::Function
     # import's lock: another call may have created one while this one extracted.
     import = begin
       pdf_import.with_lock do
-        pdf_import.reload
-        # Another call may have finished while this one extracted.
         if (existing = existing_import_result(pdf_import, account))
           return existing
         end

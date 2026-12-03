@@ -30,11 +30,9 @@ class Bills::SmartConfigurationsController < ApplicationController
     end
   end
 
-  # A Stop that races a finished answer changes nothing; the browser reloads
-  # show instead, which now holds the result.
+  # A Stop that races a finished answer reloads show, which now holds the result.
   def destroy
-    if @suggestion.pending?
-      @suggestion.with_lock { @suggestion.update!(status: :cancelled) if @suggestion.pending? }
+    if @suggestion.cancel!
       render :show, layout: dialog_layout
     else
       redirect_to @suggestion.location, status: :see_other
@@ -43,9 +41,9 @@ class Bills::SmartConfigurationsController < ApplicationController
 
   private
     def set_suggestion
-      @suggestion ||= Current.family.recurring_transaction_suggestions
-                              .where(user: Current.user, mode: :configure, recurring_transaction_id: params[:bill_id])
-                              .find(params[:id])
+      @suggestion = Current.family.recurring_transaction_suggestions
+                             .where(user: Current.user, mode: :configure, recurring_transaction_id: params[:bill_id])
+                             .find(params[:id])
     end
 
     def set_series

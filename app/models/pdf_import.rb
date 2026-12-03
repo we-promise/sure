@@ -77,7 +77,8 @@ class PdfImport < Import
       statement = AccountStatement.create_from_prepared_upload!(
         family: family,
         account: nil,
-        prepared_upload: AccountStatement.prepare_upload!(file)
+        prepared_upload: AccountStatement.prepare_upload!(file),
+        uploader: user
       )
 
       create_from_statement!(statement: statement, read_as:)
@@ -123,20 +124,14 @@ class PdfImport < Import
     end
   end
 
-  # The cancellation callable passed through the reading and extraction calls. It reloads so a
-  # request already sent sees a Stop made while it was running.
-  def ai_cancelled? = reload.cancelled?
+  # The cancellation check passed through the reading and extraction calls. It asks the database,
+  # not this object, so a request already sent sees a Stop made while it was running.
+  def ai_cancelled? = self.class.cancelled.exists?(id)
 
   # Stop is a write under the same row lock as the job's status writes: a job finishing between
   # the page render and the click either owns the claim and completes, or leaves it to be stopped.
   def cancel_ai_processing!
-    with_lock do
-      return false unless reading?
-
-      update!(status: :cancelled, error: nil, reread_token: nil)
-    end
-
-    true
+    with_lock { reading? && update!(status: :cancelled, error: nil, reread_token: nil) }
   end
 
   # Only an AI reading can be stopped. A publish that is committing rows runs to its end.

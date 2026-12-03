@@ -29,6 +29,33 @@ class AiTransportLocalStreamTest < ActiveSupport::TestCase
     assert_equal [ 12, 5 ], [ response.usage.input_tokens, response.usage.output_tokens ]
   end
 
+  test "a Stop while a local answer streams closes the request and records it as cancelled" do
+    sent = false
+    stub_request(:post, LOCAL_URL).to_return(lambda do |_request|
+      sent = true
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: sse({ name: "Amazon" }) }
+    end)
+    rows = LlmUsage.where(family: @family)
+
+    assert_raises(Ai::Error::Cancelled) do
+      Ai::Sequencer.cancellable(-> { sent }) { generate(@local, family: @family, max_retries: 2) }
+    end
+
+    assert_requested :post, LOCAL_URL, times: 1
+    assert_equal %w[cancelled], rows.pluck(:status)
+  end
+
+  test "a streamed answer asks whether it was stopped at most once a second" do
+    stub_stream(LOCAL_URL, { name: "Amazon" })
+    checks = 0
+    gate_and_try_checks = 2
+
+    response = Ai::Sequencer.cancellable(-> { (checks += 1) && false }) { generate(@local) }
+
+    assert_equal({ "name" => "Amazon" }, response.json)
+    assert_equal gate_and_try_checks + 1, checks, "three chunks arrive within a second"
+  end
+
   test "a cloud generation doesn't stream" do
     stub_request(:post, CLOUD_URL).to_return(
       status: 200, headers: { "Content-Type" => "application/json" },
