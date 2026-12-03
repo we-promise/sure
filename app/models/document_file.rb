@@ -44,8 +44,6 @@ class DocumentFile
       end
   end
 
-  def over_pages?(max) = max.present? && page_count > max
-
   # The text layer, page by page ("" for a page without one). A photo has none, and nor does a
   # PDF the reader can't open.
   def text_pages
@@ -59,16 +57,17 @@ class DocumentFile
 
   def text_layer? = text_pages.any? { _1.strip.present? }
 
-  # The pages as images, in page order (every page by default). A PDF's are rendered for the
-  # pages asked for only; a photo's one page is its cleaned copy.
+  # The pages as images, in page order (every page by default; numbers past the last page are
+  # left out). A PDF's are rendered for the pages asked for only; a photo's one page is its
+  # cleaned copy.
   def page_images(pages: nil)
-    numbers = (pages.nil? ? (1..page_count) : Array(pages)).to_a.uniq.sort
+    numbers = Array(pages || (1..page_count)).uniq.sort.select { _1.between?(1, page_count) }
+    raise Error.new("no pages #{pages.inspect} in a #{page_count}-page document", code: :unreadable) if numbers.empty?
+
     if pdf?
       PageImages.render(data, pages: numbers).zip(numbers).map { |png, number| Page.new(number:, data: png, content_type: "image/png") }
-    elsif numbers == [ 1 ]
-      [ Page.new(number: 1, data: clean_image, content_type: ImageCleaner::CONTENT_TYPE) ]
     else
-      raise Error.new("no pages #{numbers.inspect} in a photo", code: image? ? :unreadable : :unsupported)
+      [ Page.new(number: 1, data: clean_image, content_type: ImageCleaner::CONTENT_TYPE) ]
     end
   end
 

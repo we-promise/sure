@@ -45,18 +45,15 @@ module DocumentFile::ImageCleaner
     end
   end
 
-  # The loader libvips would pick is checked before anything opens the file, then only the header
-  # is read, for the size.
+  # The loader libvips would pick (its class, VipsForeignLoadJpegFile for jpegload) is checked
+  # before anything opens the file, then only the header is read, for the size.
   def check!(path, content_type)
-    loader = LOADERS.fetch(content_type)
-    unless Vips.vips_foreign_find_load(path).to_s.downcase.start_with?("vipsforeignload#{loader.delete_suffix("load")}")
+    loader_class = "vipsforeignload#{LOADERS.fetch(content_type).delete_suffix("load")}"
+    unless Vips.vips_foreign_find_load(path).to_s.downcase.start_with?(loader_class)
       raise DocumentFile::Error.new("the file isn't a #{content_type} image", code: :unsupported)
     end
 
     header = Vips::Image.new_from_file(path, access: :sequential)
-    unless header.get("vips-loader").to_s.start_with?(loader)
-      raise DocumentFile::Error.new("the file isn't a #{content_type} image", code: :unsupported)
-    end
     if header.width * header.height > MAX_PIXELS
       raise DocumentFile::Error.new("the image is #{header.width}x#{header.height}, over #{MAX_PIXELS / 1_000_000} million pixels", code: :too_large)
     end

@@ -56,13 +56,19 @@ class DocumentFileTest < ActiveSupport::TestCase
     assert_equal :unsupported, assert_raises(DocumentFile::Error) { file.clean_image }.code
   end
 
-  test "over_pages? compares the page count with an optional cap" do
+  test "pages past the last aren't rendered, so each image keeps its own page number" do
+    DocumentFile::PageImages.expects(:render).with("%PDF", pages: [ 2 ]).returns(%w[png2])
     file = DocumentFile.new("%PDF")
-    file.stubs(:page_count).returns(6)
+    file.stubs(:page_count).returns(2)
 
-    assert file.over_pages?(5)
-    assert_not file.over_pages?(6)
-    assert_not file.over_pages?(nil)
+    assert_equal [ [ 2, "png2" ] ], file.page_images(pages: [ 0, 2, 3 ]).map { [ _1.number, _1.data ] }
+    assert_equal :unreadable, assert_raises(DocumentFile::Error) { file.page_images(pages: [ 3 ]) }.code
+  end
+
+  test "a photo has only page 1" do
+    file = DocumentFile.new(photo("rotated.jpg"), content_type: "image/jpeg")
+
+    assert_equal :unreadable, assert_raises(DocumentFile::Error) { file.page_images(pages: [ 2 ]) }.code
   end
 
   test "a PDF the reader can't open has no text layer and an unreadable page count" do
