@@ -75,9 +75,14 @@ function readGroupedNumber(number) {
 //
 // The sign is read before the currency is stripped, because it can sit on
 // either side of the symbol ("-$500", "$-500"), and because a negative that is
-// only recognised after stripping would post a debit as a credit. Amounts
-// wrapped in parentheses are negative, the convention used by most statement
-// exports, and the symbol may sit outside them ("$(1,200.00)").
+// only recognised after stripping would post a debit as a credit.
+//
+// Parentheses read the way typing reads them wherever typing could have
+// produced the text: "(25)", "+(25)", "( 25 )" and "(25.50)" are a group, so
+// pasting gives what typing gives. They are the accounting negative used by
+// statement exports only where the text carries what typing never does — a
+// currency symbol ("$(25)", "(25) €") or thousands grouping ("(1,200.00)",
+// "(1.200)" in a euro field, "(1,200)" in a whole-number field).
 export default function parseAmountPaste(text, options = {}) {
   const trimmed = typeof text === "string" ? text.trim() : ""
   if (trimmed === "") return null
@@ -91,22 +96,28 @@ export default function parseAmountPaste(text, options = {}) {
     rest = rest.slice(outerSign[0].length)
   }
 
-  rest = stripCurrency(rest)
+  let symbol = false
+  const strip = (value) => {
+    const stripped = stripCurrency(value)
+    if (stripped !== value.trim()) symbol = true
+    return stripped
+  }
+
+  rest = strip(rest)
 
   const parenthesised = rest.match(/^\((.+)\)$/)
-  if (parenthesised) {
-    negative = true
-    rest = stripCurrency(parenthesised[1].trim())
-  }
+  if (parenthesised) rest = strip(parenthesised[1].trim())
 
   const match = rest.match(GROUPED_NUMBER)
   if (!match) return null
   if (match[1] === "-") negative = true
 
+  const { separator, precision } = options
+  if (parenthesised && (symbol || hasGrouping(match[2], options))) negative = true
+
   // A whole-number field (precision 0) reads a dot or comma as grouping, the
   // same rule as typing there: "150.000.000" is 150000000, and any other shape
   // is left to the browser instead of being rounded.
-  const { separator, precision } = options
   if (precision === 0 && /[.,]/.test(match[2])) {
     const whole = parseGroupedWholeNumber(match[2])
     if (whole === null) return null
@@ -124,4 +135,18 @@ export default function parseAmountPaste(text, options = {}) {
   if (!Number.isFinite(parsed)) return null
 
   return negative ? -Math.abs(parsed) : parsed
+}
+
+// Whether the number groups its thousands, as this paste reads it: a grouping
+// space, two separators, any separator in a whole-number field, or a single
+// separator before three digits that the currency (or, without one, the
+// comma-is-grouping default) reads as grouping. Typing never groups thousands
+// in a decimal field, so this is text typing could not have produced.
+function hasGrouping(number, { separator, precision } = {}) {
+  if (/[\u0020\u00a0\u202f]/.test(number)) return true
+  const separators = number.match(/[.,]/g) || []
+  if (separators.length === 0) return false
+  if (separators.length > 1 || precision === 0) return true
+  if (!AMBIGUOUS_SEPARATOR.test(number)) return false
+  return separator ? !number.includes(separator) : number.includes(",")
 }

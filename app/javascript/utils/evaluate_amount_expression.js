@@ -160,6 +160,8 @@ export function hasWholeNumberGrouping(value) {
   })
 }
 
+// A typed number as its value and its exact decimal text (dot, no grouping),
+// or null when the token is not a number this field reads.
 function parseTypedNumber(token, { separator, precision } = {}) {
   if (token.length > MAX_TOKEN_LENGTH) return null
 
@@ -169,7 +171,7 @@ function parseTypedNumber(token, { separator, precision } = {}) {
   if (precision === 0 && /[.,]/.test(unsigned)) {
     const value = parseGroupedWholeNumber(unsigned)
     if (value === null) return null
-    return negative ? -value : value
+    return { value: negative ? -value : value, text: `${negative ? "-" : ""}${value}` }
   }
 
   const separators = unsigned.match(/[.,]/g) || []
@@ -192,7 +194,7 @@ function parseTypedNumber(token, { separator, precision } = {}) {
   const value = Number.parseFloat(normalized)
   if (!Number.isFinite(value) || Math.abs(value) > MAX_AMOUNT) return null
 
-  return negative ? -value : value
+  return { value: negative ? -value : value, text: `${negative ? "-" : ""}${normalized}` }
 }
 
 // Splits a raw amount string into number/operator tokens, treating a +/- as
@@ -239,6 +241,19 @@ const GROUP = /^([+-]?)§(\d+)§$/
 // untouched instead of overwriting a typo — or a deliberately malformed
 // value — with 0).
 export default function evaluateAmountExpression(value, options = {}) {
+  return evaluateAmount(value, options)?.value ?? null
+}
+
+// The exact decimal text of an amount or expression ("0.0049999999999999999999"
+// for "(0.0049999999999999999999)", "0.035" for "0.35/10"), read like
+// evaluateAmountExpression; null when it is not one, or when its value has no
+// exact decimal form (a division that repeats, like 100/3).
+export function exactAmountText(value, options = {}) {
+  const evaluated = evaluateAmount(value, options)
+  return evaluated?.exact ? decimalText(evaluated.exact) : null
+}
+
+function evaluateAmount(value, options) {
   if (typeof value !== "string") return null
 
   let trimmed = normalizeOperators(value).trim()
@@ -260,7 +275,7 @@ export default function evaluateAmountExpression(value, options = {}) {
   }
   if (/[()]/.test(trimmed)) return null
 
-  return evaluateFlat(trimmed, options, groups)?.value ?? null
+  return evaluateFlat(trimmed, options, groups)
 }
 
 // Whether the group from `start` to `end` (its parentheses included), or any
@@ -296,9 +311,8 @@ function isNextToFactorOperator(text, open, close) {
 }
 
 // Evaluates an expression without parentheses (groups already replaced by
-// placeholders) to its value and its exact decimal places (null when it has
-// no exact decimal form, as for 100/3). In a `factor` group every number is
-// a multiplier.
+// placeholders) to its value and its exact decimal form (null when it has
+// none, as for 100/3). In a `factor` group every number is a multiplier.
 function evaluateFlat(trimmed, options, groups, factor = false) {
   if (trimmed === "") return null
 
@@ -312,7 +326,8 @@ function evaluateFlat(trimmed, options, groups, factor = false) {
     const found = t.match(GROUP)
     if (!found) return null
     const group = groups[Number(found[2])]
-    return group && { value: found[1] === "-" ? -group.value : group.value, places: group.places }
+    if (!group) return null
+    return found[1] === "-" ? negate(group) : group
   }
 
   if (numberTokens.some((t) => !NUMBER.test(t) && groupOf(t) === null)) return null
@@ -330,111 +345,131 @@ function evaluateFlat(trimmed, options, groups, factor = false) {
     return !WHOLE_NUMBER_DECIMAL_FACTOR.test(unsigned)
   }
   if (options.precision === 0 && numberTokens.some(isUnclearFactor)) return null
-  const numbers = numberTokens.map(
-    (t, i) =>
-      groupOf(t)?.value ??
-      parseTypedNumber(t, isFactor(i) ? { ...options, precision: undefined } : options),
-  )
-  if (numbers.some((n) => n === null)) return null
-
-  // Each operand's decimal places, so a sum or product can be cleaned of
-  // float drift: 1.005+0.2 adds to 1.2049999999999998 in binary, but is
-  // exactly 1.205, which then rounds to 1.21 like a typed 1.205 would.
-  // Trailing zeros add no decimal places ("1.005000" counts 3).
-  // A quotient that terminates (0.35/10 is exactly 0.035) gets the decimal
-  // places of its exact value (see quotientPlaces); one that does not
-  // (100/3) is left as computed. A group brings the places of its result.
-  const decimals = numberTokens.map((t, i) => {
+  const operands = numberTokens.map((t, i) => {
     const group = groupOf(t)
-    if (group !== null) return group.places
-    return options.precision === 0 && !isFactor(i)
-      ? 0
-      : (t.match(/[.,](\d*)$/)?.[1].replace(/0+$/, "").length ?? 0)
+    if (group !== null) return group
+    const typed = parseTypedNumber(t, isFactor(i) ? { ...options, precision: undefined } : options)
+    return typed && { value: typed.value, exact: decimalOf(typed.text) }
   })
+  if (operands.some((n) => n === null)) return null
 
-  if (operatorTokens.length === 0) {
-    return { value: numbers[0], places: decimals[0] }
-  }
-
-  const settle = (value, places) =>
-    places === null || places > 20 ? value : Number(value.toFixed(places))
-
-  // First pass: resolve * and / (left to right), collapsing each result back
-  // into place so the second pass only has to handle + and -.
-  const values = [numbers[0]]
-  const places = [decimals[0]]
+  // Exact decimal arithmetic for + − × and a division that terminates, so an
+  // expression or a group rounds like the digits it stands for: "(0.0049…9)",
+  // "0.0049…9+0" and the bare "0.0049…9" all round to 0.00, and 1.005+0.2 is
+  // 1.205, not 1.2049999999999998. Only a division that repeats (100/3) has
+  // no exact form; it and anything computed from it use the float value.
+  const values = [operands[0]]
   const additive = []
-
   for (let i = 0; i < operatorTokens.length; i++) {
     const op = operatorTokens[i]
-    const next = numbers[i + 1]
-    const nextPlaces = decimals[i + 1]
-
+    const next = operands[i + 1]
     if (op === "*" || op === "/") {
-      if (op === "/" && next === 0) return null
+      if (op === "/" && next.value === 0) return null
       const prev = values.pop()
-      const prevPlaces = places.pop()
-      const productPlaces =
-        prevPlaces === null || nextPlaces === null
-          ? null
-          : op === "*"
-            ? prevPlaces + nextPlaces
-            : quotientPlaces(prev, prevPlaces, next, nextPlaces)
-      values.push(settle(op === "*" ? prev * next : prev / next, productPlaces))
-      places.push(productPlaces)
+      values.push(op === "*" ? multiply(prev, next) : divide(prev, next))
     } else {
       additive.push(op)
       values.push(next)
-      places.push(nextPlaces)
     }
   }
 
   let result = values[0]
-  let resultPlaces = places[0]
   for (let i = 0; i < additive.length; i++) {
-    result = additive[i] === "+" ? result + values[i + 1] : result - values[i + 1]
-    resultPlaces =
-      resultPlaces === null || places[i + 1] === null ? null : Math.max(resultPlaces, places[i + 1])
-    result = settle(result, resultPlaces)
+    result = add(result, additive[i] === "+" ? values[i + 1] : negate(values[i + 1]))
   }
 
-  if (!Number.isFinite(result) || Math.abs(result) > MAX_AMOUNT) return null
+  if (!Number.isFinite(result.value) || Math.abs(result.value) > MAX_AMOUNT) return null
 
-  return { value: result, places: resultPlaces }
+  return result
 }
 
-// The decimal places of a / b when the quotient terminates, or null. Both
-// operands are exact decimals with the given places (a = A / 10^p,
-// b = B / 10^q), so a / b = A * 10^q / (B * 10^p); it terminates when the
-// reduced denominator has no prime factors but 2 and 5, and then has as
-// many places as the larger of those two powers.
-function quotientPlaces(a, aPlaces, b, bPlaces) {
-  if (aPlaces > 20 || bPlaces > 20) return null
-  const scaledA = Math.round(Math.abs(a) * 10 ** aPlaces)
-  const scaledB = Math.round(Math.abs(b) * 10 ** bPlaces)
-  if (!Number.isSafeInteger(scaledA) || !Number.isSafeInteger(scaledB) || scaledB === 0) return null
+// Exact decimals as a BigInt and a scale (value = n / 10^scale). Kept to a
+// sane size; beyond it a result falls back to its float value.
+const MAX_EXACT_DIGITS = 60
 
-  let numerator = BigInt(scaledA) * 10n ** BigInt(bPlaces)
-  let denominator = BigInt(scaledB) * 10n ** BigInt(aPlaces)
-  let x = numerator
-  let y = denominator
-  while (y !== 0n) [x, y] = [y, x % y]
-  if (x !== 0n) {
-    numerator /= x
-    denominator /= x
-  }
+function decimalOf(text) {
+  const negative = text.startsWith("-")
+  const [whole, fraction = ""] = text.replace(/^[+-]/, "").split(".")
+  const n = BigInt(`${whole}${fraction}` || "0")
+  return { n: negative ? -n : n, scale: fraction.length }
+}
 
-  let twos = 0
-  let fives = 0
-  while (denominator % 2n === 0n) {
-    denominator /= 2n
-    twos++
+function decimalText({ n, scale }) {
+  const negative = n < 0n
+  const digits = (negative ? -n : n).toString().padStart(scale + 1, "0")
+  const text = scale === 0 ? digits : `${digits.slice(0, -scale)}.${digits.slice(-scale)}`
+  return negative ? `-${text}` : text
+}
+
+function fromExact(exact) {
+  if (exact === null || exact.scale > MAX_EXACT_DIGITS || exact.n.toString().length > MAX_EXACT_DIGITS + 2) {
+    return null
   }
-  while (denominator % 5n === 0n) {
-    denominator /= 5n
-    fives++
+  return { value: Number(decimalText(exact)), exact }
+}
+
+function aligned(a, b) {
+  const scale = Math.max(a.scale, b.scale)
+  return [a.n * 10n ** BigInt(scale - a.scale), b.n * 10n ** BigInt(scale - b.scale), scale]
+}
+
+function add(a, b) {
+  if (a.exact && b.exact) {
+    const [x, y, scale] = aligned(a.exact, b.exact)
+    const sum = fromExact({ n: x + y, scale })
+    if (sum) return sum
   }
-  return denominator === 1n ? Math.max(twos, fives) : null
+  return { value: a.value + b.value, exact: null }
+}
+
+function negate(a) {
+  return { value: -a.value, exact: a.exact && { n: -a.exact.n, scale: a.exact.scale } }
+}
+
+function multiply(a, b) {
+  if (a.exact && b.exact) {
+    const product = fromExact({ n: a.exact.n * b.exact.n, scale: a.exact.scale + b.exact.scale })
+    if (product) return product
+  }
+  return { value: a.value * b.value, exact: null }
+}
+
+// a / b exactly when the quotient terminates: with a = A / 10^p and
+// b = B / 10^q, a / b = A * 10^q / (B * 10^p), which terminates when the
+// reduced denominator has no prime factors but 2 and 5.
+function divide(a, b) {
+  if (a.exact && b.exact && b.exact.n !== 0n) {
+    let numerator = a.exact.n * 10n ** BigInt(b.exact.scale)
+    let denominator = b.exact.n * 10n ** BigInt(a.exact.scale)
+    if (denominator < 0n) {
+      numerator = -numerator
+      denominator = -denominator
+    }
+    let x = numerator < 0n ? -numerator : numerator
+    let y = denominator
+    while (y !== 0n) [x, y] = [y, x % y]
+    if (x !== 0n) {
+      numerator /= x
+      denominator /= x
+    }
+    let rest = denominator
+    let twos = 0
+    let fives = 0
+    while (rest % 2n === 0n) {
+      rest /= 2n
+      twos++
+    }
+    while (rest % 5n === 0n) {
+      rest /= 5n
+      fives++
+    }
+    if (rest === 1n) {
+      const scale = Math.max(twos, fives)
+      const quotient = fromExact({ n: (numerator * 10n ** BigInt(scale)) / denominator, scale })
+      if (quotient) return quotient
+    }
+  }
+  return { value: a.value / b.value, exact: null }
 }
 
 // True when the text contains a binary operator ("12+4", and also the
@@ -445,6 +480,17 @@ export function isAmountExpression(value) {
 
   const tokens = tokenize(normalizeOperators(value).trim())
   return tokens !== null && tokens.length > 1
+}
+
+// An unrounded amount as text: the exact value of what was typed when it has
+// one (an expression keeps every digit of its operands), else
+// formatUnroundedAmount of its parsed value.
+export function unroundedAmountText(amount, raw, options = {}) {
+  const exact = typeof raw === "string" ? exactAmountText(raw, options) : null
+  if (exact !== null && Number(exact) === amount) {
+    return exact.includes(".") ? exact.replace(/0+$/, "").replace(/\.$/, "") : exact
+  }
+  return formatUnroundedAmount(amount)
 }
 
 // toFixed rounds away IEEE-754 float drift (e.g. "0.1+0.2" evaluates to
@@ -520,14 +566,17 @@ export function fixedPlainNumberText(text, precision) {
   return plain === null ? null : roundDecimalText(plain, precision)
 }
 
-// The amount at `precision` decimals as dot text, rounded as it was typed:
-// a plain number on its own digits, so text with more digits than a JS
-// number keeps ("1.00499999999999999999999" reads as 1.005) still rounds to
-// 1.00; anything else (an expression, grouping) through its parsed value.
-export function fixedAmountText(amount, precision, raw) {
-  const plain = plainNumberText(raw)
-  return plain !== null && Number(plain) === amount
-    ? roundDecimalText(plain, precision)
+// The amount at `precision` decimals as dot text, rounded on the exact value
+// of what was typed: text with more digits than a JS number keeps
+// ("1.00499999999999999999999" reads as 1.005) still rounds to 1.00, and so
+// does the same text in a group or an expression that does no more than
+// carry it ("(1.00499…)", "1.00499…+0"). Pass the options the text was read
+// with (its delimiter, its precision for grouping); text it cannot read
+// exactly (a repeating division) rounds through its parsed value.
+export function fixedAmountText(amount, precision, raw, options = {}) {
+  const exact = typeof raw === "string" ? exactAmountText(raw, options) : null
+  return exact !== null && Number(exact) === amount
+    ? roundDecimalText(exact, precision)
     : formatFixedAmount(amount, precision)
 }
 
@@ -552,9 +601,11 @@ function plainDecimalText(magnitude) {
 // "12,50" would flip back to "12.50" the instant the field is normalized —
 // exported as a pure function (no DOM) so the round trip is covered by a
 // plain unit test rather than only trusted to work inside a real browser.
-export function formatAmountForDisplay(amount, precision, raw) {
+export function formatAmountForDisplay(amount, precision, raw, options = {}) {
   const formatted =
-    precision === null ? formatUnroundedAmount(amount) : fixedAmountText(amount, precision, raw)
+    precision === null
+      ? unroundedAmountText(amount, raw, options)
+      : fixedAmountText(amount, precision, raw, options)
   return typeof raw === "string" && raw.includes(",")
     ? formatted.replace(".", ",")
     : formatted
@@ -591,8 +642,8 @@ export function precisionFromStep(step) {
 // typed `raw` text so a plain number is rounded on its own digits, as the
 // field submits it (fixedAmountText): "0.0049999999999999999999" is about
 // 0.005 as a JS number, which would round to 0.01, but it is sent as 0.00.
-export function amountBoundViolation(amount, { min, max, precision = null, raw } = {}) {
-  const submitted = precision === null ? amount : Number(fixedAmountText(amount, precision, raw))
+export function amountBoundViolation(amount, { min, max, precision = null, raw, read = {} } = {}) {
+  const submitted = precision === null ? amount : Number(fixedAmountText(amount, precision, raw, read))
   if (Number.isFinite(min) && submitted < min) return "min"
   if (Number.isFinite(max) && submitted > max) return "max"
   return null
