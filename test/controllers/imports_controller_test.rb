@@ -8,11 +8,12 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     ensure_tailwind_build
   end
 
-  test "the new import page lists recent uploads whose indexing failed" do
-    family = @user.family
-    family.family_documents.create!(filename: "failed-notes.txt", status: "error", metadata: { "error" => "refused" })
-    family.family_documents.create!(filename: "old-failure.txt", status: "error", updated_at: 8.days.ago)
-    family.family_documents.create!(filename: "ready-notes.txt", status: "ready")
+  test "the new import page lists your own recent uploads whose indexing failed" do
+    documents = @user.family.family_documents
+    documents.create!(filename: "failed-notes.txt", status: "error", uploader: @user, metadata: { "error" => "refused" })
+    documents.create!(filename: "old-failure.txt", status: "error", uploader: @user, updated_at: 8.days.ago)
+    documents.create!(filename: "ready-notes.txt", status: "ready", uploader: @user)
+    documents.create!(filename: "someone-elses.txt", status: "error", uploader: users(:family_member))
 
     get new_import_url
 
@@ -20,6 +21,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_select "li", text: "failed-notes.txt"
     assert_select "li", text: "old-failure.txt", count: 0
     assert_select "li", text: "ready-notes.txt", count: 0
+    assert_select "li", text: "someone-elses.txt", count: 0
   end
 
   test "gets index" do
@@ -202,8 +204,9 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     use_ai_routes
 
     family_document = family_documents(:tax_return)
-    Family.any_instance.expects(:upload_document_later).with do |file|
+    Family.any_instance.expects(:upload_document_later).with do |file, uploader:|
       assert_equal "valid.csv", file.original_filename
+      assert_equal @user, uploader
       true
     end.returns(family_document)
 
