@@ -64,6 +64,39 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert Transfer.exists?(inflow_transaction_id: band_inflow.entryable_id, outflow_transaction_id: band_outflow.entryable_id)
   end
 
+  # A full match pairs the outflow with the exact inflow before the date; a
+  # match from the date leaves that pair out, but must not hand the outflow to
+  # a cross-currency inflow on the date instead.
+  test "matching from a date does not take a leg an older exact pair would get" do
+    load_exchange_prices
+    link_account!(@depository)
+    link_account!(@credit_card)
+    outflow = create_transaction(date: 3.days.ago.to_date, account: @depository, amount: 500)
+    exact_inflow = create_transaction(date: 2.days.ago.to_date, account: @credit_card, amount: -500)
+    fx_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -695, currency: "CAD")
+
+    assert_no_difference -> { Transfer.count } do
+      @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+    end
+
+    @family.auto_match_transfers!(account: @depository)
+
+    assert Transfer.exists?(inflow_transaction_id: exact_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_not Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id)
+  end
+
+  test "matching from a date still takes a cross-currency pair no older exact pair competes for" do
+    load_exchange_prices
+    link_account!(@depository)
+    link_account!(@credit_card)
+    outflow = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    fx_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -695, currency: "CAD")
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+
+    assert Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+  end
+
   test "matching from a date narrows the candidates for given transactions too" do
     outflow = create_transaction(date: Date.new(2026, 3, 10), account: @depository, amount: 432.10)
     early_inflow = create_transaction(date: Date.new(2026, 3, 6), account: @credit_card, amount: -432.10)

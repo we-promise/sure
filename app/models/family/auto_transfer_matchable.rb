@@ -132,9 +132,8 @@ module Family::AutoTransferMatchable
     # Transaction#transfer_match_candidates, which calls transfer_match_candidates
     # directly without this restriction, so a user can still find and confirm a
     # real cross-currency transfer that happens to involve a manual account.
-    candidates_scope = transfer_match_candidates(
+    match_options = {
       account_id: account&.id,
-      on_or_after:,
       include_rejected: false,
       exchange_rate_tolerance:,
       restrict_cross_currency_to_linked_accounts: true,
@@ -151,14 +150,16 @@ module Family::AutoTransferMatchable
       # categorize only one side. Exact same-currency pairs, and pairs on a route
       # the user has confirmed before, are not affected.
       require_compatible_categories: true
-    )
+    }
+    candidates = transfer_match_candidates(**match_options, on_or_after:).to_a
+    candidates = without_fx_pairs_behind_older_exact_pairs(candidates, match_options) if on_or_after
 
     # Track which transactions we've already matched to avoid duplicates
     used_transaction_ids = Set.new
     created_transfers = []
 
     Transfer.transaction do
-      candidates_scope.each do |match|
+      candidates.each do |match|
         next if used_transaction_ids.include?(match.inflow_transaction_id) ||
                used_transaction_ids.include?(match.outflow_transaction_id)
 
@@ -179,6 +180,25 @@ module Family::AutoTransferMatchable
   end
 
   private
+    # An exact pair ranks ahead of a cross-currency pair that shares a leg with
+    # it, so a full match takes the exact pair. A match from a date leaves out
+    # an exact pair with both legs before that date; the cross-currency pair
+    # must not take the shared leg in its place.
+    def without_fx_pairs_behind_older_exact_pairs(candidates, match_options)
+      legs = ->(candidate) { [ candidate.inflow_transaction_id, candidate.outflow_transaction_id ] }
+      fx_leg_ids = candidates.select { |candidate| candidate.match_rank == 1 }.flat_map(&legs).uniq
+      return candidates if fx_leg_ids.empty?
+
+      in_window = candidates.map(&legs).to_set
+      older_exact_leg_ids = transfer_match_candidates(**match_options, transaction_ids: fx_leg_ids)
+        .select { |candidate| candidate.match_rank.zero? && !in_window.include?(legs.call(candidate)) }
+        .flat_map(&legs).to_set
+
+      candidates.reject do |candidate|
+        candidate.match_rank == 1 && legs.call(candidate).any? { |leg_id| older_exact_leg_ids.include?(leg_id) }
+      end
+    end
+
     # A principal-only loan replays a linked transfer as principal. The balance
     # was materialized before this match existed, so re-sync from the transfer's
     # entry dates.
