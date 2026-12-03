@@ -126,9 +126,10 @@ class BunqItem < ProviderItem
     bunq_accounts.joins(:account_provider)
   end
 
-  # Unlinked accounts (no AccountProvider association)
+  # Accounts the family could still turn into a Sure account: unlinked and
+  # ACTIVE, so a cancelled or pending-acceptance account is never offered.
   def unlinked_bunq_accounts
-    bunq_accounts.left_joins(:account_provider).where(account_providers: { id: nil })
+    bunq_accounts.without_linked.linkable
   end
 
   def sync_status_summary
@@ -150,7 +151,7 @@ class BunqItem < ProviderItem
   end
 
   def unlinked_accounts_count
-    bunq_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).count
+    unlinked_bunq_accounts.count
   end
 
   def total_accounts_count
