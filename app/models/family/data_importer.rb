@@ -48,6 +48,8 @@ class Family::DataImporter
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
   ].freeze
   CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
+  # The card details its numericality validations check.
+  CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee].freeze
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
@@ -328,6 +330,14 @@ class Family::DataImporter
       return unless attributes
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
+
+      # A value that is not a number is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard)
+        CREDIT_CARD_NUMERIC_ATTRIBUTES.each do |attribute|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          accountable[attribute] = nil if raw.is_a?(String) && BigDecimal(raw, exception: false).nil?
+        end
+      end
 
       # A value its column cannot hold is dropped, so it does not fail the whole import.
       if accountable.is_a?(CreditCard)

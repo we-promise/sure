@@ -48,8 +48,8 @@ id:
         kemudian dihitung dari batas kredit yang dilaporkan bank Anda, atau dari kolom
         Kredit tersedia jika bank Anda tidak menyediakannya.
       treat_balance_as_available_credit_label: Saldo adalah kredit yang tersedia
-      treat_balance_as_available_credit_limit_note: "Kolom Batas kredit tidak mengubah utang ini, yang tetap dihitung dari batas bank Anda atau kolom Kredit tersedia. Kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
-      treat_balance_as_available_credit_lunchflow_limit_note: "Kolom Batas kredit tidak mengubah utang ini, yang dihitung dari kolom Kredit tersedia. Kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
+      treat_balance_as_available_credit_limit_note: "Jika bank Anda tidak melaporkan batas, masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
     tabs:
       overview:
         above_minimum: "Tagihan ini berjumlah %{balance}, di atas minimum %{minimum}.
@@ -60,8 +60,8 @@ id:
         balance_carried_label: Sisa saldo terutang
         charges: Beban biaya
         estimated_interest_label: Estimasi bunga
-        interest_if_not_paid_by: "%{amount} jika tidak dibayar penuh sebelum %{date}"
-        interest_not_paid_by: "%{amount}, tidak dibayar penuh sebelum %{date}"
+        interest_if_not_paid_by: "%{amount} jika tidak dibayar penuh paling lambat %{date}"
+        interest_not_paid_by: "%{amount}, tidak dibayar penuh paling lambat %{date}"
         interest_if_not_paid: "%{amount} jika tagihan tidak dibayar penuh"
         interest_residual: "%{amount}, bunga sisa dari tagihan sebelumnya yang tidak dibayar penuh"
         daily_rate_label: Suku bunga harian

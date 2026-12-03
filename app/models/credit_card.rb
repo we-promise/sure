@@ -257,8 +257,8 @@ class CreditCard < ApplicationRecord
   # costs if the payment misses that date.
   #
   # nil without an APR, when an entry is in another currency, or when the
-  # balance records have not been built yet or end before an entry up to the
-  # cycle's last day.
+  # balance records have not been built yet, end before an entry up to the
+  # cycle's last day, or are missing behind a printed balance.
   def cycle_interest_money(last_close:, as_of: Date.current)
     return nil if apr.blank? || !statement_cycle_configured?
 
@@ -559,7 +559,8 @@ class CreditCard < ApplicationRecord
     # balance already includes the credits posted that day; on a card they are
     # its inflows, so adding them back gives the balance a payment does not
     # reduce until the next day. A day without a record keeps the last one's
-    # end balance. nil when there are entries but no balance records yet.
+    # end balance. nil when there are entries, or a printed balance at the
+    # close, but no balance records yet.
     def cycle_balance_days(scoped, first_day, last_day)
       records = account.balances
         .where(currency: account.currency, date: first_day..last_day)
@@ -571,6 +572,9 @@ class CreditCard < ApplicationRecord
         .pick(:end_balance)
 
       if records.empty? && carried.nil?
+        # A printed balance is owed, but nothing says how it moved day by day.
+        return nil if printed_closing_balance(first_day - 1)&.positive?
+
         return scoped.where(date: ..last_day).none? ? 0 : nil
       end
 

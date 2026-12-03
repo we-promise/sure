@@ -221,7 +221,8 @@ export default class extends Controller {
     const y = this._d3YScale(ref.value);
 
     if (ref.tinted) {
-      const yThreshold = this._d3YScale(ref.threshold);
+      // The threshold is not in the y-domain, so it can fall below the plot.
+      const yThreshold = Math.min(this._d3YScale(ref.threshold), this._d3ContainerHeight);
       this._d3Group
         .append("rect")
         .attr("data-chart-reference", "band")

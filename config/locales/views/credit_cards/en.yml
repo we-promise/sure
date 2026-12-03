@@ -70,13 +70,14 @@ en:
         bank, or from the Available credit field if your bank does not provide
         one.
       treat_balance_as_available_credit_label: Balance is available credit
-      treat_balance_as_available_credit_limit_note: The Credit limit field does
-        not change this debt, which still comes from your bank's limit or the
-        Available credit field. It only sets how much of the limit is shown as
-        used.
-      treat_balance_as_available_credit_lunchflow_limit_note: The Credit limit
-        field does not change this debt, which comes from the Available credit
-        field. It only sets how much of the limit is shown as used.
+      treat_balance_as_available_credit_limit_note: 'If your bank does not
+        report a limit, enter the card''s total limit in Available credit: the
+        debt is worked out from it. Credit limit does not change the debt; it
+        only sets how much of the limit is shown as used.'
+      treat_balance_as_available_credit_lunchflow_limit_note: 'Enter the card''s
+        total limit in Available credit: the debt is worked out from it. Credit
+        limit does not change the debt; it only sets how much of the limit is
+        shown as used.'
     tabs:
       overview:
         above_minimum: This statement came to %{balance}, above the %{minimum} minimum.

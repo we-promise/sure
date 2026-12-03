@@ -38,8 +38,8 @@ es:
       simplefin_balance_sign_label: Significado del saldo de SimpleFIN
       treat_balance_as_available_credit_description: Actívalo si tu banco informa del saldo de esta tarjeta como el crédito disponible restante en lugar de la cantidad adeudada. La deuda se calcula entonces a partir del límite de crédito que informa tu banco o, si tu banco no lo proporciona, del campo Crédito disponible.
       treat_balance_as_available_credit_label: El saldo es el crédito disponible
-      treat_balance_as_available_credit_limit_note: "El campo Límite de crédito no cambia esta deuda, que sigue calculándose a partir del límite de tu banco o del campo Crédito disponible. Solo indica qué parte del límite se muestra como usada."
-      treat_balance_as_available_credit_lunchflow_limit_note: "El campo Límite de crédito no cambia esta deuda, que se calcula a partir del campo Crédito disponible. Solo indica qué parte del límite se muestra como usada."
+      treat_balance_as_available_credit_limit_note: "Si tu banco no informa de un límite, introduce el límite total de la tarjeta en el campo Crédito disponible: la deuda se calcula a partir de él. El campo Límite de crédito no cambia la deuda; solo indica qué parte del límite se muestra como usada."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Introduce el límite total de la tarjeta en el campo Crédito disponible: la deuda se calcula a partir de él. El campo Límite de crédito no cambia la deuda; solo indica qué parte del límite se muestra como usada."
     tabs:
       overview:
         above_minimum: Este extracto asciende a %{balance}, por encima del mínimo de %{minimum}. Si pagas solo el mínimo, el saldo queda en la tarjeta a esta TAE.
@@ -49,8 +49,8 @@ es:
         balance_carried_label: Saldo aplazado
         charges: Cargos
         estimated_interest_label: Intereses estimados
-        interest_if_not_paid_by: "%{amount} si no se paga por completo antes del %{date}"
-        interest_not_paid_by: "%{amount}, no pagado por completo antes del %{date}"
+        interest_if_not_paid_by: "%{amount} si no se paga por completo a más tardar el %{date}"
+        interest_not_paid_by: "%{amount}, no pagado por completo a más tardar el %{date}"
         interest_if_not_paid: "%{amount} si el extracto no se paga por completo"
         interest_residual: "%{amount}, intereses residuales de un extracto anterior no pagado por completo"
         daily_rate_label: Tipo diario

@@ -21,7 +21,7 @@ pt-PT:
         pelo seu banco, ou do campo Crédito disponível se o seu banco não fornecer
         um.
       treat_balance_as_available_credit_label: O saldo é crédito disponível
-      treat_balance_as_available_credit_limit_note: "O campo Limite de crédito não altera esta dívida, que continua a ser calculada a partir do limite do seu banco ou do campo Crédito disponível. Apenas define quanto do limite é mostrado como utilizado."
-      treat_balance_as_available_credit_lunchflow_limit_note: "O campo Limite de crédito não altera esta dívida, que é calculada a partir do campo Crédito disponível. Apenas define quanto do limite é mostrado como utilizado."
+      treat_balance_as_available_credit_limit_note: "Se o seu banco não indicar um limite, introduza o limite total do cartão no campo Crédito disponível: a dívida é calculada a partir dele. O campo Limite de crédito não altera a dívida; apenas define quanto do limite é mostrado como utilizado."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Introduza o limite total do cartão no campo Crédito disponível: a dívida é calculada a partir dele. O campo Limite de crédito não altera a dívida; apenas define quanto do limite é mostrado como utilizado."
     new:
       title: Introduza os detalhes do cartão de crédito
