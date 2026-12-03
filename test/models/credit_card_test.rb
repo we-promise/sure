@@ -1600,6 +1600,24 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(25, "USD"), cards["2026-10-10"].minimum_payment_for(statement, as_of: Date.new(2026, 10, 16))
   end
 
+  # Judged as of 16 Oct, the last close is 10 Oct and the next 10 Nov. A
+  # statement Plaid dates from 6 Nov, within the tolerance of that next close,
+  # is the next statement's.
+  test "a minimum Plaid reported for a later statement gives way to the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = %w[2026-11-05 2026-11-06].to_h do |issued_on|
+      card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_later_#{issued_on}"))
+      report_plaid_minimum(card, 25, issued_on: Date.parse(issued_on))
+      [ issued_on, card.reload ]
+    end
+    as_of = Date.new(2026, 10, 16)
+
+    assert_equal Money.new(25, "USD"), cards["2026-11-05"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(44.84, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
+  end
+
   test "a Plaid minimum without a readable statement date gives way to the percentage" do
     statement = Money.new(BigDecimal("2242.12"), "USD")
     [ nil, "not-a-date" ].each_with_index do |issued_on, index|
