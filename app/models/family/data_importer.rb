@@ -50,6 +50,8 @@ class Family::DataImporter
   CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr annual_fee minimum_payment available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
   # The card details its numericality validations check.
   CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee].freeze
+  # The card's whole-day details and the range each is validated to.
+  CREDIT_CARD_DAY_RANGES = { "due_day" => 1..31, "statement_close_day" => 1..31 }.freeze
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
@@ -331,11 +333,21 @@ class Family::DataImporter
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
 
-      # A value that is not a number is dropped, so it does not fail the whole import.
+      # A value the card would refuse is dropped, so it does not fail the whole
+      # import: an amount or rate that is not a number (an infinite one goes
+      # with the range checks below), a day that is not a whole number in its
+      # range, or an interest basis the card does not know.
       if accountable.is_a?(CreditCard)
         CREDIT_CARD_NUMERIC_ATTRIBUTES.each do |attribute|
           raw = accountable.read_attribute_before_type_cast(attribute)
-          accountable[attribute] = nil if raw.is_a?(String) && BigDecimal(raw, exception: false).nil?
+          accountable[attribute] = nil unless Float(raw.to_s, exception: false)
+        end
+        CREDIT_CARD_DAY_RANGES.each do |attribute, range|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          accountable[attribute] = nil unless raw.to_s.match?(/\A[+-]?\d+\z/) && range.cover?(accountable[attribute])
+        end
+        unless CreditCard::DAY_COUNT_BASES.key?(accountable.day_count_convention)
+          accountable.day_count_convention = CreditCard.column_defaults["day_count_convention"]
         end
       end
 

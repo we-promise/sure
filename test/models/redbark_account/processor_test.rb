@@ -313,6 +313,23 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
   end
 
+  test "a Fiskil card at exactly its limit takes the amount owed as its limit" do
+    fresh, ra = link(CreditCard, provider: "fiskil", balance: "-6000", available: "0")
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("6000"), fresh.credit_card.reload.credit_limit, "no limit stored yet"
+
+    raised, ra = link(CreditCard, provider: "fiskil", balance: "-6000", available: "0",
+                      card_attributes: { credit_limit: 7000 })
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("6000"), raised.credit_card.reload.credit_limit, "a stored limit above the debt is refreshed"
+
+    met, ra = link(CreditCard, provider: "fiskil", balance: "-6000", available: "0",
+                   card_attributes: { credit_limit: 6000 })
+    assert_no_changes -> { met.credit_card.reload.credit_limit } do
+      RedbarkAccount::Processor.new(ra).process
+    end
+  end
+
   test "an over-limit Fiskil card reporting negative available credit still sums to its limit" do
     card, ra = link(CreditCard, provider: "fiskil", balance: "-6100", available: "-100",
                     card_attributes: { credit_limit: 5000 })
