@@ -1813,6 +1813,20 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil card.after_intro_apr
   end
 
+  test "an intro end date that is not a real date is invalid" do
+    card = statement_card(close_day: 10, due_day: 26)
+
+    card.assign_attributes(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: "2027-02-30")
+    assert_not card.valid?
+    assert card.errors.of_kind?(:intro_apr_expires_on, :invalid)
+
+    card.assign_attributes(intro_apr_expires_on: "2027-02-28")
+    assert card.valid?
+
+    card.assign_attributes(after_intro_apr: nil, intro_apr_expires_on: "")
+    assert card.valid?
+  end
+
   test "an end date that is not a date is refused instead of ending the intro" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))

@@ -44,6 +44,7 @@ class CreditCard < ApplicationRecord
   validates :intro_apr_expires_on, presence: { message: :required_with_rate }, if: -> { after_intro_apr.present? }
   validates :after_intro_apr, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
   validates :apr, presence: { message: :required_with_intro }, if: -> { intro_apr_expires_on.present? }
+  validate :intro_apr_expires_on_is_a_date
 
   # Clearing the end date removes the intro: the rate after it becomes the
   # APR, so the card does not drop back to the intro rate. An end date that
@@ -584,6 +585,13 @@ class CreditCard < ApplicationRecord
       return occurrence.effective_due_on if occurrence
 
       payment.next_expected_date if payment.next_expected_date >= as_of
+    end
+
+    # A value submitted for the end date that does not cast to a date.
+    def intro_apr_expires_on_is_a_date
+      return unless intro_apr_expires_on.nil? && intro_apr_expires_on_before_type_cast.present?
+
+      errors.add(:intro_apr_expires_on, :invalid)
     end
 
     def end_intro_rate

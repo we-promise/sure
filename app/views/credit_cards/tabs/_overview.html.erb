@@ -191,7 +191,7 @@
     <div class="mt-2">
       <%= render DS::Alert.new(variant: :warning) do %>
         <% if summary.partly_paid? %>
-          <%= t(".unpaid_after_payment", remaining: format_money(summary.remaining)) %>
+          <%= t(summary.status == :overdue ? ".unpaid_after_due_date" : ".unpaid_after_payment", remaining: format_money(summary.remaining)) %>
         <% else %>
           <%= t(".above_minimum",
                 balance: format_money(summary.balance),
