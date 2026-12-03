@@ -413,10 +413,15 @@ end %>
     if (!window.__sidebarScrollPreserveBound) {
       window.__sidebarScrollPreserveBound = true;
       window.addEventListener("turbo:before-cache", capture);
+      window.addEventListener("turbo:render", restore);
+    }
+    // A guard of its own: a tab opened before this listener existed already
+    // set the one above, and would otherwise never bind it.
+    if (!window.__sidebarActiveMarkerBound) {
+      window.__sidebarActiveMarkerBound = true;
       window.addEventListener("turbo:before-render", function (event) {
         if (event.detail && event.detail.newBody) window.markActiveSidebarAccount(event.detail.newBody);
       });
-      window.addEventListener("turbo:render", restore);
     }
     restore();
   })();
