@@ -13,6 +13,17 @@ Take a database backup before starting and stop the app (web and worker)
 for the duration. Docker users: the same steps with `docker compose`
 commands are in the [Docker guide](docker.md#upgrading-an-install-that-is-already-running-keep-your-secret_key_base).
 
+> [!IMPORTANT]
+> For Docker deployments, follow the complete Docker procedure rather than
+> substituting the generic startup steps below. Its
+> [recovery verification sequence](docker.md#verify-recovery-before-resuming-services)
+> requires administrator-only access restrictions before starting `web`, with
+> workers stopped until verification succeeds. This also applies when returning
+> here to identify previous keys or review what a secret change invalidates.
+> Before editing keys, check the Docker guide's
+> [effective key configuration](docker.md#verify-the-effective-key-configuration)
+> so custom environment files or shell overrides cannot silently keep old keys active.
+
 ## Before you start: find the values in use
 
 You need the `SECRET_KEY_BASE` your data was encrypted with, and the three
@@ -24,7 +35,8 @@ in the `active_record_encryption` block), or, for an install that never
 set `SECRET_KEY_BASE`, in the default of the `compose.yml` it was started
 with. If that file was already
 replaced, read the value from the old `web` container instead. Run this in
-your Sure directory, adding the `-f` and `-p` options you normally pass to
+your Sure directory, using the same shell environment and adding the `-f`, `-p`,
+`--project-directory` and `--env-file` options you normally pass to
 `docker compose`. It works whether the container is running or stopped:
 
 ```sh
@@ -77,7 +89,7 @@ Pass the old keys in the environment of the backfill command only:
   `ACTIVE_RECORD_ENCRYPTION_PREVIOUS_KEY_DERIVATION_SALT`.
 
 ```sh
-read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # keeps it out of your shell history
+IFS= read -rs ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE && export ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE   # keeps it out of your shell history
 bin/rails "security:backfill_encryption[100,1]"      # dry run: reports what would change
 bin/rails "security:backfill_encryption[100,0]"      # writes
 unset ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE
@@ -110,7 +122,7 @@ Existing sessions are signed out. Re-encrypt the settings once, with the
 old value in `OLD_SECRET_KEY_BASE`:
 
 ```sh
-read -rs OLD_SECRET_KEY_BASE && export OLD_SECRET_KEY_BASE
+IFS= read -rs OLD_SECRET_KEY_BASE && export OLD_SECRET_KEY_BASE
 bin/rails "security:rotate_setting_secrets[1]"     # dry run, check "dry_run":true
 bin/rails "security:rotate_setting_secrets[0]"     # writes
 unset OLD_SECRET_KEY_BASE
