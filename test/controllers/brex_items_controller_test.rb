@@ -3,6 +3,8 @@
 require "test_helper"
 
 class BrexItemsControllerTest < ActionDispatch::IntegrationTest
+  include ActionView::RecordIdentifier
+
   setup do
     sign_in users(:family_admin)
     SyncJob.stubs(:perform_later)
@@ -435,6 +437,32 @@ class BrexItemsControllerTest < ActionDispatch::IntegrationTest
     assert @second_item.reload.syncing?
   end
 
+  test "the accounts page and setup refresh respect an admin's account access" do
+    item = @existing_item
+    private_account = accounts(:investment)
+    private_account.update!(owner: users(:family_member))
+    private_account.account_shares.destroy_all
+    AccountProvider.create!(account: private_account, provider: brex_accounts(:checking_account))
+    new_account = item.brex_accounts.create!(account_id: "operating", account_kind: "cash",
+      name: "Operating account", currency: "USD", current_balance: 100)
+
+    get accounts_url
+    assert_response :success
+    assert_select "##{dom_id(item)}" do
+      assert_select "a[href=?]", setup_accounts_brex_item_path(item)
+      assert_select "turbo-frame##{dom_id(private_account)}", count: 0
+      assert_select "p", text: I18n.t("brex_items.brex_item.setup_description", linked: 1, total: 2), count: 0
+    end
+
+    post complete_account_setup_brex_item_url(item), params: { account_types: { new_account.id => "Depository" } },
+      headers: { "Turbo-Frame" => "modal" }, as: :turbo_stream
+
+    assert_turbo_stream action: "replace", target: dom_id(item) do
+      assert_select "turbo-frame##{dom_id(new_account.reload.account)}"
+      assert_select "turbo-frame##{dom_id(private_account)}", count: 0
+    end
+  end
+
   test "complete account setup ignores unsupported account type and subtype params" do
     valid_brex_account = @second_item.brex_accounts.create!(
       account_id: "setup_valid",
@@ -470,6 +498,23 @@ class BrexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "savings", valid_brex_account.reload.account.accountable.subtype
     assert_nil unsupported_brex_account.reload.account_provider
     assert_match(/skipped/i, flash[:notice])
+  end
+
+  test "a non-admin is refused account setup before the connection is looked up" do
+    sign_in users(:family_member)
+
+    get setup_accounts_brex_item_url(SecureRandom.uuid)
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("shared.require_admin"), flash[:alert]
+  end
+
+  test "a non-admin is refused account setup for an existing connection too" do
+    sign_in users(:family_member)
+
+    get setup_accounts_brex_item_url(@existing_item)
+
+    assert_redirected_to accounts_path
   end
 
   test "complete account setup treats scalar setup params as empty" do
