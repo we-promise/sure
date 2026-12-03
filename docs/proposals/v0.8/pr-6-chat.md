@@ -6,7 +6,7 @@
 [`rubyllm-workbench-comparison.md`](rubyllm-workbench-comparison.md). The redesign holds the
 target; this plan holds the spikes still to run, the migrations, the simplifications and how PR 6
 is cut into PRs.
-**Status** (2026-12-03): planned, not built; spike A done (results below). Code references are to
+**Status** (2026-12-03): planned, not built; spikes A and B done (results below). Code references are to
 `fix/ai-suggestion-status-catchup` at `fa1e34290` (#5896) and RubyLLM 2.2.3. The stack's top is now #6087 (`feat/ai-document-reading`, on #6086 `feat/document-file`); PR 6 is built on it.
 The decisions below marked as calls are calls by @josh-sanders, 2026-12-03: approvals in PR 6 with
 destructive tools asking by default (a family or user setting with PR 7), a message sent mid-turn
@@ -218,7 +218,7 @@ Five migrations, all in 6a. Timestamps are set at build time, after `20261203000
    - a final assistant row with the original text and `ai_model`.
 
    `created_at` values are spaced by microseconds so the order holds, and a round's results follow its calls' `provider_call_id` order (the calls of a merged round share one `created_at`). Today's rounds are already merged into one message (#4121), so old chats replay as a single round. Their first turn after the upgrade misses the prompt cache once.
-4. **Registry:** one `ruby_llm_models` row per distinct model in `Ai::Config` (built through `Ai::ModelRegistry.sync!`, also run at boot). The table must never be empty: when it is, the first chat copies RubyLLM's whole bundled catalog into it (about 2,000 rows, spike A). Each chat's `ruby_llm_model_id` comes from its last assistant `ai_model`.
+4. **Registry:** one `ruby_llm_models` row per distinct model in `Ai::Config` (built through `Ai::ModelRegistry.sync!`, also run at boot, which then calls `RubyLLM.models.load_from_store` so local models resolve without `assume_model_exists`). The table must never be empty: when it is, the first chat copies RubyLLM's whole bundled catalog into it (about 2,000 rows, spike A). Each chat's `ruby_llm_model_id` comes from its last assistant `ai_model`.
 5. **Errors:** `chats.reply_error` is set from `error→message` where `error` is present.
 6. **Counts and checks** are logged: messages before and after, tool calls moved, chats with errors. Spike A: 10,000 messages in 2,500 chats move in 4.4 s, and all five migrations take 7.3 s.
 
@@ -266,7 +266,17 @@ The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and u
    - a registry refresh keeps Sure's rows (#1670);
    - `with_model` when the route changes between turns.
 
-**B. Driver and claims (2 days).**
+**B. Driver and claims (2 days). Done 2026-12-03** (17 offline tests; A and B together pass on 5 seeds). All cases below pass, with these findings:
+- **A tool that raises leaves its round open, and the next `complete` runs it again** (#1664). `SureTool` therefore turns every error into a result, and 6a tests that a raising function never runs twice.
+- On `ToolRoundLimitError` the gem has already released the claim and written `reply_error`; the driver completes again at once with `choice: :none`, which clears it.
+- Another process's cancel is polled at most once a second, at each chunk or step: Stop takes up to a second. Text so far stays; a running tool finishes and keeps its result.
+- `Chat.interrupted` finds expired claims only, so the reaper's unanswered-message query is needed.
+- `RunClaims.process_exits_by` is public: the Sidekiq initializer calls it on `:shutdown` with Sidekiq's timeout, which covers what Solid Queue gets built in.
+- Tool threads inherit Fiber storage, so the capsule and lane follow without `SureTool` carrying them.
+- Jobs run under the query cache: Sure reads `chat.running?`, never `claimed_until` through `find`.
+- The gem renames a tool-call id a server reuses within a chat (spike A's open question).
+- The heartbeat during a gate wait longer than 15 s, and `around_claim_renewal`, move to spike D's live gate case.
+
 1. Re-run the 8 storage cases on 2.2.3, plus the #1664 raising-tool case.
 2. Plan case 1: two drivers on one chat, `step` against `complete`.
 3. Plan case 2: the round cap, then `choice: :none`, and the claim's handover between the two.
@@ -329,9 +339,9 @@ Screenshots go into the report. Throwaway code.
 
   Failover happens only on an error before the first chunk. The job discards `RubyLLM::CancelledError` and re-enqueues when `chat.running?`.
 - **`Ai::Conversation::ChatAgent < RubyLLM::Agent`.** `chat_class Chat`, `tool_options concurrency: :threads`, and no model, instructions or fallbacks of its own.
-- **`Ai::Conversation::SureTool`.** Calls each function through `FunctionToolCaller`, so a tool's errors are still Sure's data. `requires_approval` comes from the policy (6c).
+- **`Ai::Conversation::SureTool`.** Calls each function through `FunctionToolCaller`, so a tool's errors are still Sure's data, and never raises: an error RubyLLM sees leaves the round open and the tool runs again (spike B). `requires_approval` comes from the policy (6c).
 - **Transports.** `converse` on `Compatible` (with agent mode in 6d) and on `Anthropic`. Each endpoint's provider is registered at boot from `Ai::Config`.
-- **`Ai::Conversation::ResumeJob`.** Runs every minute from sidekiq-cron (`config/schedule.yml`), recovering `Chat.interrupted` and unanswered chats. Sidekiq quiet and shutdown hooks release claims.
+- **`Ai::Conversation::ResumeJob`.** Runs every minute from sidekiq-cron (`config/schedule.yml`), recovering `Chat.interrupted` and unanswered chats. Sidekiq's `:shutdown` hook calls `RubyLLM::ActiveRecord::RunClaims.process_exits_by(Time.current + timeout)`.
 - **Instrumentation.** `UsageSubscriber` with `operation: chat` unchanged, and the Langfuse subscriber with the session set to the chat id.
 
 ## Delivery: PR 6 continues stack #5504
