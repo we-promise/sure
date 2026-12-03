@@ -8,9 +8,13 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   INSTITUTION = "Hidden Bank 941".freeze
 
   # institution: the card names the connection's institution in its header.
-  # setup_prompt: false for a card with no setup or no-accounts prompt.
+  # setup_prompt: false for a card with no setup prompt.
+  # setup_with_linked: the card prompts an admin to set up unlinked accounts
+  #   even once some are linked; the others prompt only before any is.
+  # no_accounts_key: the empty connection's prompt title, when not no_accounts_title.
   PROVIDERS = {
     akahu: {
+      setup_with_linked: true,
       institution: true,
       item: -> {
         AkahuItem.any_instance.stubs(:institution_summary).returns(INSTITUTION)
@@ -19,6 +23,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       provider_account: ->(item, index) { item.akahu_accounts.create!(name: "Akahu #{index}", account_id: "acc_counts_#{index}", currency: "NZD") }
     },
     binance: {
+      setup_with_linked: true,
       institution: false,
       item: -> { binance_items(:one).tap { |item| item.binance_accounts.destroy_all } },
       provider_account: ->(item, index) { item.binance_accounts.create!(name: "Binance #{index}", account_type: "spot_#{index}", currency: "USD") }
@@ -29,6 +34,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       provider_account: ->(item, index) { item.coinspot_accounts.create!(name: "CoinSpot #{index}", account_id: "cs_counts_#{index}", account_type: "combined", currency: "AUD") }
     },
     up: {
+      setup_with_linked: true,
       institution: true,
       item: -> {
         UpItem.any_instance.stubs(:institution_summary).returns(INSTITUTION)
@@ -37,11 +43,13 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       provider_account: ->(item, index) { item.up_accounts.create!(name: "Up #{index}", account_id: "up_counts_#{index}", currency: "AUD") }
     },
     wise: {
+      setup_with_linked: true,
       institution: false,
       item: -> { WiseItem.create!(family: families(:dylan_family), name: "Wise Counts", token: "token", profile_id: "profile_counts", profile_type: "personal") },
       provider_account: ->(item, index) { item.wise_accounts.create!(name: "Wise #{index}", balance_id: "wise_counts_#{index}", currency: "EUR") }
     },
     fio: {
+      setup_with_linked: true,
       institution: false,
       item: -> { FioItem.create!(family: families(:dylan_family), name: "Fio Counts", token: "token") },
       provider_account: ->(item, index) { item.fio_accounts.create!(name: "Fio #{index}", fio_account_id: "fio_counts_#{index}", currency: "CZK") }
@@ -54,10 +62,12 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     coinstats: {
       institution: false,
       setup_prompt: false,
+      no_accounts_key: "no_wallets_title",
       item: -> { CoinstatsItem.create!(family: families(:dylan_family), name: "CoinStats Counts", api_key: "key") },
       provider_account: ->(item, index) { item.coinstats_accounts.create!(name: "CoinStats #{index}", account_id: "coinstats_counts_#{index}", currency: "USD") }
     },
     monobank: {
+      setup_with_linked: true,
       institution: true,
       item: -> {
         MonobankItem.any_instance.stubs(:institution_summary).returns(INSTITUTION)
@@ -66,6 +76,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       provider_account: ->(item, index) { item.monobank_accounts.create!(name: "Monobank #{index}", account_id: "mono_counts_#{index}", currency: "UAH") }
     },
     redbark: {
+      setup_with_linked: true,
       institution: false,
       item: -> { RedbarkItem.create!(family: families(:dylan_family), name: "Redbark Counts", api_key: "key") },
       provider_account: ->(item, index) { item.redbark_accounts.create!(name: "Redbark #{index}", redbark_account_id: "redbark_counts_#{index}", currency: "AUD") }
@@ -76,16 +87,19 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       provider_account: ->(item, index) { item.coinbase_accounts.create!(name: "Coinbase #{index}", account_id: "coinbase_counts_#{index}", currency: "USD") }
     },
     questrade: {
+      setup_with_linked: true,
       institution: false,
       item: -> { QuestradeItem.create!(family: families(:dylan_family), name: "Questrade Counts", refresh_token: "token") },
       provider_account: ->(item, index) { item.questrade_accounts.create!(name: "Questrade #{index}", questrade_account_id: "questrade_counts_#{index}", currency: "CAD") }
     },
     truelayer: {
+      setup_with_linked: true,
       institution: false,
       item: -> { TruelayerItem.create!(family: families(:dylan_family), name: "TrueLayer Counts", client_id: "client", client_secret: "secret") },
       provider_account: ->(item, index) { item.truelayer_accounts.create!(name: "TrueLayer #{index}", account_id: "truelayer_counts_#{index}", currency: "GBP") }
     },
     sophtron: {
+      setup_with_linked: true,
       institution: true,
       item: -> {
         SophtronItem.any_instance.stubs(:institution_summary).returns(INSTITUTION)
@@ -122,14 +136,14 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       )
     end
 
-    test "#{key}: an admin keeps the header summary, the counts and the names" do
+    test "#{key}: an admin keeps the header summary, the counts, the names and the setup prompt" do
       item, = build_connection(provider, linked: 2, unlinked: 1)
 
       details = render_card(key, item, user: :family_admin, visible: item.accounts.to_a)
 
       assert_equal(
-        { header_summary: true, institution: provider[:institution], counts: true, names: true },
-        details.slice(:header_summary, :institution, :counts, :names)
+        { header_summary: true, institution: provider[:institution], counts: true, names: true, setup: provider.fetch(:setup_with_linked, false) },
+        details.slice(:header_summary, :institution, :counts, :names, :setup)
       )
     end
 
@@ -162,13 +176,11 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       )
     end
 
-    if provider.fetch(:setup_prompt, true)
-      test "#{key}: only an admin gets the no-accounts prompt for a connection with no accounts" do
-        item, = build_connection(provider, linked: 0, unlinked: 0)
+    test "#{key}: only an admin gets the no-accounts prompt for a connection with no accounts" do
+      item, = build_connection(provider, linked: 0, unlinked: 0)
 
-        assert render_card(key, item, user: :family_admin, visible: [])[:no_accounts]
-        assert_not render_card(key, item, user: :family_member, visible: [])[:no_accounts]
-      end
+      assert render_card(key, item, user: :family_admin, visible: [])[:no_accounts]
+      assert_not render_card(key, item, user: :family_member, visible: [])[:no_accounts]
     end
   end
 
@@ -201,8 +213,8 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
         institution: html.include?(INSTITUTION),
         counts: html.include?(I18n.t("provider_sync_summary.accounts.total", count: STATS["total_accounts"])),
         names: html.include?("Payroll run 941"),
-        setup: html.include?("/#{key}_items/#{item.id}/setup_accounts"),
-        no_accounts: html.include?(card_t.call("no_accounts_title"))
+        setup: html.include?(card_t.call("setup_needed")) || html.include?(card_t.call("more_accounts_available", count: 1)),
+        no_accounts: html.include?(card_t.call(PROVIDERS[key].fetch(:no_accounts_key, "no_accounts_title")))
       }
     end
 end

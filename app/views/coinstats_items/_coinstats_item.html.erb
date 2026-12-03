@@ -97,7 +97,7 @@
           show_account_counts: whole_connection_visible
         ) %>
 
-        <% if coinstats_item.accounts.empty? %>
+        <% if Current.user&.admin? && coinstats_item.accounts.empty? %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".no_wallets_title") %></p>
             <p class="text-secondary text-sm"><%= t(".no_wallets_message") %></p>
