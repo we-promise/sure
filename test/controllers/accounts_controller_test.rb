@@ -1700,6 +1700,30 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview says the unpaid amount is accruing once its due date has passed" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+
+    travel_to Date.new(2026, 10, 30) do
+      account.entries.create!(
+        name: "Cycle charge", date: Date.new(2026, 9, 20), amount: 2242.12, currency: "USD",
+        entryable: Transaction.new
+      )
+      account.entries.create!(
+        name: "Card payment", date: Date.new(2026, 10, 12), amount: -2000, currency: "USD",
+        entryable: Transaction.new
+      )
+
+      materialize_balances(account)
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_match "$242.12 of this statement is still unpaid and is charged interest at this APR.", response.body
+      assert_no_match "if it is not paid in full by the due date", response.body
+    end
+  end
+
   test "credit card overview labels the minimum Plaid reported as the bank's" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)
