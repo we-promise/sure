@@ -23,7 +23,7 @@ class AiOcrLiveTest < ActiveSupport::TestCase
                                           api_key: ENV[server[:key]].presence || "recorded", timeout_seconds: 180,
                                           location: server[:base_url]&.start_with?("http:") ? :local : :cloud)
       model = Ai::Config::Model.new(endpoint:, name: server[:model], capabilities: %i[ocr vision], ocr_prompt: server[:ocr_prompt])
-      png = Pdf::PageImages.render(file_fixture("statements/impact_scanned.pdf").binread, pages: 1..1).first
+      png = DocumentFile::PageImages.render(file_fixture("statements/impact_scanned.pdf").binread, pages: 1..1).first
       request = Ai::Transport::Base::OcrRequest.new(feature: :extract_pdf, model:, pages: [ Ai::Attachment.png(png, filename: "page-1.png") ])
 
       match = name == :llama_cpp ? %i[method uri ai_model] : %i[method uri]

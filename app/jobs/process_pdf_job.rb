@@ -23,7 +23,7 @@ class ProcessPdfJob < ApplicationJob
     pdf_import.update!(status: :importing, reread_token: token)
 
     Ai::CallContext.job("pdf_import:#{pdf_import.id}") { process(pdf_import, family:, reread_token: token) }
-  rescue Ai::Error::Base, Pdf::PageImages::Error => e
+  rescue Ai::Error::Base, DocumentFile::Error => e
     # The import is marked failed with its reason, and a failed import isn't processed again, so
     # the job ends here: the user reads it again or uploads again. It isn't re-raised, since
     # Active Job would log the provider's message. A failed write raises a different error, so the
@@ -65,7 +65,7 @@ class ProcessPdfJob < ApplicationJob
       # Other document types are marked complete (no further action needed)
       final_status = statement_with_transactions?(document_type) && pdf_import.rows_count > 0 ? :pending : :complete
       pdf_import.with_claim(reread_token) { pdf_import.update!(status: final_status, reread_token: nil) }
-    rescue Ai::Error::Base, Pdf::PageImages::Error => e
+    rescue Ai::Error::Base, DocumentFile::Error => e
       # The outer rescue records these through the same claim fence.
       raise
     rescue StandardError => e
@@ -99,7 +99,7 @@ class ProcessPdfJob < ApplicationJob
         I18n.t("imports.pdf_import.account_errors.#{ACCOUNT_ERRORS.fetch(error.class)}")
       when Ai::Error::Base
         I18n.t("imports.pdf_import.processing_failed_generic", error: error.class.name.demodulize)
-      when Pdf::PageImages::Error, RuntimeError, ArgumentError
+      when DocumentFile::Error, RuntimeError, ArgumentError
         I18n.t("imports.pdf_import.processing_failed_with_message",
                message: error.message.truncate(500))
       else

@@ -207,7 +207,7 @@ class AiHealth
                                               max_output_tokens: production_pdf_output_tokens(provider:, endpoint:, model:))
           plan = Ai::Plan.new(feature: :extract_pdf, lane: :prompt, routes: [ Ai::Route.new(feature: :extract_pdf, model: route_model) ])
           units =
-            if processing_mode == :text then [ Ai::PdfReading::Unit.text(Pdf::TextExtractor.pages(SyntheticPdf.bytes).join("\n"), page: 1) ]
+            if processing_mode == :text then [ Ai::PdfReading::Unit.text(DocumentFile::TextLayer.pages(SyntheticPdf.bytes).join("\n"), page: 1) ]
             elsif provider.to_sym == :anthropic then [ Ai::PdfReading::Unit.pdf(1) ]
             else [ Ai::PdfReading::Unit.page(1) ]
             end
@@ -216,7 +216,7 @@ class AiHealth
             Ai::Generations::ReadPdf.new(units:, content: SyntheticPdf.bytes, family: nil).call(batches: 1, plan:, down_marks: false).value!
           rescue Ai::Error::UnsupportedInput
             raise Failure, :images_refused
-          rescue Pdf::PageImages::Error => error
+          rescue DocumentFile::Error => error
             # Not a generic request failure: a missing pdftoppm needs installing, anything else looking into.
             raise Failure, error.code == :missing_binary ? :missing_binary : :render_failed
           end
@@ -391,7 +391,7 @@ class AiHealth
 
       # What pdftoppm did with the synthetic PDF, which holds no customer data.
       def renderer_error(cause)
-        "#{cause.code}: #{cause.message.truncate(200)}" if cause.is_a?(Pdf::PageImages::Error)
+        "#{cause.code}: #{cause.message.truncate(200)}" if cause.is_a?(DocumentFile::Error)
       end
 
       def record_store_failure(error)

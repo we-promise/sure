@@ -10,7 +10,7 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
   ].freeze
 
   setup do
-    @source = Pdf::TextExtractor.pages(file_fixture("statements/bac_ocr.pdf").binread).join("\n")
+    @source = DocumentFile::TextLayer.pages(file_fixture("statements/bac_ocr.pdf").binread).join("\n")
   end
 
   test "comma-decimal amounts and thousands grouping are found in the text" do

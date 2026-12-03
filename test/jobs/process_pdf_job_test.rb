@@ -187,7 +187,7 @@ class ProcessPdfJobTest < ActiveJob::TestCase
 
   test "a rendering failure keeps its concrete reason (#3275)" do
     attach_pdf!(@import)
-    @import.expects(:process_with_ai).once.raises(Pdf::PageImages::Error.new("pdftoppm is not installed (poppler-utils)", code: :missing_binary))
+    @import.expects(:process_with_ai).once.raises(DocumentFile::Error.new("pdftoppm is not installed (poppler-utils)", code: :missing_binary))
 
     assert_nothing_raised { ProcessPdfJob.perform_now(@import) }
 

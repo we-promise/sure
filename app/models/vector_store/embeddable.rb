@@ -27,7 +27,7 @@ module VectorStore::Embeddable
     end
 
     def extract_pdf_text(file_content)
-      Pdf::TextExtractor.pages(file_content).join("\n\n")
+      DocumentFile::TextLayer.pages(file_content).join("\n\n")
     rescue => e
       Rails.logger.error("VectorStore::Embeddable PDF extraction error: #{e.message}")
       nil
