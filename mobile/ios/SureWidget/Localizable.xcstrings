@@ -331,6 +331,56 @@
           }
         }
       }
+    },
+    "Investment": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Investering"
+          }
+        }
+      }
+    },
+    "Property": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fastighet"
+          }
+        }
+      }
+    },
+    "Vehicle": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fordon"
+          }
+        }
+      }
+    },
+    "Crypto": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Krypto"
+          }
+        }
+      }
+    },
+    "Loan": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lån"
+          }
+        }
+      }
     }
   }
 }
