@@ -4,6 +4,7 @@ class McpController < ApplicationController
   PROTOCOL_VERSION = "2025-06-18"
   SUPPORTED_PROTOCOL_VERSIONS = [ "2025-03-26", PROTOCOL_VERSION ].freeze
   SESSION_VERIFIER = :mcp_session
+  SESSION_TTL = 1.day
   REQUIRED_SCOPE = "read_write"
 
   # Skip session-based auth and CSRF — this is a token-authenticated API
@@ -85,6 +86,11 @@ class McpController < ApplicationController
     def handle_initialize(params)
       @mcp_protocol_version = negotiated_protocol_version(params)
       @mcp_session_id = generate_mcp_session_id(mcp_user.id)
+      # Mirror the signed id into the legacy cache entry so workers still on the
+      # old code can validate it during a rolling deploy or after a rollback.
+      # New workers verify the signature, so a cache failure must not break the
+      # handshake — this write is best effort.
+      mirror_legacy_session_id(@mcp_session_id)
 
       {
         protocolVersion: @mcp_protocol_version,
@@ -252,6 +258,12 @@ class McpController < ApplicationController
 
     def legacy_mcp_session_cache_key(session_id)
       "mcp:session:#{session_id}"
+    end
+
+    def mirror_legacy_session_id(session_id)
+      Rails.cache.write(legacy_mcp_session_cache_key(session_id), mcp_user.id, expires_in: SESSION_TTL)
+    rescue => e
+      Rails.logger.warn "[MCP] Could not mirror session id to cache: #{e.class}: #{e.message}"
     end
 
     def mcp_request_header(name)

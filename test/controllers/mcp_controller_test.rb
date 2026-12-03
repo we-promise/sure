@@ -529,6 +529,26 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "initialize mirrors the signed session id into the legacy cache for older workers" do
+    with_mcp_cache do
+      with_mcp_env do
+        session_id = initialize_mcp_session
+
+        assert_valid_mcp_session_id(session_id)
+        assert_equal @user.id, Rails.cache.read("mcp:session:#{session_id}")
+      end
+    end
+  end
+
+  test "initialize still succeeds when the legacy cache write raises" do
+    with_mcp_env do
+      Rails.cache.stub(:write, ->(*) { raise "cache unavailable" }) do
+        session_id = initialize_mcp_session
+        assert_valid_mcp_session_id(session_id)
+      end
+    end
+  end
+
   test "tools/list rejects an invalid MCP session id" do
     with_mcp_env do
       post "/mcp", params: jsonrpc_request("tools/list", {}, id: 25).to_json,
