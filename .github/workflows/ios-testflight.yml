@@ -248,7 +248,8 @@ jobs:
 
           def patch_block(match):
               block = match.group(0)
-              if "PRODUCT_BUNDLE_IDENTIFIER =" not in block:
+              # The widget extension is signed separately below.
+              if "PRODUCT_BUNDLE_IDENTIFIER =" not in block or "INFOPLIST_FILE = SureWidget/Info.plist;" in block:
                   return block
               block = re.sub(r'PRODUCT_BUNDLE_IDENTIFIER = .*?;', f'PRODUCT_BUNDLE_IDENTIFIER = {app_bundle_id};', block)
               if "CODE_SIGN_STYLE = Manual;" not in block:
@@ -266,8 +267,9 @@ jobs:
 
           text = re.sub(r'isa = XCBuildConfiguration;\n\s+baseConfigurationReference = .*?;\n\s+buildSettings = \{.*?\n\s+name = (?:Debug|Release|Profile);\n\s+\};', patch_block, text, flags=re.S)
 
-          # The widget extension's configs have no baseConfigurationReference,
-          # so they're signed here with their own bundle ID and profile.
+          # The widget extension is signed with its own bundle ID and profile.
+          # Its configs use SureWidget.xcconfig (for the app's version), so the
+          # base reference is optional here.
           widget_bundle_id = os.environ["WIDGET_BUNDLE_ID"]
           widget_profile = os.environ["WIDGET_PROFILE_NAME"]
 
@@ -280,7 +282,7 @@ jobs:
               block = re.sub(r'DEVELOPMENT_TEAM = .*?;', f'DEVELOPMENT_TEAM = {team};\n\t\t\t\t"CODE_SIGN_IDENTITY[sdk=iphoneos*]" = "{identity}";\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = "{widget_profile}";', block)
               return block
 
-          text = re.sub(r'isa = XCBuildConfiguration;\n\s+buildSettings = \{.*?\n\s+name = (?:Debug|Release|Profile);\n\s+\};', patch_widget_block, text, flags=re.S)
+          text = re.sub(r'isa = XCBuildConfiguration;\n(?:\s+baseConfigurationReference = .*?;\n)?\s+buildSettings = \{.*?\n\s+name = (?:Debug|Release|Profile);\n\s+\};', patch_widget_block, text, flags=re.S)
           path.write_text(text)
 
           # The app and widget share data through this App Group, which must be
