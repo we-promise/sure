@@ -97,7 +97,7 @@ flowchart LR
    - `pdf?`, `image?`, and `page_count`, which is 1 for an image;
    - `text_pages` and `text_layer?`, empty for an image (moved from `Ai::PdfReading`);
    - `page_images(pages:)`: a PDF's rendered pages, or the cleaned image;
-   - `clean_image` and `over_pages?(max)`;
+   - `clean_image`;
    - one error class, `DocumentFile::Error`, carrying `PageImages::Error`'s codes
      (`:missing_binary`, `:too_large`, `:unreadable`, …) and `:unsupported`, for a file that's
      neither a PDF nor a photo Sure takes, or whose bytes aren't what it claims;
@@ -144,7 +144,8 @@ flowchart LR
 1. **The reading takes a file and a feature.**
    `Ai::PdfReading.new(file:, family:, user:, feature: :extract_pdf, max_pages: nil)`, where
    `file` is a `DocumentFile`. Callers that pass `content:` today wrap it in a `DocumentFile`.
-   - `plan` and `route_reasons(feature:)` resolve the given feature.
+   - `plan` resolves the given feature. `route_reasons`, for PDF import's "Read as" menu, stays
+     on `extract_pdf`: no other feature has that menu.
    - The OCR request carries the feature, so usage rows and traces name it.
    - `Ai::Transport::Compatible#ocr_through_chat` looks its prompt up under
      `Ai::Routes.source_of(request.feature)`, so a receipt uses the OCR prompt set on
@@ -159,17 +160,17 @@ flowchart LR
    `Pages#attachments` and `transcribe_page` take every page from `file.page_images(pages:)`, so
    they never ask what kind of file it is. `fits?` applies only to PDFs. A `DocumentFile` error is
    handled where `Pdf::PageImages::Error` is today: that way ends, and Auto tries the next.
-3. **Page cap (D).** With `max_pages:`, `reason_for` refuses every way when
-   `file.over_pages?(max_pages)`, so the reading raises `Unavailable(:too_many_pages)` before
-   anything is rendered or sent. The feature owns the number, for example a receipt generation's
-   `MAX_PAGES = 5`. Statements pass `nil`.
+3. **Page cap (D).** With `max_pages:`, `each_way` raises `Unavailable(:too_many_pages)` when
+   the page count is over it, before any way is tried, so nothing is rendered or sent. A file
+   that can't be opened has no count and fails as unreadable instead. The feature owns the
+   number, for example a receipt generation's `MAX_PAGES = 5`. Statements pass `nil`.
 4. **One shared entry point.** `#answer(generation_class, start:, cancelled:, accept: ->(_) { true }, **args)`
-   runs `each_way`, builds `generation_class.new(units:, content:, filename:, family:, user:, **args)`
+   runs `each_way`, builds `generation_class.new(units:, file:, family:, user:, **args)`
    on `plan_for(way)`, and returns the first `Outcome` that `accept` passes, otherwise the best one
    kept, otherwise it raises as `raise_unavailable` does. `extract` (the statement checks and
    balances) and `read` (what the document is) stay as they are, on `each_way`.
-5. **Inside `Ai::GenerationJob` (K).** `#as_generation(generation_class, start:, **args)` returns
-   an `Ai::PdfReading::Generation`:
+5. **Inside `Ai::GenerationJob` (K).** `#as_generation(generation_class, **options)`, its options
+   going to `answer`, returns an `Ai::PdfReading::Generation`:
    - its `call(batches:, cancelled:, answered_before:, shadow:)` runs `answer` over every unit (a
      receipt is a few pages at most) and returns an `Ai::Result` with the route that answered and
      nothing remaining, so the run ends in one step;
