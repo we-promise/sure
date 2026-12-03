@@ -9,8 +9,7 @@
    # A text input has no native min/max constraint, so the bounds the old
    # number_field enforced (the caller's, or these defaults) are handed to
    # money_field_controller, which checks the evaluated amount against them.
-   # min_precision: decimals kept whatever currency the field follows.
-   display_precision = options[:precision].presence || [ currency.default_precision, options[:min_precision].to_i ].max
+   display_precision = money_field_display_precision(currency, precision: options[:precision], min_precision: options[:min_precision])
    amount_min = options[:min] || -99999999999999
    amount_max = options[:max] || 99999999999999
    # raw_value: text shown as given, for a value that is not a currency

@@ -92,6 +92,51 @@ describe("parseAmountPaste", () => {
       }
     })
 
+    // Paste and typing side by side, with the options the money field hands
+    // each reader for a currency: paste gets the currency's decimal separator,
+    // typing its precision and thousands delimiter.
+    const FIELDS = {
+      USD: { paste: { separator: ".", precision: 2 }, typed: { precision: 2, delimiter: "," } },
+      EUR: { paste: { separator: ",", precision: 2 }, typed: { precision: 2, delimiter: "." } },
+      KWD: { paste: { separator: ".", precision: 3 }, typed: { precision: 3, delimiter: "," } },
+      JPY: { paste: { separator: ".", precision: 0 }, typed: { precision: 0, delimiter: "," } },
+      PYG: { paste: { separator: ",", precision: 0 }, typed: { precision: 0, delimiter: "." } },
+    }
+    const GROUPED = ["1,00,000", "15,00,000", "1.500.000", "1,500,000", "12.345.678", "1,234", "1.234"]
+    const PLAIN = ["12,50", "12.50", "-12.50", "+12,5", "0,5", "1500"]
+
+    it("pastes every shape typing reads as typing reads it", () => {
+      for (const [currency, { paste, typed }] of Object.entries(FIELDS)) {
+        const shapes = typed.precision === 0 ? GROUPED : PLAIN
+        for (const text of shapes) {
+          const typedValue = evaluateAmountExpression(text, typed)
+          assert.notEqual(typedValue, null, `${currency} ${text} is typed`)
+          assert.equal(at(text, paste), typedValue, `${currency} ${text}`)
+        }
+      }
+    })
+
+    it("reads grouping typing cannot enter in a decimal field", () => {
+      // Typing is stricter here: guardSeparator blocks a second separator in
+      // one number and a space ends it, so these shapes only arrive by paste.
+      for (const [currency, { paste, typed }] of Object.entries(FIELDS)) {
+        if (typed.precision === 0) continue
+        for (const text of ["1,00,000", "12,34,567.89", "1.500.000", "1,500,000.50", "1 234 567"]) {
+          assert.equal(evaluateAmountExpression(text, typed), null, `${currency} ${text} is not typed`)
+          assert.notEqual(at(text, paste), null, `${currency} ${text} is pasted`)
+        }
+      }
+    })
+
+    it("settles the one ambiguous shape with the currency only when pasted", () => {
+      // "1,234" in a decimal field: typed, a single separator is the decimal
+      // point; pasted (from a statement), the currency's separator decides.
+      assert.equal(evaluateAmountExpression("1,234", FIELDS.USD.typed), 1.234)
+      assert.equal(at("1,234", FIELDS.USD.paste), 1234)
+      assert.equal(evaluateAmountExpression("1,234", FIELDS.EUR.typed), 1.234)
+      assert.equal(at("1,234", FIELDS.EUR.paste), 1.234)
+    })
+
     it("leaves a plain decimal and the one ambiguous shape as they were", () => {
       assert.equal(at("12,50", { separator: ",", precision: 2 }), 12.5)
       assert.equal(at("12.50", { separator: ".", precision: 2 }), 12.5)

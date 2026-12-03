@@ -1024,6 +1024,8 @@ export default class extends Controller {
 
   // A minimum precision (a saved amount's decimals) stays in force whatever
   // currency the field follows, which still adds its own decimals on top.
+  // The server renders the field by the same rule
+  // (ApplicationHelper#money_field_display_precision).
   #withMinPrecision(precision) {
     if (precision === null || precision === undefined) return precision;
     if (!this.hasMinPrecisionValue || !Number.isInteger(this.minPrecisionValue)) return precision;

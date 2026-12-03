@@ -243,6 +243,21 @@ class ApplicationHelperTest < ActionView::TestCase
     assert_equal 4, amount_decimals(money)
   end
 
+  test "#money_field_display_precision takes the caller's precision, else the currency's raised to a minimum" do
+    usd = Money::Currency.new("USD")
+    jpy = Money::Currency.new("JPY")
+    assert_equal 2, money_field_display_precision(usd)
+    assert_equal 0, money_field_display_precision(jpy)
+    assert_equal 4, money_field_display_precision(usd, min_precision: 4)
+    assert_equal 2, money_field_display_precision(usd, min_precision: 1)
+    assert_equal 3, money_field_display_precision(jpy, min_precision: 3)
+    assert_equal 2, money_field_display_precision(usd, min_precision: nil)
+    # A caller's precision wins, a minimum included; 0 is a precision.
+    assert_equal 8, money_field_display_precision(usd, precision: 8, min_precision: 10)
+    assert_equal 0, money_field_display_precision(usd, precision: 0)
+    assert_equal 2, money_field_display_precision(usd, precision: "")
+  end
+
   test "#money_field_text rounds as a decimal so an unchanged save keeps the value" do
     assert_equal "99999999999999.99", money_field_text(BigDecimal("99999999999999.99"), precision: 2)
     assert_equal "0.13", money_field_text(BigDecimal("0.125"), precision: 2)
