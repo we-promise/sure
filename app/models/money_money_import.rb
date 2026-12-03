@@ -26,7 +26,10 @@ class MoneyMoneyImport < Import
 
   # What `entries.source` records for the rows this import creates. Provider
   # rows keep their own source ("bunq"), which is what makes the two
-  # distinguishable after the fact.
+  # distinguishable after the fact: a re-import adopts a provider row and leaves
+  # its name to the sync that owns it, while the one-off backfill for this
+  # naming change only rewrites the rows this import created — the ones whose
+  # source is exactly this constant.
   ENTRY_SOURCE = "moneymoney".freeze
 
   # Matched entry ids are kept in the summary so "which rows did this import

@@ -739,6 +739,12 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "bunq", existing.source
     assert_equal "42", existing.external_id
     assert_equal "10", existing.entryable.extra.dig("moneymoney", "transaction_id")
+    # The importer adopts a row the family already has and deliberately leaves
+    # the provider's name in place — provider sync owns it and would rewrite it
+    # anyway. That is exactly why the one-off backfill only touches
+    # `entries.source = "moneymoney"`: the rows an import created, never the ones
+    # it adopted.
+    assert_equal "Shop", existing.name, "an adopted booking keeps the provider's name"
     assert_nil existing.notes, "the purpose names the row now; the import leaves an adopted name alone"
     assert existing.import_locked, "a merged entry must be locked against a sync overwrite"
     assert_equal 1, @import.reload.summary.dig("records", "transactions", "matched")
