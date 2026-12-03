@@ -365,6 +365,32 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal "Other", entry.entryable.investment_activity_label
   end
 
+  test "processes REIMBURSEMENT and PROMOTION as negative cash inflows" do
+    process_activities(
+      build_cash_activity(id: "reimb_001", type: "REIMBURSEMENT", amount: 216.23, settlement_date: Date.current.to_s),
+      build_cash_activity(id: "promo_001", type: "PROMOTION", amount: 5.00, settlement_date: Date.current.to_s)
+    )
+
+    reimbursement = snaptrade_entry("reimb_001")
+    promotion = snaptrade_entry("promo_001")
+
+    assert_not_nil reimbursement
+    assert_not_nil promotion
+    assert_equal(-216.23, reimbursement.amount.to_f, "cashback paid into the account must be stored as an inflow")
+    assert_equal(-5.00, promotion.amount.to_f, "a promotional bonus must be stored as an inflow")
+    assert_equal "Other", reimbursement.entryable.investment_activity_label
+  end
+
+  test "processes a negative REIMBURSEMENT (clawback) as an outflow" do
+    process_activities(
+      build_cash_activity(id: "reimb_neg_001", type: "REIMBURSEMENT", amount: -12.50, settlement_date: Date.current.to_s)
+    )
+
+    entry = snaptrade_entry("reimb_neg_001")
+    assert_not_nil entry
+    assert_equal 12.50, entry.amount.to_f
+  end
+
   test "processes RETURN_OF_CAPITAL, DISTRIBUTION, and SUBSTITUTE_DIVIDEND as negative cash inflows with Dividend label" do
     process_activities(
       build_cash_activity(id: "roc_001", type: "RETURN_OF_CAPITAL", amount: 75.00, settlement_date: Date.current.to_s, symbol: "VTI"),
@@ -437,7 +463,7 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
   test "processes cash FEE and TAX as positive outflow and INTEREST as negative inflow" do
     process_activities(
       build_cash_activity(id: "fee_001", type: "FEE", amount: -25.00, settlement_date: Date.current.to_s),
-      build_cash_activity(id: "tax_001", type: "TAX", amount: 15.00, settlement_date: Date.current.to_s),
+      build_cash_activity(id: "tax_001", type: "TAX", amount: -15.00, settlement_date: Date.current.to_s),
       build_cash_activity(id: "interest_001", type: "INTEREST", amount: 12.50, settlement_date: Date.current.to_s)
     )
 
@@ -457,6 +483,75 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
 
     assert_equal(-12.50, interest.amount.to_f)
     assert_equal "Interest", interest.entryable.investment_activity_label
+  end
+
+  # SnapTrade signs `amount` from the account's perspective: positive is money in,
+  # negative is money out. Income, fee and tax types keep that direction.
+  test "debit interest charged by the broker is money out labelled Interest" do
+    process_activities(
+      build_cash_activity(id: "debit_int", type: "INTEREST", amount: -6.08, settlement_date: Date.current.to_s),
+      build_cash_activity(id: "credit_int", type: "INTEREST", amount: 0.69, settlement_date: Date.current.to_s)
+    )
+
+    debit = snaptrade_entry("debit_int")
+    credit = snaptrade_entry("credit_int")
+
+    assert_equal BigDecimal("6.08"), debit.amount
+    assert_equal "Interest", debit.entryable.investment_activity_label
+    assert_equal "expense", debit.classification
+    assert_equal BigDecimal("-0.69"), credit.amount
+    assert_equal "income", credit.classification
+
+    totals = InvestmentStatement::Totals.new(@family, account_ids: [ @account.id ], date_range: Date.current..Date.current).call
+    assert_equal BigDecimal("-5.39"), totals[:interest]
+  end
+
+  test "fee rebate and tax refund are money in, and normal fees and tax money out" do
+    process_activities(
+      build_cash_activity(id: "fee_charge", type: "FEE", amount: -25.00, settlement_date: Date.current.to_s),
+      build_cash_activity(id: "fee_rebate", type: "FEE", amount: 200.00, settlement_date: Date.current.to_s),
+      build_cash_activity(id: "tax_withheld", type: "TAX", amount: -15.00, settlement_date: Date.current.to_s),
+      build_cash_activity(id: "tax_refund", type: "TAX", amount: 4.50, settlement_date: Date.current.to_s)
+    )
+
+    assert_equal BigDecimal("25"), snaptrade_entry("fee_charge").amount
+    assert_equal BigDecimal("-200"), snaptrade_entry("fee_rebate").amount
+    assert_equal "Fee", snaptrade_entry("fee_rebate").entryable.investment_activity_label
+    assert_equal "income", snaptrade_entry("fee_rebate").classification
+    assert_equal BigDecimal("15"), snaptrade_entry("tax_withheld").amount
+    assert_equal BigDecimal("-4.5"), snaptrade_entry("tax_refund").amount
+    assert_equal "Fee", snaptrade_entry("tax_refund").entryable.investment_activity_label
+  end
+
+  test "dividend reversal is money out labelled Dividend and nets against dividend income" do
+    process_activities(
+      build_cash_activity(id: "div_paid", type: "DIVIDEND", amount: 25.50, settlement_date: Date.current.to_s, symbol: "VTI"),
+      build_cash_activity(id: "div_reversed", type: "DIVIDEND", amount: -25.50, settlement_date: Date.current.to_s, symbol: "VTI"),
+      build_cash_activity(id: "div_rebooked", type: "DIVIDEND", amount: 24.00, settlement_date: Date.current.to_s, symbol: "VTI")
+    )
+
+    reversal = snaptrade_entry("div_reversed")
+    assert_equal BigDecimal("25.5"), reversal.amount
+    assert_equal "Dividend", reversal.entryable.investment_activity_label
+    assert_equal BigDecimal("-25.5"), snaptrade_entry("div_paid").amount
+    assert_equal BigDecimal("-24"), snaptrade_entry("div_rebooked").amount
+
+    totals = InvestmentStatement::Totals.new(@family, account_ids: [ @account.id ], date_range: Date.current..Date.current).call
+    assert_equal BigDecimal("24"), totals[:dividends]
+  end
+
+  test "re-sync corrects the sign of an existing entry matched by external id" do
+    process_activities(
+      build_cash_activity(id: "debit_int_resync", type: "INTEREST", amount: -6.08, settlement_date: Date.current.to_s)
+    )
+    entry = snaptrade_entry("debit_int_resync")
+    # The sign an earlier import stored, when INTEREST was always money in.
+    entry.update_columns(amount: BigDecimal("-6.08"))
+
+    SnaptradeAccount::ActivitiesProcessor.new(@snaptrade_account).process
+
+    assert_equal 1, @account.entries.where(external_id: "debit_int_resync", source: "snaptrade").count
+    assert_equal BigDecimal("6.08"), entry.reload.amount
   end
 
   test "processes INTERNAL_CASH_TRANSFER_IN and OUT with correct signs" do
@@ -2524,6 +2619,145 @@ class SnaptradeAccount::ActivitiesProcessorTest < ActiveSupport::TestCase
     entry = snaptrade_entry("card_resync")
     assert_equal 18.40, entry.amount.to_f
     assert_equal "Food Hall", entry.name
+  end
+
+  test "two identical card charges on one day are both kept" do
+    process_activities(
+      card_activity(id: "park_a", description: "CREDIT_CARD PURCHASE: Parking Lot 4", amount: -6.00),
+      card_activity(id: "park_b", description: "CREDIT_CARD PURCHASE: Parking Lot 4", amount: -6.00)
+    )
+
+    assert_equal 2, @account.entries.where(source: "snaptrade", external_id: %w[park_a park_b]).count
+  end
+
+  test "a pending and a posted copy of one card charge import once, as the posted copy" do
+    process_activities(
+      card_activity(id: "air_pending", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: -409.69),
+      card_activity(id: "air_posted", description: "CREDIT_CARD PURCHASE: Example Airlines", amount: -409.69)
+    )
+
+    assert_nil snaptrade_entry("air_pending")
+    assert_equal 409.69, snaptrade_entry("air_posted").amount.to_f
+    assert_equal "Example Airlines", snaptrade_entry("air_posted").name
+  end
+
+  test "a pending copy already imported is kept and its posted copy is skipped" do
+    process_activities(card_activity(id: "pend_first", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: -409.69))
+
+    process_activities(
+      card_activity(id: "pend_first", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: -409.69),
+      card_activity(id: "post_later", description: "CREDIT_CARD PURCHASE: Example Airlines", amount: -409.69)
+    )
+
+    assert_not_nil snaptrade_entry("pend_first")
+    assert_nil snaptrade_entry("post_later")
+  end
+
+  test "merchants that only share a prefix are not merged" do
+    process_activities(
+      card_activity(id: "corner_12", description: "CREDIT_CARD PURCHASE: Corner Grocery #12", amount: -42.50),
+      card_activity(id: "corner_34", description: "CREDIT_CARD PURCHASE: Corner Grocery #34", amount: -42.50)
+    )
+
+    assert_equal 2, @account.entries.where(source: "snaptrade", external_id: %w[corner_12 corner_34]).count
+  end
+
+  test "a bare CREDIT_CARD row and its merchant-format copy import once" do
+    process_activities(
+      card_activity(id: "bare_row", description: "CREDIT_CARD", amount: 43.00),
+      card_activity(id: "named_row", description: "CREDIT_CARD PURCHASE: Marketplace Ad", amount: -43.00)
+    )
+
+    assert_nil snaptrade_entry("bare_row")
+    assert_equal "Marketplace Ad", snaptrade_entry("named_row").name
+  end
+
+  test "a bare CREDIT_CARD row already imported is kept and nothing is deleted" do
+    process_activities(card_activity(id: "old_bare", description: "CREDIT_CARD", amount: 43.00))
+
+    process_activities(
+      card_activity(id: "old_bare", description: "CREDIT_CARD", amount: 43.00),
+      card_activity(id: "new_named", description: "CREDIT_CARD PURCHASE: Marketplace Ad", amount: -43.00)
+    )
+
+    assert_equal 43.00, snaptrade_entry("old_bare").amount.to_f
+    assert_nil snaptrade_entry("new_named")
+  end
+
+  test "a bare CREDIT_CARD row is not matched with a refund or payment of the same amount" do
+    process_activities(
+      card_activity(id: "bare_buy", description: "CREDIT_CARD", amount: 43.00),
+      card_activity(id: "refund", description: "CREDIT_CARD REFUND: Marketplace Ad", amount: 43.00),
+      card_activity(id: "payment", description: "CREDIT_CARD PAYMENT", amount: 43.00)
+    )
+
+    assert_not_nil snaptrade_entry("bare_buy")
+    assert_not_nil snaptrade_entry("refund")
+  end
+
+  test "pending, posted and bare copies of one charge import once" do
+    process_activities(
+      card_activity(id: "tri_bare", description: "CREDIT_CARD", amount: 409.69),
+      card_activity(id: "tri_pending", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: -409.69),
+      card_activity(id: "tri_posted", description: "CREDIT_CARD PURCHASE: Example Airlines", amount: -409.69)
+    )
+
+    assert_equal %w[tri_posted], @account.entries.where(source: "snaptrade", external_id: %w[tri_bare tri_pending tri_posted]).pluck(:external_id)
+  end
+
+  test "a pending copy already imported stays the only copy when bare and posted copies arrive" do
+    process_activities(card_activity(id: "only_pending", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: -409.69))
+
+    process_activities(
+      card_activity(id: "only_pending", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: -409.69),
+      card_activity(id: "late_bare", description: "CREDIT_CARD", amount: 409.69),
+      card_activity(id: "late_posted", description: "CREDIT_CARD PURCHASE: Example Airlines", amount: -409.69)
+    )
+
+    assert_equal %w[only_pending], @account.entries.where(source: "snaptrade", external_id: %w[only_pending late_bare late_posted]).pluck(:external_id)
+  end
+
+  test "only an exact bare CREDIT_CARD description is matched with a purchase" do
+    process_activities(
+      card_activity(id: "card_fee", description: "CREDIT_CARD FEE", amount: 43.00),
+      card_activity(id: "fee_day_buy", description: "CREDIT_CARD PURCHASE: Marketplace Ad", amount: -43.00)
+    )
+
+    assert_not_nil snaptrade_entry("card_fee")
+    assert_not_nil snaptrade_entry("fee_day_buy")
+  end
+
+  test "card charges with different amounts or merchants are not merged" do
+    process_activities(
+      card_activity(id: "diff_a", description: "CREDIT_CARD PURCHASE: Grocer", amount: -10.00),
+      card_activity(id: "diff_b", description: "CREDIT_CARD PURCHASE: Grocer", amount: -11.00),
+      card_activity(id: "diff_c", description: "CREDIT_CARD PURCHASE: Pharmacy", amount: -10.00)
+    )
+
+    assert_equal 3, @account.entries.where(source: "snaptrade", external_id: %w[diff_a diff_b diff_c]).count
+  end
+
+  test "a non-hash element in the payload does not stop card processing" do
+    result = process_activities(
+      nil,
+      card_activity(id: "after_nil_pending", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: -20.00),
+      card_activity(id: "after_nil_posted", description: "CREDIT_CARD PURCHASE: Example Airlines", amount: -20.00)
+    )
+
+    assert_not_nil result
+    assert_not_nil snaptrade_entry("after_nil_posted")
+    assert_nil snaptrade_entry("after_nil_pending")
+  end
+
+  test "card rows are compared by their effective cash amount" do
+    pending = card_activity(id: "net_pending", description: "CREDIT_CARD PURCHASE: Example Airl00000005Ydmbv", amount: nil)
+    posted = card_activity(id: "net_posted", description: "CREDIT_CARD PURCHASE: Example Airlines", amount: nil)
+    pending["net_amount"] = -10.00
+    posted["net_amount"] = -11.00
+
+    process_activities(pending, posted)
+
+    assert_equal 2, @account.entries.where(source: "snaptrade", external_id: %w[net_pending net_posted]).count
   end
 
   private
