@@ -148,6 +148,31 @@ class Security::SchwabPreferenceTest < ActiveSupport::TestCase
     end
   end
 
+  test "a weekday Schwab skipped is retried after the assigned provider's request failed" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+
+    travel_to Time.zone.parse("2026-11-20 18:00") do
+      week = Date.new(2026, 11, 2)..Date.new(2026, 11, 6)
+      tuesday = Date.new(2026, 11, 3)
+      @schwab.expects(:fetch_security_prices).once
+        .returns(provider_success_response(week.reject { |d| d == tuesday }.map { |d| price_on(d, 350.00) }))
+      @assigned.expects(:fetch_security_prices).twice
+        .returns(provider_error_response(StandardError.new("rate limited")))
+        .then.returns(provider_success_response(week.map { |d| price_on(d, 355.00) }))
+
+      @security.import_provider_prices(start_date: week.first, end_date: week.last)
+      assert @security.prices.find_by(date: tuesday).carried_forward
+
+      # A later sync whose window starts after the skipped day still retries it.
+      @security.import_provider_prices(start_date: Date.new(2026, 11, 5), end_date: week.last)
+      assert_equal 355.00, @security.prices.find_by(date: tuesday).price.to_f
+      assert_empty @security.pending_assigned_refetch_dates
+
+      # Nothing is pending any more, so a third sync asks neither provider.
+      @security.import_provider_prices(start_date: Date.new(2026, 11, 5), end_date: week.last)
+    end
+  end
+
   test "keeps the assigned provider's error when Schwab's pass sent no request" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     floor = 2.days.ago.to_date

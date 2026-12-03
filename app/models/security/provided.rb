@@ -5,6 +5,10 @@ module Security::Provided
   # so a provider that later extends its history back is asked again.
   PREFERRED_HISTORY_FLOOR_TTL = 30.days
 
+  # How long weekdays the preferred provider carried forward wait for a
+  # successful request to the assigned provider before they are given up on.
+  ASSIGNED_REFETCH_TTL = 30.days
+
   SecurityInfoMissingError = Class.new(StandardError)
 
   # Needs no API key, so it can stand in for an enabled provider that can't be built
@@ -318,6 +322,22 @@ module Security::Provided
     "security_preferred_history_floor:#{id}"
   end
 
+  def pending_assigned_refetch_dates
+    Array(Rails.cache.read(pending_assigned_refetch_key))
+  end
+
+  def record_pending_assigned_refetch_dates(dates)
+    if dates.empty?
+      Rails.cache.delete(pending_assigned_refetch_key)
+    else
+      Rails.cache.write(pending_assigned_refetch_key, dates.sort, expires_in: ASSIGNED_REFETCH_TTL)
+    end
+  end
+
+  def pending_assigned_refetch_key
+    "security_pending_assigned_refetch:#{id}"
+  end
+
   def build_price_importer(provider, start_date:, end_date:, clear_cache:, history_floor: :security, refetch_dates: [])
     Security::Price::Importer.new(
       security: self,
@@ -459,10 +479,15 @@ module Security::Provided
     end
 
     # Weekdays the preferred provider had no quote for are asked of the assigned
-    # one even when a later quote settled them; one that neither provider has
-    # (a market holiday) stays carried and is not asked again.
-    importer = build_price_importer(price_data_provider, start_date:, end_date:, clear_cache:, refetch_dates: carried_by_preferred)
+    # one even when a later quote settled them. They stay pending until a
+    # request to the assigned provider succeeds, so one that failed is retried
+    # by a later import, whatever its window; a day neither provider has (a
+    # market holiday) is then asked about once and left carried.
+    pending = (pending_assigned_refetch_dates + carried_by_preferred).uniq
+    assigned_start = [ start_date, pending.min ].compact.min
+    importer = build_price_importer(price_data_provider, start_date: assigned_start, end_date:, clear_cache:, refetch_dates: pending)
     count = importer.import_provider_prices
+    record_pending_assigned_refetch_dates(importer.provider_error.present? ? pending : [])
 
     # A gap the assigned provider also cannot fill is only an error when the
     # preferred provider supplied no prices either.
