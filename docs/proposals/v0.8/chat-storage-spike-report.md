@@ -106,8 +106,8 @@ Expected: 8 runs, 26 assertions, 0 failures.
 
 # Part 2: PR 6's spikes on Sure's real tables (2026-12-03)
 
-**Evidence:** throwaway branch `spike/chat-pr6` off #6087 (`a771deaad`), RubyLLM 2.2.3, never
-merged. Tests under `test/spike/`: `chat_tables_spike_test.rb` (A, 20 cases),
+**Evidence:** branch [`spike/chat-pr6`](https://github.com/josh-sanders/sure/tree/spike/chat-pr6) @ [`08c840363`](https://github.com/josh-sanders/sure/commit/08c840363), off #6087 (`a771deaad`), RubyLLM
+2.2.3, never merged. Tests under `test/spike/`: `chat_tables_spike_test.rb` (A, 20 cases),
 `chat_driver_spike_test.rb` (B, 17), `chat_history_spike_test.rb` (C, 6),
 `chat_live_spike_test.rb` and `chat_responses_spike_test.rb` (D, live, `SPIKE_LIVE=1`),
 `chat_ui_spike_test.rb` (E, 3 system tests, screenshots in `test/spike/screens/`). Each spike's
