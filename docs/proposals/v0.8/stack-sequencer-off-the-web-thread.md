@@ -23,11 +23,16 @@ It all starts from the top of #5504, so it can land shortly after it. Bug fixes 
 and are merged up. No decision already made changes here, except the three this plan records as
 new calls (O1, O4 and M2 in §3e).
 
+**Added 2026-12-03:** two more layers on top of 4c, `DocumentFile` and the shared document
+reading, which the receipt PRs (#4425, #5703) are based on. Their plan is
+[`shared-document-reading.md`](shared-document-reading.md) (calls by @josh-sanders, 2026-12-03).
+
 ## 1. Nine PRs
 
 ```mermaid
 flowchart LR
   S["#5504 top: #5608"] --> O["outbox"] --> A["4a lanes,<br/>chat capsule"] --> G["4b gate,<br/>interrupts"] --> H["4c typing hold,<br/>visible waiting"]
+  H --> F["DocumentFile<br/>(no AI)"] --> R["shared document<br/>reading"] --> RC["receipt PRs<br/>#4425, #5703"]
   H --> B["bill suggestions<br/>with Stop"]
   H --> P["stop a<br/>PDF import"]
   H --> D["documents<br/>in a job"]
@@ -45,6 +50,8 @@ flowchart LR
 | Stop a PDF import | `feat/ai-stop-pdf-import` | `~/src/sure-ai-pdf-stop` | [PR 3](pr-3-off-the-web-thread.md) step 5's import half | nothing: a running import couldn't be stopped |
 | Documents in a job | `feat/ai-document-indexing` | `~/src/sure-ai-docs-job` | [PR 3](pr-3-off-the-web-thread.md) step 6 | document embedding on the web thread |
 | MCP tools in a job | `feat/ai-mcp-tool-job` | `~/src/sure-ai-mcp-job` | [PR 3](pr-3-off-the-web-thread.md) step 7 | the two MCP AI tools' model calls on the web thread |
+| DocumentFile | `feat/document-file` | `~/src/sure-document-file` | [shared reading](shared-document-reading.md) §4 | the `Pdf` namespace, #5703's image normalizer |
+| Shared document reading | `feat/ai-document-reading` | `~/src/sure-ai-reading` | [shared reading](shared-document-reading.md) §5 | `Ai::PdfReading` fixed to `extract_pdf`; each receipt PR's own reading |
 | Capsule-only | `feat/ai-capsule-only` | `~/src/sure-ai-capsule` | [PR 3](pr-3-off-the-web-thread.md) step 8 | nothing: turns the check on |
 
 **The sequencer in three parts** (call by @josh-sanders, 2026-11-24; as one PR it was estimated at
@@ -120,11 +127,12 @@ A PR whose built diff goes over 2,000 lines is split at a step boundary before r
   - If #5710 has landed by then, follow the checklist on #5077
     ([comment 7120007621](https://github.com/we-promise/sure/issues/5077#issuecomment-7120007621)).
 - **Branches live on `we-promise/sure`.**
-  - **The stack** (outbox → 4a → 4b → 4c) is a `gh stack` based on `feat/ai-5077-followups`. When
+  - **The stack** (outbox → 4a → 4b → 4c → DocumentFile → shared reading) is a `gh stack` based on `feat/ai-5077-followups`. When
     #5504 lands, it is retargeted to `refactor/ai-plumbing`.
   - **The four feature PRs** are plain PRs based on `feat/ai-4c-typing-hold`. Each retargets when
     4c lands.
   - **Capsule-only** is based on `refactor/ai-plumbing` once the four are in.
+  - **The receipt PRs** (#4425, #5703) are based on the shared reading, the stack's top layer.
 - **Bug fixes stay on #5504** (#5477, #5663 and any others). Each is merged up, first into the
   stack and then into each feature branch. No force-push; rerere is on.
 - **Into `main`:** through `refactor/ai-plumbing`, as #5504 does, so CodeRabbit's 300-file limit

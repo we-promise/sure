@@ -452,7 +452,8 @@ moved its job to `embed`'s lane.
 |---|---|---|
 | #4776 Tools/AI onboarding | Edits `Chat.default_model` and `Assistant::Responder`, which steps 6 and 7 change. Its family OpenRouter chat answers whole, without streaming. Families with their own provider are PR 9's scope. | Rebase step 6's temporary gate lines onto whichever lands first. A family's cloud endpoint has no gate, so its chat isn't affected. Its scope is PR 3's call. |
 | #4879 PDF vision probe fix | 3a (step 2) brings this fix to 2f's `AiHealth::Probe`. Step 4 here edits the same file to re-raise `Busy`. | PR 4 starts from 3a, which has it; separate methods. |
-| #4425 receipt splits | Today a web-thread call. Rebuilt on 3b's pattern, it's an interactive feature: `ai_interactive`, the `ai_chat` thread, interrupting background calls on a local host. | Nothing here. Its routing-table row would set `lane: :interactive`. |
+| #4425 receipt splits | Rebuilt on 3b's pattern. Planned first as an interactive feature; changed 2026-12-03 (call by @josh-sanders): it reads like PDF import, so it runs on the prompt lane, where an OCR page taking 45 s on a local model doesn't hold a chat thread. | Nothing here. Its routing-table row sets `lane: :prompt, route_of: :extract_pdf` ([`shared-document-reading.md`](shared-document-reading.md)). |
+| #5703 receipt scans | A requester on `Ai::GenerationJob`, on the prompt lane, based on 4c. | Nothing here. Moves onto the shared document reading ([`shared-document-reading.md`](shared-document-reading.md)). |
 | #4844 Claude subscription | Runs the Claude Code CLI as a subprocess. The gate only sees HTTP requests through RubyLLM, so it never sees these calls. It's a cloud provider, so it needs no gate anyway. | None. |
 
 **Issues:**
