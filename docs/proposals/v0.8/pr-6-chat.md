@@ -6,7 +6,7 @@
 [`rubyllm-workbench-comparison.md`](rubyllm-workbench-comparison.md). The redesign holds the
 target; this plan holds the spikes still to run, the migrations, the simplifications and how PR 6
 is cut into PRs.
-**Status** (2026-12-03): planned, not built; spikes A and B done (results below). Code references are to
+**Status** (2026-12-03): planned, not built; spikes A and B done, C's offline part done (results below). Code references are to
 `fix/ai-suggestion-status-catchup` at `fa1e34290` (#5896) and RubyLLM 2.2.3. The stack's top is now #6087 (`feat/ai-document-reading`, on #6086 `feat/document-file`); PR 6 is built on it.
 The decisions below marked as calls are calls by @josh-sanders, 2026-12-03: approvals in PR 6 with
 destructive tools asking by default (a family or user setting with PR 7), a message sent mid-turn
@@ -102,7 +102,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
    - Workbench's second lease and write-point fence aren't copied: two layered leases is a trap its own review names. Spike B confirms.
 4. **History: §8.4 says there's no hook. There is one, and a better design.**
    - **Same-model state across endpoints.** Register each Sure endpoint as its own RubyLLM provider slug: `Class.new(RubyLLM::Providers::OpenAI) { protocol :responses, ...; protocol :chat_completions, ... }` (protocols aren't inherited), then `RubyLLM::Provider.register`. RubyLLM's own `NativeContent` rule, which compares the slug and the model, then strips a local endpoint's reasoning before a cloud endpoint sees it, with no Sure filter. Spike A confirmed it with the same model id on two slugs. A message with no usage row (every migrated one) has no known producer and replays as it is, so migrated Gemini signatures keep going out as `extra_content`, as they do today.
-   - **Trimming:** `with_context_budget(window: model.context_window, per_request: 0.7)`, plus `with_compaction` where the provider has it. An overflow becomes `reply_error` "too long, start a new chat". `HistoryTrimmer`'s dropping of whole messages goes.
+   - **Trimming:** `with_context_budget(window: model.context_window, per_request: 0.7)`, plus `with_compaction` where the provider has it. An overflow becomes `reply_error` "too long, start a new chat". The budget trims tool results only, so `HistoryTrimmer`'s dropping of whole old turns stays, moved into `Ai::Conversation`: it removes them from the in-memory chat (`to_llm.messages`) before `complete`, in steps so the cached prefix holds, and the rows stay (spike C). Without it a long chat on a 4k local model would stop where today it goes on.
    - **Fallback:** the public `before_request` payload hook.
 5. **Gemini's placeholder signature (§5.5) is dropped.**
    - **What it is.** Gemini 3 signs each function call it makes (`thought_signature`), and rejects a request (HTTP 400) when a function call *in the current turn* has no signature. That happens when another model made the call and Gemini is asked to continue the turn. Google documents a dummy value, `skip_thought_signature_validator`, that a client may send for calls Gemini didn't make; RubyLLM's native Gemini provider sends it itself.
@@ -288,7 +288,13 @@ The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and u
 6. **Sidekiq:** a quiet and shutdown hook releases claims. A killed worker's chat is found by `Chat.interrupted` and resumed by the reaper, and an unanswered message with no claim is recovered.
 7. **Capsule:** tool threads (`concurrency: :threads`) inherit `Fiber[:ai_capsule]` and the lane. If they don't, `SureTool` carries the lane.
 
-**C. History and bytes (1.5 days).**
+**C. History and bytes (1.5 days). Offline part done 2026-12-03** (6 tests):
+- The byte prefix holds across a reload, tool round included (#5078).
+- #1832 is real: a Hash tool result goes out as `Tom \u0026 Jerry`. `SureTool` returns `JSON.generate(result)`, which goes out as written.
+- llama.cpp's overflow message becomes `ContextLengthExceededError` and the "too long" `reply_error`.
+- `with_context_budget` trims tool results only; turn-dropping stays (see the review, item 4).
+- The 4k Ollama and llama.cpp runs, and `with_compaction` (provider-side only), move to spike D.
+
 1. Plan case 5: a model switch between turns:
    - another provider;
    - another model;
@@ -373,7 +379,7 @@ Each PR follows the stack's rules:
   - Retry as `POST chats/:id/response`, repairing a failed turn;
   - the eval `ChatRunner` on `converse`.
 - **Deletes:**
-  - Responder, Builtin, Provided, Base and HistoryTrimmer;
+  - Responder, Builtin, Provided and Base (HistoryTrimmer's turn grouping moves into `Ai::Conversation`);
   - `UserMessage`, `AssistantMessage`, `ToolCall` and `ToolCall::Function`;
   - the provider chat paths and chat's `LangfuseTraceable` use;
   - `Sequencer.hold_for_chat`;
