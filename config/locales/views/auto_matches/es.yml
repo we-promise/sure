@@ -16,6 +16,9 @@ es:
       bulk_rejected:
         one: Se rechazó 1 transferencia
         other: "Se rechazaron %{count} transferencias"
+      other_account_not_writable:
+        one: "1 transferencia no se rechazó: rechazarla cambia una cuenta que no puedes editar."
+        other: "%{count} transferencias no se rechazaron: rechazarlas cambia una cuenta que no puedes editar."
     empty:
       title: No hay sugerencias de coincidencia automática pendientes
       description: Cuando una sincronización detecte una posible transferencia entre dos de tus cuentas, aparecerá aquí para su revisión.
