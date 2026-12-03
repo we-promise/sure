@@ -2,7 +2,7 @@
 
 **Companion to:** [`rubyllm-spike-report.md`](rubyllm-spike-report.md) (the PR 1 spike; its "One turn per chat" section is the 2.1.1 side of this question), [`ai-plumbing-redesign.md`](ai-plumbing-redesign.md) (the plan, §19 item 5 and §20) and [`rubyllm-spike-prompt.md`](rubyllm-spike-prompt.md)
 **Evidence:** branch [`spike/chat-storage`](https://github.com/josh-sanders/sure/tree/spike/chat-storage) @ [`94c02b4cd`](https://github.com/josh-sanders/sure/commit/94c02b4cd). It is never merged. All files below are on that branch: `db/migrate/20261112000000_create_ruby_llm_persistence_spike.rb`, `db/migrate/20261112000100_create_spike_writes.rb`, `app/models/spike_chat.rb`, `app/models/spike_message.rb`, `app/models/spike_write.rb`, `test/spike/chat_storage_spike_test.rb`. Tests replay with no keys and no network (`RubyLLM::TestHelper` stubs the provider replies; the stub sits inside the gem's real conversation loop, so persistence, claims, approvals, the queue and cancellation all behave as they do in production).
-**Status:** a recommendation with its evidence, not a decision. What PR 6 ships is the maintainers' call. Calls made during the spike itself are marked as such. This file records what RubyLLM 2.2.0 does on the merged 2f stack; nothing here re-opens the 2.2 adoption (already called by @josh-sanders in the PR 1 spike, shipped on 2f by PR #4892).
+**Status:** a recommendation with its evidence, not a decision (part 1). Part 2, at the end, is PR 6's spikes on Sure's real tables. What PR 6 ships is the maintainers' call. Calls made during the spike itself are marked as such. This file records what RubyLLM 2.2.0 does on the merged 2f stack; nothing here re-opens the 2.2 adoption (already called by @josh-sanders in the PR 1 spike, shipped on 2f by PR #4892).
 
 ## Where delivery item 5 stands, and what this report closes
 
@@ -101,3 +101,83 @@ PARALLEL_WORKERS=1 bin/rails test test/spike
 ```
 
 Expected: 8 runs, 26 assertions, 0 failures.
+
+---
+
+# Part 2: PR 6's spikes on Sure's real tables (2026-12-03)
+
+**Evidence:** throwaway branch `spike/chat-pr6` off #6087 (`a771deaad`), RubyLLM 2.2.3, never
+merged. Tests under `test/spike/`: `chat_tables_spike_test.rb` (A, 20 cases),
+`chat_driver_spike_test.rb` (B, 17), `chat_history_spike_test.rb` (C, 6),
+`chat_live_spike_test.rb` and `chat_responses_spike_test.rb` (D, live, `SPIKE_LIVE=1`),
+`chat_ui_spike_test.rb` (E, 3 system tests, screenshots in `test/spike/screens/`). Each spike's
+results file (`SPIKE_A_RESULTS.md` … `SPIKE_E_RESULTS.md`) has the full table.
+**Status:** the results are folded into [`pr-6-chat.md`](pr-6-chat.md) and section 8.4 of
+[`ai-plumbing-redesign.md`](ai-plumbing-redesign.md).
+
+## What changed the plan
+
+| Spike | Finding | Change |
+|---|---|---|
+| A | `order(:id).last` on random uuids isn't a bug: it's called on the `has_many`, whose `created_at, id` order comes first | No uuid v7 ids, no internals patch, no upstream PR |
+| A | An empty `ruby_llm_models` gets RubyLLM's whole catalog (about 2,000 rows) copied in on the first chat | `Ai::ModelRegistry.sync!` in M3 and at boot, then `RubyLLM.models.load_from_store` |
+| A | A chat saved before it has a model gets `RubyLLM.config.default_model` | `Chat.start!` builds the chat with the routed model before saving |
+| A | The OpenAI provider uses the Responses API even on llama.cpp or Ollama bases | One provider slug per Sure endpoint, with `config.<slug>_protocol` |
+| A | `Usage.ledger = nil` keeps one-off calls out of `ruby_llm_usages`; the persisted chat still writes its rows, which `NativeContent` reads | The table is created; generations don't write it |
+| B | A tool that raises leaves its round open, and the next `complete` runs it again (#1664) | `SureTool` never raises |
+| B | `RunClaims.process_exits_by` is public; its wiring is Solid Queue's only | Sidekiq `:shutdown` hook |
+| B | `Chat.interrupted` finds lapsed claims, not an unanswered message nobody claimed | The reaper's second query |
+| C | A Hash tool result is HTML-escaped on the way out (#1832) | `SureTool` returns `JSON.generate(result)` |
+| C | `with_context_budget` trims tool results only | Turn dropping stays, in `Ai::Conversation`, on `to_llm.messages` |
+| D | WebMock buffers whole responses even with `allow_net_connect!` | Live and e2e tests disable WebMock and VCR |
+| D | A reasoning model that spends its output budget ends with `content: nil` and no `reply_error` | Empty-answer guard |
+| D | Kilo's gateway refuses `store` and `previous_response_id` | Confirms dropping chaining |
+| D | OpenClaw's first turn on a new session took 290–523 s on llama.cpp; its replies have no `usage` | 6d's deadline allows a slow first run; the turn is counted with no tokens |
+| E | On turbo-rails before 2.0.21, the gem's refresh broadcasts go to `<chat>:request_id`, which no page subscribes to | 6a bumps turbo-rails; crmne/ruby_llm#1923 |
+| E | A refresh during a stream wipes the streamed text without the gem's `chat-message` Stimulus controller | 6a uses it |
+| E | After Stop, a message queued during the reply is still answered | 6b's Stop withdraws queued messages |
+
+## What passed as planned
+
+- The storage spike's 8 cases on 2.2.3 and Sure's tables; one driver per chat (`step` while
+  `complete` runs does nothing); the round cap then `choice: :none`; cancel mid-stream and while a
+  tool runs; the gate's interrupt with no tool run twice; tool threads inheriting the capsule and
+  lane through fiber storage.
+- Migrations: 10,000 messages, 5,625 tool calls and 2,500 chats in 7.3 s for all five; every call
+  has its result; Gemini signatures kept; a #3442 seeded chat and migrated history continue.
+- `tool_call_id` unique per message: the gem scopes its lookups to the chat and renumbers ids a
+  server reuses.
+- A provider slug per endpoint strips one endpoint's reasoning and signatures before another sees
+  them, with no Sure filter.
+- The byte prefix across a reload (#5078), tool round included.
+- Live: a streamed tool round, a reload and a second turn on llama.cpp, Kilo free, Haiku 4.5
+  through Kilo's `/v1/messages` and `gpt-5-mini` through Kilo's `/responses`; two calls in one
+  response; Stop landing 0.4 s after the request; the heartbeat renewing every 15 s; OpenClaw's
+  agent headers with a session per chat.
+- The chat page: streaming, the waiting indicator and Stop from `chat.running?`, the queued bubble,
+  the approval card over `pending_questions`, `reply_error` in `DS::Alert`, and the reasoning
+  disclosure from `thinking_text`.
+
+## Not covered
+
+- The cost of stateless Responses against `previous_response_id`: needs a funded OpenAI key.
+- The real `Ai::Sequencer` interrupt and the heartbeat during a long gate wait: tested with 6a's
+  driver.
+- `with_compaction` (provider-side only) and a 4k Ollama model live.
+- The gate status text in the waiting indicator, mobile and dark-mode layouts.
+
+## RubyLLM version
+
+6a builds on 2.2.3. 6b and 6c need the next release: #1759 (cancel a chat waiting on a person),
+#1824 (approval marked accepted) and #1789 (resume an unfinished reply below new instructions)
+were merged on 2026-11-26 and aren't released yet.
+
+## How to re-run
+
+```
+cd sure-ai-chat-spike             # branch spike/chat-pr6
+PARALLEL_WORKERS=1 bin/rails test test/spike/chat_tables_spike_test.rb \
+  test/spike/chat_driver_spike_test.rb test/spike/chat_history_spike_test.rb
+E2E_BROWSER=headless_chrome bin/rails test test/spike/chat_ui_spike_test.rb
+SPIKE_LIVE=1 bin/rails test test/spike/chat_live_spike_test.rb   # needs .env.local keys
+```

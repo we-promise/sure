@@ -1521,7 +1521,7 @@ retries, so a `RuleRun` never stays pending. The requesters: `Family::AutoCatego
 `Family::AutoMerchantDetector` (`detect_merchants`), `ProviderMerchant::Enhancer`
 (`enhance_merchants`), `PdfImport` (`extract_pdf`), `RecurringTransaction::Suggestion`
 (`bill_setup`, section 12) and `VectorStore` (`embed`). Chat isn't a generation: it has
-`AssistantResponseJob` and `Ai::Conversation` (section 8.4).
+`ChatResponseJob` and `Ai::Conversation` (section 8.4).
 
 **Generations run only in AI jobs, never synchronously elsewhere.** Rules are background work, so
 a rule action that needs AI queues an `Ai::GenerationJob`, as `auto_categorize` does today; it
@@ -1766,53 +1766,49 @@ overridden by a family.
 
 ### 8.4 `Ai::Conversation` — chat
 
-> **PR 6's delivery plan is [`pr-6-chat.md`](pr-6-chat.md)** (2026-12-03). Where it differs, it wins: the
-> driver is `complete` (not a loop of `step`); history uses a RubyLLM provider slug per endpoint,
-> `with_context_budget` and `with_compaction` instead of `HistoryTrimmer`; one `Message` model
-> with the gem's `role` replaces STI; `messages.status`, the pending bubble and the server-side
-> watchdog go; approvals ship in PR 6 (destructive tools ask by default); a message sent
-> mid-turn joins the running turn (`steer: true`).
+> PR 6's delivery plan is [`pr-6-chat.md`](pr-6-chat.md): migrations, PR split and tests. Spikes
+> A–E (2026-12-03, [`chat-storage-spike-report.md`](chat-storage-spike-report.md) part 2) settled
+> what this section used to leave open.
 
-Chat isn't a generation: it streams, calls tools in rounds and continues a history. A tool loop
-has three parts, and they're owned in different places:
+Chat isn't a generation: it streams, calls tools in rounds and continues a history. It runs on
+RubyLLM's persisted chat (`acts_as_chat owner: :family` on `chats`, `acts_as_message` on
+`messages`, one `Message` model with the gem's `role`; STI goes). A tool loop has three parts,
+owned in different places:
 
 | Part | What it does | Who owns it |
 |---|---|---|
-| The driver | Round cap, last round without tools, turn deadline, cancel, failover only before the first chunk, sending an interrupted round again | Sure: `Ai::Conversation`, through `complete` or `step` on the persisted chat (open for PR 6's spike, below) |
-| Tool execution | Runs the model's tool calls, in parallel threads, pausing for approval, resuming a turn whose tool calls have no results | RubyLLM: `Agent#step` runs `run_tools` when calls are pending |
-| The definition | Tools and tool options | `RubyLLM::Agent`, with the route supplying model, context and prompt each turn |
+| The driver | Round cap, last round without tools, turn deadline, failover only before the first chunk, the empty-answer guard, trimming old turns | Sure: `Ai::Conversation`, through `complete` |
+| Running a turn | The claim and its heartbeat, tool execution in threads, approvals as questions, steering messages, cancel, resuming a turn whose tool calls have no results | RubyLLM: the persisted chat's `complete` |
+| The definition | Tools and tool options | `Ai::Conversation::ChatAgent < RubyLLM::Agent`; the route supplies model, context and prompt each turn |
 
-`Ai::Conversation` is called by `AssistantResponseJob` on `ai_interactive`:
+`ChatResponseJob.perform_later(chat)` runs `Ai::Conversation#respond` on `ai_interactive`, in the
+`ai_chat` capsule:
 
 ```ruby
 # app/models/ai/conversation/chat_agent.rb
 class Ai::Conversation::ChatAgent < RubyLLM::Agent
   # No model, context, instructions or fallbacks: the route supplies the first three each turn,
   # and failover is Sure's (section 5.4).
+  chat_class Chat
   tool_options concurrency: :threads
 end
 
 # app/models/ai/conversation.rb
 class Ai::Conversation
-  def initialize(chat:, user:, tools:)   # tools: Assistant.function_classes(user), as today
-    @chat, @user, @tools = chat, user, tools
-  end
-
-  # Streams one assistant turn into the message; returns Ai::Result.
-  def respond(message, cancelled: -> { message.reload.cancelled? })
-    # 1. Ai::Router#resolve(:chat): the family's chat mode picks model or agent routes (section 5.3).
-    # 2. Ai::Sequencer.run(plan) on the interactive lane; failover only here, before the first chunk.
-    # 3. The agent for the route: ChatAgent on the endpoint's RubyLLM context (which carries the
-    #    host's gate, section 11), the route's model, instructions from Ai::Prompt.for (section 8.3),
-    #    @tools wrapped as SureTool. The persisted chat loads its own messages from the
-    #    database; where History's rules apply is open (below).
-    # 4. Drive until the chat is complete or waiting for an approval: at most
-    #    Setting.ai_max_tool_rounds rounds (the last with tool_choice: none),
-    #    Setting.ai_response_timeout for the whole turn, and `cancelled`, checked while streaming
-    #    and before each tool (before_tool_call). A round interrupted at the gate runs again
-    #    (section 11). Whether this is `complete` with `with_tool_options(rounds:)` or a loop of
-    #    `step` is open (below).
-    # 5. Instrument converse.ai per round and store the serving route on the message.
+  def respond(chat, user:)
+    # 1. Ai::Router#resolve(:chat): the family's chat mode picks model or agent routes (5.3).
+    # 2. The endpoint's RubyLLM context and provider slug (one registered slug per Sure endpoint,
+    #    with config.<slug>_protocol), which carries the host's gate (section 11).
+    # 3. with_model on the record before every turn (assume_model_exists isn't stored); a chat
+    #    is built with its model before it's saved, or it gets RubyLLM's default.
+    # 4. Instructions from Ai::Prompt.for (8.3); tools SureTool.wrap(Assistant.function_classes(user)).
+    # 5. with_context_budget(window:, per_request: 0.7), then whole old turns dropped from
+    #    to_llm.messages in steps (rows stay), so a long chat on a small model goes on.
+    # 6. complete under with_tool_options(rounds: cap); on ToolRoundLimitError one more complete
+    #    with choice: :none; the turn deadline through chat.cancel from a timer. Failover only on
+    #    an error before the first chunk.
+    # 7. converse.ai through UsageSubscriber, served-daily usage once per turn, the route on the
+    #    message, and reply_error when the answer is empty (finish_reason max_tokens).
   end
 end
 ```
@@ -1821,127 +1817,67 @@ What happens to today's chat classes in PR 6:
 
 | Today | After PR 6 |
 |---|---|
-| `Assistant.for_chat`, `config_for`, `available_types`, `implementation_for` | Deleted. `AssistantResponseJob` calls `Ai::Conversation`. `Assistant.function_classes` stays: it lists chat's tools, with today's preview and guest filtering |
-| `Assistant::Base`, `Assistant::Builtin`, `Assistant::Provided` | Deleted; their work is `Ai::Conversation#respond` |
-| `Assistant::Responder` | Its round cap and final no-tools round move into `respond`'s driver; RubyLLM runs the tools; its `Usage.capture("ai_assistant_served_daily")` (installation telemetry, #4295) moves into `respond`, once per turn; deleted |
-| `Assistant::FunctionToolCaller` | Stays: it runs tools against the family's data, which is domain work. `SureTool` wraps each function for RubyLLM and calls it through the caller, so a tool's failure is still Sure's data (no SQL in a not-found, the retry hints) |
-| `Assistant::HistoryTrimmer`, `TokenBudget`, `TokenEstimator` | Move to `Ai::Conversation::History`. The budget comes from the model's `context_window` minus `max_output_tokens`, so `LLM_MAX_HISTORY_TOKENS` and `LLM_SYSTEM_PROMPT_RESERVE` go |
-| `Assistant::Configurable` | The system prompt text moves to `app/prompts/chat_system.txt.erb`; the values it fills in (date, currency, accounts) stay in the domain as `Chat#prompt_locals` |
-| `Assistant::External`, `Assistant::External::Client` | Deleted; the `compatible` transport's agent mode. Its `Usage.capture("ai_assistant_served_daily")` is the same call in `respond`, which serves both chat modes |
-| `Assistant::External::ModelCatalog` | Deleted; the agent's model is the agent endpoint's model row |
-| `Provider::Openai` and `Provider::Anthropic` chat methods and stream parsers | Deleted; `converse` on the transports |
+| `Assistant.for_chat`, `config_for`, `available_types`, `implementation_for` | Deleted. `Assistant.function_classes` stays: it lists chat's tools, with today's preview and guest filtering |
+| `Assistant::Base`, `Builtin`, `Provided`, `Responder` | Deleted; `respond` drives the turn and RubyLLM runs the tools. `Usage.capture("ai_assistant_served_daily")` (#4295) moves into `respond`, once per turn |
+| `Assistant::FunctionToolCaller` | Stays: domain work. `SureTool` calls each function through it, never raises (a raising tool leaves its round open and runs again on the next `complete`), and returns `JSON.generate(result)`, because a Hash result is HTML-escaped on the way out (crmne/ruby_llm#1832) |
+| `Assistant::HistoryTrimmer` | Its turn dropping moves into `Ai::Conversation`; `with_context_budget` trims tool results only. `TokenBudget` and `TokenEstimator` stay |
+| `Assistant::Configurable` | The prompt text moves to `app/prompts/chat_system.txt.erb` under a byte-equality test; its values become `Chat#prompt_locals` |
+| `Assistant::External`, `External::Client` | Deleted (6d); the `compatible` transport's agent mode, with OpenClaw's headers and a session per chat. `External::ModelCatalog` stays for the hostings page until PR 7 |
+| `UserMessage`, `AssistantMessage`, `ToolCall`, `ToolCall::Function` | Deleted; `Message` by role, `ruby_llm_tool_calls` |
+| `Provider::Openai`/`Provider::Anthropic` chat methods and parsers | Deleted; `converse` on the transports. Their config-reading parts stay until PR 7 |
 
-- **Streaming** appends to the `AssistantMessage` and broadcasts through the existing message
-  broadcasts, so the chat views don't change.
-- **`chats.latest_assistant_response_id`** stays on `chats`. It's sent only when the previous
-  assistant message's route has the same endpoint and that endpoint has `responses_api`;
-  otherwise it's cleared and the history is rebuilt from `messages`.
+- **One turn per chat.** The gem claims a run with a 60-second lease renewed every 15 seconds,
+  claims each tool call before it runs, and `Chat.interrupted` finds lapsed claims. Two Retry
+  requests at once are one turn, and a double-clicked approval is one decision. Sidekiq's
+  `:shutdown` hook calls `RunClaims.process_exits_by`; `Ai::Conversation::ResumeJob` (every
+  minute) resumes interrupted chats and re-enqueues chats whose last message is an unanswered
+  user message with no claim.
+- **Retry** is `POST chats/:id/response`: on an answered chat it returns the latest message
+  without calling the model; on a failed turn it repairs it, never running a tool twice (#5711's
+  rule). **Stop** is `DELETE`: `chat.cancel`, polled at most once a second; the text so far
+  stays, shown as Stopped, a running tool finishes, and queued messages are withdrawn.
+- **A message sent mid-turn joins the running turn** (`steer: true`), shown as a queued bubble
+  that can be withdrawn.
+- **Approvals.** Destructive tools (`annotate :destructive`, #5708) declare `requires_approval`;
+  the chat waits on `pending_questions`, and an Approve/Deny card answers them (6c). Stop denies
+  pending approvals.
+- **History.** Each Sure endpoint is its own RubyLLM provider slug, so the gem's `NativeContent`
+  rule (producer = slug and model) strips one endpoint's reasoning and signatures before another
+  sees them; section 5.5's drop rule needs no Sure filter. Gemini's placeholder signature is
+  dropped (failover never continues another model's round). An overflow is
+  `ContextLengthExceededError` and the `reply_error` "too long, start a new chat". The public
+  `before_request` payload hook is the fallback if a rule needs the raw request.
+- **The OpenAI Responses API** is used stateless (`store: false`, encrypted reasoning replayed).
+  `previous_response_id` and `chats.latest_assistant_response_id` go: the gem doesn't chain
+  (crmne/ruby_llm#1724) and Kilo's gateway refuses it. An endpoint's `responses_api` flag becomes
+  its `<slug>_protocol`.
+- **A reloaded chat sends the same bytes.** Each round is its own row and tool results are stored
+  as sent, so #5078's prefix test holds across a reload, tool round included (spike C). Sure adds
+  no key ordering of its own.
+- **Tools carry the job's lane.** Tool threads inherit fiber storage, so `Fiber[:ai_capsule]` and
+  the lane follow with no `SureTool` code (spike B).
+- **Streaming.** `acts_as_message broadcasts: true` appends each chunk to the reply and refreshes
+  the page on every commit; the gem's `chat-message` Stimulus controller keeps streamed text
+  through a refresh. It needs turbo-rails 2.0.21 or later (crmne/ruby_llm#1923). Chunk
+  broadcasts are throttled in `respond`'s chunk block.
 - **The route chooses the model.** The chat form's hidden `ai_model` field and the API's `model`
-  parameter are accepted and ignored. `messages.ai_model` records the model that served the turn,
-  which the API already returns (section 18).
-- **Allowed emails.** An agent endpoint whose `agent_settings` lists allowed emails serves only
-  those users; the router skips it for anyone else (section 5.3), as
-  `Assistant::External.available_for?` does today.
-- **Which tools write.** Each `Assistant::Function` declares whether it writes; nothing marks it
-  today (by name, 19 of the 36 default tools do, and 24 of 50 with preview features on). Chat
-  needs it to ask before a write, and MCP needs it for `destructiveHint` and read-only tokens.
-  #4628 (read-only MCP authorization) classifies every tool as read-only or mutating, with an
-  unclassified tool treated as mutating. If it lands first, chat uses that classification rather
-  than a flag of its own: one classification for MCP scopes, MCP annotations and chat approvals.
-  The classification is about writing only. What data a tool exposes (documents, for
-  `search_family_files` and `get_document_text`) is a separate attribute, checked against the
-  token's scope (section 14), so no read tool is marked as writing to hide it from a token.
-  With RubyLLM running the tools, a write tool declares `requires_approval`, derived from it;
-  an undecided call ends the turn `:awaiting_approval` with its history, the decision is kept in
-  Sure's tables, and the next `respond` with that history runs or refuses the call (spike, live
-  on llama.cpp). The approve and deny UI is a feature of its own, not part of this plan.
-- **One turn per chat.** Nothing stops two jobs running one chat today: a second message mid-turn
-  starts a second turn at once, and two Retry requests at the same moment ran
-  `create_transaction` twice (spike: "One turn per chat"). RubyLLM 2.2's persisted chat does the
-  claiming: it claims a run with a 60-second lease and renews it on a heartbeat, claims each
-  tool call before it runs, and a run that loses its claim stops at the next renewal. A process
-  that finds the chat claimed returns without calling the model; a lapsed claim lets the next run
-  take over (and the gem ships an `interrupted` scope for a reaper). So two Retry requests at
-  the same moment are one turn, a message queued mid-turn joins the running turn (`steer: true`)
-  or waits for the next (`steer: false`), and a double-clicked approval is one decision and one
-  tool run. **Call by @josh-sanders during development of PR #4440:** adopt the gem's
-  persistence — `acts_as_chat` / `acts_as_message` on Sure's own `chats`/`messages` — over
-  Sure's own 31-line claim ([`chat-storage-spike-report.md`](chat-storage-spike-report.md),
-  branch `spike/chat-storage`). Sure's `claim_token`/`claimed_until` bookkeeping, the renewal
-  discipline and the approval rendezvous are all the gem's now. A Retry on an answered chat is a
-  no-op — `settled?` returns the latest message without calling the model — so Sure never posts a
-  bubble the model won't answer; Sure lets RubyLLM own each streamed assistant row, and a Retry
-  can only repair a failed turn, never double it. What a message sent mid-turn should do (wait,
-  be refused, or restart the turn with both) is a chat product decision; the gem supports both
-  `steer` behaviours, and PR 6 decides which the Send box does.
-- **Tools carry the job's lane.** RubyLLM starts each parallel tool thread with fresh execution
-  state, on purpose: the thread's connections return to the pool and the caller's `Current`
-  isn't reset. So a chat tool's own AI call (`search_family_files` embedding its query) would run
-  in the background lane and could be made to re-enqueue (section 11, rule 3). `SureTool` keeps
-  the lane it was built in and runs the tool inside it (spike: both calls moved from background
-  to interactive). This uses RubyLLM's public API; nothing upstream needs to change. The
-  alternative is to keep the lane in fiber storage (`Fiber[]`), which threads inherit: RubyLLM
-  keeps its usage owner there, and in the spike both that owner and a lane kept there reached the
-  tool threads, so `SureTool` would need no lane code.
-- **Why RubyLLM runs the tools, and the evidence against.** On 2.1.1, RubyLLM's `ask` had no
-  round cap (12 rounds in the spike until its guard), so Sure kept the driver. 2.2.0 added one
-  (`with_tool_options(rounds:)`, crmne/ruby_llm#1602): `complete` raises `ToolRoundLimitError`
-  once the last round's results are saved, and `step` isn't limited. Sure still owns the last
-  round without tools, the turn deadline and failover. Running the tools brings approvals, parallel tools and resuming after a dead worker,
-  working, for about 40 lines more than Sure's own 47-line loop; the plan needs approvals for
-  writes anyway. Behind the gate, a background agent interrupted mid-answer was stepped again
-  without running a tool twice: `generate` adds a reply to the history only when it's complete
-  (spike: "RubyLLM agents behind the gate"). Against: Sure then depends on RubyLLM's tool
-  semantics (its denial message, its unknown-tool error that lists every tool name), which change
-  with its releases; and the spike adapted only the compatible transport, so PR 6 also adapts
-  Anthropic's.
-- **A reloaded chat sends the same bytes.** A turn's first request should repeat the previous
-  turn's requests exactly, so the provider's prompt cache (and llama.cpp's, section 11) serves
-  the history instead of reading it again. Today's chat doesn't: a finished multi-round turn is
-  replayed as one assistant message with every tool call merged, and `jsonb` returns tool
-  output with its keys in a different order (#4121; #5078 fixed both on today's classes). With
-  RubyLLM's persistence each round is its own message row, tool results are stored as the
-  string that was sent, and since 2.1.0 `RubyLLM::ToolCall` orders argument keys the way
-  `jsonb` stores them (crmne/ruby_llm#1040), so the gem keeps the bytes. What can still change
-  them is `History`: the drop-on-switch rule, Gemini's placeholder signature and trimming to
-  the budget each rewrite the history on purpose, and must do so only when their condition
-  holds. PR 6 ports #5078's prefix test: it rebuilds each request of a two-round turn and the
-  next turn's first, and asserts each is a byte prefix of the next, with tool output whose keys
-  aren't sorted. Sure adds no key ordering of its own on top of the gem's.
-- **Open for PR 6's spike.** The chat-storage spike tested the gem's claims through `complete`,
-  with a stubbed provider and one model. Two parts of this section were written against 2.1.1
-  and Sure's own tables, and don't yet fit the persisted chat on 2.2.2:
-  - **The claim covers one move, not a turn.** Each `step` on the persisted chat takes and
-    releases the run claim, and the method that holds it (`exclusively`) is private, so a Sure
-    loop of `step` calls isn't claimed for the turn. Two jobs on one chat could both drive it:
-    each tool row is still claimed on its own, so no tool should run twice, but each process
-    counts its own rounds and deadline. `complete` holds the claim for its whole loop. The
-    candidate is `complete` with `with_tool_options(rounds: Setting.ai_max_tool_rounds)`; on
-    `ToolRoundLimitError`, `choice: :none` and one more `complete` for the answer; the deadline
-    through `cancel`. That hands the claim over once, before the last round. If Sure must step,
-    a public way to hold the claim across steps is an upstream request.
-  - **History has no hook.** The persisted chat builds its messages from the database
-    (`sync_messages`); nothing found in 2.2.2 lets Sure filter or trim them before a request.
-    `with_context_budget` shortens tool results in steps that keep the prompt cache, and
-    `compact` summarizes; neither drops old messages as `HistoryTrimmer` does. So the
-    same-slug drop rule (section 5.5), Gemini's placeholder signature on the compatible
-    transport, and trimming to the budget each need a home: the gem's options where they fit,
-    or a narrow seam asked of upstream.
+  parameter are accepted and ignored; `messages.ai_model` records the model that served the turn.
+- **Storage.** `ruby_llm_models`, `ruby_llm_tool_calls` (unique per message, not globally),
+  `ruby_llm_queued_messages` and `ruby_llm_usages` are created. The gem reads `ruby_llm_usages`
+  to decide whose reasoning to strip, so it isn't optional; `RubyLLM::Accounting::Usage.ledger =
+  nil` keeps one-off calls out of it, and `llm_usages` stays the store Sure displays.
+  `Ai::ModelRegistry.sync!` fills `ruby_llm_models` from `Ai::Config` and calls
+  `RubyLLM.models.load_from_store`; an empty table would otherwise get the gem's whole catalog
+  copied in on the first chat.
 - **What isn't used, and why.**
   - `fallbacks`: they switch model through the first endpoint's context and gate, fall back
-    after chunks have streamed, and hide the switch from Sure; failover stays Sure's, the one
-    layer (section 5.4; call by @josh-sanders during development of PR #4440). In the spike, with them, Sure recorded the first
-    model succeeding while another answered, with no down mark and the wrong price.
-  - `ask_later`, RubyLLM's durable agents (one step per job): execution is at least once, so tools
-    must be safe to run twice, which Sure's write tools aren't today.
-  - The agent's own instructions convention (`app/prompts/<agent>/instructions.txt.erb`): Sure
-    chooses the prompt (family override, route entry, locale; section 8.3), so the instructions
-    are the string `Ai::Prompt.for` renders, through the same `render_prompt`.
-
-  RubyLLM's Rails persistence is used (`acts_as_chat` on `chats`, `ChatAgent.chat_class Chat`;
-  `chat_model` is 2.2's deprecated name for it). When a request fails, the persisted chat
-  deletes the empty assistant row and closes the round's unfinished tool calls; whether Sure's
-  `Preempted` from the gate counts as such a failure is one of the spike cases in section 19.
+    after chunks have streamed, and hide the switch from Sure; failover stays Sure's (5.4).
+  - `ask_later` durable agents (one step per job): execution is at least once, so tools must be
+    safe to run twice, which Sure's write tools aren't.
+  - A loop of `step`: each step takes and releases the claim, so two jobs could both drive one
+    chat; `complete` holds it for the turn.
+  - The agent's own instructions convention: Sure chooses the prompt (8.3).
+  - `with_compaction`: provider-side only, so it's used only where an endpoint's provider has it.
 
 ## 9. `Ai::Result` and `Ai::Error`
 
@@ -3011,57 +2947,28 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    development of PR #4440). Sure's own claim is not built. The upgrade checklist is the
    table of RubyLLM commits since 2.1.1 in
    [`pr-2a-transports-and-instrumentation.md`](pr-2a-transports-and-instrumentation.md#rubyllm-from-211-to-main-what-lands-with-22).
-6. **Chat**, on RubyLLM 2.2, with the storage the spike picked: RubyLLM's persistence on
-   Sure's tables (section 8.4). `Ai::Conversation`'s
-   driver around `ChatAgent` and `SureTool` (section 8.4), agent
-   construction on the compatible and Anthropic transports, `converse` and the agent mode on the
-   transports, chat mode (read from today's `assistant_type` until PR 7), today's `mcp_only` rule as one line
-   in `Ai::Consent` (section 6), `previous_response_id` on the same
-   endpoint, failover at the start of a turn, bounded turns, the serving route and provider
-   state on each message with the drop-on-switch rule and Gemini's placeholder
-   signature (section 5.5), `requires_approval` from #4628's read-only or mutating
-   classification of each `Assistant::Function` (or a write flag, if #4628 hasn't landed; section
-   8.4), OpenClaw's headers,
-   and every chat entry point behind `requires_ai :chat` ("Dig in with AI", the bills AI review,
-   and #3442 if it merged first). Deletes what remains of `Provider::Openai` and
-   `Provider::Anthropic`, `Chat.default_model`, `Assistant::Provided#get_model_provider` and the
-   `Assistant::*` classes listed in section 8.4, and empties the agreement test's allowlist. Adds
-   the conversation bounds and chat mode tests, and the replay prefix test ported from #5078
-   (section 8.4). Ports #5711's Retry and failed-reply tests (`assistant_test.rb`,
-   `chat_test.rb`, the API retry test) to the persisted chat. A reply that fails after running
-   tools keeps them in the history, so neither Retry nor the next message runs them again. Retry
-   answers the last prompt after a failed or missing reply. The API retry endpoint returns the
-   new reply. #5711's `tool_calls.provider_response_id` (the Responses API continuing from the
-   response that asked for the tools) moves to the gem's tables or is dropped there on purpose.
+6. **Chat**, on RubyLLM 2.2's persisted chat on Sure's tables (section 8.4): `Ai::Conversation`
+   driving `complete` around `ChatAgent` and `SureTool`; `converse` on the compatible and
+   Anthropic transports with a provider slug per endpoint and the agent mode with OpenClaw's
+   headers; chat mode (read from today's `assistant_type` until PR 7); today's `mcp_only` rule
+   as one line in `Ai::Consent` (section 6); failover at the start of a turn; bounded turns;
+   the serving route on each message; approvals for destructive tools; Stop, Retry and messages
+   sent mid-turn; and every chat entry point behind `requires_ai :chat` ("Dig in with AI", the
+   bills AI review, and #3442 if it merged first). `previous_response_id` and Gemini's
+   placeholder signature are dropped (section 8.4). Deletes the chat paths of `Provider::Openai`
+   and `Provider::Anthropic`, `Chat.default_model`, `get_model_provider` and the `Assistant::*`
+   classes listed in section 8.4, and empties both allowlists. Ports #5711's Retry and
+   failed-reply tests and #5078's replay prefix test. A reply that fails after running tools
+   keeps them in the history, so neither Retry nor the next message runs them again; the API
+   retry endpoint returns the new reply.
 
-   **Before building the driver, PR 6 re-runs the chat-storage spike on its own base (2.2.2 or
-   later)** with `bin/rails test test/spike`, adding the raising-tool case for crmne/ruby_llm#1664
-   the spike report asks for, and these cases for the questions left open in section 8.4:
-   1. **Two drivers, one turn.** Two processes drive one chat through Sure's driver shape, once as a
-      loop of `step` and once as `complete`. Count model calls, tool runs and rounds against
-      `Setting.ai_max_tool_rounds`; the `step` loop is expected to let both drive.
-   2. **The round cap through `complete`.** `with_tool_options(rounds:)` raises
-      `ToolRoundLimitError` after the last round's results are saved; a further `complete` with
-      `choice: :none` answers without tools. Check what another process can do while the claim
-      is handed over between the two.
-   3. **The turn deadline.** `cancel` from a timer stops a streamed turn at the next chunk, and a
-      tool that's running finishes and keeps its result.
-   4. **The gate's interrupt.** `Ai::Error::Preempted` raised mid-stream (section 11): the empty or
-      partly streamed assistant row is cleaned up or kept, and the next attempt sends the same
-      round with no tool run twice.
-   5. **A model switch between turns.** Through `with_model` on the record: a different provider
-      and a different model of the same provider each get no reasoning or signatures from the
-      earlier turn; the same model id on two endpoints under the same slug does get them, which is
-      the case Sure's own rule must cover (section 5.5).
-   6. **History.** Whether Sure can filter or trim what the persisted chat sends: the same-slug
-      drop rule, Gemini's placeholder signature on the compatible transport, and trimming to the
-      model's budget. Try `with_context_budget` and `compact` first; if neither fits, write down
-      the seam to ask upstream for.
-   7. **The replay prefix test** (section 8.4) on the persisted chat, through a reload between
-      turns.
-
-   The results rewrite section 8.4's driver and `History`. A case that needs an upstream change
-   goes to crmne/ruby_llm as an issue before PR 6 builds around it.
+   **Spikes A–E ran first (2026-12-03)** on the throwaway branch `spike/chat-pr6`, on RubyLLM
+   2.2.3: Sure's real tables and the five migrations, the driver and claims (the storage spike's
+   8 cases, the #1664 raising tool, two drivers, the round cap, the deadline, the gate's
+   interrupt, Sidekiq shutdown, the capsule), history and bytes, live transports (llama.cpp,
+   Kilo, Haiku, `gpt-5-mini`, OpenClaw) and the chat page in a browser. Results are in
+   [`chat-storage-spike-report.md`](chat-storage-spike-report.md) part 2 and are folded into
+   section 8.4. Upstream: crmne/ruby_llm#1923 (refreshes on turbo-rails before 2.0.21).
 
    **Delivery plan:** [`pr-6-chat.md`](pr-6-chat.md) (2026-12-03): spikes A–E (Sure's real tables, the
    driver and claims, history and bytes, live transports, a UI prototype), five migrations,

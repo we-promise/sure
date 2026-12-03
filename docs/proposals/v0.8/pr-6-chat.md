@@ -112,7 +112,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
    - No user-visible feature is lost. OpenAI endpoints keep the Responses API, and reasoning carries between rounds and turns through encrypted reasoning items. The cost is resending history, which OpenAI's automatic prompt cache prices down.
    - Keeping server-side chaining would mean wrapping RubyLLM's protocol internals.
    - The seam stays: the endpoint's `responses_api` flag becomes the gem's `<slug>_protocol` setting in that endpoint's context (`:responses` or `:chat_completions`), and if #1724 lands, chaining is one `with_provider_options(store: true, previous_response_id:)` per endpoint.
-   - Spike D measures cost and reasoning continuity, and the question reopens if either gets worse.
+   - Spike D: reasoning carries across a reload (encrypted items replayed), and Kilo's gateway refuses `store` and `previous_response_id` outright. The cost comparison against chaining needs a funded OpenAI key; the question reopens if a measurement shows a loss.
 7. **Approvals: in scope.** The default is that destructive tools ask (#5708's `annotate :destructive`). A family or user setting comes with PR 7's AI features page. PR 6 has one constant, `Ai::Conversation::APPROVAL_DEFAULT = :destructive`, and no ENV.
 8. **A message sent mid-turn joins the running turn** (`steer: true`). Send stays enabled, and a queued bubble can be withdrawn.
 9. **Provider deletion is narrowed to the chat paths.** PR 7 deletes the rest.
@@ -322,7 +322,7 @@ The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and u
 5. The gate interrupt on llama.cpp with a persisted chat, live.
 
 **E. UI prototype (1 day). Done 2026-12-03** (3 system tests in headless Chromium, 7 screenshots for the report):
-- **Gem bug: refreshes never arrive.** `MessageBroadcasting` calls `broadcast_refresh_to chat, request_id: nil`; turbo-rails 2.0.16's model method takes no keywords, so the hash becomes part of the stream name. Appends and replaces still work, but the waiting indicator, Stop, the queued bubble and `reply_error` never draw. 6a overrides the method on `Message`, with a test, and Sure files it upstream.
+- **Gem bug: refreshes never arrive.** `MessageBroadcasting` calls `broadcast_refresh_to chat, request_id: nil`; turbo-rails 2.0.16's model method takes no keywords, so the hash becomes part of the stream name. Appends and replaces still work, but the waiting indicator, Stop, the queued bubble and `reply_error` never draw. turbo-rails 2.0.21 added the keyword, and with 2.0.23 every case passes with no override, so 6a bumps turbo-rails (Sure pins 2.0.16). Filed as crmne/ruby_llm#1923.
 - A refresh during a stream wipes the streamed text unless the gem's `chat-message` Stimulus controller is on the page. 6a uses it (a one-line re-export, `data-streaming` and the source/output targets) instead of the old `chat_controller` streaming code.
 - Stop keeps the text so far, marked Stopped, but a message queued during the reply is then answered anyway, so 6b's Stop also withdraws queued messages.
 - A refresh closes an open reasoning disclosure; it gets a stable id and `data-turbo-permanent`.
@@ -348,7 +348,7 @@ Screenshots go into the report. Throwaway code.
 ## Target design (6a unless noted)
 
 - **`Chat`.** `acts_as_chat owner: :family` (through the user); the gem's `has_many :messages` already orders by `created_at, id`. `Chat.start!` builds the chat with the routed model (`Chat.new(...).with_model(...)`), since a chat saved without one gets RubyLLM's default model. `assume_model_exists` isn't stored, so the driver sets the model before every turn. Methods: `#ask`, `#retry!`, `#stop!` (6b) and `#prompt_locals`.
-- **`Message`.** `acts_as_message broadcasts: true` (with the refresh override from spike E), `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API.
+- **`Message`.** `acts_as_message broadcasts: true` (needs turbo-rails 2.0.21 or later, spike E), `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API.
 - **`Ai::Conversation#respond(chat, user:)`.** Runs in `ChatResponseJob` on `ai_interactive`, in the `ai_chat` capsule. Each turn:
   1. `Ai::Router#resolve(:chat)`;
   2. the endpoint's provider slug and context, which carry the gate;
@@ -388,7 +388,7 @@ Each PR follows the stack's rules:
   - `Ai::Conversation`, `ChatAgent` and `SureTool`;
   - `converse` on `Compatible` and `Anthropic`, with a provider slug per endpoint;
   - `ChatResponseJob`, the reaper and the Sidekiq hooks;
-  - throttled streaming through the gem's `chat-message` Stimulus controller;
+  - throttled streaming through the gem's `chat-message` Stimulus controller, with turbo-rails bumped to 2.0.23;
   - `reply_error`;
   - the reasoning disclosure from `thinking_text`;
   - the prompt ERB under its byte-equality test;
