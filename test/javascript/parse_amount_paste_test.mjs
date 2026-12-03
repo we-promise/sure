@@ -422,3 +422,27 @@ describe("parentheses read the way typing reads them", () => {
     }
   })
 })
+
+describe("parentheses around a grouping shape this paste reads", () => {
+  const USD = { separator: ".", precision: 2 }
+  const EUR = { separator: ",", precision: 2 }
+
+  it("keeps Indian and other thousands grouping in parentheses negative", () => {
+    assert.equal(parseAmountPaste("(1,00,000)", USD), -100000)
+    assert.equal(parseAmountPaste("(1,00,000.50)", USD), -100000.5)
+    assert.equal(parseAmountPaste("(12,34,567.89)", USD), -1234567.89)
+    assert.equal(parseAmountPaste("₹(1,00,000)", USD), -100000)
+    assert.equal(parseAmountPaste("(1 234,56)", EUR), -1234.56)
+    assert.equal(parseAmountPaste("(1.234.567)", EUR), -1234567)
+  })
+
+  it("reads the same shapes without parentheses as positive", () => {
+    assert.equal(parseAmountPaste("1,00,000", USD), 100000)
+    assert.equal(parseAmountPaste("12,34,567.89", USD), 1234567.89)
+  })
+
+  it("still pastes an ungrouped group as typing reads it", () => {
+    assert.equal(parseAmountPaste("(25)", USD), 25)
+    assert.equal(parseAmountPaste("(25,50)", EUR), 25.5)
+  })
+})
