@@ -23,9 +23,9 @@ class RecurringTransactions::SmartFillsController < RecurringTransactionsControl
     entry = Current.accessible_entries.find_by(id: params[:entry_id])
     return render_missing_entry(income:) if entry.nil?
 
-    @suggestion = pending_suggestion(entry:, income:)
-
-    enqueue_job if @suggestion.previously_new_record?
+    @suggestion = Current.family.recurring_transaction_suggestions.find_or_start!(
+      lock: entry, user: Current.user, entry:, income:, mode: :fill
+    )
     prepare_form(entry:, income:)
     render "recurring_transactions/new", layout: dialog_layout
   end
@@ -49,24 +49,6 @@ class RecurringTransactions::SmartFillsController < RecurringTransactionsControl
     def suggestion
       @suggestion ||= Current.family.recurring_transaction_suggestions
                               .where(user: Current.user, mode: :fill).find(params[:id])
-    end
-
-    def pending_suggestion(entry:, income:)
-      # Two clicks can arrive together; the entry lock keeps the second one
-      # behind the first insert. The unique index is the backstop if a row is
-      # inserted by another path, in which case reuse it without a second job.
-      # Entry#transaction is the delegated-type accessor, so with_lock cannot be
-      # used here: the explicit class-level transaction is the one that locks.
-      Entry.transaction do
-        entry.lock!
-        Current.family.recurring_transaction_suggestions.find_or_create_by!(
-          user: Current.user, entry:, income:, mode: :fill, status: :pending
-        )
-      end
-    rescue ActiveRecord::RecordNotUnique
-      Current.family.recurring_transaction_suggestions.find_by!(
-        user: Current.user, entry:, income:, mode: :fill, status: :pending
-      )
     end
 
     def prepare_form(entry: nil, income: nil)
@@ -101,12 +83,5 @@ class RecurringTransactions::SmartFillsController < RecurringTransactionsControl
       @recurring_transaction.is_income = income
       @smart_fill_error = t(".failed")
       render "recurring_transactions/new", layout: dialog_layout
-    end
-
-    def enqueue_job
-      Ai::GenerationRun.enqueue(:bill_setup, family: Current.family, ids: [ @suggestion.id ], id: @suggestion.id)
-    rescue StandardError => error
-      Rails.error.report(error, handled: true, context: { feature: "bill_setup" })
-      @suggestion.update!(status: :failed, error: "generation_failed")
     end
 end

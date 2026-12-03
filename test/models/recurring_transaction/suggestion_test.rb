@@ -117,6 +117,22 @@ class RecurringTransaction::SuggestionTest < ActiveSupport::TestCase
     end
   end
 
+  test "a new suggestion and its generation run commit together" do
+    suggestions = @family.recurring_transaction_suggestions
+    attributes = { lock: @entry, user: @user, entry: @entry, income: false, mode: :fill }
+
+    Ai::GenerationRun.stubs(:enqueue).raises(Interrupt) # the process dies before the run is written
+    assert_raises(Interrupt) { suggestions.find_or_start!(**attributes) }
+    assert_not suggestions.exists?(entry: @entry), "no pending row is left without a run"
+
+    Ai::GenerationRun.unstub(:enqueue)
+    suggestion = suggestions.find_or_start!(**attributes)
+    assert suggestion.pending?
+    assert Ai::GenerationRun.where(family: @family, feature: "bill_setup").exists?
+    assert_equal suggestion, suggestions.find_or_start!(**attributes), "a second click reuses the row"
+    assert_equal 1, Ai::GenerationRun.where(family: @family, feature: "bill_setup").count
+  end
+
   test "only a pending suggestion records an answer or a failure" do
     stub_provider(raw(name: "Too late"))
     stopped = fill_suggestion
