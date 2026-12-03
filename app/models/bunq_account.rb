@@ -17,7 +17,6 @@ class BunqAccount < ApplicationRecord
   # cancelled one never moves again, a pending acceptance is not ours yet and an
   # inactive one is closed for now, so none of them is worth a Sure account.
   LINKABLE_STATUSES = %w[ACTIVE].freeze
-
   # Association through account_providers
   has_one :account_provider, as: :provider, dependent: :destroy
   has_one :account, through: :account_provider, source: :account
@@ -45,7 +44,9 @@ class BunqAccount < ApplicationRecord
   scope :with_linked, -> { joins(:account_provider) }
   scope :without_linked, -> { left_joins(:account_provider).where(account_providers: { id: nil }) }
   scope :ordered, -> { order(created_at: :desc) }
-  scope :linkable, -> { where(account_status: LINKABLE_STATUSES) }
+  # A row with no status at all is not known to be closed, so it stays on offer;
+  # a stored CANCELLED/INACTIVE/PENDING_ACCEPTANCE one does not.
+  scope :linkable, -> { where(account_status: [ *LINKABLE_STATUSES, nil, "" ]) }
 
   # Callbacks
   after_destroy :enqueue_connection_cleanup
@@ -53,6 +54,12 @@ class BunqAccount < ApplicationRecord
   # Helper to get account using account_providers system
   def current_account
     account
+  end
+
+  # Whether this account may be turned into a Sure account. Mirrors the
+  # `linkable` scope, so a controller check and a list agree.
+  def linkable?
+    account_status.blank? || LINKABLE_STATUSES.include?(account_status)
   end
 
   # Idempotently create or update AccountProvider link
