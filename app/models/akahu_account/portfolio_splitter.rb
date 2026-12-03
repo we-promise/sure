@@ -26,6 +26,17 @@
 class AkahuAccount::PortfolioSplitter
   SEPARATOR = AkahuAccount::SYNTHETIC_ID_SEPARATOR
 
+  # Adds the per-fund accounts derived from each multi-fund account. The
+  # originating account is kept, so one that is already linked keeps updating.
+  def self.expand(accounts)
+    Array(accounts).flat_map do |account_data|
+      next [ account_data ] unless account_data.is_a?(Hash)
+
+      data = account_data.with_indifferent_access
+      [ data, *new(data).split ]
+    end
+  end
+
   def initialize(account_data)
     @data = account_data.respond_to?(:with_indifferent_access) ? account_data.with_indifferent_access : {}
   end
