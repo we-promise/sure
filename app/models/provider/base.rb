@@ -38,6 +38,81 @@ class Provider::Base
     []
   end
 
+  # How Bank sync loads a provider's items unless its declaration says otherwise:
+  # the page only needs to know which connections exist, and a panel reads them
+  # whole. The /accounts default (accounts_index) preloads the declared accounts
+  # association, so declares_connection builds it.
+  ITEM_LISTS = {
+    settings_page: ->(items) { items.ordered.select(:id) },
+    settings_panel: ->(items) { items.ordered }
+  }.freeze
+
+  def self.item_list_query(query)
+    return query if query.respond_to?(:call)
+
+    ->(items) { query.reduce(items) { |relation, scope| relation.public_send(scope) } }
+  end
+  private_class_method :item_list_query
+
+  # Declares the family connection (the provider's `*_items` record) this adapter
+  # serves. Lists that cover every account provider, such as
+  # ProviderConnectionStatus::PROVIDERS, are derived from these declarations.
+  # @param key [String] The provider key, matching #provider_name (e.g., "brex")
+  # @param name [String] The display name, used as the panel title and in
+  #   Provider::Metadata
+  # @param item_class [String] The connection model; defaults to "<Key>Item"
+  # @param accounts [Symbol] The connection's provider account association
+  # @param linked_accounts [Symbol, nil] An extra association to preload for status
+  # @param panel [true, Hash, nil] The provider's settings panel; a Hash may set
+  #   turbo_id: (defaults to key), auto_open: and shape: (:single for one
+  #   connection form instead of a list). The partial is "<key>_panel".
+  # @param metadata [Hash, nil] Provider::Metadata attributes (region:, kinds:,
+  #   maturity:, logo_text:, logo_color:, domain:, ...)
+  # @param lists [Hash] How a list loads the family's items, overriding the defaults:
+  #   scope names applied in order, or a lambda over the family's item relation.
+  #   accounts_index: nil keeps the connection off /accounts.
+  def self.declares_connection(key:, name:, item_class: "#{key.camelize}Item", accounts: :"#{key}_accounts",
+                               linked_accounts: nil, panel: nil, metadata: nil, lists: {})
+    default_lists = ITEM_LISTS.merge(accounts_index: ->(items) { items.ordered.with_attached_logo.includes(accounts) })
+    # Only accounts_index may be nil.
+    invalid_lists = lists.keys - default_lists.keys + lists.select { |list, query| query.nil? && ITEM_LISTS.key?(list) }.keys
+    raise ArgumentError, "#{key}: unknown or nil lists #{invalid_lists.join(', ')}" if invalid_lists.any?
+
+    @connection_declaration = {
+      key: key,
+      type: item_class,
+      association: item_class.underscore.pluralize.to_sym,
+      accounts: accounts,
+      linked_accounts: linked_accounts,
+      lists: default_lists.merge(lists.transform_values { |query| query && item_list_query(query) }).freeze
+    }.compact.freeze
+    panel_options = panel.is_a?(Hash) ? panel : {}
+    @panel_declaration = panel && {
+      key: key,
+      title: name,
+      turbo_id: panel_options.fetch(:turbo_id, key),
+      partial: "#{key}_panel",
+      auto_open: panel_options[:auto_open],
+      shape: panel_options[:shape]
+    }.compact.freeze
+    if metadata&.key?(:name) || metadata&.key?(:key)
+      raise ArgumentError, "#{key}: declare key: and name: once, outside metadata:"
+    end
+    @metadata_declaration = metadata && metadata.merge(key: key, name: name).freeze
+  end
+
+  def self.connection_declaration
+    @connection_declaration
+  end
+
+  def self.panel_declaration
+    @panel_declaration
+  end
+
+  def self.metadata_declaration
+    @metadata_declaration
+  end
+
   # Returns provider connection configurations
   # Override in subclasses to provide connection metadata for UI
   # @param family [Family] The family to check connection availability for
@@ -67,6 +142,17 @@ class Provider::Base
   def self.member_connectable?
     klass = connection_item_class
     klass.respond_to?(:member_connectable?) && klass.member_connectable?
+  end
+
+  # SQL that is true when automatic transfer matching must not pair the two
+  # accounts behind these aliases, because this provider already links the
+  # transfers between them from its own feed (for example, two balances of one
+  # connection). Nil when the provider has no such pairs.
+  # @param inflow_accounts_alias [String] SQL alias of the inflow's accounts row
+  # @param outflow_accounts_alias [String] SQL alias of the outflow's accounts row
+  # @return [String, nil]
+  def self.auto_match_exclusion_sql(inflow_accounts_alias, outflow_accounts_alias)
+    nil
   end
 
   # Returns the provider type (class name)

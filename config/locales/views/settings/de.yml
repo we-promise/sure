@@ -7,6 +7,7 @@ de:
       advanced_section_title: Erweitert
       ai_prompts_label: KI-Eingabeaufforderungen
       auto_matches_label: Automatischer Abgleich
+      classifier_label: Automatische Zuordnung
       api_key_label: API-Schlüssel
       payment_label: Zahlung
       categories_label: Kategorien
@@ -47,3 +48,8 @@ de:
       choose: Foto hochladen
       choose_label: (optional)
       change: Foto ändern
+    settings_search:
+      aria_label: "Einstellungen durchsuchen"
+      no_results: "Keine Einstellungen passen zu deiner Suche."
+      placeholder: "Einstellungen durchsuchen"
+      results_label: "Passende Einstellungen"
