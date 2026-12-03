@@ -72,6 +72,49 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
     assert_equal 60.days.ago.to_date, run_from
   end
 
+  # The two take the same locks in opposite order: a finalizer holds its
+  # sync's row and then takes the syncable's lock (queue_full_resync calls
+  # sync_later), while sync_later holds the syncable's lock and then reads the
+  # sync's row (take_request). SKIP LOCKED on that read keeps them from
+  # deadlocking; Postgres would otherwise abort one of them.
+  test "a request and a finalizer queueing a follow-up do not deadlock" do
+    running = Sync.create!(syncable: @account, status: "syncing", window_start_date: 3.days.ago.to_date)
+    request_holds_syncable = Queue.new
+    finalizer_holds_sync = Queue.new
+    errors = Queue.new
+
+    finalizer = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        Sync.transaction do
+          Sync.lock.find(running.id)
+          finalizer_holds_sync << true
+          request_holds_syncable.pop(timeout: 5)
+          Account.find(@account.id).sync_later
+          Sync.where(id: running.id).update_all(status: "completed", updated_at: Time.current)
+        end
+      end
+    rescue => e
+      errors << e
+    end
+    finalizer_holds_sync.pop
+
+    request = Thread.current
+    signal_syncable_lock = ->(*, payload) do
+      request_holds_syncable << true if Thread.current == request && payload[:sql].match?(/FROM "accounts".*FOR UPDATE/)
+    end
+    begin
+      ActiveSupport::Notifications.subscribed(signal_syncable_lock, "sql.active_record") do
+        @account.sync_later(window_start_date: 60.days.ago.to_date)
+      end
+    rescue => e
+      errors << e
+    end
+    finalizer.join
+
+    assert errors.empty?, "deadlocked: #{errors.size.times.map { errors.pop.message }.join('; ')}"
+    assert_equal "completed", running.reload.status
+  end
+
   private
     def while_finalizing(sync, &block)
       while_locked(sync, then_status: "completed", &block)
