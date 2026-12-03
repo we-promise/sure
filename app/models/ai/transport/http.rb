@@ -110,12 +110,18 @@ module Ai::Transport::Http
     # it checks reach the same server; an OpenRouter endpoint without a URL is OpenRouter's.
     def openai_client(endpoint, timeout: endpoint.timeout_seconds)
       base = endpoint.base_url.presence || (OPENROUTER_BASE if endpoint.preset == :openrouter)
-      options = { access_token: endpoint.api_key.to_s, request_timeout: timeout }
+      # ruby-openai always sends `Bearer <token>`: for an endpoint without a key, ProxyNetHttp drops
+      # it, as it does for RubyLLM.
+      options = { access_token: endpoint.api_key.presence || NO_KEY, request_timeout: timeout }
       options[:uri_base] = compatible_base(base) if base
       static = headers(endpoint)
       options[:extra_headers] = static if static.any?
+      configure = faraday_options(base || OPENAI_BASE)
 
-      ::OpenAI::Client.new(**options, &faraday_options(base || OPENAI_BASE))
+      ::OpenAI::Client.new(**options) do |faraday|
+        configure.call(faraday)
+        faraday.adapter ProxyNetHttp
+      end
     end
 
     # A plain Faraday connection for a request no client library makes (Anthropic's model lookup),
@@ -160,14 +166,14 @@ module Ai::Transport::Http
   # without a key, since RubyLLM requires one: a server that checks the header rejects a fake one.
   #
   # A request holding a place at a local host's gate reports its connection to the gate, so an
-  # interactive request can interrupt it (Ai::Gate). Whatever the interrupted request then raises
-  # becomes Ai::Gate::Interrupted.
+  # interactive request can interrupt it (Ai::Gate). The connection error a shut connection raises
+  # becomes Ai::Gate::Interrupted; an error response, a timeout or a refused connection stays itself.
   class ProxyNetHttp < Faraday::Adapter::NetHttp
     def call(env)
       env.request_headers.delete("Authorization") if env.request_headers["Authorization"] == "Bearer #{NO_KEY}"
       super
-    rescue StandardError
-      raise unless Ai::Gate.holder&.preempted?
+    rescue Faraday::ConnectionFailed
+      raise unless Ai::Gate.holder&.cut?
 
       raise Ai::Gate::Interrupted, "an interactive request needed the model host"
     end

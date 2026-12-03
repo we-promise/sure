@@ -3,6 +3,7 @@ require "test_helper"
 # What a worker's gate publishes, and what the web reads of it.
 class Ai::Gate::StateTest < ActiveSupport::TestCase
   setup do
+    Setting.ai_local_chat_first = true
     @endpoint = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
     @gate = Ai::Sequencer.gate_for(@endpoint)
     Sidekiq.stubs(:server?).returns(true)

@@ -25,6 +25,13 @@ module Ai::SharedState
     def read(key) = Sidekiq.redis { _1.call("GET", key) }
 
     def delete(key) = Sidekiq.redis { _1.call("DEL", key) }
+
+    DELETE_IF = <<~LUA.freeze
+      if redis.call("GET", KEYS[1]) == ARGV[1] then return redis.call("DEL", KEYS[1]) end
+      return 0
+    LUA
+
+    def delete_if(key, value) = Sidekiq.redis { _1.call("EVAL", DELETE_IF, 1, key, value) }
   end
 
   class << self
@@ -62,5 +69,14 @@ module Ai::SharedState
     end
 
     def delete(key) = store.delete(key)
+
+    # Deletes the key only while it holds `value`, in one step on Redis. A test's MemoryStore reads
+    # and deletes in two.
+    def delete_if(key, value)
+      json = value.to_json
+      return store.delete_if(key, json) if store.respond_to?(:delete_if)
+
+      store.delete(key) if store.read(key) == json
+    end
   end
 end

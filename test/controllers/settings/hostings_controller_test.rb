@@ -344,6 +344,21 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "an admin can put prompt work before background AI work, and back" do
+    @provider.stubs(:usage).returns(@usage_response)
+
+    with_self_hosting do
+      get settings_hosting_url
+      assert_select "input[type=checkbox][name='setting[ai_local_chat_first]']"
+
+      patch settings_hosting_url, params: { setting: { ai_local_chat_first: "1" } }
+      assert Setting.ai_local_chat_first
+
+      patch settings_hosting_url, params: { setting: { ai_local_chat_first: "0" } }
+      assert_not Setting.ai_local_chat_first
+    end
+  end
+
   test "can update rentcast api key when self hosting is enabled" do
     with_self_hosting do
       patch settings_hosting_url, params: { setting: { rentcast_api_key: "rentcast-token" } }

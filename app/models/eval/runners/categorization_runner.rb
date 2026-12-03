@@ -1,9 +1,10 @@
 class Eval::Runners::CategorizationRunner < Eval::Runners::Base
   protected
+    def feature = :categorize
 
     def process_samples
       all_samples = samples.to_a
-      batch_size = Eval::GenerationClient.batch_size_for(provider, :categorize)
+      batch_size = Eval::GenerationClient.batch_size_for(provider, feature)
       log_progress("Processing #{all_samples.size} samples in batches of #{batch_size}")
 
       all_samples.each_slice(batch_size).with_index do |batch, batch_idx|

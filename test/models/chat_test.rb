@@ -2,6 +2,7 @@ require "test_helper"
 
 class ChatTest < ActiveSupport::TestCase
   setup do
+    Setting.ai_local_chat_first = true
     @user = users(:family_admin)
     @assistant = mock
   end

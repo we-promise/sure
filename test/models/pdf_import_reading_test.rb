@@ -102,4 +102,11 @@ class PdfImportReadingTest < ActiveSupport::TestCase
     assert_not @import.reread!("images")
     assert_raises(ArgumentError) { @import.reread!("fax") }
   end
+
+  test "Auto also learns from a statement without balances, where it stopped with nothing left to fix" do
+    imports(:pdf).update!(account: @account, read_with: "images", read_model: "gpt-4.1-mini",
+                          extraction_checks: { "passed" => false, "settled" => true, "reconciles" => nil })
+
+    assert_equal "images", PdfImport.last_passing_way(account: @account, model: "gpt-4.1-mini")
+  end
 end

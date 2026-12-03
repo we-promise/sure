@@ -36,6 +36,47 @@ class Settings::HostingsHelperTest < ActionView::TestCase
     assert_equal "https://gw.example.test/v1/systemone", jev_endpoint
   end
 
+  test "categorization_shadow_summary samples comparisons, agreement and named disagreements" do
+    family = families(:dylan_family)
+    coffee = family.categories.create!(name: "Coffee")
+    groceries = family.categories.create!(name: "Groceries")
+    other = families(:empty)
+    other.ai_comparisons.create!(feature: "categorize", agreed: true, subject_type: "Transaction",
+                                 primary_value: nil, shadow_value: nil)
+
+    summary = categorization_shadow_summary(family)
+    assert_equal 0, summary[:sampled]
+    assert_nil summary[:agreement]
+    assert_empty summary[:disagreements]
+
+    3.times { family.ai_comparisons.create!(feature: "categorize", agreed: true, subject_type: "Transaction",
+                                            primary_value: coffee.id, shadow_value: coffee.id) }
+    disagree = family.ai_comparisons.create!(feature: "categorize", agreed: false, subject_type: "Transaction",
+                                             primary_value: coffee.id, shadow_value: groceries.id)
+
+    summary = categorization_shadow_summary(family)
+    assert_equal 4, summary[:sampled], "the other family's rows are not counted"
+    assert_in_delta 75.0, summary[:agreement], 0.01
+    assert_equal [ disagree ], summary[:disagreements].to_a
+    assert_equal "Groceries", summary[:disagreements].sole.category_name(:shadow, summary[:names])
+    assert_equal "Coffee", summary[:disagreements].sole.category_name(:primary, summary[:names])
+  ensure
+    clear_setting_fields("categorization_provider")
+  end
+
+  test "an unsupported CATEGORIZATION_PROVIDER is ignored rather than passed through" do
+    Setting.categorization_provider = "openai"
+    Setting.clear_cache
+
+    assert_equal "llm", effective_categorization_provider
+
+    ENV["CATEGORIZATION_PROVIDER"] = "jev"
+    assert_equal "jev", effective_categorization_provider
+  ensure
+    Setting.categorization_provider = nil
+    Setting.clear_cache
+  end
+
   private
     def clear_setting_fields(*fields)
       fields.each { |field| Setting.public_send("#{field}=", nil) }
