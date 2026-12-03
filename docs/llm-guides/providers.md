@@ -82,7 +82,8 @@ both have been imported — same day, mirrored amount and currency, each leg's c
 IBAN pointing at the other. The counterparty IBAN makes that knowledge rather than a
 guess from amount and date, so the pair is confirmed instead of suggested. The linker
 runs on every sync because the peer account may only be imported later, and a pair a
-person rejected is never linked again.
+person rejected or removed is never linked again — removing a link the sync owns rejects
+the pair rather than merely destroying it.
 
 Pending inclusion is provider- and layer-specific:
 

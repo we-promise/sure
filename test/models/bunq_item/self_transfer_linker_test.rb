@@ -110,6 +110,31 @@ class BunqItem::SelfTransferLinkerTest < ActiveSupport::TestCase
     assert_equal 1, stats["transfers_linked"]
   end
 
+  test "recognises its own link so removing it can reject the pair" do
+    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
+
+    assert BunqItem::SelfTransferLinker.relinks?(transfer)
+  end
+
+  test "does not claim a link a person annotated" do
+    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
+    transfer.update!(notes: "moved for rent")
+
+    refute BunqItem::SelfTransferLinker.relinks?(transfer)
+  end
+
+  test "does not claim a transfer whose legs are not bunq payments" do
+    outgoing = create_transaction(account: @main, amount: 25, date: Date.new(2026, 12, 1), currency: "EUR")
+    incoming = create_transaction(account: @savings, amount: -25, date: Date.new(2026, 12, 1), currency: "EUR")
+    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
+
+    refute BunqItem::SelfTransferLinker.relinks?(transfer)
+  end
+
   private
 
     # Fixture families carry their own transfers, so assertions stay inside this one.
