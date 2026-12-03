@@ -2336,6 +2336,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.text "error_message"
     t.datetime "executed_at", null: false
     t.string "execution_type", null: false
+    t.jsonb "modified_transaction_ids", default: [], null: false
     t.integer "pending_jobs_count", default: 0, null: false
     t.uuid "rule_id", null: false
     t.string "rule_name"
