@@ -45,13 +45,44 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
     assert_equal "pending", sync.status
   end
 
+  # The job starting a pending sync locks its row; a request that waited for
+  # that lock would widen the window of a sync that already started.
+  test "a request reaching before a sync that is being started gets a new sync" do
+    starting = Sync.create!(syncable: @account, window_start_date: 3.days.ago.to_date)
+
+    sync = while_locked(starting, then_status: "syncing") { @account.sync_later(window_start_date: 60.days.ago.to_date) }
+
+    assert_not_equal starting, sync
+    assert_equal 60.days.ago.to_date, sync.window_start_date
+    assert_equal 3.days.ago.to_date, starting.reload.window_start_date
+  end
+
+  # The job loads its sync before it starts it; a request widening the window
+  # in between must reach the sync it runs.
+  test "a sync runs with the window a request widened after its job loaded it" do
+    pending = Sync.create!(syncable: @account, window_start_date: 3.days.ago.to_date)
+    job_copy = Sync.find(pending.id)
+
+    assert_equal pending, @account.sync_later(window_start_date: 60.days.ago.to_date)
+
+    run_from = nil
+    Account.any_instance.expects(:perform_sync).with { |sync| run_from = sync.window_start_date }
+    job_copy.perform
+
+    assert_equal 60.days.ago.to_date, run_from
+  end
+
   private
-    # Holds the sync's row lock in another connection, as its finalizer
-    # does, until the block has returned, and then completes the sync. A
-    # caller that waits for the lock instead only gets it once the finalizer
-    # gives up after a bounded wait; the test then fails, as that caller
-    # would have seen the sync finished.
-    def while_finalizing(sync)
+    def while_finalizing(sync, &block)
+      while_locked(sync, then_status: "completed", &block)
+    end
+
+    # Holds the sync's row lock in another connection, as its finalizer (or
+    # the job starting it) does, until the block has returned, and then moves
+    # the sync on to `then_status`. A caller that waits for the lock instead
+    # only gets it once the holder gives up after a bounded wait; the test
+    # then fails, as that caller would have seen the sync moved on.
+    def while_locked(sync, then_status:)
       locked = Queue.new
       release = Queue.new
       gave_up = nil
@@ -61,7 +92,7 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
             Sync.lock.find(sync.id)
             locked << true
             gave_up = release.pop(timeout: 5).nil?
-            Sync.where(id: sync.id).update_all(status: "completed", completed_at: Time.current)
+            Sync.where(id: sync.id).update_all(status: then_status, updated_at: Time.current)
           end
         end
       end
@@ -70,7 +101,7 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
       result = yield
       release << true
       finalizer.join
-      assert_not gave_up, "the caller waited for the finalizer's lock"
+      assert_not gave_up, "the caller waited for the lock"
       result
     end
 end

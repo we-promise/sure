@@ -208,7 +208,10 @@ class Sync < ApplicationRecord
           next
         end
 
-        start!
+        # Started under the row lock, with the window read again: a request
+        # may have widened it since the job loaded this sync, and one that
+        # comes later sees the sync started (take_request).
+        next unless start_with_current_window!
 
         begin
           syncable.perform_sync(self)
@@ -325,18 +328,32 @@ class Sync < ApplicationRecord
     )
   end
 
-  # A running sync cannot widen its window. When a request reaches further,
+  # Takes a sync request for this sync. A pending sync widens its window. A
+  # running sync cannot widen its window, so when the request reaches further
   # it is marked for a full sync once it finishes (queue_full_resync). Returns
   # false when it can take no request any more, so the caller starts a new
-  # sync. Its row is only locked while it is being finalized, and finalizing
-  # then takes the syncable's lock, which the caller holds: SKIP LOCKED treats
-  # a locked row as finished instead of waiting on it. A sync being finalized
-  # has done its work and may already have read its flag, so it takes no
-  # request, even one inside its window.
-  def take_window_while_running(new_window_start_date, new_window_end_date)
-    while_running do
-      window_covers?(new_window_start_date, new_window_end_date) || update_columns(full_resync_requested: true)
+  # sync.
+  #
+  # The status is read again under the sync's row lock, as the in-memory copy
+  # can be stale: the job starting a pending sync locks its row (perform), as
+  # does a finalizer, which then takes the syncable's lock that the caller
+  # holds. SKIP LOCKED treats a locked row as no longer taking requests
+  # instead of waiting on it: a sync being started has read its window, and a
+  # sync being finalized has done its work and may already have read its flag.
+  def take_request(new_window_start_date, new_window_end_date)
+    taken = Sync.transaction do
+      current = Sync.where(id: id, status: %w[pending syncing]).lock("FOR UPDATE SKIP LOCKED").first
+      next false unless current
+
+      if current.pending?
+        current.expand_window_if_needed(new_window_start_date, new_window_end_date)
+        true
+      else
+        current.window_covers?(new_window_start_date, new_window_end_date) || current.update_columns(full_resync_requested: true)
+      end
     end
+    reload if taken
+    taken
   end
 
   # Marks this sync for a full sync once it finishes. Returns false when it
@@ -348,6 +365,12 @@ class Sync < ApplicationRecord
   end
 
   protected
+    def window_covers?(new_window_start_date, new_window_end_date)
+      starts_inside = window_start_date.nil? || (new_window_start_date.present? && new_window_start_date >= window_start_date)
+      ends_inside = window_end_date.nil? || (new_window_end_date.present? && new_window_end_date <= window_end_date)
+      starts_inside && ends_inside
+    end
+
     def cancel_pending_descendants!
       children.incomplete.find_each do |child|
         child.with_lock { child.mark_stale! if child.pending? }
@@ -360,6 +383,21 @@ class Sync < ApplicationRecord
       Rails.logger.info("changing from #{aasm.from_state} to #{aasm.to_state} (event: #{aasm.current_event})")
     end
 
+    # Only the status and window are read again; a full reload would also
+    # drop the loaded syncable.
+    def start_with_current_window!
+      Sync.transaction do
+        status, start_date, end_date = Sync.where(id: id).lock.pick(:status, :window_start_date, :window_end_date)
+        next false unless status == "pending"
+
+        self.window_start_date = start_date
+        self.window_end_date = end_date
+        clear_attribute_changes(%i[window_start_date window_end_date])
+        start!
+        true
+      end
+    end
+
     # Runs the block while this sync's row is locked, if it is still syncing
     # and not locked by its finalizer; false otherwise.
     def while_running
@@ -367,12 +405,6 @@ class Sync < ApplicationRecord
         running = Sync.where(id: id, status: "syncing").lock("FOR UPDATE SKIP LOCKED").pick(:id)
         running.present? && yield
       end
-    end
-
-    def window_covers?(new_window_start_date, new_window_end_date)
-      starts_inside = window_start_date.nil? || (new_window_start_date.present? && new_window_start_date >= window_start_date)
-      ends_inside = window_end_date.nil? || (new_window_end_date.present? && new_window_end_date <= window_end_date)
-      starts_inside && ends_inside
     end
 
     def has_failed_children?

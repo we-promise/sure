@@ -48,7 +48,7 @@ module Syncable
   # Schedules a sync for syncable.  If there is an existing sync pending/syncing for this syncable,
   # we do not create a new sync, and attempt to expand the sync window if needed. A running
   # sync cannot widen its window; a request reaching further marks it for a full sync
-  # once it finishes (Sync#take_window_while_running).
+  # once it finishes (Sync#take_request).
   #
   # NOTE: Uses `visible` scope (syncs < 5 min old) instead of `incomplete` to prevent
   # getting stuck on stale syncs after server/Sidekiq restarts. If a sync is older than
@@ -57,11 +57,10 @@ module Syncable
     Sync.transaction do
       with_lock do
         sync = self.syncs.visible.first
-        sync = nil if sync&.syncing? && !sync.take_window_while_running(window_start_date, window_end_date)
+        sync = nil if sync && !sync.take_request(window_start_date, window_end_date)
 
         if sync
-          Rails.logger.info("There is an existing recent sync, expanding window if needed (#{sync.id})")
-          sync.expand_window_if_needed(window_start_date, window_end_date)
+          Rails.logger.info("There is an existing recent sync, expanded its window if needed (#{sync.id})")
 
           # Update parent relationship if one is provided and sync doesn't already have a parent
           if parent_sync && !sync.parent_id
