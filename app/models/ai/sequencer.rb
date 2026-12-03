@@ -41,9 +41,9 @@ module Ai::Sequencer
     end
   end
 
-  # The generation's cancel check. A request makes it before each try (Ai::Transport::Base#attempt)
-  # and again once it has a place at a gate: when it answers true, the request raises
-  # Ai::Error::Cancelled instead of being sent.
+  # The generation's cancel check. A request makes it before each try (Ai::Transport::Base#attempt),
+  # once it has a place at a gate, and while a local answer streams: when it answers true, the
+  # request raises Ai::Error::Cancelled instead of being sent, or stops being read.
   def cancelled = Fiber[:ai_cancelled]
 
   def cancellable(check)

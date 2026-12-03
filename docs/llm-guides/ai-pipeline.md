@@ -229,10 +229,10 @@ flowchart LR
   `Ai::Sequencer.with_lane(:prompt) { }`, and a call outside any lane counts as interactive.
 - **MCP's AI tools run in `Ai::ToolJob`.** Add `self.ai_feature = :feature` to an
   `Assistant::Function` (and, unless it has a non-AI fallback, leave it out of
-  `Assistant::ALWAYS_LISTED_FUNCTION_CLASSES`); `tools/call` routes it through
-  `Ai::ToolJob.run` when the feature is available, using `Ai::Routes.queue_for`
-  on the feature's lane. The job rechecks the user's authorized function list,
-  runs as that user, and writes the answer to `Ai::SharedState` for the web to
+  `Assistant::ALWAYS_LISTED_FUNCTION_CLASSES`), and give it a wait and a busy message in
+  `Ai::ToolJob::TIMEOUTS` and `BUSY_MESSAGES`. `tools/call` routes it through `Ai::ToolJob.run`
+  when the feature is available, on the feature's lane. The job rechecks the user's authorized
+  function list, runs as that user, and writes the answer to `Ai::SharedState` for the web to
   poll. Chat keeps calling its tools inline inside its own job.
 - **Down marks wait only for jobs.** When every route is marked down (`Ai::DownMarks`), a call in
   the interactive lane, where someone waits, tries the routes anyway; prompt and background jobs
@@ -256,7 +256,8 @@ flowchart LR
   place. A job outside the AI queues that calls a model raises `Ai::Capsule::Violation` in
   development and test; in production it's logged and calls in the prompt lane. Local
   generations stream so the server stops when the socket closes, and check the call's budget on
-  each chunk. Time waiting at the gate, and an interrupted request's run, are added to the call's
+  each chunk and its cancellation at most once a second (`CANCEL_CHECK_INTERVAL`), so a Stop
+  frees the host mid-answer. Time waiting at the gate, and an interrupted request's run, are added to the call's
   deadline. Cloud endpoints have no gate. Gates are per process, and the published state is keyed
   by host, so the setting is for one household with one worker process. Chat, not yet on the
   transports, holds a place itself around each request (`Ai::Sequencer.hold_for_chat`), never

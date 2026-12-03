@@ -46,18 +46,18 @@ class ProcessPdfJob < ApplicationJob
   end
 
   private
-    def process(pdf_import, family:, reread_token: nil, cancelled: nil)
-      return if cancelled&.call
+    def process(pdf_import, family:, reread_token:, cancelled:)
+      return if cancelled.call
 
       process_result = pdf_import.process_with_ai(reread_token:, cancelled:)
       return unless process_result
-      return unless owns_claim?(pdf_import, reread_token)
+      return unless pdf_import.with_claim(reread_token) { true }
 
       document_type = resolve_document_type(pdf_import, process_result)
-      return if cancelled&.call
+      return if cancelled.call
 
       upload_to_vector_store(pdf_import, family:, document_type:)
-      return if cancelled&.call
+      return if cancelled.call
 
       # For statements with transactions (bank/credit card), extract and generate import rows
       if statement_with_transactions?(document_type)
@@ -166,18 +166,6 @@ class ProcessPdfJob < ApplicationJob
 
     def statement_with_transactions?(document_type)
       document_type.in?(Ai::PdfReading::STATEMENT_TYPES)
-    end
-
-    # A stale job must leave a replacement claim and its data untouched, wherever it is when
-    # the claim changes. Checked under the same row lock used to write each terminal status.
-    def owns_claim?(pdf_import, reread_token)
-      pdf_import.with_lock do
-        next false if pdf_import.cancelled?
-        next false if reread_token.blank? && pdf_import.reread_token.present?
-        next false if reread_token.present? && !(pdf_import.importing? && pdf_import.reread_token == reread_token)
-
-        true
-      end
     end
 
     # process itself records its failure; this covers an error raised before it

@@ -26,6 +26,11 @@ class Ai::ToolJob < ApplicationJob
   class << self
     def timeout_for(fn_class) = TIMEOUTS.fetch(fn_class.name)
 
+    def feature_for(function_name)
+      Assistant.function_classes.find { _1.name == function_name }&.ai_feature ||
+        raise(ArgumentError, "no such AI tool: #{function_name.inspect}")
+    end
+
     # Only an import needs a retry to join a job already running: a search has no lasting
     # side effect, and its retry can wait for a fresh result. The claim names the caller and
     # every argument that changes the answer, so another caller's result can never be joined.
@@ -84,11 +89,6 @@ class Ai::ToolJob < ApplicationJob
     end
 
     private
-      def feature_for(function_name)
-        Assistant.function_classes.find { _1.name == function_name }&.ai_feature ||
-          raise(ArgumentError, "no such AI tool: #{function_name.inspect}")
-      end
-
       def ai_queues_unpolled?
         SidekiqHealth.current.reason.in?(BUSY_HEALTH_REASONS)
       rescue StandardError => error
@@ -152,9 +152,7 @@ class Ai::ToolJob < ApplicationJob
   end
 
   private
-    # The queue_as block runs on the instance; the lookup itself lives with the
-    # class-level entry point so both paths name the feature the same way.
-    def feature_for(function_name) = self.class.send(:feature_for, function_name)
+    def feature_for(function_name) = self.class.feature_for(function_name)
 
     def write(function_name, answer)
       Ai::SharedState.write("ai/tool_results/#{job_id}", answer, expires_in: RESULT_TTL)

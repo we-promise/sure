@@ -108,7 +108,7 @@ class ImportsController < ApplicationController
   def new
     @pending_import = viewable_imports.ordered.pending.first
     @document_upload_extensions = document_upload_supported_extensions
-    @failed_documents = Current.family.family_documents.failed_uploads_visible_to(Current.user)
+    @failed_documents = Current.family.family_documents.failed_uploads_by(Current.user)
                                .order(updated_at: :desc).limit(5)
   end
 
@@ -328,7 +328,7 @@ class ImportsController < ApplicationController
         return
       end
 
-      if Current.family.upload_document_later(file)
+      if Current.family.upload_document_later(file, uploader: Current.user)
         redirect_to new_import_path, notice: t("imports.create.document_uploaded")
       else
         redirect_to new_import_path, alert: t("imports.create.document_upload_failed")
