@@ -82,25 +82,6 @@ class MoneyMoneyImportTest < ActiveSupport::TestCase
     assert_equal [ "mm-account-1" ], @import.excluded_account_source_ids
   end
 
-  # The import hands the family's provider account numbers to the converter, so
-  # an account that exists at the bank but was never added to Sure still marks
-  # its bookings as transfers. Accounts the person excludes from the import are
-  # in the set on purpose: their bookings are not imported, but a move to one is
-  # still a move of the family's own money.
-  test "the conversion is told the family's provider account numbers" do
-    @family.bunq_items.create!(
-      name: "bunq", api_key: "key", installation_id: "1", installation_token: "t",
-      device_server_id: "2", session_token: "s", bunq_user_id: "3",
-      private_key: OpenSSL::PKey::RSA.new(2048).to_pem
-    ).bunq_accounts.create!(
-      bunq_account_id: "9", name: "SEK", currency: "SEK",
-      account_number: "GB62TCCL04140473598399", account_status: "CANCELLED",
-      account_type: "checking", provider: "bunq"
-    )
-
-    assert_includes @import.send(:provider_account_numbers), "GB62TCCL04140473598399"
-  end
-
   test "the dry run counts each record type" do
     records = [
       { type: "Category", data: { id: "mm-category-1", name: "Essen" } },

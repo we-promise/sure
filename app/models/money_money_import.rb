@@ -25,7 +25,7 @@ class MoneyMoneyImport < Import
   TARGET_FLAGS = { "link" => "existing", "new" => "new", "ignore" => nil }.freeze
 
   # What `entries.source` records for the rows this import creates. Provider
-  # rows keep their own source ("bunq"), which is what makes the two
+  # rows keep their own provider source, which is what makes the two
   # distinguishable after the fact: a re-import adopts a provider row and leaves
   # its name to the sync that owns it, while the one-off backfill for this
   # naming change only rewrites the rows this import created — the ones whose
@@ -394,7 +394,7 @@ class MoneyMoneyImport < Import
 
       with_database_file(io) do |path|
         source = MoneyMoneyImport::Source.new(path: path, password: password)
-        converter = MoneyMoneyImport::Converter.new(source, own_account_numbers: provider_account_numbers)
+        converter = MoneyMoneyImport::Converter.new(source)
         [ converter.records, converter.summary ]
       end
     rescue MoneyMoneyImport::Source::WrongPassword
@@ -404,19 +404,6 @@ class MoneyMoneyImport < Import
       raise ConversionError, error.message
     rescue MoneyMoneyImport::RuleParser::SyntaxError, MoneyMoneyImport::Converter::RuleError => error
       raise ConversionError, "A MoneyMoney rule could not be read: #{error.message}"
-    end
-
-    # The family's provider connections know account numbers the export cannot
-    # see: an account that exists at the bank but was never added to Sure still
-    # makes a booking a transfer, because the money stayed in the family's own
-    # accounts. A MoneyMoney account the person chose to ignore counts too — it
-    # is not imported, but a move to or from it is still a move of our money.
-    def provider_account_numbers
-      BunqAccount.joins(:bunq_item)
-                .where(bunq_items: { family_id: family.id })
-                .where.not(account_number: [ nil, "" ])
-                .distinct
-                .pluck(:account_number)
     end
 
     def with_database_file(io)

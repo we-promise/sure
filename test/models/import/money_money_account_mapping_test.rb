@@ -12,10 +12,10 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
   end
 
   test "an IBAN match preselects the bank's account even when the names differ" do
-    # bunq calls it Sparkonto, MoneyMoney calls it Savings: the name never
+    # The bank calls it Sparkonto, MoneyMoney calls it Savings: the name never
     # matched, the IBAN always did. This is the pair that produced the duplicate.
     sparkonto = build_account("Sparkonto")
-    link_provider_account(sparkonto, IBAN)
+    record_iban(sparkonto, IBAN)
     prepare_accounts("Savings" => IBAN)
 
     mapping = mapping_for("Savings")
@@ -35,17 +35,9 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
 
   # An account created by the first import only kept its IBAN in the notes, so
   # a second upload has to find it there as well.
-  test "the iban comparison ignores spacing and case" do
-    sparkonto = build_account("Sparkonto")
-    link_provider_account(sparkonto, "NL58 BUNQ 2070 9456 26")
-    prepare_accounts("Savings" => IBAN.downcase)
-
-    assert_equal sparkonto, mapping_for("Savings").mappable
-  end
-
   test "two accounts with the same IBAN are ambiguous and suggest nothing" do
-    link_provider_account(build_account("Sparkonto"), IBAN)
-    link_provider_account(build_account("Sparkonto alt"), IBAN)
+    record_iban(build_account("Sparkonto"), IBAN)
+    record_iban(build_account("Sparkonto alt"), IBAN)
     prepare_accounts("Savings" => IBAN)
 
     mapping = mapping_for("Savings")
@@ -67,7 +59,7 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
 
   test "ignoring an account is possible even when the iban matches" do
     sparkonto = build_account("Sparkonto")
-    link_provider_account(sparkonto, IBAN)
+    record_iban(sparkonto, IBAN)
     prepare_accounts("Savings" => IBAN)
     mapping = mapping_for("Savings")
 
@@ -86,7 +78,7 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
   end
 
   test "an explicit new account for an owned iban is refused, naming the account" do
-    build_account("Sparkonto").tap { |account| link_provider_account(account, IBAN) }
+    build_account("Sparkonto").tap { |account| record_iban(account, IBAN) }
     prepare_accounts("Savings" => IBAN)
     mapping = mapping_for("Savings")
 
@@ -103,7 +95,7 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
   end
 
   test "the conflict is reported outside the wizard too" do
-    build_account("Sparkonto").tap { |account| link_provider_account(account, IBAN) }
+    build_account("Sparkonto").tap { |account| record_iban(account, IBAN) }
     prepare_accounts("Savings" => IBAN)
     mapping = mapping_for("Savings")
     mapping.update!(value: mapping.choices.merge("disposition" => "new", "target" => "new"))
@@ -151,21 +143,6 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
     assert_equal [ "mm-account-1" ], @import.excluded_account_source_ids
   end
 
-  # The IBAN lookup is not bunq-specific: every provider account that carries an
-  # account number answers it, so a second bank needs no new code path.
-  test "a non-bunq provider account number matches the IBAN too" do
-    account = build_account("Brokerage")
-    provider_account = SnaptradeAccount.create!(
-      snaptrade_item: snaptrade_items(:configured_item), name: "Brokerage",
-      currency: "EUR", account_number: IBAN
-    )
-    AccountProvider.create!(account: account, provider: provider_account)
-
-    prepare_accounts("Savings" => IBAN)
-
-    assert_equal account, mapping_for("Savings").mappable
-  end
-
   # The wizard asks every row explicitly. An unanswered row must not become
   # "create an account" just because the form was submitted untouched.
   test "an unanswered row is refused instead of creating an account" do
@@ -211,12 +188,10 @@ class Import::MoneyMoneyAccountMappingTest < ActiveSupport::TestCase
       )
     end
 
-    def link_provider_account(account, account_number)
-      item = @family.bunq_items.create!(name: "bunq", api_key: "test_key")
-      bunq_account = BunqAccount.create!(
-        bunq_item: item, name: account.name, account_number: account_number, currency: "EUR"
-      )
-      bunq_account.ensure_account_provider!(account)
+    # The IBAN this import knows about an account is the one it writes into the
+    # account's notes when it creates it, which is what a second upload matches.
+    def record_iban(account, iban)
+      account.update!(notes: "IBAN #{iban.to_s.gsub(/[^0-9A-Za-z]/, "").upcase}")
     end
 
     # The converter's own path: account records in, mappings out.

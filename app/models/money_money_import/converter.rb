@@ -31,7 +31,7 @@ class MoneyMoneyImport::Converter
   # and balances alike.
   LIABILITY_ACCOUNTABLES = %w[CreditCard Loan OtherLiability].freeze
 
-  # Joins the payee and the payment's own text, as the bunq processor does.
+  # Joins the payee and the payment's own text, the way a synced payment names its row.
   NAME_SEPARATOR = " - "
   # entries.name is a varchar(255); the combined name has to fit it.
   NAME_LIMIT = 255
@@ -43,14 +43,8 @@ class MoneyMoneyImport::Converter
     "mm-#{kind}-#{rowid}"
   end
 
-  # `own_account_numbers` carries account identifiers the family already knows
-  # from a provider sync. A bank account the person never added to Sure is still
-  # one of their accounts, and a booking that moves money to or from it is a
-  # transfer rather than a purchase.
-  def initialize(source, own_account_numbers: [])
+  def initialize(source)
     @source = source
-    @provider_own_account_numbers = Array(own_account_numbers)
-      .filter_map { |value| normalize_account_number(value) }
   end
 
   # Every record, in the order Family::DataImporter needs: accounts,
@@ -318,14 +312,14 @@ class MoneyMoneyImport::Converter
     end
 
     # MoneyMoney splits a booking into the payee (`name`) and the payment's own
-    # text (`purpose`) — the same two halves the bunq processor joins, only
+    # text (`purpose`) — the same two halves a synced payment carries, only
     # under different column names. Neither half is a usable title alone: the
     # purpose is often pure bookkeeping ("Kundennummer: …"), and the payee
     # alone collapses every invoice from one issuer into one name.
     #
     # A move between the account's own accounts keeps the purpose by itself:
     # the payee there is us, and the entry's account column already says which
-    # side it is. bunq decides that case from the counterparty IBAN, and so does
+    # side it is. A bank decides that case from the counterparty IBAN, and so does
     # this converter — see #own_account?.
     #
     # When the purpose does not fit the name column, the payee stays whole and
@@ -383,7 +377,7 @@ class MoneyMoneyImport::Converter
     # One merchant per distinct payee, the way a provider sync gives each payee
     # one. A blank payee has nothing to name a merchant by, and a move between
     # our own accounts is a transfer: a merchant named after one's own account
-    # is noise in the merchant list. That is the bunq processor's own-account
+    # is noise in the merchant list. That is the own-account
     # guard, applied with the only signal this export carries.
     def merchant_records
       @merchant_records ||= begin
@@ -417,7 +411,7 @@ class MoneyMoneyImport::Converter
     # Is this booking a move between the family's own accounts?
     #
     # MoneyMoney stores the counterparty's account number in the booking
-    # (`transactions.account`), which is the same signal the bunq processor
+    # (`transactions.account`), which is the same signal a synced payment
     # reads off the counterparty IBAN: a counterparty that is one of the
     # export's own accounts means the row is a transfer, not a purchase — and
     # both legs of an internal transfer match.
@@ -429,7 +423,7 @@ class MoneyMoneyImport::Converter
     # (blank, or the email MoneyMoney stores for a wallet) does the payee become
     # the signal.
     #
-    # Resolved once per conversion, like the bunq processor's IBAN set.
+    # Resolved once per conversion, so a family's accounts are read once.
     def own_account?(row)
       counterpart = normalize_account_number(row["counterpart_account"])
       return own_account_numbers.include?(counterpart) if account_identifier?(counterpart)
@@ -448,15 +442,14 @@ class MoneyMoneyImport::Converter
       @own_account_names ||= account_rows.filter_map { |row| row["name"].presence&.downcase }.to_set
     end
 
-    # The export's own account identifiers, IBAN or short number, plus the ones
-    # the family's provider connections reported. A value without digits is the
-    # email or handle MoneyMoney keys a wallet by, not an account number, so it
-    # cannot identify a transfer.
+    # The export's own account identifiers, IBAN or short number. A value without
+    # digits is the email or handle MoneyMoney keys a wallet by, not an account
+    # number, so it cannot identify a transfer.
     def own_account_numbers
       @own_account_numbers ||= begin
         from_export = account_rows.flat_map { |row| [ row["iban"], row["account"] ] }
 
-        (from_export + @provider_own_account_numbers)
+        from_export
           .filter_map { |value| normalize_account_number(value) }
           .select { |value| account_identifier?(value) }
           .to_set

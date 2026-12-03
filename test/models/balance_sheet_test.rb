@@ -350,11 +350,11 @@ class BalanceSheetTest < ActiveSupport::TestCase
   # summing them double counts what the bank balance already reflects.
   test "a bank-synced liability is reported at its cached bank balance" do
     card = create_account(name: "PayPal", balance: 19.66, accountable: CreditCard.new)
-    item = @family.bunq_items.create!(name: "bunq", api_key: "test")
-    bunq_account = BunqAccount.create!(bunq_item: item, name: "PayPal", account_number: nil, currency: "USD")
-    AccountProvider.create!(account: card, provider: bunq_account)
+    item = @family.fio_items.create!(name: "fio", token: "test")
+    fio_account = FioAccount.create!(fio_item: item, name: "PayPal", iban: nil, currency: "USD")
+    AccountProvider.create!(account: card, provider: fio_account)
     card.entries.create!(entryable: Transaction.new, date: Date.current, amount: -27.02,
-                         currency: "USD", name: "Gebühr", source: "bunq")
+                         currency: "USD", name: "Gebühr", source: "fio")
 
     sheet = BalanceSheet.new(@family.reload)
 
