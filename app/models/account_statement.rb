@@ -33,6 +33,8 @@ class AccountStatement < ApplicationRecord
   belongs_to :family
   belongs_to :account, optional: true
   belongs_to :suggested_account, class_name: "Account", optional: true
+  # Whose AI switch decides whether its search copy is made (Family#embedding_allowed_for?).
+  belongs_to :uploader, class_name: "User", optional: true
 
   # An import is as private as its statement, so a statement stays while any
   # import carries it. The foreign key refuses the DELETE too, for an import
@@ -112,18 +114,20 @@ class AccountStatement < ApplicationRecord
       user&.admin? || user&.member?
     end
 
-    def create_from_upload!(family:, account:, file:)
+    def create_from_upload!(family:, account:, file:, uploader: nil)
       prepared_upload = prepare_upload!(file)
-      create_from_prepared_upload!(family: family, account: account, prepared_upload: prepared_upload)
+      create_from_prepared_upload!(family:, account:, prepared_upload:, uploader:)
     end
 
-    def create_from_prepared_upload!(family:, account:, prepared_upload:)
+    # Without an uploader the statement gets no search copy until a PDF import reads it.
+    def create_from_prepared_upload!(family:, account:, prepared_upload:, uploader: nil)
       statement = nil
       duplicate = duplicate_for(family, prepared_upload)
       raise DuplicateUploadError, duplicate if duplicate
 
       statement = family.account_statements.build(
         account: account,
+        uploader: uploader,
         filename: prepared_upload.filename,
         content_type: prepared_upload.content_type,
         byte_size: prepared_upload.byte_size,
@@ -432,16 +436,7 @@ class AccountStatement < ApplicationRecord
   end
 
   def latest_reusable_pdf_import
-    pdf_imports.where.not(status: :failed).order(created_at: :desc).first
-  end
-
-  # A vault upload isn't an AI action, so indexing it (on an OpenAI store, sending the whole
-  # statement to OpenAI) needs `embed` available to the uploader and the uploader's own AI
-  # switch, checked here because Ai::Consent checks the switch only for chat and bills, and
-  # again by the job before anything is sent. A PDF import indexes without it: starting one is
-  # asking for AI (ProcessPdfJob).
-  def ai_indexing_allowed?(user)
-    user.present? && user.ai_enabled? && Ai.available?(:embed, family:, user:)
+    pdf_imports.where.not(status: %i[failed cancelled]).order(created_at: :desc).first
   end
 
   # Whether `amount` is the figure the statement text already gave for this
@@ -586,10 +581,9 @@ class AccountStatement < ApplicationRecord
     end
 
     def index_in_vector_store_later
-      user = Current.user
-      return unless ai_indexing_allowed?(user)
+      return unless uploader && family.embedding_allowed_for?(uploader)
 
-      IndexAccountStatementJob.perform_later(id, user.id)
+      IndexAccountStatementJob.perform_later(id)
     end
 
     # Never raises: the statement is already deleted. A copy left behind stays searchable, so it's

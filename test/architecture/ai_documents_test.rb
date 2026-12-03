@@ -5,6 +5,7 @@ require "test_helper"
 # asking user may read; and search_family_files is always listed, falling back to the vault's
 # metadata with the router's reason.
 class AiDocumentsTest < ActiveSupport::TestCase
+  ai_capsule!
   include ActiveJob::TestHelper
 
   setup do
@@ -16,10 +17,9 @@ class AiDocumentsTest < ActiveSupport::TestCase
     [ [ true, true, 1 ], [ false, true, 0 ], [ true, false, 0 ] ].each do |switch, embed, expected|
       clear_enqueued_jobs
       @user.stubs(:ai_enabled?).returns(switch)
-      Current.stubs(:user).returns(@user)
       embed ? use_ai_routes : use_ai_routes(embed: [])
 
-      statement(@family).save!
+      statement(@family, uploader: @user).save!
 
       assert_equal expected, enqueued_jobs.count { _1["job_class"] == "IndexAccountStatementJob" }, "switch #{switch}, embed #{embed}"
     end
@@ -82,22 +82,53 @@ class AiDocumentsTest < ActiveSupport::TestCase
 
   test "an uploaded file whose row can't be written is removed from the store again" do
     adapter = mock("adapter")
-    adapter.expects(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-1" }, error: nil))
+    adapter.expects(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-1", status: "bogus" }, error: nil))
     adapter.expects(:remove_file).with(store_id: "vs-1", file_id: "file-1")
     @family.stubs(:vector_store_adapter).returns(adapter)
     @family.stubs(:ensure_vector_store!).returns("vs-1")
-    @family.family_documents.stubs(:create!).raises(ActiveRecord::RecordInvalid)
 
     assert_raises(ActiveRecord::RecordInvalid) { @family.upload_document(file_content: "x", filename: "s.pdf") }
   end
 
   test "the indexing job sends nothing once the uploader has turned AI off" do
     use_ai_routes
+    record = statement(@family, uploader: @user).tap(&:save!)
+    @user.update!(ai_enabled: false)
+    AccountStatement.any_instance.expects(:index_in_vector_store!).never
+
+    IndexAccountStatementJob.perform_now(record.id)
+  end
+
+  test "a job queued before statements recorded their uploader checks the uploader it carries" do
+    use_ai_routes
     record = statement(@family).tap(&:save!)
     @user.update!(ai_enabled: false)
     AccountStatement.any_instance.expects(:index_in_vector_store!).never
 
     IndexAccountStatementJob.perform_now(record.id, @user.id)
+  end
+
+  test "with no uploader recorded, a statement is indexed only while someone in the family has AI on" do
+    use_ai_routes
+    record = statement(@family).tap(&:save!)
+    AccountStatement.any_instance.expects(:index_in_vector_store!).returns(true).once
+    IndexAccountStatementJob.perform_now(record.id)
+
+    @family.users.update_all(ai_enabled: false)
+    AccountStatement.any_instance.expects(:index_in_vector_store!).never
+    IndexAccountStatementJob.perform_now(record.id)
+  end
+
+  test "an uploaded document whose uploader turned AI off is marked failed and nothing is sent" do
+    use_ai_routes
+    document = @family.family_documents.create!(filename: "notes.txt", status: "pending", uploader: @user)
+    document.file.attach(io: StringIO.new("a note"), filename: "notes.txt", content_type: "text/plain")
+    @user.update!(ai_enabled: false)
+    Family.any_instance.expects(:index_document).never
+
+    IndexFamilyDocumentJob.perform_now(document)
+
+    assert_equal "error", document.reload.status
   end
 
   test "a copy already uploaded but still processing is polled again instead of uploaded twice" do
@@ -126,8 +157,8 @@ class AiDocumentsTest < ActiveSupport::TestCase
   end
 
   private
-    def statement(family)
-      family.account_statements.build(filename: "releve-#{SecureRandom.hex(4)}.pdf", content_type: "application/pdf", byte_size: 42,
+    def statement(family, uploader: nil)
+      family.account_statements.build(uploader:, filename: "releve-#{SecureRandom.hex(4)}.pdf", content_type: "application/pdf", byte_size: 42,
                                       checksum: SecureRandom.hex(16), content_sha256: SecureRandom.hex(32), source: :manual_upload,
                                       upload_status: :stored, review_status: :unmatched, currency: "USD").tap do
         _1.original_file.attach(io: StringIO.new("%PDF-1.4 fake"), filename: "releve.pdf", content_type: "application/pdf")

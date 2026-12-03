@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -68,11 +68,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.uuid "suggested_account_id"
     t.datetime "updated_at", null: false
     t.string "upload_status", default: "stored", null: false
+    t.uuid "uploader_id"
     t.index ["account_id", "period_start_on", "period_end_on"], name: "index_account_statements_on_account_period"
     t.index ["family_id", "checksum"], name: "index_account_statements_on_family_checksum"
     t.index ["family_id", "content_sha256"], name: "index_account_statements_on_family_content_sha256", unique: true, where: "(content_sha256 IS NOT NULL)"
     t.index ["family_id", "review_status"], name: "index_account_statements_on_family_review_status"
     t.index ["suggested_account_id", "review_status"], name: "index_account_statements_on_suggested_account_review"
+    t.index ["uploader_id"], name: "index_account_statements_on_uploader_id"
     t.check_constraint "account_last4_hint IS NULL OR char_length(account_last4_hint::text) <= 4", name: "chk_account_statements_account_last4_hint_length"
     t.check_constraint "account_name_hint IS NULL OR char_length(account_name_hint::text) <= 200", name: "chk_account_statements_account_name_hint_length"
     t.check_constraint "byte_size <= 26214400", name: "chk_account_statements_byte_size_max"
@@ -909,10 +911,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.string "provider_file_id"
     t.string "status", default: "pending", null: false
     t.datetime "updated_at", null: false
+    t.uuid "uploader_id"
     t.index ["account_id"], name: "index_family_documents_on_account_id"
     t.index ["family_id"], name: "index_family_documents_on_family_id"
     t.index ["provider_file_id"], name: "index_family_documents_on_provider_file_id"
     t.index ["status"], name: "index_family_documents_on_status"
+    t.index ["uploader_id"], name: "index_family_documents_on_uploader_id"
   end
 
   create_table "family_exports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -1407,6 +1411,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.string "amount_type_strategy", default: "signed_amount"
     t.string "category_col_label"
     t.string "checksum", limit: 64
+    t.string "claim"
     t.string "client_chunk_id", limit: 255
     t.string "col_sep", default: ","
     t.jsonb "column_mappings"
@@ -1440,6 +1445,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.integer "rows_to_skip", default: 0, null: false
     t.integer "sequence"
     t.string "signage_convention", default: "inflows_positive"
+    t.uuid "source_import_id"
     t.uuid "source_pdf_import_id"
     t.string "status"
     t.jsonb "summary", default: {}, null: false
@@ -1453,6 +1459,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.index ["import_session_id", "client_chunk_id"], name: "idx_imports_on_session_client_chunk", unique: true, where: "((import_session_id IS NOT NULL) AND (client_chunk_id IS NOT NULL))"
     t.index ["import_session_id", "sequence"], name: "idx_imports_on_session_sequence", unique: true, where: "((import_session_id IS NOT NULL) AND (sequence IS NOT NULL))"
     t.index ["import_session_id"], name: "index_imports_on_import_session_id"
+    t.index ["source_import_id"], name: "idx_imports_source_import_unique", unique: true, where: "(source_import_id IS NOT NULL)"
     t.check_constraint "checksum IS NULL OR length(checksum::text) = 64", name: "chk_imports_checksum_sha256_length"
     t.check_constraint "client_chunk_id IS NULL OR btrim(client_chunk_id::text) <> ''::text", name: "chk_imports_client_chunk_id_present"
     t.check_constraint "import_session_id IS NULL OR checksum IS NOT NULL", name: "chk_imports_session_checksum_present"
@@ -2218,6 +2225,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
     t.datetime "updated_at", null: false
     t.index ["entry_id"], name: "index_recurring_price_changes_on_entry_id"
     t.index ["recurring_transaction_id", "effective_on"], name: "idx_recurring_price_changes_identity", unique: true
+  end
+
+  create_table "recurring_transaction_suggestions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "user_id", null: false
+    t.uuid "recurring_transaction_id"
+    t.uuid "entry_id"
+    t.boolean "income", default: false, null: false
+    t.string "mode", null: false
+    t.string "status", default: "pending", null: false
+    t.jsonb "result"
+    t.string "error"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["entry_id"], name: "index_recurring_transaction_suggestions_on_entry_id"
+    t.index ["family_id", "created_at"], name: "idx_on_family_id_created_at_6dd3058987"
+    t.index ["family_id", "user_id", "entry_id", "income"], name: "idx_recurring_suggestions_pending_fill", unique: true, where: "(((status)::text = 'pending'::text) AND ((mode)::text = 'fill'::text))"
+    t.index ["family_id", "user_id", "recurring_transaction_id"], name: "idx_recurring_suggestions_pending_configure", unique: true, where: "(((status)::text = 'pending'::text) AND ((mode)::text = 'configure'::text))"
+    t.index ["family_id"], name: "index_recurring_transaction_suggestions_on_family_id"
+    t.index ["recurring_transaction_id"], name: "idx_on_recurring_transaction_id_508da50dc8"
+    t.index ["user_id"], name: "index_recurring_transaction_suggestions_on_user_id"
+    t.check_constraint "(recurring_transaction_id IS NOT NULL) <> (entry_id IS NOT NULL)", name: "recurring_transaction_suggestions_one_subject"
   end
 
   create_table "recurring_transactions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3208,6 +3237,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "account_statements", "accounts", column: "suggested_account_id", on_delete: :nullify
   add_foreign_key "account_statements", "accounts", on_delete: :nullify
   add_foreign_key "account_statements", "families", on_delete: :cascade
+  add_foreign_key "account_statements", "users", column: "uploader_id", on_delete: :nullify
   add_foreign_key "accounts", "families"
   add_foreign_key "accounts", "imports"
   add_foreign_key "accounts", "plaid_accounts"
@@ -3256,6 +3286,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "eval_samples", "eval_datasets"
   add_foreign_key "family_documents", "accounts", on_delete: :nullify
   add_foreign_key "family_documents", "families"
+  add_foreign_key "family_documents", "users", column: "uploader_id", on_delete: :nullify
   add_foreign_key "family_exports", "families"
   add_foreign_key "family_merchant_associations", "families"
   add_foreign_key "family_merchant_associations", "merchants"
@@ -3309,6 +3340,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "imports", "account_statements"
   add_foreign_key "imports", "families"
   add_foreign_key "imports", "import_sessions", column: ["import_session_id", "family_id"], primary_key: ["id", "family_id"], name: "fk_imports_session_family", on_delete: :cascade
+  add_foreign_key "imports", "imports", column: "source_import_id", on_delete: :nullify
   add_foreign_key "indexa_capital_accounts", "indexa_capital_items"
   add_foreign_key "indexa_capital_items", "families"
   add_foreign_key "insights", "families"
@@ -3352,6 +3384,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_27_120000) do
   add_foreign_key "recurring_occurrences", "recurring_transactions", on_delete: :cascade
   add_foreign_key "recurring_price_changes", "entries", on_delete: :nullify
   add_foreign_key "recurring_price_changes", "recurring_transactions", on_delete: :cascade
+  add_foreign_key "recurring_transaction_suggestions", "entries", on_delete: :cascade
+  add_foreign_key "recurring_transaction_suggestions", "families", on_delete: :cascade
+  add_foreign_key "recurring_transaction_suggestions", "recurring_transactions", on_delete: :cascade
+  add_foreign_key "recurring_transaction_suggestions", "users", on_delete: :cascade
   add_foreign_key "recurring_transactions", "accounts", column: "destination_account_id", on_delete: :cascade
   add_foreign_key "recurring_transactions", "accounts", on_delete: :cascade
   add_foreign_key "recurring_transactions", "categories", on_delete: :nullify

@@ -3,6 +3,7 @@ require "test_helper"
 # Every AI job runs on its lane's queue (Ai::Routes::QUEUES) and in that lane (Ai::Sequencer),
 # and the queue names live only in Ai::Routes.
 class AiLaneTest < ActiveSupport::TestCase
+  ai_capsule!
   class LaneJob < ApplicationJob
     def perform = Fiber[:ai_lane]
   end
@@ -11,8 +12,12 @@ class AiLaneTest < ActiveSupport::TestCase
     jobs = {
       AssistantResponseJob.new => :chat,
       ProcessPdfJob.new => :extract_pdf,
+      Ai::ToolJob.new(Assistant::Function::ImportBankStatement.name, users(:family_admin), {}) => :extract_pdf,
+      Ai::ToolJob.new(Assistant::Function::SearchFamilyFiles.name, users(:family_admin), {}) => :search_documents,
       IndexAccountStatementJob.new => :embed,
+      IndexFamilyDocumentJob.new => :embed,
       VectorStore::IndexStatusJob.new => :embed,
+      VectorStore::PurgeDocumentFileJob.new => :embed,
       VectorStore::RequeueIndexPollsJob.new => :embed,
       Ai::ShadowJob.new(:categorize) => :shadow_categorize
     }

@@ -95,10 +95,14 @@ class Import < ApplicationRecord
   belongs_to :account, optional: true
   belongs_to :account_statement, optional: true
   belongs_to :import_session, optional: true
+  # A tool's derived import keeps its source so a retry returns the same draft.
+  belongs_to :source_import, class_name: "Import", optional: true
 
   before_validation :set_default_number_format
   before_validation :ensure_utf8_encoding
   before_save :ensure_utf8_encoding
+  # A claim's kind lasts only as long as the claim: every write that leaves `importing` ends it.
+  before_save { self.claim = nil unless importing? }
   normalizes :client_chunk_id, with: ->(value) { value.strip.presence }
 
   scope :ordered, -> { order(created_at: :desc) }
@@ -115,6 +119,7 @@ class Import < ApplicationRecord
     pending: "pending",
     complete: "complete",
     importing: "importing",
+    cancelled: "cancelled",
     reverting: "reverting",
     revert_failed: "revert_failed",
     failed: "failed"
@@ -286,7 +291,7 @@ class Import < ApplicationRecord
       raise "Import is not publishable" unless publishable?
 
       previous_status = status
-      update! status: :importing, reread_token: token
+      update! status: :importing, reread_token: token, claim: "publish"
     end
 
     enqueued = begin

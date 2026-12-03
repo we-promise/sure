@@ -8,6 +8,22 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     ensure_tailwind_build
   end
 
+  test "the new import page lists your own recent uploads whose indexing failed" do
+    documents = @user.family.family_documents
+    documents.create!(filename: "failed-notes.txt", status: "error", uploader: @user, metadata: { "error" => "refused" })
+    documents.create!(filename: "old-failure.txt", status: "error", uploader: @user, updated_at: 8.days.ago)
+    documents.create!(filename: "ready-notes.txt", status: "ready", uploader: @user)
+    documents.create!(filename: "someone-elses.txt", status: "error", uploader: users(:family_member))
+
+    get new_import_url
+
+    assert_response :success
+    assert_select "li", text: "failed-notes.txt"
+    assert_select "li", text: "old-failure.txt", count: 0
+    assert_select "li", text: "ready-notes.txt", count: 0
+    assert_select "li", text: "someone-elses.txt", count: 0
+  end
+
   test "gets index" do
     get imports_url
 
@@ -188,9 +204,9 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     use_ai_routes
 
     family_document = family_documents(:tax_return)
-    Family.any_instance.expects(:upload_document).with do |file_content:, filename:, **|
-      assert_not_empty file_content
-      assert_equal "valid.csv", filename
+    Family.any_instance.expects(:upload_document_later).with do |file, uploader:|
+      assert_equal "valid.csv", file.original_filename
+      assert_equal @user, uploader
       true
     end.returns(family_document)
 
@@ -205,6 +221,25 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to new_import_url
     assert_equal I18n.t("imports.create.document_uploaded"), flash[:notice]
+  end
+
+  test "does not report success when the document indexing job is rejected" do
+    adapter = mock("vector_store_adapter")
+    adapter.stubs(:supported_extensions).returns(%w[.csv .pdf])
+    VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
+    Family.any_instance.expects(:upload_document_later).returns(false)
+
+    post imports_url, params: {
+      import: {
+        type: "DocumentImport",
+        import_file: file_fixture_upload("imports/valid.csv", "text/csv")
+      }
+    }
+
+    assert_redirected_to new_import_url
+    assert_nil flash[:notice]
+    assert_equal I18n.t("imports.create.document_upload_failed"), flash[:alert]
   end
 
   test "summary renders the import outcome for a pdf import" do
@@ -226,7 +261,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     VectorStore::Registry.stubs(:adapter).returns(adapter)
     use_ai_routes
 
-    @user.family.expects(:upload_document).never
+    @user.family.expects(:upload_document_later).never
 
     assert_difference "Import.count", 1 do
       assert_difference "AccountStatement.count", 1 do
@@ -336,6 +371,39 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("imports.pdf_import.review_flag.title")
     assert_includes response.body, CGI.escapeHTML(I18n.t("imports.pdf_import.review_flag.checks.reconciles"))
     assert_select "[data-turbo-confirm]"
+  end
+
+  test "a pdf import offers Stop only while processing, then shows the stopped copy" do
+    import = imports(:pdf)
+    import.pdf_file.attach(
+      io: StringIO.new(file_fixture("imports/sample_bank_statement.pdf").binread),
+      filename: "sample_bank_statement.pdf",
+      content_type: "application/pdf"
+    )
+    import.update!(status: :pending)
+
+    get import_url(import)
+    assert_select "form[action=?]", pdf_import_ai_processing_path(import), count: 0
+
+    import.update!(status: :importing, claim: "read")
+    get import_url(import)
+    assert_select "button", text: I18n.t("imports.pdf_import.stop")
+
+    delete pdf_import_ai_processing_path(import)
+    follow_redirect!
+
+    assert_response :success
+    assert_includes response.body, I18n.t("pdf_imports.ai_processings.destroy.stopped")
+  end
+
+  test "a stopped import has a stopped badge on the imports index" do
+    import = imports(:pdf)
+    import.update!(status: :cancelled)
+
+    get imports_url
+
+    assert_response :success
+    assert_includes response.body, I18n.t("imports.table.row.status.cancelled")
   end
 
   test "guest cannot create statement backed pdf import" do
@@ -598,7 +666,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
   test "a document upload by a user with AI off sends nothing to the vector store" do
     use_ai_routes
     @user.update!(ai_enabled: false)
-    Family.any_instance.expects(:upload_document).never
+    Family.any_instance.expects(:upload_document_later).never
 
     post imports_url, params: { import: { type: "DocumentImport", import_file: file_fixture_upload("imports/valid.csv", "text/csv") } }
 
@@ -635,6 +703,21 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to new_import_url
     assert_equal I18n.t("imports.create.invalid_document_file_type"), flash[:alert]
+  end
+
+  test "rejects an oversized document before queueing its indexing job" do
+    adapter = mock("vector_store_adapter")
+    adapter.stubs(:supported_extensions).returns(%w[.pdf .txt])
+    VectorStore::Registry.stubs(:adapter).returns(adapter)
+    use_ai_routes
+    file = uploaded_file(filename: "notes.txt", content_type: "text/plain", content: "x")
+    File.truncate(file.tempfile.path, Import::MAX_PDF_SIZE + 1)
+    Family.any_instance.expects(:upload_document_later).never
+
+    post imports_url, params: { import: { type: "DocumentImport", import_file: file } }
+
+    assert_redirected_to new_import_url
+    assert_equal I18n.t("imports.create.document_too_large", max_size: Import::MAX_PDF_SIZE / 1.megabyte), flash[:alert]
   end
 
   test "publishes import" do

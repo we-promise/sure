@@ -4,6 +4,7 @@ require "test_helper"
 # its tuning, the ways a route can't use, falling back on failed checks, flagging the best when
 # nothing passes, batches with no page limit, and OCR's two steps. Model calls through stub_ai.
 class Ai::PdfReadingTest < ActiveSupport::TestCase
+  ai_capsule!
   BAC_ROWS = [
     [ "2019-02-01", -24.5 ], [ "2019-02-01", -20.0 ], [ "2019-02-03", -30.0 ], [ "2019-02-04", 2575.0 ], [ "2019-02-11", 300.0 ],
     [ "2019-02-16", -50.0 ], [ "2019-02-17", -40.0 ], [ "2019-02-17", -78.34 ], [ "2019-02-18", 2575.0 ], [ "2019-02-18", -15.0 ],
@@ -197,6 +198,28 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
       assert_equal :text, outcome.way
       assert_equal false, outcome.checks.complete, "the blank second page may hold transactions"
       assert_not outcome.passed?
+    end
+  end
+
+  test "a page whose text layer holds only Unicode spaces counts as blank, with no unit built for it" do
+    reader = reading(@bac)
+    pages = [ "Statement body", " ", " 　\n" ]
+
+    units, _source, blank_pages = reader.send(:text_units, pages)
+
+    assert_equal [ 2, 3 ], blank_pages
+    assert_equal [ 1 ], units.map(&:first_page).uniq
+  end
+
+  test "a text layer whose scanned page holds only a no-break space keeps the extraction incomplete" do
+    stub_ai(:extract_pdf, returns: statement(BAC_ROWS))
+    DocumentFile::TextLayer.stubs(:pages).returns([ "Cardpayment-HighStPetrolStation", " " ])
+    DocumentFile::PageImages.stubs(:page_count).returns(2)
+
+    with_reading_routes(text_model) do
+      outcome = reading(@bac).extract(read_as: :text)
+
+      assert_equal false, outcome.checks.complete, "the second page may be a scan with transactions"
     end
   end
 

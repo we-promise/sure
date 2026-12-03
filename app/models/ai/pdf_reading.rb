@@ -256,7 +256,7 @@ class Ai::PdfReading
       limit = chunk_chars
       units, blank_pages = [], []
       pages.each_with_index do |text, index|
-        if text.strip.empty?
+        if text.blank?
           blank_pages << index + 1
           next
         end

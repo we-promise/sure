@@ -6,6 +6,7 @@ require "test_helper"
 # output. Stubbed through WebMock; the live cassettes are in
 # test/models/ai/live/.
 class AiTransportGenerateTest < ActiveSupport::TestCase
+  ai_capsule!
   JSON_HEADERS = { "Content-Type" => "application/json" }.freeze
   CHAT_URL = "https://llm.example.test/v1/chat/completions".freeze
   RESPONSES_URL = "https://api.openai.example.test/v1/responses".freeze
@@ -319,6 +320,17 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     stub_chat([ 503, { error: { message: "Service unavailable" }, detail: "earlier: image input is not supported" } ])
 
     assert_raises(Ai::Error::Upstream) { generate(json_mode: :none, endpoint: { max_retries: 0 }) }
+  end
+
+  test "a Stop during a retry's backoff sends no further request" do
+    requests = stub_chat([ 503, { error: { message: "Service unavailable" } } ], answer(FULL))
+    stopped = false
+    Ai::Transport::Base.any_instance.stubs(:sleep).with { stopped = true }
+
+    Ai::Sequencer.cancellable(-> { stopped }) do
+      assert_raises(Ai::Error::Cancelled) { generate(json_mode: :none, endpoint: { max_retries: 2 }) }
+    end
+    assert_equal 1, requests.size
   end
 
   private

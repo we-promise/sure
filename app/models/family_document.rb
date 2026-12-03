@@ -3,6 +3,8 @@ class FamilyDocument < ApplicationRecord
   # Optional: a tax return or a contract belongs to the family, not to one
   # account. Only a document that names an account is filtered on it.
   belongs_to :account, optional: true
+  # Who uploaded it from the imports page; nil for a statement's search copy.
+  belongs_to :uploader, class_name: "User", optional: true
 
   has_one_attached :file
 
@@ -42,15 +44,55 @@ class FamilyDocument < ApplicationRecord
     unlinked.or(where(account_id: Account.accessible_by(user).select(:id)))
             .where(status: "ready")
   }
+  scope :failed_uploads_by, ->(user) { where(uploader: user, status: "error", updated_at: 7.days.ago..) }
 
   # Watches an asynchronous index until it settles (VectorStore::IndexStatusJob). The enqueue runs
   # after commit, so a queue failure must not fail the insert: the row and its file are already in
   # the store and can be polled again.
   after_create_commit :poll_index_later, if: -> { status == "processing" }
 
-  # Recovery for a copy still `processing` whose poll was lost (the queue was down when it was
-  # created, or a requeue was rejected): polling again is harmless.
-  def self.requeue_index_polls = where(status: "processing").find_each(&:poll_index_later)
+  # An indexing job holds its pending row this long. After it, the job is presumed lost.
+  INDEXING_CLAIM_TTL = 1.hour
+
+  # Recovery for work whose job was lost: a copy still `processing` whose poll was lost (polling
+  # again is harmless), and an upload left pending with no live job, whether its enqueue raised or
+  # the queue lost the job.
+  def self.requeue_index_polls
+    where(status: "processing").find_each(&:poll_index_later)
+    where(status: "pending", updated_at: ...INDEXING_CLAIM_TTL.ago).find_each(&:index_again_later)
+  end
+
+  # Sends a kept upload to IndexFamilyDocumentJob again. The enqueue runs after the row lock is
+  # released, so a queue error lands here and the sweep goes on to the next row.
+  def index_again_later
+    resend = with_lock { status == "pending" && !indexing_claimed? && updated_at < INDEXING_CLAIM_TTL.ago }
+    IndexFamilyDocumentJob.perform_later(self) if resend
+  rescue StandardError => e
+    DebugLogEntry.capture(
+      category: "documents",
+      level: "warn",
+      message: "Couldn't queue a recovery index job for an uploaded document: #{e.class}",
+      source: "FamilyDocument#index_again_later",
+      family: family,
+      metadata: { family_document_id: id }
+    )
+  end
+
+  # Takes the pending row for one indexing job, so two deliveries never upload it twice. Returns
+  # false when the row is settled or another job's claim is still live.
+  def claim_for_indexing!
+    with_lock do
+      next false unless status == "pending" && !indexing_claimed?
+
+      update!(metadata: metadata.to_h.merge("indexing_since" => Time.current.iso8601))
+      true
+    end
+  end
+
+  def indexing_claimed?
+    since = metadata.to_h["indexing_since"]
+    since.present? && Time.iso8601(since) > INDEXING_CLAIM_TTL.ago
+  end
 
   def poll_index_later
     # A reread of the same document resumes a copy whose poll cap was reached while the provider
@@ -80,6 +122,34 @@ class FamilyDocument < ApplicationRecord
 
   def mark_error!(error_message = nil)
     update!(status: "error", metadata: (metadata || {}).merge("error" => error_message))
+  end
+
+  # A retry before the terminal status commits must still find the bytes; a poll keeps them until
+  # the store reports a settled status.
+  def purge_file_if_settled
+    return false unless file.attached? && status.in?(%w[ready unreadable error])
+
+    # Active Storage destroys the blob record before it deletes the stored file. If that delete
+    # raises, a retry would reload without an attachment and never remove the bytes. Delete the
+    # bytes first (service.delete is idempotent), then the records, so either failure is retryable.
+    file.blob.service.delete(file.blob.key)
+    file.purge
+    true
+  end
+
+  # Cleanup never changes the recorded result: a failed purge is retried by its own job.
+  def purge_settled_file
+    purge_file_if_settled
+  rescue StandardError => e
+    DebugLogEntry.capture(
+      category: "documents",
+      level: "warn",
+      message: "Couldn't purge the uploaded file for document: #{e.class}",
+      source: "FamilyDocument#purge_settled_file",
+      family: family,
+      metadata: { family_document_id: id }
+    )
+    VectorStore::PurgeDocumentFileJob.set(wait: 1.minute).perform_later(self)
   end
 
   def supported_extension?
