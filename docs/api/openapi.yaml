@@ -815,6 +815,7 @@ components:
       - start_date
       - end_date
       - name
+      - owner
       - currency
       - initialized
       - current
@@ -832,6 +833,21 @@ components:
           format: date
         name:
           type: string
+        owner:
+          type: object
+          nullable: true
+          description: 'Null for the household budget. For a personal budget, the
+            family member it belongs to: the caller, or a member who shared their
+            budget with the caller.'
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
         currency:
           type: string
         initialized:
@@ -867,6 +883,7 @@ components:
       - start_date
       - end_date
       - name
+      - owner
       - currency
       - initialized
       - current
@@ -884,6 +901,21 @@ components:
           format: date
         name:
           type: string
+        owner:
+          type: object
+          nullable: true
+          description: 'Null for the household budget. For a personal budget, the
+            family member it belongs to: the caller, or a member who shared their
+            budget with the caller.'
+          required:
+          - id
+          - name
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
         currency:
           type: string
         initialized:
@@ -1970,6 +2002,33 @@ components:
           type: boolean
           description: Whether the transaction has been split; its amount is then
             carried by its split children.
+        investment_activity_label:
+          type: string
+          nullable: true
+          description: Investment activity of a brokerage cash row, such as Dividend,
+            Interest or Fee
+        provider_type:
+          type: string
+          nullable: true
+          description: The importing provider's type for the row, such as IBKR's "Withholding
+            Tax", when one is recorded. For CoinSpot, Sure sets it from the kind of
+            movement.
+        security_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Sure security the row relates to (for example the one that
+            paid a dividend), when the importer recorded it. GET /api/v1/securities/{id}
+            finds it only if an account holds or has traded it.
+        exchange_rate:
+          type: number
+          nullable: true
+          description: Rate from the transaction's currency to the account's currency
+            stored on it. Null when none is stored or the transaction is in the account's
+            currency.
+        amount_currency:
+          type: string
+          description: Currency of the amount, always the same as currency on a transaction.
         account:
           "$ref": "#/components/schemas/Account"
         category:
@@ -3214,6 +3273,28 @@ components:
         investment_activity_label:
           type: string
           nullable: true
+        fee:
+          type: string
+          description: Fee charged on the trade, formatted like price
+        fee_decimal:
+          type: string
+          description: Fee as the exact stored, unrounded, locale-independent decimal
+            string. A purchase fee adds to the cost and a sale fee comes off the proceeds
+        exchange_rate:
+          type: number
+          nullable: true
+          description: Rate to the account's currency stored on the trade, such as
+            one reported by the provider. The cost basis applies it to price and fee,
+            from currency; the cash balance applies it to amount, from amount_currency.
+            The two match unless an edit changed only the amount's currency. It was
+            recorded for currency; when amount_currency differs, the cash balance
+            reuses it unchanged. Null when none is stored or both currencies are the
+            account's.
+        amount_currency:
+          type: string
+          description: Currency of the trade's amount (the entry's), which the cash
+            balance converts from with exchange_rate. It can differ from currency,
+            the trade's own.
         lot_source_trade_id:
           type: string
           format: uuid
@@ -3455,6 +3536,7 @@ components:
       - price_amount
       - currency
       - provisional
+      - carried_forward
       - security
       - created_at
       - updated_at
@@ -3475,6 +3557,11 @@ components:
           type: string
         provisional:
           type: boolean
+        carried_forward:
+          type: boolean
+          description: 'The price repeats an earlier one: no quote was available for
+            this date. A non-provisional price stored before this field was added
+            reads false even when it repeats an earlier one'
         security:
           type: object
           required:
@@ -5042,7 +5129,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       responses:
@@ -5193,13 +5281,15 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: include_disabled
         in: query
         required: false
-        description: Include disabled accounts in the response. Defaults to false.
+        description: 'Include disabled accounts in the response: true or false (also
+          1 or 0, any case). Defaults to false; any other value returns 422.'
         schema:
           type: boolean
       responses:
@@ -5209,6 +5299,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/AccountCollection"
+        '422':
+          description: invalid include_disabled
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
   "/api/v1/accounts/{id}":
     parameters:
     - name: id
@@ -5228,7 +5324,8 @@ paths:
       - name: include_disabled
         in: query
         required: false
-        description: Allow retrieving a disabled account. Defaults to false.
+        description: 'Allow retrieving a disabled account: true or false (also 1 or
+          0, any case). Defaults to false; any other value returns 422.'
         schema:
           type: boolean
       responses:
@@ -5252,6 +5349,12 @@ paths:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
           description: account not found
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: invalid include_disabled
           content:
             application/json:
               schema:
@@ -5643,7 +5746,8 @@ paths:
       - Auth
       description: Authenticates with email/password and links the SSO identity from
         a previously issued linking code. Creates an OidcIdentity, logs the link via
-        SsoAuditLog, and issues mobile OAuth tokens.
+        SsoAuditLog, and issues mobile OAuth tokens. The provider must remain enabled
+        and its trusted issuer must still match the linking code.
       parameters: []
       responses:
         '200':
@@ -5697,7 +5801,7 @@ paths:
                 - "$ref": "#/components/schemas/ErrorResponse"
                 - "$ref": "#/components/schemas/MfaRequiredResponse"
         '403':
-          description: SSO identity removed by an administrator
+          description: SSO identity removed, provider disabled, or issuer changed
           content:
             application/json:
               schema:
@@ -5730,9 +5834,10 @@ paths:
       - Auth
       description: Creates a new user and family from a previously issued linking
         code. Links the SSO identity via OidcIdentity, logs the JIT account creation
-        via SsoAuditLog, and issues mobile OAuth tokens. The linking code must have
-        allow_account_creation enabled. The first user on a fresh instance is assigned
-        the super_admin role; later family creators are assigned an admin-capable
+        via SsoAuditLog, and issues mobile OAuth tokens. The provider must remain
+        enabled and its trusted issuer must match the linking code. The linking code
+        must have allow_account_creation enabled. The first user on a fresh instance
+        is assigned the super_admin role; later family creators are assigned an admin-capable
         role.
       parameters: []
       responses:
@@ -5785,7 +5890,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '403':
-          description: SSO identity removed or account creation disabled
+          description: SSO identity removed, provider disabled, issuer changed, or
+            account creation disabled
           content:
             application/json:
               schema:
@@ -5906,33 +6012,36 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: account_id
         in: query
         required: false
-        description: Filter by account ID
+        description: Filter by account ID. Must be a UUID; anything else returns 422.
         schema:
           type: string
           format: uuid
       - name: currency
         in: query
         required: false
-        description: Filter by currency code
+        description: Filter by ISO 4217 currency code, in any case
         schema:
           type: string
       - name: start_date
         in: query
         required: false
-        description: Filter balances from this date
+        description: Filter balances on or after this date (YYYY-MM-DD; anything else
+          returns 422)
         schema:
           type: string
           format: date
       - name: end_date
         in: query
         required: false
-        description: Filter balances until this date
+        description: Filter balances on or before this date (YYYY-MM-DD; anything
+          else returns 422)
         schema:
           type: string
           format: date
@@ -6018,7 +6127,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: budget_id
@@ -6133,7 +6243,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: start_date
@@ -6319,13 +6430,15 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: roots_only
         in: query
         required: false
-        description: Return only root categories (no parent)
+        description: Return only root categories (no parent). Accepts true, false,
+          1 or 0
         schema:
           type: boolean
       - name: parent_id
@@ -6342,6 +6455,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/CategoryCollection"
+        '422':
+          description: invalid filter
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
     post:
       summary: Create category
       tags:
@@ -6642,7 +6761,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       responses:
@@ -7749,6 +7869,8 @@ paths:
   "/api/v1/holdings":
     get:
       summary: List holdings
+      description: Holdings are ordered by date, then by holding ID for rows on the
+        same date.
       tags:
       - Holdings
       security:
@@ -7763,7 +7885,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: account_id
@@ -7772,6 +7895,7 @@ paths:
         description: Filter by account ID
         schema:
           type: string
+          format: uuid
       - name: account_ids
         in: query
         required: false
@@ -7780,6 +7904,7 @@ paths:
           type: array
           items:
             type: string
+            format: uuid
       - name: date
         in: query
         required: false
@@ -7807,6 +7932,7 @@ paths:
         description: Filter by security ID
         schema:
           type: string
+          format: uuid
       responses:
         '200':
           description: holdings paginated
@@ -7821,7 +7947,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: invalid date filter
+          description: invalid id filter
           content:
             application/json:
               schema:
@@ -8122,7 +8248,9 @@ paths:
   "/api/v1/imports":
     get:
       summary: List imports
-      description: List all imports for the user's family with pagination and filtering.
+      description: List the family's imports the user can view, with pagination and
+        filtering. An import made from an account statement is as private as that
+        statement, so it is left out for users who cannot view the statement.
       tags:
       - Imports
       security:
@@ -8137,7 +8265,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: status
@@ -8180,6 +8309,12 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ImportCollection"
+        '422':
+          description: invalid filter
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
     post:
       summary: Create import
       description: Create a new import from raw CSV content, inline Sure NDJSON content,
@@ -8254,9 +8389,19 @@ paths:
                   description: Account ID to import into. Must be an account the API
                     user can write to
                 publish:
-                  type: string
-                  description: Set to "true" to automatically queue for processing
-                    if configuration is valid
+                  anyOf:
+                  - type: boolean
+                    nullable: true
+                  - type: integer
+                    enum:
+                    - 0
+                    - 1
+                  - type: string
+                    pattern: "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\\s*$"
+                  description: 'true to queue the import for processing if its configuration
+                    is valid: true or false (also 1 or 0, any case); null is the same
+                    as leaving it out. Any other value returns 422 and creates no
+                    import.'
                 date_col_label:
                   type: string
                   description: CSV imports only. Header name for the date column
@@ -8368,9 +8513,19 @@ paths:
                   description: Account ID to import into. Must be an account the API
                     user can write to
                 publish:
-                  type: string
-                  description: Set to "true" to automatically queue for processing
-                    if configuration is valid
+                  anyOf:
+                  - type: boolean
+                    nullable: true
+                  - type: integer
+                    enum:
+                    - 0
+                    - 1
+                  - type: string
+                    pattern: "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\\s*$"
+                  description: 'true to queue the import for processing if its configuration
+                    is valid: true or false (also 1 or 0, any case); null is the same
+                    as leaving it out. Any other value returns 422 and creates no
+                    import.'
                 date_col_label:
                   type: string
                   description: CSV imports only. Header name for the date column
@@ -8461,6 +8616,7 @@ paths:
       summary: Retrieve an import
       description: Retrieve detailed information about a specific import, including
         configuration, row statistics, and SureImport readback verification when available.
+        An import made from an account statement the user cannot view returns 404.
       tags:
       - Imports
       security:
@@ -8473,7 +8629,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ImportResponse"
         '404':
-          description: import not found
+          description: import not found, or made from a statement the user cannot
+            view
           content:
             application/json:
               schema:
@@ -8489,7 +8646,8 @@ paths:
     get:
       summary: List import row diagnostics
       description: List sanitized import rows with validation errors and mapping resolution
-        state.
+        state. An import made from an account statement the user cannot view returns
+        404.
       tags:
       - Imports
       security:
@@ -8504,7 +8662,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       responses:
@@ -8527,7 +8686,8 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '404':
-          description: import not found
+          description: import not found, or made from a statement the user cannot
+            view
           content:
             application/json:
               schema:
@@ -9063,7 +9223,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: status
@@ -9073,8 +9234,11 @@ paths:
         schema:
           type: string
           enum:
+          - suggested
           - active
+          - paused
           - inactive
+          - ended
       - name: account_id
         in: query
         required: false
@@ -9084,7 +9248,7 @@ paths:
           format: uuid
       responses:
         '200':
-          description: recurring transactions listed
+          description: recurring transactions filtered by status
           content:
             application/json:
               schema:
@@ -9096,7 +9260,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: validation error - malformed account filter
+          description: validation error - unknown status
           content:
             application/json:
               schema:
@@ -9372,7 +9536,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: account_id
@@ -9478,7 +9643,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: rule_id
@@ -9605,7 +9771,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: resource_type
@@ -9703,7 +9870,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: ticker
@@ -9815,7 +9983,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: security_id
@@ -9850,6 +10019,13 @@ paths:
         required: false
         description: Filter by provisional price status. When supplied, must be true
           or false.
+        schema:
+          type: boolean
+      - name: carried_forward
+        in: query
+        required: false
+        description: Filter by whether the price repeats an earlier one rather than
+          being a quote for its date. When supplied, must be true or false.
         schema:
           type: boolean
       responses:
@@ -10079,6 +10255,9 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/Split"
+        '422':
+          description: a part of the split is linked as a transfer; remove that transfer
+            first
       requestBody:
         content:
           application/json:
@@ -10094,6 +10273,9 @@ paths:
       responses:
         '204':
           description: split removed
+        '422':
+          description: a part of the split is linked as a transfer; remove that transfer
+            first
         '404':
           description: transaction is not split
   "/api/v1/syncs":
@@ -10115,7 +10297,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       responses:
@@ -10355,7 +10538,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: account_id
@@ -10364,6 +10548,7 @@ paths:
         description: Filter by account ID
         schema:
           type: string
+          format: uuid
       - name: account_ids
         in: query
         required: false
@@ -10372,6 +10557,7 @@ paths:
           type: array
           items:
             type: string
+            format: uuid
       - name: start_date
         in: query
         required: false
@@ -10400,7 +10586,7 @@ paths:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
         '422':
-          description: invalid date filter
+          description: invalid id filter
           content:
             application/json:
               schema:
@@ -10692,57 +10878,65 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: account_id
         in: query
         required: false
-        description: Filter by account ID
+        description: Filter by account ID. With account_ids, only ids in both match.
         schema:
           type: string
+          format: uuid
       - name: category_id
         in: query
         required: false
-        description: Filter by category ID
+        description: Filter by category ID (subcategories are not included). With
+          category_ids, only ids in both match.
         schema:
           type: string
+          format: uuid
       - name: merchant_id
         in: query
         required: false
-        description: Filter by merchant ID
+        description: Filter by merchant ID. With merchant_ids, only ids in both match.
         schema:
           type: string
+          format: uuid
       - name: start_date
         in: query
         required: false
-        description: Filter transactions from this date
+        description: Filter transactions from this date (inclusive)
         schema:
           type: string
           format: date
       - name: end_date
         in: query
         required: false
-        description: Filter transactions until this date
+        description: Filter transactions until this date (inclusive)
         schema:
           type: string
           format: date
       - name: min_amount
         in: query
         required: false
-        description: Filter by minimum amount
+        description: Minimum signed amount, inclusive (inflows are negative); at most
+          20 digits written out, or 422
         schema:
           type: number
       - name: max_amount
         in: query
         required: false
-        description: Filter by maximum amount
+        description: Maximum signed amount, inclusive; at most 20 digits written out,
+          or 422
         schema:
           type: number
       - name: type
         in: query
         required: false
-        description: Filter by transaction type
+        description: income lists negative amounts and expense positive ones, transfers
+          included; case is ignored
         schema:
           type: string
           enum:
@@ -10751,7 +10945,8 @@ paths:
       - name: search
         in: query
         required: false
-        description: Search by name, notes, or merchant name
+        description: Search by name, notes, or merchant name; surrounding spaces are
+          ignored
         schema:
           type: string
       - name: account_ids
@@ -10762,6 +10957,7 @@ paths:
           type: array
           items:
             type: string
+            format: uuid
       - name: category_ids
         in: query
         required: false
@@ -10770,6 +10966,7 @@ paths:
           type: array
           items:
             type: string
+            format: uuid
       - name: merchant_ids
         in: query
         required: false
@@ -10778,14 +10975,45 @@ paths:
           type: array
           items:
             type: string
+            format: uuid
       - name: tag_ids
         in: query
         required: false
-        description: Filter by tag IDs
+        description: Transactions carrying any of these tags
         schema:
           type: array
           items:
             type: string
+            format: uuid
+      - name: budget_id
+        in: query
+        required: false
+        description: 'Only rows the budget''s category drill-down on the web lists:
+          transactions in the budget period, on the accounts its spending is computed
+          from (the owner''s report accounts for a personal budget, the caller''s
+          for the household budget), using the totals'' rules for posted, non-future,
+          non-excluded transactions, tax-advantaged accounts and internal investment
+          movements, and limited to accounts the caller can access. Must be a budget
+          the caller can see; returns 404 otherwise.'
+        schema:
+          type: string
+          format: uuid
+      - name: exclude_split_parents
+        in: query
+        required: false
+        description: When true, leave out transactions that have been split (their
+          split children are still listed).
+        schema:
+          type: boolean
+      - name: excluded
+        in: query
+        required: false
+        description: Filters on the entry excluded flag only. false lists entries
+          not flagged excluded; true lists only flagged ones, split parents included.
+          Without budget_id, omit to list both. With budget_id, reporting rules already
+          exclude flagged entries.
+        schema:
+          type: boolean
       responses:
         '200':
           description: transactions filtered by date range
@@ -10793,6 +11021,18 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/TransactionCollection"
+        '404':
+          description: budget not found or not visible to the caller
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: 'invalid filter: a date that is not YYYY-MM-DD'
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
     post:
       summary: Create transaction
       tags:
@@ -10877,9 +11117,19 @@ paths:
                       description: Optional source namespace for external_id. Requires
                         external_id and defaults to api when external_id is provided
                     user_modified:
-                      type: boolean
-                      description: Whether provider syncs should preserve user-supplied
-                        transaction changes
+                      anyOf:
+                      - type: boolean
+                        nullable: true
+                      - type: integer
+                        enum:
+                        - 0
+                        - 1
+                      - type: string
+                        pattern: "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\\s*$"
+                      description: 'Whether provider syncs should preserve user-supplied
+                        transaction changes: true or false (also 1 or 0, any case);
+                        null is the same as leaving it out. Any other value returns
+                        422 and writes nothing.'
                     tag_ids:
                       type: array
                       items:
@@ -11004,9 +11254,19 @@ paths:
                       description: Array of tag IDs to assign. Omit to preserve existing
                         tags; use [] to clear all tags.
                     user_modified:
-                      type: boolean
-                      description: Whether provider syncs should preserve user-supplied
-                        transaction changes
+                      anyOf:
+                      - type: boolean
+                        nullable: true
+                      - type: integer
+                        enum:
+                        - 0
+                        - 1
+                      - type: string
+                        pattern: "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\\s*$"
+                      description: 'Whether provider syncs should preserve user-supplied
+                        transaction changes: true or false (also 1 or 0, any case);
+                        null is the same as leaving it out. Any other value returns
+                        422 and writes nothing.'
         required: true
     delete:
       summary: Delete a transaction
@@ -11033,6 +11293,13 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"
+        '422':
+          description: the transaction is split and a part is linked as a transfer;
+            remove that transfer first
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
   "/api/v1/transfers":
     get:
       summary: List transfers
@@ -11050,7 +11317,8 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: status
@@ -11256,27 +11524,30 @@ paths:
       - name: per_page
         in: query
         required: false
-        description: 'Items per page (default: 25, max: 100)'
+        description: 'Items per page (default: 25, max: 100; larger values are capped
+          at 100)'
         schema:
           type: integer
       - name: account_id
         in: query
         required: false
-        description: Filter by account ID
+        description: Filter by account ID. Must be a UUID; anything else returns 422.
         schema:
           type: string
           format: uuid
       - name: start_date
         in: query
         required: false
-        description: Filter valuations from this date
+        description: Filter valuations on or after this date (YYYY-MM-DD; anything
+          else returns 422)
         schema:
           type: string
           format: date
       - name: end_date
         in: query
         required: false
-        description: Filter valuations until this date
+        description: Filter valuations on or before this date (YYYY-MM-DD; anything
+          else returns 422)
         schema:
           type: string
           format: date
@@ -11355,21 +11626,40 @@ paths:
                       type: string
                       description: Additional notes
                     upsert:
-                      type: boolean
+                      anyOf:
+                      - type: boolean
+                        nullable: true
+                      - type: integer
+                        enum:
+                        - 0
+                        - 1
+                      - type: string
+                        pattern: "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\\s*$"
                       description: Nested alternative to the top-level response-status
                         flag. Top-level upsert takes precedence when both are provided.
+                        true or false (also 1 or 0, any case); null is the same as
+                        leaving it out; any other value returns 422.
                   required:
                   - account_id
                   - amount
                   - date
                 upsert:
-                  type: boolean
+                  anyOf:
+                  - type: boolean
+                    nullable: true
+                  - type: integer
+                    enum:
+                    - 0
+                    - 1
+                  - type: string
+                    pattern: "^\\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\\s*$"
                   description: Response-status signal only. When true and a same-account
                     same-date valuation exists before the request, the endpoint returns
                     200 OK instead of 201 Created. The underlying reconciliation write
                     path is unchanged; this flag does not add duplicate-prevention
                     or safe-retry guarantees beyond existing same-date reconciliation
-                    behavior.
+                    behavior. true or false (also 1 or 0, any case); null is the same
+                    as leaving it out; any other value returns 422 and writes nothing.
               required:
               - valuation
         required: true

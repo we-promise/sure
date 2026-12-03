@@ -78,7 +78,7 @@ x-rails-env: &rails_env
   # it already runs with (the old default if you never set one), or data
   # already encrypted under keys derived from it becomes unreadable. See
   # "Upgrading an install that is already running" in docs/hosting/docker.md.
-  SECRET_KEY_BASE: "${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in your .env file. Existing install: copy the value from your previous compose.yml, do not generate a new one. New install: openssl rand -hex 64}"
+  SECRET_KEY_BASE: "${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in your .env file. New install: openssl rand -hex 64. Existing install: keep the key it already runs with, do not generate a new one; see https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md#upgrading-an-install-that-is-already-running-keep-your-secret_key_base}"
   # Optional but recommended: set these explicitly instead of relying on the
   # SECRET_KEY_BASE auto-derivation fallback. Generate with: bin/rails db:encryption:init
   # Set all three or none. Adding them to an instance that already has data
@@ -94,6 +94,9 @@ x-rails-env: &rails_env
   REDIS_URL: redis://redis:6379/1
   # Seconds a missed scheduled job may run late (default 600); see docs/hosting/docker.md
   SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}
+  # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
+  LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
+  LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
   # MCP server endpoint — enables /mcp for external AI assistants (e.g. Claude, GPT).
   # Set both values to activate. MCP_USER_EMAIL must match an existing user's email.
   # External AI clients should connect via Pipelock (port 8889) for scanning.
@@ -234,6 +237,9 @@ services:
       - "11434:11434"
     environment:
       - OLLAMA_KEEP_ALIVE=1h
+      # Must cover LLM_CONTEXT_WINDOW plus tool definitions and the reply;
+      # Ollama's 4096-token default truncates requests silently (see docs/hosting/ai.md).
+      - OLLAMA_CONTEXT_LENGTH=${OLLAMA_CONTEXT_LENGTH:-16384}
     healthcheck:
       test: ["CMD", "ollama", "list"]
       interval: 5s
@@ -380,11 +386,24 @@ services:
     networks:
       - sure_net
 
+  db-version-check:
+    image: alpine:3.23
+    restart: "no"
+    volumes:
+      - postgres-data:/pgdata:ro
+      - ./bin/db-version-check.sh:/db-version-check.sh:ro
+    command: sh /db-version-check.sh /pgdata 18
+    networks:
+      - sure_net
+
   db:
-    image: pgvector/pgvector:pg16-trixie
+    image: pgvector/pgvector:pg18-trixie
+    depends_on:
+      db-version-check:
+        condition: service_completed_successfully
     restart: unless-stopped
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     environment:
       <<: *db_env
     healthcheck:
