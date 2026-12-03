@@ -204,10 +204,10 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_equal 1, requests.size
   end
 
-  test "an answer that never parses is InvalidOutput" do
+  test "an answer that never parses is NotJson, a kind of InvalidOutput" do
     stub_chat(answer("no"), answer("nope"))
 
-    assert_raises(Ai::Error::InvalidOutput) { generate(json_mode: :strict) }
+    assert_raises(Ai::Error::NotJson) { generate(json_mode: :strict) }
   end
 
   test "the Responses API takes the strict schema and the effort as reasoning.effort" do
