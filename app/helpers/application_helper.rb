@@ -227,7 +227,7 @@ module ApplicationHelper
   # is blank or not a number, and the decimals to show it with: at least the
   # currency's, more when the value has them, so saving unchanged keeps it.
   def money_field_value(raw, currency: Current.family.currency, min_precision: nil)
-    min_precision = [ Money::Currency.new(currency).default_precision, min_precision.to_i ].max
+    min_precision = money_field_display_precision(Money::Currency.new(currency), min_precision: min_precision)
     amount = BigDecimal(raw.to_s)
     # An exponent far outside any amount ("1e-1000000000") is not one, and
     # writing it out in plain notation would take a string of that length.
@@ -236,6 +236,16 @@ module ApplicationHelper
     [ amount, [ amount_decimals(amount), min_precision ].max ]
   rescue ArgumentError, TypeError
     [ nil, min_precision ]
+  end
+
+  # The decimals a money field shows: the caller's precision when given, else
+  # its currency's, raised to min_precision (a saved amount's decimals, kept
+  # whatever currency the field follows). money_field_controller applies the
+  # same rule after a currency switch (#withMinPrecision).
+  def money_field_display_precision(currency, precision: nil, min_precision: nil)
+    return precision if precision.present?
+
+    [ currency.default_precision, min_precision.to_i ].max
   end
 
   # A saved amount as the field's text with the given decimals, rounded as a
