@@ -14,10 +14,11 @@ metadata:
     - All major category types
     - Both US and European merchants
     - Representative edge cases
+    - Generic bank text whose merchant is known (merchant_field)
 
     Difficulty distribution:
     - easy: 20 samples
-    - medium: 15 samples
+    - medium: 25 samples (10 of them merchant_field)
     - hard: 10 samples
     - edge_case: 5 samples
 
@@ -767,3 +768,124 @@ samples:
       description: "TXN*89234*AUTH"
     expected:
       category_name: null
+
+  # Generic bank text; the merchant names the business (#5209)
+  - id: cat_light_merchant_001
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_001
+      amount: 15.49
+      classification: expense
+      description: "POS DEBIT 4411"
+      merchant: "Netflix"
+    expected:
+      category_name: "Streaming Services"
+
+  - id: cat_light_merchant_002
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_002
+      amount: 52.30
+      classification: expense
+      description: "CARD PURCHASE 03/14"
+      merchant: "Shell"
+    expected:
+      category_name: "Gas & Fuel"
+
+  - id: cat_light_merchant_003
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_003
+      amount: 6.75
+      classification: expense
+      description: "DEBIT CARD PURCHASE"
+      merchant: "Starbucks"
+    expected:
+      category_name: "Coffee Shops"
+
+  - id: cat_light_merchant_004
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_004
+      amount: 24.99
+      classification: expense
+      description: "ACH DEBIT 0012345"
+      merchant: "Planet Fitness"
+    expected:
+      category_name: "Gym & Fitness"
+
+  - id: cat_light_merchant_005
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_005
+      amount: 18.42
+      classification: expense
+      description: "POS PURCHASE 7781"
+      merchant: "Walgreens"
+    expected:
+      category_name: "Pharmacy"
+
+  - id: cat_light_merchant_006
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_006
+      amount: 89.99
+      classification: expense
+      description: "RECURRING PAYMENT"
+      merchant: "Comcast Xfinity"
+    expected:
+      category_name: "Utilities"
+
+  - id: cat_light_merchant_007
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_007
+      amount: 412.60
+      classification: expense
+      description: "ONLINE PAYMENT"
+      merchant: "Delta Air Lines"
+    expected:
+      category_name: "Flights"
+
+  - id: cat_light_merchant_008
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_008
+      amount: 23.18
+      classification: expense
+      description: "VISA PURCHASE 5512"
+      merchant: "Uber"
+    expected:
+      category_name: "Rideshare"
+
+  - id: cat_light_merchant_009
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_009
+      amount: 67.85
+      classification: expense
+      description: "CARD 4421 PURCHASE"
+      merchant: "Trader Joe's"
+    expected:
+      category_name: "Groceries"
+
+  - id: cat_light_merchant_010
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_010
+      amount: 11.29
+      classification: expense
+      description: "POS DEBIT 9910"
+      merchant: "Burger King"
+    expected:
+      category_name: "Fast Food"
