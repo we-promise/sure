@@ -129,6 +129,11 @@ class CreditCard < ApplicationRecord
     minimum_payment ? Money.new(minimum_payment, account.currency) : nil
   end
 
+  # A percentage rule that can ask for a payment; a 0% rule with no floor never does.
+  def percentage_minimum?
+    minimum_payment_percent.present? && (minimum_payment_percent.positive? || minimum_payment_floor.to_d.positive?)
+  end
+
   # The minimum due on a statement of `balance`. With a percentage set it is
   # that share of the balance, truncated to the cent as banks print it, raised
   # to the floor but never above the balance; a 0% minimum with no floor is no
@@ -156,9 +161,9 @@ class CreditCard < ApplicationRecord
 
   # Whether the stored minimum is the bank's for the statement closed by
   # `as_of`: the figure Plaid last wrote, on a card still linked to Plaid, for
-  # a statement Plaid dates no earlier than that close, give or take the close
-  # tolerance. A minimum typed by hand, or one left from an earlier statement,
-  # is not. Worked out once per date per load.
+  # a statement Plaid dates from that close up to the next one, give or take
+  # the close tolerance. A minimum typed by hand, or one from an earlier or a
+  # later statement, is not. Worked out once per date per load.
   def provider_reported_minimum?(as_of: Date.current)
     @provider_reported_minimum ||= {}
     return @provider_reported_minimum[as_of] if @provider_reported_minimum.key?(as_of)
@@ -283,8 +288,8 @@ class CreditCard < ApplicationRecord
   # costs if the payment misses that date.
   #
   # nil without an APR, when an entry is in another currency, or when the
-  # balance records have not been built yet or end before an entry up to the
-  # cycle's last day.
+  # balance records have not been built yet, end before an entry up to the
+  # cycle's last day, or are missing behind a printed balance.
   def cycle_interest_money(last_close:, as_of: Date.current)
     return nil if apr.blank? || !statement_cycle_configured?
 
@@ -373,7 +378,11 @@ class CreditCard < ApplicationRecord
       return false if issued_on.blank?
 
       last_close = last_statement_close_date(as_of: as_of)
-      last_close.nil? || Date.parse(issued_on.to_s) >= last_close - STATEMENT_CLOSE_TOLERANCE_DAYS
+      return true if last_close.nil?
+
+      issued = Date.parse(issued_on.to_s)
+      issued >= last_close - STATEMENT_CLOSE_TOLERANCE_DAYS &&
+        issued < close_after(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS
     rescue Date::Error
       false
     end
@@ -593,7 +602,8 @@ class CreditCard < ApplicationRecord
     # balance already includes the credits posted that day; on a card they are
     # its inflows, so adding them back gives the balance a payment does not
     # reduce until the next day. A day without a record keeps the last one's
-    # end balance. nil when there are entries but no balance records yet.
+    # end balance. nil when there are entries, or a printed balance at the
+    # close, but no balance records yet.
     def cycle_rated_balance_days(scoped, first_day, last_day)
       records = account.balances
         .where(currency: account.currency, date: first_day..last_day)
@@ -605,6 +615,9 @@ class CreditCard < ApplicationRecord
         .pick(:end_balance)
 
       if records.empty? && carried.nil?
+        # A printed balance is owed, but nothing says how it moved day by day.
+        return nil if printed_closing_balance(first_day - 1)&.positive?
+
         return scoped.where(date: ..last_day).none? ? 0 : nil
       end
 

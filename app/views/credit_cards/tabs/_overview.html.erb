@@ -56,7 +56,7 @@
               <span><%= card.provider_reported_minimum?(as_of: today) ? t(".bank_minimum_label") : t(".minimum_label") %></span>
               <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.minimum) %></span>
             </span>
-          <% elsif summary.balance.nil? && card.minimum_payment_percent %>
+          <% elsif summary.balance.nil? && card.percentage_minimum? %>
             <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
               <span><%= t(".minimum_label") %></span>
               <span class="font-medium text-primary"><%= t(".unknown") %></span>

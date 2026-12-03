@@ -38,6 +38,18 @@ class CreditCardLimitChartTest < ApplicationSystemTestCase
     assert_equal line_stroke, band_fill, "the band takes the limit line's colour"
   end
 
+  # The y-domain holds the limit but not the 80% threshold, so a balance that
+  # stays close to the limit for the whole period puts the threshold below the plot.
+  test "a band whose threshold falls below the plot stops at the plot's bottom edge" do
+    chart_card(charges: [ 5500, 100 ], limit: 6000, days_ago: 200)
+
+    line_y, plot_height = reference_line_geometry
+    band_y, band_height = band_geometry
+    assert_in_delta line_y, band_y, 1, "the band's top edge is the limit line"
+    assert band_height.positive?
+    assert band_y + band_height <= plot_height + 1, "the band must end inside the plot (bottom=#{band_y + band_height}, plot=#{plot_height})"
+  end
+
   test "a balance at the limit meets the limit line" do
     chart_card(charges: [ 3000, 3000 ], limit: 6000)
 

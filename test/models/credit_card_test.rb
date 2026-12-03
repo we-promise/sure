@@ -1044,6 +1044,26 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(942.12, "USD"), summary.statement_gap, "printed 2,242.12 against 1,300 in the records"
   end
 
+  test "a printed balance with no entries or balance records behind it leaves the interest unknown" do
+    card = interest_card(close_day: 13, due_day: 27)
+    as_of = Date.new(2026, 7, 20)
+
+    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 7, 13), as_of: as_of).amount, "nothing owed and nothing printed"
+
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1200)
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 7, 15), as_of: as_of)
+    assert_nil card.statement_summary(as_of: as_of, viewer: users(:family_admin)).estimated_interest
+  end
+
+  test "a printed zero balance after a carried statement accrues nothing" do
+    card = interest_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1200)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 0)
+
+    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 7, 15), as_of: Date.new(2026, 7, 20)).amount
+  end
+
   test "a balance update in the open cycle is measured from the records, not the printed bill" do
     card = statement_card(close_day: 13, due_day: 27)
     charge(card.account, Date.new(2026, 7, 1), 1000)
@@ -1579,6 +1599,41 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(44.84, "USD"), cards["2026-11-05"].minimum_payment_for(statement, as_of: as_of)
     assert_equal Money.new(25, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
     assert_equal Money.new(25, "USD"), cards["2026-10-10"].minimum_payment_for(statement, as_of: Date.new(2026, 10, 16))
+  end
+
+  # Judged as of 16 Oct, the last close is 10 Oct and the next 10 Nov. A
+  # statement Plaid dates from 6 Nov, within the tolerance of that next close,
+  # is the next statement's.
+  test "a minimum Plaid reported for a later statement gives way to the percentage" do
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = %w[2026-11-05 2026-11-06].to_h do |issued_on|
+      card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_later_#{issued_on}"))
+      report_plaid_minimum(card, 25, issued_on: Date.parse(issued_on))
+      [ issued_on, card.reload ]
+    end
+    as_of = Date.new(2026, 10, 16)
+
+    assert_equal Money.new(25, "USD"), cards["2026-11-05"].minimum_payment_for(statement, as_of: as_of)
+    assert_equal Money.new(44.84, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
+  end
+
+  test "a percentage minimum can ask for a payment unless it is 0% with no floor" do
+    card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+    assert_not card.percentage_minimum?, "no rule"
+
+    card.update!(minimum_payment_percent: 0, minimum_payment_floor: nil)
+    assert_not card.percentage_minimum?, "0% with no floor"
+
+    card.update!(minimum_payment_floor: 0)
+    assert_not card.percentage_minimum?, "0% with a zero floor"
+
+    card.update!(minimum_payment_floor: 20)
+    assert card.percentage_minimum?, "0% with a floor"
+
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: nil)
+    assert card.percentage_minimum?, "2% with no floor"
   end
 
   test "a Plaid minimum without a readable statement date gives way to the percentage" do

@@ -309,6 +309,47 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("99999999.99"), fitting.annual_fee
   end
 
+  test "imports a credit card without a numeric detail it cannot read as a number" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-text", name: "Text Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "abc", available_credit: "abc", apr: "abc", annual_fee: "abc", due_day: 15 } } },
+      { type: "Account", data: { id: "card-numeric", name: "Numeric Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "6000", available_credit: "5900", apr: "19.9", annual_fee: "95" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    text = @family.accounts.find_by!(name: "Text Card").accountable
+    assert_nil text.credit_limit
+    assert_nil text.available_credit
+    assert_nil text.apr
+    assert_nil text.annual_fee
+    assert_equal 15, text.due_day
+
+    numeric = @family.accounts.find_by!(name: "Numeric Card").accountable
+    assert_equal BigDecimal("6000"), numeric.credit_limit
+    assert_equal BigDecimal("5900"), numeric.available_credit
+    assert_equal BigDecimal("19.9"), numeric.apr
+    assert_equal BigDecimal("95"), numeric.annual_fee
+  end
+
+  test "imports a credit card without a minimum payment detail it cannot read as a number" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-text-minimum", name: "Text Minimum Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "abc", minimum_payment_percent: "abc", minimum_payment_floor: "abc" } } },
+      { type: "Account", data: { id: "card-numeric-minimum", name: "Numeric Minimum Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "35", minimum_payment_percent: "2.5", minimum_payment_floor: "25" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    text = @family.accounts.find_by!(name: "Text Minimum Card").accountable
+    assert_nil text.minimum_payment
+    assert_nil text.minimum_payment_percent
+    assert_nil text.minimum_payment_floor
+
+    numeric = @family.accounts.find_by!(name: "Numeric Minimum Card").accountable
+    assert_equal BigDecimal("35"), numeric.minimum_payment
+    assert_equal BigDecimal("2.5"), numeric.minimum_payment_percent
+    assert_equal BigDecimal("25"), numeric.minimum_payment_floor
+  end
+
   test "keeps the nested accountable subtype when the account has no top-level subtype" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "a1", name: "Nested", balance: "0", currency: "USD", accountable_type: "Depository", accountable: { subtype: "savings" } } },

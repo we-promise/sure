@@ -302,6 +302,26 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
   end
 
+  # Over its limit, a card reports no available credit, so the sum would be
+  # the debt rather than the limit.
+  test "an over-limit Fiskil card with nothing available keeps its limit" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-6100", available: "0",
+                    card_attributes: { credit_limit: 6000 })
+
+    RedbarkAccount::Processor.new(ra).process
+
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+  end
+
+  test "an over-limit Fiskil card reporting negative available credit still sums to its limit" do
+    card, ra = link(CreditCard, provider: "fiskil", balance: "-6100", available: "-100",
+                    card_attributes: { credit_limit: 5000 })
+
+    RedbarkAccount::Processor.new(ra).process
+
+    assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
+  end
+
   test "every sync refreshes an unlocked limit" do
     card, ra = link(CreditCard, provider: "fiskil", balance: "-533.10", available: "5466.90",
                     card_attributes: { credit_limit: 5000 })
