@@ -351,8 +351,11 @@ module ApplicationHelper
     candidate_accounts = (Array(accounts).presence || Array(account).compact).uniq
     account_logo = cached_account_logo_url(candidate_accounts.first) if candidate_accounts.size == 1
 
+    # For fund-scheme identifiers, prefer the holding account's institution
+    # logo when the security has no real non-Brandfetch logo (ticker/domain
+    # Brandfetch fallbacks are often wrong or less meaningful for schemes).
     prefer_account_logo = account_logo.present? &&
-      (security.logo_url.blank? || security.lettermark_logo?)
+      (security.logo_url.blank? || security.logo_url.include?("cdn.brandfetch.io"))
 
     prefer_account_logo ? account_logo : security_logo
   end
