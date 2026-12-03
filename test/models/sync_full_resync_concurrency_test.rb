@@ -47,29 +47,30 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
 
   private
     # Holds the sync's row lock in another connection, as its finalizer
-    # does, for a second and then completes the sync. The block must not wait
-    # for the lock; a caller that did would see the sync finished.
+    # does, until the block has returned, and then completes the sync. A
+    # caller that waits for the lock instead only gets it once the finalizer
+    # gives up after a bounded wait; the test then fails, as that caller
+    # would have seen the sync finished.
     def while_finalizing(sync)
       locked = Queue.new
       release = Queue.new
+      gave_up = nil
       finalizer = Thread.new do
         ActiveRecord::Base.connection_pool.with_connection do
           Sync.transaction do
             Sync.lock.find(sync.id)
             locked << true
-            release.pop
+            gave_up = release.pop(timeout: 5).nil?
             Sync.where(id: sync.id).update_all(status: "completed", completed_at: Time.current)
           end
         end
       end
       locked.pop
-      timer = Thread.new { sleep 1; release << true }
 
       result = yield
-      # SKIP LOCKED: the caller went on while the finalizer still held the row.
-      assert finalizer.alive?, "the caller waited for the finalizer's lock"
-      timer.join
+      release << true
       finalizer.join
+      assert_not gave_up, "the caller waited for the finalizer's lock"
       result
     end
 end

@@ -85,6 +85,24 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id)
   end
 
+  # The newer outflow takes the exact inflow first, so a full match could not
+  # pair that inflow with the older outflow either; the older outflow is free
+  # for the cross-currency inflow.
+  test "matching from a date takes a cross-currency pair once the older exact pair lost its other leg" do
+    load_exchange_prices
+    link_account!(@depository)
+    link_account!(@credit_card)
+    old_outflow = create_transaction(date: 3.days.ago.to_date, account: @depository, amount: 500)
+    exact_inflow = create_transaction(date: 1.day.ago.to_date, account: @credit_card, amount: -500)
+    new_outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
+    fx_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -695, currency: "CAD")
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+
+    assert Transfer.exists?(inflow_transaction_id: exact_inflow.entryable_id, outflow_transaction_id: new_outflow.entryable_id)
+    assert Transfer.exists?(inflow_transaction_id: fx_inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id)
+  end
+
   test "matching from a date still takes a cross-currency pair no older exact pair competes for" do
     load_exchange_prices
     link_account!(@depository)
