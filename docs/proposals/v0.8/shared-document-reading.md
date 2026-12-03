@@ -96,8 +96,11 @@ flowchart LR
    - `text_pages` and `text_layer?`, empty for an image (moved from `Ai::PdfReading`);
    - `page_images(pages:)`: a PDF's rendered pages, or the cleaned image;
    - `clean_image` and `over_pages?(max)`;
-   - one error class carrying `PageImages::Error`'s codes (`:missing_binary`, `:too_large`,
-     `:unreadable`, …) and `:unsupported_image`.
+   - one error class, `DocumentFile::Error`, carrying `PageImages::Error`'s codes
+     (`:missing_binary`, `:too_large`, `:unreadable`, …) and `:unsupported`, for a file that's
+     neither a PDF nor a photo Sure takes, or whose bytes aren't what it claims;
+   - `page_images` returns `DocumentFile::Page`s (number, bytes, content type, filename), so the
+     reading builds attachments without asking what kind of file it is.
 3. **`DocumentFile::ImageCleaner` (F)**, ported from #5703's `ReceiptScan::ImageNormalizer` with
    credit to @marcinjagielnicki in the commit:
    - the libvips loader is checked against an allowlist before anything opens the file;
@@ -109,6 +112,8 @@ flowchart LR
    - the cleaner strips GPS EXIF and rotates a fixture JPEG;
    - it refuses an SVG renamed `.png`, and an image over the pixel cap;
    - `DocumentFile` gives the right page count and text layer for a PDF, a scan and an image.
+
+**Built** on `feat/document-file`: the move (`26a1ac7eb`) and `DocumentFile` with the cleaner.
 
 **Open:** 2,000 px is #5703's choice for cloud vision models. It needs checking on a local vision
 model and on the OCR models, which may read small print better at a larger size.
@@ -167,12 +172,14 @@ flowchart LR
      receipt is a few pages at most) and returns an `Ai::Result` with the route that answered and
      nothing remaining, so the run ends in one step;
    - it has a `feature_key` and no shadow, so `Ai::Shadow.enqueue` does nothing with it;
-   - it keeps the `Outcome`, so the requester's `apply_ai` can store the way and model.
+   - it keeps the `Outcome`, and the model Auto started from (`tuned_model`), so the requester's
+     `apply_ai` can store the way and model.
 6. **Remember the way that worked (E).** `PdfImport.last_passing_way` (`pdf_import.rb:104`) moves
    into a concern, `Ai::PdfReading::Remembered`:
    - `last_passing_way(model:, **scope)`, the same query on the same columns: `read_with`,
      `read_model`, and `extraction_checks` with `passed`, `settled` and `tuned_model`;
-   - `remember_reading!(outcome)`, which writes them.
+   - `remember_reading!(outcome, tuned_model:)`, which writes them, and `reading_attributes` for a
+     caller that writes them with other columns (`PdfImport`).
 
    `PdfImport` includes it and still asks by account and model. A receipt record includes it,
    adds the three columns, and asks by its transaction's account. For a receipt, "passed" means
@@ -180,7 +187,11 @@ flowchart LR
 7. **Routing.** A test with a stubbed matrix row proves that a generation feature with
    `route_of: :extract_pdf` takes `extract_pdf`'s routes (`Ai::Router`, `router.rb:16`) and needs
    (`Ai::Routes.needs_for`: `{ generation:, ocr: }`), and keeps its own lane and consent row.
-8. **Docs.** A section in `docs/llm-guides/ai-pipeline.md` on reading a document from a feature:
+8. **A route entry's prompt.** An entry's `prompt` applies to every generation on its routes, so
+   a feature borrowing `extract_pdf`'s routes would be read with it. `extract_pdf`'s entries name
+   none today, and ReadPdf and ExtractBankStatement already share them, so receipts add no new
+   case. PR 7's route tables need to keep it that way, or key a prompt by feature.
+9. **Docs.** A section in `docs/llm-guides/ai-pipeline.md` on reading a document from a feature:
    the reading, `answer`, `as_generation`, `max_pages` and `Remembered`, with the diagram above.
 
 ### What a receipt PR then does
@@ -188,9 +199,10 @@ flowchart LR
 - **Matrix row:** `{ lane: :prompt, route_of: :extract_pdf, consent: :user, sends: %i[uploaded_document] }`.
   No `LegacyEnvConfig` route list. #4425 moves from `:interactive` to `:prompt`.
 - **Generation:** includes `Ai::PdfReading::Pages`, declares its own feature and sets `MAX_PAGES`.
-- **Requester:** `ai_generation` returns
-  `Ai::PdfReading.new(file:, family:, user:, feature:, max_pages:).as_generation(Gen, start: Record.last_passing_way(account:, model:))`,
-  and `apply_ai` calls `remember_reading!`.
+- **Requester:** `ai_generation` takes its record from the run's window
+  (`window.take_matching`), or the job queues an empty step after it, and returns
+  `Ai::PdfReading.new(file:, family:, user:, feature:, max_pages:).as_generation(Gen, start: Record.last_passing_way(account:, model:))`.
+  `apply_ai` calls `remember_reading!(generation.outcome, tuned_model: generation.tuned_model)`.
 - **#5703** reads through the shared reading and `DocumentFile`, not its own page rendering and
   normalizer. Whether it still cleans photos on upload, for storage, is its own choice.
 - **The key (G):** #4425 and #5703 settle between them whether they share `extract_receipt` or
