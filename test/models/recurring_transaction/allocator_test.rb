@@ -329,13 +329,7 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
 
   test "one entry can pay several occurrences but never more than itself" do
     lump = entry_for(1612.50)
-    # A mid-month date the day-29 series never generates, so this manual
-    # row can never collide with the generator's rows regardless of what
-    # Date.current is when the suite runs.
-    free_date = (Date.current + 2.months).beginning_of_month + 9
-    september = @rent.recurring_occurrences.create!(
-      family: @family, original_due_on: free_date, due_on: free_date, currency: "USD"
-    )
+    september = free_occurrence
 
     @allocator.allocate!(entry: lump, amount: 1000)
     Allocator.new(september).allocate!(entry: lump, amount: 612.50)
@@ -348,10 +342,7 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
   test "an entry another occurrence already uses up is refused as exhausted" do
     lump = entry_for(500)
     @allocator.allocate!(entry: lump)
-    free_date = (Date.current + 2.months).beginning_of_month + 9
-    september = @rent.recurring_occurrences.create!(
-      family: @family, original_due_on: free_date, due_on: free_date, currency: "USD"
-    )
+    september = free_occurrence
 
     # With no amount the default is what the entry has left, which is zero.
     # That used to reach the allocation's "greater than 0" validation instead.
@@ -381,6 +372,68 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     remaining = assert_queries_count(1) { Allocator.remaining_by_entry([ partly, fully, unused ]) }
 
     assert_equal({ partly.id => 300, fully.id => 0 }, remaining)
+  end
+
+  # A split parent and its children are the same money: whichever side pays a
+  # bill first, the other side is spent, suggestions included.
+  test "a split parent and its children never both pay" do
+    parent = entry_for(1612.50)
+    child, = parent.split!([ { name: "Rent", amount: 1000 }, { name: "Parking", amount: 612.50 } ])
+    september = free_occurrence
+
+    @allocator.allocate!(entry: parent, amount: 1000)
+    assert_raises(Allocator::SplitCounterpartAllocatedError) { Allocator.new(september).allocate!(entry: child) }
+
+    @occurrence.allocations.destroy_all
+    Allocator.new(september).allocate_matched!(entry: child, state: "suggested", confidence: 0.7, signals: {})
+    assert_raises(Allocator::SplitCounterpartAllocatedError) { @allocator.allocate!(entry: parent) }
+    assert_empty @occurrence.allocations
+  end
+
+  test "the parts of a split can each pay a bill" do
+    rent, parking = entry_for(1612.50).split!([ { name: "Rent", amount: 1000 }, { name: "Parking", amount: 612.50 } ])
+
+    @allocator.allocate!(entry: rent)
+    Allocator.new(free_occurrence).allocate!(entry: parking)
+
+    assert_equal 2, RecurringAllocation.where(entry: [ rent, parking ]).count
+  end
+
+  test "remaining_by_entry reports the other side of a paying split as used up, in one query" do
+    parent = entry_for(1612.50)
+    rent, parking = parent.split!([ { name: "Rent", amount: 1000 }, { name: "Parking", amount: 612.50 } ])
+    @allocator.allocate!(entry: rent, amount: 400)
+
+    remaining = assert_queries_count(1) { Allocator.remaining_by_entry([ parent, rent, parking ]) }
+
+    assert_equal({ parent.id => 0, rent.id => 600 }, remaining)
+
+    other_parent = entry_for(500)
+    other_child, = other_parent.split!([ { name: "A", amount: 200 }, { name: "B", amount: 300 } ])
+    @allocator.allocate!(entry: other_parent, amount: 100)
+
+    assert_equal({ other_child.id => 0 }, Allocator.remaining_by_entry([ other_child ]))
+  end
+
+  # The guard ignores ended series, so the drawer must too: a deleted bill
+  # that a child paid leaves the parent free.
+  test "remaining_by_entry ignores what an ended bill took, on the entry or its counterpart" do
+    parent = entry_for(1612.50)
+    rent, = parent.split!([ { name: "Rent", amount: 1000 }, { name: "Parking", amount: 612.50 } ])
+    @allocator.allocate!(entry: rent, amount: 400)
+    @rent.update!(status: "ended")
+
+    assert_empty Allocator.remaining_by_entry([ parent, rent ])
+  end
+
+  # Different locks would let a parent and a child pass their counterpart
+  # checks at once, each blind to the other's uncommitted allocation.
+  test "a split parent and its children share one entry lock" do
+    parent = entry_for(1612.50)
+    children = parent.split!([ { name: "Rent", amount: 1000 }, { name: "Parking", amount: 612.50 } ])
+
+    assert_equal [ Allocator.entry_lock_id(parent) ], children.map { |child| Allocator.entry_lock_id(child) }.uniq
+    assert_not_equal Allocator.entry_lock_id(parent), Allocator.entry_lock_id(entry_for(10))
   end
 
   test "remaining_by_entry treats an unmeasurable entry as used up" do
@@ -435,10 +488,7 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     )
     @allocator.allocate!(entry: foreign, amount: 55)
 
-    free_date = (Date.current + 2.months).beginning_of_month + 9
-    other = @rent.recurring_occurrences.create!(
-      family: @family, original_due_on: free_date, due_on: free_date, currency: "USD"
-    )
+    other = free_occurrence
     # 50 EUR of the entry is spoken for, so the default is the 50 EUR
     # leftover converted, not the full 100 the old default reached for.
     allocation = Allocator.new(other).allocate!(entry: foreign)
@@ -639,6 +689,215 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
     assert_equal 2080, series.recurring_price_changes.order(:effective_on).last.new_amount
   end
 
+  # A bill's category is the user's statement of what its payments are, so a
+  # confirmed payment inherits it instead of being categorized a second time.
+  # Only a blank, unlocked category is filled: a locked one is a user, rule or
+  # provider decision, and the bill must not undo it.
+  test "a confirmed manual attach gives an uncategorized transaction the bill's category" do
+    category = bill_category!
+    entry = entry_for(2000)
+
+    @allocator.allocate!(entry: entry, categorize: true)
+
+    transaction = entry.transaction.reload
+    assert_equal category, transaction.category
+    assert_not transaction.locked?(:category_id), "a bill-set category stays overridable by the user"
+    assert_equal "recurring_bill", transaction.data_enrichments.find_by(attribute_name: "category_id").source
+  end
+
+  # The caller knows whether its user may annotate the transaction, so
+  # categorizing is something it asks for, never something it gets by default.
+  test "allocate! does not categorize unless asked to" do
+    bill_category!
+    entry = entry_for(2000)
+
+    @allocator.allocate!(entry: entry)
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "confirm_suggestion! does not categorize unless asked to" do
+    bill_category!
+    entry = entry_for(2000)
+    allocation = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+
+    @allocator.confirm_suggestion!(allocation)
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "a confirmed auto match gives an uncategorized transaction the bill's category" do
+    category = bill_category!
+    entry = entry_for(2000)
+
+    @allocator.allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    assert_equal category, entry.transaction.reload.category
+  end
+
+  test "a suggested match leaves the category alone until the suggestion is confirmed" do
+    category = bill_category!
+    entry = entry_for(2000)
+
+    allocation = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    assert_nil entry.transaction.reload.category
+
+    @allocator.confirm_suggestion!(allocation, categorize: true)
+    assert_equal category, entry.transaction.reload.category
+  end
+
+  test "a transaction that already has a category keeps it" do
+    bill_category!
+    other = @family.categories.create!(name: "Other pick", color: "#e99537", lucide_icon: "shapes")
+    entry = entry_for(2000)
+    entry.transaction.update!(category: other)
+
+    @allocator.allocate!(entry: entry, categorize: true)
+
+    assert_equal other, entry.transaction.reload.category
+  end
+
+  test "an uncategorized transaction whose category the user locked stays uncategorized" do
+    bill_category!
+    entry = entry_for(2000)
+    entry.transaction.lock_attr!(:category_id)
+
+    @allocator.allocate!(entry: entry, categorize: true)
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "a bill without a category changes nothing" do
+    entry = entry_for(2000)
+
+    @allocator.allocate!(entry: entry, categorize: true)
+
+    assert_nil entry.transaction.reload.category
+    assert_empty entry.transaction.data_enrichments
+  end
+
+  test "releasing the payment leaves the category the transaction picked up" do
+    category = bill_category!
+    entry = entry_for(2000)
+    allocation = @allocator.allocate!(entry: entry, categorize: true)
+
+    @allocator.unallocate!(allocation)
+
+    assert_equal category, entry.transaction.reload.category,
+      "the user may have relied on it; un-matching is not a request to uncategorize"
+  end
+
+  test "a payment without a transaction has nothing to categorize" do
+    bill_category!
+
+    assert_nothing_raised { @allocator.allocate!(amount: 500, categorize: true) }
+  end
+
+  # Auto-matching has no signed-in user, and a bill that is not tied to an
+  # account matches anything in the family, so only a person's own confirmation
+  # (with their own access) categorizes for it.
+  test "an account-less bill does not categorize an auto match" do
+    bill_category!
+    @rent.update!(account: nil)
+    entry = card_entry_for(2000)
+
+    @allocator.allocate_matched!(entry: entry, state: "confirmed", confidence: 1, signals: {})
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "an account-less bill categorizes when a person confirms the suggestion" do
+    category = bill_category!
+    @rent.update!(account: nil)
+    entry = card_entry_for(2000)
+    suggestion = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.7, signals: {})
+    assert_nil entry.transaction.reload.category
+
+    @allocator.confirm_suggestion!(suggestion, categorize: true)
+
+    assert_equal category, entry.transaction.reload.category
+  end
+
+  test "an account-less bill does not categorize a repaired orphan on its own" do
+    bill_category!
+    @rent.update!(account: nil)
+    entry = card_entry_for(2000)
+    allocation = @allocator.allocate!(entry: entry)
+
+    @allocator.categorize_reattached!(allocation)
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "a category committed after the matcher loaded the transaction is not overwritten" do
+    bill_category!
+    other = @family.categories.create!(name: "Picked meanwhile", color: "#e99537", lucide_icon: "shapes")
+    entry = entry_for(2000)
+    stale = Entry.includes(:entryable).find(entry.id)
+    stale.entryable # loaded while still blank
+
+    Transaction.where(id: entry.entryable_id).update_all(category_id: other.id)
+    @allocator.allocate_matched!(entry: stale, state: "confirmed", confidence: 1, signals: {})
+
+    assert_equal other, entry.transaction.reload.category
+  end
+
+  test "confirming an allocation that is already confirmed does not categorize it later" do
+    entry = entry_for(2000)
+    allocation = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    @allocator.confirm_suggestion!(allocation, categorize: true)
+    assert_nil entry.transaction.reload.category
+
+    bill_category!
+    @allocator.confirm_suggestion!(allocation.reload, categorize: true)
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "a transaction whose category is not editable is not categorized" do
+    bill_category!
+    entry = entry_for(2000)
+    Transaction.any_instance.stubs(:category_editable?).returns(false)
+
+    @allocator.allocate!(entry: entry, categorize: true)
+
+    assert_nil entry.transaction.reload.category
+  end
+
+  test "a category that cannot be written does not stop the payment from being confirmed" do
+    bill_category!
+    entry = entry_for(2000)
+    Transaction.any_instance.stubs(:enrich_attribute).raises(ActiveRecord::InvalidForeignKey)
+
+    allocation = @allocator.allocate!(entry: entry, categorize: true)
+
+    assert allocation.persisted?
+    assert allocation.allocation_confirmed?
+  end
+
+  test "re-attaching a payment confirmed since it was loaded still categorizes the replacement" do
+    category = bill_category!
+    entry = entry_for(2000)
+    allocation = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+    stale = RecurringAllocation.find(allocation.id)
+    assert stale.allocation_suggested?
+
+    allocation.update!(state: "confirmed", source: "user_confirmed")
+    @allocator.categorize_reattached!(stale)
+
+    assert_equal category, entry.transaction.reload.category
+  end
+
+  test "re-attaching a payment that is still only a suggestion does not categorize" do
+    bill_category!
+    entry = entry_for(2000)
+    allocation = @allocator.allocate_matched!(entry: entry, state: "suggested", confidence: 0.8, signals: {})
+
+    @allocator.categorize_reattached!(allocation)
+
+    assert_nil entry.transaction.reload.category
+  end
+
   private
 
     def foreign_entry(amount:, currency:)
@@ -663,6 +922,18 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
         currency: "USD", expected_amount: expected, status: "scheduled"
       )
     end
+    def bill_category!
+      category = @family.categories.create!(name: "Housing bills", color: "#e99537", lucide_icon: "house")
+      @rent.update!(category: category)
+      category
+    end
+
+    def card_entry_for(amount)
+      accounts(:credit_card).entries.create!(
+        date: Date.current, amount: amount, currency: "USD", name: "Watson Property", entryable: Transaction.new
+      )
+    end
+
     def entry_for(amount)
       @account.entries.create!(
         date: Date.current,
@@ -670,6 +941,16 @@ class RecurringTransaction::AllocatorTest < ActiveSupport::TestCase
         currency: "USD",
         name: "Watson Property",
         entryable: Transaction.new
+      )
+    end
+
+    # A mid-month date the day-29 series never generates, so this manual
+    # row can never collide with the generator's rows regardless of what
+    # Date.current is when the suite runs.
+    def free_occurrence
+      free_date = (Date.current + 2.months).beginning_of_month + 9
+      @rent.recurring_occurrences.create!(
+        family: @family, original_due_on: free_date, due_on: free_date, currency: "USD"
       )
     end
 end

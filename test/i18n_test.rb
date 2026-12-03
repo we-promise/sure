@@ -145,11 +145,28 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty missing, "bills.index.notices_heading is missing for: #{missing.join(", ")}"
   end
 
-  # The below-zero warning speaks wherever the holdings tab is translated.
-  def test_negative_position_keys_exist_wherever_the_holdings_tab_is_translated
+  # The Auto Matches date cell adds "N days apart" under the date. Fallbacks
+  # would show it in English inside an otherwise translated table.
+  def test_auto_matches_days_apart_exists_for_each_auto_matches_locale
+    locales = Dir[File.expand_path("../config/locales/views/auto_matches/*.yml", __dir__)].map { |file| File.basename(file, ".yml") }
+    missing = locales.sort.reject do |locale|
+      I18n.t("auto_matches.table.days_apart", locale: locale, count: 3, fallback: false, default: nil)
+    end
+
+    assert_empty missing, "auto_matches.table.days_apart is missing for: #{missing.join(", ")}"
+  end
+
+  # The account status speaks wherever the holdings tab is translated.
+  def test_account_health_status_keys_exist_wherever_the_holdings_tab_is_translated
     {
       "holdings.index.new_holding" => %w[
-        holdings.index.negative_position holdings.index.negative_positions_hint holdings.index.negative_positions_title
+        accounts.health_status.negative_positions.detail
+        accounts.health_status.negative_positions.hint
+        accounts.health_status.negative_positions.link
+        accounts.health_status.negative_positions.message
+        accounts.health_status.sync_failed.message
+        accounts.health_status.sync_hint
+        accounts.health_status.sync_stale.message
       ]
     }.each do |sibling, keys|
       locales = I18n.available_locales.select { |locale| I18n.t(sibling, locale: locale, fallback: false, default: nil) }
@@ -211,6 +228,17 @@ class I18nTest < ActiveSupport::TestCase
     assert_empty extra, "nl placeholders missing from en:\n#{extra.join("\n")}"
   end
 
+  # The depository, investment and loan forms label their subtype select with
+  # the accountable's attribute name. A missing entry humanizes to "Subtype".
+  def test_accountable_subtype_labels_are_translated
+    [ Depository, Investment, Loan ].each do |model|
+      %i[en de].each do |locale|
+        key = "activerecord.attributes.#{model.model_name.i18n_key}.subtype"
+        assert I18n.t(key, locale: locale, fallback: false, default: nil).present?, "#{key} is missing in #{locale}"
+      end
+    end
+  end
+
   def test_trade_republic_activity_labels_exist_for_each_locale
     required_labels = %w[
       contribution withdrawal interest dividend card_payment cash_withdrawal
@@ -227,6 +255,24 @@ class I18nTest < ActiveSupport::TestCase
                    "#{file} is missing Trade Republic activity labels"
       assert translations.dig("trade_republic_items", "trade_republic_item", "data_quality", "pending_trade_details").present?,
              "#{file} is missing trade_republic_item.data_quality.pending_trade_details"
+    end
+  end
+
+  # Each settings page keeps its strings in views/settings/<page>/<locale>.yml.
+  # The shared views/settings/<locale>.yml holds only what spans pages (the nav,
+  # search, avatar field), the same sections as en.yml, so a page's strings in
+  # one locale can't end up where its other locales aren't.
+  def test_shared_settings_locale_files_hold_only_shared_sections
+    settings_dir = File.expand_path("../config/locales/views/settings", __dir__)
+    shared_sections = YAML.load_file(File.join(settings_dir, "en.yml")).dig("en", "settings").keys
+
+    Dir[File.join(settings_dir, "*.yml")].sort.each do |file|
+      locale = File.basename(file, ".yml")
+      translations = YAML.load_file(file, aliases: true).fetch(locale)
+
+      assert_equal [ "settings" ], translations.keys, "#{file} must hold only settings.*"
+      assert_empty translations["settings"].keys - shared_sections,
+                   "#{file} holds page sections; move them to views/settings/<page>/#{locale}.yml"
     end
   end
 

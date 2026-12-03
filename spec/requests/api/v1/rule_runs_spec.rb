@@ -39,6 +39,7 @@ RSpec.describe 'API V1 Rule Runs', type: :request do
       user: user,
       name: 'No Read Docs Key',
       key: key,
+      display_key: key,
       scopes: [],
       display_key: key,
       source: 'mobile'
@@ -81,8 +82,7 @@ RSpec.describe 'API V1 Rule Runs', type: :request do
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
       parameter name: :rule_id, in: :query, required: false,
                 description: 'Filter by rule ID',
                 schema: { type: :string, format: :uuid }
@@ -91,7 +91,7 @@ RSpec.describe 'API V1 Rule Runs', type: :request do
                 schema: { type: :string, enum: %w[pending success failed] }
       parameter name: :execution_type, in: :query, required: false,
                 description: 'Filter by execution type',
-                schema: { type: :string, enum: %w[manual scheduled] }
+                schema: { type: :string, enum: %w[manual scheduled immediate] }
       parameter name: :start_executed_at, in: :query, required: false,
                 description: 'Filter runs executed at or after this timestamp',
                 schema: { type: :string, format: :'date-time' }
@@ -101,6 +101,10 @@ RSpec.describe 'API V1 Rule Runs', type: :request do
 
       response '200', 'rule runs listed' do
         schema '$ref' => '#/components/schemas/RuleRunCollection'
+
+        # Without it rswag sends `status=` (the integration session's own
+        # #status is nil), which the API rejects as an empty filter.
+        let(:status) { 'success' }
 
         run_test!
       end
