@@ -99,8 +99,8 @@ export default class extends Controller {
       });
     }
     document.removeEventListener("turbo:morph", this.refreshSavedOrder);
-    // A row held here is gone with the list, but a keyboard move still being
-    // saved keeps prefetching paused until it settles.
+    // A row held here is gone with the list, but a move still being saved
+    // keeps prefetching paused until it settles.
     this.keyboardGrabbedElement = null;
     this.#allowPrefetchWhenIdle();
     this.stopAutoscroll();
@@ -413,14 +413,7 @@ export default class extends Controller {
         "ring-offset-2",
       );
       this.keyboardGrabbedElement = null;
-      const saved = Promise.resolve(this.saveOrder());
-      this.pendingKeyboardSaves = (this.pendingKeyboardSaves || 0) + 1;
-      const settle = () => {
-        this.pendingKeyboardSaves -= 1;
-        this.#allowPrefetchWhenIdle();
-      };
-      saved.then(settle, settle);
-      return saved;
+      return this.saveOrder();
     }
   }
 
@@ -452,10 +445,10 @@ export default class extends Controller {
     }
   }
 
-  // A page Turbo prefetches on hover while a row is held, or before its move
-  // is saved, would show the order from before the move, even after
-  // saveBeforeVisit waited for the save. Any link on the page can show the
-  // sidebar, so prefetching pauses everywhere until then.
+  // A page Turbo prefetches on hover while a row is held, or before a move
+  // (by keyboard, mouse or touch) is saved, would show the order from before
+  // the move, even after saveBeforeVisit waited for the save. Any link on the
+  // page can show the sidebar, so prefetching pauses everywhere until then.
   #blockPrefetch() {
     if (this.preventPrefetch) return;
     this.preventPrefetch = (event) => event.preventDefault();
@@ -465,7 +458,7 @@ export default class extends Controller {
   // Another row can be grabbed, or another move saved, before this save
   // settles; prefetching stays paused until none is.
   #allowPrefetchWhenIdle() {
-    if (this.keyboardGrabbedElement || this.pendingKeyboardSaves > 0) return;
+    if (this.keyboardGrabbedElement || this.pendingSaves > 0) return;
     this.#allowPrefetch();
   }
 
@@ -617,7 +610,18 @@ export default class extends Controller {
     const queue = this.mirrorListsValue ? this.mirrorOrder(order) : this;
     queue.pendingOrder = order;
     if (!queue.saving) queue.savesFinished = queue.flushSaves();
+    this.#pausePrefetchUntil(queue.savesFinished);
     return queue.savesFinished;
+  }
+
+  #pausePrefetchUntil(saved) {
+    this.pendingSaves = (this.pendingSaves || 0) + 1;
+    this.#blockPrefetch();
+    const settle = () => {
+      this.pendingSaves -= 1;
+      this.#allowPrefetchWhenIdle();
+    };
+    Promise.resolve(saved).then(settle, settle);
   }
 
   // Applies the order to the other copies of this list and returns the
