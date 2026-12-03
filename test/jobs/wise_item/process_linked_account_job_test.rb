@@ -133,23 +133,44 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert @gbp.current_account.entries.exists?(external_id: "wise_interbalance_9000000106_outflow")
   end
 
-  test "recalculates the account when jar linking fails after processing" do
+  # The account sync's transfer matching must not see legs the linker has
+  # not linked, so a linking failure leaves them for the next connection sync,
+  # which links before it recalculates.
+  test "does not recalculate the account when jar linking fails" do
     WiseItem.any_instance.stubs(:link_jar_transfers!).raises(StandardError, "boom")
 
     assert_difference "DebugLogEntry.count", 1 do
-      assert_difference -> { @gbp.current_account.syncs.count }, 1 do
+      assert_no_difference -> { @gbp.current_account.syncs.count } do
         WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
       end
     end
   end
 
-  test "a sync_later failure in the rescue is logged, not raised" do
+  test "a sync_later failure after a processing failure is logged for support, not raised" do
     WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
     Account.any_instance.stubs(:sync_later).raises(ActiveRecord::StatementInvalid, "lock timeout")
+
+    assert_difference "DebugLogEntry.count", 2 do
+      assert_nothing_raised { WiseItem::ProcessLinkedAccountJob.perform_now(@gbp) }
+    end
+
+    log = DebugLogEntry.order(:created_at).last
+    assert_equal [ "wise", @gbp.account_provider, "ActiveRecord::StatementInvalid" ],
+      [ log.provider_key, log.account_provider, log.metadata["error_class"] ]
+    assert_match(/schedule/, log.message)
+  end
+
+  # Processing and linking succeeded, so the failure is the recalculation's
+  # alone: it is logged as such, once, and not as a failed process.
+  test "a sync_later failure after success is logged once as a scheduling failure" do
+    Account.any_instance.expects(:sync_later).once.raises(ActiveRecord::StatementInvalid, "lock timeout")
 
     assert_difference "DebugLogEntry.count", 1 do
       assert_nothing_raised { WiseItem::ProcessLinkedAccountJob.perform_now(@gbp) }
     end
+
+    assert_match(/schedule/, DebugLogEntry.order(:created_at).last.message)
+    assert Transfer.find_by!(inflow_transaction_id: @inflow.entryable_id).confirmed?
   end
 
   test "a failure before the account is read is logged, not raised" do

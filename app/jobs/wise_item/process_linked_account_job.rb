@@ -18,18 +18,19 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
     # and every other account save of the owner waiting until it ends. The
     # stored payload is booked as a sync books it, but nothing is deleted:
     # only the sync that imported the payload knows whether it is complete.
+    stage = :processing
     WiseAccount::Processor.new(wise_account, import_complete: false).process
     # Once the new legs are committed, and before the account sync's
     # transfer matching sees them.
+    stage = :linking
     wise_account.wise_item.link_jar_transfers!
-
-    account.sync_later
   rescue ActiveRecord::Deadlocked
     raise # retried (ApplicationJob)
   rescue => e
     # The next sync processes the balance anyway, so this is logged rather
     # than retried. Rows the processor committed before the raise stay, so
-    # the account is recalculated as on success.
+    # the account is recalculated as on success; after a linking failure it
+    # is not, since its transfer matching would see unlinked legs.
     Rails.logger.error("#{self.class.name} - Failed to process wise_account #{wise_account.id}: #{e.class} - #{e.message}")
     DebugLogEntry.capture(
       category: "provider_sync_error",
@@ -41,15 +42,27 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
       account_provider: wise_account.account_provider,
       metadata: { wise_item_id: wise_account.wise_item_id, wise_account_id: wise_account.id, error_class: e.class.name }
     )
-    recalculate(account) if account
+    recalculate(wise_account, account) if stage == :processing
+  else
+    recalculate(wise_account, account)
   end
 
   private
 
-    def recalculate(account)
+    def recalculate(wise_account, account)
       account.sync_later
     rescue => e
       Rails.logger.error("#{self.class.name} - Failed to schedule sync for account #{account.id}: #{e.class} - #{e.message}")
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "error",
+        message: "#{self.class.name} - Failed to schedule the sync of a newly linked Wise balance",
+        source: self.class.name,
+        provider_key: "wise",
+        family: wise_account.wise_item&.family,
+        account_provider: wise_account.account_provider,
+        metadata: { wise_item_id: wise_account.wise_item_id, wise_account_id: wise_account.id, account_id: account.id, error_class: e.class.name }
+      )
     end
 
     # The balances WiseItem#process_accounts would process.
