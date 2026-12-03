@@ -14,7 +14,8 @@ class Trade::Display
     ticker = security.ticker.to_s
     return entry.name if ticker.blank?
 
-    replaced = entry.name.to_s.gsub(ticker) { security.name.to_s }
+    symbol_pattern = /(?<!\w)#{Regexp.escape(ticker)}\z/
+    replaced = entry.name.to_s.sub(symbol_pattern) { security.name.to_s }
     replaced.presence || entry.name
   end
 
