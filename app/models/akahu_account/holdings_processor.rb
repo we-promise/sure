@@ -118,10 +118,11 @@ class AkahuAccount::HoldingsProcessor
       return false if key.blank?
 
       amount = parse_decimal(data[:value])
-      return false if amount.nil? || amount.zero?
+      return false if amount.nil?
 
       security = resolve_security(key, data)
       return false if security.nil?
+      return close_holding(security, key, data, date: date) if amount.zero?
 
       quantity = quantity_for(data, amount)
       price = amount / quantity
@@ -134,6 +135,29 @@ class AkahuAccount::HoldingsProcessor
         date: date,
         price: price,
         cost_basis: cost_basis_for(amount, quantity, data),
+        external_id: [ SOURCE, akahu_account.account_id, key, date ].join("_"),
+        source: SOURCE,
+        account_provider_id: akahu_account.account_provider&.id,
+        delete_future_holdings: false
+      )
+
+      true
+    end
+
+    # A fund at zero has been sold. An account's current holdings come from its
+    # latest provider snapshot, so one zero row closes the position; without it
+    # the last holding would stay current. Written once, while a position is open.
+    def close_holding(security, key, data, date:)
+      last_holding = account.holdings.where(security: security).order(date: :desc).first
+      return false if last_holding.nil? || last_holding.qty.zero?
+
+      import_adapter.import_holding(
+        security: security,
+        quantity: 0,
+        amount: 0,
+        currency: data[:currency].presence || account.currency,
+        date: date,
+        price: last_holding.price,
         external_id: [ SOURCE, akahu_account.account_id, key, date ].join("_"),
         source: SOURCE,
         account_provider_id: akahu_account.account_provider&.id,

@@ -38,6 +38,32 @@ class AkahuAccount::PortfolioSplitterTest < ActiveSupport::TestCase
     )
   end
 
+  test "a split portfolio sold down to one fund stays split and closes the sold fund" do
+    previous = AkahuAccount::PortfolioSplitter.new(kernel_payload).split.to_h { |account| [ account["_id"], account ] }
+    remaining = kernel_payload.deep_dup
+    remaining["meta"]["portfolio"] = [ remaining["meta"]["portfolio"].first.merge("value" => 104_000.0) ]
+
+    accounts = AkahuAccount::PortfolioSplitter.new(remaining, previous: previous).split
+      .map(&:with_indifferent_access).index_by { |account| account[:_id] }
+
+    assert_equal [ "acc_kernel::143705", "acc_kernel::157210" ], accounts.keys
+    assert_equal 104_000.0, accounts["acc_kernel::143705"][:balance][:current]
+
+    sold = accounts["acc_kernel::157210"]
+    assert_equal 0, sold[:balance][:current]
+    assert_equal "High Growth", sold[:name]
+    assert_equal [ { "name" => "High Growth", "value" => 0, "shares" => 0, "fund_id" => "157210", "currency" => "NZD" } ],
+      sold[:meta][:portfolio].map(&:to_h)
+  end
+
+  test "an empty portfolio does not close previously split funds" do
+    previous = AkahuAccount::PortfolioSplitter.new(kernel_payload).split.to_h { |account| [ account["_id"], account ] }
+    empty = kernel_payload.deep_dup
+    empty["meta"]["portfolio"] = []
+
+    assert_empty AkahuAccount::PortfolioSplitter.new(empty, previous: previous).split
+  end
+
   test "does not split an account that already represents a single fund" do
     simplicity = {
       "_id" => "acc_simplicity",
