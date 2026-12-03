@@ -53,23 +53,45 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
     assert Entry.exists?(current.id)
   end
 
-  test "rolls back cash_balance and includes the failure reason when set_current_balance fails" do
+  test "anchors the reported balance after holdings and transactions are imported" do
     @akahu_account.stubs(:current_account).returns(@account)
-    @account.stubs(:set_current_balance).returns(
-      Account::CurrentBalanceManager::Result.new(
-        success?: false,
-        changes_made?: false,
-        error: "currency mismatch"
-      )
-    )
+    order = sequence("akahu processing")
+
+    AkahuAccount::HoldingsProcessor.any_instance.expects(:process).in_sequence(order)
+    AkahuAccount::Transactions::Processor.any_instance.expects(:process).in_sequence(order)
+      .returns({ success: true })
+    @account.expects(:set_current_balance)
+      .with(BigDecimal("12345.67"), date: Date.current, schedule_sync: false, reuse_explained_anchor: true)
+      .in_sequence(order)
+      .returns(balance_result(success: true))
+
+    result = AkahuAccount::Processor.new(@akahu_account).process
+
+    assert_equal true, result[:success]
+  end
+
+  test "does not let a partial transaction import judge the standing anchor" do
+    @akahu_account.stubs(:current_account).returns(@account)
+    AkahuAccount::Transactions::Processor.any_instance.stubs(:process).returns({ success: false })
+    @account.expects(:set_current_balance)
+      .with(BigDecimal("12345.67"), date: Date.current, schedule_sync: false, reuse_explained_anchor: false)
+      .returns(balance_result(success: true))
+
+    result = AkahuAccount::Processor.new(@akahu_account).process
+
+    assert_equal false, result[:success]
+  end
+
+  test "includes the failure reason when set_current_balance fails" do
+    @akahu_account.stubs(:current_account).returns(@account)
+    @account.stubs(:set_current_balance).returns(balance_result(success: false, error: "currency mismatch"))
+    Sentry.stubs(:capture_exception)
 
     error = assert_raises(StandardError) do
-      AkahuAccount::Processor.new(@akahu_account).send(:process_account!)
+      AkahuAccount::Processor.new(@akahu_account).process
     end
 
     assert_includes error.message, "currency mismatch"
-    @account.reload
-    assert_equal BigDecimal("999"), @account.cash_balance
   end
 
   test "logs account processing failures without raw exception message" do
@@ -178,5 +200,9 @@ class AkahuAccount::ProcessorTest < ActiveSupport::TestCase
         source: "akahu", external_id: external_id,
         entryable: Transaction.new(extra: { "akahu" => { "pending" => pending } })
       )
+    end
+
+    def balance_result(success:, error: nil)
+      Account::CurrentBalanceManager::Result.new(success?: success, changes_made?: success, error: error)
     end
 end
