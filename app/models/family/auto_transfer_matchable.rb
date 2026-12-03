@@ -152,7 +152,10 @@ module Family::AutoTransferMatchable
       require_compatible_categories: true
     }
     candidates = transfer_match_candidates(**match_options, on_or_after:).to_a
-    older_exact_pairs = on_or_after ? older_exact_pairs_by_leg(candidates, match_options) : {}
+    if on_or_after
+      window_pairs = candidates.map { |candidate| transfer_match_legs(candidate) }.to_set
+      candidates = transfer_match_candidates_around(candidates, match_options)
+    end
 
     # Track which transactions we've already matched to avoid duplicates
     used_transaction_ids = Set.new
@@ -162,7 +165,13 @@ module Family::AutoTransferMatchable
       candidates.each do |match|
         next if used_transaction_ids.include?(match.inflow_transaction_id) ||
                used_transaction_ids.include?(match.outflow_transaction_id)
-        next if behind_older_exact_pair?(match, older_exact_pairs, used_transaction_ids)
+        # A pair outside the window is not matched here, but a full match
+        # would take it ahead of the window's lower-ranked pairs, so it
+        # holds its legs.
+        if window_pairs && !window_pairs.include?(transfer_match_legs(match))
+          used_transaction_ids.merge(transfer_match_legs(match))
+          next
+        end
 
         # Skip this candidate when the transfer for this exact pair was not created
         # (a concurrent sync claimed one of the transactions for a different pairing).
@@ -181,35 +190,17 @@ module Family::AutoTransferMatchable
   end
 
   private
-    # An exact pair ranks ahead of a cross-currency pair that shares a leg with
-    # it, so a full match takes the exact pair. A match from a date leaves out
-    # an exact pair with both legs before that date; the cross-currency pair
-    # must not take the shared leg in its place. These are the exact pairs on
-    # the legs of the run's cross-currency candidates that the run left out,
-    # by leg id.
-    def older_exact_pairs_by_leg(candidates, match_options)
-      fx_leg_ids = candidates.select { |candidate| candidate.match_rank == 1 }.flat_map { |candidate| transfer_match_legs(candidate) }.uniq
-      return {} if fx_leg_ids.empty?
+    # A match from a date leaves out pairs with both legs before that date.
+    # One of them can rank ahead of a pair in the window that shares a leg
+    # with it (an exact pair ahead of a cross-currency one, or a closer exact
+    # pair), and a full match would take it first. This returns every pair on
+    # the window's legs, the window's own included, in the order a full match
+    # takes them.
+    def transfer_match_candidates_around(candidates, match_options)
+      leg_ids = candidates.flat_map { |candidate| transfer_match_legs(candidate) }.uniq
+      return candidates if leg_ids.empty?
 
-      in_run = candidates.map { |candidate| transfer_match_legs(candidate) }.to_set
-      transfer_match_candidates(**match_options, transaction_ids: fx_leg_ids)
-        .select { |candidate| candidate.match_rank.zero? }
-        .map { |candidate| transfer_match_legs(candidate) }
-        .reject { |legs| in_run.include?(legs) }
-        .each_with_object({}) do |legs, by_leg|
-          legs.each { |leg_id| (by_leg[leg_id] ||= []) << legs }
-        end
-    end
-
-    # A cross-currency pair waits for an older exact pair on one of its legs
-    # only while both legs of that pair are still free: once the run used the
-    # other leg, a full match could not take the exact pair either.
-    def behind_older_exact_pair?(match, older_exact_pairs, used_transaction_ids)
-      return false unless match.match_rank == 1
-
-      transfer_match_legs(match).any? do |leg_id|
-        older_exact_pairs.fetch(leg_id, []).any? { |legs| legs.none? { |id| used_transaction_ids.include?(id) } }
-      end
+      transfer_match_candidates(**match_options, transaction_ids: leg_ids).to_a
     end
 
     def transfer_match_legs(candidate)
