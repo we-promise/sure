@@ -141,6 +141,19 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal mine.id, entry.reload.transaction.merchant_id
   end
 
+  test "keeps a name a person set" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [ payment ])
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    entry = account.reload.entries.sole
+    entry.update!(name: "My Hetzner bill", user_modified: true)
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal "My Hetzner bill", entry.reload.name
+  end
+
   test "imports the payment when bunq's name cannot become a merchant" do
     account = link
     @bunq_account.update!(raw_transactions_payload: [
