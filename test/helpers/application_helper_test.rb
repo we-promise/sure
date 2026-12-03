@@ -270,4 +270,18 @@ class ApplicationHelperTest < ActionView::TestCase
 
     assert_equal security.display_logo_url, security_logo_url(security, accounts: [ account1, account2 ])
   end
+
+  test "#security_logo_url preserves domain-resolved security logo for fund scheme" do
+    account = accounts(:investment)
+    account.stubs(:logo_url).returns("https://example.com/account.png")
+    security = Security.new(
+      ticker: "0P0000YWL1",
+      website_url: "amc.ppfas.com",
+      logo_url: "https://cdn.brandfetch.io/amc.ppfas.com/icon/fallback/lettermark/w/40/h/40?c=test"
+    )
+
+    Setting.stubs(:brand_fetch_client_id).returns("test")
+
+    assert_equal security.display_logo_url, security_logo_url(security, account: account)
+  end
 end

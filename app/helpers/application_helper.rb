@@ -353,7 +353,7 @@ module ApplicationHelper
     account_logo = account_logos.first if account_logos.size == 1
 
     prefer_account_logo = account_logo.present? &&
-      (security.logo_url.blank? || security.logo_url.include?("cdn.brandfetch.io"))
+      (security.logo_url.blank? || security.lettermark_logo?)
 
     prefer_account_logo ? account_logo : security_logo
   end

@@ -143,16 +143,27 @@ class Security < ApplicationRecord
   # Fund-scheme identifiers (e.g. Yahoo "0P0000YWL1", numeric AMFI/ISIN-like
   # codes) are opaque instrument codes, not brand-resolvable tickers. Use this
   # to prefer account/institution branding over ticker-based logo lookups.
+  # Exchanges where numeric tickers commonly represent equities (not fund schemes).
+  FUND_SCHEME_EQUITY_MICS = %w[
+    XSHG XSHE XHKG XTSE XLON XPAR XETR XAMS XBRU XSWX XMIL XASX XKOS XTKS XIDX XTAI
+  ].to_set.freeze
+
   def fund_scheme_identifier?
     return false if cash? || crypto?
 
     t = ticker.to_s.strip
     return false if t.blank?
 
-    # Yahoo mutual fund prefix, digit-leading opaque code, or ISIN-shaped identifier.
-    t.match?(/\A0P[0-9A-Z]+\z/i) ||
-      t.match?(/\A\d[0-9A-Z]{5,}\z/i) ||
-      t.match?(/\A[A-Z]{2}[0-9A-Z]{10}\z/i)
+    # Yahoo mutual fund prefix or ISIN-shaped identifier are strong scheme signals.
+    return true if t.match?(/\A0P[0-9A-Z]+\z/i)
+    return true if t.match?(/\A[A-Z]{2}[0-9A-Z]{10}\z/i)
+
+    # Digit-leading opaque codes (AMFI, etc.) can collide with numeric equity
+    # tickers on stock exchanges (e.g. 600519 on XSHG), so exclude known equity MICs.
+    return false unless t.match?(/\A\d[0-9A-Z]{5,}\z/i)
+    return false if exchange_operating_mic.present? && FUND_SCHEME_EQUITY_MICS.include?(exchange_operating_mic.upcase)
+
+    true
   end
 
   # `family`'s tags on this security, and no other family's.

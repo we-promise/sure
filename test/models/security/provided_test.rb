@@ -677,6 +677,20 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_equal "amc.ppfas.com", security.reload.website_url
   end
 
+  test "import_brand_logo accepts relevant brandfetch search result when score is missing" do
+    security = Security.create!(ticker: "0PTEST003", name: "Vanguard Total Stock Market", logo_url: "https://cdn.brandfetch.io/0PTEST003/icon/fallback/lettermark/w/40/h/40?c=test")
+
+    Setting.stubs(:brand_fetch_client_id).returns("test-client-id")
+    Provider::Registry.stubs(:get_provider).with(:tinkoff_invest).returns(nil)
+
+    stub_request(:get, "https://api.brandfetch.io/v2/search/Vanguard%20Total%20Stock%20Market?c=test-client-id")
+      .to_return(status: 200, body: [ { "domain" => "vanguard.com", "name" => "Vanguard" } ].to_json, headers: { "Content-Type" => "application/json" })
+
+    security.import_brand_logo
+
+    assert_equal "vanguard.com", security.reload.website_url
+  end
+
   test "fund_scheme_identifier? detects opaque fund scheme codes and excludes normal tickers" do
     assert Security.new(ticker: "0P0000YWL1").fund_scheme_identifier?
     assert Security.new(ticker: "123456").fund_scheme_identifier?
@@ -686,5 +700,6 @@ class Security::ProvidedTest < ActiveSupport::TestCase
     assert_not Security.new(ticker: "VTI").fund_scheme_identifier?
     assert_not Security.new(ticker: "3M").fund_scheme_identifier?
     assert_not Security.new(ticker: "BRK.B").fund_scheme_identifier?
+    assert_not Security.new(ticker: "600519", exchange_operating_mic: "XSHG").fund_scheme_identifier?
   end
 end

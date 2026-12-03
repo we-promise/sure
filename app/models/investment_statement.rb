@@ -1021,7 +1021,15 @@ class InvestmentStatement
       accounts = holdings.select { |h| h.security.fund_scheme_identifier? }.map(&:account).uniq
       return if accounts.empty?
 
-      ActiveRecord::Associations::Preloader.new(records: accounts, associations: { logo_attachment: :blob }).call
+      ActiveRecord::Associations::Preloader.new(
+        records: accounts,
+        associations: [
+          { account_providers: :provider },
+          :plaid_account,
+          :simplefin_account,
+          { logo_attachment: :blob }
+        ]
+      ).call
     end
 
     def monetizable_currency

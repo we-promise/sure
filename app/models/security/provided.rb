@@ -395,17 +395,24 @@ module Security::Provided
   end
 
   # When provider/logo lookups cannot resolve a real logo (common for
-  # fund-scheme identifiers like "0P0000YWL1"), fall back to Brandfetch's
-  # name search and persist the matched domain as website_url. display_logo_url
-  # then renders the domain icon instead of the ticker lettermark.
+  # fund-scheme identifiers), fall back to Brandfetch's name search and persist
+  # the matched domain as website_url. Limited to fund-scheme identifiers and
+  # negative-cached to avoid repeated slow lookups during syncs.
   private def import_brandfetch_domain_fallback
     return if website_url.present?
     return unless lettermark_logo? || logo_url.blank?
+    return unless fund_scheme_identifier?
     return if Setting.brand_fetch_client_id.blank?
     return if name.blank?
 
+    cache_key = "security_brandfetch_domain_miss:#{id}"
+    return if Rails.cache.exist?(cache_key)
+
     domain = brandfetch_domain_for(name)
-    return if domain.blank?
+    if domain.blank?
+      Rails.cache.write(cache_key, true, expires_in: 7.days)
+      return
+    end
 
     update(website_url: domain)
   end
@@ -433,8 +440,9 @@ module Security::Provided
       match = results.find do |r|
         next false unless r.is_a?(Hash) && r["domain"].present?
 
-        score = r["_score"].to_f
-        score >= 60 && brandfetch_domain_relevant?(r, tokens, score: score)
+        score = r["_score"]
+        relevant = brandfetch_domain_relevant?(r, tokens, score: score.is_a?(Numeric) ? score.to_f : nil)
+        score.is_a?(Numeric) ? score.to_f >= 60 && relevant : relevant
       end
       return match["domain"] if match
     end
@@ -461,6 +469,8 @@ module Security::Provided
     haystack = [ result["name"], result["domain"] ].compact.join(" ").downcase
     overlap = tokens.count { |token| haystack.include?(token) }
     distinctive_overlap = tokens.count { |token| token.length >= 5 && haystack.include?(token) }
+
+    return overlap >= 2 || distinctive_overlap >= 1 if score.nil?
 
     (score >= 70 && overlap >= 1) || (overlap >= 2) || (score >= 80 && distinctive_overlap >= 1)
   end
