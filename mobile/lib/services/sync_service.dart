@@ -492,11 +492,14 @@ class SyncService with ChangeNotifier {
     }
   }
 
-  /// Sync accounts from server and update local cache
-  Future<SyncResult> syncAccounts(String accessToken) async {
+  /// Sync accounts from server and update local cache.
+  ///
+  /// Pass the widget epoch read when [accessToken] was obtained as
+  /// [sinceEpoch] (see [performFullSync]); it defaults to now.
+  Future<SyncResult> syncAccounts(String accessToken, {int? sinceEpoch}) async {
     // A request that was in flight across a logout must not refill the cache
     // with the previous account's data (the widget may share that cache).
-    final epoch = WidgetBridgeService.instance.epoch;
+    final epoch = sinceEpoch ?? WidgetBridgeService.instance.epoch;
     bool stillCurrent() => epoch == WidgetBridgeService.instance.epoch;
     try {
       final result =
@@ -543,6 +546,9 @@ class SyncService with ChangeNotifier {
 
   /// Full sync - upload pending transactions, process pending deletes, and download from server
   Future<SyncResult> performFullSync(String accessToken) async {
+    // Read now, not at step 4: a logout (and the next account's first load)
+    // can happen during steps 1-3, and this sync still uses the old token.
+    final widgetEpoch = WidgetBridgeService.instance.epoch;
     if (_isSyncing) {
       return SyncResult(success: false, error: 'Sync already in progress');
     }
@@ -574,7 +580,8 @@ class SyncService with ChangeNotifier {
 
       // Step 4: Sync accounts
       _log.info('SyncService', 'Step 4: Syncing accounts');
-      final accountsResult = await syncAccounts(accessToken);
+      final accountsResult =
+          await syncAccounts(accessToken, sinceEpoch: widgetEpoch);
       _log.info('SyncService', 'Step 4 complete');
 
       _isSyncing = false;

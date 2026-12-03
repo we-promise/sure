@@ -1,0 +1,5 @@
+// Build settings for the SureWidget extension. Flutter's generated settings
+// supply FLUTTER_BUILD_NAME / FLUTTER_BUILD_NUMBER, so the widget gets the
+// same version and build number as the app (App Store validation requires
+// an extension's versions to match its containing app).
+#include? "../Flutter/Generated.xcconfig"
