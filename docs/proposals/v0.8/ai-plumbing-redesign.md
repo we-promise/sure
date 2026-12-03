@@ -2602,7 +2602,7 @@ Agents fix failing checks reliably, so each rule here is a test or a cop rather 
 |---|---|---|
 | `Sure/NoAiEnv` | `ENV` reads of AI-looking names (section 4.7) | `app/models/ai/config_file.rb`, and `app/models/ai/legacy_env_config.rb` until the deprecated variables are removed |
 | `Sure/AiClientConstruction` | `OpenAI::Client.new`, `Anthropic::Client.new`, `Faraday.new` with AI hosts | `app/models/ai/transport/**` |
-| `Sure/AiOutsideCapsule` | `Ai::Sequencer.outside_capsule` | `lib/eval/**` |
+| `Sure/AiOutsideCapsule` | `Ai::Capsule.outside`; setting the capsule's mark any other way (`Ai::Capsule.within`, `enter`, `leave`, `mark`, or writing `Fiber[:ai_capsule]`) | `outside`: `app/models/eval/**`, `lib/tasks/evals.rake`. `within`: `app/jobs/application_job.rb`. All: `app/models/ai/capsule.rb` |
 | `Sure/NoPromptHeredoc` | heredocs over 10 lines inside `app/models/ai/**` and `app/controllers/**` | — |
 
 **Architecture tests** (`test/architecture/`):
