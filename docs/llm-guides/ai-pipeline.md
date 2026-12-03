@@ -256,7 +256,8 @@ flowchart LR
   place. A job outside the AI queues that calls a model raises `Ai::Capsule::Violation` in
   development and test; in production it's logged and calls in the prompt lane. Local
   generations stream so the server stops when the socket closes, and check the call's budget on
-  each chunk. Time waiting at the gate, and an interrupted request's run, are added to the call's
+  each chunk and its cancellation at most once a second (`CANCEL_CHECK_INTERVAL`), so a Stop
+  frees the host mid-answer. Time waiting at the gate, and an interrupted request's run, are added to the call's
   deadline. Cloud endpoints have no gate. Gates are per process, and the published state is keyed
   by host, so the setting is for one household with one worker process. Chat, not yet on the
   transports, holds a place itself around each request (`Ai::Sequencer.hold_for_chat`), never

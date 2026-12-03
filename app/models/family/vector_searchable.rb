@@ -81,36 +81,42 @@ module Family::VectorSearchable
     max_results ? allowed.first(max_results) : allowed
   end
 
-  def upload_document_later(file)
+  # An upload's search copy goes to the embedding model only while its uploader may use `embed`,
+  # their own switch included: a vault upload isn't itself a request for AI, unlike a PDF import
+  # (ProcessPdfJob). With no recorded uploader (work queued before uploaders were recorded, or a
+  # deleted user), only while someone in the family still has AI on.
+  def embedding_allowed_for?(uploader)
+    if uploader
+      uploader.ai_enabled? && Ai.available?(:embed, family: self, user: uploader)
+    else
+      Ai.available?(:embed, family: self) && users.any?(&:ai_enabled?)
+    end
+  end
+
+  def upload_document_later(file, uploader:)
     filename = file.original_filename.to_s
     content_type = file.content_type.presence || Marcel::MimeType.for(name: filename)
 
-    document = family_documents.new(filename:, content_type:, status: "pending")
+    document = family_documents.new(filename:, content_type:, uploader:, status: "pending")
     document.file_size = file.size
     document.file.attach(io: file, filename:, content_type:)
     document.save!
-    # A queue that refuses the job (ActiveJob::EnqueueError) returns false. The row is already
-    # committed, so it must not stay pending with a file no job will ever index.
-    queued = begin
-      IndexFamilyDocumentJob.perform_later(document)
-    rescue ActiveJob::EnqueueError
-      false
+
+    begin
+      return document if IndexFamilyDocumentJob.perform_later(document)
     rescue StandardError => e
-      # Sidekiq/Redis can raise instead of returning false. Acceptance is then unknown: keep the
-      # bytes and mark the row so the scheduled recovery can retry the upload. A job that was
-      # accepted and has already claimed or settled the row keeps its result.
-      enqueued = document.with_lock do
-        next true unless document.status == "pending" && document.metadata.to_h["indexing_since"].blank?
-
-        document.update!(status: "error", metadata: document.metadata.to_h.merge(
-          "error" => "indexing job enqueue failed: #{e.class}", "enqueue_error" => e.class.name
-        ))
-        false
-      end
-      return enqueued && document
+      # Sidekiq/Redis can raise instead of returning false, leaving it unknown whether the job
+      # was accepted. Either way the pending row is indexed: by that job, or by the scheduled
+      # recovery that re-sends a pending row no job has claimed (FamilyDocument.requeue_index_polls).
+      DebugLogEntry.capture(
+        category: "documents", level: "warn", source: "Family#upload_document_later",
+        message: "Couldn't queue indexing for an uploaded document; recovery will retry: #{e.class}",
+        family: self, metadata: { family_document_id: document.id }
+      )
+      return document
     end
-    return document unless queued == false
 
+    # The queue refused the job: no job will ever index this row.
     document.mark_error!("indexing job could not be queued")
     document.purge_file_if_settled
     false
@@ -167,15 +173,6 @@ module Family::VectorSearchable
       metadata:)
   end
 
-  # Only a persistence failure removes the uploaded file: the poll enqueue happens after commit
-  # and handles its own failures, so a committed row never loses the file it points at.
-  def create_document_row!(adapter, store_id, file_id, **attributes)
-    family_documents.create!(**attributes)
-  rescue StandardError
-    remove_unrecorded_file(adapter, store_id, file_id)
-    raise
-  end
-
   def remove_document(family_document)
     adapter = document_adapter(family_document)
     return false unless adapter && vector_store_id.present? && family_document.provider_file_id.present?
@@ -219,26 +216,19 @@ module Family::VectorSearchable
 
   private
 
+    # The provider has the file now, so a row must record it: when the row can't be saved, the
+    # file is removed. The poll is queued after the status commits, by after_create_commit for a
+    # new row and here for a pending one.
     def write_index_result(document, adapter, store_id, file_id, **attributes)
-      if document.new_record?
-        create_document_row!(adapter, store_id, file_id,
-          filename: document.filename,
-          content_type: document.content_type,
-          file_size: document.file_size,
-          account_id: document.account_id,
-          **attributes)
-      else
-        begin
-          document.update!(**attributes)
-        rescue StandardError
-          remove_unrecorded_file(adapter, store_id, file_id)
-          raise
-        end
-        # Only a row created `processing` gets the after-create poll; a pending row updated here
-        # needs its poll queued after the status write commits.
-        document.poll_index_later if document.status == "processing"
-        document
+      pending_row = document.persisted?
+      begin
+        document.update!(**attributes)
+      rescue StandardError
+        remove_unrecorded_file(adapter, store_id, file_id)
+        raise
       end
+      document.poll_index_later if pending_row && document.status == "processing"
+      document
     end
 
     # The provider accepted a file that no row records: nothing could delete it later.
