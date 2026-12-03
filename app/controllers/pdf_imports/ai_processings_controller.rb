@@ -2,7 +2,7 @@
 # stays; a request the model already sent may still finish, but its answer is fenced out.
 class PdfImports::AiProcessingsController < ApplicationController
   before_action :set_import
-  before_action :require_statement_import_permission!
+  before_action :require_stop_permission!
 
   def destroy
     if @import.cancel_ai_processing!
@@ -18,7 +18,7 @@ class PdfImports::AiProcessingsController < ApplicationController
       raise ActiveRecord::RecordNotFound unless @import.is_a?(PdfImport) && @import.viewable_by?(Current.user)
     end
 
-    def require_statement_import_permission!
+    def require_stop_permission!
       return if @import.stop_permitted_for?(Current.user)
 
       redirect_back_or_to(@import.account || @import.account_statement || imports_path, alert: t("accounts.not_authorized"))
