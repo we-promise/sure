@@ -43,8 +43,14 @@ class MoneyMoneyImport::Converter
     "mm-#{kind}-#{rowid}"
   end
 
-  def initialize(source)
+  # `own_account_numbers` carries account identifiers the family already knows
+  # from a provider sync. A bank account the person never added to Sure is still
+  # one of their accounts, and a booking that moves money to or from it is a
+  # transfer rather than a purchase.
+  def initialize(source, own_account_numbers: [])
     @source = source
+    @provider_own_account_numbers = Array(own_account_numbers)
+      .filter_map { |value| normalize_account_number(value) }
   end
 
   # Every record, in the order Family::DataImporter needs: accounts,
@@ -431,15 +437,19 @@ class MoneyMoneyImport::Converter
       @own_account_names ||= account_rows.filter_map { |row| row["name"].presence&.downcase }.to_set
     end
 
-    # The export's own account identifiers, IBAN or short number. A value
-    # without digits is the email or handle MoneyMoney keys a wallet by, not an
-    # account number, so it cannot identify a transfer.
+    # The export's own account identifiers, IBAN or short number, plus the ones
+    # the family's provider connections reported. A value without digits is the
+    # email or handle MoneyMoney keys a wallet by, not an account number, so it
+    # cannot identify a transfer.
     def own_account_numbers
-      @own_account_numbers ||= account_rows
-        .flat_map { |row| [ row["iban"], row["account"] ] }
-        .filter_map { |value| normalize_account_number(value) }
-        .select { |value| value.match?(/\d{3}/) }
-        .to_set
+      @own_account_numbers ||= begin
+        from_export = account_rows.flat_map { |row| [ row["iban"], row["account"] ] }
+
+        (from_export + @provider_own_account_numbers)
+          .filter_map { |value| normalize_account_number(value) }
+          .select { |value| value.match?(/\d{3}/) }
+          .to_set
+      end
     end
 
     def normalize_account_number(value)
