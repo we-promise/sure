@@ -23,6 +23,21 @@ class AkahuAccount::PortfolioSplitterTest < ActiveSupport::TestCase
     assert_equal "Kernel Wealth", first[:connection][:name]
   end
 
+  test "expand keeps each originating account and adds one account per fund" do
+    simplicity = {
+      "_id" => "acc_simplicity",
+      "name" => "Kiwisaver",
+      "meta" => { "portfolio" => [ { "name" => "Growth", "fund_id" => "730001" } ] }
+    }
+
+    expanded = AkahuAccount::PortfolioSplitter.expand([ kernel_payload, simplicity ])
+
+    assert_equal(
+      [ "acc_kernel", "acc_kernel::143705", "acc_kernel::157210", "acc_simplicity" ],
+      expanded.map { |account| account.with_indifferent_access[:_id] }
+    )
+  end
+
   test "does not split an account that already represents a single fund" do
     simplicity = {
       "_id" => "acc_simplicity",

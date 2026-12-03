@@ -343,7 +343,69 @@ class AkahuItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("akahu_items.select_accounts.no_credentials_configured"), flash[:alert]
   end
 
+  test "setup offers a multi-fund account fetched from Akahu as its funds" do
+    AkahuItem.any_instance.stubs(:akahu_provider).returns(stub(get_accounts: [ kernel_portfolio_payload ]))
+
+    get setup_accounts_akahu_item_url(@akahu_item)
+    assert_response :success
+
+    parent = @akahu_item.akahu_accounts.find_by!(account_id: "acc_kernel")
+    funds = @akahu_item.akahu_accounts.where(account_id: [ "acc_kernel::143705", "acc_kernel::157210" ])
+    assert_equal 2, funds.count
+    assert_empty css_select("select[name='account_types[#{parent.id}]']")
+    funds.each do |fund|
+      assert_equal 1, css_select("select[name='account_types[#{fund.id}]']").size
+    end
+  end
+
+  test "complete_account_setup does not link a multi-fund account" do
+    parent = create_kernel_portfolio.first
+
+    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
+      post complete_account_setup_akahu_item_url(@akahu_item), params: {
+        account_types: { parent.id.to_s => "Investment" }
+      }
+    end
+
+    assert_redirected_to accounts_path
+  end
+
+  test "link existing account refuses a multi-fund account" do
+    parent = create_kernel_portfolio.first
+    account = @family.accounts.create!(name: "Manual Portfolio", balance: 0, currency: "NZD", accountable: Investment.new)
+
+    assert_no_difference "AccountProvider.count" do
+      post link_existing_account_akahu_items_url, params: {
+        account_id: account.id,
+        akahu_item_id: @akahu_item.id,
+        akahu_account_id: parent.id
+      }
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal I18n.t("akahu_items.link_existing_account.akahu_account_not_linkable"), flash[:alert]
+  end
+
   private
+
+    def kernel_portfolio_payload
+      {
+        "_id" => "acc_kernel",
+        "name" => "Portfolio",
+        "type" => "INVESTMENT",
+        "connection" => { "name" => "Kernel Wealth" },
+        "meta" => { "portfolio" => [
+          { "name" => "Global 100", "value" => 100, "fund_id" => "143705" },
+          { "name" => "High Growth", "value" => 50, "fund_id" => "157210" }
+        ] }
+      }
+    end
+
+    def create_kernel_portfolio
+      AkahuAccount::PortfolioSplitter.expand([ kernel_portfolio_payload ]).map do |data|
+        @akahu_item.akahu_accounts.build(account_id: data["_id"]).tap { |akahu_account| akahu_account.upsert_akahu_snapshot!(data) }
+      end
+    end
 
     def unsafe_return_paths
       [

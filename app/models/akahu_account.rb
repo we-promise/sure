@@ -44,6 +44,16 @@ class AkahuAccount < ApplicationRecord
     account_id.to_s.include?(SYNTHETIC_ID_SEPARATOR)
   end
 
+  # The Akahu account a synthetic per-fund account was derived from.
+  def parent_account_id
+    account_id.to_s.split(SYNTHETIC_ID_SEPARATOR).first if synthetic?
+  end
+
+  # A multi-fund account whose funds are offered as separate accounts.
+  def split_parent?
+    !synthetic? && AkahuAccount::PortfolioSplitter.new(raw_payload).split?
+  end
+
   def suggested_account_type
     AKAHU_ACCOUNT_TYPE_MAP[account_type.to_s.upcase]&.fetch(:accountable_type)
   end
