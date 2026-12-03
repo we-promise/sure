@@ -3064,7 +3064,7 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
 
    **Delivery plan:** [`pr-6-chat.md`](pr-6-chat.md) (2026-12-03): spikes A–E (Sure's real tables, the
    driver and claims, history and bytes, live transports, a UI prototype), five migrations,
-   and four feature PRs continuing stack #5504 above #5896: 6a chat runs on RubyLLM, 6b Stop,
+   and four feature PRs continuing stack #5504 above #6087: 6a chat runs on RubyLLM, 6b Stop,
    Retry and messages sent mid-turn, 6d the external assistant and chat's entry points, 6c ask
    before a destructive change (after #5708). PR 6 deletes only the chat paths of
    `Provider::Openai` and `Provider::Anthropic`; their config-reading remainder goes with PR 7

@@ -7,7 +7,7 @@
 target; this plan holds the spikes still to run, the migrations, the simplifications and how PR 6
 is cut into PRs.
 **Status** (2026-12-03): planned, not built. Code references are to
-`fix/ai-suggestion-status-catchup` at `fa1e34290` (the top of stack #5504) and RubyLLM 2.2.3.
+`fix/ai-suggestion-status-catchup` at `fa1e34290` (#5896) and RubyLLM 2.2.3. The stack's top is now #6087 (`feat/ai-document-reading`, on #6086 `feat/document-file`); PR 6 is built on it.
 The decisions below marked as calls are calls by @josh-sanders, 2026-12-03: approvals in PR 6 with
 destructive tools asking by default (a family or user setting with PR 7), a message sent mid-turn
 joining the running turn, deleting only the chat paths of the old providers, sizing PRs by added
@@ -23,7 +23,7 @@ This plan covers:
 - the migrations, in detail;
 - the simplifications and improvements PR 6 makes;
 - what to take from rubyllm-workbench;
-- delivery as four feature PRs that **continue stack #5504** above #5896. There is no new stack.
+- delivery as four feature PRs that **continue stack #5504** above #6087. There is no new stack.
 
 **PR size:** about 1,000–3,000 added lines each, as a guide, not a rule. The count excludes `db/schema.rb`, cassettes and generated OpenAPI. Deletions don't count.
 
@@ -83,7 +83,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
   - open: #1832/#1834 (Rails escapes `&`, `<` and `>` in Hash tool results).
 
 ### Related work
-- **#5784 (4c)** and **#5896 (capsule-only)** sit below PR 6 in the stack.
+- **#5784 (4c)**, **#5896 (capsule-only)**, **#6086 (`DocumentFile`)** and **#6087 (the shared document reading)** sit below PR 6 in the stack.
 - **#5711 (dgilperez):** Retry after a failed reply that ran tools. Port its 8 tests, not its code. Tell the author once.
 - **#5948 (mrkaye97):** the chat Stop button. A follow-up was promised in a review comment there (2026-12-01). If it merges into `main` first, 6b replaces its stop with `chat.cancel` and keeps its tests; otherwise 6b supersedes it, with one comment.
 - **#5708 (dgilperez, stacked on #5734):** `annotate :read_only/:additive/:destructive`. 6c needs it, which is why 6c is last.
@@ -240,7 +240,7 @@ It runs in the same PR: there are no shims, and the upgrade note says the drop h
 
 ## Spikes before building
 
-All spikes run on throwaway branch `spike/chat-pr6`, in worktree `~/src/sure-ai-chat-spike`, off `fix/ai-suggestion-status-catchup` (`fa1e34290`). The branch is never merged. Tests are under `test/spike/`; live cases are opt-in and recorded. The timebox is about 8 working days.
+All spikes run on throwaway branch `spike/chat-pr6`, in worktree `~/src/sure-ai-chat-spike`, off `feat/ai-document-reading` (#6087, `a771deaad`). The branch is never merged. Tests are under `test/spike/`; live cases are opt-in and recorded. The timebox is about 8 working days.
 
 The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and upstream issues or PRs where they're needed.
 
@@ -338,7 +338,7 @@ Screenshots go into the report. Throwaway code.
 
 ## Delivery: PR 6 continues stack #5504
 
-The four PRs stack linearly above #5896 (`fix/ai-suggestion-status-catchup`) in GitHub stack #5504: **#5896 → 6a → 6b → 6d → 6c**. 6c is last because it needs #5708 in the trunk.
+The four PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6c**. 6c is last because it needs #5708 in the trunk.
 
 Each PR follows the stack's rules:
 - branch `feat/ai-chat-*`, with a worktree at `~/src/sure-ai-chat-*`;
