@@ -10,6 +10,7 @@ const source = (await readFile(new URL("../../app/javascript/controllers/ai_sugg
 // catchUp is async; let its fetch and json promises settle before asserting.
 const settled = () => new Promise((resolve) => setImmediate(resolve));
 
+// fetchFails: how many probes fail before the server answers (true: all of them).
 function controller({ connected = true, status = "complete", fetchFails = false, url = "/show" } = {}) {
   const observers = [];
   class MutationObserver {
@@ -32,11 +33,16 @@ function controller({ connected = true, status = "complete", fetchFails = false,
   const fetches = [];
   const fetch = async (requestUrl, options) => {
     fetches.push({ requestUrl, options });
-    if (fetchFails) throw new Error("offline");
+    if (fetchFails === true || fetches.length <= fetchFails) throw new Error("offline");
     return { ok: true, json: async () => ({ status }) };
   };
 
-  const context = vm.createContext({ Controller: class {}, MutationObserver, fetch });
+  // Retry delays run when the test says so, not on the clock.
+  const timers = [];
+  const setTimeout = (callback) => timers.push(callback);
+  const clearTimeout = () => {};
+
+  const context = vm.createContext({ Controller: class {}, MutationObserver, fetch, setTimeout, clearTimeout });
   vm.runInContext(source, context);
 
   const instance = new context.AiSuggestionController();
@@ -51,7 +57,14 @@ function controller({ connected = true, status = "complete", fetchFails = false,
   instance.frameTarget = { src: null };
   instance.connect();
 
-  return { instance, observers, sourceTarget, fetches };
+  const runTimers = async () => {
+    while (timers.length) {
+      timers.shift()();
+      await settled();
+    }
+  };
+
+  return { instance, observers, sourceTarget, fetches, runTimers };
 }
 
 test("an already-subscribed source navigates only when the answer is final", async () => {
@@ -71,11 +84,38 @@ test("a pending answer leaves the waiting frame in place", async () => {
   assert.equal(instance.frameTarget.src, null);
 });
 
-test("a failed probe leaves the waiting frame for the broadcast", async () => {
-  const { instance } = controller({ fetchFails: true });
+test("a failed probe is retried, a bounded number of times", async () => {
+  const { instance, fetches, runTimers } = controller({ fetchFails: true });
+  await settled();
+  await runTimers();
+
+  assert.equal(fetches.length, 4);
+  assert.equal(instance.frameTarget.src, null);
+});
+
+test("a missed broadcast followed by a failed first probe still shows the answer", async () => {
+  const { instance, fetches, runTimers } = controller({ fetchFails: 1 });
+  await settled();
+  assert.equal(instance.frameTarget.src, null);
+
+  await runTimers();
+
+  assert.equal(fetches.length, 2);
+  assert.equal(instance.frameTarget.src, "/show");
+});
+
+test("a cable reconnect asks again after the retries ran out", async () => {
+  const { instance, observers, fetches, runTimers } = controller({ fetchFails: 4 });
+  await settled();
+  await runTimers();
+  assert.equal(instance.frameTarget.src, null);
+  assert.equal(observers[0].disconnected, false);
+
+  observers[0].callback();
   await settled();
 
-  assert.equal(instance.frameTarget.src, null);
+  assert.equal(fetches.length, 5);
+  assert.equal(instance.frameTarget.src, "/show");
 });
 
 test("a late subscription probes once after the connected mutation", async () => {
