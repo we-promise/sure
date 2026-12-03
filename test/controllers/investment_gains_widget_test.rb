@@ -109,7 +109,49 @@ class InvestmentGainsWidgetTest < ActionDispatch::IntegrationTest
     assert_equal [ securities(:aapl).id ], @user.reload.dashboard_investment_gains_security_ids
   end
 
+  test "a member sees only the investments of the accounts shared with them" do
+    member = users(:family_member)
+    shared, closed, hidden, left_out = accounts(:investment), *%w[CLOSED HIDDEN LEFT-OUT].map { |name| Security.create!(ticker: "GAINS-#{name}", name: "Gains #{name}") }
+    shared.share_with!(member, include_in_finances: true)
+    hold(shared, closed, date: 1.day.ago.to_date)
+
+    private_account, unfinanced = Array.new(2) do |index|
+      @user.family.accounts.create!(name: "Member test #{index}", owner: @user, balance: 0, currency: "USD", accountable: Investment.new)
+    end
+    unfinanced.share_with!(member, permission: "read_only", include_in_finances: false)
+    hold(private_account, hidden)
+    hold(private_account, securities(:aapl), amount: 5000, cost_basis: 1, cost_basis_source: "manual")
+    hold(unfinanced, left_out)
+    assert_not private_account.shared_with?(member)
+
+    sign_in member
+    patch dashboard_preferences_path, params: { preferences: { investment_gains_security_ids: [ "", closed.id, hidden.id, left_out.id ] } }
+    assert_equal [ closed.id ], member.reload.dashboard_investment_gains_security_ids
+
+    # Saved while the account was shared, say.
+    member.update_dashboard_preferences({ "investment_gains_security_ids" => [ securities(:aapl).id, hidden.id, left_out.id ] })
+    get root_path
+
+    assert_response :success
+    option = "#investment-gains input[type='checkbox']"
+    assert_select "#{option}[value='#{securities(:aapl).id}'][checked]"
+    assert_select "#{option}[value='#{closed.id}']"
+    assert_select "#{option}[value='#{hidden.id}']", count: 0
+    assert_select "#{option}[value='#{left_out.id}']", count: 0
+
+    period = Period.last_30_days
+    of_shared = InvestmentStatement::GainsSeries.new(family: @user.family, account_ids: [ shared.id ], period: period)
+    for_member, for_admin = [ member, @user ].map { |user| @user.family.investment_statement(user: user).gains_widget(period: period, security_ids: []) }
+    assert_equal of_shared.widget([]).chart_data, for_member.chart_data
+    assert_not_equal for_admin.chart_data, for_member.chart_data
+    assert_select "#investment-gains p.privacy-sensitive", text: of_shared.widget([ securities(:aapl).id ]).headline.format.to_s
+  end
+
   private
+    def hold(account, security, date: Date.current, amount: 10, **attributes)
+      account.holdings.create!(security: security, date: date, qty: 1, price: amount, amount: amount, currency: "USD", **attributes)
+    end
+
     def first_charted_date
       chart = css_select("#investment-gains [data-controller='multi-series-chart']").first
       JSON.parse(chart["data-multi-series-chart-data-value"]).dig("series", 0, "values", 0, "date")

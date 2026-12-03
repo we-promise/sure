@@ -22,6 +22,9 @@ class InvestmentStatement::GainsSeries
     end
   end
 
+  # Part of the cache key: bump it when the calculation or what is cached changes.
+  CACHE_VERSION = "v1".freeze
+
   # The total line's color: the design system's neutral secondary text token.
   TOTAL_COLOR = "var(--utility-text-secondary)".freeze
 
@@ -33,30 +36,17 @@ class InvestmentStatement::GainsSeries
     @period = period
   end
 
-  # Securities the accounts have held or traded (standard kind only), ordered by name.
+  # Securities the accounts have held or traded (standard kind only), ordered by
+  # name. One with no rate into the family currency can't be charted in any period,
+  # so it is not among them.
   def security_options
-    return [] if account_ids.empty?
-
-    @security_options ||= begin
-      held_ids = Holding.where(account_id: account_ids).distinct.pluck(:security_id)
-      traded_ids = Entry.where(entryable_type: "Trade", account_id: account_ids)
-        .joins("JOIN trades ON trades.id = entries.entryable_id")
-        .distinct
-        .pluck("trades.security_id")
-
-      Security.standard.where(id: held_ids | traded_ids).sort_by { |security| (security.name.presence || security.ticker).downcase }
-    end
+    @security_options ||= Security.where(id: gains.keys).sort_by { |security| (security.name.presence || security.ticker).downcase }
   end
 
   # The options with an open position, as positions are valued today. The rest
   # have been sold or moved out.
   def active_options
-    return [] if account_ids.empty?
-
-    @active_options ||= begin
-      open_ids = position_gains.open_security_ids
-      security_options.select { |security| open_ids.include?(security.id) }
-    end
+    @active_options ||= security_options.select { |security| figures[:open_ids].include?(security.id) }
   end
 
   # What the dashboard widget shows for `selected_ids`: the open positions when
@@ -112,18 +102,14 @@ class InvestmentStatement::GainsSeries
       return [] if account_ids.empty? || effective_end_date < period.start_date
 
       if selected.empty?
-        [ SeriesLine.new(name: I18n.t("pages.dashboard.investment_gains.all_investments"), color: TOTAL_COLOR, series: series_of(daily_points(gains_rows(security_options.map(&:id)))), security: nil) ]
+        [ SeriesLine.new(name: I18n.t("pages.dashboard.investment_gains.all_investments"), color: TOTAL_COLOR, series: series_of(daily_points(security_options)), security: nil) ]
       else
-        rows = gains_rows(selected.map { |security| security.id })
-        rows_by_security = rows.group_by { |row| row.security_id.to_s }
-
-        total = SeriesLine.new(name: I18n.t("pages.dashboard.investment_gains.total"), color: TOTAL_COLOR, series: series_of(daily_points(rows)), security: nil)
-        charted = selected.select { |security| rows_by_security.key?(security.id.to_s) }
-        lines = charted.each_with_index.map do |security, index|
+        total = SeriesLine.new(name: I18n.t("pages.dashboard.investment_gains.total"), color: TOTAL_COLOR, series: series_of(daily_points(selected)), security: nil)
+        lines = selected.each_with_index.map do |security, index|
           SeriesLine.new(
             name: security.name.presence || security.ticker,
             color: Category::COLORS[index % Category::COLORS.size],
-            series: series_of(daily_points(rows_by_security.fetch(security.id.to_s))),
+            series: series_of(daily_points([ security ])),
             security: security
           )
         end
@@ -137,27 +123,75 @@ class InvestmentStatement::GainsSeries
       [ period.end_date, Date.current ].min
     end
 
-    # One row per security and grid date.
-    def gains_rows(security_ids)
-      position_gains.rows(security_ids, grid_dates)
+    # { security id => its gain on each of the grid dates }
+    def gains
+      figures[:gains]
     end
 
-    def position_gains
-      @position_gains ||= InvestmentStatement::PositionGains.new(family: family, account_ids: account_ids)
+    # The gains of every security and the ids of the open ones. A selection only
+    # picks among them, so one entry serves them all.
+    def figures
+      @figures ||= if account_ids.empty?
+        { open_ids: Set.new, gains: {} }
+      else
+        Rails.cache.fetch(cache_key) do
+          position_gains = InvestmentStatement::PositionGains.new(family: family, account_ids: account_ids)
+          rows = position_gains.rows(held_or_traded_ids, grid_dates)
+
+          {
+            open_ids: position_gains.open_security_ids,
+            gains: rows.group_by(&:security_id).transform_values { |security_rows| security_rows.sort_by(&:date).map { |row| row.gain.to_d } }
+          }
+        end
+      end
+    end
+
+    # Everything the gains are worked out from. Editing a trade, what a holding or a
+    # lot cost, a split or a rate need not write to the accounts nor wait for a sync,
+    # so each is in the key by itself. So are the provider links, as unlinking one
+    # clears it from the holdings without touching them. The gains run up to today.
+    def cache_key
+      [
+        "investment_statement", "gains_series", CACHE_VERSION, ExchangeRate::CONVERSION_CACHE_VERSION,
+        family.build_cache_key("investment_gains", invalidate_on_data_updates: true),
+        Digest::MD5.hexdigest(account_ids.sort.join(",")),
+        period.start_date, effective_end_date, period.interval, Date.current,
+        family.entries_cache_version, family.holdings_version,
+        version_of(HoldingLot.where(account_id: account_ids)), version_of(AccountProvider.where(account_id: account_ids)), version_of(Security::Split),
+        ExchangeRate.updated_at_version
+      ]
+    end
+
+    # The count catches a deletion.
+    def version_of(records)
+      count, max_at = records.pick(Arel.sql("COUNT(*)"), Arel.sql("MAX(updated_at)"))
+      "#{count}-#{max_at&.to_f}"
+    end
+
+    def held_or_traded_ids
+      held_ids = Holding.where(account_id: account_ids).distinct.pluck(:security_id)
+      traded_ids = Entry.where(entryable_type: "Trade", account_id: account_ids)
+        .joins("JOIN trades ON trades.id = entries.entryable_id")
+        .distinct
+        .pluck("trades.security_id")
+
+      Security.standard.where(id: held_ids | traded_ids).ids
     end
 
     # The period's dates, a step of its interval apart from its start, plus
     # the last day charted.
     def grid_dates
-      count, unit = period.interval.split
-      step = count.to_i.public_send(unit)
-      dates = []
-      date = period.start_date
-      while date <= effective_end_date
-        dates << date
-        date = period.start_date + (step * dates.size)
+      @grid_dates ||= begin
+        count, unit = period.interval.split
+        step = count.to_i.public_send(unit)
+        dates = []
+        date = period.start_date
+        while date <= effective_end_date
+          dates << date
+          date = period.start_date + (step * dates.size)
+        end
+        dates | [ effective_end_date ]
       end
-      dates | [ effective_end_date ]
     end
 
     def chart_date(value)
@@ -174,13 +208,11 @@ class InvestmentStatement::GainsSeries
       { "1 month" => "%b", "1 week" => "%b %Y" }.fetch(period.interval, :short)
     end
 
-    # [date, gain] for each grid date of the rows, the gains of the rows that
-    # share a date added up.
-    def daily_points(rows)
-      rows
-        .group_by(&:date)
-        .sort_by(&:first)
-        .map { |date, group| [ date, group.sum { |row| row.gain.to_d } ] }
+    # [date, gain] for each grid date, the gains of the securities added up.
+    def daily_points(securities)
+      return [] if securities.empty?
+
+      grid_dates.zip(gains.values_at(*securities.map(&:id)).transpose.map(&:sum))
     end
 
     # One series from [date, gain] points, sorted by date.

@@ -410,7 +410,7 @@ class InvestmentStatement
 
   # Securities the investment accounts have held or traded, for the gains widget's picker.
   def gains_security_options
-    @gains_security_options ||= gains_series_builder(Period.current_month).security_options
+    gains_options_builder.security_options
   end
 
   # The ids in `ids` that are gains_security_options, as strings.
@@ -423,7 +423,7 @@ class InvestmentStatement
   # positions, the default, so it keeps following them as they change.
   def gains_selection_to_save(ids)
     selected = gains_selected_security_ids(ids)
-    active = gains_series_builder(Period.current_month).active_options.map { |security| security.id.to_s }
+    active = gains_options_builder.active_options.map { |security| security.id.to_s }
     selected.sort == active.sort ? nil : selected
   end
 
@@ -968,6 +968,11 @@ class InvestmentStatement
 
     def gains_series_builder(period)
       GainsSeries.new(family: family, account_ids: investment_account_ids, period: period)
+    end
+
+    # The options are the same in every period.
+    def gains_options_builder
+      @gains_options_builder ||= gains_series_builder(Period.current_month)
     end
 
     def report_accounts

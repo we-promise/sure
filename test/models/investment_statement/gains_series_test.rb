@@ -127,7 +127,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     assert_equal [ 0 ] * 5, values_of(security_lines(widget).first.series)
   end
 
-  test "units moved to an account outside take their cost and leave what was realized" do
+  test "units moved to an account outside leave at what they were worth and keep their gain" do
     account = create_investment_account(balance: 0)
     coin = Security.create!(ticker: "CCC", name: "Coin")
 
@@ -139,7 +139,130 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
 
     widget = series_for(account).widget([ coin.id ])
     assert_empty widget.active_options
-    assert_equal [ 0, 0, 1000, 500, 500 ], values_of(security_lines(widget).first.series)
+    assert_equal [ 0, 0, 1000, 1000, 1000 ], values_of(security_lines(widget).first.series)
+  end
+
+  test "units moved out leave the cost of the rest as it was" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: account, security: coin, qty: 10, price: 100, date: day(-4))
+    create_trade_for(account: account, security: coin, qty: 10, price: 200, date: day(-3))
+    create_trade_for(account: account, security: coin, qty: -10, price: 300, amount: 0, date: day(-2), label: "Transfer")
+    set_holding(account, coin, date: day(-4), qty: 10, amount: 1000)
+    set_holding(account, coin, date: day(-3), qty: 20, amount: 4000)
+    (-2..0).each { |offset| set_holding(account, coin, date: day(offset), qty: 10, amount: 3000) }
+
+    %w[average fifo].each do |method|
+      account.update!(cost_basis_method: method)
+      assert_equal [ 0, 1000, 3000, 3000, 3000 ], values_of(series_for(account).widget([ coin.id ]).series.first.series)
+    end
+  end
+
+  test "units moved out with no price leave at the last one the position had" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: account, security: coin, qty: 10, price: 100, date: day(-4))
+    create_trade_for(account: account, security: coin, qty: -4, price: 0, amount: 0, date: day(-2), label: "Transfer")
+    create_trade_for(account: account, security: coin, qty: -6, price: 0, amount: 0, date: day(-1), label: "Transfer")
+    (-4..-3).each { |offset| set_holding(account, coin, date: day(offset), qty: 10, amount: 1500) }
+    set_holding(account, coin, date: day(-2), qty: 6, amount: 1200)
+
+    assert_equal [ 500, 500, 1000, 1000, 1000 ], values_of(series_for(account).widget([ coin.id ]).series.first.series)
+  end
+
+  test "units that were moved out and come back do not gain twice" do
+    account, other = Array.new(2) { create_investment_account(balance: 0) }
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: account, security: coin, qty: 10, price: 100, date: day(-4))
+    create_trade_for(account: account, security: coin, qty: -10, price: 150, amount: 0, date: day(-3), label: "Transfer")
+    arrival = create_trade_for(account: other, security: coin, qty: 10, price: 160, amount: 0, date: day(-1), label: "Transfer")
+    set_holding(account, coin, date: day(-4), qty: 10, amount: 1500)
+    set_holding(other, coin, date: day(-1), qty: 10, amount: 1600)
+    set_holding(other, coin, date: day(0), qty: 10, amount: 1700)
+    record_cost(other, coin, date: day(0), cost: 100)
+    assert_equal [ 500, 500, 500, 500, 600 ], values_of(series_for(account, other).widget([ coin.id ]).series.first.series)
+
+    HoldingLot.create!(account: other, security: coin, source_entry: arrival, qty: 10, currency: "USD", manual_total_cost: 1000)
+    assert_equal [ 500, 500, 500, 500, 600 ], values_of(series_for(account, other).widget([ coin.id ]).series.first.series)
+
+    # An account that appears later with more units changes nothing before.
+    later = create_investment_account(balance: 0)
+    set_holding(later, coin, date: day(0), qty: 10, amount: 1700)
+    record_cost(later, coin, date: day(0), cost: 170)
+    assert_equal [ 500, 500, 500, 500, 600 ], values_of(series_for(account, other, later).widget([ coin.id ]).series.first.series)
+
+    # The same, in an account whose provider sends no trades.
+    arrival.destroy!
+    assert_equal [ 500, 500, 500, 500, 600 ], values_of(series_for(account, other).widget([ coin.id ]).series.first.series)
+  end
+
+  test "units that came back and join others leave the recorded cost of those as it is" do
+    first, second, third = Array.new(3) { create_investment_account(balance: 0) }
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: first, security: coin, qty: 10, price: 100, date: day(-4))
+    create_trade_for(account: first, security: coin, qty: -10, price: 150, amount: 0, date: day(-3), label: "Transfer")
+    create_trade_for(account: second, security: coin, qty: -10, price: 160, amount: 0, date: day(-1), label: "Transfer")
+    create_trade_for(account: third, security: coin, qty: 10, price: 160, amount: 0, date: day(-1), label: "Transfer")
+    set_holding(first, coin, date: day(-4), qty: 10, amount: 1500)
+    set_holding(second, coin, date: day(-2), qty: 10, amount: 1600)
+    { -4 => 1500, -3 => 1500, -2 => 1600 }.each { |offset, amount| set_holding(third, coin, date: day(offset), qty: 10, amount: amount) }
+    (-1..0).each { |offset| set_holding(third, coin, date: day(offset), qty: 20, amount: 3200) }
+    record_cost(second, coin, date: day(-2), cost: 100)
+    record_cost(third, coin, date: day(0), cost: 100)
+
+    assert_equal [ 1000, 1000, 1100, 1100, 1100 ], values_of(series_for(first, second, third).widget([ coin.id ]).series.first.series)
+  end
+
+  test "units bought after the ones that came back were sold move at their recorded cost" do
+    first, second = Array.new(2) { create_investment_account(balance: 0) }
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: first, security: coin, qty: 10, price: 10, date: day(-6))
+    create_trade_for(account: first, security: coin, qty: -10, price: 15, amount: 0, date: day(-5), label: "Transfer")
+    create_trade_for(account: first, security: coin, qty: 10, price: 15, amount: 0, date: day(-4), label: "Transfer")
+    create_trade_for(account: first, security: coin, qty: -10, price: 15, date: day(-3))
+    create_trade_for(account: first, security: coin, qty: 10, price: 20, date: day(-2))
+    create_trade_for(account: first, security: coin, qty: -10, price: 20, amount: 0, date: day(-1), label: "Transfer")
+    create_trade_for(account: second, security: coin, qty: 10, price: 20, amount: 0, date: day(-1), label: "Transfer")
+    { -6 => 100, -4 => 150, -2 => 200 }.each { |offset, amount| set_holding(first, coin, date: day(offset), qty: 10, amount: amount) }
+    (-6..-2).each { |offset| set_holding(second, coin, date: day(offset), qty: 10, amount: 200) }
+    (-1..0).each { |offset| set_holding(second, coin, date: day(offset), qty: 20, amount: 400) }
+    record_cost(second, coin, date: day(0), cost: 15)
+
+    # 50 made on the first ones, and 100 on the 10 the second account had at 10.
+    assert_equal 150, series_for(first, second).widget([ coin.id ]).headline.amount.to_f
+  end
+
+  test "units moved out with no price are converted at that day's rate" do
+    account = create_investment_account(balance: 0, currency: "EUR")
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+    { -4 => 1, -1 => 1.2 }.each { |offset, rate| ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: day(offset), rate: rate) }
+
+    create_trade_for(account: account, security: coin, qty: 10, price: 100, date: day(-4))
+    create_trade_for(account: account, security: coin, qty: -10, price: 0, amount: 0, date: day(-1), label: "Transfer")
+    (-4..-2).each { |offset| set_holding(account, coin, date: day(offset), qty: 10, amount: 1000) }
+
+    assert_equal [ 0, 0, 0, 200, 200 ], values_of(series_for(account).widget([ coin.id ]).series.first.series)
+  end
+
+  test "only as many units as were moved out come back" do
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: account, security: coin, qty: 10, price: 100, date: day(-4))
+    create_trade_for(account: account, security: coin, qty: -4, price: 150, amount: 0, date: day(-3), label: "Transfer")
+    arrival = create_trade_for(account: account, security: coin, qty: 10, price: 150, amount: 0, date: day(-1), label: "Transfer")
+    HoldingLot.create!(account: account, security: coin, source_entry: arrival, qty: 10, currency: "USD", manual_total_cost: 1000)
+    set_holding(account, coin, date: day(-4), qty: 10, amount: 1500)
+    (-3..-2).each { |offset| set_holding(account, coin, date: day(offset), qty: 6, amount: 900) }
+    (-1..0).each { |offset| set_holding(account, coin, date: day(offset), qty: 16, amount: 2400) }
+
+    # The 6 that had not been there bring the 50 each was worth over its cost.
+    assert_equal [ 500, 500, 500, 800, 800 ], values_of(series_for(account).widget([ coin.id ]).series.first.series)
   end
 
   test "units moved between two of the accounts keep their gain" do
@@ -156,7 +279,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     both = series_for(exchange, wallet).widget([ coin.id ])
     assert_equal [ 500, 500, 600, 600, 600 ], values_of(security_lines(both).first.series)
 
-    assert_equal [ 500, 500, 0, 0, 0 ], values_of(series_for(exchange).widget([ coin.id ]).series.first.series)
+    assert_equal [ 500 ] * 5, values_of(series_for(exchange).widget([ coin.id ]).series.first.series)
     assert_equal [ 0, 0, 0, 0, 0 ], values_of(series_for(wallet).widget([ coin.id ]).series.first.series)
   end
 
@@ -229,7 +352,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     set_holding(wallet, coin, date: day(0), qty: 4, amount: 600)
 
     assert_equal [ 500 ] * 5, values_of(series_for(exchange, wallet).widget([ coin.id ]).series.first.series)
-    assert_equal [ 500, 500, 500, 500, 300 ], values_of(series_for(exchange).widget([ coin.id ]).series.first.series)
+    assert_equal [ 500 ] * 5, values_of(series_for(exchange).widget([ coin.id ]).series.first.series)
   end
 
   test "units moved on the day they arrived take the cost they arrived with" do
@@ -242,7 +365,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     create_trade_for(account: first, security: coin, qty: -10, price: 150, amount: 0, date: day(0), label: "Transfer")
     (-4..-1).each { |offset| set_holding(first, coin, date: day(offset), qty: 10, amount: 1500) }
 
-    assert_equal [ 500, 500, 500, 500, 0 ], values_of(series_for(first, second).widget([ coin.id ]).series.first.series)
+    assert_equal [ 500 ] * 5, values_of(series_for(first, second).widget([ coin.id ]).series.first.series)
   end
 
   test "a recorded cost that covers units moved from another account counts them once" do
@@ -479,7 +602,7 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     assert_equal [ 0 ] * 5, values_of(security_lines(widget).first.series)
   end
 
-  test "a position with no rate into the family currency is in neither the lines nor the total" do
+  test "a position with no rate into the family currency is in neither the options, the lines nor the total" do
     account, alpha, beta = create_main_scenario
     abroad = create_investment_account(balance: 0, currency: "CHF")
     bought = Security.create!(ticker: "CHB", name: "Bought abroad")
@@ -498,7 +621,52 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
     assert_equal [ 200, 200, 250, 400, 400 ], values_of(total.series)
     assert_lines_add_up_to(total, lines)
 
-    assert_nil series_for(account, abroad).widget([ bought.id ]).chart_data
+    assert_equal [ alpha, beta ], widget.options
+    assert_equal [ alpha.id ], @statement.gains_selected_security_ids([ alpha.id, bought.id, held.id ])
+
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: day(-4), rate: 1)
+    assert_equal [ alpha, beta, bought, held ], series_for(account, abroad).security_options
+  end
+
+  test "the gains are worked out again only when something they come from changes" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    account = create_investment_account(balance: 0)
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+    arrival = create_trade_for(account: account, security: coin, qty: 10, price: 100, amount: 0, date: day(-4), label: "Transfer")
+    (-4..0).each { |offset| set_holding(account, coin, date: day(offset), qty: 10, amount: 2000) }
+    latest = -> { series_for(account).widget([ coin.id ]).headline.amount.to_f }
+    assert_equal 1000, latest.call
+
+    InvestmentStatement::PositionGains.stubs(:new).raises("worked out again")
+    assert_equal 1000, latest.call
+    assert_equal [ 1000 ], values_of(series_for(account).widget([]).series.first.series).uniq
+    InvestmentStatement::PositionGains.unstub(:new)
+
+    arrival.trade.update!(price: 110)
+    assert_equal 900, latest.call
+
+    record_cost(account, coin, date: day(0), cost: 120, source: "manual")
+    assert_equal 800, latest.call
+
+    lot = HoldingLot.create!(account: account, security: coin, source_entry: arrival, qty: 10, currency: "USD", manual_total_cost: 1300)
+    assert_equal 700, latest.call
+    lot.destroy!
+    assert_equal 800, latest.call
+
+    account.holdings.find_by!(date: day(0)).update!(amount: 2100)
+    assert_equal 900, latest.call
+
+    InvestmentStatement::PositionGains.stubs(:new).raises("worked out again")
+    assert_equal 900, latest.call
+    Security::Split.create!(security: coin, ex_date: day(0), numerator: 2, denominator: 1, source: "test")
+    assert_raises(RuntimeError) { latest.call }
+    InvestmentStatement::PositionGains.unstub(:new)
+    latest.call
+
+    InvestmentStatement::PositionGains.stubs(:new).raises("worked out again")
+    latest.call
+    ExchangeRate.create!(from_currency: "CHF", to_currency: "USD", date: day(0), rate: 1)
+    assert_raises(RuntimeError) { latest.call }
   end
 
   test "the chart keeps the decimals of the family currency" do
