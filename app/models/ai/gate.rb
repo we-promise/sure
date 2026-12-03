@@ -1,6 +1,6 @@
-# One local model host's places for requests (ai-plumbing-redesign.md §11). Every request to a
-# local endpoint holds a place while it runs (Ai::Transport::Instrumenter), so a host serves as
-# many requests at once as it has slots, in lane order (Ai::Sequencer.lane):
+# One local model host's places for requests. Every request to a local endpoint holds a place
+# while it runs (Ai::Transport::Instrumenter), so a host serves as many requests at once as it has
+# slots, in lane order (Ai::Sequencer.lane):
 #
 # - interactive: waits first in line. When the host is full, it interrupts the running request
 #   of the lowest lane, background before prompt, by shutting its connection. It never
