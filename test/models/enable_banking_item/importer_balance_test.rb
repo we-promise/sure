@@ -1286,6 +1286,19 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     end
   end
 
+  test "signed_transaction_amount takes the direction from the account's own IBAN" do
+    tx = {
+      transaction_amount: { amount: "42.50", currency: "EUR" },
+      debtor_account: { iban: "HR1210010051863000160" },
+      creditor_account: { iban: "HR6523400091110123456" },
+      credit_debit_indicator: "CRDT"
+    }.with_indifferent_access
+
+    assert_equal BigDecimal("42.50"), @importer.send(:signed_transaction_amount, tx, "HR12 1001 0051 8630 0016 0")
+    assert_equal BigDecimal("-42.50"), @importer.send(:signed_transaction_amount, tx, "HR6523400091110123456")
+    assert_equal BigDecimal("-42.50"), @importer.send(:signed_transaction_amount, tx, nil)
+  end
+
   private
 
     def link_account(accountable)

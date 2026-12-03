@@ -154,6 +154,30 @@ class EnableBankingEntry::Processor
     compute_external_id(raw_transaction_data.with_indifferent_access.except(:transaction_id, :entry_reference))
   end
 
+  # The direction of a transaction for the account with own_iban. Some ASPSPs
+  # (e.g. Zagrebačka banka) send credit_debit_indicator "CRDT" for outgoing
+  # payments too, so when the account's own IBAN appears on exactly one side
+  # of the transaction, that side decides: debtor means DBIT, creditor CRDT.
+  # Otherwise the ASPSP's indicator is used as is.
+  #
+  # @return [String, nil] "DBIT", "CRDT" or the raw indicator
+  def self.direction(raw_transaction_data, own_iban)
+    data = raw_transaction_data.with_indifferent_access
+    own = normalize_iban(own_iban)
+    if own.present?
+      debtor_own = normalize_iban(data.dig(:debtor_account, :iban)) == own
+      creditor_own = normalize_iban(data.dig(:creditor_account, :iban)) == own
+      return "DBIT" if debtor_own && !creditor_own
+      return "CRDT" if creditor_own && !debtor_own
+    end
+
+    data[:credit_debit_indicator]
+  end
+
+  def self.normalize_iban(value)
+    value.to_s.gsub(/\s+/, "").upcase.presence
+  end
+
   def self.party_name(data, key)
     value = data[key]
     nested = value.is_a?(Hash) ? value[:name] : (value if value.is_a?(String))
@@ -594,7 +618,7 @@ class EnableBankingEntry::Processor
     end
 
     def credit_debit_indicator
-      data[:credit_debit_indicator]
+      @credit_debit_indicator ||= self.class.direction(data, enable_banking_account.iban)
     end
 
     def counterparty_name
