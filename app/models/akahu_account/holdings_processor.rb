@@ -97,7 +97,9 @@ class AkahuAccount::HoldingsProcessor
       existing = account.entries.where(entryable_type: "Valuation").pluck(:date).to_set
       today = Date.current
 
-      Balance.where(account_id: account.id).where("date < ?", today).find_each do |row|
+      # Rows left in a previous currency (an existing account linked in another
+      # currency) are not this account's history and are not pinned.
+      Balance.where(account_id: account.id, currency: account.currency).where("date < ?", today).find_each do |row|
         next if existing.include?(row.date)
 
         account.entries.create!(
