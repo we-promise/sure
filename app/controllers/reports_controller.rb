@@ -344,11 +344,7 @@ class ReportsController < ApplicationController
         family.build_cache_key("reports_body", invalidate_on_data_updates: true),
         family.entries_version,
         family.tags_version,
-        # Merchants the transactions point at, provider ones included: unlink
-        # and merge move transactions with update_all, leaving entries as they were.
-        Merchant.where(id: family.transactions.select(:merchant_id))
-          .pick(Arel.sql("count(*)"), Arel.sql('max("merchants"."updated_at")'))
-          .then { |count, updated_at| "#{count}-#{updated_at&.to_f}" },
+        report_merchants_version(family),
         family.holdings_version,
         ExchangeRate.updated_at_version,
         family.budgets.maximum(:updated_at)&.to_f,
@@ -356,6 +352,20 @@ class ReportsController < ApplicationController
         accessible_accounts.map(&:updated_at).max&.to_f,
         @start_date, @end_date, Date.current
       ].join("|"))
+    end
+
+    # The merchants the family's transactions point at, provider ones
+    # included, by id and updated_at. Unlink, merge and convert move
+    # transactions with update_all, leaving entries as they were, and can
+    # swap in an older merchant, so a count and latest timestamp would miss
+    # them. A shared provider merchant renamed by another family's sync also
+    # moves it, rebuilding a report whose figures did not change; that is
+    # accepted.
+    def report_merchants_version(family)
+      merchant_ids = family.transactions.where.not(merchant_id: nil).distinct.select(:merchant_id)
+      Merchant.where(id: merchant_ids).pick(Arel.sql(<<~SQL.squish))
+        md5(string_agg(merchants.id::text || ':' || extract(epoch from merchants.updated_at)::text, ',' ORDER BY merchants.id))
+      SQL
     end
 
     def preferences_params
@@ -417,7 +427,9 @@ class ReportsController < ApplicationController
           key: "spending_by_merchant",
           title: "reports.spending_by_merchant.title",
           partial: "reports/spending_by_merchant",
-          locals: { merchant_totals: @merchant_totals, start_date: @start_date, end_date: @end_date, filter_tags: filter_tags },
+          # Capped at today: the rows leave scheduled entries out, and the list
+          # shows them for an end date after today.
+          locals: { merchant_totals: @merchant_totals, start_date: @start_date, end_date: [ @end_date, Date.current ].min, filter_tags: filter_tags },
           visible: @has_accounts && @merchant_totals.any?,
           collapsible: true
         },

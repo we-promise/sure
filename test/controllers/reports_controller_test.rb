@@ -326,7 +326,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     merchant = @family.merchants.create!(name: "Corner Bakery")
     create_transaction(date: Date.current, amount: 12, merchant: merchant)
     start_date = Date.current.beginning_of_month
-    end_date = Date.current.end_of_month
+    end_date = Date.current
 
     get reports_path(period_type: :monthly)
 
@@ -340,8 +340,30 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
     get reports_path(period_type: :monthly)
 
-    href = transactions_path(q: { merchants: [ Merchant::NO_MERCHANT_FILTER_VALUE ], status: [ "confirmed" ], start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month })
+    href = transactions_path(q: { merchants: [ Merchant::NO_MERCHANT_FILTER_VALUE ], status: [ "confirmed" ], start_date: Date.current.beginning_of_month, end_date: Date.current })
     assert_select "[data-section-key=spending_by_merchant] a[href=?]", href, text: Merchant.no_merchant_name
+  end
+
+  # The row leaves out scheduled entries; an explicit end date after today
+  # would make the list show and total them.
+  test "spending by merchant links the current period up to today only" do
+    travel_to Date.new(2026, 11, 15) do
+      create_transaction(date: Date.current, amount: 12, merchant: @family.merchants.create!(name: "Corner Bakery"))
+
+      get reports_path(period_type: :monthly)
+
+      href = transactions_path(q: { merchants: [ "Corner Bakery" ], status: [ "confirmed" ], start_date: Date.new(2026, 11, 1), end_date: Date.new(2026, 11, 15) })
+      assert_select "[data-section-key=spending_by_merchant] a[href=?]", href, text: "Corner Bakery"
+    end
+  end
+
+  test "spending by merchant links a past period to its last day" do
+    create_transaction(date: Date.new(2001, 1, 15), amount: 12, merchant: @family.merchants.create!(name: "Corner Bakery"))
+
+    get reports_path(period_type: :custom, start_date: "2001-01-01", end_date: "2001-01-31")
+
+    href = transactions_path(q: { merchants: [ "Corner Bakery" ], status: [ "confirmed" ], start_date: Date.new(2001, 1, 1), end_date: Date.new(2001, 1, 31) })
+    assert_select "[data-section-key=spending_by_merchant] a[href=?]", href, text: "Corner Bakery"
   end
 
   test "spending by merchant shows for a saved section order that predates it" do
@@ -363,7 +385,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get reports_path(period_type: :monthly, filter_tag_ids: [ tag.id ])
 
     assert_response :ok
-    href = transactions_path(q: { merchants: [ "Corner Bakery" ], status: [ "confirmed" ], start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month, tags: [ "Trip" ] })
+    href = transactions_path(q: { merchants: [ "Corner Bakery" ], status: [ "confirmed" ], start_date: Date.current.beginning_of_month, end_date: Date.current, tags: [ "Trip" ] })
     assert_select "[data-section-key=spending_by_merchant] a[href=?]", href, text: "Corner Bakery"
     assert_select "[data-section-key=spending_by_merchant] a", text: "Hardware Store", count: 0
   end
@@ -740,6 +762,20 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     target = @family.merchants.create!(name: "Village Bakery")
     create_transaction(date: Date.current, amount: 12, merchant: source)
     create_transaction(date: Date.current, amount: 5, merchant: target)
+
+    assert_merchant_change_marks_report_stale do
+      Merchant::Merger.new(family: @family, target_merchant: target, source_merchants: [ source ]).merge!
+    end
+  end
+
+  # The merger moves transactions with update_all. When the target is an
+  # older merchant nothing pointed at, the set of merchants keeps its size
+  # and its latest updated_at, but not its members.
+  test "merging into a merchant no transaction used marks the cached report stale" do
+    source = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
+    target = @family.merchants.create!(name: "Village Bakery")
+    [ source, target ].each { |merchant| merchant.update_columns(updated_at: 1.year.ago) }
+    create_transaction(date: Date.current, amount: 12, merchant: source)
 
     assert_merchant_change_marks_report_stale do
       Merchant::Merger.new(family: @family, target_merchant: target, source_merchants: [ source ]).merge!
@@ -1313,7 +1349,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
   test "index links income and expense categories to filtered transactions" do
     start_date = Date.current.beginning_of_month
-    end_date = Date.current.end_of_month
+    end_date = Date.current
     expense_category = @family.categories.create!(name: "Reports Clickable Groceries", color: "#ABCDEF")
     income_category = @family.categories.create!(name: "Reports Clickable Salary", color: "#FEDCBA")
     account = @family.accounts.first
@@ -1349,7 +1385,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
   test "index uncategorized category link stays on the stable filter value while the displayed text is localized" do
     start_date = Date.current.beginning_of_month
-    end_date = Date.current.end_of_month
+    end_date = Date.current
     account = @family.accounts.first
     create_transaction(account: account, name: "Uncategorized cash", amount: 25, date: Date.current)
 
@@ -2385,7 +2421,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     category = @family.categories.create!(name: "Tagged groceries", color: "#ABCDEF")
     create_transaction(account: accounts(:depository), name: "Groceries", amount: 42, category: category, tags: [ tag ])
     start_date = Date.current.beginning_of_month
-    end_date = Date.current.end_of_month
+    end_date = Date.current
 
     get reports_path(period_type: :monthly, start_date: start_date, end_date: end_date, filter_tag_ids: [ tag.id ])
 
