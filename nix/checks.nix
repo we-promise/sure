@@ -97,6 +97,29 @@ in
     '';
   };
 
+  # The packaged entrypoints must actually start. `sure` used to point
+  # BUNDLE_GEMFILE at `share/sure/Gemfile`, which does not exist any more (the
+  # bundler inputs live in `share/bundle`), so every `nix run .#` died with
+  # `Bundler::GemfileNotFound`. One cheap invocation keeps that honest.
+  package-runs = stdenvNoCC.mkDerivation {
+    name = "sure-package-runs";
+    nativeBuildInputs = [ app ];
+    dontUnpack = true;
+
+    buildPhase = ''
+      export HOME=$TMPDIR
+      export RAILS_ENV=production
+      export SECRET_KEY_BASE_DUMMY=1
+      test -f ${app}/share/bundle/Gemfile
+      test -x ${app}/bin/sure-web
+      test -x ${app}/bin/sure-worker
+      test -x ${app}/bin/sure-migrate
+      ${app}/bin/sure --version
+    '';
+
+    installPhase = "touch $out";
+  };
+
   # Drift guard for the app source filter (`lib.nix`): every top-level entry must
   # be classified in nix/source-entries.nix, so a new directory cannot slip into
   # (or out of) the build source unnoticed.

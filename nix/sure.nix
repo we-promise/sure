@@ -178,12 +178,16 @@ stdenv.mkDerivation (finalAttrs: {
 
   postFixup = ''
     mkdir -p "$out/bin"
+
+    # The bundler inputs live in `share/bundle` (the app tree is exactly
+    # upstream's allow list), so BUNDLE_GEMFILE must point at that copy.
+    # Pointing at `share/sure/Gemfile` fails with `Bundler::GemfileNotFound`.
     makeWrapper ${ruby}/bin/ruby "$out/bin/sure" \
       --add-flags "$out/share/sure/bin/rails" \
       --set-default RAILS_ENV production \
       --set GEM_HOME "${env}/${ruby.gemPath}" \
       --set GEM_PATH "${env}/${ruby.gemPath}" \
-      --set BUNDLE_GEMFILE "$out/share/sure/Gemfile" \
+      --set BUNDLE_GEMFILE "$out/share/bundle/Gemfile" \
       ${lib.optionalString (shortCommit != null) "--set-default BUILD_COMMIT_SHA ${commit}"}
 
     ln -sf ${entrypoints.web}/bin/sure-web "$out/bin/sure-web"
