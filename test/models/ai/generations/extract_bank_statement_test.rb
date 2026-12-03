@@ -123,6 +123,28 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
     assert_nil Ai::Generations::ExtractBankStatement.statement(ambiguous)[:transactions].sole[:date]
   end
 
+  test "a month and day as --MM-DD, from a batch that shows no year, takes its year from the period" do
+    extraction = value([ [ "--02-14", -24.5 ] ])   # 14 February, the form the prompt asks for
+    assert_equal "2019-02-14", Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].sole[:date]
+
+    extraction = value([ [ "--01-05", -24.5 ], [ "--12-28", -10.0 ] ])
+    extraction[:statement_period] = { start_date: "2025-12-20", end_date: "2026-01-19" }
+    assert_equal %w[2026-01-05 2025-12-28], Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].map { _1[:date] }
+
+    without_dashes = value([ [ "02-14", -24.5 ] ])   # a model's answer seen live, once read as 2 December
+    assert_equal "2019-02-14", Ai::Generations::ExtractBankStatement.statement(without_dashes)[:transactions].sole[:date]
+  end
+
+  test "a row cut at a boundary is dropped when only one side printed its year" do
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: families(:dylan_family))
+    first = { statement_period: { start_date: "2025-12-20", end_date: "2026-01-19" }, transactions: [ row("2026-01-05", -20.0) ] }
+    second = { statement_period: nil, transactions: [ row("--01-05", -20.0), row("--01-06", 30.0) ] }
+
+    merged = generation.merge_values([ first, second ])
+
+    assert_equal [ -20.0, 30.0 ], merged[:transactions].map { _1[:amount] }
+  end
+
   test "batches merge in order, dropping a row repeated at a boundary but not within a batch" do
     generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: families(:dylan_family))
     first = { bank_name: "YourBank", opening_balance: 40_000.0, closing_balance: 41_000.0, statement_period: { start_date: "2019-02-01", end_date: nil },

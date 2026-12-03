@@ -60,7 +60,7 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
         items: {
           type: "object",
           properties: {
-            date: { type: "string", description: "YYYY-MM-DD" },
+            date: { type: "string", description: "YYYY-MM-DD, or --MM-DD when the part given shows no year" },
             description: { type: "string" },
             amount: { type: "number", description: "Negative for money out, positive for money in." },
             reference: NULLABLE_STRING,
@@ -115,25 +115,30 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
     # so Auto can try another, and keep an explicit empty transactions list from a real answer.
     raise Ai::Error::InvalidOutput, "no extraction answered" if values.empty?
 
+    periods = values.filter_map { _1[:statement_period] }
+    period = { start_date: periods.lazy.map { _1[:start_date] }.find(&:present?),
+               end_date: periods.reverse.lazy.map { _1[:end_date] }.find(&:present?) }
     batches = values.map { Array(_1[:transactions]) }
     kept = batches.each_with_index.flat_map do |rows, i|
       previous = i.positive? ? batches[i - 1].last : nil
-      rows.first && previous && same_row?(rows.first, previous) ? rows.drop(1) : rows
+      rows.first && previous && same_row?(rows.first, previous, period:) ? rows.drop(1) : rows
     end
 
     first = ->(key) { values.lazy.map { _1[key] }.find(&:present?) }
     last = ->(key) { values.reverse.lazy.map { _1[key] }.find(&:present?) }
-    periods = values.filter_map { _1[:statement_period] }
     {
       bank_name: first.(:bank_name), account_holder: first.(:account_holder), account_number: first.(:account_number),
       currency: first.(:currency), opening_balance: first.(:opening_balance), closing_balance: last.(:closing_balance),
-      statement_period: { start_date: periods.lazy.map { _1[:start_date] }.find(&:present?),
-                          end_date: periods.reverse.lazy.map { _1[:end_date] }.find(&:present?) },
-      transactions: kept
+      statement_period: period, transactions: kept
     }
   end
 
-  def same_row?(row, other) = row.values_at(:date, :amount, :description, :reference) == other.values_at(:date, :amount, :description, :reference)
+  # The cut row can carry its year on one side only ("2026-01-05" and "--01-05"), so dates
+  # compare as resolved against the statement period.
+  def same_row?(row, other, period: nil)
+    date = ->(r) { self.class.normal_date(r[:date], period:) || r[:date] }
+    date.(row) == date.(other) && row.values_at(:amount, :description, :reference) == other.values_at(:amount, :description, :reference)
+  end
 
   # source: the text the model read, or nil for images and the PDF. balances: the opening and
   # closing balances read from the text layer (AccountStatement::TextMetadataParser), when found.
@@ -178,22 +183,30 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
   def self.transactions(value) = Array(value[:transactions]).reject { _1[:amount]&.zero? }
 
   class << self
+    # A batch can print "1 February" or "02/01" without the year, and the prompt asks for --MM-DD
+    # then. Resolve it against the whole statement period: for a December-to-January statement,
+    # "1 January" belongs to the closing year, not the opening one. When the period doesn't
+    # identify a single year for the date, leave it unresolved so the checks flag it rather than
+    # guessing.
+    def normal_date(text, period: nil)
+      string = text.to_s.strip
+      return if string.blank?
+      return Date.parse(string).iso8601 if string.match?(/(?<!\d)\d{4}(?!\d)/)
+
+      year = year_for(string, period)
+      return if year.nil?
+
+      in_year(string, year).iso8601
+    rescue ArgumentError
+      nil
+    end
+
     private
-      # A batch can print "1 February" or "02/01" without the year. Resolve it against the whole
-      # statement period: for a December-to-January statement, "1 January" belongs to the closing
-      # year, not the opening one. When the period doesn't identify a single year for the date,
-      # leave it unresolved so the checks flag it rather than guessing.
-      def normal_date(text, period: nil)
-        string = text.to_s.strip
-        return if string.blank?
-        return Date.parse(string).iso8601 if string.match?(/(?<!\d)\d{4}(?!\d)/)
-
-        year = year_for(string, period)
-        return if year.nil?
-
-        Date.parse("#{string} #{year}").iso8601
-      rescue ArgumentError
-        nil
+      # Date.parse ignores a year after --MM-DD, and reads "02-14 2023" as 2 December of this year,
+      # so both forms are built from their parts.
+      def in_year(string, year)
+        month_day = string.match(/\A(?:--)?(\d\d)-(\d\d)\z/)
+        month_day ? Date.new(year, month_day[1].to_i, month_day[2].to_i) : Date.parse("#{string} #{year}")
       end
 
       def year_for(string, period)
@@ -202,7 +215,7 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
         return years.first if years.size == 1
         return if bounds.size != 2
 
-        matches = years.filter_map { |year| Date.parse("#{string} #{year}") rescue nil }
+        matches = years.filter_map { |year| in_year(string, year) rescue nil }
                        .select { |date| date.between?(*bounds.minmax) }.uniq
         matches.first.year if matches.size == 1
       end
