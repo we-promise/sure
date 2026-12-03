@@ -119,6 +119,56 @@ class Ai::PdfReading::FeatureReadingTest < ActiveSupport::TestCase
     assert_empty requests
   end
 
+  test "a capped reading of a file whose pages can't be counted is refused, not sent whole" do
+    requests = stub_ai(:read_receipt, returns: ANSWER)
+    file = DocumentFile.new("%PDF-broken")
+    file.stubs(:page_count).raises(DocumentFile::Error.new("PDF does not contain EOF marker", code: :unreadable))
+
+    error = with_receipt_row do
+      with_reading_routes(documents_model) { assert_raises(Ai::Error::Unavailable) { reading(file).answer(ReadReceipt) } }
+    end
+
+    assert_equal :unreadable, error.reason
+    assert_empty requests
+  end
+
+  test "an outage part-way through raises for the job to retry, rather than answer from the pages read" do
+    answers = [ ANSWER ]
+    stub_ai(:read_receipt) { answers.shift || raise(Ai::Error::Upstream.new("bad gateway", status: 502)) }
+
+    with_receipt_row do
+      with_reading_routes(vision_model.with(batch_size: 1)) do
+        assert_raises(Ai::Error::Upstream) { reading(two_page_pdf).answer(ReadReceipt) }
+      end
+    end
+  end
+
+  test "an answer missing a page that couldn't be rendered isn't accepted" do
+    file = two_page_pdf
+    DocumentFile::PageImages.stubs(:render).with(anything, pages: [ 2 ]).raises(DocumentFile::Error.new("page 2 is too large", code: :too_large))
+    stub_ai(:read_receipt, returns: ANSWER)
+
+    outcome = with_receipt_row do
+      with_reading_routes(vision_model.with(batch_size: 1)) { reading(file).answer(ReadReceipt) }
+    end
+
+    assert_equal [ :images, false ], [ outcome.way, outcome.passed? ]
+  end
+
+  test "as a generation, the result names the route that answered, not the first with its model's name" do
+    first = vision_model
+    second = vision_model.with(endpoint: first.endpoint.with(name: :vision_backup, base_url: "http://backup.local:8080/v1"))
+    stub_ai(:read_receipt) do |request|
+      raise Ai::Error::Upstream.new("bad gateway", status: 502) if request.model.endpoint.name == "vision"
+
+      ANSWER
+    end
+
+    result = with_receipt_row { with_reading_routes(first, second) { reading(photo_file).as_generation(ReadReceipt).call } }
+
+    assert_equal "vision_backup", result.route.model.endpoint.name
+  end
+
   test "an answer the feature doesn't accept moves on to the next way, and the first is kept when none is" do
     answers = [ "first", "second" ].map { ANSWER.merge(summary: _1) }
     stub_ai(:read_receipt) do |request|
@@ -166,7 +216,8 @@ class Ai::PdfReading::FeatureReadingTest < ActiveSupport::TestCase
 
   test "PdfImport remembers the way that worked through the shared concern" do
     import = imports(:pdf_with_rows)
-    outcome = Ai::PdfReading::Outcome.new(value: {}, way: :ocr, model: "qwen3-8b", checks: Ai::PdfReading::Accepted.new(true), attempts: [])
+    route = Ai::Route.new(feature: :read_receipt, model: text_model)
+    outcome = Ai::PdfReading::Outcome.new(value: {}, way: :ocr, route:, checks: Ai::PdfReading::Accepted.new(true), attempts: [])
 
     import.remember_reading!(outcome, tuned_model: "qwen3-8b")
 
@@ -187,6 +238,18 @@ class Ai::PdfReading::FeatureReadingTest < ActiveSupport::TestCase
       stub_const(Ai::Routes, :MATRIX, Ai::Routes::MATRIX.merge(read_receipt: ROW)) do
         stub_const(Ai::Requesters, :CLASSES, Ai::Requesters::CLASSES.merge(read_receipt: Requester.name), &block)
       end
+    end
+
+    # Two pages that render as images, without pdftoppm.
+    def two_page_pdf
+      DocumentFile::PageImages.stubs(:render).with(anything, pages: [ 1 ]).returns([ "png" ])
+      DocumentFile::PageImages.stubs(:render).with(anything, pages: [ 2 ]).returns([ "png" ])
+      DocumentFile.new("%PDF").tap { _1.stubs(:page_count).returns(2) }
+    end
+
+    def documents_model
+      endpoint = Ai::Config::Endpoint.new(name: :documents, protocol: :compatible, base_url: "http://documents.local:8080/v1", location: :local)
+      Ai::Config::Model.new(endpoint:, name: "doc-reader", capabilities: %i[structured_output documents], context_window: 32_000)
     end
 
     def text_model = AiTestHelper.test_config.models.find { _1.name == "qwen3-8b" }

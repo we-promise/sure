@@ -17,7 +17,7 @@ class Ai::PdfReading::Generation
 
   def call(cancelled: nil, **)
     @outcome = @reading.answer(@generation_class, cancelled:, **@options)
-    Ai::Result.new(value: outcome.value, route: @reading.plan.routes.find { _1.model.name == outcome.model })
+    Ai::Result.new(value: outcome.value, route: outcome.route)
   rescue Ai::Error::Base => error
     Ai::Result.failure(error)
   end

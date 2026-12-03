@@ -40,7 +40,9 @@ class Ai::PdfReading
   RENDER_REASONS = { missing_binary: :missing_binary, too_large: :page_too_large, unreadable: :unreadable,
                      unsupported: :unsupported_file }.freeze
 
-  Outcome = Data.define(:value, :way, :model, :checks, :attempts) do
+  # `route` answered last; `model` is its name, which is what's stored.
+  Outcome = Data.define(:value, :way, :route, :checks, :attempts) do
+    def model = route&.model&.name
     def passed? = checks.nil? || checks.passed?
   end
 
@@ -120,7 +122,7 @@ class Ai::PdfReading
       value = balances.empty? ? result.value : result.value.merge(balances)
       checks = Ai::Generations::ExtractBankStatement.checks(value, source:, balances:)
                                                     .with(complete: result.skipped.empty? && result.remaining.empty? && untranscribed_pages.blank?)
-      outcome = Outcome.new(value:, way:, model: result.route&.model&.name, checks:, attempts:)
+      outcome = Outcome.new(value:, way:, route: result.route, checks:, attempts:)
       attempts << { way:, checks: checks.to_h }
       return outcome unless checks.worth_another_way? || balances_unknown?(checks, source)
 
@@ -161,14 +163,16 @@ class Ai::PdfReading
       end
 
       attempts << { way: }
-      return Outcome.new(value: first.value, way:, model: first.route&.model&.name, checks: nil, attempts:)
+      return Outcome.new(value: first.value, way:, route: first.route, checks: nil, attempts:)
     end
     raise_unavailable(attempts, read_as)
   end
 
   # The first value `accept` takes from `generation_class` (an Ai::Generation that includes
-  # Ai::PdfReading::Pages), reading the file each way in Auto's order from `start`. When none is
-  # accepted, the first answer is kept; when nothing answers, Ai::Error::Unavailable says why.
+  # Ai::PdfReading::Pages), reading the file each way in Auto's order from `start`. An answer
+  # missing pages no route could read isn't accepted. When none is accepted, the first answer is
+  # kept; when nothing answers, Ai::Error::Unavailable says why. An outage part-way through raises
+  # Ai::Error::Upstream rather than return part of the file, so Ai::GenerationJob reads it again.
   # `args` go to the generation with the units and file.
   def answer(generation_class, start: nil, cancelled: nil, accept: ->(_value) { true }, **args)
     attempts = []
@@ -176,10 +180,11 @@ class Ai::PdfReading
     each_way(:auto, start:, attempts:, cancelled:, keep: -> { kept }) do |way, units|
       result = generation_class.new(units:, file:, family:, user:, **args).call(plan: plan_for(way), cancelled:)
       result.value!
+      raise Ai::Error::Upstream, "#{result.remaining.size} of #{units.size} units unanswered after an outage" if result.remaining.any?
 
-      accepted = accept.call(result.value)
+      accepted = result.skipped.empty? && accept.call(result.value)
       attempts << { way:, passed: accepted }
-      outcome = Outcome.new(value: result.value, way:, model: result.route&.model&.name, checks: Accepted.new(accepted), attempts:)
+      outcome = Outcome.new(value: result.value, way:, route: result.route, checks: Accepted.new(accepted), attempts:)
       return outcome if accepted
 
       kept ||= outcome
@@ -210,7 +215,11 @@ class Ai::PdfReading
     # timeout, an unreachable server) then ends the search with that extraction, flagged, rather
     # than failing the import. With nothing in hand the outage is raised to the caller.
     def each_way(read_as, attempts:, start: nil, cancelled: nil, keep: -> { nil })
-      raise Ai::Error::Unavailable, :too_many_pages if max_pages && page_count.to_i > max_pages
+      if max_pages
+        # A count that can't be read isn't zero: the PDF itself could still go to a model.
+        raise Ai::Error::Unavailable.new(render_reason(@page_count_error), code: @page_count_error) if page_count.nil?
+        raise Ai::Error::Unavailable, :too_many_pages if page_count > max_pages
+      end
 
       order(read_as, start:).each do |way|
         reason = reason_for(way)

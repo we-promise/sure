@@ -464,7 +464,8 @@ flowchart LR
   start: Record.last_passing_way(account:, model:))`; `apply_ai` calls
   `remember_reading!(generation.outcome, tuned_model: generation.tuned_model)` on a record that
   includes `Ai::PdfReading::Remembered`. `accept:` says whether an answer is good enough to stop,
-  or Auto should try the next way. A route entry's `prompt` applies to every generation on those
+  or Auto should try the next way; an answer missing a page is never accepted, and an outage
+  part-way raises `Ai::Error::Upstream`, so the job reads the file again. A route entry's `prompt` applies to every generation on those
   routes, so `extract_pdf`'s entries name none. The plan is
   `docs/proposals/v0.8/shared-document-reading.md` on #4440's branch.
 - **Read a file only through `DocumentFile`**: its PDF pages render in `pdftoppm`, hardened in a
