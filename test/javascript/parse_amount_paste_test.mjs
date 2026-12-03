@@ -230,6 +230,25 @@ describe("parseAmountPaste", () => {
     })
   })
 
+  describe("dot-grouped whole amounts in decimal fields", () => {
+    // Two or more dots can only be grouping, so the amount is read whole
+    // instead of being cut at the second dot by the float fallback.
+    const eur = { separator: ",", precision: 2 }
+
+    it('parses "1.234.567" as 1234567', () => {
+      assert.equal(parseAmountPaste("1.234.567", eur), 1234567)
+    })
+
+    it('parses "-€1.234.567" as -1234567', () => {
+      assert.equal(parseAmountPaste("-€1.234.567", eur), -1234567)
+    })
+
+    it("leaves uneven dot groups to the browser instead of truncating them", () => {
+      assert.equal(parseAmountPaste("1.234.56", eur), null)
+      assert.equal(parseAmountPaste("1.23.456", eur), null)
+    })
+  })
+
   describe("rejects multi-cell pastes rather than joining them", () => {
     it('rejects "100\\t200"', () => {
       assert.equal(parseAmountPaste("100\t200"), null)
