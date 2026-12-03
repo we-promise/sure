@@ -28,19 +28,24 @@ class FamilyDocument < ApplicationRecord
   scope :unattached, -> { where.not("metadata->>'cleanup_error' IS NULL") }
   scope :search_copies, -> { where("metadata->>'cleanup_error' IS NULL") }
 
-  # The documents a user may read, among those whose indexing succeeded (an error or unreadable
-  # one has nothing usable): those on an account they can reach, and those with no account. The
-  # store is family-wide, so this is the only filter between members. A statement not yet
+  # The documents a user may see: those on an account they can reach, and those with no account.
+  # The store is family-wide, so this is the only filter between members. A statement not yet
   # matched to an account follows AccountStatement#viewable_by?: statement managers only. Other
   # documents without an account (a tax return) are the whole family's, except a PDF processed
   # before documents recorded their statement: it carries only its document type and could come
-  # from any account, so nobody reads it.
-  scope :readable_by, ->(user) {
+  # from any account, so nobody sees it.
+  scope :visible_to, ->(user) {
     unlinked = where(account_id: nil).where.not(UNKNOWN_STATEMENT)
     unlinked = unlinked.where("metadata->>'account_statement_id' IS NULL") unless AccountStatement.statement_manager?(user)
 
     unlinked.or(where(account_id: Account.accessible_by(user).select(:id)))
-            .where(status: "ready")
+  }
+  # Those whose indexing succeeded: an error or unreadable one has nothing usable.
+  scope :readable_by, ->(user) { visible_to(user).where(status: "ready") }
+  # Uploads from the imports page whose indexing failed lately. A PDF import's copy reports on its import.
+  scope :failed_uploads_visible_to, ->(user) {
+    visible_to(user).search_copies.where(status: "error", updated_at: 7.days.ago..)
+                    .where("metadata->>'pdf_import_id' IS NULL")
   }
 
   # Watches an asynchronous index until it settles (VectorStore::IndexStatusJob). The enqueue runs
@@ -48,33 +53,65 @@ class FamilyDocument < ApplicationRecord
   # the store and can be polled again.
   after_create_commit :poll_index_later, if: -> { status == "processing" }
 
-  # Recovery for a copy still `processing` whose poll was lost (the queue was down when it was
-  # created, or a requeue was rejected): polling again is harmless.
+  # An indexing job holds its pending row this long. After it, the job is presumed lost.
+  INDEXING_CLAIM_TTL = 1.hour
+
+  # Recovery for work whose job was lost: a copy still `processing` whose poll was lost (polling
+  # again is harmless), an upload whose enqueue raised, and an upload left pending with no live job.
   def self.requeue_index_polls
     where(status: "processing").find_each(&:poll_index_later)
-    where.not("metadata->>'enqueue_error' IS NULL").find_each do |document|
-      document.with_lock do
-        next unless document.status.in?(%w[pending error]) && document.metadata.to_h["enqueue_error"].present?
+    where.not("metadata->>'enqueue_error' IS NULL")
+         .or(where(status: "pending", updated_at: ...INDEXING_CLAIM_TTL.ago))
+         .find_each(&:index_again_later)
+  end
 
-        # The upload was kept because the enqueue outcome was unknown. Retry it with those bytes;
-        # an accepted job that already settled the row is skipped by the indexing job itself.
-        # Keep the marker until the job runs: enqueueing is deferred until this transaction
-        # commits, so a rejected retry would leave a pending row nothing selects again.
-        document.update!(status: "pending") unless document.status == "pending"
-        begin
-          IndexFamilyDocumentJob.perform_later(document)
-        rescue StandardError => e
-          DebugLogEntry.capture(
-            category: "documents",
-            level: "warn",
-            message: "Couldn't queue a recovery index job for an uploaded document: #{e.class}",
-            source: "FamilyDocument.requeue_index_polls",
-            family: document.family,
-            metadata: { family_document_id: document.id }
-          )
-        end
+  # Sends a kept upload to IndexFamilyDocumentJob again. The enqueue runs after the row lock is
+  # released, so a queue error lands here and the sweep goes on to the next row.
+  def index_again_later
+    resend = with_lock do
+      if metadata.to_h["enqueue_error"].present?
+        # The bytes were kept because the enqueue outcome was unknown. The marker stays until a
+        # job claims the row, so a rejected retry stays selectable.
+        next false unless status.in?(%w[pending error])
+
+        update!(status: "pending") unless status == "pending"
+        true
+      else
+        status == "pending" && !indexing_claimed? && updated_at < INDEXING_CLAIM_TTL.ago
       end
     end
+    IndexFamilyDocumentJob.perform_later(self) if resend
+  rescue StandardError => e
+    DebugLogEntry.capture(
+      category: "documents",
+      level: "warn",
+      message: "Couldn't queue a recovery index job for an uploaded document: #{e.class}",
+      source: "FamilyDocument#index_again_later",
+      family: family,
+      metadata: { family_document_id: id }
+    )
+  end
+
+  # Takes the pending row for one indexing job, so two deliveries never upload it twice. Returns
+  # false when the row is settled or another job's claim is still live.
+  def claim_for_indexing!
+    with_lock do
+      next false unless status == "pending" && !indexing_claimed?
+
+      update!(metadata: metadata.to_h.except("enqueue_error", "error")
+                                    .merge("indexing_since" => Time.current.iso8601))
+      true
+    end
+  end
+
+  # A job that has to wait (Ai::Error::Busy) gives the row back for its retry.
+  def release_indexing_claim!
+    with_lock { update!(metadata: metadata.to_h.except("indexing_since")) if status == "pending" }
+  end
+
+  def indexing_claimed?
+    since = metadata.to_h["indexing_since"]
+    since.present? && Time.iso8601(since) > INDEXING_CLAIM_TTL.ago
   end
 
   def poll_index_later

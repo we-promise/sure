@@ -5,17 +5,20 @@ class Ai::ToolJob < ApplicationJob
   queue_as { Ai::Routes.queue_for(feature_for(arguments.first)) }
 
   TIMEOUTS = { "search_family_files" => 30, "import_bank_statement" => 120 }.freeze
+  # After a wait for a job that is running. A call that couldn't start a job says only "busy".
   BUSY_MESSAGES = {
     "search_family_files" => "Busy, try again.",
     "import_bank_statement" => "Still extracting; call again with the same pdf_import_id for the result."
   }.freeze
+  NOT_STARTED_MESSAGE = "Busy, try again."
   # No worker can answer a tool while any of these is true, not just when the
   # AI queues are missing from the worker's configuration.
   BUSY_HEALTH_REASONS = %i[ai_queues_not_polled no_worker_processes stale_heartbeat].freeze
   RESULT_TTL = 2.minutes
-  # Longer than the client's wait: a retry must find the running job before its
-  # result expires, but nothing here outlives a worker for long.
-  INFLIGHT_TTL = 10.minutes
+  # Covers a long AI queue, so a retry joins the queued job instead of starting a second
+  # extraction; the job renews it when it starts and clears it when it ends. A worker that
+  # dies leaves it at most this long, and the unique source_import_id still stops a second draft.
+  INFLIGHT_TTL = 1.hour
   POLL_INTERVAL = 0.25
   # Each waiter holds a Puma thread, so cap them per web process.
   WAITING = Concurrent::Semaphore.new(2)
@@ -43,8 +46,8 @@ class Ai::ToolJob < ApplicationJob
     end
 
     def run(fn_class, user, arguments, timeout: timeout_for(fn_class))
-      return busy_result(fn_class) if ai_queues_unpolled?
-      return busy_result(fn_class) unless WAITING.try_acquire
+      return not_started_result(fn_class) if ai_queues_unpolled?
+      return not_started_result(fn_class) unless WAITING.try_acquire
 
       acquired = true
       enqueued = false
@@ -107,9 +110,11 @@ class Ai::ToolJob < ApplicationJob
         Rails.logger.warn("[Ai::ToolJob] couldn't release in-flight claim: #{error.class}")
       end
 
-      def busy_result(fn_class)
-        { "success" => false, "error" => "busy", "message" => BUSY_MESSAGES.fetch(fn_class.name), "tool_error" => true }
+      def busy_result(fn_class, message: BUSY_MESSAGES.fetch(fn_class.name))
+        { "success" => false, "error" => "busy", "message" => message, "tool_error" => true }
       end
+
+      def not_started_result(fn_class) = busy_result(fn_class, message: NOT_STARTED_MESSAGE)
 
       def wait_for(job_id, fn_class, timeout)
         key = "ai/tool_results/#{job_id}"
@@ -127,6 +132,7 @@ class Ai::ToolJob < ApplicationJob
   end
 
   def perform(function_name, user, arguments)
+    renew_inflight(function_name, user, arguments)
     correlation = self.class.correlation_id(function_name, arguments)
     Ai::CallContext.job(correlation) do
       fn_class = Assistant.function_classes(user).find { _1.name == function_name }
@@ -152,6 +158,13 @@ class Ai::ToolJob < ApplicationJob
 
     def write(function_name, answer)
       Ai::SharedState.write("ai/tool_results/#{job_id}", answer, expires_in: RESULT_TTL)
+    end
+
+    def renew_inflight(function_name, user, arguments)
+      key = self.class.inflight_key(function_name, user, arguments)
+      Ai::SharedState.write(key, job_id, expires_in: INFLIGHT_TTL) if key && Ai::SharedState.read(key) == job_id
+    rescue StandardError => error
+      Rails.logger.warn("[Ai::ToolJob] couldn't renew in-flight claim: #{error.class}")
     end
 
     def clear_inflight(function_name, user, arguments)

@@ -140,6 +140,8 @@
         <%= render DS::Link.new(text: t("imports.pdf_import.back_to_imports"), href: imports_path, variant: "primary", full_width: true) %>
       </div>
 
+      <%= render "imports/pdf_reread", import: %>
+
     <% elsif import.failed? %>
       <div class="mx-auto bg-destructive/10 h-8 w-8 rounded-full flex items-center justify-center">
         <%= icon "x", class: "text-destructive" %>

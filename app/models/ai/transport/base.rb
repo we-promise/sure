@@ -240,6 +240,8 @@ class Ai::Transport::Base
       begin
         tries += 1
         Ai::CallContext.check_budget!
+        # Before every try, cloud or local: a Stop during a retry's backoff sends nothing more.
+        raise Ai::Error::Cancelled, "cancelled before the request was sent" if Ai::Sequencer.cancelled&.call
         result = interrupts < Ai::Gate::MAX_INTERRUPTS ? yield : Ai::Gate.uninterruptible { yield }
         Ai::CallContext.check_budget!(after: true)
         result

@@ -131,7 +131,7 @@ class PdfImport < Import
   # the page render and the click either owns the claim and completes, or leaves it to be stopped.
   def cancel_ai_processing!
     with_lock do
-      return false unless importing?
+      return false unless reading?
 
       update!(status: :cancelled, error: nil, reread_token: nil)
     end
@@ -139,11 +139,22 @@ class PdfImport < Import
     true
   end
 
-  def stoppable_by?(user)
-    return false unless importing?
+  # Only an AI reading can be stopped. A publish that is committing rows runs to its end.
+  def reading? = importing? && claim == "read"
 
-    statement = account_statement
-    statement.present? ? statement.manageable_by?(user) : AccountStatement.statement_manager?(user)
+  def stoppable_by?(user) = reading? && stop_permitted_for?(user)
+
+  # Stopping is a write. A legacy import has no statement to ask: its account decides, as for the
+  # other import actions, and with neither, the baseline statement-manager permission (guests
+  # don't have it even when they can view the import).
+  def stop_permitted_for?(user)
+    if account_statement.present?
+      account_statement.manageable_by?(user)
+    elsif account_id.present?
+      accounts_writable_by?(user)
+    else
+      AccountStatement.statement_manager?(user)
+    end
   end
 
   # A PdfImport's importing status is a processing claim (AI extraction or
@@ -296,7 +307,7 @@ class PdfImport < Import
   def process_with_ai_later
     # Clearing the token is part of taking the claim: a reread job delayed in
     # the queue must not find its old attempt still owning this processing run.
-    return false unless with_lock { pending? && !ai_processed? && rows_count.zero? && pdf_uploaded? && update!(status: :importing, reread_token: nil) }
+    return false unless with_lock { pending? && !ai_processed? && rows_count.zero? && pdf_uploaded? && update!(status: :importing, reread_token: nil, claim: "read") }
 
     queued = begin
       ProcessPdfJob.perform_later(self)
@@ -356,7 +367,7 @@ class PdfImport < Import
   # "Read again as…" is offered before anything is published: while the rows wait for review,
   # after a failure, or when a flagged reading finished without rows.
   def rereadable?
-    !entries.exists? && (pending? || failed? || (complete? && extraction_flagged?))
+    !entries.exists? && (pending? || failed? || cancelled? || (complete? && extraction_flagged?))
   end
 
   # "Read again as…": a badly read statement, read another way without changing the config. The
@@ -379,7 +390,7 @@ class PdfImport < Import
 
       previous = { status:, read_as: self.read_as }
       attempt = SecureRandom.uuid
-      update!(read_as:, status: :importing, reread_token: attempt)
+      update!(read_as:, status: :importing, reread_token: attempt, claim: "read")
       attempt
     end
     return false unless token

@@ -105,21 +105,41 @@ class IndexFamilyDocumentJobTest < ActiveJob::TestCase
     assert_match(/store down/, @document.reload.metadata["error"])
   end
 
-  test "a failed purge does not overwrite the indexing result" do
+  test "a failed purge keeps the indexing result and queues a cleanup retry" do
     @family.expects(:index_document).with do |document, file_content:|
       document.update!(status: "ready", provider_file_id: "file-1")
       true
     end.returns(@document)
     @document.file.expects(:purge).raises(StandardError, "storage down")
-    Rails.logger.expects(:warn).with(regexp_matches(/couldn't purge the file for document #{@document.id}/))
     DebugLogEntry.expects(:capture).with do |args|
       args[:level] == "warn" && args[:message].include?("purge") && args[:family] == @family
     end
 
-    assert_nothing_raised { IndexFamilyDocumentJob.perform_now(@document) }
+    assert_enqueued_with(job: VectorStore::PurgeDocumentFileJob, args: [ @document ]) do
+      IndexFamilyDocumentJob.perform_now(@document)
+    end
 
     assert_equal "ready", @document.reload.status
     assert_nil @document.metadata["error"]
+  end
+
+  test "a second delivery stops at the first one's claim and uploads nothing" do
+    Family.any_instance.expects(:index_document).once.with do |document, file_content:|
+      IndexFamilyDocumentJob.perform_now(FamilyDocument.find(document.id))
+      document.update!(status: "ready", provider_file_id: "file-1")
+      true
+    end.returns(@document)
+
+    IndexFamilyDocumentJob.perform_now(@document)
+
+    assert_equal "ready", @document.reload.status
+  end
+
+  test "a claim left by a lost job is taken over once it is stale" do
+    @document.update!(metadata: { "indexing_since" => 2.hours.ago.iso8601 })
+    @family.expects(:index_document).returns(@document)
+
+    IndexFamilyDocumentJob.perform_now(@document)
   end
 
   test "an error while recording a failure leaves the bytes attached" do
@@ -138,6 +158,7 @@ class IndexFamilyDocumentJobTest < ActiveJob::TestCase
     IndexFamilyDocumentJob.perform_now(@document)
 
     assert_equal "pending", @document.reload.status
+    assert_not @document.indexing_claimed?, "the retry must be able to claim the row again"
     assert @document.file.attached?
   end
 

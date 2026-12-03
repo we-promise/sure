@@ -260,6 +260,28 @@ class ProcessPdfJobTest < ActiveJob::TestCase
     assert_nil @import.document_type
   end
 
+  test "a Stop after the last claim check sends no next-steps email" do
+    attach_pdf!(@import)
+    @import.expects(:process_with_ai).once.returns(Struct.new(:document_type).new("financial_document"))
+    checks = 0 # the second check is the last step before the final write: Stop lands there
+    ProcessPdfJob.any_instance.stubs(:statement_with_transactions?).with { (checks += 1) == 2 && @import.cancel_ai_processing!; true }.returns(false)
+    @import.expects(:send_next_steps_email).never
+
+    ProcessPdfJob.perform_now(@import)
+
+    assert @import.reload.cancelled?
+  end
+
+  test "a reading job never claims an import that is being published" do
+    attach_pdf!(@import)
+    @import.update!(status: :importing, claim: "publish")
+    @import.expects(:process_with_ai).never
+
+    ProcessPdfJob.perform_now(@import)
+
+    assert_equal "publish", @import.reload.claim
+  end
+
   test "a late result after Stop writes nothing and keeps its usage row" do
     attach_pdf!(@import)
     call_id = SecureRandom.uuid

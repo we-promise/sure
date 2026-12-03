@@ -22,10 +22,11 @@ class ProcessPdfJob < ApplicationJob
     family = pdf_import.family
     claimed = pdf_import.with_lock do
       next false unless pdf_import.pending? || pdf_import.importing?
+      next false if pdf_import.claim == "publish"
       next false if token.present? && !(pdf_import.importing? && pdf_import.reread_token == token)
       next false if token.blank? && pdf_import.reread_token.present?
 
-      pdf_import.update!(status: :importing, reread_token: token)
+      pdf_import.update!(status: :importing, reread_token: token, claim: "read")
       true
     end
     return unless claimed
@@ -72,16 +73,14 @@ class ProcessPdfJob < ApplicationJob
         Rails.logger.info("ProcessPdfJob: Generated #{pdf_import.rows_count} import rows")
       end
 
-      return unless owns_claim?(pdf_import, reread_token)
-
-      # Find the user who created this import (first admin or any user in the family)
-      user = family.users.find_by(role: :admin) || family.users.first
-      pdf_import.send_next_steps_email(user) if user
-
       # Statements with extracted rows go to pending for user review/publish
       # Other document types are marked complete (no further action needed)
       final_status = statement_with_transactions?(document_type) && pdf_import.rows_count > 0 ? :pending : :complete
-      pdf_import.with_claim(reread_token) { pdf_import.update!(status: final_status, reread_token: nil) }
+      return unless pdf_import.with_claim(reread_token) { pdf_import.update!(status: final_status, reread_token: nil) }
+
+      # Only once the result is written: a Stop that wins the last claim check sends no email.
+      user = family.users.find_by(role: :admin) || family.users.first
+      pdf_import.send_next_steps_email(user) if user
     rescue Ai::Error::Base, Pdf::PageImages::Error => e
       # The outer rescue records these through the same claim fence.
       raise
