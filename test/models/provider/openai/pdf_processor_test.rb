@@ -102,9 +102,12 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
     assert_equal expected, processor.process
   end
 
-  test "vision marks the result when a statement is longer than the page cap" do
+  test "vision sends at most the page cap and marks the result when pages are omitted" do
     client = mock
-    client.expects(:chat).returns(
+    client.expects(:chat).with do |request|
+      content = request[:parameters][:messages].last[:content]
+      content.count { |part| part[:type] == "image_url" } == 5
+    end.returns(
       "choices" => [ { "message" => { "content" => {
         document_type: "bank_statement",
         summary: "Statement",
@@ -124,14 +127,15 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
     result = processor.process
 
     assert_equal "Statement Only the first 5 of 7 pages were analyzed.", result.summary
-    assert_equal 5, result.extracted_data["pages_analyzed"]
-    assert_equal 7, result.extracted_data["pages_total"]
     assert_equal 10, result.extracted_data["transaction_count"]
   end
 
-  test "vision leaves a short statement unmarked" do
+  test "vision sends every page and leaves a short statement unmarked" do
     client = mock
-    client.expects(:chat).returns(
+    client.expects(:chat).with do |request|
+      content = request[:parameters][:messages].last[:content]
+      content.count { |part| part[:type] == "image_url" } == 3
+    end.returns(
       "choices" => [ { "message" => { "content" => {
         document_type: "bank_statement", summary: "Statement", extracted_data: {}
       }.to_json } } ],
@@ -149,7 +153,6 @@ class Provider::Openai::PdfProcessorTest < ActiveSupport::TestCase
     result = processor.process
 
     assert_equal "Statement", result.summary
-    refute result.extracted_data.key?("pages_analyzed")
   end
 
   test "vision mode exercises only vision processing" do

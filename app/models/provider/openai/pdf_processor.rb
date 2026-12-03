@@ -217,7 +217,8 @@ class Provider::Openai::PdfProcessor
 
     # The request carries at most MAX_VISION_PAGES images. A longer statement
     # would otherwise come back with balances and counts for part of the
-    # document while looking like a complete reading.
+    # document while looking like a complete reading. The summary is where the
+    # import shows it, so that is where the caveat goes.
     def mark_partial_pages(result, total_pages:)
       return result if total_pages <= MAX_VISION_PAGES
 
@@ -225,11 +226,7 @@ class Provider::Openai::PdfProcessor
         summary: [
           result.summary,
           "Only the first #{MAX_VISION_PAGES} of #{total_pages} pages were analyzed."
-        ].compact_blank.join(" "),
-        extracted_data: result.extracted_data.merge(
-          "pages_analyzed" => MAX_VISION_PAGES,
-          "pages_total" => total_pages
-        )
+        ].compact_blank.join(" ")
       )
     end
 
