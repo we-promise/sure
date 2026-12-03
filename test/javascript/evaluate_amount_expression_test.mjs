@@ -1100,3 +1100,19 @@ describe("exact decimal arithmetic", () => {
     assert.equal(fixedAmountText(150000, 0, "(150.000)+0", { precision: 0 }), "150000")
   })
 })
+
+describe("exact arithmetic with a leading separator and a raised limit", () => {
+  it("keeps a decimal without a leading digit exact", () => {
+    assert.equal(exactAmountText(".005+0"), "0.005")
+    assert.equal(exactAmountText("-,5*1"), "-0.5")
+    assert.equal(fixedAmountText(evaluateAmountExpression(".0049999999999999999999*1"), 2, ".0049999999999999999999*1"), "0.00")
+    assert.equal(unroundedAmountText(evaluateAmountExpression(".125+0"), ".125+0"), "0.125")
+  })
+
+  it("checks the exact result against the field's limit", () => {
+    const big = "99999999999999"
+    assert.equal(evaluateAmountExpression(`${big}+1`), null)
+    assert.equal(evaluateAmountExpression(`${big}+1`, { limit: 1e15 }), 1e14)
+    assert.equal(exactAmountText(`${big}+1`, { limit: 1e15 }), "100000000000000")
+  })
+})
