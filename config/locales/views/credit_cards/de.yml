@@ -17,8 +17,8 @@ de:
       minimum_payment_placeholder: '100'
       treat_balance_as_available_credit_description: Aktivier das, wenn deine Bank den Saldo dieser Karte als noch verfügbaren Kreditrahmen meldet statt als offenen Betrag. Die Schuld ergibt sich dann aus dem gemeldeten Kreditrahmen oder, falls deine Bank keinen liefert, aus dem Feld „Verfügbarer Kreditrahmen“.
       treat_balance_as_available_credit_label: Saldo ist verfügbarer Kreditrahmen
-      treat_balance_as_available_credit_limit_note: "Das Feld „Kreditlimit“ ändert diese Schuld nicht; sie ergibt sich weiterhin aus dem Kreditrahmen deiner Bank oder dem Feld „Verfügbarer Kreditrahmen“. Es legt nur fest, wie viel vom Limit als genutzt angezeigt wird."
-      treat_balance_as_available_credit_lunchflow_limit_note: "Das Feld „Kreditlimit“ ändert diese Schuld nicht; sie ergibt sich aus dem Feld „Verfügbarer Kreditrahmen“. Es legt nur fest, wie viel vom Limit als genutzt angezeigt wird."
+      treat_balance_as_available_credit_limit_note: "Meldet deine Bank kein Limit, gib das Gesamtlimit der Karte im Feld „Verfügbarer Kreditrahmen“ ein: Daraus wird die Schuld berechnet. Das Feld „Kreditlimit“ ändert die Schuld nicht; es legt nur fest, wie viel vom Limit als genutzt angezeigt wird."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Gib das Gesamtlimit der Karte im Feld „Verfügbarer Kreditrahmen“ ein: Daraus wird die Schuld berechnet. Das Feld „Kreditlimit“ ändert die Schuld nicht; es legt nur fest, wie viel vom Limit als genutzt angezeigt wird."
       due_day: "Fälligkeitstag der Zahlung"
       statement_close_day: "Abrechnung schließt am"
       statement_cycle_description: "Der Tag im Monat, an dem deine Abrechnung schließt, und der Tag, an dem die Zahlung fällig ist. Sind beide gesetzt, zeigt der Tab „Übersicht“, worauf sich deine letzte Abrechnung belief und was sich bis zur nächsten aufbaut. Eine verbundene Karte füllt diese Felder automatisch aus und behält, was du von Hand gesetzt hast."
