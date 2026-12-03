@@ -38,8 +38,8 @@ nl:
       simplefin_balance_sign_label: "Betekenis van SimpleFIN-saldo"
       treat_balance_as_available_credit_description: "Schakel in als uw bank het saldo van deze kaart rapporteert als resterend beschikbaar krediet in plaats van het verschuldigde bedrag. De schuld wordt dan afgeleid van de kredietlimiet die uw bank rapporteert, of van het veld Beschikbaar krediet als uw bank die niet levert."
       treat_balance_as_available_credit_label: "Saldo is beschikbaar krediet"
-      treat_balance_as_available_credit_limit_note: "Het veld Kredietlimiet verandert deze schuld niet; die wordt nog steeds afgeleid van de limiet van uw bank of van het veld Beschikbaar krediet. Het bepaalt alleen hoeveel van de limiet als gebruikt wordt getoond."
-      treat_balance_as_available_credit_lunchflow_limit_note: "Het veld Kredietlimiet verandert deze schuld niet; die wordt afgeleid van het veld Beschikbaar krediet. Het bepaalt alleen hoeveel van de limiet als gebruikt wordt getoond."
+      treat_balance_as_available_credit_limit_note: "Als uw bank geen limiet doorgeeft, vul dan de totale limiet van de kaart in bij het veld Beschikbaar krediet: de schuld wordt daarvan afgeleid. Het veld Kredietlimiet verandert de schuld niet; het bepaalt alleen hoeveel van de limiet als gebruikt wordt getoond."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Vul de totale limiet van de kaart in bij het veld Beschikbaar krediet: de schuld wordt daarvan afgeleid. Het veld Kredietlimiet verandert de schuld niet; het bepaalt alleen hoeveel van de limiet als gebruikt wordt getoond."
     tabs:
       overview:
         above_minimum: "Dit afschrift bedroeg %{balance}, boven het minimum van %{minimum}. Als u alleen het minimum betaalt, blijft het saldo op de kaart staan tegen dit rentepercentage."
@@ -48,8 +48,8 @@ nl:
         balance_carried_label: "Overgedragen saldo"
         charges: "Afschrijvingen"
         estimated_interest_label: "Geschatte rente"
-        interest_if_not_paid_by: "%{amount} als niet volledig betaald vóór %{date}"
-        interest_not_paid_by: "%{amount}, niet volledig betaald vóór %{date}"
+        interest_if_not_paid_by: "%{amount} als niet volledig betaald uiterlijk op %{date}"
+        interest_not_paid_by: "%{amount}, niet volledig betaald uiterlijk op %{date}"
         interest_if_not_paid: "%{amount} als het afschrift niet volledig wordt betaald"
         interest_residual: "%{amount}, restrente van een eerder afschrift dat niet volledig is betaald"
         daily_rate_label: "Dagelijkse rente"
