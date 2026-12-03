@@ -91,6 +91,36 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     @by_type = @records.group_by { |record| record["type"] }
   end
 
+  # A converter whose bookings are exactly the rows given, so a naming case can
+  # be stated without editing the shared fixture.
+  def transaction_row(attributes)
+    converter_for(
+      transactions: [ booking(90, 0).merge(attributes) ]
+    ).find { |record| record["data"]["id"] == "mm-transaction-90" }["data"]
+  end
+
+  def split_child_line(attributes)
+    converter_for(
+      transactions: [ booking(90, 1).merge("name" => "Host", "purpose" => nil, "split_key" => 7) ],
+      split_children: [ booking(91, 2).merge("split_key" => 7).merge(attributes) ]
+    ).find { |record| record["data"]["id"] == "mm-transaction-90" }
+      .dig("data", "split_lines").first
+  end
+
+  def booking(rowid, splitted)
+    { "rowid" => rowid, "local_account_key" => 1, "amount" => -1.0, "currency" => "EUR",
+      "timestamp" => 1_700_000_000, "name" => "Shop", "purpose" => nil,
+      "comment" => nil, "category_key" => 1, "splitted" => splitted, "split_key" => nil }
+  end
+
+  def converter_for(transactions:, split_children: [])
+    rows = self.class.fixture_rows.deep_dup
+    rows[:transactions] = transactions
+    rows[:split_children] = split_children
+
+    MoneyMoneyImport::Converter.new(FakeSource.new(rows)).records
+  end
+
   test "emits every supported record type" do
     assert_equal 2, @by_type["Account"].size
     assert_equal 4, @by_type["Category"].size, "1 group + 3 categories"
@@ -157,16 +187,89 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_equal "#123456", living["data"]["color"]
   end
 
-  test "purpose and comment land in notes" do
-    shop = @by_type["Transaction"].find { |r| r["data"]["name"] == "Shop" }
+  # The name is the payee and the purpose joined, the way a bunq payment is
+  # named: the purpose alone is bookkeeping, the payee alone collapses every
+  # invoice of one issuer into one row title.
+  test "the payee and the purpose make one name" do
+    shop = @by_type["Transaction"].find { |r| r["data"]["id"] == "mm-transaction-10" }
 
-    assert_equal "Weekly shop", shop["data"]["notes"]
+    assert_equal "Shop - Weekly shop", shop["data"]["name"]
+    assert_nil shop["data"]["notes"], "the purpose is in the name, not twice"
     assert_equal "mm-category-1", shop["data"]["category_id"]
     assert_equal "mm-account-1", shop["data"]["account_id"]
   end
 
+  test "a missing half uses the one that is there" do
+    assert_equal "Nur Haendler", transaction_row("name" => "Nur Haendler", "purpose" => "")["name"]
+    assert_equal "Rechnung 42", transaction_row("name" => "", "purpose" => "Rechnung 42")["name"]
+    assert_equal "Rechnung 42", transaction_row("name" => nil, "purpose" => "Rechnung 42")["name"]
+  end
+
+  test "a booking with neither half still gets the unnamed fallback" do
+    assert_equal "(ohne Namen)", transaction_row("name" => "", "purpose" => nil)["name"]
+  end
+
+  test "equal halves are named once" do
+    row = transaction_row("name" => "Hetzner", "purpose" => "HETZNER")
+
+    assert_equal "Hetzner", row["name"], "the payee's casing wins over the bank's caps"
+    assert_nil row["notes"]
+  end
+
+  # The cut part is exactly the invoice number a person looks for, so it moves
+  # into the notes whole instead of disappearing with the truncated name.
+  test "a purpose that does not fit is cut and kept in the notes" do
+    purpose = "Kundennummer: #{'9' * 300}"
+    row = transaction_row("name" => "Hetzner Online GmbH", "purpose" => purpose)
+
+    assert_equal 255, row["name"].length
+    assert row["name"].start_with?("Hetzner Online GmbH - Kundennummer: 9")
+    assert row["name"].end_with?("…")
+    assert_equal purpose, row["notes"]
+  end
+
+  test "the notes keep the reference fields beside the cut purpose" do
+    purpose = "Kundennummer: #{'9' * 300}"
+    row = transaction_row(
+      "name" => "Hetzner Online GmbH", "purpose" => purpose,
+      "comment" => "paid late", "eref" => "E1", "mref" => "M1"
+    )
+
+    assert_equal [ purpose, "Kommentar: paid late", "Referenz: E1", "Mandat: M1" ],
+      row["notes"].split("\n")
+  end
+
+  test "a short purpose is not repeated in the notes" do
+    row = transaction_row(
+      "name" => "Hetzner", "purpose" => "Rechnung 42",
+      "comment" => "paid late", "eref" => "E1", "mref" => "M1"
+    )
+
+    assert_equal "Hetzner - Rechnung 42", row["name"]
+    assert_equal "Kommentar: paid late\nReferenz: E1\nMandat: M1", row["notes"]
+  end
+
+  # A move between the family's own accounts is a transfer: the payee there is
+  # one of our account names, which the entry's account column already says.
+  # bunq reads the same case from the counterparty IBAN.
+  test "an own-account payee does not name the entry" do
+    row = transaction_row("name" => "CHECKING", "purpose" => "Transfer to Depot")
+
+    assert_equal "Transfer to Depot", row["name"]
+  end
+
+  test "a split line is named and categorized like its parent" do
+    line = split_child_line("name" => "Hetzner", "purpose" => "Rechnung 42")
+    parent = @by_type["Transaction"].find { |r| r["data"]["id"] == "mm-transaction-11" }
+    fixture_line = parent["data"]["split_lines"].find { |r| r["id"] == "mm-transaction-13" }
+
+    assert_equal "Hetzner - Rechnung 42", line["name"]
+    assert_equal "mm-category-1", line["category_id"]
+    refute fixture_line["name"].include?(" - "), "Part B has no purpose to join"
+  end
+
   test "a split parent carries its children" do
-    parent = @by_type["Transaction"].find { |r| r["data"]["name"] == "Split host" }
+    parent = @by_type["Transaction"].find { |r| r["data"]["name"] == "Split host - Mixed" }
 
     assert_equal 2, parent["data"]["split_lines"].size
     assert_equal %w[mm-transaction-12 mm-transaction-13],
@@ -303,11 +406,11 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
   test "imports transactions with category, notes and source ids" do
     @import.import!
 
-    shop = @family.entries.find_by!(name: "Shop")
+    shop = @family.entries.find_by!(name: "Shop - Weekly shop")
 
     assert_equal BigDecimal("12.5"), shop.amount.to_d
     assert_equal "expense", shop.classification
-    assert_equal "Weekly shop", shop.notes
+    assert_nil shop.notes, "the purpose is in the name"
     assert_equal "Groceries", shop.entryable.category.name
     assert_equal @import.id, shop.import_id
     # Family::DataImporter only assigns external_id when an ImportSession is
@@ -323,7 +426,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
   test "imports the split as a parent with children" do
     @import.import!
 
-    parent = @family.entries.find_by!(name: "Split host")
+    parent = @family.entries.find_by!(name: "Split host - Mixed")
     children = parent.child_entries.order(:name)
 
     assert_equal %w[Part\ A Part\ B], children.map(&:name)
@@ -506,8 +609,8 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     existing.reload
     assert_equal "bunq", existing.source
     assert_equal "42", existing.external_id
-    assert_equal "Weekly shop", existing.notes
-    assert_equal "Groceries", existing.entryable.category.name
+    assert_equal "10", existing.entryable.extra.dig("moneymoney", "transaction_id")
+    assert_nil existing.notes, "the purpose names the row now; the import leaves an adopted name alone"
     assert existing.import_locked, "a merged entry must be locked against a sync overwrite"
     assert_equal 1, @import.reload.summary.dig("records", "transactions", "matched")
     # Matched rows carry the import id so "which import touched this row?" is
@@ -575,7 +678,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     # The wizard only says "review them in the account", so the row itself has
     # to be findable: one tag per import, plus the candidates it was choosing
     # between.
-    imported = @family.entries.find_by!(name: "Shop", import_id: @import.id)
+    imported = @family.entries.find_by!(name: "Shop - Weekly shop", import_id: @import.id)
     tag = imported.entryable.tags.sole
     assert_equal "import-match-failure-#{@import.id}", tag.name
     assert_equal @family.id, tag.family_id
@@ -659,7 +762,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
 
     checking = @family.accounts.find_by!(name: "Checking")
     assert_equal @import.id, checking.import_id
-    assert_equal 1, checking.entries.where(name: "Shop").count
+    assert_equal 1, checking.entries.where(name: "Shop - Weekly shop").count
     assert @family.accounts.exists?(name: "Depot"), "the second account is created too"
     assert_empty @family.entries.where(source: "bunq"), "nothing was adopted"
   end
