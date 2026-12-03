@@ -55,7 +55,7 @@ class ValuationTest < ActiveSupport::TestCase
   test "every provider has a brand name" do
     Provider::Factory.registered_adapters.each do |adapter|
       name = adapter.allocate.provider_name
-      assert I18n.exists?("providers.names.#{name}", :en), "providers.names.#{name} is missing"
+      assert Provider::Metadata.for(name)[:name].present?, "#{adapter} declares no name for #{name}"
     end
   end
 

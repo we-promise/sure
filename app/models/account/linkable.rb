@@ -69,10 +69,11 @@ module Account::Linkable
     nil
   end
 
-  # The provider's name as people know it ("SnapTrade", not "snaptrade").
+  # The provider's name as people know it ("SnapTrade", not "snaptrade"), as
+  # its adapter declares it.
   def provider_display_name
     name = provider_name
-    I18n.t("providers.names.#{name}", default: name.titleize) if name.present?
+    Provider::Metadata.for(name)[:name] || name.titleize if name.present?
   end
 
   # The brand name of the provider that wrote a record made at `time`, where
