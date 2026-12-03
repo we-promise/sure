@@ -77,6 +77,7 @@ class _WidgetSettingsScreenState extends State<WidgetSettingsScreen> {
       provider.accounts,
       fromServer: false,
       netWorth: provider.widgetNetWorth,
+      netWorthAt: provider.widgetNetWorthAt,
       sinceEpoch: epoch,
     );
   }
