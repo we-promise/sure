@@ -313,21 +313,22 @@ class RedbarkAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("6000"), card.credit_card.reload.credit_limit
   end
 
-  test "a Fiskil card at exactly its limit takes the amount owed as its limit" do
-    fresh, ra = link(CreditCard, provider: "fiskil", balance: "-6000", available: "0")
+  # With nothing available, owed + 0 is the debt, which is the limit only
+  # when the card happens to sit exactly at it. A frozen or over-limit card
+  # reports 0 too, so no limit is written from it.
+  test "a Fiskil card with nothing available writes no limit from the debt" do
+    at_limit, ra = link(CreditCard, provider: "fiskil", balance: "-6000", available: "0")
     RedbarkAccount::Processor.new(ra).process
-    assert_equal BigDecimal("6000"), fresh.credit_card.reload.credit_limit, "no limit stored yet"
+    assert_nil at_limit.credit_card.reload.credit_limit, "no limit stored, at the limit"
 
-    raised, ra = link(CreditCard, provider: "fiskil", balance: "-6000", available: "0",
-                      card_attributes: { credit_limit: 7000 })
+    over, ra = link(CreditCard, provider: "fiskil", balance: "-5300", available: "0")
     RedbarkAccount::Processor.new(ra).process
-    assert_equal BigDecimal("6000"), raised.credit_card.reload.credit_limit, "a stored limit above the debt is refreshed"
+    assert_nil over.credit_card.reload.credit_limit, "no limit stored, over an unknown limit"
 
-    met, ra = link(CreditCard, provider: "fiskil", balance: "-6000", available: "0",
-                   card_attributes: { credit_limit: 6000 })
-    assert_no_changes -> { met.credit_card.reload.credit_limit } do
-      RedbarkAccount::Processor.new(ra).process
-    end
+    frozen, ra = link(CreditCard, provider: "fiskil", balance: "-300", available: "0",
+                      card_attributes: { credit_limit: 5000 })
+    RedbarkAccount::Processor.new(ra).process
+    assert_equal BigDecimal("5000"), frozen.credit_card.reload.credit_limit, "a frozen card keeps its limit"
   end
 
   test "an over-limit Fiskil card reporting negative available credit still sums to its limit" do
