@@ -109,6 +109,7 @@ class Ai::GateInterruptTest < ActiveSupport::TestCase
 
   # Real sockets, to the stub servers on 127.0.0.1 only.
   setup do
+    Setting.ai_local_chat_first = true
     open_loopback_sockets
     @servers = []
   end
@@ -201,6 +202,29 @@ class Ai::GateInterruptTest < ActiveSupport::TestCase
     assert_equal :request, stub.events.pop(timeout: 1)
     assert_equal :closed, stub.events.pop(timeout: 2), "the server should see the connection close"
     assert_empty Ai::Sequencer.gate_for(endpoint).holders
+  end
+
+  test "only a connection error after the interrupt shut the connection counts as the interrupt" do
+    cut = Ai::Gate::Holder.new(lane: :prompt)
+    socket, peer = UNIXSocket.pair
+    cut.connected(socket)
+    cut.interrupt
+    not_connected = Ai::Gate::Holder.new(lane: :prompt).tap(&:interrupt)
+    connection = Faraday.new(url: "http://127.0.0.1:1") { _1.adapter Ai::Transport::Http::ProxyNetHttp }
+    raised = ->(holder, error) do
+      Faraday::Adapter::NetHttp.any_instance.stubs(:call).raises(error)
+      Ai::Gate.holding(holder) { connection.post("/v1/chat/completions", "{}") }
+    rescue StandardError => e
+      e.class
+    end
+
+    assert cut.cut?
+    assert_equal Ai::Gate::Interrupted, raised.(cut, Faraday::ConnectionFailed.new("end of file reached"))
+    assert_equal Faraday::ServerError, raised.(cut, Faraday::ServerError.new("500"))
+    assert_equal Faraday::TimeoutError, raised.(cut, Faraday::TimeoutError.new("read timeout"))
+    assert_equal Faraday::ConnectionFailed, raised.(not_connected, Faraday::ConnectionFailed.new("connection refused"))
+  ensure
+    [ socket, peer ].each { _1&.close }
   end
 
   test "with real sockets open, any host but 127.0.0.1 is refused" do

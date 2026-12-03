@@ -210,15 +210,20 @@ flowchart LR
   `GET /api/v1/rule_runs/:id/progress` lets a client watch the count reach 0.
 - **Runs are an outbox.** A run keeps its next step's job in `next_job` from the transaction that
   creates the run (with the rule run's count) or commits the step before, until the step
-  commits; the job is queued after that commit. A step the queue refused or lost, or whose job
-  died, is queued again by `Ai::GenerationDeliveryJob` once no job has touched the run for an
-  hour, at most three times; then the requester hears `Ai::GenerationJob::Undelivered`. Nothing
-  counted is ever given back, and the step claims make a second copy harmless.
+  commits; the job is queued after that commit. `next_job["job_id"]` names the job that owns
+  the step: any other copy stops when it loads the run, before calling the model. A step the
+  queue refused or lost, or whose job died, is queued again by `Ai::GenerationDeliveryJob` as a
+  new owner once no job has touched the run for an hour, then after 2, 4, 8 … more hours. A job
+  that was only waiting in the queue costs a few no-op copies. A run no job touches for a week
+  is given up by `Ai::GenerationRun.sweep`, so the requester hears
+  `Ai::GenerationJob::Undelivered`. Nothing counted is ever given back.
 - **Each lane has a queue, named only in `Ai::Routes`.** `Ai::Routes::QUEUES` maps interactive,
   prompt and background to `ai_interactive`, `ai_prompt` and `ai_background`; a job picks its
   queue with `queue_as { Ai::Routes.queue_for(:feature) }`, never a name (`ai_lane_test`).
-  Interactive work runs in the worker's `ai_chat` capsule, the rest in order in `ai`,
-  which drains the old `ai_high_priority` and `ai_low_priority` (`Ai::Routes::LEGACY_QUEUES`) for
+  Interactive work runs in the worker's `ai_chat` capsule, the rest in `ai`, whose queues weigh
+  the same so prompt and background take turns; `Setting.ai_local_chat_first` (off by
+  default, for one household on a local model) puts them in lane order (`Ai::LaneFetch`). `ai`
+  drains the old `ai_high_priority` and `ai_low_priority` (`Ai::Routes::LEGACY_QUEUES`) for
   one release. `ApplicationJob` runs each job in its queue's lane (`Ai::Sequencer.lane`, fiber
   storage, so Jev's threads share it); evals and the console choose one with
   `Ai::Sequencer.with_lane(:prompt) { }`, and a call outside any lane counts as interactive.
@@ -226,21 +231,30 @@ flowchart LR
   the interactive lane, where someone waits, tries the routes anyway; prompt and background jobs
   fail at once with `Ai::Error::MarkedDown`, which `Ai::GenerationJob` waits out without spending
   a try. Marks are written in every lane, and a marked route is skipped while another is up.
-- **Each local model host has a gate.** Every request to a local endpoint holds a place at its
-  host's `Ai::Gate` while it runs (`Ai::Transport::Instrumenter`), one gate per host and port in
-  each process (`Ai::Sequencer.gate_for`), sized by llama.cpp's `total_slots` (`GET /props`),
-  else `parallel_requests`, else 1. Interactive requests wait first and interrupt the lowest
-  running lane by shutting its socket (`ProxyNetHttp` reports each request's connection); prompt
-  requests wait; background requests raise `Ai::Error::Busy` (a local Jev batch only before its
-  first answer, then it waits), and `ApplicationJob` runs the job
+- **With `Setting.ai_local_chat_first`, each local model host has a gate.** Off (the default),
+  `Ai::Sequencer.gate_for` returns nil and a local server queues requests itself. On, every
+  request to a local endpoint holds a place at its host's `Ai::Gate` while it runs
+  (`Ai::Transport::Instrumenter`). There's one gate per host in each process, shared by the
+  servers on its ports, with as many places as the smallest of them has slots: llama.cpp's
+  `total_slots` (`GET /props`), else `parallel_requests`, else 1. Interactive requests wait first
+  and interrupt the lowest running lane by shutting its socket (`ProxyNetHttp` reports each
+  request's connection); prompt requests wait; background requests raise `Ai::Error::Busy` (a
+  local Jev batch only before its first answer, then it waits), and `ApplicationJob` runs the job
   again in 5 to 15 seconds (`retry_on`, uncapped; a generation step stays in `next_job`). The
   interrupted request raises `Ai::Gate::Interrupted` (its usage row is `cancelled`) and the
   transport's `attempt` sends it again as `Ai::Error::Preempted`: not a try, a down mark or a
-  failover. Local generations stream so the server stops when the socket closes, and check the
-  call's budget on each chunk. Time waiting at the gate, and an interrupted request's run, are
-  added to the call's deadline. Cloud endpoints have no gate. Today's chat holds a place itself
-  around each request (`Ai::Sequencer.hold_for_chat`, until chat moves to the transports), never
-  around a turn, so a tool's own AI call to that host doesn't wait for its turn (`ai_nested_call_test`). Tests: `ai_gate_test`,
+  failover. After `Ai::Gate::MAX_INTERRUPTS` (2) it's sent `Ai::Gate.uninterruptible`, so it
+  ends. Only a connection error after its socket was shut is the interrupt (`Holder#cut?`).
+  Joining the gate runs under `Thread.handle_interrupt`, so a Timeout or kill can't strand a
+  place. A job outside the AI queues that calls a model raises `Ai::Capsule::Violation` in
+  development and test; in production it's logged and calls in the prompt lane. Local
+  generations stream so the server stops when the socket closes, and check the call's budget on
+  each chunk. Time waiting at the gate, and an interrupted request's run, are added to the call's
+  deadline. Cloud endpoints have no gate. Gates are per process, and the published state is keyed
+  by host, so the setting is for one household with one worker process. Chat, not yet on the
+  transports, holds a place itself around each request (`Ai::Sequencer.hold_for_chat`), never
+  around a turn, so a tool's own AI call to that host doesn't wait for its turn
+  (`ai_nested_call_test`). Tests: `ai_gate_test`,
   `gate_interrupt_test` (real sockets, direct and through a proxy), `ai_transport_local_stream_test`.
 - **The typing hold is at the gate.** Typing in the chat box holds the local host of chat's route
   (`Ai::Sequencer.chat_endpoint`, `ChatReservation`): no new prompt or background request starts

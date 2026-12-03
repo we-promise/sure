@@ -39,6 +39,15 @@ class Ai::Transport::HttpTest < ActiveSupport::TestCase
     assert_not_requested :get, %r{api\.openai\.com}
   end
 
+  test "the models list of an endpoint without a key sends no Authorization" do
+    keyless = Ai::Config::Endpoint.new(name: "llama", protocol: :compatible, base_url: "http://llama.lan:8080/v1")
+    stub_request(:get, "http://llama.lan:8080/v1/models").to_return(status: 200, body: { data: [] }.to_json, headers: { "Content-Type" => "application/json" })
+
+    Http.openai_client(keyless).models.list
+
+    assert_requested(:get, "http://llama.lan:8080/v1/models") { |request| !request.headers.key?("Authorization") }
+  end
+
   test "net_http_proxy returns a URI for Net::HTTP" do
     uri = Http.net_http_proxy("https://agent.example.test", env: { "HTTPS_PROXY" => "http://user:pw@proxy.internal:8888" })
 

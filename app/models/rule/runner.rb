@@ -150,6 +150,10 @@ class Rule::Runner
           rule_run.update!(**counts)
         end
         @changed_now_count += counts[:transactions_modified]
+      rescue Rule::ApplyFailed => e
+        # The actions before the failure saved their changes, so the run counts them.
+        rule_run = record_failure(rule, rule_run, e.cause, executed_at: executed_at, queued: matched_ids.size)
+        @changed_now_count += record_partial_counts(rule_run, modified: e.modified_count, queued: matched_ids.size)
       rescue => e
         rule_run = record_failure(rule, rule_run, e, executed_at: executed_at, queued: matched_ids.size)
       ensure
@@ -178,6 +182,23 @@ class Rule::Runner
         Rails.logger.warn("Rule::Runner: Unexpected result type from rule.apply: #{result.class} for rule #{rule.id}")
         { status: "success", transactions_modified: 0 }
       end
+    end
+
+    # Added to the stored count in one statement, as on the async path: an AI job
+    # queued before the failure may already have reported its own changes.
+    def record_partial_counts(rule_run, modified:, queued:)
+      modified = [ modified, queued ].min
+      return 0 unless rule_run&.persisted? && modified.positive?
+
+      RuleRun.where(id: rule_run.id).update_all([
+        "transactions_processed = ?, transactions_modified = LEAST(transactions_modified + ?, transactions_queued)",
+        queued, modified
+      ])
+      rule_run.reload
+      modified
+    rescue => e
+      Rails.logger.error("Rule::Runner: Failed to record partial counts for rule run #{rule_run&.id}: #{e.message}")
+      0
     end
 
     def record_failure(rule, rule_run, error, executed_at:, queued:)

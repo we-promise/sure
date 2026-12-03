@@ -1,6 +1,6 @@
 require "test_helper"
 
-# What the gate needs from the transports (PR 4, step 4): a local generation streams, so the
+# What the gate needs from the transports: a local generation streams, so the
 # server stops when an interrupt closes the connection; an interrupted request is sent again to
 # the same endpoint and is neither a try, a down mark nor a failed request on the usage page; and
 # streamed chunks never reach the log.
@@ -12,6 +12,7 @@ class AiTransportLocalStreamTest < ActiveSupport::TestCase
   }.freeze
 
   setup do
+    Setting.ai_local_chat_first = true
     @family = families(:dylan_family)
     @local = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1", location: :local)
   end

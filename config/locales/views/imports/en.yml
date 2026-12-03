@@ -652,6 +652,7 @@ en:
           missing_binary: "This server can't turn PDF pages into images: pdftoppm (poppler-utils) isn't installed. Ask your administrator to install it."
           render_failed: This server couldn't turn the PDF's pages into images. Try again, or ask your administrator to check the logs.
           unreadable: This file couldn't be opened as a PDF.
+          invalid_output: The AI model set up here answered, but not in a form Sure could read as a statement. Try another way to read it, or a model that follows JSON instructions.
       read_as:
         label: Read PDFs as
         options:

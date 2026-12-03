@@ -66,6 +66,15 @@ class AiEscalationTest < ActiveSupport::TestCase
     assert_match %r{\Aai/down/model/gateway/\h{12}/vendor-a/model\z}, Ai::DownMarks.key_for(route, Ai::Error::ModelMissing.new("404"))
   end
 
+  test "other refusals aren't retried anywhere" do
+    route_through("gpu/qwen3-3b", "openai/gpt-4.1-mini") do
+      requests = stub_ai { raise Ai::Error::Refused.new("malformed", status: 400) }
+
+      assert_kind_of Ai::Error::Refused, generate.error
+      assert_equal 1, requests.size
+    end
+  end
+
   test "down marks expire after 60 seconds" do
     route_through("gpu/qwen3-3b", "openai/gpt-4.1-mini") do
       stub_ai { _1.model.endpoint.local? ? raise(Ai::Error::Unreachable, "refused") : AiTestGeneration.answer(_1) }
@@ -76,6 +85,19 @@ class AiEscalationTest < ActiveSupport::TestCase
         assert_equal "gpu", generate.route.endpoint.name
         assert_equal 1, requests.size
       end
+    end
+  end
+
+  test "invalid output escalates to the next model on the same endpoint, with no down mark" do
+    route_through("gpu/qwen3-3b", "gpu/qwen3-20b") do
+      requests = stub_ai { served_by(_1) == "gpu/qwen3-3b" ? raise(Ai::Error::InvalidOutput, "mostly null") : AiTestGeneration.answer(_1) }
+
+      result = generate
+
+      assert result.success?
+      assert_equal "qwen3-20b", result.route.model.name
+      assert_equal %w[gpu/qwen3-3b gpu/qwen3-20b], requests.map { served_by(_1) }
+      assert_empty @cache.instance_variable_get(:@data).keys
     end
   end
 end

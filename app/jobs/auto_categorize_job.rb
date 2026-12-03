@@ -13,6 +13,9 @@ class AutoCategorizeJob < ApplicationJob
   discard_on ActiveJob::DeserializationError
 
   def perform(family, transaction_ids: [], rule_run_id: nil)
+    # As on main: with AI no longer set up, the rule run's job ends with nothing changed.
+    return RuleRun.find_by(id: rule_run_id)&.complete_job!(modified_count: 0) unless Ai.available?(:categorize, family:)
+
     queued = family.auto_categorize_transactions_later(family.transactions.where(id: transaction_ids), rule_run_id:)
     raise ActiveJob::EnqueueError, "the categorization couldn't be queued" unless queued
   end

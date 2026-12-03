@@ -25,6 +25,17 @@ class Eval::ProviderFactoryTest < ActiveSupport::TestCase
     assert_equal "OpenAI access token not configured", error.message
   end
 
+  test "a run with its own token on the configured gateway keeps the gateway's static headers" do
+    with_env_overrides("OPENAI_URI_BASE" => "http://gateway.lan:4000/v1", "OPENAI_ACCESS_TOKEN" => nil,
+                       "OPENAI_EXTRA_HEADERS" => { "X-Tenant" => "home", "X-Session" => "{session_id}" }.to_json) do
+      client = Ai::Config.with(Ai::Config.new) do
+        Eval::ProviderFactory.build(provider: "openai", model: "m", config: { access_token: "run-token" })
+      end
+
+      assert_equal({ "X-Tenant" => "home" }, client.ai_config(:categorize).endpoints.sole.extra_headers)
+    end
+  end
+
   test "runners slice samples by the measured model's batch size, not the installed route's" do
     installed = ai_model(endpoint: ai_endpoint(name: "openai_compatible"), name: "small", batch_size: 5)
     config = AiTestHelper.build_ai_config([ installed ], { categorize: %w[openai_compatible/small] })
