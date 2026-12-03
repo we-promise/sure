@@ -118,6 +118,21 @@ class AkahuAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_equal 0, account.holdings.count
   end
 
+  test "pins only balances in the account's currency before the first holding" do
+    akahu_account = build_synthetic_account(
+      portfolio: [ { "name" => "Global 100", "value" => 103_157.91, "fund_id" => "143705" } ]
+    )
+    account = link_account(akahu_account)
+    date = 3.days.ago.to_date
+    account.balances.create!(date: date, balance: 100_000, currency: "NZD")
+    account.balances.create!(date: date, balance: 60_000, currency: "USD")
+
+    AkahuAccount::HoldingsProcessor.new(akahu_account).process
+
+    pinned = account.entries.where(entryable_type: "Valuation", date: date)
+    assert_equal [ [ BigDecimal("100000"), "NZD" ] ], pinned.pluck(:amount, :currency)
+  end
+
   test "omits cost basis when lifetime returns exceed remaining value" do
     akahu_account = build_synthetic_account(
       portfolio: [ {
