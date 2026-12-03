@@ -369,6 +369,21 @@ class CreditCard < ApplicationRecord
     @statement_lookups = nil
   end
 
+  # Whether paying the closed bill in full by its due date keeps the open
+  # cycle's purchases free of interest, and so is worth telling the
+  # cardholder: there is an APR above zero on `as_of` or by the next close (an
+  # intro rate can end mid-cycle), something is owed, that bill's due date is
+  # still ahead, and the cycle does not accrue residual interest from an
+  # earlier carried statement however this one is paid. Unknown interest
+  # leaves the residual case unknown too, so no promise.
+  def grace_applies?(summary, as_of:)
+    return false if summary.estimated_interest.nil? || summary.residual_interest
+    return false unless summary.remaining&.positive?
+    return false unless summary.due_date.present? && summary.due_date == summary.last_due_date && summary.due_date >= as_of
+
+    effective_apr(on: as_of)&.positive? || effective_apr(on: summary.next_close)&.positive? || false
+  end
+
   # Takes the closed balance when the caller already has it, so the Overview
   # does not build the statement cycle a second time. A statement whose
   # `remaining` is zero is paid, so paying only its minimum no longer applies.

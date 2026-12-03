@@ -62,15 +62,7 @@
               <span class="font-medium text-primary"><%= t(".unknown") %></span>
             </span>
           <% end %>
-          <%# Grace: paying the closed bill in full by its due date keeps the
-              open cycle's purchases free of interest. Only worth saying while
-              there is an APR above zero today or by the next close (an intro
-              rate can end mid-cycle), something is owed, the date is still
-              ahead, and the cycle does not accrue residual interest from an
-              earlier carried statement however this one is paid. Unknown
-              interest leaves the residual case unknown too, so no promise. %>
-          <% cycle_rate_positive = card.effective_apr(on: today)&.positive? || card.effective_apr(on: summary.next_close)&.positive? %>
-          <% if card.apr.present? && cycle_rate_positive && !summary.estimated_interest.nil? && !summary.residual_interest && summary.remaining&.positive? && due_for_last_balance && summary.due_date >= today %>
+          <% if card.grace_applies?(summary, as_of: today) %>
             <span class="block" data-testid="grace-line">
               <%= t(".grace_line", amount: format_money(summary.remaining), date: l(summary.due_date, format: :long)) %>
             </span>

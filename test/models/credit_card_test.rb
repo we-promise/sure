@@ -2072,7 +2072,51 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil summary.next_due_date
   end
 
+  # Judged on 16 Oct for the statement closed on 10 Oct: 1,200 left to pay
+  # by 26 Oct, the next close on 10 Nov.
+  test "grace applies while something is owed by a due date still ahead, at an APR above zero" do
+    card = interest_card(close_day: 10, due_day: 26)
+    as_of = Date.new(2026, 10, 16)
+
+    assert card.grace_applies?(grace_summary, as_of: as_of)
+    assert card.grace_applies?(grace_summary(due_date: as_of, last_due_date: as_of), as_of: as_of), "the due date is today"
+
+    assert_not card.grace_applies?(grace_summary(due_date: as_of - 1, last_due_date: as_of - 1), as_of: as_of), "the due date has passed"
+    assert_not card.grace_applies?(grace_summary(due_date: Date.new(2026, 11, 26)), as_of: as_of), "the due date is the next bill's"
+    assert_not card.grace_applies?(grace_summary(remaining: Money.new(0, "USD")), as_of: as_of), "nothing owed"
+    assert_not card.grace_applies?(grace_summary(remaining: nil), as_of: as_of), "what is owed is unknown"
+    assert_not card.grace_applies?(grace_summary(estimated_interest: nil), as_of: as_of), "the interest is unknown"
+    assert_not card.grace_applies?(grace_summary(residual_interest: true), as_of: as_of), "residual interest accrues however it is paid"
+  end
+
+  test "grace applies only with an APR above zero today or by the next close" do
+    card = interest_card(close_day: 10, due_day: 26)
+    as_of = Date.new(2026, 10, 16)
+
+    card.update!(apr: nil)
+    assert_not card.grace_applies?(grace_summary, as_of: as_of), "no APR"
+
+    card.update!(apr: 0)
+    assert_not card.grace_applies?(grace_summary, as_of: as_of), "0% with no intro"
+
+    card.update!(after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2026, 11, 1))
+    assert card.grace_applies?(grace_summary, as_of: as_of), "a 0% intro that ends before the next close"
+
+    card.update!(apr: 22.9, after_intro_apr: 0, intro_apr_expires_on: Date.new(2026, 11, 1))
+    assert card.grace_applies?(grace_summary, as_of: as_of), "an APR today that drops to 0% before the next close"
+  end
+
   private
+    def grace_summary(**overrides)
+      CreditCard::StatementSummary.new(**{
+        balance: Money.new(1200, "USD"), remaining: Money.new(1200, "USD"), charges: nil, credits: nil,
+        payments_applied: nil, accrued: nil, adjustments: nil, statement_gap: nil,
+        due_date: Date.new(2026, 10, 26), last_due_date: Date.new(2026, 10, 26), next_close: Date.new(2026, 11, 10),
+        status: :unpaid, scheduled_payment: nil, estimated_interest: Money.new(5, "USD"), residual_interest: false,
+        daily_rate: nil, minimum: nil, next_due_date: nil, forecast: nil
+      }.merge(overrides))
+    end
+
     def statement_card(close_day:, due_day:, minimum_payment: 100, currency: "USD")
       card = CreditCard.create!(
         statement_close_day: close_day,
