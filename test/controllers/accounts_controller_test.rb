@@ -1894,7 +1894,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_match "$242.12 of this statement is still unpaid and is charged interest at this APR.", response.body
+      assert_match "$242.12 of this statement is still unpaid. Interest is charged on it at this APR if it is not paid in full by the due date.", response.body
       assert_no_match "This statement came to", response.body
     end
   end
@@ -1960,6 +1960,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "[data-testid='statement-minimum']", text: /#{I18n.t("credit_cards.tabs.overview.unknown")}/
+    end
+  end
+
+  test "credit card overview has no unknown minimum for a 0% rule with no floor" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 0, minimum_payment_floor: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", count: 0
     end
   end
 

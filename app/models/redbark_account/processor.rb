@@ -84,7 +84,9 @@ class RedbarkAccount::Processor
 
       if redbark_account.provider.presence&.downcase == "fiskil"
         available = redbark_account.available_balance
-        return if owed.nil? || available.nil?
+        # Over its limit, a card can report nothing available, which would
+        # make the sum the debt; the limit already stored is kept instead.
+        return if owed.nil? || available.nil? || available.zero?
 
         limit = (owed + available).round(2)
         return unless limit.positive?

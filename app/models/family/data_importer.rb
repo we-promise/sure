@@ -48,6 +48,8 @@ class Family::DataImporter
     insurance_rate insurance_rate_type day_count_convention principal_only_transfers
   ].freeze
   CREDIT_CARD_DETAIL_ATTRIBUTES = %w[apr intro_apr_expires_on after_intro_apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor available_credit credit_limit due_day due_days_after_close statement_close_day expiration_date day_count_convention].freeze
+  # The card details its numericality validations check.
+  CREDIT_CARD_NUMERIC_ATTRIBUTES = %w[credit_limit available_credit apr annual_fee minimum_payment minimum_payment_percent minimum_payment_floor after_intro_apr].freeze
 
   def self.accountable_class_for(type)
     ACCOUNTABLE_TYPE_CLASSES[type.to_s]
@@ -329,6 +331,14 @@ class Family::DataImporter
 
       accountable.assign_attributes(accountable_data.slice(*attributes).compact)
 
+      # A value that is not a number is dropped, so it does not fail the whole import.
+      if accountable.is_a?(CreditCard)
+        CREDIT_CARD_NUMERIC_ATTRIBUTES.each do |attribute|
+          raw = accountable.read_attribute_before_type_cast(attribute)
+          accountable[attribute] = nil if raw.is_a?(String) && BigDecimal(raw, exception: false).nil?
+        end
+      end
+
       # An APR or step-up rate the card would refuse is dropped with the whole
       # intro. The intro's parts need each other, and keeping the intro rate
       # without its step-up would make it the card's rate for good.
@@ -336,6 +346,13 @@ class Family::DataImporter
           ((accountable.apr && accountable.apr.abs >= CreditCard::CREDIT_LIMIT_CEILING) ||
            (accountable.after_intro_apr && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.after_intro_apr)))
         accountable.apr = nil
+        accountable.after_intro_apr = nil
+        accountable.intro_apr_expires_on = nil
+      end
+
+      # An intro missing its end date, its rate after or the APR it starts
+      # from is one the card would refuse, so it goes and the APR stays.
+      if accountable.is_a?(CreditCard) && !(accountable.intro_apr_expires_on && accountable.after_intro_apr && accountable.apr)
         accountable.after_intro_apr = nil
         accountable.intro_apr_expires_on = nil
       end
