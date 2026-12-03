@@ -364,6 +364,8 @@ de:
       import_transactions: Transaktionen importieren
       import_qif: Von Quicken importieren (QIF)
       requires_account: Importiere zuerst Konten, um diese Option zu nutzen.
+      failed_documents_title: "Einige Dokumente ließen sich nicht indizieren"
+      failed_documents_description: "Sie sind nicht durchsuchbar. Lade sie noch einmal hoch, um es erneut zu versuchen."
       resume: "%{type} fortsetzen"
       sources: Quellen
       title: Neuer CSV-Import

@@ -505,6 +505,8 @@ en:
       import_file: Import document
       import_file_description: AI-powered analysis for PDFs and searchable file upload
       requires_account: Import accounts first to unlock this option.
+      failed_documents_title: "Some documents couldn't be indexed"
+      failed_documents_description: "They aren't searchable. Upload them again to retry."
       resume: Resume %{type}
       sources: Sources
       title: New Import
