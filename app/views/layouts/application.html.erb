@@ -176,7 +176,9 @@ end %>
           }
         });
       };
-      window.markActiveSidebarAccount(document);
+      // A Turbo visit marks the incoming body before it is shown (below) and
+      // then runs this script again; it only marks a page loaded in full.
+      if (!document.body.hasAttribute("data-sidebar-marked")) window.markActiveSidebarAccount(document);
     </script>
 
     <%# SHARED - Main content %>
@@ -420,7 +422,10 @@ end %>
     if (!window.__sidebarActiveMarkerBound) {
       window.__sidebarActiveMarkerBound = true;
       window.addEventListener("turbo:before-render", function (event) {
-        if (event.detail && event.detail.newBody) window.markActiveSidebarAccount(event.detail.newBody);
+        if (event.detail && event.detail.newBody) {
+          window.markActiveSidebarAccount(event.detail.newBody);
+          event.detail.newBody.setAttribute("data-sidebar-marked", "");
+        }
       });
     }
     restore();

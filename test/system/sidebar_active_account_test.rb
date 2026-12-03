@@ -34,6 +34,33 @@ class SidebarActiveAccountTest < ApplicationSystemTestCase
     assert_no_selector "#sidebar-scroll a[data-sidebar-account-id='#{first.id}'].bg-container", visible: :all
   end
 
+  test "a Turbo visit and a morph refresh each mark the sidebar once" do
+    first, second = accounts(:depository), accounts(:investment)
+    visit account_path(first)
+    assert_active_in_sidebar first
+
+    # The marker is defined again by every page; count every version's calls.
+    page.execute_script(<<~JS)
+      window.__markCalls = 0;
+      let marker = window.markActiveSidebarAccount;
+      Object.defineProperty(window, "markActiveSidebarAccount", {
+        configurable: true,
+        get: () => (root) => { window.__markCalls += 1; return marker(root); },
+        set: (fn) => { marker = fn; },
+      });
+    JS
+
+    page.execute_script(%(Turbo.visit(#{account_path(second).to_json})))
+    assert_current_path account_path(second)
+    assert_active_in_sidebar second
+    assert_equal 1, page.evaluate_script("window.__markCalls"), "one Turbo visit marks the sidebar once"
+
+    page.execute_script(%(window.__markCalls = 0; window.__morphed = false; document.addEventListener("turbo:morph", () => { window.__morphed = true }, { once: true }); Turbo.visit(location.href, { action: "replace" })))
+    wait_until(timeout: 15) { page.evaluate_script("window.__morphed") }
+    assert_active_in_sidebar second
+    assert_equal 1, page.evaluate_script("window.__markCalls"), "one morph refresh marks the sidebar once"
+  end
+
   test "a morph refresh keeps the highlight and the open group" do
     account = accounts(:depository)
     visit account_path(account)
