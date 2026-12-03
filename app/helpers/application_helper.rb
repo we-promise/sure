@@ -7,6 +7,11 @@ module ApplicationHelper
     Ai.available?(feature, family: Current.family, user: Current.user)
   end
 
+  # Whether the member's own AI switch is all that stands between them and the feature.
+  def ai_feature_needs_user_switch?(feature)
+    Ai.availability(feature, family: Current.family, user: Current.user).reason == :user_disabled
+  end
+
   # A stored failure is a router reason or a fixed code, never provider text.
   # The reason gets the same sentence the guard would have shown.
   def ai_failure_message(suggestion)

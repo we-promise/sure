@@ -55,6 +55,8 @@
 
   <% dialog.with_body do %>
     <div class="space-y-4">
+      <%= render "shared/ai_turn_on", feature: :bill_setup %>
+
       <%= render "bills/summary",
             series: @series,
             current_occurrence: @current_occurrence,
