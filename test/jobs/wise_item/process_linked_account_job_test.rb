@@ -118,6 +118,48 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert_empty @gbp.current_account.syncs
   end
 
+  # The processor commits its rows one by one, so a raise after booking leaves
+  # entries that only an account sync materialises into balances.
+  test "recalculates the account when processing fails after booking its transactions" do
+    # The processor loads its own Account, so the stub covers every instance.
+    Account.any_instance.stubs(:update!).raises(ActiveRecord::StatementInvalid, "statement timeout")
+
+    assert_difference "DebugLogEntry.count", 1 do
+      assert_difference -> { @gbp.current_account.syncs.count }, 1 do
+        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+      end
+    end
+
+    assert @gbp.current_account.entries.exists?(external_id: "wise_interbalance_9000000106_outflow")
+  end
+
+  test "recalculates the account when jar linking fails after processing" do
+    WiseItem.any_instance.stubs(:link_jar_transfers!).raises(StandardError, "boom")
+
+    assert_difference "DebugLogEntry.count", 1 do
+      assert_difference -> { @gbp.current_account.syncs.count }, 1 do
+        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+      end
+    end
+  end
+
+  test "a sync_later failure in the rescue is logged, not raised" do
+    WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
+    Account.any_instance.stubs(:sync_later).raises(ActiveRecord::StatementInvalid, "lock timeout")
+
+    assert_difference "DebugLogEntry.count", 1 do
+      assert_nothing_raised { WiseItem::ProcessLinkedAccountJob.perform_now(@gbp) }
+    end
+  end
+
+  test "a failure before the account is read is logged, not raised" do
+    WiseAccount.any_instance.stubs(:current_account).raises(ActiveRecord::ConnectionNotEstablished, "gone")
+
+    assert_difference "DebugLogEntry.count", 1 do
+      assert_nothing_raised { WiseItem::ProcessLinkedAccountJob.perform_now(@gbp) }
+    end
+  end
+
   # The next sync processes the balance anyway, so a failure is logged for
   # support rather than retried for weeks.
   test "logs a processing failure for support instead of raising" do
@@ -132,13 +174,13 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert_equal "wise", log.provider_key
     assert_equal @gbp.account_provider, log.account_provider
     assert_equal "StandardError", log.metadata["error_class"]
-    assert_empty @gbp.current_account.syncs
+    assert_equal 1, @gbp.current_account.syncs.count, "recalculated, as on success"
   end
 
   test "retries a deadlock with the connection's sync" do
     WiseAccount::Processor.any_instance.stubs(:process).raises(ActiveRecord::Deadlocked)
 
-    assert_no_difference "DebugLogEntry.count" do
+    assert_no_difference [ "DebugLogEntry.count", -> { @gbp.current_account.syncs.count } ] do
       assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
         WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
       end

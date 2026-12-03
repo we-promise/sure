@@ -28,7 +28,8 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
     raise # retried (ApplicationJob)
   rescue => e
     # The next sync processes the balance anyway, so this is logged rather
-    # than retried.
+    # than retried. Rows the processor committed before the raise stay, so
+    # the account is recalculated as on success.
     Rails.logger.error("#{self.class.name} - Failed to process wise_account #{wise_account.id}: #{e.class} - #{e.message}")
     DebugLogEntry.capture(
       category: "provider_sync_error",
@@ -40,9 +41,16 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
       account_provider: wise_account.account_provider,
       metadata: { wise_item_id: wise_account.wise_item_id, wise_account_id: wise_account.id, error_class: e.class.name }
     )
+    recalculate(account) if account
   end
 
   private
+
+    def recalculate(account)
+      account.sync_later
+    rescue => e
+      Rails.logger.error("#{self.class.name} - Failed to schedule sync for account #{account.id}: #{e.class} - #{e.message}")
+    end
 
     # The balances WiseItem#process_accounts would process.
     def processable?(wise_account, account)
