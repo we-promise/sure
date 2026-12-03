@@ -41,8 +41,8 @@ module Ai::Sequencer
     end
   end
 
-  # The check a request makes once it has a place at a gate, before it's sent (§12's cancel
-  # point): when it answers true, the request raises Ai::Error::Cancelled instead.
+  # The generation's cancel check, which a request makes once it has a place at a gate, before
+  # it's sent: when it answers true, the request raises Ai::Error::Cancelled instead.
   def cancelled = Fiber[:ai_cancelled]
 
   def cancellable(check)
@@ -59,9 +59,10 @@ module Ai::Sequencer
 
   # The gate of a local endpoint's host, shared by every endpoint on that host, or nil for a cloud
   # endpoint, which has none, and for every endpoint unless Setting.ai_local_chat_first is on:
-  # without it a local server queues requests itself, as it would for any other client. Servers on one host's ports (a chat model and an embedding model, say)
-  # share its GPU, so they share one gate, as many places as the smallest of them has slots. Each
-  # server is asked for its slots when first seen and again after RESIZE_AFTER.
+  # without it a local server queues requests itself, as it would for any other client. Servers
+  # on one host's ports (a chat model and an embedding model, say) share its GPU, so they share
+  # one gate, as many places as the smallest of them has slots. Each server is asked for its
+  # slots when first seen and again after RESIZE_AFTER.
   def gate_for(endpoint)
     return unless endpoint.local? && Setting.ai_local_chat_first
 

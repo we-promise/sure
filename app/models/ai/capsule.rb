@@ -6,7 +6,7 @@
 # parallel requests) inherit it.
 #
 # `check!` is for the transports: in development and test it raises when a call is made anywhere
-# else. Nothing calls it until PR 3d has moved the last web-thread call into a job.
+# else. Nothing calls it yet: some web-thread calls remain.
 # `check_job!` is its half for jobs, on now: every transport call runs it, so a job on any other
 # queue that calls a model raises in development and test. In production neither raises, since a
 # call that slipped through is slower, not wrong; `check_job!` logs it, and the call runs in the

@@ -1,6 +1,6 @@
 require "test_helper"
 
-# The lane rules at a local model host's gate (Ai::Gate, ai-plumbing-redesign.md §11) and where
+# The lane rules at a local model host's gate (Ai::Gate) and where
 # it sits: in RubyLLM's instrumenter, around each request to a local endpoint. The interrupt
 # itself, against a real socket, is test/models/ai/gate_interrupt_test.rb.
 class AiGateTest < ActiveSupport::TestCase
