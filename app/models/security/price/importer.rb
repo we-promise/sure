@@ -15,25 +15,34 @@ class Security::Price::Importer
   # requested start (a listing, or the start of the provider's history).
   attr_reader :first_price_on
 
+  # Weekdays this import carried a previous close into because the provider
+  # had no quote for them. Weekends are left out: the market keeps them closed.
+  attr_reader :carried_forward_weekdays
+
   # history_floor: where the provider's history starts, so dates before it are
   # not requested again. :security (the default) reads and records
   # security.first_provider_price_on, the assigned provider's floor. A provider
   # tried ahead of the assigned one (Security#preferred_price_provider) passes
   # its own floor as a Date, or nil, and records first_price_on itself, so the
   # assigned provider's floor is neither used nor moved.
-  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, history_floor: :security)
+  #
+  # refetch_dates: stored dates to ask the provider for again even though a
+  # real quote follows them, such as the days another provider just carried
+  # forward (Security#import_provider_prices).
+  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, history_floor: :security, refetch_dates: [])
     @security          = security
     @security_provider = security_provider
     @start_date        = start_date
     @end_date          = normalize_end_date(end_date)
     @clear_cache       = clear_cache
     @history_floor     = history_floor
+    @refetch_dates     = refetch_dates.to_set
+    @carried_forward_weekdays = []
   end
 
-  # Whether the provider was asked for prices and returned none, through an
-  # error or an empty response. False when every price already existed.
-  def provider_came_up_empty?
-    defined?(@provider_prices) && @provider_prices.empty?
+  # Whether the provider was asked for prices and returned some.
+  def provider_supplied_prices?
+    defined?(@provider_prices) && @provider_prices.any?
   end
 
   # Constructs a daily series of prices for a single security over the date range.
@@ -135,6 +144,7 @@ class Security::Price::Importer
         chosen_price = prev_price_value
         chosen_currency = prev_currency
         used_locf = true
+        @carried_forward_weekdays << date unless date.saturday? || date.sunday?
       end
       prev_price_value = chosen_price
       prev_currency = chosen_currency || prev_currency
@@ -285,6 +295,7 @@ class Security::Price::Importer
                  lookback: PROVISIONAL_LOOKBACK_DAYS.days.ago.to_date, tail_from: tail_from)
           .pluck(:date)
           .to_set
+          .merge(@refetch_dates.select { |date| date.between?(start_date, end_date) })
       end
     end
 

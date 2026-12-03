@@ -119,6 +119,48 @@ class Security::SchwabPreferenceTest < ActiveSupport::TestCase
     assert_nil @security.reload.first_provider_price_on
   end
 
+  test "a weekday Schwab skipped is asked of the assigned provider even with later quotes" do
+    travel_to Time.zone.parse("2026-11-20 18:00") do
+      week = Date.new(2026, 11, 2)..Date.new(2026, 11, 6) # Monday to Friday
+      @schwab.expects(:fetch_security_prices)
+        .returns(provider_success_response(week.reject { |d| d == Date.new(2026, 11, 3) }.map { |d| price_on(d, 350.00) }))
+      @assigned.expects(:fetch_security_prices).returns(provider_success_response(week.map { |d| price_on(d, 355.00) }))
+
+      @security.import_provider_prices(start_date: week.first, end_date: week.last)
+
+      tuesday = @security.prices.find_by(date: Date.new(2026, 11, 3))
+      assert_equal 355.00, tuesday.price.to_f
+      assert_not tuesday.carried_forward
+      assert_equal 350.00, @security.prices.find_by(date: Date.new(2026, 11, 4)).price.to_f, "Schwab's quotes are kept"
+    end
+  end
+
+  test "a weekday neither provider has is asked about once, then left carried" do
+    travel_to Time.zone.parse("2026-11-20 18:00") do
+      week = Date.new(2026, 11, 2)..Date.new(2026, 11, 6)
+      quotes = provider_success_response(week.reject { |d| d == Date.new(2026, 11, 3) }.map { |d| price_on(d, 350.00) })
+      @schwab.expects(:fetch_security_prices).once.returns(quotes)
+      @assigned.expects(:fetch_security_prices).once.returns(quotes)
+
+      2.times { @security.import_provider_prices(start_date: week.first, end_date: week.last) }
+
+      assert @security.prices.find_by(date: Date.new(2026, 11, 3)).carried_forward
+    end
+  end
+
+  test "keeps the assigned provider's error when Schwab's pass sent no request" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    floor = 2.days.ago.to_date
+    @security.record_preferred_history_floor(floor)
+    (floor..Date.current).each { |d| @security.prices.create!(date: d, price: 350.00, currency: "USD") }
+    @schwab.expects(:fetch_security_prices).never
+    @assigned.expects(:fetch_security_prices).returns(provider_error_response(StandardError.new("quota exceeded")))
+
+    _count, error = @security.import_provider_prices(start_date: 6.days.ago.to_date, end_date: Date.current)
+
+    assert_equal "quota exceeded", error
+  end
+
   test "uses the assigned provider when Schwab is not connected" do
     Security.stubs(:provider_for).with("schwab").returns(nil)
     @assigned.expects(:fetch_security_prices).returns(provider_success_response(prices(350.00)))

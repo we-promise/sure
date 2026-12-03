@@ -318,14 +318,15 @@ module Security::Provided
     "security_preferred_history_floor:#{id}"
   end
 
-  def build_price_importer(provider, start_date:, end_date:, clear_cache:, history_floor: :security)
+  def build_price_importer(provider, start_date:, end_date:, clear_cache:, history_floor: :security, refetch_dates: [])
     Security::Price::Importer.new(
       security: self,
       security_provider: provider,
       start_date: start_date,
       end_date: end_date,
       clear_cache: clear_cache,
-      history_floor: history_floor
+      history_floor: history_floor,
+      refetch_dates: refetch_dates
     )
   end
 
@@ -441,12 +442,14 @@ module Security::Provided
   # real one. When Schwab filled everything, that pass sends no request.
   def import_provider_prices(start_date:, end_date:, clear_cache: false)
     preferred_count = 0
-    preferred_empty = false
+    preferred_supplied = false
+    carried_by_preferred = []
 
     if !clear_cache && (preferred = preferred_price_provider)
       preferred_importer = build_price_importer(preferred, start_date:, end_date:, clear_cache: false, history_floor: preferred_history_floor)
       preferred_count = preferred_importer.import_provider_prices
-      preferred_empty = preferred_importer.provider_came_up_empty?
+      preferred_supplied = preferred_importer.provider_supplied_prices?
+      carried_by_preferred = preferred_importer.carried_forward_weekdays
       record_preferred_history_floor(preferred_importer.first_price_on)
     end
 
@@ -455,12 +458,15 @@ module Security::Provided
       return preferred ? [ preferred_count, nil ] : 0
     end
 
-    importer = build_price_importer(price_data_provider, start_date:, end_date:, clear_cache:)
+    # Weekdays the preferred provider had no quote for are asked of the assigned
+    # one even when a later quote settled them; one that neither provider has
+    # (a market holiday) stays carried and is not asked again.
+    importer = build_price_importer(price_data_provider, start_date:, end_date:, clear_cache:, refetch_dates: carried_by_preferred)
     count = importer.import_provider_prices
 
     # A gap the assigned provider also cannot fill is only an error when the
-    # preferred provider supplied nothing either.
-    error = importer.provider_error if preferred.blank? || preferred_empty
+    # preferred provider supplied no prices either.
+    error = importer.provider_error unless preferred_supplied
     [ [ preferred_count, count ].max, error ]
   end
 
