@@ -13,8 +13,10 @@ module Ai::Transport::RubyLlmAdapter
   # returns the whole message, usage included (it asks for usage whenever it streams). Each chunk
   # resets the read timeout, so the call's budget is checked on each one instead: a generation
   # still streaming when it runs out raises Timeout, which closes the connection, as a read
-  # timeout did before it streamed.
+  # timeout did before it streamed. A Stop closes it the same way (#streamed).
   STREAMED = proc { |_chunk| Ai::CallContext.check_budget!(after: true) }
+  # Seconds between a streamed answer's cancel checks: each check is a database query.
+  CANCEL_CHECK_INTERVAL = 1
   # The assistant declares its tools strict in both OpenAI protocols (Assistant::Function#strict_mode?),
   # so the probe does too: a gateway that refuses strict tools fails the check, not the chat.
   STRICT_TOOL_OPTIONS = {
@@ -83,8 +85,26 @@ module Ai::Transport::RubyLlmAdapter
       chat.with_provider_options(options) if options.any?
       chat.add_message(role: :user, content: request.input, attachments: ruby_llm_attachments(request.attachments).presence)
 
-      message = mapping_errors { endpoint.local? ? chat.generate(&STREAMED) : chat.generate }
+      message = mapping_errors { endpoint.local? ? chat.generate(&streamed) : chat.generate }
       [ message.content.to_s, Ai::Tokens.from_ruby_llm(message.tokens), message.finish_reason ]
+    end
+
+    # The chunk callback for one streamed request. A Stop raises RubyLLM's CancelledError, so the
+    # connection closes, the server stops generating, the usage row is cancelled and the call
+    # raises Ai::Error::Cancelled.
+    def streamed
+      cancelled = Ai::Sequencer.cancelled
+      return STREAMED unless cancelled
+
+      checked_at = nil
+      proc do |chunk|
+        STREAMED.call(chunk)
+        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        next if checked_at && now - checked_at < CANCEL_CHECK_INTERVAL
+
+        checked_at = now
+        raise RubyLLM::CancelledError, "stopped while the answer streamed" if cancelled.call
+      end
     end
 
     # Files inline, page images at high detail: `detail: "low"` shrinks a page to 512 pixels.
