@@ -52,11 +52,12 @@ class MoneyMoneyImport::Converter
   def records
     categories = category_records
     accounts = account_records
+    merchants = merchant_records
     transactions = transaction_records
     rules = rule_records
     budgets = budget_records
 
-    accounts + categories + transactions + rules + budgets
+    accounts + categories + merchants + transactions + rules + budgets
   end
 
   def summary
@@ -284,6 +285,7 @@ class MoneyMoneyImport::Converter
           "currency" => row["currency"].presence,
           "name" => name,
           "notes" => notes,
+          "merchant_id" => merchant_source_id(row),
           "category_id" => category_source_id(row["category_key"]),
           "kind" => "standard",
           # The rowid lets a later import find this booking again instead of
@@ -304,6 +306,7 @@ class MoneyMoneyImport::Converter
         "currency" => row["currency"].presence,
         "name" => name,
         "notes" => notes,
+        "merchant_id" => merchant_source_id(row),
         "category_id" => category_source_id(row["category_key"])
       }
     end
@@ -365,6 +368,40 @@ class MoneyMoneyImport::Converter
       parts << "Referenz: #{row['eref']}" if row["eref"].present?
       parts << "Mandat: #{row['mref']}" if row["mref"].present?
       parts.empty? ? nil : parts.join("\n")
+    end
+
+    # One merchant per distinct payee, the way a provider sync gives each payee
+    # one. A blank payee has nothing to name a merchant by, and a move between
+    # our own accounts is a transfer: a merchant named after one's own account
+    # is noise in the merchant list. That is the bunq processor's own-account
+    # guard, applied with the only signal this export carries.
+    def merchant_records
+      @merchant_records ||= begin
+        payees = {}
+        (transaction_rows + split_child_rows).each do |row|
+          payee = row["name"].to_s.strip
+          next if payee.blank? || own_account?(row)
+
+          payees[payee.downcase] ||= payee
+        end
+
+        payees.map do |downcased, payee|
+          {
+            "type" => "Merchant",
+            "data" => {
+              "id" => self.class.source_id("merchant", downcased),
+              "name" => payee
+            }
+          }
+        end
+      end
+    end
+
+    def merchant_source_id(row)
+      payee = row["name"].to_s.strip
+      return nil if payee.blank? || own_account?(row)
+
+      self.class.source_id("merchant", payee.downcase)
     end
 
     # A booking's payee is one of the account's own names when it belongs to
