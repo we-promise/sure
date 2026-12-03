@@ -349,8 +349,7 @@ module ApplicationHelper
     return security_logo unless security.fund_scheme_identifier?
 
     candidate_accounts = (Array(accounts).presence || Array(account).compact).uniq
-    account_logos = candidate_accounts.filter_map { |candidate| cached_account_logo_url(candidate) }.uniq
-    account_logo = account_logos.first if account_logos.size == 1
+    account_logo = cached_account_logo_url(candidate_accounts.first) if candidate_accounts.size == 1
 
     prefer_account_logo = account_logo.present? &&
       (security.logo_url.blank? || security.lettermark_logo?)

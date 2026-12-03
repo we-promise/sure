@@ -409,6 +409,10 @@ module Security::Provided
     return if Rails.cache.exist?(cache_key)
 
     domain = brandfetch_domain_for(name)
+    if domain == :transient_error
+      return
+    end
+
     if domain.blank?
       Rails.cache.write(cache_key, true, expires_in: 7.days)
       return
@@ -418,8 +422,6 @@ module Security::Provided
   end
 
   private def brandfetch_domain_for(query)
-    require "net/http"
-
     cleaned = query.to_s.gsub(/\b(Dir|Direct|Reg|Regular|Gr|Growth|Div|Dividend|Plan|Option|Fund|Cap|Flexi|Index|ETF|Scheme)\b/i, " ").squeeze(" ").strip
     candidates = [ query.to_s.strip, cleaned ].uniq.reject(&:blank?)
     tokens = brandfetch_name_tokens(cleaned.presence || query)
@@ -428,11 +430,12 @@ module Security::Provided
       uri = URI("https://api.brandfetch.io/v2/search/#{ERB::Util.url_encode(candidate)}")
       uri.query = URI.encode_www_form(c: Setting.brand_fetch_client_id)
 
-      response = Net::HTTP.start(uri.host, uri.port, use_ssl: true, open_timeout: 5, read_timeout: 5) do |http|
-        http.request(Net::HTTP::Get.new(uri))
+      response = Faraday.get(uri.to_s) do |req|
+        req.options.open_timeout = 5
+        req.options.timeout = 5
       end
 
-      next unless response.is_a?(Net::HTTPSuccess)
+      return :transient_error unless response.success?
 
       results = JSON.parse(response.body)
       next unless results.is_a?(Array)
@@ -454,9 +457,10 @@ module Security::Provided
       level: "warn",
       message: "Brandfetch domain search failed",
       source: self.class.name,
+      provider: "brandfetch",
       metadata: { security_id: id, ticker: ticker, provider_error: e.message }
     )
-    nil
+    :transient_error
   end
 
   private def brandfetch_name_tokens(name)
