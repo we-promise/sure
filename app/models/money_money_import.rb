@@ -391,7 +391,7 @@ class MoneyMoneyImport < Import
 
       with_database_file(io) do |path|
         source = MoneyMoneyImport::Source.new(path: path, password: password)
-        converter = MoneyMoneyImport::Converter.new(source)
+        converter = MoneyMoneyImport::Converter.new(source, own_account_numbers: provider_account_numbers)
         [ converter.records, converter.summary ]
       end
     rescue MoneyMoneyImport::Source::WrongPassword
@@ -403,8 +403,19 @@ class MoneyMoneyImport < Import
       raise ConversionError, "A MoneyMoney rule could not be read: #{error.message}"
     end
 
-    # sqlcipher needs a path, so the upload is spooled to a private temp file
-    # that is removed even when conversion raises.
+    # The family's provider connections know account numbers the export cannot
+    # see: an account that exists at the bank but was never added to Sure still
+    # makes a booking a transfer, because the money stayed in the family's own
+    # accounts. A MoneyMoney account the person chose to ignore counts too — it
+    # is not imported, but a move to or from it is still a move of our money.
+    def provider_account_numbers
+      BunqAccount.joins(:bunq_item)
+                .where(bunq_items: { family_id: family.id })
+                .where.not(account_number: [ nil, "" ])
+                .distinct
+                .pluck(:account_number)
+    end
+
     def with_database_file(io)
       file = Tempfile.new([ "money_money", ".sqlite" ])
       file.binmode

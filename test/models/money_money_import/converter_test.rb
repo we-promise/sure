@@ -114,13 +114,13 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
       "counterpart_account" => nil }
   end
 
-  def converter_for(transactions:, split_children: [], accounts: nil)
+  def converter_for(transactions:, split_children: [], accounts: nil, own_account_numbers: [])
     rows = self.class.fixture_rows.deep_dup
     rows[:transactions] = transactions
     rows[:split_children] = split_children
     rows[:accounts] = accounts if accounts
 
-    MoneyMoneyImport::Converter.new(FakeSource.new(rows)).records
+    MoneyMoneyImport::Converter.new(FakeSource.new(rows), own_account_numbers: own_account_numbers).records
   end
 
   test "emits every supported record type" do
@@ -256,6 +256,11 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
   # the counterparty's account on the booking itself, which is bunq's IBAN
   # guard: the payee there is us, and the entry's account column says which
   # side it is.
+  #
+  # Which disposition the wizard ends up choosing for that account is irrelevant
+  # here: conversion runs over the whole export before any account is linked or
+  # ignored, so an account the person leaves out still identifies its bookings
+  # as transfers.
   test "a counterparty account of our own drops the payee" do
     row = transaction_row(
       "name" => "B.O. Lorenzen", "purpose" => "Transfer to Depot",
@@ -312,6 +317,26 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
 
     assert_equal "PayPal Europe - Einkauf", row["name"]
     assert_equal "mm-merchant-paypal europe", row["merchant_id"]
+  end
+
+  # An account the family's provider connection knows but that was never added
+  # to Sure is still one of their accounts: the money stayed in the house.
+  test "a provider account number marks a booking as ours" do
+    records = converter_for(
+      own_account_numbers: [ "GB62TCCL04140473598399" ],
+      transactions: [
+        booking(90, 0).merge(
+          "name" => "B.O. Lorenzen",
+          "purpose" => "Currency Conversion EUR-SEK (1.00)",
+          "counterpart_account" => "GB62TCCL04140473598399"
+        )
+      ]
+    )
+
+    row = records.find { |record| record["data"]["id"] == "mm-transaction-90" }["data"]
+    assert_equal "Currency Conversion EUR-SEK (1.00)", row["name"]
+    assert_nil row["merchant_id"], "a transfer is not a purchase"
+    assert_nil records.find { |record| record["type"] == "Merchant" }
   end
 
   test "a split line is named and categorized like its parent" do
