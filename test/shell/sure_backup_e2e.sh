@@ -263,6 +263,7 @@ check_has "and says nothing changed" "Nothing was changed" "$out"
 check_eq "the data stays at the volume root" "from-16" "$(old_server "$volume" "" "COPY e2e_canary TO STDOUT" sure_production)"
 check_eq "no upgrade marker is left" "" "$(vol "$volume" 'ls -A /v | grep sure-upgrade || true')"
 check_has "a margin that isn't a number is refused" "must be a whole number" "$(SURE_UPGRADE_SPACE_PERCENT=12x sh "$SB" upgrade-postgres --yes 2>&1)"
+check_has "a margin with a leading zero is read as decimal" "not enough free disk space" "$(SURE_UPGRADE_SPACE_PERCENT=0900000000 sh "$SB" upgrade-postgres --yes 2>&1)"
 # A margin that leaves room for the second copy but not also for the backup on the same disk.
 # shellcheck disable=SC2016
 m=$(vol "$volume" 'du -sk /v | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"; stat -c %d /v')
@@ -279,6 +280,24 @@ fi
 out=$(SURE_UPGRADE_SPACE_PERCENT=100000000 sh "$SB" upgrade-postgres --yes --skip-space-check 2>&1)
 check_has "--skip-space-check skips it" "Sure now runs on PostgreSQL 18" "$out"
 
+# A backups folder that links to another disk is checked as that disk.
+shm=/dev/shm
+if [ -d "$shm" ] && [ -w "$shm" ] && [ "$(stat -c %d "$shm")" != "$(echo "$m" | sed -n 3p)" ]; then
+  new_project linked root
+  link_target=$(mktemp -d "$shm/sbe2e.XXXXXX")
+  rm -rf backups && ln -s "$link_target" backups
+  # Room for the copy alone in the volume (measured now); the backup goes to the linked disk.
+  # shellcheck disable=SC2016
+  m=$(vol "$volume" 'du -sk /v | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"')
+  percent=$(($(echo "$m" | sed -n 2p) * 100 / $(echo "$m" | sed -n 1p) - 25))
+  out=$(SURE_UPGRADE_SPACE_PERCENT=$percent sh "$SB" upgrade-postgres --yes 2>&1)
+  check_has "a backups folder linked to another disk is not counted with the volume" "Sure now runs on PostgreSQL 18" "$out"
+  docker run --rm -v "$link_target:/b" alpine rm -rf /b/0.0.0-test >/dev/null 2>&1
+  rm -rf "$link_target"
+else
+  printf '  skip  no other writable disk to link the backups folder to\n'
+fi
+
 new_project unstamped root
 vol "${project}_app-storage" 'rm -f /v/.sure-runtime'
 out=$(upgrade)
@@ -292,6 +311,42 @@ check_eq "no upgrade marker is left" "" "$(vol "$volume" 'ls -A /v | grep sure-u
 docker start "$(docker compose ps -aq web)" >/dev/null
 out=$(SURE_UPGRADE_SPACE_PERCENT=100000000 sh "$SB" upgrade-postgres --yes 2>&1)
 check_has "a release that has started goes past that check" "not enough free disk space" "$out"
+
+# --- 6. other engines and interrupted runs -----------------------------------
+
+section "6. A fully qualified image, a run killed outright, a rerun with Sure stopped"
+# Podman reports docker.io/library/postgres:18 for postgres:18; a compose file can name it so too.
+new_project qualified root
+sed 's|^x-db-image: &db_image postgres:18|x-db-image: \&db_image docker.io/library/postgres:18|' compose.yml > compose.yml.new && mv compose.yml.new compose.yml
+docker compose up -d db >/dev/null 2>&1
+out=$(upgrade)
+check_has "a fully qualified image name finds the old image" "Starting PostgreSQL 16 (postgres:16)" "$out"
+check_has "and the upgrade succeeds" "Sure now runs on PostgreSQL 18" "$out"
+
+# Killed with SIGKILL (power loss, OOM): no exit trap runs, so the next run clears what is left.
+new_project killed root
+sh "$SB" upgrade-postgres --yes > killed.log 2>&1 &
+pid=$!
+i=0
+until grep -q "Starting PostgreSQL 18" killed.log || [ "$i" -ge 600 ]; do
+  i=$((i + 1))
+  sleep 0.2
+done
+kill -9 "$pid"
+wait "$pid" 2>/dev/null
+out=$(upgrade)
+check_has "a run after a kill points to the recovery" "did not finish" "$out"
+recover=$(printf '%s\n' "$out" | grep -oE "docker run --rm -v [^ ]+:/v alpine sh -c '.*'" | head -n 1)
+docker compose stop >/dev/null 2>&1
+check "the printed recovery command works" sh -c "$recover"
+out=$(upgrade)
+check_has "the first retry after the recovery succeeds" "Sure now runs on PostgreSQL 18" "$out"
+check_eq "the data came across" "from-16" "$(db_sql "SELECT string_agg(v, ',') FROM e2e_canary")"
+
+# The upgrade finished but Sure was not started again (killed during "Starting Sure...").
+docker compose stop >/dev/null 2>&1
+out=$(upgrade)
+check_has "a rerun with the upgrade done says Sure is not running" "Sure is not running. Start it with: docker compose up -d" "$out"
 
 # -----------------------------------------------------------------------------
 

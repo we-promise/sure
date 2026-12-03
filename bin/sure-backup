@@ -57,6 +57,9 @@ POSTGRES_PORT=${POSTGRES_PORT:-5432}
 log() { echo "[sure-backup] $*"; }
 warn() { echo "[sure-backup] WARNING: $*" >&2; }
 die() { echo "[sure-backup] ERROR: $*" >&2; exit 1; }
+# An image reference without the default registry and namespace, so
+# docker.io/library/postgres:18 and postgres:18 compare equal.
+image_ref() { printf '%s\n' "$1" | sed -e 's#^docker\.io/##' -e 's#^library/##'; }
 
 usage() {
   awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"
@@ -604,6 +607,14 @@ env_get() {
   sed -n "s/^$2=//p" "$1" 2>/dev/null | tail -n 1 | sed -e 's/[[:space:]]*#.*$//' -e 's/^"\(.*\)"$/\1/'
 }
 
+# backups_dir_for WORKDIR: the host folder backups go to (BACKUP_DIR in .env, or ./backups).
+backups_dir_for() {
+  bdir=$(env_get "$1/.env" BACKUP_DIR)
+  bdir=${bdir:-./backups}
+  case "$bdir" in /*) ;; *) bdir="$1/${bdir#./}" ;; esac
+  printf '%s\n' "$bdir"
+}
+
 port_in_use() {
   docker ps --format '{{.Ports}}' 2>/dev/null | grep -q ":$1->" && return 0
   if command -v nc >/dev/null 2>&1 && nc -z 127.0.0.1 "$1" >/dev/null 2>&1; then
@@ -970,9 +981,7 @@ host_run() {
   container_env=$(inspect '{{range .Config.Env}}{{println .}}{{end}}')
   env_of() { printf '%s\n' "$container_env" | sed -n "s/^$1=//p" | tail -n 1; }
 
-  backups=$(env_get "${workdir}/.env" BACKUP_DIR)
-  backups=${backups:-./backups}
-  case "$backups" in /*) ;; *) backups="${workdir}/${backups#./}" ;; esac
+  backups=$(backups_dir_for "$workdir")
   mkdir -p "$backups"
   script_path=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
 
@@ -1200,6 +1209,10 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
     none)
       if [ "$has_target" = has_target ]; then
         log "The database is already on PostgreSQL ${target_major}; nothing to do."
+        # An earlier run can stop right after the restore, before Sure started.
+        if [ -z "$(docker compose ps -q --status running web 2>/dev/null)" ]; then
+          log "Sure is not running. Start it with: docker compose up -d"
+        fi
       else
         log "No PostgreSQL data found in ${volume}; nothing to upgrade."
       fi
@@ -1302,28 +1315,35 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
   # SURE_UPGRADE_SPACE_PERCENT raises the margin (tests use it); --skip-space-check skips this.
   if [ "$skip_space_check" != true ]; then
     # shellcheck disable=SC2016
-    space=$(vol_sh 'du -sk "/v$1" | cut -f1; df -Pk /v | awk "NR==2 {print \$4}"; stat -c %d /v' "$old_rel")
-    data_kb=$(printf '%s\n' "$space" | sed -n '1p')
-    volume_free_kb=$(printf '%s\n' "$space" | sed -n '2p')
+    # Tagged lines, so a measurement that prints nothing is missing rather than shifted.
+    space=$(vol_sh 'echo "data:$(du -sk "/v$1" | cut -f1)"; echo "free:$(df -Pk /v | awk "NR==2 {print \$4}")"; echo "dev:$(stat -c %d /v)"' "$old_rel")
+    space_of() { printf '%s\n' "$space" | sed -n "s/^$1://p"; }
+    data_kb=$(space_of data)
+    volume_free_kb=$(space_of free)
     percent=${SURE_UPGRADE_SPACE_PERCENT:-120}
     case "$percent" in "" | *[!0-9]*) die "SURE_UPGRADE_SPACE_PERCENT must be a whole number, not '${percent}'" ;; esac
+    # A leading zero would make the shell read it as octal.
+    percent=$(printf '%s\n' "$percent" | sed 's/^0*//')
+    percent=${percent:-0}
     storage_kb=0
     if [ -n "$storage" ]; then
       storage_kb=$(docker run --rm --user 0 --entrypoint sh -v "${storage}:/s:ro" "$running_image" -c 'du -sk /s | cut -f1' 2>/dev/null)
     fi
     workdir=$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$cid")
-    workdir=${workdir:-$(pwd)}
-    backups=$(env_get "${workdir}/.env" BACKUP_DIR)
-    backups=${backups:-./backups}
-    case "$backups" in /*) ;; *) backups="${workdir}/${backups#./}" ;; esac
+    backups=$(backups_dir_for "${workdir:-$(pwd)}")
     existing=$backups
     while [ ! -d "$existing" ]; do existing=$(dirname "$existing"); done
     backups_free_kb=$(df -Pk "$existing" | awk 'NR==2 {print $4}')
     # Same device: the backup and the second copy share the free space.
-    volume_dev=$(printf '%s\n' "$space" | sed -n '3p')
-    backups_dev=$(stat -c %d "$existing" 2>/dev/null || stat -f %d "$existing" 2>/dev/null)
-    case "${data_kb}${volume_free_kb}${backups_free_kb}${storage_kb}" in
-      "" | *[!0-9]*) warn "could not measure the free disk space; continuing without the check" ;;
+    volume_dev=$(space_of dev)
+    # -L: a backups folder that is a link to another disk counts as that disk.
+    backups_dev=$(stat -L -c %d "$existing" 2>/dev/null || stat -L -f %d "$existing" 2>/dev/null)
+    measured=yes
+    for v in "$data_kb" "$volume_free_kb" "$backups_free_kb" "$storage_kb"; do
+      case "$v" in "" | *[!0-9]*) measured=no ;; esac
+    done
+    case "$measured" in
+      no) warn "could not measure the free disk space; continuing without the check" ;;
       *)
         need_volume_kb=$((data_kb * percent / 100))
         need_backups_kb=$((data_kb / 2 + storage_kb))
@@ -1344,9 +1364,11 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
   if [ -z "$old_image" ]; then
     db_cid=$(docker compose ps -aq db 2>/dev/null | head -n 1)
     [ -z "$db_cid" ] || old_image=$(docker inspect -f '{{.Config.Image}}' "$db_cid")
-    if [ -z "$old_image" ] || [ "$old_image" = "$target_image" ]; then
-      case "$target_image" in
-        pgvector/pgvector:pg"${target_major}"*) old_image="pgvector/pgvector:pg${old_major}${target_image#pgvector/pgvector:pg"${target_major}"}" ;;
+    # Podman reports docker.io/library/postgres:18 for a compose file's postgres:18.
+    target_ref=$(image_ref "$target_image")
+    if [ -z "$old_image" ] || [ "$(image_ref "$old_image")" = "$target_ref" ]; then
+      case "$target_ref" in
+        pgvector/pgvector:pg"${target_major}"*) old_image="pgvector/pgvector:pg${old_major}${target_ref#pgvector/pgvector:pg"${target_major}"}" ;;
         postgres:"${target_major}"*) old_image="postgres:${old_major}" ;;
         *) die "cannot tell which image ran PostgreSQL ${old_major}; pass it with --old-image, e.g. --old-image postgres:${old_major}" ;;
       esac
@@ -1404,6 +1426,10 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
   log "Starting PostgreSQL ${old_major} (${old_image}) to take the backup..."
   upgrade_net="${project}_pg-upgrade"
   old_server="${project}-pg-upgrade-old"
+  # A run killed outright (power loss, OOM) never reached its cleanup: clear
+  # what it left under these names, which belong to this command.
+  docker rm -f "$old_server" >/dev/null 2>&1 || true
+  docker network rm "$upgrade_net" >/dev/null 2>&1 || true
   docker network create "$upgrade_net" >/dev/null
   # Mounted away from the paths the image declares as volumes (up to 17:
   # /var/lib/postgresql/data, from 18: /var/lib/postgresql). Mounted inside
