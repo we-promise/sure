@@ -309,7 +309,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
   end
 
   test "imports a credit card without a numeric detail that is not a finite number" do
-    raws = { "NaN" => "NaN", "Infinity" => "Infinity", "True" => true, "Array" => [], "Hash" => {} }
+    raws = { "NaN" => "NaN", "Infinity" => "Infinity", "True" => true, "Array" => [], "Hash" => {}, "Hex" => "0x10", "Signed Hex" => "-0X10" }
     ndjson = build_ndjson(raws.map do |name, raw|
       { type: "Account", data: { id: "card-raw-#{name}", name: "#{name} Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: raw, available_credit: raw, apr: raw, annual_fee: raw, due_day: 15 } } }
     end)
