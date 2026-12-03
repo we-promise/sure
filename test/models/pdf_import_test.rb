@@ -424,7 +424,7 @@ class PdfImportTest < ActiveSupport::TestCase
     assert_not @import.cancel_ai_processing!, "a pending import has no processing to stop"
     assert @import.pending?
 
-    @import.update!(status: :importing, reread_token: "attempt", error: "old error")
+    @import.update!(status: :importing, claim: "read", reread_token: "attempt", error: "old error")
     stale = PdfImport.find(@import.id)
     assert @import.cancel_ai_processing!
 
@@ -437,7 +437,7 @@ class PdfImportTest < ActiveSupport::TestCase
   end
 
   test "stoppable_by? requires statement-manager permission for a statement-less import" do
-    @import.update!(status: :importing)
+    @import.update!(status: :importing, claim: "read")
     assert @import.stoppable_by?(users(:family_member)), "a member can stop a legacy import"
 
     guest = users(:family_member)
@@ -445,8 +445,38 @@ class PdfImportTest < ActiveSupport::TestCase
     assert_not @import.stoppable_by?(guest)
   end
 
+  test "uploading a statement again after a Stop starts a new import" do
+    statement = AccountStatement.create_from_upload!(
+      family: @import.family, account: nil,
+      file: uploaded_file(filename: "statement.pdf", content_type: "application/pdf",
+                          content: file_fixture("imports/sample_bank_statement.pdf").binread)
+    )
+    stopped = PdfImport.create_from_statement!(statement:)
+    stopped.update!(status: :importing, claim: "read")
+    stopped.cancel_ai_processing!
+
+    assert_not_equal stopped.id, PdfImport.create_from_statement!(statement:).id
+  end
+
+  test "a publishing import can't be stopped, and leaving importing ends its claim" do
+    @import.update!(status: :importing, claim: "publish")
+
+    assert_not @import.cancel_ai_processing!
+    assert_not @import.stoppable_by?(users(:family_admin))
+
+    @import.update!(status: :complete)
+    assert_nil @import.reload.claim
+  end
+
+  test "a stopped import can be read again" do
+    @import.update!(status: :importing, claim: "read")
+    @import.cancel_ai_processing!
+
+    assert @import.reload.rereadable?
+  end
+
   test "with_claim refuses a late result after stopping" do
-    @import.update!(status: :importing)
+    @import.update!(status: :importing, claim: "read")
     @import.cancel_ai_processing!
 
     written = @import.with_claim(nil) { @import.update!(document_type: "bank_statement"); true }
@@ -456,7 +486,7 @@ class PdfImportTest < ActiveSupport::TestCase
   end
 
   test "a reading that answered after stopping applies nothing" do
-    @import.update!(status: :importing, reread_token: "attempt")
+    @import.update!(status: :importing, claim: "read", reread_token: "attempt")
     @import.cancel_ai_processing!
     outcome = Struct.new(:value).new({ summary: "late", document_type: "bank_statement", extracted_data: nil })
     @import.stubs(:pdf_reading).returns(stub(read: outcome))

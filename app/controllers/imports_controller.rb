@@ -108,6 +108,8 @@ class ImportsController < ApplicationController
   def new
     @pending_import = viewable_imports.ordered.pending.first
     @document_upload_extensions = document_upload_supported_extensions
+    @failed_documents = Current.family.family_documents.failed_uploads_visible_to(Current.user)
+                               .order(updated_at: :desc).limit(5)
   end
 
   def create

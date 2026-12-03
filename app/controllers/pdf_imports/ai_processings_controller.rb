@@ -19,12 +19,8 @@ class PdfImports::AiProcessingsController < ApplicationController
     end
 
     def require_statement_import_permission!
-      statement = @import.account_statement
-      # A legacy import has no statement to ask, but stopping is still a write: guests don't have
-      # the baseline statement-manager permission even when they can view the import.
-      permitted = statement.present? ? statement.manageable_by?(Current.user) : AccountStatement.statement_manager?(Current.user)
-      return if permitted
+      return if @import.stop_permitted_for?(Current.user)
 
-      redirect_back_or_to(@import.account || statement || imports_path, alert: t("accounts.not_authorized"))
+      redirect_back_or_to(@import.account || @import.account_statement || imports_path, alert: t("accounts.not_authorized"))
     end
 end
