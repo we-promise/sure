@@ -340,7 +340,8 @@ class Family::DataImporter
       if accountable.is_a?(CreditCard)
         CREDIT_CARD_NUMERIC_ATTRIBUTES.each do |attribute|
           raw = accountable.read_attribute_before_type_cast(attribute)
-          accountable[attribute] = nil unless Float(raw.to_s, exception: false)
+          # Rails' numericality refuses a hex literal that Float would read.
+          accountable[attribute] = nil unless Float(raw.to_s, exception: false) && !raw.to_s.match?(/\A[+-]?0[xX]/)
         end
         CREDIT_CARD_DAY_RANGES.each do |attribute, range|
           raw = accountable.read_attribute_before_type_cast(attribute)
