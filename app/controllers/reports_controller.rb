@@ -566,11 +566,12 @@ class ReportsController < ApplicationController
     end
 
     def calculate_budget_performance
-      # Only calculate if we're looking at current month
-      return nil unless @period_type == :monthly && @start_date.beginning_of_month.to_date == Date.current.beginning_of_month.to_date
+      # A budget covers one month, so only a monthly report has one to compare with.
+      return nil unless @period_type == :monthly
 
       budget = Budget.find_or_bootstrap(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
-      return 0 if budget.nil? || budget.allocated_spending.zero?
+      # No category budgets that month: "no budget data", not a misleading 0%.
+      return nil if budget.nil? || budget.allocated_spending.zero?
 
       (budget.actual_spending / budget.allocated_spending * 100).round(1)
     rescue StandardError
