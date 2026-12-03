@@ -283,6 +283,18 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_nil records.find { |record| record["type"] == "Merchant" }
   end
 
+  # Dropping the own payee leaves nothing to name the row when the booking has
+  # no purpose either, so the payee is the only label there is.
+  test "an own-account booking without a purpose keeps its payee" do
+    row = transaction_row(
+      "name" => "B.O. Lorenzen", "purpose" => nil,
+      "counterpart_account" => "DE111"
+    )
+
+    assert_equal "B.O. Lorenzen", row["name"]
+    assert_nil row["merchant_id"], "a transfer is not a purchase"
+  end
+
   # Not every booking carries a counterparty number (MoneyMoney puts an email
   # there for a wallet), so the own account names remain the fallback.
   test "an own-account payee without a counterparty still does not name the entry" do
