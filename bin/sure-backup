@@ -1158,7 +1158,7 @@ cmd_upgrade_postgres() {
   major_of() { sed -n 's/.* \([0-9][0-9]*\)\..*/\1/p'; }
   log "Checking ${target_image}..."
   # A stale local copy can be too old to load the dump (18.6 can't read 16.16's).
-  docker pull -q "$target_image" >/dev/null 2>&1 || warn "could not pull ${target_image}; using the local copy"
+  docker pull -q "$target_image" >/dev/null 2>&1 || warn "could not pull ${target_image}; using the local copy, which may be too old to restore the backup"
   target_major=$(docker run --rm --entrypoint postgres "$target_image" --version | major_of)
   case "$target_major" in "" | *[!0-9]*) die "cannot read the PostgreSQL version of ${target_image}" ;; esac
 
@@ -1430,7 +1430,8 @@ then fix what made the earlier run fail and run upgrade-postgres again, or, to s
   # what it left under these names, which belong to this command.
   docker rm -f "$old_server" >/dev/null 2>&1 || true
   docker network rm "$upgrade_net" >/dev/null 2>&1 || true
-  docker network create "$upgrade_net" >/dev/null
+  docker network create "$upgrade_net" >/dev/null \
+    || die_stopped "cannot create the network ${upgrade_net}. Remove it with: docker network rm ${upgrade_net}"
   # Mounted away from the paths the image declares as volumes (up to 17:
   # /var/lib/postgresql/data, from 18: /var/lib/postgresql). Mounted inside
   # one of them, Docker would add a mount point folder to our volume, and

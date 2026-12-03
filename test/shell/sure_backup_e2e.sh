@@ -348,6 +348,17 @@ docker compose stop >/dev/null 2>&1
 out=$(upgrade)
 check_has "a rerun with the upgrade done says Sure is not running" "Sure is not running. Start it with: docker compose up -d" "$out"
 
+# A leftover upgrade network still in use can't be removed or created again; Sure is
+# already stopped at that point, so the run must say how to start it.
+new_project netbusy root
+docker network create "${project}_pg-upgrade" >/dev/null
+docker run -d --rm --name "${RUN}-netbusy" --network "${project}_pg-upgrade" alpine sleep 600 >/dev/null
+out=$(upgrade)
+check_has "a network it can't recreate is named" "cannot create the network ${project}_pg-upgrade" "$out"
+check_has "and the run says Sure is stopped and how to go on" "Sure is stopped" "$out"
+docker rm -f "${RUN}-netbusy" >/dev/null 2>&1
+docker network rm "${project}_pg-upgrade" >/dev/null 2>&1
+
 # -----------------------------------------------------------------------------
 
 printf '\n'
