@@ -234,6 +234,48 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("95"), numeric.annual_fee
   end
 
+  test "imports a credit card without a numeric detail that is not a finite number" do
+    raws = { "NaN" => "NaN", "Infinity" => "Infinity", "True" => true, "Array" => [], "Hash" => {} }
+    ndjson = build_ndjson(raws.map do |name, raw|
+      { type: "Account", data: { id: "card-raw-#{name}", name: "#{name} Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: raw, available_credit: raw, apr: raw, annual_fee: raw, due_day: 15 } } }
+    end)
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    raws.each_key do |name|
+      card = @family.accounts.find_by!(name: "#{name} Card").accountable
+      assert_nil card.credit_limit, name
+      assert_nil card.available_credit, name
+      assert_nil card.apr, name
+      assert_nil card.annual_fee, name
+      assert_equal 15, card.due_day, name
+    end
+  end
+
+  test "imports a credit card without a statement day or interest basis it would refuse" do
+    days = { "Text" => "abc", "Fraction" => "15.5", "Zero" => 0, "Past Month End" => 32 }
+    records = days.map do |name, day|
+      { type: "Account", data: { id: "card-day-#{name}", name: "#{name} Day Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", due_day: day, statement_close_day: day, apr: "19.9" } } }
+    end
+    records << { type: "Account", data: { id: "card-basis", name: "Unknown Basis Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", day_count_convention: "thirty_360", apr: "19.9" } } }
+    records << { type: "Account", data: { id: "card-days", name: "Valid Days Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", due_day: "31", statement_close_day: 1, day_count_convention: "actual_360" } } }
+
+    Family::DataImporter.new(@family, build_ndjson(records)).import!
+
+    days.each_key do |name|
+      card = @family.accounts.find_by!(name: "#{name} Day Card").accountable
+      assert_nil card.due_day, name
+      assert_nil card.statement_close_day, name
+      assert_equal BigDecimal("19.9"), card.apr, name
+    end
+    assert_equal "actual_365", @family.accounts.find_by!(name: "Unknown Basis Card").accountable.day_count_convention
+
+    valid = @family.accounts.find_by!(name: "Valid Days Card").accountable
+    assert_equal 31, valid.due_day
+    assert_equal 1, valid.statement_close_day
+    assert_equal "actual_360", valid.day_count_convention
+  end
+
   test "keeps the nested accountable subtype when the account has no top-level subtype" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "a1", name: "Nested", balance: "0", currency: "USD", accountable_type: "Depository", accountable: { subtype: "savings" } } },
