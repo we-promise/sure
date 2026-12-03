@@ -97,6 +97,60 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_match I18n.t("bunq_items.select_accounts.no_accounts_found"), response.body
   end
 
+  # bunq keeps cancelled and not-yet-accepted monetary accounts in the same
+  # list. Only an ACTIVE one can hold money, so the wizard must not offer them.
+  test "select_accounts hides cancelled and pending accounts" do
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
+    pending = create_bunq_account("Joint invite", "EUR", "DE08370190001011138341", "PENDING_ACCEPTANCE")
+
+    get select_accounts_bunq_items_url(accountable_type: "Depository")
+
+    assert_response :success
+    assert_match "bunq Main", response.body
+    assert_no_match(/#{cancelled.name}/, response.body)
+    assert_no_match(/#{pending.name}/, response.body)
+  end
+
+  test "link_accounts refuses an account that is not active" do
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
+
+    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
+      post link_accounts_bunq_items_url,
+        params: { selected_account_ids: [ cancelled.id ], accountable_type: "Depository" }
+    end
+
+    # Nothing was created, so the wizard stays open and says so.
+    assert_redirected_to select_accounts_bunq_items_path
+    assert_equal I18n.t("bunq_items.link_accounts.link_failed"), flash[:alert]
+  end
+
+  # bunq keeps cancelled and not-yet-accepted monetary accounts in the same
+  # list. Only an ACTIVE one can hold money, so the wizard must not offer them.
+  test "select_accounts hides cancelled and pending accounts" do
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
+    pending = create_bunq_account("Joint invite", "EUR", "DE08370190001011138341", "PENDING_ACCEPTANCE")
+
+    get select_accounts_bunq_items_url(accountable_type: "Depository")
+
+    assert_response :success
+    assert_match "bunq Main", response.body
+    assert_no_match(/#{cancelled.name}/, response.body)
+    assert_no_match(/#{pending.name}/, response.body)
+  end
+
+  test "link_accounts refuses an account that is not active" do
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
+
+    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
+      post link_accounts_bunq_items_url,
+        params: { account_ids: [ cancelled.id ], accountable_type: "Depository" }
+    end
+
+    # Nothing was created, so the wizard stays closed and says so.
+    assert_redirected_to new_account_path
+    assert_equal I18n.t("bunq_items.link_accounts.link_failed"), flash[:alert]
+  end
+
   test "link_accounts creates a Sure account and links the bunq account to it" do
     assert_difference [ "Account.count", "AccountProvider.count" ], 1 do
       post link_accounts_bunq_items_url,
@@ -219,4 +273,18 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal true, response.parsed_body["success"]
     assert_equal true, response.parsed_body["has_accounts"]
   end
+
+  private
+
+    def create_bunq_account(name, currency, account_number, account_status)
+      @bunq_item.bunq_accounts.create!(
+        bunq_account_id: SecureRandom.uuid,
+        name: name,
+        account_number: account_number,
+        currency: currency,
+        account_status: account_status,
+        account_type: "checking",
+        provider: "bunq"
+      )
+    end
 end

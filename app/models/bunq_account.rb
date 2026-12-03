@@ -12,6 +12,12 @@ class BunqAccount < ApplicationRecord
 
   belongs_to :bunq_item
 
+  # bunq reports a monetary account as ACTIVE, INACTIVE, CANCELLED or
+  # PENDING_ACCEPTANCE. Only an ACTIVE account holds money we can sync: a
+  # cancelled one never moves again, a pending acceptance is not ours yet and an
+  # inactive one is closed for now, so none of them is worth a Sure account.
+  LINKABLE_STATUSES = %w[ACTIVE].freeze
+
   # Association through account_providers
   has_one :account_provider, as: :provider, dependent: :destroy
   has_one :account, through: :account_provider, source: :account
@@ -39,6 +45,7 @@ class BunqAccount < ApplicationRecord
   scope :with_linked, -> { joins(:account_provider) }
   scope :without_linked, -> { left_joins(:account_provider).where(account_providers: { id: nil }) }
   scope :ordered, -> { order(created_at: :desc) }
+  scope :linkable, -> { where(account_status: LINKABLE_STATUSES) }
 
   # Callbacks
   after_destroy :enqueue_connection_cleanup

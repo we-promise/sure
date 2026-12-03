@@ -53,4 +53,38 @@ class BunqItemTest < ActiveSupport::TestCase
     @item.update!(api_base_url: "https://bunq-proxy.example.com/v1")
     assert_equal :custom, @item.api_base_url_choice
   end
+
+  # bunq reports cancelled and pending-acceptance monetary accounts in the same
+  # list as live ones; only an ACTIVE account can become a Sure account.
+  test "unlinked_bunq_accounts offers only active accounts" do
+    active = create_account("1", "Active", "EUR", "ACTIVE")
+    create_account("2", "Closed", "SEK", "CANCELLED")
+    create_account("3", "Invite", "EUR", "PENDING_ACCEPTANCE")
+
+    assert_equal [ active ], @item.unlinked_bunq_accounts.to_a
+    assert_equal 1, @item.unlinked_accounts_count
+  end
+
+  # A linked account is no longer on offer, whatever its status.
+  test "unlinked_bunq_accounts drops the ones already linked" do
+    active = create_account("1", "Active", "EUR", "ACTIVE")
+    account = @family.accounts.create!(name: "Sure side", currency: "EUR", accountable: Depository.new, balance: 0)
+    active.ensure_account_provider!(account)
+
+    assert_empty @item.unlinked_bunq_accounts.to_a
+    assert_equal 0, @item.unlinked_accounts_count
+  end
+
+  private
+
+    def create_account(bunq_account_id, name, currency, account_status)
+      @item.bunq_accounts.create!(
+        bunq_account_id: bunq_account_id,
+        name: name,
+        currency: currency,
+        account_status: account_status,
+        account_type: "checking",
+        provider: "bunq"
+      )
+    end
 end
