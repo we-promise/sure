@@ -1818,7 +1818,7 @@ class CreditCardTest < ActiveSupport::TestCase
 
     card.assign_attributes(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: "2027-02-30")
     assert_not card.valid?
-    assert card.errors.of_kind?(:intro_apr_expires_on, :invalid)
+    assert_equal [ :invalid ], card.errors.details[:intro_apr_expires_on].pluck(:error), "wrong, not missing"
 
     card.assign_attributes(intro_apr_expires_on: "2027-02-28")
     assert card.valid?
@@ -1832,7 +1832,7 @@ class CreditCardTest < ActiveSupport::TestCase
     card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
 
     assert_not card.update(intro_apr_expires_on: "not-a-date")
-    assert_includes card.errors[:intro_apr_expires_on], I18n.t("activerecord.errors.models.credit_card.attributes.intro_apr_expires_on.required_with_rate")
+    assert card.errors.of_kind?(:intro_apr_expires_on, :invalid)
 
     card.reload
     assert_equal 0, card.apr
