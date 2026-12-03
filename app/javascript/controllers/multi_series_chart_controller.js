@@ -66,8 +66,27 @@ export default class extends Controller {
       bottom: showYearRow ? 44 : 28,
       left: 56,
     };
-    const innerWidth = width - margin.left - margin.right;
     const innerHeight = height - margin.top - margin.bottom;
+
+    const maxValue =
+      d3.max(series, (s) => d3.max(s.values, (v) => Number(v.value) || 0)) || 0;
+    const minValue =
+      d3.min(series, (s) => d3.min(s.values, (v) => Number(v.value) || 0)) || 0;
+    // Netted totals can be negative, for example a month with only refunds.
+    // Keep zero on the axis so the sign of each point is readable.
+    const y = d3
+      .scaleLinear()
+      .domain([
+        minValue < 0 ? minValue * 1.1 : 0,
+        maxValue > 0 ? maxValue * 1.1 : minValue < 0 ? 0 : 1,
+      ])
+      .nice()
+      .range([innerHeight, 0]);
+
+    // Small amounts need more decimals, and so more room than the usual margin.
+    const ticks = this._yTicks(y);
+    margin.left = Math.max(margin.left, this._widestLabel(ticks) + 12);
+    const innerWidth = width - margin.left - margin.right;
 
     const svg = d3
       .select(this.element)
@@ -90,22 +109,7 @@ export default class extends Controller {
     // Centre its dot and label so the total is still visible.
     const xAt = (index) => (points === 1 ? innerWidth / 2 : x(index));
 
-    const maxValue =
-      d3.max(series, (s) => d3.max(s.values, (v) => Number(v.value) || 0)) || 0;
-    const minValue =
-      d3.min(series, (s) => d3.min(s.values, (v) => Number(v.value) || 0)) || 0;
-    // Netted totals can be negative, for example a month with only refunds.
-    // Keep zero on the axis so the sign of each point is readable.
-    const y = d3
-      .scaleLinear()
-      .domain([
-        minValue < 0 ? minValue * 1.1 : 0,
-        maxValue > 0 ? maxValue * 1.1 : minValue < 0 ? 0 : 1,
-      ])
-      .nice()
-      .range([innerHeight, 0]);
-
-    this._drawGrid(group, y, innerWidth);
+    this._drawGrid(group, y, ticks, innerWidth);
 
     if (minValue < 0) {
       group
@@ -227,8 +231,7 @@ export default class extends Controller {
       .on("mouseleave", hide);
   }
 
-  _drawGrid(group, y, innerWidth) {
-    const ticks = y.ticks(4);
+  _yTicks(y) {
     // As many decimals as tell the ticks apart, for currencies whose amounts
     // are small (a chart in BTC).
     const decimals = Math.max(
@@ -236,6 +239,19 @@ export default class extends Controller {
       d3.precisionFixed(d3.tickStep(...y.domain(), 4)),
     );
 
+    return y
+      .ticks(4)
+      .map((value) => ({ value, label: this._formatCompact(value, decimals) }));
+  }
+
+  _widestLabel(ticks) {
+    const context = document.createElement("canvas").getContext("2d");
+    context.font = `11px ${getComputedStyle(this.element).fontFamily}`;
+
+    return d3.max(ticks, (tick) => context.measureText(tick.label).width) || 0;
+  }
+
+  _drawGrid(group, y, ticks, innerWidth) {
     group
       .append("g")
       .selectAll("line")
@@ -243,8 +259,8 @@ export default class extends Controller {
       .join("line")
       .attr("x1", 0)
       .attr("x2", innerWidth)
-      .attr("y1", (tick) => y(tick))
-      .attr("y2", (tick) => y(tick))
+      .attr("y1", (tick) => y(tick.value))
+      .attr("y2", (tick) => y(tick.value))
       .attr("stroke", "var(--color-gray-300)")
       .attr("stroke-opacity", 0.5);
 
@@ -254,12 +270,12 @@ export default class extends Controller {
       .data(ticks)
       .join("text")
       .attr("x", -8)
-      .attr("y", (tick) => y(tick))
+      .attr("y", (tick) => y(tick.value))
       .attr("dy", "0.32em")
       .attr("text-anchor", "end")
       .attr("class", "text-secondary fill-current")
       .style("font-size", "11px")
-      .text((tick) => this._formatCompact(tick, decimals));
+      .text((tick) => tick.label);
   }
 
   _drawXAxisLabels(group, xAt, values, innerWidth, innerHeight, showYearRow) {

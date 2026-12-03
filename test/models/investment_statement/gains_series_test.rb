@@ -343,7 +343,112 @@ class InvestmentStatement::GainsSeriesTest < ActiveSupport::TestCase
 
     series = series_for(account)
     assert_equal [ fresh, fund ], series.active_options
-    assert_equal 150, values_of(series.widget([ fund.id ]).series.first.series).last
+    assert_equal [ 100, 100, 100, 150, 150 ], values_of(series.widget([ fund.id ]).series.first.series)
+  end
+
+  test "units that join a position without a trade count from that day, whatever the period" do
+    account = create_investment_account(balance: 0)
+    alpha = Security.create!(ticker: "AAA", name: "Alpha")
+
+    create_trade_for(account: account, security: alpha, qty: 10, price: 100, date: day(-4))
+    (-4..-3).each { |offset| set_holding(account, alpha, date: day(offset), qty: 10, amount: 1500) }
+    (-2..-1).each { |offset| set_holding(account, alpha, date: day(offset), qty: 20, amount: 3000) }
+    set_holding(account, alpha, date: day(0), qty: 20, amount: 3200)
+
+    assert_equal [ 500, 500, 500, 500, 700 ], values_of(series_for(account).widget([ alpha.id ]).series.first.series)
+
+    period = Period.custom(start_date: day(-4), end_date: day(-3))
+    assert_equal [ 500, 500 ], values_of(series_for(account, period: period).widget([ alpha.id ]).series.first.series)
+  end
+
+  test "units that leave a position without a trade leave it at its cost" do
+    account = create_investment_account(balance: 0)
+    alpha = Security.create!(ticker: "AAA", name: "Alpha")
+
+    (-4..-3).each { |offset| set_holding(account, alpha, date: day(offset), qty: 20, amount: 2000) }
+    set_holding(account, alpha, date: day(-2), qty: 20, amount: 2400)
+    (-1..0).each { |offset| set_holding(account, alpha, date: day(offset), qty: 5, amount: 600) }
+
+    assert_equal [ 0, 0, 400, 100, 100 ], values_of(series_for(account).widget([ alpha.id ]).series.first.series)
+  end
+
+  test "recorded costs settle when units moved to another account come back" do
+    first, second = Array.new(2) { create_investment_account(balance: 0) }
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    # 10 in each, the second's at 100. 5 go from the first to the second and 5 back.
+    [ [ first, second, -3 ], [ second, first, -2 ] ].each do |from, to, offset|
+      create_trade_for(account: from, security: coin, qty: -5, price: 200, amount: 0, date: day(offset), label: "Transfer")
+      create_trade_for(account: to, security: coin, qty: 5, price: 200, amount: 0, date: day(offset), label: "Transfer")
+    end
+    { -4 => 10, -3 => 5, -2 => 10, -1 => 10, 0 => 10 }.each { |offset, qty| set_holding(first, coin, date: day(offset), qty: qty, amount: qty * 200) }
+    { -4 => 10, -3 => 15, -2 => 10, -1 => 10, 0 => 10 }.each { |offset, qty| set_holding(second, coin, date: day(offset), qty: qty, amount: qty * 200) }
+    record_cost(first, coin, date: day(0), cost: 150)
+    record_cost(second, coin, date: day(-4), cost: 100)
+
+    # Keeping 5 and getting back 5 of 15 at the average, the first's 10 average
+    # 150 at the end if they cost 175 each: 875 + (875 + 1000) / 3 = 1500.
+    values_of(series_for(first, second).widget([ coin.id ]).series.first.series).each do |gain|
+      assert_in_delta 4000 - 1750 - 1000, gain, 0.01
+    end
+  end
+
+  test "a transfer between the accounts does not need a rate for its price" do
+    first, second = Array.new(2) { create_investment_account(balance: 0) }
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: first, security: coin, qty: 10, price: 100, date: day(-4))
+    create_trade_for(account: first, security: coin, qty: -10, price: 150, amount: 0, date: day(-2), label: "Transfer", currency: "CHF")
+    create_trade_for(account: second, security: coin, qty: 10, price: 150, amount: 0, date: day(-2), label: "Transfer", currency: "CHF")
+    (-4..-3).each { |offset| set_holding(first, coin, date: day(offset), qty: 10, amount: 1500) }
+    (-2..0).each { |offset| set_holding(second, coin, date: day(offset), qty: 10, amount: 1500) }
+
+    assert_equal [ 500 ] * 5, values_of(series_for(first, second).widget([ coin.id ]).series.first.series)
+    # On its own, the second has nothing that says what the units cost.
+    assert_nil series_for(second).widget([ coin.id ]).chart_data
+  end
+
+  test "units from a position with no rate are left out with it" do
+    first, second = Array.new(2) { create_investment_account(balance: 0) }
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    create_trade_for(account: first, security: coin, qty: 10, price: 100, amount: 0, date: day(-4), label: "Transfer", currency: "CHF")
+    create_trade_for(account: first, security: coin, qty: -10, price: 150, amount: 0, date: day(-2), label: "Transfer", currency: "CHF")
+    create_trade_for(account: second, security: coin, qty: 10, price: 150, amount: 0, date: day(-2), label: "Transfer", currency: "CHF")
+    (-4..-3).each { |offset| set_holding(first, coin, date: day(offset), qty: 10, amount: 1500) }
+    (-2..0).each { |offset| set_holding(second, coin, date: day(offset), qty: 10, amount: 2000) }
+
+    assert_nil series_for(first, second).widget([ coin.id ]).chart_data
+  end
+
+  test "recorded costs that never settle are left out" do
+    first, second = Array.new(2) { create_investment_account(balance: 0) }
+    coin = Security.create!(ticker: "CCC", name: "Coin")
+
+    [ [ first, second, -3 ], [ second, first, -2 ] ].each do |from, to, offset|
+      create_trade_for(account: from, security: coin, qty: -9, price: 200, amount: 0, date: day(offset), label: "Transfer")
+      create_trade_for(account: to, security: coin, qty: 9, price: 200, amount: 0, date: day(offset), label: "Transfer")
+    end
+    { -4 => 10, -3 => 1, -2 => 10, -1 => 10, 0 => 10 }.each { |offset, qty| set_holding(first, coin, date: day(offset), qty: qty, amount: qty * 200) }
+    { -4 => 10, -3 => 19, -2 => 10, -1 => 10, 0 => 10 }.each { |offset, qty| set_holding(second, coin, date: day(offset), qty: qty, amount: qty * 200) }
+    record_cost(first, coin, date: day(0), cost: 150)
+    record_cost(second, coin, date: day(-4), cost: 100)
+
+    assert_equal [ 0 ] * 5, values_of(series_for(first, second).widget([ coin.id ]).series.first.series).map { |gain| gain.round(6) }
+  end
+
+  test "units that leave without a trade on a day others are bought leave that day" do
+    account = create_investment_account(balance: 0)
+    alpha = Security.create!(ticker: "AAA", name: "Alpha")
+
+    # 10 held at 100 and 10 bought at 200, as 10 leave at 150. Then 10 more at 300.
+    create_trade_for(account: account, security: alpha, qty: 10, price: 200, date: day(-3))
+    create_trade_for(account: account, security: alpha, qty: 10, price: 300, date: day(-2))
+    set_holding(account, alpha, date: day(-4), qty: 10, amount: 1000)
+    set_holding(account, alpha, date: day(-3), qty: 10, amount: 2000)
+    (-2..0).each { |offset| set_holding(account, alpha, date: day(offset), qty: 20, amount: 6000) }
+
+    assert_equal [ 0, 500, 1500, 1500, 1500 ], values_of(series_for(account).widget([ alpha.id ]).series.first.series)
   end
 
   test "a split changes neither what was paid nor the units still to explain" do

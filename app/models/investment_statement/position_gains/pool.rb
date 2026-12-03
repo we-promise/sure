@@ -6,6 +6,10 @@
 # As there, units removed beyond those held are a shortfall that the next ones
 # added fill before any is held.
 class InvestmentStatement::PositionGains::Pool
+  # As many decimals as a quantity is stored with. Without rounding, each sale
+  # would add digits to the figures of the next.
+  SCALE = Security::Split::QTY_SCALE
+
   # `known_cost` is that of the units whose cost is known; `unknown_units` are the
   # rest.
   attr_reader :units, :known_cost, :unknown_units
@@ -48,8 +52,8 @@ class InvestmentStatement::PositionGains::Pool
 
     def remove_share(taken)
       kept = @units - taken
-      @known_cost = @known_cost * kept / @units
-      @unknown_units = @unknown_units * kept / @units
+      @known_cost = (@known_cost * kept / @units).round(SCALE)
+      @unknown_units = (@unknown_units * kept / @units).round(SCALE)
       @units = kept
     end
 end

@@ -12,12 +12,15 @@
 #   them, as a transfer realizes nothing (see Holding::LotBook). Moved to another
 #   account inside, they arrive there at the cost they left with.
 #
-# Units no trade bought are the ones held before the first imported trade and the
-# ones moved in from outside. They count at their recorded cost or, without one,
-# at what they were worth when they first appeared, so a position does not gain
-# its whole value by being imported. Where the holdings and the trades disagree
-# on how many units there are, the difference came or went at the position's
-# average cost.
+# Units no trade bought are the ones held before the first imported trade, the
+# ones that join the holdings later without one, and the ones moved in from
+# outside. They count at their recorded cost or, without one, at what they were
+# worth when they appeared, so a position does not gain its whole value by being
+# imported. Units that leave the holdings without a trade leave at their average
+# cost.
+#
+# Everything up to today is read whatever dates are asked for, so a day's gain is
+# the same in every period.
 #
 # Holdings count only on the day they are recorded, so a position that is gone is
 # worth nothing. Past its last valuation (today, before the day's sync) a position
@@ -31,6 +34,8 @@ class InvestmentStatement::PositionGains
   # A day before every trade and holding.
   BEGINNING = Date.new(0)
   INCOME_LABELS = Portfolio::FlowClassifier::INCOME_LABELS
+  # Enough replays for the costs of units moved back and forth to settle.
+  MAX_REPLAYS = 30
   MOVEMENT_LABELS = (Trade::INTERNAL_MOVEMENT_LABELS + Portfolio::FlowClassifier::EXTERNAL_LABELS).freeze
 
   # A security's gain on one date.
@@ -83,10 +88,9 @@ class InvestmentStatement::PositionGains
       end
   end
 
-  def initialize(family:, account_ids:, end_date:)
+  def initialize(family:, account_ids:)
     @family = family
     @account_ids = account_ids
-    @end_date = end_date
   end
 
   # One Row per security and date. A position that cannot be converted into the
@@ -118,7 +122,7 @@ class InvestmentStatement::PositionGains
   end
 
   private
-    attr_reader :family, :account_ids, :end_date
+    attr_reader :family, :account_ids
 
     # [account, security] of each position held or traded.
     def pairs
@@ -128,20 +132,19 @@ class InvestmentStatement::PositionGains
     # The day whose holdings give a position its value from then on: its account's
     # latest snapshot or, for a carried position, its own last one.
     def last_valued_on(pair)
-      carried(pair)&.fetch(:valued_on) || snapshot_dates[pair.first] || BEGINNING
+      carried_dates.dig(pair, :valued_on) || snapshot_dates[pair.first] || BEGINNING
     end
 
     # The day up to which that valuation's units have every trade in them. The
     # provider dates a carried position by its price, but its units are the ones
     # it had when they were imported.
     def units_known_on(pair)
-      carried(pair)&.fetch(:imported_on) || last_valued_on(pair)
+      carried_dates.dig(pair, :imported_on) || last_valued_on(pair)
     end
 
-    # Today's carried positions are not so on a last day read before they were
-    # valued.
-    def carried(pair)
-      carried_dates[pair]&.then { |dates| dates if dates[:valued_on] <= end_date }
+    # The day up to which the units of a holding of `date` have every trade in them.
+    def known_on(pair, date)
+      date == last_valued_on(pair) ? units_known_on(pair) : date
     end
 
     def gain_of(pair, date)
@@ -149,7 +152,11 @@ class InvestmentStatement::PositionGains
       units = held.sum(&:units)
       value = held.sum { |holding| holding.value * rate(holding.currency, holding.date) }
       state = state_on(pair, date)
-      units, value = roll_forward(pair, units, value, date) if date > units_known_on(pair)
+      if date > units_known_on(pair)
+        units, value = roll_forward(pair, units, value, date)
+      elsif date >= last_valued_on(pair)
+        units, value = roll_back(pair, units, value, date)
+      end
 
       difference = units - state.units
       invested = state.invested
@@ -163,7 +170,7 @@ class InvestmentStatement::PositionGains
         next unless trade.date > units_known_on(pair) && trade.date <= date
 
         if trade.buy?
-          value += trade.worth.zero? ? @arrival_costs[trade.entry_id] : family_amount(trade)
+          value += worth_known?(trade) ? family_amount(trade) : @arrival_costs[trade.entry_id]
         elsif units.positive?
           value -= value * [ trade.units.abs / units, 1 ].min
         end
@@ -172,6 +179,15 @@ class InvestmentStatement::PositionGains
       end
 
       [ units, value ]
+    end
+
+    # A carried position has the trades made until it was imported. Before those,
+    # its units at the same price were the ones without them.
+    def roll_back(pair, units, value, date)
+      later = @trades_by_pair.fetch(pair, []).sum { |trade| trade.date > date && trade.date <= units_known_on(pair) ? trade.units : 0 }
+      return [ units, value ] if later.zero? || units.zero?
+
+      [ units - later, value * (units - later) / units ]
     end
 
     # A sale of more than is held leaves none: the holdings already had part of it.
@@ -193,12 +209,15 @@ class InvestmentStatement::PositionGains
       @trades_by_pair = @trades.group_by(&:pair)
       @first_held = held_on_edge(Holding.where(scope).where.not(qty: 0), "MIN")
       @latest_held = held_on_edge(Holding.where(scope), "MAX")
+      @changed_holdings = changed_holdings
       @holdings = holdings_on(scope, dates)
-      @recorded_costs = recorded_costs(scope)
+      # A sync can add a holding between these queries.
+      @recorded_costs = recorded_costs(scope).slice(*@first_held.keys)
       @transfer_costs = transfer_costs
       load_rates
       @recorded_costs.each_value { |costs| costs.select! { |cost| rate(cost.currency, cost.date) } }
       @unconvertible = unconvertible_pairs
+      add_unbought_moves
 
       @states = {}
       @arrival_costs = {}
@@ -208,18 +227,22 @@ class InvestmentStatement::PositionGains
 
     # Replays a security's trades across the accounts it is in. What units moved
     # between two of them cost is only known once replayed, and a recorded cost
-    # that covers them depends on it. So it is replayed again with those costs
-    # until they settle: at most once per account they go through.
+    # that covers them depends on it. So it is replayed with those costs until they
+    # settle, which takes a pass per account they go through, and more if they come
+    # back. If they never do, the recorded costs are left out.
     def replay(held_in, trades)
       moved = moved_legs(trades)
       ordered = replay_order(trades, moved)
       costs = walk(held_in, ordered, moved, {})
       return if costs.empty? || held_in.none? { |pair| @recorded_costs.key?(pair) }
 
-      held_in.size.times do
+      MAX_REPLAYS.times do
         previous, costs = costs, walk(held_in, ordered, moved, costs)
-        break if costs == previous
+        return if costs.all? { |entry_id, cost| (cost - previous[entry_id]).abs <= cost.abs * BigDecimal("1e-9") }
       end
+
+      held_in.each { |pair| @recorded_costs.delete(pair) }
+      walk(held_in, ordered, moved, {})
     end
 
     # Records each position's State at the end of every day it changed. Returns
@@ -313,16 +336,56 @@ class InvestmentStatement::PositionGains
       end
     end
 
-    # The units held before the first trade: the latest holding, less what the
-    # trades up to it add up to. Fewer than none means trades that are not in the
-    # holdings, which #gain_of allows for.
+    # The units in the first holding that no trade up to then brought in.
     def opening_units(pair)
-      held = @latest_held[pair]
-      return BigDecimal("0") unless held
+      held = @first_held[pair]
+      held ? unbought_units(pair, held) : BigDecimal("0")
+    end
 
-      known_on = held.first.date == last_valued_on(pair) ? units_known_on(pair) : held.first.date
-      opening = held.sum(&:units) - @trades_by_pair.fetch(pair, []).sum { |trade| trade.date <= known_on ? trade.units : 0 }
-      opening > NO_UNITS ? opening : BigDecimal("0")
+    # Fewer than none means trades that are not in the holdings, which #gain_of
+    # allows for.
+    def unbought_units(pair, held)
+      known_on = known_on(pair, held.first.date)
+      unbought = held.sum(&:units) - @trades_by_pair.fetch(pair, []).sum { |trade| trade.date <= known_on ? trade.units : 0 }
+      unbought > NO_UNITS ? unbought : BigDecimal("0")
+    end
+
+    # Adds to the trades the units that joined or left the holdings without one, as
+    # transfers at what they were worth that day.
+    def add_unbought_moves
+      moves = @changed_holdings.reject { |pair, _held| @unconvertible.include?(pair) }.flat_map { |pair, held| unbought_moves(pair, held) }
+      return if moves.empty?
+
+      @trades = (@trades + moves).each_with_index.sort_by { |trade, index| [ trade.date, index ] }.map(&:first)
+      @trades_by_pair = @trades.group_by(&:pair)
+    end
+
+    def unbought_moves(pair, held)
+      trades = @trades_by_pair.fetch(pair, [])
+      first_date = @first_held[pair].first.date
+      unbought = opening_units(pair)
+      traded = BigDecimal("0")
+      next_trade = 0
+
+      held.group_by(&:date).sort.filter_map do |date, day|
+        while next_trade < trades.size && trades[next_trade].date <= known_on(pair, date)
+          traded += trades[next_trade].units
+          next_trade += 1
+        end
+        next if date <= first_date
+
+        units = day.sum(&:units)
+        change = [ units - traded, 0 ].max - unbought
+        next if change.abs <= NO_UNITS
+
+        unbought += change
+        worth = day.sum { |holding| holding.value * rate(holding.currency, date) }
+        TradeRow.new(
+          account_id: pair.first, security_id: pair.last, entry_id: [ *pair, date ], date: date, units: change,
+          amount: BigDecimal("0"), currency: family.currency, price: units.zero? ? BigDecimal("0") : worth / units,
+          price_currency: family.currency, label: Trade::TRANSFER_LABEL, account_currency: family.currency
+        )
+      end
     end
 
     # What one unit was worth when the position first appeared: in its first
@@ -330,7 +393,7 @@ class InvestmentStatement::PositionGains
     def first_unit_worth(pair)
       held = @first_held[pair]
       first_trade = @trades_by_pair[pair]&.first
-      return family_amount(first_trade) / first_trade.units.abs unless held
+      return worth_known?(first_trade) ? family_amount(first_trade) / first_trade.units.abs : BigDecimal("0") unless held
 
       units = held.sum(&:units)
       units.zero? ? BigDecimal("0") : held.sum { |holding| holding.value * rate(holding.currency, holding.date) } / units
@@ -377,14 +440,14 @@ class InvestmentStatement::PositionGains
       return transfer_cost(trade) if @transfer_costs.key?(trade.entry_id)
       return position.recorded_unit_cost * trade.units if position.recorded_unit_cost
 
-      trade.worth.zero? ? position.unit_cost * trade.units : family_amount(trade)
+      worth_known?(trade) ? family_amount(trade) : position.unit_cost * trade.units
     end
 
     # ---- Read from the database ----
 
     def trades_in(scope)
       Entry
-        .where(entryable_type: "Trade", account_id: account_ids, date: ..end_date)
+        .where(entryable_type: "Trade", account_id: account_ids, date: ..Date.current)
         .joins("JOIN trades ON trades.id = entries.entryable_id")
         .where("trades.qty <> 0")
         .then { |entries| scope.key?(:security_id) ? entries.where(trades: { security_id: scope[:security_id] }) : entries }
@@ -424,10 +487,42 @@ class InvestmentStatement::PositionGains
 
     # { pair => [ Held ] } on the first or the last day (MIN or MAX) of each.
     def held_on_edge(holdings, edge)
-      holdings = holdings.where(date: ..end_date)
+      holdings = holdings.where(date: ..Date.current)
       days = holdings.group(:account_id, :security_id).select("account_id, security_id, #{edge}(date)")
 
       held_rows(holdings.where("(holdings.account_id, holdings.security_id, holdings.date) IN (#{days.to_sql})"))
+    end
+
+    # The holdings that show where units joined or left a position without a trade:
+    # the days its quantity changed or it was traded, and its last. Read only for
+    # the positions whose first and last holdings differ in units no trade brought
+    # in, as a position has a holding per day. In the rest, units that came and went
+    # in between count at the average cost (see #gain_of).
+    def changed_holdings
+      pairs = @first_held.keys.select do |pair|
+        latest = @latest_held[pair]
+        latest && (unbought_units(pair, latest) - opening_units(pair)).abs > NO_UNITS
+      end
+      return {} if pairs.empty?
+
+      accounts, securities = pairs.transpose
+      daily = Holding
+        .where(account_id: accounts.uniq, security_id: securities.uniq, date: ..Date.current)
+        .group(:account_id, :security_id, :date)
+        .select("account_id, security_id, date, SUM(qty) AS qty")
+      changes = <<~SQL.squish
+        SELECT account_id, security_id, date
+        FROM (
+          SELECT daily.*, LAG(qty) OVER position AS previous_qty, LEAD(date) OVER position AS next_date
+          FROM (#{daily.to_sql}) daily
+          WINDOW position AS (PARTITION BY account_id, security_id ORDER BY date)
+        ) daily
+        WHERE qty IS DISTINCT FROM previous_qty OR next_date IS NULL OR date IN (:traded_on)
+      SQL
+      traded_on = pairs.flat_map { |pair| @trades_by_pair.fetch(pair, []).map(&:date) }.uniq
+      changes = Holding.sanitize_sql_array([ changes, { traded_on: traded_on } ])
+
+      held_rows(Holding.where("(holdings.account_id, holdings.security_id, holdings.date) IN (#{changes})")).slice(*pairs)
     end
 
     def held_rows(holdings)
@@ -447,7 +542,7 @@ class InvestmentStatement::PositionGains
     # between the provider's own repeat its figure for a position that may have
     # changed since, so its own go first.
     def recorded_costs(scope)
-      recorded = Holding.where(scope).where(date: ..end_date).where.not(qty: 0).where.not(cost_basis: nil)
+      recorded = Holding.where(scope).where(date: ..Date.current).where.not(qty: 0).where.not(cost_basis: nil)
       by_user = recorded.where("cost_basis_locked OR cost_basis_source = 'manual'")
       by_provider = recorded.where(cost_basis_locked: false, cost_basis_source: "provider").where("cost_basis > 0")
 
@@ -491,9 +586,9 @@ class InvestmentStatement::PositionGains
       @splits = Security::Split.where(security_id: security_ids, ex_date: ..Date.current).group_by(&:security_id)
     end
 
-    # Each account's latest holdings date up to the last day read.
+    # Each account's latest holdings date.
     def snapshot_dates
-      @snapshot_dates ||= Holding.where(account_id: account_ids, date: ..end_date).group(:account_id).maximum(:date)
+      @snapshot_dates ||= Holding.where(account_id: account_ids, date: ..Date.current).group(:account_id).maximum(:date)
     end
 
     # { pair => when it was valued and imported } of the open positions last valued
@@ -516,7 +611,7 @@ class InvestmentStatement::PositionGains
 
     # { pair => quantity } on the day each position was last valued.
     def units_last_valued
-      days = Holding.where(account_id: account_ids, date: ..end_date).group(:account_id).select("account_id, MAX(date)")
+      days = Holding.where(account_id: account_ids, date: ..Date.current).group(:account_id).select("account_id, MAX(date)")
       snapshots = Holding.where("(holdings.account_id, holdings.date) IN (#{days.to_sql})").group(:account_id, :security_id).sum(:qty)
       return snapshots if carried_dates.empty?
 
@@ -546,7 +641,12 @@ class InvestmentStatement::PositionGains
     # it settled at, so it takes the amount into the account's currency, as in
     # Balance::SyncCache, and the day's rate takes it from there.
     def family_amount(trade)
-      trade.worth * family_rate(trade)
+      trade.worth.zero? ? BigDecimal("0") : trade.worth * family_rate(trade)
+    end
+
+    # A transfer can have no price, or one in a currency no rate converts.
+    def worth_known?(trade)
+      trade.worth.nonzero? && family_rate(trade)
     end
 
     def family_rate(trade)
@@ -572,15 +672,27 @@ class InvestmentStatement::PositionGains
       @transfer_costs[trade.entry_id]&.then { |cost| cost * rate(trade.account_currency, trade.date) }
     end
 
-    # The positions with a holding or a trade in a currency no rate converts.
+    # The positions with a holding or a trade in a currency no rate converts. What
+    # a transfer was worth only counts when nothing else says what the units cost,
+    # so not when they left, nor when they came from another of the accounts.
     def unconvertible_pairs
-      held = @holdings.select { |_pair, days| days.values.flatten.any? { |holding| rate(holding.currency, holding.date).nil? } }
-      first_held = @first_held.select { |_pair, holdings| holdings.any? { |holding| rate(holding.currency, holding.date).nil? } }
-      traded = @trades.select do |trade|
-        family_rate(trade).nil? || (@transfer_costs.key?(trade.entry_id) && rate(trade.account_currency, trade.date).nil?)
+      held = [ @holdings.transform_values { |days| days.values.flatten }, @first_held, @changed_holdings ].flat_map do |holdings_by_pair|
+        holdings_by_pair.select { |_pair, holdings| holdings.any? { |holding| rate(holding.currency, holding.date).nil? } }.keys
       end
+      unpriced = @trades.select { |trade| trade.worth.nonzero? && family_rate(trade).nil? }
+      traded = unpriced.reject(&:transfer?)
+      costed = @trades.select { |trade| @transfer_costs.key?(trade.entry_id) && rate(trade.account_currency, trade.date).nil? }
+      excluded = [ *held, *traded.map(&:pair), *costed.map(&:pair) ].to_set
+      arrived = unpriced.select { |trade| trade.transfer? && trade.buy? && !@transfer_costs.key?(trade.entry_id) }
 
-      [ *held.keys, *first_held.keys, *traded.map(&:pair) ].to_set
+      # Leaving out where units came from leaves nothing to say what they cost.
+      loop do
+        moved_in = moved_legs(@trades.reject { |trade| excluded.include?(trade.pair) }).values.to_set
+        uncosted = arrived.reject { |trade| moved_in.include?(trade.entry_id) }.map(&:pair).to_set
+        return excluded if uncosted.subset?(excluded)
+
+        excluded.merge(uncosted)
+      end
     end
 
     def rate(currency, date)
@@ -594,9 +706,12 @@ class InvestmentStatement::PositionGains
         currencies = [ trade.currency, trade.price_currency, trade.account_currency, *@recorded_costs.fetch(trade.pair, []).map(&:currency) ]
         currencies.map { |currency| [ currency, trade.date ] }
       end
-      held = @holdings.values.flat_map(&:values) + @first_held.values + @recorded_costs.values
+      held = @holdings.values.flat_map(&:values) + @first_held.values + @changed_holdings.values + @recorded_costs.values
       needed += held.flatten.map { |holding| [ holding.currency, holding.date ] }
-      needed += @recorded_costs.flat_map { |pair, costs| costs.map { |cost| [ cost.currency, @first_held[pair].first.date ] } }
+      needed += @recorded_costs.flat_map do |pair, costs|
+        days = [ *@first_held[pair], *@changed_holdings[pair] ].map(&:date)
+        costs.map(&:currency).product(days)
+      end
       needed = needed.uniq.reject { |currency, _date| currency.nil? || currency == family.currency }
 
       @rates = needed.empty? ? {} : stored_rates(needed)

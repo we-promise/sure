@@ -54,7 +54,7 @@ class InvestmentStatement::GainsSeries
     return [] if account_ids.empty?
 
     @active_options ||= begin
-      open_ids = position_gains(Date.current).open_security_ids
+      open_ids = position_gains.open_security_ids
       security_options.select { |security| open_ids.include?(security.id) }
     end
   end
@@ -139,12 +139,11 @@ class InvestmentStatement::GainsSeries
 
     # One row per security and grid date.
     def gains_rows(security_ids)
-      position_gains(effective_end_date).rows(security_ids, grid_dates)
+      position_gains.rows(security_ids, grid_dates)
     end
 
-    def position_gains(end_date)
-      @position_gains ||= {}
-      @position_gains[end_date] ||= InvestmentStatement::PositionGains.new(family: family, account_ids: account_ids, end_date: end_date)
+    def position_gains
+      @position_gains ||= InvestmentStatement::PositionGains.new(family: family, account_ids: account_ids)
     end
 
     # The period's dates, a step of its interval apart from its start, plus
