@@ -302,7 +302,15 @@ The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and u
 2. Plan case 6: `with_context_budget` and `with_compaction` on a 4k-context Ollama model (#4864) and on llama.cpp; the overflow `reply_error`.
 3. Plan case 7: #5078's prefix test through a reload between turns, with tool output whose keys aren't sorted. Also check #1832's escaping.
 
-**D. Transports, live (1.5 days, recorded).**
+**D. Transports, live (1.5 days, recorded). Done 2026-12-03** (llama.cpp, Kilo free, Haiku 4.5 and `gpt-5-mini` through Kilo, OpenClaw on sure-dev):
+- A streamed tool round, a reload and a second turn pass on chat completions and on RubyLLM's Anthropic protocol. Two calls in one response pass. The gem gives each tool call its own uuid and keeps the server's id in `provider_call_id`, so servers reusing ids can't collide.
+- Live tests must call `WebMock.disable!` and turn VCR off: WebMock buffers a whole response even with `allow_net_connect!`, so nothing streams and a cancel can't land. 6a's live and e2e tests do the same.
+- Stop lands 0.4 s after the request on llama.cpp, the text so far stays, and the server's slot frees at once. The heartbeat renews `claimed_until` every 15 s on a long reply.
+- A reasoning model that spends its output budget gets `content: nil`, `finish_reason: max_tokens` and no `reply_error`: the empty-answer guard is needed.
+- Responses API: every request is `store: false`, and encrypted reasoning is saved and replayed after a reload. Kilo refuses `store` and `previous_response_id`, which confirms dropping chaining. The cost comparison against chaining needs a funded OpenAI key and wasn't run; 6a's description says so.
+- OpenClaw: the agent-mode headers and a session per chat work, and the answer comes from Sure's MCP tools. Its responses carry no `usage`, so the turn is counted with no tokens. **The first turn on a new session took 290–523 s** on llama.cpp (a second took 12.5 s), so 6d's deadline and waiting text allow for a slow first run.
+- The gate interrupt closes the stream like a cancel; the real `Ai::Sequencer` interrupt is tested with 6a's driver.
+
 1. `converse` with tools and streaming on the compatible transport: llama.cpp, OpenRouter free, Kilo.
 2. The same on the Anthropic transport. Needs a funded key, or is recorded.
 3. The Responses API with `store: false`: reasoning continuity and per-turn tokens against today's `previous_response_id`. If there's no OpenAI key, this is stated in 6a's description.
@@ -313,7 +321,15 @@ The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and u
    - the deadline on a slow first run.
 5. The gate interrupt on llama.cpp with a persisted chat, live.
 
-**E. UI prototype (1 day, dev pod).**
+**E. UI prototype (1 day). Done 2026-12-03** (3 system tests in headless Chromium, 7 screenshots for the report):
+- **Gem bug: refreshes never arrive.** `MessageBroadcasting` calls `broadcast_refresh_to chat, request_id: nil`; turbo-rails 2.0.16's model method takes no keywords, so the hash becomes part of the stream name. Appends and replaces still work, but the waiting indicator, Stop, the queued bubble and `reply_error` never draw. 6a overrides the method on `Message`, with a test, and Sure files it upstream.
+- A refresh during a stream wipes the streamed text unless the gem's `chat-message` Stimulus controller is on the page. 6a uses it (a one-line re-export, `data-streaming` and the source/output targets) instead of the old `chat_controller` streaming code.
+- Stop keeps the text so far, marked Stopped, but a message queued during the reply is then answered anyway, so 6b's Stop also withdraws queued messages.
+- A refresh closes an open reasoning disclosure; it gets a stable id and `data-turbo-permanent`.
+- A call waiting for approval shows "Wants to use", not "Used".
+- The gem broadcasts one append per chunk; `Ai::Conversation`'s chunk block throttles them to one per ~100 ms.
+- Not covered: the gate status text in the waiting indicator (needs the real driver), mobile and dark-mode layouts.
+
 - the gem's `broadcasts:` with Sure's partials, throttled;
 - the waiting indicator from `running?` and the gate status;
 - a queued bubble;
@@ -332,7 +348,7 @@ Screenshots go into the report. Throwaway code.
 ## Target design (6a unless noted)
 
 - **`Chat`.** `acts_as_chat owner: :family` (through the user); the gem's `has_many :messages` already orders by `created_at, id`. `Chat.start!` builds the chat with the routed model (`Chat.new(...).with_model(...)`), since a chat saved without one gets RubyLLM's default model. `assume_model_exists` isn't stored, so the driver sets the model before every turn. Methods: `#ask`, `#retry!`, `#stop!` (6b) and `#prompt_locals`.
-- **`Message`.** `acts_as_message`, `broadcasts:` per spike E, `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API.
+- **`Message`.** `acts_as_message broadcasts: true` (with the refresh override from spike E), `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API.
 - **`Ai::Conversation#respond(chat, user:)`.** Runs in `ChatResponseJob` on `ai_interactive`, in the `ai_chat` capsule. Each turn:
   1. `Ai::Router#resolve(:chat)`;
   2. the endpoint's provider slug and context, which carry the gate;
@@ -372,7 +388,7 @@ Each PR follows the stack's rules:
   - `Ai::Conversation`, `ChatAgent` and `SureTool`;
   - `converse` on `Compatible` and `Anthropic`, with a provider slug per endpoint;
   - `ChatResponseJob`, the reaper and the Sidekiq hooks;
-  - throttled streaming;
+  - throttled streaming through the gem's `chat-message` Stimulus controller;
   - `reply_error`;
   - the reasoning disclosure from `thinking_text`;
   - the prompt ERB under its byte-equality test;
@@ -396,14 +412,14 @@ Each PR follows the stack's rules:
   - `ai_lane` and `ai_nested_call` updated.
 
 **6b. Stop, Retry and messages sent mid-turn** (`feat/ai-chat-stop`; about 1,300 added).
-- `DELETE chats/:id/response` calls `chat.cancel`: the text so far stays, shown as Stopped, and a running tool finishes.
+- `DELETE chats/:id/response` calls `chat.cancel`: the text so far stays, shown as Stopped, and a running tool finishes. Queued messages are withdrawn too, and their text goes back into the composer.
 - Steering, with the queued bubble and `queued_messages#destroy`.
 - The API retry is fixed and returns the new reply.
 - #5711's eight tests are ported, plus #5948's if it has merged.
 - en and de strings.
 
 **6d. The external assistant and chat's entry points** (`feat/ai-chat-external`; about 1,500 added).
-- The agent mode on `Compatible`: `x-openclaw-agent-id` and `x-openclaw-session-key`, with the session per chat.
+- The agent mode on `Compatible`: `x-openclaw-agent-id` and `x-openclaw-session-key`, with the session per chat. Its deadline allows for a slow first run on a new session (minutes on local models), and a reply with no `usage` counts the turn with no tokens.
 - The router's allowed-emails rule.
 - Deletes `Assistant::External` and its Client, and `Sequencer.external_chat`/`chat_endpoint`. `ModelCatalog` stays until PR 7.
 - The `mcp_only` line in `Ai::Consent`.
