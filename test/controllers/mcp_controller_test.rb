@@ -616,7 +616,7 @@ class McpControllerTest < ActionDispatch::IntegrationTest
     use_ai_routes
     SidekiqHealth.stubs(:current).returns(stub(reason: nil))
     Ai::ToolJob.expects(:run)
-               .with(Assistant::Function::SearchFamilyFiles, anything, anything, timeout: 30)
+               .with(Assistant::Function::SearchFamilyFiles, anything, anything)
                .returns({ "success" => true, "results" => [] })
     Ai::Transport.expects(:for).never
 
