@@ -89,6 +89,13 @@ class IncomeStatement::MerchantTotalsTest < ActiveSupport::TestCase
     assert_row merchant_totals.first, net: 70, purchases_count: 2, average: 50
   end
 
+  test "leaves a zero-amount row out of the purchase count" do
+    spend(10, merchant: @coffee)
+    spend(0, merchant: @coffee)
+
+    assert_row merchant_totals.first, net: 10, purchases_count: 1, average: 10
+  end
+
   test "agrees with the headline expense total" do
     disabled = @family.accounts.create! name: "Old card", currency: @family.currency, balance: 0, accountable: CreditCard.new, owner: @user
     spend(40, merchant: @amazon)

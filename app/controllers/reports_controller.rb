@@ -344,7 +344,11 @@ class ReportsController < ApplicationController
         family.build_cache_key("reports_body", invalidate_on_data_updates: true),
         family.entries_version,
         family.tags_version,
-        family.merchants.pick(Arel.sql("count(*)"), Arel.sql('max("merchants"."updated_at")'))&.join("-"),
+        # Merchants the transactions point at, provider ones included: unlink
+        # and merge move transactions with update_all, leaving entries as they were.
+        Merchant.where(id: family.transactions.select(:merchant_id))
+          .pick(Arel.sql("count(*)"), Arel.sql('max("merchants"."updated_at")'))
+          .then { |count, updated_at| "#{count}-#{updated_at&.to_f}" },
         family.holdings_version,
         ExchangeRate.updated_at_version,
         family.budgets.maximum(:updated_at)&.to_f,

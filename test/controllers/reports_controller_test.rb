@@ -331,7 +331,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get reports_path(period_type: :monthly)
 
     assert_response :ok
-    href = transactions_path(q: { merchants: [ "Corner Bakery" ], start_date: start_date, end_date: end_date })
+    href = transactions_path(q: { merchants: [ "Corner Bakery" ], status: [ "confirmed" ], start_date: start_date, end_date: end_date })
     assert_select "[data-section-key=spending_by_merchant] a[href=?]", href, text: "Corner Bakery"
   end
 
@@ -340,7 +340,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
 
     get reports_path(period_type: :monthly)
 
-    href = transactions_path(q: { merchants: [ Merchant::NO_MERCHANT_FILTER_VALUE ], start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month })
+    href = transactions_path(q: { merchants: [ Merchant::NO_MERCHANT_FILTER_VALUE ], status: [ "confirmed" ], start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month })
     assert_select "[data-section-key=spending_by_merchant] a[href=?]", href, text: Merchant.no_merchant_name
   end
 
@@ -363,7 +363,7 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     get reports_path(period_type: :monthly, filter_tag_ids: [ tag.id ])
 
     assert_response :ok
-    href = transactions_path(q: { merchants: [ "Corner Bakery" ], start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month, tags: [ "Trip" ] })
+    href = transactions_path(q: { merchants: [ "Corner Bakery" ], status: [ "confirmed" ], start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month, tags: [ "Trip" ] })
     assert_select "[data-section-key=spending_by_merchant] a[href=?]", href, text: "Corner Bakery"
     assert_select "[data-section-key=spending_by_merchant] a", text: "Hardware Store", count: 0
   end
@@ -718,6 +718,43 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
         merchant.update!(name: "Village Bakery")
         assert_enqueued_with(job: RebuildReportJob) { get reports_path(period_type: :ytd) }
       end
+    end
+  end
+
+  test "renaming a provider merchant marks the cached report stale" do
+    merchant = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
+    create_transaction(date: Date.current, amount: 12, merchant: merchant)
+
+    assert_merchant_change_marks_report_stale { merchant.update!(name: "Village Bakery") }
+  end
+
+  test "unlinking a provider merchant marks the cached report stale" do
+    merchant = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
+    create_transaction(date: Date.current, amount: 12, merchant: merchant)
+
+    assert_merchant_change_marks_report_stale { merchant.unlink_from_family(@family) }
+  end
+
+  test "merging a provider merchant into a family merchant marks the cached report stale" do
+    source = ProviderMerchant.create!(name: "Corner Bakery", source: "plaid")
+    target = @family.merchants.create!(name: "Village Bakery")
+    create_transaction(date: Date.current, amount: 12, merchant: source)
+    create_transaction(date: Date.current, amount: 5, merchant: target)
+
+    assert_merchant_change_marks_report_stale do
+      Merchant::Merger.new(family: @family, target_merchant: target, source_merchants: [ source ]).merge!
+    end
+  end
+
+  test "renaming a merchant within the same second marks the cached report stale" do
+    # Later than every fixture merchant, so this one holds the latest updated_at.
+    built_at = 1.day.from_now.change(usec: 100_000)
+    merchant = @family.merchants.create!(name: "Corner Bakery")
+    merchant.update_columns(updated_at: built_at)
+    create_transaction(date: Date.current, amount: 12, merchant: merchant)
+
+    assert_merchant_change_marks_report_stale do
+      merchant.update_columns(name: "Village Bakery", updated_at: built_at + 0.5.seconds)
     end
   end
 
@@ -2503,6 +2540,17 @@ class ReportsControllerTest < ActionDispatch::IntegrationTest
     def with_memory_cache
       Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
       yield
+    end
+
+    def assert_merchant_change_marks_report_stale
+      with_memory_cache do
+        get reports_path(period_type: :ytd)
+
+        travel Setting.page_cache_cooldown + 1.minute do
+          yield
+          assert_enqueued_with(job: RebuildReportJob) { get reports_path(period_type: :ytd) }
+        end
+      end
     end
 
     def biggest_expenses_reports_path(**params)

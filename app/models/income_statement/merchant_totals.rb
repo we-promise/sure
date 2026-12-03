@@ -49,7 +49,7 @@ class IncomeStatement::MerchantTotals
         SELECT
           merchant_name,
           COALESCE(SUM(amount) FILTER (WHERE classification = 'expense'), 0) AS purchases,
-          COUNT(DISTINCT purchase_id) FILTER (WHERE classification = 'expense' AND amount IS NOT NULL) AS purchases_count,
+          COUNT(DISTINCT purchase_id) FILTER (WHERE classification = 'expense' AND amount > 0) AS purchases_count,
           COALESCE(-SUM(amount) FILTER (WHERE classification = 'income'), 0) AS refunds
         FROM (
           SELECT
