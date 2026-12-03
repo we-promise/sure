@@ -16,7 +16,7 @@ module ApplicationHelper
   # The reason gets the same sentence the guard would have shown.
   def ai_failure_message(suggestion)
     reason = suggestion.error.to_s
-    return Ai::Availability.unavailable(:bill_setup, reason).message_for(Current.user) if reason.in?(%w[not_configured capability_missing user_disabled no_family_consent])
+    return Ai::Availability.unavailable(:bill_setup, reason).message_for(Current.user) if I18n.exists?("ai.availability.#{reason}.member", :en)
 
     t("shared.ai_suggestion_failure.generation_failed")
   end

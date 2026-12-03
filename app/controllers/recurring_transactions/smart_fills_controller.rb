@@ -34,11 +34,9 @@ class RecurringTransactions::SmartFillsController < RecurringTransactionsControl
     render layout: dialog_layout
   end
 
-  # Stop is cooperative: the row is marked, never a request interrupted. A
-  # finished suggestion has no Stop button, but a stale one just reloads show.
+  # A finished suggestion has no Stop button, but a stale one just reloads show.
   def destroy
-    if @suggestion.pending?
-      @suggestion.with_lock { @suggestion.update!(status: :cancelled) if @suggestion.pending? }
+    if @suggestion.cancel!
       render :show, layout: dialog_layout
     else
       redirect_to @suggestion.location, status: :see_other
