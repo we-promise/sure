@@ -207,6 +207,7 @@ class Assistant::Function::GetAccountsTest < ActiveSupport::TestCase
     accounts(:credit_card).credit_card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.current + 30)
 
     terms = @fn.call[:accounts].find { |a| a[:id] == accounts(:credit_card).id }[:terms]
+    assert_not_nil terms[:apr]
     assert_equal 0.0, terms[:apr].to_f
     assert_equal 22.9, terms[:after_intro_apr].to_f
     assert_equal Date.current + 30, terms[:intro_apr_expires_on]
