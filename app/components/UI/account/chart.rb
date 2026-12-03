@@ -1,4 +1,6 @@
 class UI::Account::Chart < ApplicationComponent
+  include UI::Account::HiddenParamFields
+
   attr_reader :account, :loan_chart
 
   # `loan_chart` is a Loan::PayoffChart payload, built by the controller for a
@@ -296,17 +298,6 @@ class UI::Account::Chart < ApplicationComponent
       @activity_filters.reject do |key, value|
         (key == "start_date" && value == period.start_date.iso8601) ||
           (key == "end_date" && value == period.end_date.iso8601)
-      end
-    end
-
-    def flatten_params(value, prefix = nil)
-      case value
-      when Hash
-        value.flat_map { |key, nested| flatten_params(nested, prefix ? "#{prefix}[#{key}]" : key.to_s) }
-      when Array
-        value.flat_map { |nested| flatten_params(nested, "#{prefix}[]") }
-      else
-        [ [ prefix, value.to_s ] ]
       end
     end
 

@@ -1,4 +1,6 @@
 class UI::Account::ActivityFeed < ApplicationComponent
+  include UI::Account::HiddenParamFields
+
   attr_reader :feed_data, :pagy, :q
 
   def initialize(feed_data:, pagy:, q: {})
@@ -32,13 +34,7 @@ class UI::Account::ActivityFeed < ApplicationComponent
   # so a search typed before opening it keeps them. The loaded menu replaces
   # them with its own inputs.
   def active_filter_fields
-    q.to_h.except("search").flat_map do |key, value|
-      if value.is_a?(Array)
-        value.map { |item| [ "q[#{key}][]", item ] }
-      else
-        [ [ "q[#{key}]", value ] ]
-      end
-    end
+    flatten_params({ q: q.to_h.except("search") })
   end
 
   private
