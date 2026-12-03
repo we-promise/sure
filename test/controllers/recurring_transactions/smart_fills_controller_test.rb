@@ -237,6 +237,26 @@ class RecurringTransactions::SmartFillsControllerTest < ActionDispatch::Integrat
     assert_equal Ai::Availability.unavailable(:bill_setup, :user_disabled).message_for(@user), flash[:alert]
   end
 
+  test "a member of an mcp_only family turns AI on from the dialog, then smart fill works" do
+    @family.update!(assistant_type: "mcp_only")
+    @user.update!(ai_enabled: false)
+
+    get new_recurring_transaction_url(entry_id: @entry.id)
+    assert_select "form[action=?]", user_path(@user) do
+      assert_select "input[name=?][value=?]", "user[ai_enabled]", "true"
+    end
+    assert_select "form[action=?]", recurring_transactions_smart_fills_path(entry_id: @entry.id), count: 0
+
+    patch user_url(@user), params: { user: { ai_enabled: true, redirect_to: "back" } },
+                           headers: { "HTTP_REFERER" => new_recurring_transaction_url(entry_id: @entry.id) }
+    assert_redirected_to new_recurring_transaction_url(entry_id: @entry.id)
+    assert @user.reload.ai_enabled, "the switch is on; the assistant itself stays hidden in mcp_only"
+
+    assert_difference -> { @family.recurring_transaction_suggestions.count }, 1 do
+      post recurring_transactions_smart_fills_url(entry_id: @entry.id)
+    end
+  end
+
   test "a JSON request gets the reason" do
     use_no_ai
 

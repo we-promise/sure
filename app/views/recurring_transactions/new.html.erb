@@ -61,6 +61,8 @@
                   method: :post,
                   frame: :modal
                 ) %>
+          <% else %>
+            <%= render "shared/ai_turn_on", feature: :bill_setup %>
           <% end %>
         <% else %>
           <span class="text-secondary"><%= t(".search_all_prompt") %></span>

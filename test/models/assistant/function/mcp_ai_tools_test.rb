@@ -84,6 +84,29 @@ class McpAiToolsTest < ActiveSupport::TestCase
     Ai::ToolJob::WAITING.release(permits)
   end
 
+  test "an import that couldn't start a job doesn't say it is still extracting" do
+    SidekiqHealth.stubs(:current).returns(stub(reason: :no_worker_processes))
+
+    answer = Ai::ToolJob.run(Assistant::Function::ImportBankStatement, @user, { "pdf_import_id" => @pdf_import.id }, timeout: 1)
+
+    assert_equal "busy", answer["error"]
+    assert_equal Ai::ToolJob::NOT_STARTED_MESSAGE, answer["message"]
+  end
+
+  test "the job renews its in-flight claim when it starts" do
+    arguments = { "pdf_import_id" => @pdf_import.id, "account_id" => @account.id }
+    job = Ai::ToolJob.new(Assistant::Function::ImportBankStatement.name, @user, arguments)
+    inflight = Ai::ToolJob.inflight_key(Assistant::Function::ImportBankStatement.name, @user, arguments)
+    Ai::SharedState.write(inflight, job.job_id, expires_in: 1.second)
+    Ai::SharedState.expects(:write).with(inflight, job.job_id, expires_in: Ai::ToolJob::INFLIGHT_TTL)
+    Ai::SharedState.stubs(:write).with { |key, *| key.start_with?("ai/tool_results/") }
+    Assistant::Function::ImportBankStatement.any_instance.stubs(:call).returns(success: true)
+
+    job.perform_now
+  ensure
+    Ai::SharedState.delete(inflight)
+  end
+
   test "an import retry joins its job and completion clears the in-flight claim" do
     arguments = { "pdf_import_id" => @pdf_import.id, "account_id" => @account.id }
     inflight = Ai::ToolJob.inflight_key(Assistant::Function::ImportBankStatement.name, @user, arguments)

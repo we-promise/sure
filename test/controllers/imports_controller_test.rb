@@ -8,6 +8,20 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     ensure_tailwind_build
   end
 
+  test "the new import page lists recent uploads whose indexing failed" do
+    family = @user.family
+    family.family_documents.create!(filename: "failed-notes.txt", status: "error", metadata: { "error" => "refused" })
+    family.family_documents.create!(filename: "old-failure.txt", status: "error", updated_at: 8.days.ago)
+    family.family_documents.create!(filename: "ready-notes.txt", status: "ready")
+
+    get new_import_url
+
+    assert_response :success
+    assert_select "li", text: "failed-notes.txt"
+    assert_select "li", text: "old-failure.txt", count: 0
+    assert_select "li", text: "ready-notes.txt", count: 0
+  end
+
   test "gets index" do
     get imports_url
 
@@ -368,7 +382,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     get import_url(import)
     assert_select "form[action=?]", pdf_import_ai_processing_path(import), count: 0
 
-    import.update!(status: :importing)
+    import.update!(status: :importing, claim: "read")
     get import_url(import)
     assert_select "button", text: I18n.t("imports.pdf_import.stop")
 

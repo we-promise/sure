@@ -36,11 +36,35 @@ class RecurringTransaction::Suggestion < ApplicationRecord
     end
   end
 
+  # One request per pending suggestion: a second click reuses the row. Two clicks can arrive
+  # together, so `lock` (the entry or bill asked about) keeps the second behind the first insert,
+  # and the unique index is the backstop if another path inserted the row first. A new row and
+  # its generation run commit together, so a process that dies in between leaves neither.
+  # `lock.class.transaction`: Entry#transaction is the delegated-type accessor.
+  def self.find_or_start!(lock:, **attributes)
+    lock.class.transaction do
+      lock.lock!
+      find_or_create_by!(**attributes, status: :pending).tap { _1.start_run if _1.previously_new_record? }
+    end
+  rescue ActiveRecord::RecordNotUnique
+    find_by!(**attributes, status: :pending)
+  end
+
   # The run holds just this suggestion. Reading it moves the window's cursor
   # past it, so the job ends the run after this step instead of asking again.
   def self.from_ai_job(window:, family_id:, id:, **)
     window.take_matching { |ids| where(id: ids, family_id:).pending.pluck(:id) }
     find_by!(id:, family_id:)
+  end
+
+  # Its own savepoint, so a run that can't be written leaves the new row to be marked failed.
+  def start_run
+    self.class.transaction(requires_new: true) do
+      Ai::GenerationRun.enqueue(:bill_setup, family:, ids: [ id ], id:)
+    end
+  rescue StandardError => error
+    Rails.error.report(error, handled: true, context: { feature: "bill_setup" })
+    update!(status: :failed, error: "generation_failed")
   end
 
   # The requester protocol. The job rechecks consent here: the user may have
