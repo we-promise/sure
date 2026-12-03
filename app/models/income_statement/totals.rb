@@ -39,6 +39,14 @@ class IncomeStatement::Totals
     end
   end
 
+  def reportable_transactions
+    sql = ActiveRecord::Base.sanitize_sql_array([
+      "SELECT at.id FROM (#{@transactions_scope.to_sql}) at #{entries_join_sql('at')} #{accounts_join_sql} WHERE #{reportable_conditions_sql('at')} AND (#{classification_sql('at')}) != 'investment'",
+      sql_params
+    ])
+    @family.transactions.where("transactions.id IN (#{sql})")
+  end
+
   private
     # any_converted is false when no entry in the group had an exchange rate to
     # the family currency, so its total of 0 is not a recorded 0.
@@ -87,13 +95,7 @@ class IncomeStatement::Totals
         #{entries_join_sql("at")}
         #{accounts_join_sql}
         LEFT JOIN categories c ON c.id = at.category_id
-        WHERE at.kind NOT IN (#{budget_excluded_kinds_sql})
-          AND ae.excluded = false
-          AND a.family_id = :family_id
-          AND a.status IN ('draft', 'active')
-          AND a.exclude_from_reports = false
-          #{exclude_tax_advantaged_sql}
-          #{include_finance_accounts_sql}
+        WHERE #{reportable_conditions_sql("at", filter_investment_activity: false)}
         GROUP BY c.id, c.parent_id, #{classification_sql("at")};
       SQL
     end
@@ -111,14 +113,7 @@ class IncomeStatement::Totals
         #{entries_join_sql("at")}
         #{accounts_join_sql}
         LEFT JOIN categories c ON c.id = at.category_id
-        WHERE at.kind NOT IN (#{budget_excluded_kinds_sql})
-          #{investment_activity_label_sql("at")}
-          AND ae.excluded = false
-          AND a.family_id = :family_id
-          AND a.status IN ('draft', 'active')
-          AND a.exclude_from_reports = false
-          #{exclude_tax_advantaged_sql}
-          #{include_finance_accounts_sql}
+        WHERE #{reportable_conditions_sql("at")}
         GROUP BY c.id, c.parent_id, #{classification_sql("at")}#{", date_trunc('month', ae.date)::date" if @group_by_month}
       SQL
     end
