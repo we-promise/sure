@@ -124,7 +124,7 @@ class MoneyMoneyImport::Converter
       @transaction_rows ||= @source.rows(<<~SQL)
         SELECT rowid, local_account_key, amount, currency, timestamp, name,
                unformatted_purpose AS purpose, comment, category_key, splitted,
-               split_key, booked, checkmark,
+               split_key, booked, checkmark, account AS counterpart_account,
                eref, mref, kref, cred, dept, rtcd, rtrn, pn, seq
         FROM transactions
         WHERE splitted <> 2
@@ -136,7 +136,7 @@ class MoneyMoneyImport::Converter
       @split_child_rows ||= @source.rows(<<~SQL)
         SELECT rowid, local_account_key, amount, currency, timestamp, name,
                unformatted_purpose AS purpose, comment, category_key, splitted,
-               split_key
+               split_key, account AS counterpart_account
         FROM transactions
         WHERE splitted = 2
         ORDER BY split_key, rowid
@@ -318,9 +318,9 @@ class MoneyMoneyImport::Converter
     # alone collapses every invoice from one issuer into one name.
     #
     # A move between the account's own accounts keeps the purpose by itself:
-    # the payee there is one of our account names, which the entry's account
-    # column already says. bunq decides that case from the counterparty IBAN;
-    # MoneyMoney's bookings carry no IBAN, so the account names are the signal.
+    # the payee there is us, and the entry's account column already says which
+    # side it is. bunq decides that case from the counterparty IBAN, and so does
+    # this converter — see #own_account?.
     #
     # When the purpose does not fit the name column, the payee stays whole and
     # the purpose is cut, and the full text goes to the notes so nothing is
@@ -404,16 +404,43 @@ class MoneyMoneyImport::Converter
       self.class.source_id("merchant", payee.downcase)
     end
 
-    # A booking's payee is one of the account's own names when it belongs to
-    # the export itself — the only "is this us?" signal a MoneyMoney booking
-    # carries. Resolved once per conversion, like the bunq processor's IBANs.
+    # Is this booking a move between the family's own accounts?
+    #
+    # MoneyMoney stores the counterparty's account number in the booking
+    # (`transactions.account`), which is the same signal the bunq processor
+    # reads off the counterparty IBAN: a counterparty that is one of the
+    # export's own accounts means the row is a transfer, not a purchase — and
+    # both legs of an internal transfer match. Rows the bank gave no
+    # counterparty identifier for (MoneyMoney puts an email there for PayPal)
+    # fall back to the payee being one of the export's own account names.
+    #
+    # Resolved once per conversion, like the bunq processor's IBAN set.
     def own_account?(row)
+      counterpart = normalize_account_number(row["counterpart_account"])
+      return true if counterpart.present? && own_account_numbers.include?(counterpart)
+
       name = row["name"].to_s.strip
       name.present? && own_account_names.include?(name.downcase)
     end
 
     def own_account_names
       @own_account_names ||= account_rows.filter_map { |row| row["name"].presence&.downcase }.to_set
+    end
+
+    # The export's own account identifiers, IBAN or short number. A value
+    # without digits is the email or handle MoneyMoney keys a wallet by, not an
+    # account number, so it cannot identify a transfer.
+    def own_account_numbers
+      @own_account_numbers ||= account_rows
+        .flat_map { |row| [ row["iban"], row["account"] ] }
+        .filter_map { |value| normalize_account_number(value) }
+        .select { |value| value.match?(/\d{3}/) }
+        .to_set
+    end
+
+    def normalize_account_number(value)
+      normalized = value.to_s.gsub(/\s+/, "").downcase
+      normalized.presence
     end
 
     # Sure stores an outflow as a positive amount; MoneyMoney stores it negative.
