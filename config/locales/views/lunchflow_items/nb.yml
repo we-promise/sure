@@ -1,6 +1,15 @@
 ---
 nb:
   lunchflow_items:
+    syncer:
+      balances_failed: "Kontoer der saldoen ikke kunne oppdateres: %{count}"
+      accounts_failed:
+        one: 'Lunchflow-import: %{count} konto kunne ikke oppdateres'
+        other: 'Lunchflow-import: %{count} kontoer kunne ikke oppdateres'
+      import_failed_with_error: 'Lunchflow-import: %{error}'
+      transactions_failed:
+        one: 'Lunchflow-import: kunne ikke hente transaksjoner for %{count} konto'
+        other: 'Lunchflow-import: kunne ikke hente transaksjoner for %{count} kontoer'
     api_error:
       title: Tilkoblingsfeil for Lunch Flow
       unable_to_connect: Kan ikke koble til Lunch Flow
@@ -85,7 +94,7 @@ nb:
       description: Velg kontoene du vil koble til %{product_name}-kontoen din.
       link_accounts: Koble til valgte kontoer
       no_accounts_found: Fant ingen kontoer. Kontroller konfigurasjonen av API-nøkkelen.
-      no_api_key: Lunch Flow API-nøkkel er ikke konfigurert. Konfigurer den i Innstillinger.
+      no_api_token: Lunch Flow API-nøkkel er ikke konfigurert. Konfigurer den i Innstillinger.
       no_name_placeholder: (Uten navn)
       title: Velg Lunch Flow-kontoer
     select_existing_account:
@@ -98,15 +107,15 @@ nb:
       link_account: Koble til konto
       no_account_specified: Ingen konto angitt
       no_accounts_found: Fant ingen Lunch Flow-kontoer. Kontroller konfigurasjonen av API-nøkkelen.
-      no_api_key: Lunch Flow API-nøkkel er ikke konfigurert. Konfigurer den i Innstillinger.
+      no_api_token: Lunch Flow API-nøkkel er ikke konfigurert. Konfigurer den i Innstillinger.
       no_name_placeholder: (Uten navn)
       title: Koble %{account_name} til Lunch Flow
     link_existing_account:
       account_already_linked: Denne kontoen er allerede koblet til en leverandør
       api_error: 'API-feil: %{message}'
       invalid_account_name: Kan ikke koble til en konto uten navn
-      lunchflow_account_already_linked: Denne Lunch Flow-kontoen er allerede koblet til en annen konto
-      lunchflow_account_not_found: Fant ikke Lunch Flow-kontoen
+      provider_account_already_linked: Denne Lunch Flow-kontoen er allerede koblet til en annen konto
+      provider_account_not_found: Fant ikke Lunch Flow-kontoen
       missing_parameters: Mangler påkrevde parametere
       success: Koblet %{account_name} til Lunch Flow
     setup_accounts:
@@ -115,7 +124,7 @@ nb:
       api_error: 'API-feil: %{message}'
       fetch_failed: Kunne ikke hente kontoer
       no_accounts_to_setup: Ingen kontoer å sette opp
-      no_api_key: Lunch Flow API-nøkkel er ikke konfigurert. Kontroller tilkoblingsinnstillingene.
+      no_api_token: Lunch Flow API-nøkkel er ikke konfigurert. Kontroller tilkoblingsinnstillingene.
       page_title: Sett opp Lunch Flow-kontoer
       account_types:
         skip: Hopp over denne kontoen

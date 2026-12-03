@@ -5,7 +5,7 @@ import evaluateAmountExpression, {
   amountBoundViolation,
   formatAmountForDisplay,
   fixedAmountText,
-  formatUnroundedAmount,
+  unroundedAmountText,
   hasWholeNumberGrouping,
   isAmountExpression,
   normalizeOperators,
@@ -56,6 +56,9 @@ export default class extends Controller {
     rejectedCharacterHint: String,
     secondSeparatorHint: String,
     invalidExpressionHint: String,
+    closeGroupHint: String,
+    finishExpressionHint: String,
+    reenterAmountHint: String,
     minMessage: String,
     maxMessage: String,
     separator: String,
@@ -111,6 +114,11 @@ export default class extends Controller {
     this.amountTarget.addEventListener("input", this.updateValidity);
     this.updateValidity();
 
+    // Enter asks for the result, like "=" and leaving the field: the text is
+    // then read as finished (see #renderPreview).
+    this.settleOnEnter = this.settleOnEnter.bind(this);
+    this.amountTarget.addEventListener("keydown", this.settleOnEnter);
+
     this.updatePreview();
     this.focused = this.element.contains(document.activeElement);
     this.#renderCalculator();
@@ -126,6 +134,7 @@ export default class extends Controller {
     this.form?.removeEventListener("formdata", this.canonicalizeForSubmit);
     this.amountTarget.removeEventListener("beforeinput", this.guardSeparator);
     this.amountTarget.removeEventListener("input", this.updateValidity);
+    this.amountTarget.removeEventListener("keydown", this.settleOnEnter);
     this.#cancelPendingCollapse();
     clearTimeout(this.hintTimer);
     window.visualViewport?.removeEventListener("resize", this.updateKeyboardInset);
@@ -152,7 +161,10 @@ export default class extends Controller {
     // An input event is an edit, even one that leaves the same text (select
     // all and paste it again): the text is then the user's for the selected
     // currency.
-    if (event?.type === "input") this.unreadText = undefined;
+    if (event?.type === "input") {
+      this.unreadText = undefined;
+      this.settled = false;
+    }
 
     const raw = this.amountTarget.value.trim();
     if (raw === "") {
@@ -175,6 +187,7 @@ export default class extends Controller {
       max: this.hasMaxValue ? this.maxValue : undefined,
       precision: this.#fieldPrecision(),
       raw,
+      read: this.#readOptions(),
     });
     const messages = { min: this.minMessageValue, max: this.maxMessageValue };
     this.amountTarget.setCustomValidity(
@@ -291,11 +304,10 @@ export default class extends Controller {
             this.hasPrecisionValue && Number.isInteger(this.precisionValue)
               ? this.precisionValue
               : currencyData.default_precision;
-          this.amountTarget.value = formatAmountForDisplay(
-            parsedAmount,
-            precision,
-            rawValue,
-          );
+          this.amountTarget.value = formatAmountForDisplay(parsedAmount, precision, rawValue, {
+            precision: typedPrecision,
+            delimiter: this.delimiterValue,
+          });
         }
       }
 
@@ -306,11 +318,15 @@ export default class extends Controller {
       // The new currency's step can change the rounding the bounds are
       // checked against, and assigning .value above fires no "input".
       this.updateValidity();
-      this.updatePreview();
+      this.#rerenderAfterSwitch();
       this.#renderCalculator();
     }).catch(() => {
       // Catch prevents Unhandled Promise Rejection for network failures.
-      // Silently ignored as they are unactionable by the user.
+      // The text keeps the previous currency's reading; render it again so
+      // the preview and hint still match what the field will submit.
+      if (requestId !== this.requestSequence) return;
+      this.updateValidity();
+      this.#rerenderAfterSwitch();
     });
   }
 
@@ -331,7 +347,9 @@ export default class extends Controller {
 
     event.preventDefault();
     this.amountTarget.value =
-      precision === null ? formatUnroundedAmount(parsed) : fixedAmountText(parsed, precision, text);
+      precision === null
+        ? unroundedAmountText(parsed, text, this.#readOptions())
+        : fixedAmountText(parsed, precision, text, this.#readOptions());
 
     // auto_submit_form listens for "change" on number inputs while validation
     // and the goal form's suggestion listen for "input", and assigning .value
@@ -357,9 +375,14 @@ export default class extends Controller {
 
     const precision = this.#fieldPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
-    if (result === null) return;
+    if (result === null) {
+      // Left unread: the preview shows what is missing (see #renderPreview),
+      // also when focus moved to the calculator button inside the field.
+      this.updatePreview();
+      return;
+    }
 
-    this.amountTarget.value = formatAmountForDisplay(result, precision, raw);
+    this.amountTarget.value = formatAmountForDisplay(result, precision, raw, this.#readOptions());
 
     this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
     this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
@@ -411,6 +434,32 @@ export default class extends Controller {
     if (this.amountTarget.disabled) return;
     this.amountTarget.focus();
     this.normalizeAmount();
+    this.#settle();
+  }
+
+  // Enter submits the form (or is blocked by the validity above), so the text
+  // is left as typed and only read as finished; rewriting it here would fire
+  // a "change" an auto-submitting form submits on, a second time.
+  settleOnEnter(event) {
+    if (event.key !== "Enter" || event.isComposing) return;
+    this.#settle();
+  }
+
+  // Reads the text as finished: an unfinished one ("2*(3+4", "12+") shows
+  // what is missing instead of a preview, until it is edited.
+  #settle() {
+    this.settled = true;
+    this.#clearHint();
+    this.#renderPreview();
+  }
+
+  // After a currency switch the text may read differently (another
+  // precision), not at all, or not yet (unread). The switch fires no "input",
+  // and a pointer press on the picker must not hold the render back the way
+  // it does for leaving the field (see updatePreview).
+  #rerenderAfterSwitch() {
+    this.#clearHint();
+    this.#renderPreview();
   }
 
   // Shows the result of a typed expression next to the amount ("= 16.80"),
@@ -431,18 +480,33 @@ export default class extends Controller {
   #renderPreview() {
     if (!this.hasPreviewTarget) return;
 
-    // An expression still being typed ("12+4+", "12+4,", "2*(3+4") shows the
-    // result of its finished part, so the result does not blink out at each
-    // operator or open parenthesis.
-    const raw = this.#closeOpenGroups(this.amountTarget.value.replace(/[\s+\-*/.,(]+$/, ""));
+    const typed = this.amountTarget.value;
     let text = "";
     let hint = this.hint || "";
-    if (raw !== "" && !this.#isUnreadAfterCurrencySwitch()) {
-      const result = evaluateAmountExpression(raw, this.#readOptions());
+    if (typed.trim() === "") {
+      // Nothing to read.
+    } else if (this.#isUnreadAfterCurrencySwitch()) {
+      // Typed for the previous currency and not read with the new one's rules.
+      hint ||= this.reenterAmountHintValue;
+    } else if (this.settled || document.activeElement !== this.amountTarget) {
+      // Left, "=" or Enter: the text is finished, so it is previewed only as
+      // it will be submitted, never completed. What is missing is named.
+      const result = evaluateAmountExpression(typed, this.#readOptions());
+      if (result === null) {
+        hint ||= this.#unfinishedHint(typed) || this.invalidExpressionHintValue;
+      } else if (isAmountExpression(typed)) {
+        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), typed, this.#readOptions())}`;
+      }
+    } else {
+      // An expression still being typed ("12+4+", "12+4,", "2*(3+4") shows the
+      // result of its finished part, so the result does not blink out at each
+      // operator or open parenthesis.
+      const raw = this.#closeOpenGroups(typed.replace(/[\s+\-*/.,(]+$/, ""));
+      const result = raw === "" ? undefined : evaluateAmountExpression(raw, this.#readOptions());
       if (result === null) {
         hint ||= this.invalidExpressionHintValue;
-      } else if (isAmountExpression(raw)) {
-        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw)}`;
+      } else if (result !== undefined && isAmountExpression(raw)) {
+        text = `= ${formatAmountForDisplay(result, this.#fieldPrecision(), raw, this.#readOptions())}`;
       }
     }
     // Both are live regions: written only when they change, so a screen
@@ -453,6 +517,19 @@ export default class extends Controller {
     for (const target of this.hintTargets) {
       if (target.textContent !== hint) target.textContent = hint;
     }
+  }
+
+  // What a finished text that does not read still needs, when only its end is
+  // missing: an operator or separator to finish, or a bracket to close. Text
+  // that stays unreadable with those added gets the general hint.
+  #unfinishedHint(typed) {
+    const trimmed = normalizeOperators(typed).trim();
+    const finished = trimmed.replace(/[\s+\-*/.,(]+$/, "");
+    const closed = this.#closeOpenGroups(finished);
+    if (finished === "" || evaluateAmountExpression(closed, this.#readOptions()) === null) return null;
+    if (finished !== trimmed) return this.finishExpressionHintValue;
+    if (closed !== finished) return this.closeGroupHintValue;
+    return null;
   }
 
   // Appends the closing parentheses an expression is still missing, so
@@ -514,7 +591,9 @@ export default class extends Controller {
     this.#renderCalculator();
   }
 
-  handleFocusIn() {
+  handleFocusIn(event) {
+    // Back in the amount, the text is being typed again (see #renderPreview).
+    if (event?.target === this.amountTarget) this.settled = false;
     this.#cancelPendingCollapse();
     this.focused = true;
     this.#renderCalculator();
@@ -624,8 +703,11 @@ export default class extends Controller {
     const result = evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) return;
 
+    const options = this.#readOptions();
     const canonical =
-      precision === null ? formatUnroundedAmount(result) : fixedAmountText(result, precision, raw);
+      precision === null
+        ? unroundedAmountText(result, raw, options)
+        : fixedAmountText(result, precision, raw, options);
     event.formData.set(this.amountTarget.name, canonical);
   }
 
