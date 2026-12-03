@@ -60,8 +60,8 @@ class Ai::PdfReading
 
   # What the route can do before a file is chosen, for the "Read as" options: each way with why
   # the route can't, or nil. Text and Auto are always offered; the file decides the rest.
-  def self.route_reasons(family:, user: nil, feature: :extract_pdf)
-    plan = Ai::Router.new(family:, user:).resolve(feature)
+  def self.route_reasons(family:, user: nil)
+    plan = Ai::Router.new(family:, user:).resolve(:extract_pdf)
     return WAYS.index_with { :not_configured } unless plan.is_a?(Ai::Plan)
 
     models = plan.routes.map(&:model)
@@ -188,10 +188,9 @@ class Ai::PdfReading
     kept || raise_unavailable(attempts, :auto)
   end
 
-  # `answer` as one step of Ai::GenerationJob, for a requester's `ai_generation`.
-  def as_generation(generation_class, start: nil, accept: ->(_value) { true }, **args)
-    Ai::PdfReading::Generation.new(self, generation_class, start:, accept:, args:)
-  end
+  # `answer` as one step of Ai::GenerationJob, for a requester's `ai_generation`; `options` go to
+  # `answer`.
+  def as_generation(generation_class, **options) = Ai::PdfReading::Generation.new(self, generation_class, **options)
 
   delegate :text_pages, :text_layer?, to: :file
 

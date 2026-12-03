@@ -6,19 +6,17 @@
 class Ai::PdfReading::Generation
   attr_reader :outcome
 
-  def initialize(reading, generation_class, start:, accept:, args:)
-    @reading, @generation_class, @start, @accept, @args = reading, generation_class, start, accept, args
+  def initialize(reading, generation_class, **options)
+    @reading, @generation_class, @options = reading, generation_class, options
   end
 
   def feature_key = @reading.feature
-  def family = @reading.family
-  def items = nil
   def shadow_compare = nil
   # The model Auto started from, which Remembered keys the way by.
   def tuned_model = @reading.model&.name
 
   def call(cancelled: nil, **)
-    @outcome = @reading.answer(@generation_class, start: @start, cancelled:, accept: @accept, **@args)
+    @outcome = @reading.answer(@generation_class, cancelled:, **@options)
     Ai::Result.new(value: outcome.value, route: @reading.plan.routes.find { _1.model.name == outcome.model })
   rescue Ai::Error::Base => error
     Ai::Result.failure(error)

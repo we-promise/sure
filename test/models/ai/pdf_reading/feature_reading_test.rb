@@ -173,6 +173,7 @@ class Ai::PdfReading::FeatureReadingTest < ActiveSupport::TestCase
     assert_equal "ocr", PdfImport.last_passing_way(account: import.account, model: "qwen3-8b")
     assert_nil PdfImport.last_passing_way(account: import.account, model: "another-model")
     assert_nil PdfImport.last_passing_way(account: nil, model: "qwen3-8b")
+    assert_raises(ArgumentError) { PdfImport.last_passing_way(model: "qwen3-8b") }
   end
 
   private

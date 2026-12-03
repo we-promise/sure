@@ -10,6 +10,7 @@ module Ai::PdfReading::Remembered
     # that answered: when a fallback answered, the next upload still starts from the same primary.
     # Readings from before the key was stored fall back to their answering model.
     def last_passing_way(model:, **scope)
+      raise ArgumentError, "last_passing_way needs a scope, such as account:" if scope.empty?
       return if model.blank? || scope.values.any?(&:nil?)
 
       where(**scope).where.not(read_with: nil)
