@@ -1672,7 +1672,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
       get account_url(account, tab: "overview")
 
       assert_response :success
-      assert_match "$242.12 of this statement is still unpaid and is charged interest at this APR.", response.body
+      assert_match "$242.12 of this statement is still unpaid. Interest is charged on it at this APR if it is not paid in full by the due date.", response.body
       assert_no_match "This statement came to", response.body
     end
   end
