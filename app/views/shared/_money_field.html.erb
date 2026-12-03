@@ -64,6 +64,9 @@
      <% unless calculator %> data-money-field-calculator-value="false" data-money-field-rejected-number-hint-value="<%= t(".hint_rejected_number") %>"<% end %>
      data-money-field-second-separator-hint-value="<%= t(".hint_second_separator") %>"
      data-money-field-invalid-expression-hint-value="<%= t(".hint_invalid_expression") %>"
+     data-money-field-close-group-hint-value="<%= t(".hint_close_group") %>"
+     data-money-field-finish-expression-hint-value="<%= t(".hint_finish_expression") %>"
+     data-money-field-reenter-amount-hint-value="<%= t(".hint_reenter_amount") %>"
      data-money-field-min-message-value="<%= calculator ? t(".below_min", min: amount_min) : t(".number_below_min", min: amount_min) %>"
      data-money-field-max-message-value="<%= calculator ? t(".above_max", max: amount_max) : t(".number_above_max", max: amount_max) %>">
   <% if options[:label_tooltip] %>
@@ -218,9 +221,9 @@
         </div>
         <%# The buttons share the width equally (basis-0, min-w-0) and drop their
             side padding in a narrow field (a 144 px budget amount), where
-            five padded buttons would not fit and "=" was cut off. %>
+            seven padded buttons would not fit and "=" was cut off. %>
         <div class="flex items-center gap-1 pt-3 pointer-coarse:pt-1">
-          <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ] ].each do |label, operator, aria_label| %>
+          <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ], [ "(", "(", t(".operator_open_group") ], [ ")", ")", t(".operator_close_group") ] ].each do |label, operator, aria_label| %>
             <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow basis-0 min-w-0 justify-center @max-2xs:px-0 pointer-coarse:min-h-11",
                   data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator click->money-field#insertOperator", "money-field-operator-param": operator },
                   aria: { label: aria_label }) %>
