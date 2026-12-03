@@ -124,7 +124,9 @@ class SnaptradeAccount < ApplicationRecord
       currency: extract_currency_code(total_balance[:currency]) || currency.presence || "USD",
       account_type: meta_data[:type] || data[:raw_type],
       account_status: data[:status],
-      current_balance: total_balance[:amount],
+      # A listing without a valuation keeps the last known total; an explicit
+      # zero is still applied.
+      current_balance: total_balance[:amount].nil? ? current_balance : total_balance[:amount],
       institution_metadata: {
         name: institution_name,
         sync_status: data[:sync_status],
@@ -159,6 +161,12 @@ class SnaptradeAccount < ApplicationRecord
     data = Array(balances_data).map { |b| sdk_object_to_hash(b).with_indifferent_access }
 
     Rails.logger.info "SnaptradeAccount##{id} upsert_balances! - raw data: #{data.inspect}"
+
+    # When the account listing carried no balance currency, the stored currency
+    # is only a default; balances in a single currency identify the real one.
+    listed_currency = extract_currency_code(raw_payload.to_h.with_indifferent_access.dig(:balance, :total, :currency))
+    balance_currencies = data.filter_map { |entry| extract_currency_code(entry[:currency]) }.uniq
+    self.currency = balance_currencies.first if listed_currency.blank? && balance_currencies.one?
 
     # The primary entry (account currency → USD → first) stays in cash_balance;
     # the full set is persisted so the processor can surface non-primary-currency

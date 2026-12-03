@@ -561,9 +561,9 @@ class Provider::Snaptrade
     # accounts already fetched are still imported; their stored names stay.
     def institution_names_by_connection
       Array(list_connections).each_with_object({}) do |connection, names|
-        next unless connection.is_a?(Hash)
+        next unless connection.is_a?(Hash) && connection["brokerage"].is_a?(Hash)
 
-        names[connection["id"].to_s] = connection.dig("brokerage", "name")
+        names[connection["id"].to_s] = connection["brokerage"]["name"]
       end
     rescue ApiError => e
       DebugLogEntry.capture(

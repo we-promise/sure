@@ -12,6 +12,9 @@ class SnaptradeItem::Importer
   # Prevents treating a partially synced account as "caught up"
   MINIMUM_HISTORY_FOR_INCREMENTAL = 10
 
+  # SnapTrade documents account IDs as UUIDs.
+  ACCOUNT_ID_FORMAT = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
+
   def initialize(snaptrade_item, snaptrade_provider:, sync: nil)
     @snaptrade_item = snaptrade_item
     @snaptrade_provider = snaptrade_provider
@@ -420,11 +423,11 @@ class SnaptradeItem::Importer
       stats["total_errors"] = stats.fetch("total_errors", 0) + 1
     end
 
-    # SnapTrade account IDs are nonblank strings. Anything else (nil, "", " ",
-    # or an Array whose to_s is "[]") is treated as a row without an ID.
+    # SnapTrade account IDs are UUIDs. Anything else (nil, "", "unknown", or an
+    # Array whose to_s is "[]") is treated as a row without an ID.
     def account_id_from(account_data)
       account_id = account_data["id"]
-      account_id if account_id.is_a?(String) && account_id.present?
+      account_id if account_id.is_a?(String) && account_id.match?(ACCOUNT_ID_FORMAT)
     end
 
     # Called from register_error, so it must not raise on a malformed row: an

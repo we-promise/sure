@@ -251,6 +251,34 @@ class Provider::SnaptradeOauthTest < ActiveSupport::TestCase
     assert_nil accounts.first["institution_name"]
   end
 
+  test "list_accounts skips a malformed brokerage entry in the connections lookup" do
+    configure_oauth!
+    provider = Provider::Snaptrade.new(fake_item)
+
+    request = OpenStruct.new(headers: {}, params: {})
+    all_accounts_body = {
+      results: [
+        { kind: "investment", id: "acct-1", connection_id: "conn-1" },
+        { kind: "investment", id: "acct-2", connection_id: "conn-2" }
+      ]
+    }.to_json
+    connections_body = [ { id: "conn-1", brokerage: [] }, { id: "conn-2", brokerage: { name: "Fidelity" } } ].to_json
+
+    connection = mock("faraday")
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts").yields(request)
+      .returns(faraday_response(status: 410, body: "{}"))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/accounts/all").yields(request)
+      .returns(faraday_response(status: 200, body: all_accounts_body))
+    connection.expects(:get).with("#{Provider::Snaptrade::API_BASE_URL}/api/v1/authorizations").yields(request)
+      .returns(faraday_response(status: 200, body: connections_body))
+    provider.stubs(:api_connection).returns(connection)
+
+    first, second = provider.list_accounts
+
+    assert_nil first["institution_name"]
+    assert_equal "Fidelity", second["institution_name"]
+  end
+
   test "list_accounts raises other /accounts errors without trying /accounts/all" do
     configure_oauth!
     provider = Provider::Snaptrade.new(fake_item)
