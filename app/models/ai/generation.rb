@@ -141,10 +141,14 @@ class Ai::Generation
   # down_marks: false for a diagnostic, which must neither skip a route production marked down nor
   # mark one down for production.
   #
+  # bisect: false for an eval, which measures the model's answer to the whole batch: an unusable
+  # answer fails the slice at once instead of being retried in halves (up to 6 more calls).
+  #
   # In the interactive lane someone waits for the answer (a click, or a job they wait on): when
   # every route is marked down, the routes are tried anyway, as a click always tried the provider.
   # In the prompt and background lanes a job fails at once, and waits the mark out.
-  def call(batches: nil, cancelled: nil, plan: nil, answered_before: false, shadow: true, down_marks: true)
+  def call(batches: nil, cancelled: nil, plan: nil, answered_before: false, shadow: true, down_marks: true, bisect: true)
+    @bisect = bisect
     @down_marks = down_marks ? Ai::DownMarks : Ai::DownMarks::Ignored
     @waiting = Ai::Sequencer.lane == :interactive
     plan ||= Ai::Router.new(family:, user:).resolve(feature_key)
@@ -331,7 +335,7 @@ class Ai::Generation
       # A route found the answer unusable and none answered the rest: one odd transaction can derail
       # a model, so look for it by halving on that route, rather than lose the whole batch. A later
       # route that couldn't fit the batch doesn't change that.
-      if unusable_on && pending && pending.size > 1 && (try_marked || @down_marks.state(unusable_on) == :up)
+      if @bisect && unusable_on && pending && pending.size > 1 && (try_marked || @down_marks.state(unusable_on) == :up)
         route = unusable_on
         begin
           done, pending = bisect_pending_runs(route, pending, pending_positions, pending_offset)

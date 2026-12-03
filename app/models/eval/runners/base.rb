@@ -1,4 +1,7 @@
 class Eval::Runners::Base
+  # A fail-fast run (FAIL_FAST=1) stops after this many batches in a row with no usable answer.
+  FAIL_FAST_BATCHES = 2
+
   attr_reader :eval_run
 
   def initialize(eval_run)
@@ -39,6 +42,29 @@ class Eval::Runners::Base
     def calculate_metrics
       raise NotImplementedError, "Subclasses must implement #calculate_metrics"
     end
+
+    # Yields the samples in batches of `batch_size`. A fail-fast run stops after FAIL_FAST_BATCHES
+    # batches in a row came back with no usable answer, and records the samples not sent as errors,
+    # so the run still scores every sample.
+    def each_batch(batch_size)
+      batches = samples.to_a.each_slice(batch_size).to_a
+      log_progress("Processing #{batches.sum(&:size)} samples in batches of #{batch_size}")
+      unusable_in_a_row = 0
+
+      batches.each_with_index do |batch, index|
+        log_progress("Processing batch #{index + 1}/#{batches.size}")
+        errors_before = error_count
+        yield batch
+        unusable_in_a_row = error_count - errors_before == batch.size ? unusable_in_a_row + 1 : 0
+        next unless fail_fast? && unusable_in_a_row >= FAIL_FAST_BATCHES
+
+        rest = batches.drop(index + 1).flatten
+        record_batch_errors(rest, "not sent: #{FAIL_FAST_BATCHES} batches in a row had no usable answer", 0) if rest.any?
+        break
+      end
+    end
+
+    def fail_fast? = eval_run.provider_config["fail_fast"].present?
 
     # The whole dataset unless the run asks for one side of a train/test split.
     # Bayes has to be trained on held-out samples, so every provider it is
@@ -89,6 +115,8 @@ class Eval::Runners::Base
         **attributes
       )
     end
+
+    def error_count = eval_run.results.where("metadata->>'error' IS NOT NULL").count
 
     def log_progress(message)
       Rails.logger.info("[Eval::Runner] #{message}")
