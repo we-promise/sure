@@ -3,6 +3,7 @@ require "test_helper"
 # The generation outbox reports batches and the run's end through the requester. A replayed step,
 # a second copy or a redelivered step must never make the requester hear the end twice.
 class AiCompletionHookTest < ActiveJob::TestCase
+  include EntriesTestHelper
   class Requester
     include Ai::Requester
 
@@ -133,4 +134,70 @@ class AiCompletionHookTest < ActiveJob::TestCase
     assert_equal [ [ :detect_merchants, :applied, 2 ], [ :detect_merchants, :applied, 1 ],
                    [ :detect_merchants, :finished, 3 ] ], Requester.log
   end
+
+  # The stub requester above can't catch a real one that never moves its window: the run would
+  # ask again and never end. Each real requester answers one item once, with a stubbed model.
+  test "each real requester asks once, finishes once and leaves no run" do
+    Ai::Requesters.unstub(:fetch)
+    Setting.stubs(:brand_fetch_client_id).returns("test_client_id")
+    Setting.stubs(:brand_fetch_logo_size).returns(40)
+    user = users(:family_admin)
+    account = @family.accounts.create!(name: "Hook test", balance: 100, currency: "USD", accountable: Depository.new)
+    @family.categories.create!(name: "Hook category")
+
+    starts = {
+      bill_setup: lambda {
+        entry = create_transaction(account:, name: "GYM MEMBERSHIP", amount: 40)
+        suggestion = @family.recurring_transaction_suggestions.create!(user:, entry:, mode: :fill)
+        Ai::GenerationRun.enqueue(:bill_setup, family: @family, ids: [ suggestion.id ], id: suggestion.id)
+      },
+      categorize: -> { @family.auto_categorize_transactions_later(Transaction.where(id: create_transaction(account:, name: "SHOP").transaction.id)) },
+      detect_merchants: -> { @family.auto_detect_transaction_merchants_later(Transaction.where(id: create_transaction(account:, name: "CAFE").transaction.id)) },
+      enhance_merchants: lambda {
+        merchant = ProviderMerchant.create!(source: "lunchflow", name: "Hook Shop", provider_merchant_id: "lf_hook_shop")
+        create_transaction(account:, name: "Hook Shop purchase", merchant:)
+        ProviderMerchant::Enhancer.enhance_later(@family)
+      }
+    }
+    assert_equal Ai::Requesters::CLASSES.keys.sort, starts.keys.sort, "every requester is driven here"
+
+    starts.each do |feature, start|
+      requester = Ai::Requesters.fetch(feature)
+      requester.any_instance.expects(:ai_finished).once
+      requester.any_instance.expects(:ai_failed).never
+      requests = stub_ai(feature) { |request| empty_answer(feature, request) }
+      clear_enqueued_jobs
+
+      start.call
+      steps = 0
+      until enqueued_jobs.empty?
+        job = enqueued_jobs.shift
+        steps += 1 if job[:job] == Ai::GenerationJob
+        ActiveJob::Base.execute(job.stringify_keys)
+      end
+
+      assert_equal 1, steps, "#{feature}: a requester that doesn't move its window asks for a second step"
+      assert_equal 1, requests.size, feature
+      assert_equal 0, Ai::GenerationRun.count, feature
+      assert_empty enqueued_jobs.select { _1[:job] == Ai::GenerationJob }, feature
+      requester.any_instance.unstub(:ai_finished, :ai_failed)
+    end
+  end
+
+  private
+    # A valid answer that proposes nothing, in each feature's schema.
+    def empty_answer(feature, request)
+      case feature
+      when :bill_setup
+        %i[name amount frequency day_of_month weekday month_of_year category_name bill_type autopay confidence rationale].index_with(nil)
+      when :categorize
+        { categorizations: request_ids(request, :categorizations, :transaction_id).map { { transaction_id: _1, category_name: nil } } }
+      when :detect_merchants
+        { merchants: request_ids(request, :merchants, :transaction_id).map { { transaction_id: _1, business_name: nil, business_url: nil } } }
+      when :enhance_merchants
+        { merchants: request_ids(request, :merchants, :merchant_id).map { { merchant_id: _1, business_url: nil } } }
+      end
+    end
+
+    def request_ids(request, list, key) = request.schema.dig(:properties, list, :items, :properties, key, :enum)
 end
