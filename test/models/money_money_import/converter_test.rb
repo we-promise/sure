@@ -110,13 +110,15 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
   def booking(rowid, splitted)
     { "rowid" => rowid, "local_account_key" => 1, "amount" => -1.0, "currency" => "EUR",
       "timestamp" => 1_700_000_000, "name" => "Shop", "purpose" => nil,
-      "comment" => nil, "category_key" => 1, "splitted" => splitted, "split_key" => nil }
+      "comment" => nil, "category_key" => 1, "splitted" => splitted, "split_key" => nil,
+      "counterpart_account" => nil }
   end
 
-  def converter_for(transactions:, split_children: [])
+  def converter_for(transactions:, split_children: [], accounts: nil)
     rows = self.class.fixture_rows.deep_dup
     rows[:transactions] = transactions
     rows[:split_children] = split_children
+    rows[:accounts] = accounts if accounts
 
     MoneyMoneyImport::Converter.new(FakeSource.new(rows)).records
   end
@@ -250,14 +252,54 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_equal "Kommentar: paid late\nReferenz: E1\nMandat: M1", row["notes"]
   end
 
-  # A move between the family's own accounts is a transfer: the payee there is
-  # one of our account names, which the entry's account column already says.
-  # bunq reads the same case from the counterparty IBAN.
-  test "an own-account payee does not name the entry" do
+  # A move between the family's own accounts is a transfer. The export names
+  # the counterparty's account on the booking itself, which is bunq's IBAN
+  # guard: the payee there is us, and the entry's account column says which
+  # side it is.
+  test "a counterparty account of our own drops the payee" do
+    row = transaction_row(
+      "name" => "B.O. Lorenzen", "purpose" => "Transfer to Depot",
+      "counterpart_account" => "DE111"
+    )
+
+    assert_equal "Transfer to Depot", row["name"]
+    assert_nil row["merchant_id"], "a transfer is not a purchase"
+  end
+
+  test "both legs of an internal transfer are recognised" do
+    accounts = self.class.fixture_rows[:accounts].map(&:dup)
+    accounts[1] = accounts[1].merge("iban" => "DE222", "account" => "222")
+
+    records = converter_for(
+      accounts: accounts,
+      transactions: [
+        booking(90, 0).merge("name" => "Benjamin", "purpose" => "-> Depot", "counterpart_account" => "DE222"),
+        booking(91, 0).merge("name" => "Benjamin", "purpose" => "-> Checking", "counterpart_account" => "DE111")
+      ]
+    )
+
+    names = records.select { |record| record["type"] == "Transaction" }.map { |record| record["data"]["name"] }
+    assert_equal [ "-> Depot", "-> Checking" ], names
+    assert_nil records.find { |record| record["type"] == "Merchant" }
+  end
+
+  # Not every booking carries a counterparty number (MoneyMoney puts an email
+  # there for a wallet), so the own account names remain the fallback.
+  test "an own-account payee without a counterparty still does not name the entry" do
     row = transaction_row("name" => "CHECKING", "purpose" => "Transfer to Depot")
 
     assert_equal "Transfer to Depot", row["name"]
     assert_nil row["merchant_id"], "a transfer is not a purchase"
+  end
+
+  test "a counterparty wallet handle is not an own account" do
+    row = transaction_row(
+      "name" => "PayPal Europe", "purpose" => "Einkauf",
+      "counterpart_account" => "paypal@example.com"
+    )
+
+    assert_equal "PayPal Europe - Einkauf", row["name"]
+    assert_equal "mm-merchant-paypal europe", row["merchant_id"]
   end
 
   test "a split line is named and categorized like its parent" do
