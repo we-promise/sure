@@ -404,6 +404,12 @@ class PdfImportTest < ActiveSupport::TestCase
     assert import.errors[:account_statement].present?
   end
 
+  test "the failure message names why: a reading reason, a model whose answer couldn't be read, or no model" do
+    assert_equal I18n.t("imports.pdf_import.errors.unavailable.no_text_layer"), PdfImport.unavailable_message(:no_text_layer)
+    assert_equal I18n.t("imports.pdf_import.errors.unavailable.invalid_output"), PdfImport.unavailable_message("InvalidOutput")
+    assert_equal I18n.t("imports.pdf_import.errors.unavailable.default"), PdfImport.unavailable_message("Refused")
+  end
+
   test "a duplicate upload doesn't change the way a claimed import is being read" do
     statement = create_pdf_statement
     import = PdfImport.create_from_statement!(statement:, read_as: "text")

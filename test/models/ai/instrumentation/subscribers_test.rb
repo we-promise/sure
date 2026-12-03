@@ -37,6 +37,7 @@ class Ai::Instrumentation::SubscribersTest < ActiveSupport::TestCase
   end
 
   test "a background call that found its model host busy is neither logged as a failure nor traced" do
+    Setting.ai_local_chat_first = true
     local = ai_endpoint(base_url: "http://gpu.local:8080/v1", location: :local)
     occupied, release = Queue.new, Queue.new
     holder = Thread.new { Ai::Sequencer.gate_for(local).hold(:interactive) { occupied << true; release.pop } }

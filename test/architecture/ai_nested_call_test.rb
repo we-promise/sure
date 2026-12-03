@@ -37,6 +37,7 @@ class AiNestedCallTest < ActiveSupport::TestCase
   end
 
   setup do
+    Setting.ai_local_chat_first = true
     @user = users(:family_admin)
     @user.family.update!(assistant_type: "builtin", vector_store_id: "store")
     @endpoint = ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1", location: :local)

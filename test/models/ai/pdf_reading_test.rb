@@ -174,6 +174,18 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     assert_equal 2, requests.size
   end
 
+  test "Auto starts from the way that last passed for this account and model" do
+    skip_without_pdftoppm
+    requests = stub_ai(:extract_pdf, returns: statement(BAC_ROWS))
+
+    with_reading_routes(vision_model) do
+      assert_equal :images, reading(@bac).extract(start: :images).way
+      assert_equal %i[images text], reading(@bac).order(:auto, start: :images)
+      assert_equal %i[text images], reading(@bac).order(:auto, start: :pdf), "a way the route can't use isn't a start"
+    end
+    assert requests.sole.attachments.any?
+  end
+
   test "a text layer that omits a scanned page keeps the extraction incomplete" do
     stub_ai(:extract_pdf, returns: statement(BAC_ROWS))
     Pdf::TextExtractor.stubs(:pages).returns([ "Cardpayment-HighStPetrolStation", "" ])

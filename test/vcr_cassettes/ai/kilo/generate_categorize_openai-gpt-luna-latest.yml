@@ -98,11 +98,6 @@ http_interactions:
       - strict-origin-when-cross-origin
       Server:
       - Vercel
-      Set-Cookie:
-      - _vcrr_29a0f54ab1d200c5=dpl_E5WZ2EhqVY1ht53HvMmB4JXcEdBh|0.4797; Path=/; Secure;
-        HttpOnly; SameSite=None
-      - _vcrr_99197b56da7577df=dpl_7g9fgyVjZm2sDWzdv6Szf54uyXDw|0.984; Path=/; Secure;
-        HttpOnly; SameSite=None
       Strict-Transport-Security:
       - max-age=31536000; includeSubDomains
       X-Content-Type-Options:

@@ -9,11 +9,12 @@ class DataCleanerJob < ApplicationJob
   end
 
   private
-    # A run is deleted when its last job finishes or gives up; one still here a week on lost its job.
+    # A run is deleted when its last job finishes or gives up; one still here a week on is given
+    # up, so its requester hears.
     def clean_abandoned_ai_generation_runs
-      deleted_count = Ai::GenerationRun.sweep
+      ended_count = Ai::GenerationRun.sweep
 
-      Rails.logger.info("DataCleanerJob: Deleted #{deleted_count} abandoned AI generation runs") if deleted_count > 0
+      Rails.logger.info("DataCleanerJob: Ended #{ended_count} abandoned AI generation runs") if ended_count > 0
     end
 
     def clean_old_merchant_associations

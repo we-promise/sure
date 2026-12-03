@@ -58,6 +58,15 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     run_queue
   end
 
+  # Moves every run's idle and delivery times back by `duration`, as the database sees them.
+  def go_idle(duration)
+    Ai::GenerationRun.update_all([ <<~SQL.squish, duration.to_i, duration.to_i ])
+      updated_at = updated_at - make_interval(secs => ?),
+      next_job = CASE WHEN next_job->>'delivered_at' IS NULL THEN next_job
+                 ELSE jsonb_set(next_job, '{delivered_at}', to_jsonb((next_job->>'delivered_at')::timestamptz - make_interval(secs => ?))) END
+    SQL
+  end
+
   # Like run_queue, moving the clock to each job's scheduled time, so down marks expire as they would.
   def run_queue_in_time
     until enqueued_jobs.empty?
@@ -96,40 +105,48 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     assert_not next_args.key?("ids")
   end
 
-  test "a replayed job whose step committed queues the saved next job instead of applying its batch again" do
+  test "a replayed job whose step committed stops, and the job it queued runs the next step" do
     use_ai_model_settings(batch_size: 2)
-    stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
-    Ai::GenerationJob.perform_later(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a b c]), family: @family))
+    requests = stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at(*%w[a b c]))
     first = enqueued_jobs.shift.stringify_keys
 
     ActiveJob::Base.execute(first)
     ActiveJob::Base.execute(first)   # Sidekiq replays it: the worker died before the job was acknowledged
 
-    assert_equal 2, enqueued_jobs.size, "the replay queued the next step again, since it hadn't started"
+    assert_equal 1, enqueued_jobs.size, "the replay queued nothing"
     run_queue
     assert_equal [ [ :applied, @family.id, %w[a b] ], [ :applied, @family.id, %w[c] ], [ :finished, @family.id, 3 ] ], Requester.log
+    assert_equal 2, requests.size
   end
 
-  test "a replay of a step whose next step has started queues that step again, and only one copy commits it" do
-    use_ai_model_settings(batch_size: 1)
-    stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
-    Ai::GenerationJob.perform_later(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a b c]), family: @family))
-    first = enqueued_jobs.shift.stringify_keys
-    ActiveJob::Base.execute(first)
-    second = enqueued_jobs.shift.stringify_keys
-    ActiveJob::Base.execute(second)
+  test "a copy of a step that a delivery replaced stops before calling the model, and leaves the run idle" do
+    requests = stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
+    original = enqueued_jobs.shift.stringify_keys
+    go_idle(61.minutes)
+    Ai::GenerationDeliveryJob.perform_now
+    idle_since = Ai::GenerationRun.sole.updated_at
+
+    ActiveJob::Base.execute(original)   # it was only waiting, and runs after its copy was delivered
+
+    assert_empty requests
+    assert_empty Requester.log
+    assert_equal 1, enqueued_jobs.size, "only the delivered copy"
+    assert_equal idle_since, Ai::GenerationRun.sole.updated_at
+    run_queue
+    assert_equal [ [ :applied, @family.id, %w[a] ], [ :finished, @family.id, 1 ] ], Requester.log
+  end
+
+  test "a job retried after a timeout keeps its job id, so it still owns its step" do
     stub_ai(:detect_merchants, raises: Ai::Error::Timeout)
-    ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys)   # step 2 starts, times out, and is retried later
-    assert_equal 1, enqueued_jobs.size
+    Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
+    ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys)
+    assert_equal Ai::GenerationRun.sole.next_job["job_id"], enqueued_jobs.sole["job_id"]
 
-    ActiveJob::Base.execute(first)    # behind the run: step 1 has committed since
-    ActiveJob::Base.execute(second)   # the latest committed step: the step it queued keeps next_job until it commits
-
-    assert_equal 2, enqueued_jobs.size, "step 2's retry and a second copy of step 2"
     stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
     run_queue
-    assert_equal [ [ :applied, @family.id, %w[a] ], [ :applied, @family.id, %w[b] ], [ :applied, @family.id, %w[c] ],
-                   [ :finished, @family.id, 3 ] ], Requester.log
+    assert_equal [ [ :applied, @family.id, %w[a] ], [ :finished, @family.id, 1 ] ], Requester.log
   end
 
   test "a copy of a job that loses its step to another copy applies nothing and queues nothing" do
@@ -179,6 +196,30 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     assert_empty requests
   end
 
+  test "a job naming another family's run is dropped, and that run isn't read" do
+    requests = stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    args = ai_run_args(:detect_merchants, ids: [ ID["a"] ], family: families(:empty))
+
+    assert_nothing_raised { Ai::GenerationJob.perform_now(:detect_merchants, args.merge(family_id: @family.id)) }
+    assert_empty Requester.log
+    assert_empty requests
+    assert Ai::GenerationRun.exists?(args[:run_id]), "the other family's run is left alone"
+  end
+
+  test "each job marks its run as active, so the sweep keeps a run that is still moving" do
+    use_ai_model_settings(batch_size: 1)
+    stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    args = ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a b]), family: @family)
+    run = Ai::GenerationRun.find(args[:run_id])
+    run.update_columns(updated_at: 8.days.ago)
+
+    Ai::GenerationJob.perform_now(:detect_merchants, args)
+
+    assert_in_delta Time.current, run.reload.updated_at, 1.minute
+    Ai::GenerationRun.sweep
+    assert Ai::GenerationRun.exists?(run.id)
+  end
+
   test "once a batch was answered, a later batch whose answers are unusable is skipped, not the run" do
     use_ai_model_settings(batch_size: 1)
     stub_ai(:detect_merchants) do |request|
@@ -197,7 +238,7 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
   test "a next batch that can't be queued stays saved in the run, and delivery queues it" do
     use_ai_model_settings(batch_size: 1)
     stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
-    Ai::GenerationJob.stubs(:perform_later).returns(false)
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)
 
     Ai::GenerationJob.perform_now(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a b]), family: @family))
 
@@ -205,7 +246,7 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     run = Ai::GenerationRun.sole
     assert_equal 1, run.next_job.dig("args", "step")
 
-    Ai::GenerationJob.unstub(:perform_later)
+    Ai::GenerationJob.any_instance.unstub(:enqueue)
     deliver_after_an_hour
     assert_equal [ [ :applied, @family.id, %w[a] ], [ :applied, @family.id, %w[b] ], [ :finished, @family.id, 2 ] ], Requester.log
   end
@@ -226,72 +267,79 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     assert_equal [ [ :applied, @family.id, %w[a b] ], [ :applied, @family.id, %w[c] ], [ :finished, @family.id, 3 ] ], Requester.log
   end
 
-  test "a step the queue took but whose answer was lost runs twice, and commits and counts once" do
+  test "a job left waiting in the queue across the delivery passes runs its step once, and the run isn't given up" do
+    requests = stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
+    Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
+
+    12.times do   # half a day behind a backlog, a delivery pass each hour
+      go_idle(61.minutes)
+      Ai::GenerationDeliveryJob.perform_now
+      Ai::GenerationRun.sweep
+    end
+
+    assert_equal [ 1, 2, 3 ], DebugLogEntry.where(category: "ai", level: "warn").map { _1.metadata["deliveries"] }.sort,
+                 "delivered after 1, 3 and 7 hours, backing off"
+    assert_equal 4, enqueued_jobs.size, "the job and three copies"
+    run_queue
+
+    assert_equal 1, requests.size, "only the latest copy called the model"
+    assert_equal [ [ :applied, @family.id, %w[a] ], [ :finished, @family.id, 1 ] ], Requester.log
+    assert_equal 0, Ai::GenerationRun.count
+  end
+
+  test "a job the queue lost is delivered after an hour, and the run finishes once" do
     use_ai_model_settings(batch_size: 2)
     requests = stub_ai(:detect_merchants) { AiTestGeneration.answer(_1) }
     Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at(*%w[a b c]))
-    assert_equal 1, enqueued_jobs.size
+    enqueued_jobs.clear   # Redis lost it
 
-    deliver_after_an_hour   # the first copy waited in the queue past the hour
+    Ai::GenerationDeliveryJob.perform_now
+    assert_empty enqueued_jobs, "not within the hour"
+    go_idle(61.minutes)
+    Ai::GenerationDeliveryJob.perform_now
+    run_queue
 
     assert_equal [ [ :applied, @family.id, %w[a b] ], [ :applied, @family.id, %w[c] ], [ :finished, @family.id, 3 ] ], Requester.log
-    assert_operator requests.size, :>=, 2
+    assert_equal 2, requests.size
     assert_equal 0, Ai::GenerationRun.count
   end
 
-  test "a step that's never run is delivered three times, then the requester hears once" do
-    Ai::GenerationJob.stubs(:perform_later).returns(true)   # the queue takes each copy and loses it
+  test "a step no job runs for a week is given up by the sweep, and the requester hears once" do
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(true)   # the queue takes each copy and loses it
     Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
 
-    4.times do
-      Ai::GenerationRun.update_all(updated_at: 2.hours.ago)
-      Ai::GenerationDeliveryJob.perform_now
-    end
+    go_idle(6.days)
     Ai::GenerationDeliveryJob.perform_now
+    assert_equal 0, Ai::GenerationRun.sweep, "not yet a week"
+    go_idle(2.days)
 
+    assert_equal 1, Ai::GenerationRun.sweep
     assert_equal [ [ :failed, @family.id, Ai::GenerationJob::Undelivered ] ], Requester.log
     assert_equal 0, Ai::GenerationRun.count
-    assert_equal [ 1, 2, 3 ], DebugLogEntry.where(category: "ai", level: "warn").map { _1.metadata["deliveries"] }.sort, "each delivery is logged with its number"
     assert DebugLogEntry.exists?(category: "ai", level: "error", family: @family)
   end
 
-  test "a run whose late copy starts before the give-up takes its lock isn't given up" do
+  test "a run whose copy starts before the sweep takes its lock isn't given up" do
     Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
-    run = Ai::GenerationRun.sole
-    run.update_columns(next_job: run.next_job.merge("deliveries" => 3), updated_at: 2.hours.ago)
-    loaded = Ai::GenerationRun.undelivered.sole   # as the delivery job loaded it
-    run.touch   # a copy delivered earlier starts its step
+    go_idle(8.days)
+    loaded = Ai::GenerationRun.sole   # as the sweep loaded it
+    Ai::GenerationRun.sole.touch      # a copy starts its step
 
-    loaded.redeliver
-
+    assert_not loaded.give_up_idle(7.days)
     assert_empty Requester.log
-    assert Ai::GenerationRun.exists?(run.id)
+    assert Ai::GenerationRun.exists?(loaded.id)
   end
 
-  test "a run under the cap is never given up, even when its delivery can't be claimed" do
-    Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
-    run = Ai::GenerationRun.sole
-    run.update_columns(next_job: run.next_job.merge("deliveries" => 1), updated_at: 2.hours.ago)
-    run.stubs(:claim_delivery).returns(false)   # touched when claimed, idle again an instant later
-
-    run.redeliver
-
-    assert_empty Requester.log
-    assert Ai::GenerationRun.exists?(run.id)
-  end
-
-  test "two deliveries at once pass the cap once" do
+  test "two deliveries at once deliver once" do
     Ai::GenerationRun.enqueue(:detect_merchants, family: @family, ids: ID.values_at("a"))
     enqueued_jobs.clear
-    run = Ai::GenerationRun.sole
-    run.update_columns(next_job: run.next_job.merge("deliveries" => 2), updated_at: 2.hours.ago)
+    go_idle(2.hours)
     copies = Ai::GenerationRun.undelivered.to_a + Ai::GenerationRun.undelivered.to_a   # loaded by two delivery jobs
 
     copies.each(&:redeliver)
 
     assert_equal 1, enqueued_jobs.size
-    assert_equal 3, run.reload.next_job["deliveries"]
-    assert_empty Requester.log, "the second saw the run touched by the first, not a run to give up"
+    assert_equal 1, Ai::GenerationRun.sole.next_job["deliveries"]
   end
 
   test "a busy local host puts the step back on its queue in 5 to 15 seconds, on the same window, with no delivery or step counted" do
@@ -418,8 +466,13 @@ class Ai::GenerationJobTest < ActiveJob::TestCase
     stub_ai(:detect_merchants) { flunk "no route should be called" }
 
     Ai::GenerationJob.perform_later(:detect_merchants, ai_run_args(:detect_merchants, ids: ID.values_at(*%w[a]), family: @family))
-    run_queue
+    runs = 0
+    until enqueued_jobs.empty?
+      runs += 1
+      ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys)
+    end
 
+    assert_equal Ai::GenerationJob::MARKED_DOWN_WAITS, runs, "a mark is waited out up to its own limit, not the five tries"
     assert_equal [ [ :failed, @family.id, Ai::Error::MarkedDown ] ], Requester.log
   end
 
