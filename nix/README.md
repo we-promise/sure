@@ -155,10 +155,10 @@ producing an unusable database.
 
 ## Support matrix
 
-| System | Package | Checks |
+| System | Status | Checks |
 | --- | --- | --- |
-| `x86_64-linux` | built and boot-tested here | all, including `boot` (KVM) |
-| `aarch64-linux` | declared, evaluated | eval-only; build and `boot` need an ARM host |
+| `x86_64-linux` | **supported**: built and boot-tested here | all, including `boot` (KVM) |
+| `aarch64-linux` | **kept as-is, unmaintained** — explicitly not a goal: nobody consumes it, so nothing is built, boot-tested or regenerated for it. Whoever needs it runs `GEMSET_PLATFORM=aarch64-linux-gnu ./nix/update-gemset.sh` and owns the result | eval-only |
 
 `nix flake check` builds the current system's checks; `nix flake check
 --all-systems --no-build` is the eval sweep. The `boot` check starts a VM and
