@@ -21,6 +21,9 @@ Sure/AiOutsideCapsule:
   Exclude:
     - "app/models/eval/**/*.rb"
     - "lib/tasks/evals.rake"
+    - "app/models/ai/capsule.rb"
+  AllowedWithinPaths:
+    - "app/jobs/application_job.rb"
 
 # AI configuration isn't read from ENV. Ai::LegacyEnvConfig reads the deprecated variables, and
 # migrations are history. The allowlist is code that still reads them, with the feature it serves.
