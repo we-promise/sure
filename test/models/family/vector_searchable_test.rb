@@ -101,6 +101,74 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     assert_equal "a note", document.file.download
   end
 
+  test "an enqueue that raises after the job already indexed the upload keeps its result" do
+    file = uploaded_file(filename: "notes.txt", content_type: "text/plain", content: "a note")
+    IndexFamilyDocumentJob.expects(:perform_later).with do |document|
+      document.update!(status: "ready", provider_file_id: "file-1")
+      true
+    end.raises(Redis::CannotConnectError)
+
+    document = @family.upload_document_later(file)
+
+    assert_equal "ready", document.reload.status
+    assert_nil document.metadata["enqueue_error"]
+  end
+
+  test "an upload whose job was lost is sent again by recovery and settles with one provider file" do
+    file = uploaded_file(filename: "notes.txt", content_type: "text/plain", content: "a note")
+    document = @family.upload_document_later(file)
+    clear_enqueued_jobs # the accepted job is lost before it starts
+    use_ai_routes
+    adapter = stub("adapter")
+    adapter.expects(:upload_file).once.returns(
+      VectorStore::Response.new(success?: true, data: { file_id: "file-1" }, error: nil)
+    )
+    Family.any_instance.stubs(:vector_store_adapter).returns(adapter)
+    Family.any_instance.stubs(:ensure_vector_store!).returns("vs_test")
+
+    FamilyDocument.requeue_index_polls
+    assert_no_enqueued_jobs(only: IndexFamilyDocumentJob)
+
+    travel 2.hours do
+      perform_enqueued_jobs(only: IndexFamilyDocumentJob) { FamilyDocument.requeue_index_polls }
+      perform_enqueued_jobs(only: IndexFamilyDocumentJob) { FamilyDocument.requeue_index_polls }
+    end
+
+    assert_equal "ready", document.reload.status
+    assert_equal "file-1", document.provider_file_id
+    assert_not document.file.attached?
+  end
+
+  test "recovery leaves a pending upload alone while its job holds a live claim" do
+    document = @family.family_documents.create!(filename: "notes.txt", status: "pending")
+    document.file.attach(io: StringIO.new("a note"), filename: "notes.txt", content_type: "text/plain")
+
+    travel 2.hours do
+      document.claim_for_indexing!
+      FamilyDocument.requeue_index_polls
+    end
+
+    assert enqueued_jobs.none? { |job| job[:job] == IndexFamilyDocumentJob && job[:args].first["_aj_globalid"].end_with?(document.id) }
+  end
+
+  test "a recovery enqueue that raises is logged and the sweep goes on" do
+    first, second = 2.times.map do |i|
+      @family.family_documents.create!(filename: "n#{i}.txt", status: "error",
+        metadata: { "enqueue_error" => "Redis::CannotConnectError" })
+    end
+    calls = []
+    IndexFamilyDocumentJob.stubs(:perform_later).with do |document|
+      calls << document.id
+      raise Redis::CannotConnectError if calls.size == 1
+      true
+    end
+    DebugLogEntry.expects(:capture).with { |args| args[:source] == "FamilyDocument#index_again_later" }
+
+    assert_nothing_raised { FamilyDocument.requeue_index_polls }
+
+    assert_equal [ first.id, second.id ].sort, calls.sort
+  end
+
   test "upload_document_later fails and purges the staged file when the queue rejects the job" do
     file = uploaded_file(filename: "notes.txt", content_type: "text/plain", content: "a note")
     IndexFamilyDocumentJob.expects(:perform_later).returns(false)
@@ -177,6 +245,19 @@ class Family::VectorSearchableTest < ActiveSupport::TestCase
     Rails.logger.expects(:warn).with(regexp_matches(/couldn't remove unrecorded file file-1/))
 
     assert_raises(ActiveRecord::RecordInvalid) { @family.upload_document(file_content: "x", filename: "s.pdf") }
+  end
+
+  test "a pending row whose result can't be saved removes the uploaded file" do
+    document = @family.family_documents.create!(filename: "notes.txt", status: "pending")
+    adapter = stub("adapter")
+    adapter.stubs(:upload_file).returns(VectorStore::Response.new(success?: true, data: { file_id: "file-1", status: "bogus" }, error: nil))
+    adapter.expects(:remove_file).with(store_id: "vs_test", file_id: "file-1")
+           .returns(VectorStore::Response.new(success?: true, data: nil, error: nil))
+    @family.stubs(:vector_store_adapter).returns(adapter)
+    @family.stubs(:ensure_vector_store!).returns("vs_test")
+
+    assert_raises(ActiveRecord::RecordInvalid) { @family.index_document(document, file_content: "x") }
+    assert_nil document.reload.provider_file_id
   end
 
   test "deleting a family removes an OpenAI store with the backend that created it" do
