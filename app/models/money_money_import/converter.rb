@@ -329,9 +329,13 @@ class MoneyMoneyImport::Converter
     # @return [Array(String, String|nil)] the entry name and, when it had to be
     #   cut out of the name, the full purpose for the notes
     def entry_name(row)
-      payee = own_account?(row) ? nil : row["name"].to_s.strip
+      own = own_account?(row)
+      payee = own ? nil : row["name"].to_s.strip
       description = row["purpose"].to_s.strip
 
+      # Dropping the own payee leaves nothing when the booking has no purpose
+      # either, so the payee is the only label there is.
+      return [ row["name"].to_s.strip.presence || UNNAMED, nil ] if own && description.blank?
       return [ UNNAMED, nil ] if payee.blank? && description.blank?
       return [ description, nil ] if payee.blank?
       # MoneyMoney's purpose is the bank's own text and often shouted in caps,
