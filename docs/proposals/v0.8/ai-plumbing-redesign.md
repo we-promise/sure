@@ -974,7 +974,8 @@ end
 - **Chat on a `responses_api` endpoint** sends the history rebuilt from `messages`, through
   RubyLLM's stateless Responses protocol (`store: false`, encrypted reasoning replayed each round);
   `previous_response_id` and `chats.latest_assistant_response_id` go in PR 6. The endpoint's
-  `responses_api` flag stays the seam: if crmne/ruby_llm#1724 lands, chaining is one provider
+  `responses_api` flag stays the seam, set as RubyLLM's `<slug>_protocol` in the endpoint's context
+  (the OpenAI provider otherwise uses Responses even on a local base): if crmne/ruby_llm#1724 lands, chaining is one provider
   option per endpoint (call by @josh-sanders, 2026-12-03; see [`pr-6-chat.md`](pr-6-chat.md)). Failover happens only at the start of a turn, never
   in the middle of a stream. That's a product choice, not a limit: the spike moved a turn from
   gpt-oss to Gemini after a tool call, using Google's placeholder signature, and RubyLLM's own

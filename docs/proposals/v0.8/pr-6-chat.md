@@ -6,7 +6,7 @@
 [`rubyllm-workbench-comparison.md`](rubyllm-workbench-comparison.md). The redesign holds the
 target; this plan holds the spikes still to run, the migrations, the simplifications and how PR 6
 is cut into PRs.
-**Status** (2026-12-03): planned, not built. Code references are to
+**Status** (2026-12-03): planned, not built; spike A done (results below). Code references are to
 `fix/ai-suggestion-status-catchup` at `fa1e34290` (#5896) and RubyLLM 2.2.3. The stack's top is now #6087 (`feat/ai-document-reading`, on #6086 `feat/document-file`); PR 6 is built on it.
 The decisions below marked as calls are calls by @josh-sanders, 2026-12-03: approvals in PR 6 with
 destructive tools asking by default (a family or user setting with PR 7), a message sent mid-turn
@@ -73,10 +73,8 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
   - generator templates for `ChatResponseJob` (`complete`, then `retry_job if running?`) and `ResumeInterruptedChatsJob` (`Chat.interrupted`).
 
   `RunClaims.process_exits_by` (releasing claims on shutdown) is wired for Solid Queue only.
-- **Two gem behaviours that break on Sure's uuid keys:**
-  - **Random-uuid ordering.** The gem finds "the latest message" with `messages_association.order(:id).last` (`chat_placeholders.rb:52,58`, `chat_methods.rb:789`). With random uuids that returns an arbitrary row, which breaks placeholder cleanup and resuming an unfinished reply. Everywhere else it orders by `created_at, id`.
-  - **Global tool-call id uniqueness.** `ruby_llm_tool_calls.tool_call_id` is unique across all chats, and local servers may reuse short ids such as `call_0`.
-- **Responses API.** RubyLLM uses OpenAI's Responses API by default: stateless (`store: false`), replaying encrypted reasoning each round. It doesn't chain with `previous_response_id` (crmne/ruby_llm#1724, open).
+- **Uuid keys.** The install template makes `ruby_llm_tool_calls.tool_call_id` unique across all chats, and local servers may reuse short ids such as `call_0`. The gem's `messages_association.order(:id).last` (`chat_placeholders.rb:52,58`, `chat_methods.rb:789`) looked like a second problem with random uuids, but spike A showed it isn't: the association's own `order(:created_at, :id)` comes first.
+- **Responses API.** RubyLLM uses OpenAI's Responses API by default: stateless (`store: false`), replaying encrypted reasoning each round. It doesn't chain with `previous_response_id` (crmne/ruby_llm#1724, open). The OpenAI provider picks it even when `openai_api_base` points at llama.cpp or Ollama; the gem's per-provider setting `config.<slug>_protocol = :chat_completions` switches it.
 - **Upstream, unreleased or open:**
   - merged on `main`, not in 2.2.3: #1759 (cancel a chat waiting on a person), #1824 (approval marked accepted), #1789 (resume an unfinished reply below new instructions);
   - open: #1755, #1751, #1743, #1809 (cancel and interrupt edge cases);
@@ -97,13 +95,13 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
 1. **Storage on RubyLLM's persisted chat: stands.** Workbench runs it on 2.2, and 2.2.1 fixed the claim bugs the spike touched.
 2. **`ruby_llm_usages`: the rule changes.** The spike report "called (a): create it", while merged 2a forbids it.
    - The gem *reads* the table: `NativeContent` uses each message's usage rows to decide whose reasoning and signatures to strip. "Sure never reads it" is therefore wrong; the history's correctness depends on it.
-   - PR 6 creates the table, owned by the family. Spike A tests whether `RubyLLM::Accounting::Usage.ledger = nil` stops generations and embeddings from writing there. If it doesn't, accept one insert per attempt.
+   - PR 6 creates the table, owned by the family, and sets `RubyLLM::Accounting::Usage.ledger = nil`: spike A showed one-off calls (generations) then write nothing there, while the persisted chat still writes its rows.
    - `llm_usages` stays the store Sure displays.
 3. **Driver: `complete`, not a loop of `step`.** `complete` holds the claim for the whole loop, renews it on a heartbeat, takes steering messages and handles approvals.
    - The driver is `with_tool_options(rounds: cap)`; on `ToolRoundLimitError`, one more `complete` with `choice: :none`; and the deadline through `chat.cancel` from a timer.
    - Workbench's second lease and write-point fence aren't copied: two layered leases is a trap its own review names. Spike B confirms.
 4. **History: §8.4 says there's no hook. There is one, and a better design.**
-   - **Same-model state across endpoints.** Register each Sure endpoint as its own RubyLLM provider slug: a thin subclass of the OpenAI or Anthropic provider. RubyLLM's own `NativeContent` rule, which compares the slug and the model, then strips a local endpoint's reasoning before a cloud endpoint sees it, with no Sure filter.
+   - **Same-model state across endpoints.** Register each Sure endpoint as its own RubyLLM provider slug: `Class.new(RubyLLM::Providers::OpenAI) { protocol :responses, ...; protocol :chat_completions, ... }` (protocols aren't inherited), then `RubyLLM::Provider.register`. RubyLLM's own `NativeContent` rule, which compares the slug and the model, then strips a local endpoint's reasoning before a cloud endpoint sees it, with no Sure filter. Spike A confirmed it with the same model id on two slugs. A message with no usage row (every migrated one) has no known producer and replays as it is, so migrated Gemini signatures keep going out as `extra_content`, as they do today.
    - **Trimming:** `with_context_budget(window: model.context_window, per_request: 0.7)`, plus `with_compaction` where the provider has it. An overflow becomes `reply_error` "too long, start a new chat". `HistoryTrimmer`'s dropping of whole messages goes.
    - **Fallback:** the public `before_request` payload hook.
 5. **Gemini's placeholder signature (§5.5) is dropped.**
@@ -113,7 +111,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
 6. **`previous_response_id`: dropped, with a seam left for later.**
    - No user-visible feature is lost. OpenAI endpoints keep the Responses API, and reasoning carries between rounds and turns through encrypted reasoning items. The cost is resending history, which OpenAI's automatic prompt cache prices down.
    - Keeping server-side chaining would mean wrapping RubyLLM's protocol internals.
-   - The seam stays: the endpoint's `responses_api` flag picks the protocol, and if #1724 lands, chaining is one `with_provider_options(store: true, previous_response_id:)` per endpoint.
+   - The seam stays: the endpoint's `responses_api` flag becomes the gem's `<slug>_protocol` setting in that endpoint's context (`:responses` or `:chat_completions`), and if #1724 lands, chaining is one `with_provider_options(store: true, previous_response_id:)` per endpoint.
    - Spike D measures cost and reasoning continuity, and the question reopens if either gets worse.
 7. **Approvals: in scope.** The default is that destructive tools ask (#5708's `annotate :destructive`). A family or user setting comes with PR 7's AI features page. PR 6 has one constant, `Ai::Conversation::APPROVAL_DEFAULT = :destructive`, and no ENV.
 8. **A message sent mid-turn joins the running turn** (`steer: true`). Send stays enabled, and a queued bubble can be withdrawn.
@@ -122,7 +120,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
     - **Unanswered-message recovery.** There's no transactional enqueue, so the reaper also re-enqueues chats whose last message is from the user, older than 1 minute, with no claim.
     - **Empty-answer guard.** A reasoning model that spends its whole output budget leaves no text; that becomes `reply_error` with the finish reason.
     - **Throttled broadcasts.**
-    - **`Ai::RubyLlmInternals`,** with a contract test.
+    - **No private gem API so far.** If one is needed, it goes in `Ai::RubyLlmInternals` with a contract test.
     - **Cancel denies pending approvals.**
 
 **Kept from the redesign:**
@@ -165,7 +163,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
 
 **One job, one driver, one wrapper:**
 - `ChatResponseJob.perform_later(chat)` replaces `AssistantResponseJob(message, pending)`, following the gem's convention.
-- `Ai::Conversation` (a PORO) is the only driver. `SureTool` is the only tool wrapper. `Ai::RubyLlmInternals` is the only place private gem API is used.
+- `Ai::Conversation` (a PORO) is the only driver. `SureTool` is the only tool wrapper.
 - `Chat#ask(content, user:)`: the gem's `ask_later` plus enqueuing the job. `Chat.start!` gets shorter.
 
 **One instrumentation path.** Chat's direct `llm_usages` writes and `LangfuseTraceable` go; chat goes through `UsageSubscriber` and the Langfuse subscriber like every other feature.
@@ -189,7 +187,7 @@ Five migrations, all in 6a. Timestamps are set at build time, after `20261203000
 
 **M1 `CreateRubyLlmRecords`** (structural, reversible). Uses the gem's 2.2.3 install template with `id: :uuid` and uuid polymorphic references.
 - **`ruby_llm_models`:** `model_id`, `name`, `provider`, `family`, `context_window`, `max_output_tokens`, `modalities`/`capabilities`/`pricing`/`metadata` jsonb, timestamps. Unique on `[provider, model_id]`.
-- **`ruby_llm_tool_calls`:** `message` (polymorphic, not null), `result` (polymorphic), `tool_call_id` (not null), `provider_call_id`, `namespace`, `name`, `thought_signature`, `approval`, `remote` (default false), `claimed_until`, `arguments` jsonb (default `{}`), `mcp_state`/`mcp_result` jsonb. Indexes as in the template, with one exception: **unique on `[message_type, message_id, tool_call_id]`, not on `tool_call_id` globally.** Spike A checks the gem only looks ids up within a chat; if it doesn't, Sure files an upstream issue.
+- **`ruby_llm_tool_calls`:** `message` (polymorphic, not null), `result` (polymorphic), `tool_call_id` (not null), `provider_call_id`, `namespace`, `name`, `thought_signature`, `approval`, `remote` (default false), `claimed_until`, `arguments` jsonb (default `{}`), `mcp_state`/`mcp_result` jsonb. Indexes as in the template, with one exception: **unique on `[message_type, message_id, tool_call_id]`, not on `tool_call_id` globally.** Spike A confirmed the gem only looks ids up within a chat (`chat_tool_calls.where(tool_call_id:)`).
 - **`ruby_llm_usages`:** the template's columns, with polymorphic `chat`/`message`/`owner` and the `operation`/`status` check constraints copied as literal lists from 2.2.3. The gem-bump checklist in `ai-pipeline.md` says to re-run `ruby_llm:upgrade` and compare the lists.
 - **`ruby_llm_queued_messages`:** `chat` (polymorphic, not null), `sender` (polymorphic), `content`, `steer` (default true).
 - **Not created:** `ruby_llm_mcp_credentials`, `ruby_llm_chat_files`, `ruby_llm_batches`, `ruby_llm_provider_files`. Nothing reads them, and the provider-files table would switch on the gem's Active Storage `after_destroy` hook.
@@ -205,7 +203,7 @@ Five migrations, all in 6a. Timestamps are set at build time, after `20261203000
   - `citations`, `server_tool_calls`, `raw_content`, `raw_reasoning` (jsonb);
   - `phase`, `continuation` (text), `finish_reason`.
   - **Index `[chat_id, created_at]`,** replacing `index_messages_on_chat_id`, because both Sure and the gem order by `created_at, id`.
-- **Random-uuid ordering.** The `order(:id).last` problem gets an upstream PR to crmne/ruby_llm changing those three lookups to `order(:created_at, :id)`, filed after spike A. Until a release has it, `Message` ids are generated as time-ordered uuid v7 (`SecureRandom.uuid_v7` in the model) and the lookup is patched in `Ai::RubyLlmInternals`, with its contract test. That's needed because old v4 rows can sort after new v7 rows.
+- **Ids stay random uuids** (`gen_random_uuid()`): every gem lookup orders by `created_at, id` first (spike A).
 
 **M3 `MoveChatHistoryToRubyLlm`** (data, SQL in batches of 1,000 chats, `down` raises `IrreversibleMigration`).
 1. **Roles:** `messages.role` becomes `user` for `UserMessage` and `assistant` for `AssistantMessage`.
@@ -219,10 +217,10 @@ Five migrations, all in 6a. Timestamps are set at build time, after `20261203000
    - one `role: tool` message per call, with `content` set to the stored `function_result` as text, linked through `result`;
    - a final assistant row with the original text and `ai_model`.
 
-   `created_at` values are spaced by microseconds so the order holds. Today's rounds are already merged into one message (#4121), so old chats replay as a single round. Their first turn after the upgrade misses the prompt cache once.
-4. **Registry:** one `ruby_llm_models` row per distinct model in `Ai::Config` (built through `Ai::ModelRegistry.sync!`, also run at boot). Each chat's `ruby_llm_model_id` comes from its last assistant `ai_model`.
+   `created_at` values are spaced by microseconds so the order holds, and a round's results follow its calls' `provider_call_id` order (the calls of a merged round share one `created_at`). Today's rounds are already merged into one message (#4121), so old chats replay as a single round. Their first turn after the upgrade misses the prompt cache once.
+4. **Registry:** one `ruby_llm_models` row per distinct model in `Ai::Config` (built through `Ai::ModelRegistry.sync!`, also run at boot). The table must never be empty: when it is, the first chat copies RubyLLM's whole bundled catalog into it (about 2,000 rows, spike A). Each chat's `ruby_llm_model_id` comes from its last assistant `ai_model`.
 5. **Errors:** `chats.reply_error` is set from `error→message` where `error` is present.
-6. **Counts and checks** are logged: messages before and after, tool calls moved, chats with errors. Spike A times it on a 10,000-message fixture.
+6. **Counts and checks** are logged: messages before and after, tool calls moved, chats with errors. Spike A: 10,000 messages in 2,500 chats move in 4.4 s, and all five migrations take 7.3 s.
 
 **M4 `RequireMessageRole`** (structural, reversible): `messages.role` set NOT NULL, with a check constraint `role IN ('system','user','assistant','tool')`.
 
@@ -244,7 +242,7 @@ All spikes run on throwaway branch `spike/chat-pr6`, in worktree `~/src/sure-ai-
 
 The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and upstream issues or PRs where they're needed.
 
-**A. Sure's real tables (2 days).** M1–M5 on a copy of the dev pod's data.
+**A. Sure's real tables (2 days). Done 2026-12-03** on seeded legacy data (19 tests on the local spike branch; the table goes into the report's part 2). Every case below passed except where noted: the uuid ordering bug isn't real (no v7 ids, patch or upstream PR); new are the catalog copy into an empty model table, the gem's default model on a chat saved before it has one, and the Responses API default on local bases. Whether local servers reuse tool-call ids, and the API contract and Dig in on migrated chats, move to spike D and 6a.
 1. **Fit with Sure's models:**
    - `acts_as_chat` with `belongs_to :user`, owner set to the family;
    - `acts_as_message` with no STI;
@@ -317,8 +315,8 @@ Screenshots go into the report. Throwaway code.
 
 ## Target design (6a unless noted)
 
-- **`Chat`.** `acts_as_chat owner: :family` (through the user), `has_many :messages, -> { order(:created_at, :id) }`. Methods: `#ask`, `#retry!`, `#stop!` (6b) and `#prompt_locals`.
-- **`Message`.** `acts_as_message`, `broadcasts:` per spike E, `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API, and time-ordered uuid v7 ids.
+- **`Chat`.** `acts_as_chat owner: :family` (through the user); the gem's `has_many :messages` already orders by `created_at, id`. `Chat.start!` builds the chat with the routed model (`Chat.new(...).with_model(...)`), since a chat saved without one gets RubyLLM's default model. `assume_model_exists` isn't stored, so the driver sets the model before every turn. Methods: `#ask`, `#retry!`, `#stop!` (6b) and `#prompt_locals`.
+- **`Message`.** `acts_as_message`, `broadcasts:` per spike E, `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API.
 - **`Ai::Conversation#respond(chat, user:)`.** Runs in `ChatResponseJob` on `ai_interactive`, in the `ai_chat` capsule. Each turn:
   1. `Ai::Router#resolve(:chat)`;
   2. the endpoint's provider slug and context, which carry the gate;
@@ -358,7 +356,6 @@ Each PR follows the stack's rules:
   - `Ai::Conversation`, `ChatAgent` and `SureTool`;
   - `converse` on `Compatible` and `Anthropic`, with a provider slug per endpoint;
   - `ChatResponseJob`, the reaper and the Sidekiq hooks;
-  - `Ai::RubyLlmInternals`;
   - throttled streaming;
   - `reply_error`;
   - the reasoning disclosure from `thinking_text`;
