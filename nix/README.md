@@ -199,13 +199,23 @@ packaging without patching this flake.
 ## Version and release tags
 
 `nix/VERSION` holds the release identity (`<upstream>+bunq.<n>`), the package
-stamps `<VERSION>+g<shortsha>` into `share/sure/.sure-version` and
-`passthru.version`, and `nix/tag-release.sh` creates the matching annotated tag:
+reports `<VERSION>+g<shortsha>` as `passthru.version`, and `nix/tag-release.sh`
+creates the matching annotated tag:
 
 ```console
 $ ./nix/tag-release.sh --dry-run   # v2026.11.30+bunq.1.g2aa969e
 $ ./nix/tag-release.sh             # refuses an uncommitted flake/nix tree
 ```
+
+`share/sure/.sure-version` deliberately holds the **calver only**
+(`2026.11.30`), not the full stamp: the application parses that file with
+`lib/calver.rb`, which wraps `Gem::Version`, and a RubyGems version accepts no
+`+`. Shipping `2026.11.30+bunq.1+g<sha>` there raises
+`ArgumentError (Malformed version number string …)` on every page that renders
+`Sure.version` — the dashboard, via `pages/dashboard/_cashflow_preview`. The fork
+identity stays in `passthru.version`/the tag and the commit travels in
+`BUILD_COMMIT_SHA` and in the backup stamp (`.sure-runtime`), which records
+`SURE_VERSION` and `SURE_COMMIT` separately.
 
 ## Source filter
 

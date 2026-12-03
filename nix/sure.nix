@@ -27,6 +27,14 @@ let
 
   fullVersion = if shortCommit == null then release else "${release}+g${shortCommit}";
 
+  # `.sure-version` is parsed by the application (`lib/calver.rb` wraps
+  # `Gem::Version`), and a RubyGems version allows no `+`: the full stamp
+  # "2026.11.30+bunq.1+g<sha>" raises `ArgumentError (Malformed version number
+  # string …)` on every page that renders `Sure.version` (the dashboard, via
+  # `pages/dashboard/_cashflow_preview`). Ship the calver only; the fork/tag
+  # identity stays in `passthru.version`, and the commit is BUILD_COMMIT_SHA.
+  appVersion = lib.head (lib.splitString "+" fullVersion);
+
   # Gems that ship payload the deployment never executes. `postInstall` runs after
   # buildRubyGem's install, so the gem keeps its spec and `lib/` (bundler can
   # still resolve it, and nothing has to be pruned from the Gemfile) while the
@@ -160,8 +168,9 @@ stdenv.mkDerivation (finalAttrs: {
     cp -a "$TMPDIR/app/Gemfile" "$TMPDIR/app/Gemfile.lock" "$TMPDIR/app/.ruby-version" "$out/share/bundle/"
 
     # Always present, even for a `path:` input where no revision exists: the
-    # migration unit writes the backup stamp from it.
-    printf '%s\n' "${fullVersion}" > "$out/share/sure/.sure-version"
+    # migration unit writes the backup stamp from it. Calver only — see
+    # `appVersion`.
+    printf '%s\n' "${appVersion}" > "$out/share/sure/.sure-version"
 
     runHook postInstall
   '';
@@ -189,6 +198,7 @@ stdenv.mkDerivation (finalAttrs: {
       release
       ;
     version = fullVersion;
+    inherit appVersion;
     inherit entrypoints;
     appRoot = "${finalAttrs.finalPackage}/share/sure";
     gemPath = "${env}/${ruby.gemPath}";
