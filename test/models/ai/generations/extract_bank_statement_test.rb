@@ -133,6 +133,14 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
 
     without_dashes = value([ [ "02-14", -24.5 ] ])   # a model's answer seen live, once read as 2 December
     assert_equal "2019-02-14", Ai::Generations::ExtractBankStatement.statement(without_dashes)[:transactions].sole[:date]
+
+    placeholders = value([ [ "XXXX-02-14", -24.5 ], [ "????-02-20", -10.0 ] ])   # Haiku's answers on the old prompt
+    assert_equal %w[2019-02-14 2019-02-20], Ai::Generations::ExtractBankStatement.statement(placeholders)[:transactions].map { _1[:date] }
+  end
+
+  test "a yearless date that parses into another year is left unresolved, not stored" do
+    extraction = value([ [ "14-02-xx", -24.5 ] ])
+    assert_nil Ai::Generations::ExtractBankStatement.statement(extraction)[:transactions].sole[:date]
   end
 
   test "a row cut at a boundary is dropped when only one side printed its year" do
