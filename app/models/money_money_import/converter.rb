@@ -31,6 +31,14 @@ class MoneyMoneyImport::Converter
   # and balances alike.
   LIABILITY_ACCOUNTABLES = %w[CreditCard Loan OtherLiability].freeze
 
+  # Joins the payee and the payment's own text, as the bunq processor does.
+  NAME_SEPARATOR = " - "
+  # entries.name is a varchar(255); the combined name has to fit it.
+  NAME_LIMIT = 255
+  NAME_ELLIPSIS = "…"
+  # A booking can carry neither a payee nor a purpose.
+  UNNAMED = "(ohne Namen)"
+
   def self.source_id(kind, rowid)
     "mm-#{kind}-#{rowid}"
   end
@@ -39,8 +47,8 @@ class MoneyMoneyImport::Converter
     @source = source
   end
 
-  # Every record, in the order Family::DataImporter needs: accounts and
-  # categories first, then the records that reference them.
+  # Every record, in the order Family::DataImporter needs: accounts,
+  # categories and merchants first, then the records that reference them.
   def records
     categories = category_records
     accounts = account_records
@@ -184,7 +192,7 @@ class MoneyMoneyImport::Converter
           "type" => "Account",
           "data" => {
             "id" => self.class.source_id("account", row["rowid"]),
-            "name" => row["name"].presence || "(ohne Namen)",
+            "name" => row["name"].presence || UNNAMED,
             "currency" => row["currency"].presence,
             "balance" => balance.to_s,
             "cash_balance" => balance.to_s,
@@ -264,6 +272,8 @@ class MoneyMoneyImport::Converter
     end
 
     def transaction_record(row)
+      name, notes = name_and_notes(row)
+
       {
         "type" => "Transaction",
         "data" => {
@@ -272,8 +282,8 @@ class MoneyMoneyImport::Converter
           "date" => date_for(row["timestamp"]),
           "amount" => sure_amount(row["amount"]),
           "currency" => row["currency"].presence,
-          "name" => row["name"].presence || "(ohne Namen)",
-          "notes" => notes_for_transaction(row),
+          "name" => name,
+          "notes" => notes,
           "category_id" => category_source_id(row["category_key"]),
           "kind" => "standard",
           # The rowid lets a later import find this booking again instead of
@@ -286,23 +296,87 @@ class MoneyMoneyImport::Converter
     end
 
     def split_line(row)
+      name, notes = name_and_notes(row)
+
       {
         "id" => self.class.source_id("transaction", row["rowid"]),
         "amount" => sure_amount(row["amount"]),
         "currency" => row["currency"].presence,
-        "name" => row["name"].presence || "(ohne Namen)",
-        "notes" => notes_for_transaction(row),
+        "name" => name,
+        "notes" => notes,
         "category_id" => category_source_id(row["category_key"])
       }
     end
 
-    def notes_for_transaction(row)
+    # MoneyMoney splits a booking into the payee (`name`) and the payment's own
+    # text (`purpose`) — the same two halves the bunq processor joins, only
+    # under different column names. Neither half is a usable title alone: the
+    # purpose is often pure bookkeeping ("Kundennummer: …"), and the payee
+    # alone collapses every invoice from one issuer into one name.
+    #
+    # A move between the account's own accounts keeps the purpose by itself:
+    # the payee there is one of our account names, which the entry's account
+    # column already says. bunq decides that case from the counterparty IBAN;
+    # MoneyMoney's bookings carry no IBAN, so the account names are the signal.
+    #
+    # When the purpose does not fit the name column, the payee stays whole and
+    # the purpose is cut, and the full text goes to the notes so nothing is
+    # lost: the cut part is exactly the invoice number a person looks for.
+    #
+    # @return [Array(String, String|nil)] the entry name and, when it had to be
+    #   cut out of the name, the full purpose for the notes
+    def entry_name(row)
+      payee = own_account?(row) ? nil : row["name"].to_s.strip
+      description = row["purpose"].to_s.strip
+
+      return [ UNNAMED, nil ] if payee.blank? && description.blank?
+      return [ description, nil ] if payee.blank?
+      # MoneyMoney's purpose is the bank's own text and often shouted in caps,
+      # while the payee is the name a person curated: keep that one.
+      return [ payee, nil ] if payee.casecmp?(description)
+      return [ payee, nil ] if description.blank?
+
+      room = NAME_LIMIT - payee.length - NAME_SEPARATOR.length
+      return [ cut(payee), description ] if room < 1
+      return [ "#{payee}#{NAME_SEPARATOR}#{description}", nil ] if description.length <= room
+
+      [ "#{payee}#{NAME_SEPARATOR}#{cut(description, room)}", description ]
+    end
+
+    # Keeps `length - 1` characters and marks the cut, so the result fits in
+    # `length`.
+    def cut(text, length = NAME_LIMIT)
+      "#{text[0, length - 1]}#{NAME_ELLIPSIS}"
+    end
+
+    def name_and_notes(row)
+      name, overflowed_purpose = entry_name(row)
+
+      [ name, notes_for_transaction(row, purpose: overflowed_purpose) ]
+    end
+
+    # The notes hold what the name cannot: the reference fields MoneyMoney keeps
+    # beside the booking, and the purpose only when the name had to cut it —
+    # otherwise the same sentence would appear twice.
+    def notes_for_transaction(row, purpose: nil)
       parts = []
-      parts << row["purpose"] if row["purpose"].present?
+      parts << purpose if purpose.present?
       parts << "Kommentar: #{row['comment']}" if row["comment"].present?
       parts << "Referenz: #{row['eref']}" if row["eref"].present?
       parts << "Mandat: #{row['mref']}" if row["mref"].present?
       parts.empty? ? nil : parts.join("\n")
+    end
+
+    # A booking's payee is one of the account's own names when it belongs to
+    # the export itself — the only "is this us?" signal a MoneyMoney booking
+    # carries. Resolved once per conversion, like the bunq processor's IBANs.
+    def own_account?(row)
+      name = row["name"].to_s.strip
+      name.present? && own_account_names.include?(name.downcase)
+    end
+
+    def own_account_names
+      @own_account_names ||= account_rows.filter_map { |row| row["name"].presence&.downcase }.to_set
     end
 
     # Sure stores an outflow as a positive amount; MoneyMoney stores it negative.
