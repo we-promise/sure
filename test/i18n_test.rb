@@ -229,18 +229,18 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
-  # The card Overview's minimum warning after a partial payment. Each locale
-  # that translates the full-statement warning carries it, with English's
-  # placeholders.
+  # The card Overview's minimum warnings after a partial payment, before and
+  # after the due date. Each locale that translates the full-statement warning
+  # carries both, with English's placeholders.
   def test_card_unpaid_warning_exists_beside_the_minimum_warning
-    key = "credit_cards.tabs.overview.unpaid_after_payment"
+    keys = %w[unpaid_after_payment unpaid_after_due_date].map { |key| "credit_cards.tabs.overview.#{key}" }
     locales = I18n.available_locales.select do |locale|
       I18n.t("credit_cards.tabs.overview.above_minimum", locale: locale, fallback: false, default: nil)
     end
     assert_includes locales, :de
 
-    english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
-    offenses = locales.filter_map do |locale|
+    offenses = keys.product(locales).filter_map do |key, locale|
+      english = I18n.t(key, locale: :en, fallback: false, default: nil).to_s
       value = I18n.t(key, locale: locale, fallback: false, default: nil)
       next "#{locale}: #{key} is missing" if value.nil?
 
