@@ -319,6 +319,19 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_equal "mm-merchant-paypal europe", row["merchant_id"]
   end
 
+  # A number the bank did give decides the case on its own. A payee that happens
+  # to match one of our account names must not turn a foreign payment into a
+  # transfer — that is the whole point of deciding from account data.
+  test "a foreign counterparty keeps the payee even when it names an own account" do
+    row = transaction_row(
+      "name" => "CHECKING", "purpose" => "Weekly shop",
+      "counterpart_account" => "DE99900000000000000000"
+    )
+
+    assert_equal "CHECKING - Weekly shop", row["name"]
+    assert_equal "mm-merchant-checking", row["merchant_id"], "a purchase keeps its merchant"
+  end
+
   # An account the family's provider connection knows but that was never added
   # to Sure is still one of their accounts: the money stayed in the house.
   test "a provider account number marks a booking as ours" do
@@ -915,6 +928,38 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "Imported tag", entry.entryable.tags.sole.name
     assert_equal "42", entry.entryable.extra.dig("bunq", "payment_id"), "the other source keeps its data"
     assert_equal "10", entry.entryable.extra.dig("moneymoney", "transaction_id")
+  end
+
+  # The wizard's decision cannot change how a booking is named: conversion runs
+  # over the whole export at upload time, so an account the person leaves out
+  # still identifies its bookings as transfers.
+  test "an account the person ignores still identifies its own bookings" do
+    rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
+    rows[:accounts][1] = rows[:accounts][1].merge("iban" => "DE222", "account" => "222")
+    rows[:transactions] = [
+      { "rowid" => 90, "local_account_key" => 1, "amount" => -30.0, "currency" => "EUR",
+        "timestamp" => 1_700_000_000, "name" => "B.O. Lorenzen", "purpose" => "Transfer to Depot",
+        "comment" => nil, "category_key" => 1, "splitted" => 0, "split_key" => nil,
+        "counterpart_account" => "DE222" }
+    ]
+    rows[:split_children] = []
+    records = MoneyMoneyImport::Converter.new(
+      MoneyMoneyImport::ConverterTest::FakeSource.new(rows)
+    ).records
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+
+    @import.prepare_account_mappings!
+    depot = @import.account_mappings.find_by!(key: "mm-account-2")
+    @import.apply_account_choices!(
+      { depot.id => { include: "false" } },
+      target_accounts: Account.where(family_id: @family.id)
+    )
+
+    @import.import!
+
+    entry = @family.entries.find_by!(name: "Transfer to Depot")
+    assert_nil entry.entryable.merchant_id, "a transfer is not a purchase"
+    assert_nil @family.accounts.find_by(name: "Depot"), "the ignored account is not imported"
   end
 
   private

@@ -420,17 +420,28 @@ class MoneyMoneyImport::Converter
     # (`transactions.account`), which is the same signal the bunq processor
     # reads off the counterparty IBAN: a counterparty that is one of the
     # export's own accounts means the row is a transfer, not a purchase — and
-    # both legs of an internal transfer match. Rows the bank gave no
-    # counterparty identifier for (MoneyMoney puts an email there for PayPal)
-    # fall back to the payee being one of the export's own account names.
+    # both legs of an internal transfer match.
+    #
+    # A booking that names an account number is decided by that number alone. If
+    # the number is not ours this is a purchase, whatever the payee happens to be
+    # called — a payee matching one of our account names must never turn a
+    # foreign payment into a transfer. Only when the bank gave no usable number
+    # (blank, or the email MoneyMoney stores for a wallet) does the payee become
+    # the signal.
     #
     # Resolved once per conversion, like the bunq processor's IBAN set.
     def own_account?(row)
       counterpart = normalize_account_number(row["counterpart_account"])
-      return true if counterpart.present? && own_account_numbers.include?(counterpart)
+      return own_account_numbers.include?(counterpart) if account_identifier?(counterpart)
 
       name = row["name"].to_s.strip
       name.present? && own_account_names.include?(name.downcase)
+    end
+
+    # Whether a counterparty value is an account number at all. A wallet is keyed
+    # by an email or handle, which identifies nothing about our own accounts.
+    def account_identifier?(value)
+      value.to_s.match?(/\d{3}/)
     end
 
     def own_account_names
@@ -447,7 +458,7 @@ class MoneyMoneyImport::Converter
 
         (from_export + @provider_own_account_numbers)
           .filter_map { |value| normalize_account_number(value) }
-          .select { |value| value.match?(/\d{3}/) }
+          .select { |value| account_identifier?(value) }
           .to_set
       end
     end
