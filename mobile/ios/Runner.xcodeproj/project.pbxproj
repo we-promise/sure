@@ -90,6 +90,7 @@
 		F6CE4F0F9634E07A65072858 /* Assets.xcassets */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		6F0E2C4B9A1D3E5F70812A3B /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		40D46D73BC6B36D487DC62B6 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+		E07E3465949F2B367B7F9649 /* SureWidget.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = SureWidget.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -200,6 +201,7 @@
 				0582B86B352FE231DEBFD71C /* RefreshAccountsIntent.swift */,
 				F6CE4F0F9634E07A65072858 /* Assets.xcassets */,
 				A6E1631109399EF875E7E18E /* Info.plist */,
+				E07E3465949F2B367B7F9649 /* SureWidget.xcconfig */,
 				D7FDA696E21EBB2637B57B3A /* SureWidget.entitlements */,
 				40D46D73BC6B36D487DC62B6 /* Localizable.xcstrings */,
 			);
@@ -687,11 +689,12 @@
 		};
 		164A59375541E8B64BBEBBDB /* Profile */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = E07E3465949F2B367B7F9649 /* SureWidget.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SureWidget/SureWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = C8WT3YC922;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SureWidget/Info.plist;
@@ -702,7 +705,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = am.sure.mobile.SureWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -716,11 +719,12 @@
 		};
 		1EDB48BE2427144ED8AF4388 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = E07E3465949F2B367B7F9649 /* SureWidget.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SureWidget/SureWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = C8WT3YC922;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SureWidget/Info.plist;
@@ -731,7 +735,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = am.sure.mobile.SureWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
@@ -745,11 +749,12 @@
 		};
 		B91A5226C722018050C40093 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = E07E3465949F2B367B7F9649 /* SureWidget.xcconfig */;
 			buildSettings = {
 				CLANG_ENABLE_OBJC_WEAK = NO;
 				CODE_SIGN_ENTITLEMENTS = SureWidget/SureWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = C8WT3YC922;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = SureWidget/Info.plist;
@@ -760,7 +765,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
 				PRODUCT_BUNDLE_IDENTIFIER = am.sure.mobile.SureWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
