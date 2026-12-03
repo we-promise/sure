@@ -278,6 +278,22 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "actual_360", valid.day_count_convention
   end
 
+  test "imports a credit card without a due offset it would refuse" do
+    offsets = { "Text" => "abc", "Fraction" => "21.5", "Zero" => 0, "Too Late" => 61, "Latest" => "60" }
+    ndjson = build_ndjson(offsets.map do |name, offset|
+      { type: "Account", data: { id: "card-offset-#{name}", name: "#{name} Offset Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", due_days_after_close: offset, apr: "19.9" } } }
+    end)
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    offsets.keys.without("Latest").each do |name|
+      card = @family.accounts.find_by!(name: "#{name} Offset Card").accountable
+      assert_nil card.due_days_after_close, name
+      assert_equal BigDecimal("19.9"), card.apr, name
+    end
+    assert_equal 60, @family.accounts.find_by!(name: "Latest Offset Card").accountable.due_days_after_close
+  end
+
   test "keeps the nested accountable subtype when the account has no top-level subtype" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "a1", name: "Nested", balance: "0", currency: "USD", accountable_type: "Depository", accountable: { subtype: "savings" } } },
