@@ -70,15 +70,19 @@ class RetirementPlansController < ApplicationController
     # failure part-way leaves none of them behind. Two saves of a saved plan
     # at once queue on its row lock, so the second replaces the first's
     # funding links rather than adding to them; the lock reloads, so it is
-    # taken before the settings are assigned. Two first saves at once race
-    # on the one-plan-per-user index; the one that loses saves onto the plan
-    # the other created.
+    # taken before the settings are assigned, and the assets are converted
+    # before it, so a provider call for a missing rate is not made under it.
+    # Two first saves at once race on the one-plan-per-user index; the one
+    # that loses saves onto the plan the other created.
     def save_settings
+      as_of = Date.current
+      @retirement_plan.convert_assets(as_of: as_of)
+
       RetirementPlan.transaction do
-        @retirement_plan.lock! if @retirement_plan.persisted?
+        @retirement_plan.lock!
         @retirement_plan.update(retirement_plan_params) || raise(ActiveRecord::Rollback)
         replace_funding_links
-        @retirement_plan.seed_streams!(as_of: Date.current)
+        @retirement_plan.seed_streams!(as_of: as_of)
         true
       end
     rescue ActiveRecord::RecordNotUnique
