@@ -21,6 +21,42 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
+  test "a budget filter shows as a badge, rides along with the search form and clears like any other" do
+    budget = budgets(:one)
+
+    get transactions_url(q: { budget_id: budget.id })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li", text: /Budget: #{Regexp.escape(budget.name)}/
+    assert_select "#transactions-search input[type=hidden][name='q[budget_id]'][value=?]", budget.id
+
+    delete clear_filter_transactions_url(param_key: "budget_id", param_value: budget.id, q: { budget_id: budget.id })
+
+    assert_redirected_to transactions_url(filter_cleared: "1")
+  end
+
+  test "a budget filter for a budget the user cannot see is dropped" do
+    family = @user.family
+    family.update!(personal_budgets: true)
+    month = 2.months.ago
+    hidden_budget = family.budgets.create!(user: users(:family_member), start_date: month.beginning_of_month.to_date,
+      end_date: month.end_of_month.to_date, budgeted_spending: 100, currency: "USD")
+    pending = create_transaction(account: accounts(:depository), amount: 25, date: month.to_date, name: "Synthetic pending row")
+    pending.transaction.update!(extra: { plaid: { pending: true } })
+
+    get transactions_url(q: { budget_id: hidden_budget.id, start_date: month.beginning_of_month.to_date, end_date: month.end_of_month.to_date })
+
+    assert_response :success
+    assert_select "#transaction-search-filters li", text: /Budget:/, count: 0
+    assert_select "#transactions-search input[name='q[budget_id]']", count: 0
+    assert response.body.include?("Synthetic pending row"), "the unscoped list still shows the pending row"
+
+    get transactions_url(q: { budget_id: "not-a-budget" })
+
+    assert_response :success
+    assert_select "#transactions-search input[name='q[budget_id]']", count: 0
+  end
+
   test "show disables the calculator and operator buttons of a locked amount" do
     entry = create_transaction(amount: 100, name: "Linked", account: accounts(:depository))
     entry.update!(external_id: "bank-123", source: "plaid")
@@ -1220,7 +1256,7 @@ end
       transfer_outflow_money: Money.new(0, "USD")
     )
 
-    Transaction::Search.expects(:new).with(family, filters: {}, accessible_account_ids: [ account.id ]).returns(search)
+    Transaction::Search.expects(:new).with(family, filters: {}, accessible_account_ids: [ account.id ], budget: nil).returns(search)
     search.expects(:totals).once.returns(totals)
 
     get transactions_url
@@ -1245,7 +1281,7 @@ end
       transfer_outflow_money: Money.new(0, "USD")
     )
 
-    Transaction::Search.expects(:new).with(family, filters: { "categories" => [ "Food" ], "types" => [ "expense" ] }, accessible_account_ids: [ account.id ]).returns(search)
+    Transaction::Search.expects(:new).with(family, filters: { "categories" => [ "Food" ], "types" => [ "expense" ] }, accessible_account_ids: [ account.id ], budget: nil).returns(search)
     search.expects(:totals).once.returns(totals)
 
     get transactions_url(q: { categories: [ "Food" ], types: [ "expense" ] })
@@ -1269,7 +1305,7 @@ end
       transfer_outflow_money: Money.new(3000, "USD")
     )
 
-    Transaction::Search.expects(:new).with(family, filters: { "types" => [ "transfer" ] }, accessible_account_ids: [ account.id ]).returns(search)
+    Transaction::Search.expects(:new).with(family, filters: { "types" => [ "transfer" ] }, accessible_account_ids: [ account.id ], budget: nil).returns(search)
     search.expects(:totals).once.returns(totals)
 
     get transactions_url(q: { types: [ "transfer" ] })
