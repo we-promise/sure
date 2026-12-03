@@ -106,6 +106,11 @@ class CreditCard < ApplicationRecord
     minimum_payment ? Money.new(minimum_payment, account.currency) : nil
   end
 
+  # A percentage rule that can ask for a payment; a 0% rule with no floor never does.
+  def percentage_minimum?
+    minimum_payment_percent.present? && (minimum_payment_percent.positive? || minimum_payment_floor.to_d.positive?)
+  end
+
   # The minimum due on a statement of `balance`. With a percentage set it is
   # that share of the balance, truncated to the cent as banks print it, raised
   # to the floor but never above the balance; a 0% minimum with no floor is no

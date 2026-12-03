@@ -1741,6 +1741,24 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview has no unknown minimum for a 0% rule with no floor" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 0, minimum_payment_floor: nil)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", count: 0
+    end
+  end
+
   test "credit card overview shows the bank's minimum when the statement is unknown" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)

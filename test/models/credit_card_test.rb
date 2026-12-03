@@ -1618,6 +1618,23 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(44.84, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
   end
 
+  test "a percentage minimum can ask for a payment unless it is 0% with no floor" do
+    card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
+    assert_not card.percentage_minimum?, "no rule"
+
+    card.update!(minimum_payment_percent: 0, minimum_payment_floor: nil)
+    assert_not card.percentage_minimum?, "0% with no floor"
+
+    card.update!(minimum_payment_floor: 0)
+    assert_not card.percentage_minimum?, "0% with a zero floor"
+
+    card.update!(minimum_payment_floor: 20)
+    assert card.percentage_minimum?, "0% with a floor"
+
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: nil)
+    assert card.percentage_minimum?, "2% with no floor"
+  end
+
   test "a Plaid minimum without a readable statement date gives way to the percentage" do
     statement = Money.new(BigDecimal("2242.12"), "USD")
     [ nil, "not-a-date" ].each_with_index do |issued_on, index|
