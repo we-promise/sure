@@ -368,7 +368,7 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     get import_url(import)
     assert_select "form[action=?]", pdf_import_ai_processing_path(import), count: 0
 
-    import.update!(status: :importing)
+    import.update!(status: :importing, claim: "read")
     get import_url(import)
     assert_select "button", text: I18n.t("imports.pdf_import.stop")
 
