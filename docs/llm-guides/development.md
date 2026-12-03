@@ -29,6 +29,7 @@ only when that environment work has been explicitly requested. In particular,
 | JavaScript/TypeScript lint / fix | `npm run lint` / `npm run lint:fix` |
 | Biome formatting check / fix | `npm run format:check` / `npm run format` |
 | Security analysis | `bin/brakeman --no-pager` |
+| Ruby dependency audit | `bundle exec bundler-audit check --update` |
 
 Lookbook is mounted at `/design-system` outside production; see
 [`config/routes.rb`](../../config/routes.rb). Letter Opener supports development
@@ -51,6 +52,12 @@ PR creation; the full suite is also required to be green before pushing.
 Inspect autocorrections before committing; keep the diff focused. Record checks
 and any failures accurately. Focused tests help during development but do not
 replace the required full pre-PR suite.
+
+The Ruby CI security job also runs `bundle exec bundler-audit check --update`.
+Unlike Brakeman (application-code analysis), this checks locked gem versions
+against ruby-advisory-db, refreshing the database on each run. Advisory matches
+and database-update failures fail the job. Fix affected dependencies rather than
+adding blanket ignores; a version match still needs application-specific triage.
 
 CI has its own executable definition in [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml)
 and callers. Its unit and system jobs are separate; CI runs system tests even though

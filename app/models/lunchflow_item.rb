@@ -1,5 +1,5 @@
-class LunchflowItem < ApplicationRecord
-  include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
+class LunchflowItem < ProviderItem
+  include Provided, Encryptable, DestroyableLater
 
   DEFAULT_BASE_URL = "https://lunchflow.app/api/v1".freeze
 
@@ -26,15 +26,25 @@ class LunchflowItem < ApplicationRecord
   scope :syncable, -> { active }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(api_key: [ nil, "" ]) }
 
-  def import_latest_lunchflow_data
+  # The family's credentialed connection with this id, or its only one.
+  def self.resolve_for(family:, lunchflow_item_id: nil)
+    normalized_id = lunchflow_item_id.to_s.strip.presence
+    return family.lunchflow_items.active.with_credentials.find_by(id: normalized_id) if normalized_id.present?
+
+    credentialed_items = family.lunchflow_items.active.with_credentials.ordered
+    credentialed_items.first if credentialed_items.one?
+  end
+
+  def import_latest_lunchflow_data(sync_start_date: nil)
     provider = lunchflow_provider
     unless provider
       Rails.logger.error "LunchflowItem #{id} - Cannot import: Lunchflow provider is not configured (missing API key)"
       raise StandardError.new("Lunchflow provider is not configured")
     end
 
-    LunchflowItem::Importer.new(self, lunchflow_provider: provider).import
+    LunchflowItem::Importer.new(self, lunchflow_provider: provider, sync_start_date: sync_start_date).import
   rescue => e
     Rails.logger.error "LunchflowItem #{id} - Failed to import data: #{e.message}"
     raise

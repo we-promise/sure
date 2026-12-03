@@ -258,6 +258,24 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # Each settings page keeps its strings in views/settings/<page>/<locale>.yml.
+  # The shared views/settings/<locale>.yml holds only what spans pages (the nav,
+  # search, avatar field), the same sections as en.yml, so a page's strings in
+  # one locale can't end up where its other locales aren't.
+  def test_shared_settings_locale_files_hold_only_shared_sections
+    settings_dir = File.expand_path("../config/locales/views/settings", __dir__)
+    shared_sections = YAML.load_file(File.join(settings_dir, "en.yml")).dig("en", "settings").keys
+
+    Dir[File.join(settings_dir, "*.yml")].sort.each do |file|
+      locale = File.basename(file, ".yml")
+      translations = YAML.load_file(file, aliases: true).fetch(locale)
+
+      assert_equal [ "settings" ], translations.keys, "#{file} must hold only settings.*"
+      assert_empty translations["settings"].keys - shared_sections,
+                   "#{file} holds page sections; move them to views/settings/<page>/#{locale}.yml"
+    end
+  end
+
   private
     # { "months_saved.one" => "...", ... } for UI.account.chart.loan in one locale.
     def loan_chart_leaves(locale)

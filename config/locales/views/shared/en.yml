@@ -31,6 +31,10 @@ en:
       operator_subtract: Subtract
       operator_multiply: Multiply
       operator_divide: Divide
+      operator_equals: Calculate
+      calculator_show: Show calculator
+      calculator_hide: Hide calculator
+      expression_placeholder: e.g. %{example}
     exchange_rate_tabs:
       calculate_rate_tab: Calculate FX rate
       convert_tab: Convert with FX rate
