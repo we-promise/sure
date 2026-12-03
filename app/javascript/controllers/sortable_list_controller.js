@@ -99,7 +99,10 @@ export default class extends Controller {
       });
     }
     document.removeEventListener("turbo:morph", this.refreshSavedOrder);
-    this.#allowPrefetch();
+    // A row held here is gone with the list, but a keyboard move still being
+    // saved keeps prefetching paused until it settles.
+    this.keyboardGrabbedElement = null;
+    this.#allowPrefetchWhenIdle();
     this.stopAutoscroll();
     this.cancelHold();
   }

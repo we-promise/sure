@@ -170,6 +170,36 @@ class SortableListTest < ApplicationSystemTestCase
     assert_equal [ keys.second, keys.first, *keys.drop(2) ], section_keys
   end
 
+  test "prefetching stays paused when the list leaves the page before a keyboard move is saved" do
+    sign_in @user
+    keys = section_keys
+    page.execute_script(<<~JS)
+      const originalFetch = window.fetch;
+      window.fetch = (url, init) => {
+        if (init?.method !== "PATCH") return originalFetch(url, init);
+        return new Promise((resolve) => { window.finishSave = () => resolve(new Response(null, { status: 204 })); });
+      };
+      window.prefetchBlocked = () => {
+        const event = new CustomEvent("turbo:before-prefetch", { cancelable: true });
+        document.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+    JS
+
+    find("section[data-section-key='#{keys.first}']").send_keys(:enter)
+    page.send_keys(:arrow_down)
+    page.send_keys(:enter)
+    assert page.evaluate_script("typeof window.finishSave === 'function'"), "the move started a save"
+
+    # The page is replaced while the save is still on its way.
+    page.execute_script(%(document.querySelector("[data-controller~='sortable-list']").remove()))
+    assert page.evaluate_script("window.prefetchBlocked()"), "prefetching resumed before the move was saved"
+
+    page.execute_script("window.finishSave()")
+    wait_until { !page.evaluate_script("window.prefetchBlocked()") }
+    assert_not page.evaluate_script("window.prefetchBlocked()"), "prefetching stayed paused after the save"
+  end
+
   private
     def section_keys
       all("section[data-section-key]").map { |section| section["data-section-key"] }
