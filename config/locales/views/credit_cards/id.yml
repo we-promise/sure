@@ -59,8 +59,8 @@ id:
         balance_carried_label: Sisa saldo terutang
         charges: Beban biaya
         estimated_interest_label: Estimasi bunga
-        interest_if_not_paid_by: "%{amount} jika tidak dibayar penuh sebelum %{date}"
-        interest_not_paid_by: "%{amount}, tidak dibayar penuh sebelum %{date}"
+        interest_if_not_paid_by: "%{amount} jika tidak dibayar penuh paling lambat %{date}"
+        interest_not_paid_by: "%{amount}, tidak dibayar penuh paling lambat %{date}"
         interest_if_not_paid: "%{amount} jika tagihan tidak dibayar penuh"
         interest_residual: "%{amount}, bunga sisa dari tagihan sebelumnya yang tidak dibayar penuh"
         daily_rate_label: Suku bunga harian
