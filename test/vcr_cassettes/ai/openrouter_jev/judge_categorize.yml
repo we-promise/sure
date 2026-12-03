@@ -47,10 +47,6 @@ http_interactions:
       - gen-dec-1794482016-QNa7XwUvaG6IXsglO0ev
       X-Provider-Name:
       - Parallel
-      Set-Cookie:
-      - __cf_bm=B0cN7EqYLIo6JJLJ9bGSQkkKLsE4N.SrdKW5HcFl4OU-1794482016.5114186-1.0.1.1-bUEGES_RL7N9bqM48T1PfwsX7tBEuqTACnU0uoO2LQfyWHjSjWQeJKSLdPRMnDuou3KfZxHvN6OzSA.2zVIFpyrRmxVni8knWaHUBwEo7tIs.I8aAlcKTtQ8sEbXnrvl;
-        HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=openrouter.ai;
-        Expires=Thu, 12 Nov 2026 11:43:37 GMT
       Permissions-Policy:
       - payment=(self "https://checkout.stripe.com" "https://connect-js.stripe.com"
         "https://js.stripe.com" "https://*.js.stripe.com" "https://hooks.stripe.com")
@@ -116,10 +112,6 @@ http_interactions:
       - gen-dec-1794482016-GT0Zfkmz2kpGBbXgP8Bj
       X-Provider-Name:
       - Parallel
-      Set-Cookie:
-      - __cf_bm=ZRDX8eJLdu9Iy52GabOHgSnM9JZUQfrdRYjo84udCIo-1794482016.5065703-1.0.1.1-NRNTkC6M0KoOFb9Qdaozl.FVX3SqxzxncCXql_dgf9AlBWYw.bOj1qLvBCHNcyI5jdWqiUr.pJxmQc.HCpaugKVu0rBNwoh1fWyA5dew_iZ6Rvr.YyN5mz_XtoJQTREh;
-        HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=openrouter.ai;
-        Expires=Thu, 12 Nov 2026 11:43:37 GMT
       Permissions-Policy:
       - payment=(self "https://checkout.stripe.com" "https://connect-js.stripe.com"
         "https://js.stripe.com" "https://*.js.stripe.com" "https://hooks.stripe.com")

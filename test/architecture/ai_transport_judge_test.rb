@@ -16,6 +16,7 @@ class AiTransportJudgeTest < ActiveSupport::TestCase
   OPENROUTER_QUESTIONS = { category: { type: :choice, instructions: "Which category fits?", options: OPENROUTER_OPTIONS } }.freeze
 
   setup do
+    Setting.ai_local_chat_first = true
     @family = families(:dylan_family)
     Ai::Transport::Base.any_instance.stubs(:retry_delay).returns(0)
   end
@@ -198,6 +199,27 @@ class AiTransportJudgeTest < ActiveSupport::TestCase
     assert_equal 1, rows.map(&:call_id).uniq.size
     assert_equal [ 120, 120 ], rows.map(&:prompt_tokens), "the billed tokens stay on the failed row (crmne/ruby_llm#1614)"
     assert rows.none? { _1.metadata["tokens_unknown"] }
+  end
+
+  test "refuses questions built from a Proc" do
+    questions = { category: { type: :choice, instructions: "Which?", options: -> { OPTIONS } } }
+
+    assert_raises(ArgumentError) { judge({ "txn_1" => { description: "x" } }, questions:) }
+  end
+
+  test "one judge.ai event per batch, without the states" do
+    stub_jev(answer("Salary", 0.9))
+    events = []
+    subscription = ActiveSupport::Notifications.subscribe("judge.ai") { events << _1.payload }
+
+    judge({ "txn_1" => { description: "ACME PAYROLL" }, "txn_2" => { description: "ACME PAYROLL" } })
+
+    assert_equal 1, events.size
+    assert_equal 2, events.first.dig(:request, :items)
+    assert_not_includes events.first[:request].to_s, "ACME"
+    assert_equal "Salary", events.first.dig(:output, "txn_1", :category, :choice)
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscription)
   end
 
   test "every request of the fan-out writes a usage row with the call's id" do

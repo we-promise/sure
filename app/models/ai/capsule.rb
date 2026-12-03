@@ -1,12 +1,16 @@
 # Where AI calls may run: inside a job on one of the AI queues, which only the worker's AI
 # capsules poll, so no model call holds a Puma thread or skips the queue that puts chat first.
 #
-# ApplicationJob marks a job as inside when its queue is an AI queue. The mark is fiber storage,
-# like Ai::CallContext, so threads the job starts (Jev's parallel requests) inherit it.
+# ApplicationJob marks a job as inside when its queue is an AI queue, and as on the wrong queue
+# otherwise. The mark is fiber storage, like Ai::CallContext, so threads the job starts (Jev's
+# parallel requests) inherit it.
 #
 # `check!` is for the transports: in development and test it raises when a call is made anywhere
-# else. In production it does nothing, since a call that slipped through is slower, not wrong.
-# Evals and the console opt out with `outside { }`.
+# else. Nothing calls it yet: some web-thread calls remain.
+# `check_job!` is its half for jobs, on now: every transport call runs it, so a job on any other
+# queue that calls a model raises in development and test. In production neither raises, since a
+# call that slipped through is slower, not wrong; `check_job!` logs it, and the call runs in the
+# prompt lane (ApplicationJob). Evals and the console opt out with `outside { }`.
 module Ai::Capsule
   # A bug, not a model failure, so it isn't an Ai::Error that the plumbing rescues.
   class Violation < StandardError; end
@@ -15,9 +19,9 @@ module Ai::Capsule
 
   def inside? = Fiber[:ai_capsule] == :inside
 
-  # Marks the block as inside when `queue` is an AI queue.
+  # Marks the block as inside when `queue` is an AI queue, and as on the wrong queue otherwise.
   def within(queue, &block)
-    Ai::Routes.ai_queues.include?(queue.to_s) ? mark(:inside, &block) : yield
+    mark(Ai::Routes.ai_queues.include?(queue.to_s) ? :inside : :wrong_queue, &block)
   end
 
   # Passes `check!` without being inside, for code that calls a model deliberately outside a job.
@@ -36,9 +40,18 @@ module Ai::Capsule
 
   def check!
     return unless Rails.env.local?
-    return if Fiber[:ai_capsule]
+    return if inside? || Fiber[:ai_capsule] == :outside
 
     raise Violation, "An AI call ran outside the AI capsule. Run it in a job on an AI queue (Ai::Routes.queue_for)."
+  end
+
+  def check_job!
+    return unless Fiber[:ai_capsule] == :wrong_queue
+
+    message = "An AI call ran in a job outside the AI queues. Queue the job with Ai::Routes.queue_for."
+    raise Violation, message if Rails.env.local?
+
+    Rails.logger.warn("[Ai::Capsule] #{message}")
   end
 
   def mark(state)

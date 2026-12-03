@@ -142,6 +142,24 @@ class RecurringTransaction::SuggestionTest < ActiveSupport::TestCase
     assert_nil pending.error
   end
 
+  test "the job's one step ends the run, answered or stopped before it starts" do
+    requests = stub_provider(raw(name: "Gym"))
+    stopped = fill_suggestion.tap { _1.update!(status: :cancelled) }
+    answered = fill_suggestion
+
+    [ answered, stopped ].each do |suggestion|
+      args = ai_run_args(:bill_setup, ids: [ suggestion.id ], family: @family, id: suggestion.id)
+      Ai::GenerationJob.perform_now(:bill_setup, args)
+
+      assert_not Ai::GenerationRun.exists?(args[:run_id])
+    end
+
+    assert_no_enqueued_jobs only: Ai::GenerationJob
+    assert_equal 1, requests.size
+    assert answered.reload.complete?
+    assert stopped.reload.cancelled?
+  end
+
   test "the answer is broadcast as a frame pointing at the stored result" do
     stub_provider(raw(name: "Gym"))
     suggestion = fill_suggestion

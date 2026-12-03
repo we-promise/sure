@@ -41,8 +41,8 @@ module Ai::Sequencer
     end
   end
 
-  # The check a request makes once it has a place at a gate, before it's sent (§12's cancel
-  # point): when it answers true, the request raises Ai::Error::Cancelled instead.
+  # The generation's cancel check, which a request makes once it has a place at a gate, before
+  # it's sent: when it answers true, the request raises Ai::Error::Cancelled instead.
   def cancelled = Fiber[:ai_cancelled]
 
   def cancellable(check)
@@ -58,11 +58,13 @@ module Ai::Sequencer
   end
 
   # The gate of a local endpoint's host, shared by every endpoint on that host, or nil for a cloud
-  # endpoint, which has none. Servers on one host's ports (a chat model and an embedding model, say)
-  # share its GPU, so they share one gate, as many places as the smallest of them has slots. Each
-  # server is asked for its slots when first seen and again after RESIZE_AFTER.
+  # endpoint, which has none, and for every endpoint unless Setting.ai_local_chat_first is on:
+  # without it a local server queues requests itself, as it would for any other client. Servers
+  # on one host's ports (a chat model and an embedding model, say) share its GPU, so they share
+  # one gate, as many places as the smallest of them has slots. Each server is asked for its
+  # slots when first seen and again after RESIZE_AFTER.
   def gate_for(endpoint)
-    return unless endpoint.local?
+    return unless endpoint.local? && Setting.ai_local_chat_first
 
     sized = GATES[host_key(endpoint)]
     server = sized&.servers&.[](server_key(endpoint))
@@ -114,8 +116,11 @@ module Ai::Sequencer
   end
 
   # The local endpoint a user's chat route uses, whose gate chat takes and whose host the typing
-  # hold keeps free. Nil for a cloud model, an external assistant (it calls its own models) or no chat.
+  # hold keeps free. Nil for a cloud model, an external assistant (it calls its own models), no
+  # chat, or without Setting.ai_local_chat_first, when chat takes no gate.
   def chat_endpoint(user)
+    return unless Setting.ai_local_chat_first
+
     endpoint = chat_route(user)&.endpoint
     endpoint if endpoint&.local? && !endpoint.agent?
   end
@@ -144,12 +149,13 @@ module Ai::Sequencer
   # the typing hold. Around one request, never a turn, so a tool's own AI call can have the place.
   # `on_place` gets the seconds the request waited for it; the reply counts as waiting until it returns.
   def hold_for_chat(endpoint, user:, reply:, on_place:)
-    if endpoint.nil?
+    gate = endpoint && gate_for(endpoint)
+    if gate.nil?
       on_place.call(0)
       return yield
     end
 
-    gate_for(endpoint).hold(:interactive, feature: "chat", job: reply, on_place:) do
+    gate.hold(:interactive, feature: "chat", job: reply, on_place:) do
       ChatReservation.release([ endpoint ], user:)
       yield
     end

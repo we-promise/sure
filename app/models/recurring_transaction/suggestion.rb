@@ -36,13 +36,19 @@ class RecurringTransaction::Suggestion < ApplicationRecord
     end
   end
 
+  # The run holds just this suggestion. Reading it moves the window's cursor
+  # past it, so the job ends the run after this step instead of asking again.
   def self.from_ai_job(window:, family_id:, id:, **)
+    window.take_matching { |ids| where(id: ids, family_id:).pending.pluck(:id) }
     find_by!(id:, family_id:)
   end
 
   # The requester protocol. The job rechecks consent here: the user may have
   # switched bill setup off between the click and the worker picking the job up.
+  # A suggestion stopped before its job started has nothing to ask.
   def ai_generation
+    return unless pending?
+
     availability = Ai.availability(:bill_setup, family:, user:)
     raise Ai::Error::Unavailable.new(availability.reason) unless availability.available?
 
