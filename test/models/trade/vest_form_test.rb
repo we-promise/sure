@@ -829,6 +829,21 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal 9, holding.cost_basis
   end
 
+  test "a new vest's sale for taxes is in the currency picked for its price" do
+    @account.update!(currency: "EUR")
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: Date.current, rate: 0.9)
+    form = vest_form(vested_qty: 100, price: 10, currency: "USD", manual_ticker: "VESTONLY",
+                     sold_qty: 30, sold_price: 10.5, sold_fee: 5)
+
+    assert form.save, form.errors.full_messages.to_sentence
+
+    _income, taxes, sale = Trade::VestForm.parts_of(form.entry)
+    assert_equal [ "USD" ], [ sale, sale.trade, *taxes ].map(&:currency).uniq
+    assert_equal 10.5, sale.trade.price
+    assert_equal 5, sale.trade.fee
+    assert_equal(-310, sale.amount)
+  end
+
   test "a currency the picker doesn't offer leaves a new vest in its account's currency" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, currency: "NOPE")
 
