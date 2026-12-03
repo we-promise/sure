@@ -97,11 +97,17 @@ module Family::VectorSearchable
       false
     rescue StandardError => e
       # Sidekiq/Redis can raise instead of returning false. Acceptance is then unknown: keep the
-      # bytes and mark the row so the scheduled recovery can retry the upload.
-      document.update!(status: "error", metadata: document.metadata.to_h.merge(
-        "error" => "indexing job enqueue failed: #{e.class}", "enqueue_error" => e.class.name
-      ))
-      return false
+      # bytes and mark the row so the scheduled recovery can retry the upload. A job that was
+      # accepted and has already claimed or settled the row keeps its result.
+      enqueued = document.with_lock do
+        next true unless document.status == "pending" && document.metadata.to_h["indexing_since"].blank?
+
+        document.update!(status: "error", metadata: document.metadata.to_h.merge(
+          "error" => "indexing job enqueue failed: #{e.class}", "enqueue_error" => e.class.name
+        ))
+        false
+      end
+      return enqueued && document
     end
     return document unless queued == false
 
@@ -136,7 +142,7 @@ module Family::VectorSearchable
       family: self
     )
 
-    metadata = document.metadata.to_h.merge("vector_store" => VectorStore.backend_name(adapter))
+    metadata = document.metadata.to_h.except("indexing_since").merge("vector_store" => VectorStore.backend_name(adapter))
 
     # A failed compensating deletion leaves an uploaded file with no store attachment. Keep its
     # id in an error row so a later remove_file, or deleting the family, can still delete it. The
@@ -166,12 +172,7 @@ module Family::VectorSearchable
   def create_document_row!(adapter, store_id, file_id, **attributes)
     family_documents.create!(**attributes)
   rescue StandardError
-    begin
-      removed = adapter.remove_file(store_id:, file_id:).success?
-    rescue StandardError => cleanup_error
-      removed = false
-    end
-    Rails.logger.warn("[Family] couldn't remove unrecorded file #{file_id}: #{cleanup_error&.class || 'unsuccessful response'}") unless removed
+    remove_unrecorded_file(adapter, store_id, file_id)
     raise
   end
 
@@ -227,12 +228,27 @@ module Family::VectorSearchable
           account_id: document.account_id,
           **attributes)
       else
-        document.update!(**attributes)
+        begin
+          document.update!(**attributes)
+        rescue StandardError
+          remove_unrecorded_file(adapter, store_id, file_id)
+          raise
+        end
         # Only a row created `processing` gets the after-create poll; a pending row updated here
         # needs its poll queued after the status write commits.
         document.poll_index_later if document.status == "processing"
         document
       end
+    end
+
+    # The provider accepted a file that no row records: nothing could delete it later.
+    def remove_unrecorded_file(adapter, store_id, file_id)
+      begin
+        removed = adapter.remove_file(store_id:, file_id:).success?
+      rescue StandardError => cleanup_error
+        removed = false
+      end
+      Rails.logger.warn("[Family] couldn't remove unrecorded file #{file_id}: #{cleanup_error&.class || 'unsuccessful response'}") unless removed
     end
 
     def remember_vector_store_cleanup
