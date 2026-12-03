@@ -40,6 +40,7 @@ class BunqItem < ProviderItem
   scope :active, -> { where(scheduled_for_deletion: false) }
   scope :ordered, -> { order(created_at: :desc) }
   scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(api_key: [ nil, "" ]) }
   # bunq binds an installation token to the API key that created it, so a rotated key
   # cannot reuse the old installation: device-server keeps answering 400 "Incorrect API
   # key or IP address". Dropping the context makes the next sync handshake from scratch

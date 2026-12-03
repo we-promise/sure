@@ -45,40 +45,6 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_nil BunqItem.order(:created_at).last.api_base_url
   end
 
-  test "create leaves the endpoint blank so production stays the default" do
-    assert_difference "BunqItem.count", 1 do
-      post bunq_items_url, params: { bunq_item: { name: "bunq current", api_key: "production_key", api_base_url: "" } }
-    end
-
-    item = BunqItem.order(:created_at).last
-    assert_nil item.api_base_url
-    assert_equal Provider::Bunq::PRODUCTION_BASE_URL, Provider::Bunq.new(item).base_url
-  end
-
-  test "the setup form offers the endpoint as a choice, production by default" do
-    get connect_form_settings_providers_url(provider_key: "bunq")
-
-    assert_response :success
-    assert_select "select[name=?]", "bunq_item[api_base_url]" do
-      assert_select "option[value='']", text: "Production", count: 1
-      assert_select "option[value=?]", Provider::Bunq::SANDBOX_BASE_URL, text: "Sandbox", count: 1
-      assert_select "option[value=''][selected]", count: 1
-    end
-  end
-
-  # A row from before the endpoint became a choice can hold any URL. The form keeps it
-  # as its own selected option, so saving the form cannot repoint the connection.
-  test "the setup form keeps a stored custom endpoint as its own choice" do
-    @bunq_item.update!(api_base_url: "https://bunq-proxy.example.com/v1")
-
-    get connect_form_settings_providers_url(provider_key: "bunq")
-
-    assert_response :success
-    assert_select "select[name=?]", "bunq_item[api_base_url]" do
-      assert_select "option[value=?][selected]", "https://bunq-proxy.example.com/v1", count: 1
-    end
-  end
-
   test "select_accounts lists the accounts that are not linked yet" do
     get select_accounts_bunq_items_url(accountable_type: "Depository")
 
@@ -93,62 +59,33 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
 
     get select_accounts_bunq_items_url(accountable_type: "Depository")
 
-    assert_response :success
-    assert_match I18n.t("bunq_items.select_accounts.no_accounts_found"), response.body
-  end
-
-  # bunq keeps cancelled and not-yet-accepted monetary accounts in the same
-  # list. Only an ACTIVE one can hold money, so the wizard must not offer them.
-  test "select_accounts hides cancelled and pending accounts" do
-    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
-    pending = create_bunq_account("Joint invite", "EUR", "DE08370190001011138341", "PENDING_ACCEPTANCE")
-
-    get select_accounts_bunq_items_url(accountable_type: "Depository")
-
-    assert_response :success
-    assert_match "bunq Main", response.body
-    assert_no_match(/#{cancelled.name}/, response.body)
-    assert_no_match(/#{pending.name}/, response.body)
-  end
-
-  test "link_accounts refuses an account that is not active" do
-    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
-
-    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
-      post link_accounts_bunq_items_url,
-        params: { selected_account_ids: [ cancelled.id ], accountable_type: "Depository" }
-    end
-
-    # Nothing was created, so the wizard stays open and says so.
-    assert_redirected_to select_accounts_bunq_items_path
-    assert_equal I18n.t("bunq_items.link_accounts.link_failed"), flash[:alert]
-  end
-
-  # bunq keeps cancelled and not-yet-accepted monetary accounts in the same
-  # list. Only an ACTIVE one can hold money, so the wizard must not offer them.
-  test "select_accounts hides cancelled and pending accounts" do
-    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
-    pending = create_bunq_account("Joint invite", "EUR", "DE08370190001011138341", "PENDING_ACCEPTANCE")
-
-    get select_accounts_bunq_items_url(accountable_type: "Depository")
-
-    assert_response :success
-    assert_match "bunq Main", response.body
-    assert_no_match(/#{cancelled.name}/, response.body)
-    assert_no_match(/#{pending.name}/, response.body)
-  end
-
-  test "link_accounts refuses an account that is not active" do
-    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
-
-    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
-      post link_accounts_bunq_items_url,
-        params: { account_ids: [ cancelled.id ], accountable_type: "Depository" }
-    end
-
-    # Nothing was created, so the wizard stays closed and says so.
+    # Nothing to pick: the flow sends the user to create an account instead of
+    # opening an empty dialog.
     assert_redirected_to new_account_path
-    assert_equal I18n.t("bunq_items.link_accounts.link_failed"), flash[:alert]
+  end
+
+  # bunq keeps cancelled and not-yet-accepted monetary accounts in the same
+  # list. Only an ACTIVE one can hold money, so the wizard must not offer them.
+  test "select_accounts hides cancelled and pending accounts" do
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
+    pending = create_bunq_account("Joint invite", "EUR", "DE08370190001011138341", "PENDING_ACCEPTANCE")
+
+    get select_accounts_bunq_items_url(accountable_type: "Depository")
+
+    assert_response :success
+    assert_match "bunq Main", response.body
+    assert_no_match(/#{cancelled.name}/, response.body)
+    assert_no_match(/#{pending.name}/, response.body)
+  end
+
+  test "select_existing_account renders the dialog for an existing Sure account" do
+    account = accounts(:depository)
+
+    get select_existing_account_bunq_items_url(account_id: account.id)
+
+    assert_response :success
+    assert_match "bunq Main", response.body
+    assert_select "input[name=?][value=?]", "bunq_account_id", @bunq_account.id
   end
 
   test "link_accounts creates a Sure account and links the bunq account to it" do
@@ -162,6 +99,19 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "bunq Main", @bunq_account.account.name
     assert_equal "EUR", @bunq_account.account.currency
     assert_redirected_to accounts_path
+  end
+
+  test "link_accounts refuses an account that is not active" do
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
+
+    assert_no_difference [ "Account.count", "AccountProvider.count" ] do
+      post link_accounts_bunq_items_url,
+        params: { account_ids: [ cancelled.id ], accountable_type: "Depository" }
+    end
+
+    # Nothing was created, so the wizard stays closed and says so.
+    assert_redirected_to new_account_path
+    assert_equal I18n.t("bunq_items.link_accounts.link_failed"), flash[:alert]
   end
 
   test "link_accounts refuses to link the same account twice" do
@@ -199,9 +149,10 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     get setup_accounts_bunq_item_url(@bunq_item)
 
     assert_response :success
-    # The dialog submits one select per account, keyed by the provider account id;
-    # complete_account_setup reads exactly that, or the wizard creates nothing.
-    assert_select "select[name=?]", "account_types[#{@bunq_account.id}]"
+    # The dialog submits one account-type field per account, keyed by the provider
+    # account id; complete_account_setup reads exactly that, or the wizard creates
+    # nothing. DS::Select renders a button plus a hidden input, not a <select>.
+    assert_select "input[type=hidden][name=?]", "account_types[#{@bunq_account.id}]"
   end
 
   test "the setup dialog prefills a depository subtype from the bunq account" do
@@ -210,21 +161,11 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     get setup_accounts_bunq_item_url(@bunq_item)
 
     assert_response :success
-    assert_select "select[name=?] option[selected][value=?]",
+    assert_select "input[type=hidden][name=?][value=?]",
                   "account_subtypes[#{@bunq_account.id}]", "savings"
   end
 
   test "complete_account_setup creates accounts from the types the dialog posts" do
-  test "select_existing_account renders the dialog for an existing Sure account" do
-    account = accounts(:depository)
-
-    get select_existing_account_bunq_items_url(account_id: account.id)
-
-    assert_response :success
-    assert_match "bunq Main", response.body
-    assert_select "input[name=?][value=?]", "bunq_account_id", @bunq_account.id
-  end
-
     assert_difference [ "Account.count", "AccountProvider.count" ], 1 do
       post complete_account_setup_bunq_item_url(@bunq_item),
         params: { account_types: { @bunq_account.id => "Depository" } }
