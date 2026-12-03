@@ -152,7 +152,7 @@ requests) inherit it. A job calls a route's transport directly; a web request as
 - **Add an AI job, not a call on the web thread.** A feature's domain requester (`Ai::Requester`)
   supplies `ai_generation`, `apply_ai`, `ai_finished` and `ai_failed` to `Ai::GenerationJob`; start
   it with `Ai::GenerationRun.enqueue(:feature, family:, ids:)`. An `Assistant::Function` that needs
-  a model declares `ai_feature :feature`, and `tools/call` hands it to `Ai::ToolJob.run`, which
+  a model declares `self.ai_feature = :feature`, and `tools/call` hands it to `Ai::ToolJob.run`, which
   writes the answer to `Ai::SharedState` for the web to poll instead of holding a thread. Health
   checks use `Ai::ProbeJob`. Never widen a cop allowlist to make a violation go away: move the call
   into the right job.
@@ -171,8 +171,10 @@ requests) inherit it. A job calls a route's transport directly; a web request as
 - **Only evals call a model outside a job**, from the command line. `Eval::GenerationClient` and
   `lib/tasks/evals.rake` wrap those runs in `Ai::Capsule.outside { ... }`. The cop
   `Sure/AiOutsideCapsule` flags that call anywhere except `app/models/eval/**` and
-  `lib/tasks/evals.rake`; its test keeps the allowlist to those paths and checks they still need
-  it. The console can use the same block deliberately.
+  `lib/tasks/evals.rake`, and flags setting the mark any other way (`within`, `enter`, `leave`,
+  `mark`, or writing `Fiber[:ai_capsule]`) everywhere but `Ai::Capsule` and, for `within`,
+  `ApplicationJob`. Its test keeps both allowlists to those paths and checks they still need
+  them. The console can use the same block deliberately.
 
 ## Generations
 

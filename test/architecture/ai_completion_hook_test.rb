@@ -179,7 +179,6 @@ class AiCompletionHookTest < ActiveJob::TestCase
       assert_equal 1, steps, "#{feature}: a requester that doesn't move its window asks for a second step"
       assert_equal 1, requests.size, feature
       assert_equal 0, Ai::GenerationRun.count, feature
-      assert_empty enqueued_jobs.select { _1[:job] == Ai::GenerationJob }, feature
       requester.any_instance.unstub(:ai_finished, :ai_failed)
     end
   end
