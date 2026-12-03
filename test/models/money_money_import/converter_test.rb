@@ -124,6 +124,7 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
   test "emits every supported record type" do
     assert_equal 2, @by_type["Account"].size
     assert_equal 4, @by_type["Category"].size, "1 group + 3 categories"
+    assert_equal 4, @by_type["Merchant"].size, "one per distinct payee"
     assert_equal 2, @by_type["Transaction"].size
     assert_equal 3, @by_type["Rule"].size, "the wildcard-only rule cannot be expressed"
     assert_equal 1, @by_type["Budget"].size
@@ -256,6 +257,7 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     row = transaction_row("name" => "CHECKING", "purpose" => "Transfer to Depot")
 
     assert_equal "Transfer to Depot", row["name"]
+    assert_nil row["merchant_id"], "a transfer is not a purchase"
   end
 
   test "a split line is named and categorized like its parent" do
@@ -268,6 +270,13 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     refute fixture_line["name"].include?(" - "), "Part B has no purpose to join"
   end
 
+  test "a split line joins a payee without a merchant of its own" do
+    parent = @by_type["Transaction"].find { |r| r["data"]["id"] == "mm-transaction-11" }
+    line = parent["data"]["split_lines"].first
+
+    assert_equal "mm-merchant-part a", line["merchant_id"]
+  end
+
   test "a split parent carries its children" do
     parent = @by_type["Transaction"].find { |r| r["data"]["name"] == "Split host - Mixed" }
 
@@ -275,6 +284,38 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_equal %w[mm-transaction-12 mm-transaction-13],
       parent["data"]["split_lines"].map { |line| line["id"] }
     assert_not parent["data"].key?("split_key")
+  end
+
+  # One merchant per distinct payee, the way a provider sync gives each payee
+  # one. Case does not make a second merchant, and neither own-account payees
+  # nor blank payees make any.
+  test "a merchant per distinct payee, deduplicated by case" do
+    rows = @by_type["Merchant"].to_h { |r| [ r["data"]["id"], r["data"]["name"] ] }
+
+    assert_equal "Shop", rows["mm-merchant-shop"]
+    assert_equal "Part A", rows["mm-merchant-part a"]
+    assert_equal 4, rows.size
+  end
+
+  test "a booking points at its merchant" do
+    shop = @by_type["Transaction"].find { |r| r["data"]["id"] == "mm-transaction-10" }
+
+    assert_equal "mm-merchant-shop", shop["data"]["merchant_id"]
+  end
+
+  test "a blank payee makes no merchant" do
+    rows = self.class.fixture_rows.deep_dup
+    rows[:transactions] = [
+      { "rowid" => 90, "local_account_key" => 1, "amount" => -1.0, "currency" => "EUR",
+        "timestamp" => 1_700_000_000, "name" => "", "purpose" => "Rechnung 42",
+        "comment" => nil, "category_key" => 1, "splitted" => 0, "split_key" => nil }
+    ]
+    rows[:split_children] = []
+
+    records = MoneyMoneyImport::Converter.new(FakeSource.new(rows)).records
+
+    assert_nil records.find { |r| r["type"] == "Transaction" }["data"]["merchant_id"]
+    assert_nil records.find { |r| r["type"] == "Merchant" }
   end
 
   # MoneyMoney matches words, so a bare literal becomes one word-boundary regex
@@ -412,6 +453,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "expense", shop.classification
     assert_nil shop.notes, "the purpose is in the name"
     assert_equal "Groceries", shop.entryable.category.name
+    assert_equal "Shop", shop.entryable.merchant.name
     assert_equal @import.id, shop.import_id
     # Family::DataImporter only assigns external_id when an ImportSession is
     # present, so this path leaves it nil; the source id is carried in the
@@ -432,6 +474,14 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal %w[Part\ A Part\ B], children.map(&:name)
     assert_equal BigDecimal("30"), parent.amount.to_d
     assert_equal [ BigDecimal("20"), BigDecimal("10") ], children.map { |c| c.amount.to_d }
+  end
+
+  test "gives each payee one family merchant" do
+    @import.import!
+
+    names = @family.merchants.order(:name).pluck(:name)
+    assert_equal [ "Part A", "Part B", "Shop", "Split host" ], names
+    assert_equal "Shop", @family.entries.find_by!(name: "Shop - Weekly shop").entryable.merchant.name
   end
 
   # Rule#assign_next_position treats 0 as "unset", and several MoneyMoney
