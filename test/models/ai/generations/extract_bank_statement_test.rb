@@ -134,8 +134,9 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
     without_dashes = value([ [ "02-14", -24.5 ] ])   # a model's answer seen live, once read as 2 December
     assert_equal "2019-02-14", Ai::Generations::ExtractBankStatement.statement(without_dashes)[:transactions].sole[:date]
 
-    placeholders = value([ [ "XXXX-02-14", -24.5 ], [ "????-02-20", -10.0 ] ])   # Haiku's answers on the old prompt
-    assert_equal %w[2019-02-14 2019-02-20], Ai::Generations::ExtractBankStatement.statement(placeholders)[:transactions].map { _1[:date] }
+    placeholders = value([ [ "XXXX-02-14", -24.5 ], [ "????-02-20", -10.0 ], [ "YYYY-02-27", -5.0 ], [ "0000-02-28", -1.0 ] ])   # answers seen on the old prompt
+    placeholders[:statement_period] = { start_date: "#{Date.current.year}-02-01", end_date: "#{Date.current.year}-02-28" }   # where the year guard can't help
+    assert_equal %w[02-14 02-20 02-27 02-28].map { "#{Date.current.year}-#{_1}" }, Ai::Generations::ExtractBankStatement.statement(placeholders)[:transactions].map { _1[:date] }
   end
 
   test "a yearless date that parses into another year is left unresolved, not stored" do

@@ -189,7 +189,7 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
     # identify a single year for the date, leave it unresolved so the checks flag it rather than
     # guessing.
     def normal_date(text, period: nil)
-      string = text.to_s.strip
+      string = text.to_s.strip.sub(/\A0000-/, "--")   # a placeholder year, not year 0
       return if string.blank?
       return Date.parse(string).iso8601 if string.match?(/(?<!\d)\d{4}(?!\d)/)
 
@@ -203,10 +203,10 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
 
     private
       # Date.parse ignores a year after --MM-DD and reads "02-14 2023" or "XXXX-02-14 2023" as
-      # 2 December of this year, so a month and day, with or without a placeholder year, is built
+      # 2 December of this year, so a month and day, with or without a placeholder year (XXXX, YYYY), is built
       # from its parts. Any other parse that lands outside the year is left unresolved.
       def in_year(string, year)
-        month_day = string.match(/\A(?:--|[X?]{4}-)?(\d\d)-(\d\d)\z/i)
+        month_day = string.match(/\A(?:--|[XY?]{4}-)?(\d\d)-(\d\d)\z/i)
         date = month_day ? Date.new(year, month_day[1].to_i, month_day[2].to_i) : Date.parse("#{string} #{year}")
         date if date.year == year
       end
