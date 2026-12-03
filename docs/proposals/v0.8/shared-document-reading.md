@@ -68,8 +68,10 @@ flowchart LR
 | DocumentFile | `feat/document-file` | `~/src/sure-document-file` | 400–600 changed lines, mostly moves | the `Pdf` namespace, and #5703's `ReceiptScan::ImageNormalizer` |
 | Shared reading | `feat/ai-document-reading` | `~/src/sure-ai-reading` | 500–800 | `Ai::PdfReading`'s fixed `extract_pdf`, and each receipt PR's own reading |
 
-Both are layers of `gh stack` #5748 (`gh stack link --base feat/ai-5077-followups …`, always
-with `--base`). The four feature PRs from the stack plan stay based on 4c and don't need them.
+**Built and open:** #6086 (DocumentFile) and #6087 (shared reading), on top of GitHub stack
+#5504 above the four feature PRs (#5892 → #5896), so #6086 is based on
+`fix/ai-suggestion-status-catchup`. Linking needs every PR in the stack, bottom to top:
+`gh stack link --base refactor/ai-plumbing 5501 … 5896 6086 6087`.
 The receipt PRs are based on the shared reading: #5703 moves to it from 4c, and #4425 merges it
 in.
 
