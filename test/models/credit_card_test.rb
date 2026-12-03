@@ -1795,6 +1795,30 @@ class CreditCardTest < ActiveSupport::TestCase
     end
   end
 
+  test "clearing the intro's end date as the form sends it, empty, ends the intro too" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    card.update!(intro_apr_expires_on: "")
+
+    card.reload
+    assert_equal BigDecimal("22.9"), card.apr
+    assert_nil card.after_intro_apr
+  end
+
+  test "an end date that is not a date is refused instead of ending the intro" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    assert_not card.update(intro_apr_expires_on: "not-a-date")
+    assert_includes card.errors[:intro_apr_expires_on], I18n.t("activerecord.errors.models.credit_card.attributes.intro_apr_expires_on.required_with_rate")
+
+    card.reload
+    assert_equal 0, card.apr
+    assert_equal BigDecimal("22.9"), card.after_intro_apr
+    assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+  end
+
   test "clearing the intro's end date and its rate after keeps the APR" do
     card = statement_card(close_day: 10, due_day: 26)
     card.update!(apr: 0, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))

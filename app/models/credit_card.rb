@@ -46,8 +46,9 @@ class CreditCard < ApplicationRecord
   validates :apr, presence: { message: :required_with_intro }, if: -> { intro_apr_expires_on.present? }
 
   # Clearing the end date removes the intro: the rate after it becomes the
-  # APR, so the card does not drop back to the intro rate.
-  before_validation :end_intro_rate, if: -> { will_save_change_to_intro_apr_expires_on? && intro_apr_expires_on.nil? }
+  # APR, so the card does not drop back to the intro rate. An end date that
+  # is not a date also casts to nil, but is refused instead.
+  before_validation :end_intro_rate, if: -> { will_save_change_to_intro_apr_expires_on? && intro_apr_expires_on.nil? && intro_apr_expires_on_before_type_cast.blank? }
 
   validates :minimum_payment_percent,
             numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 },
