@@ -33,6 +33,12 @@ class BunqItem::AccountFlow < ProviderItem::AccountFlow
     super(account: account, provider_account_id: bunq_account_id || provider_account_id)
   end
 
+  # The wizard opens on the accounts a sync imported, so opening it asks for one.
+  def preload_payload
+    import_accounts_from_api
+    super
+  end
+
   private
 
     def provider_error_class
@@ -61,9 +67,18 @@ class BunqItem::AccountFlow < ProviderItem::AccountFlow
         {
           "id" => bunq_account.id,
           "name" => bunq_account.name,
-          "currency" => bunq_account.currency
+          "currency" => bunq_account.currency,
+          "account_number" => bunq_account.account_number,
+          "bunq_account_id" => bunq_account.bunq_account_id,
+          "current_balance" => bunq_account.current_balance
         }
       end
+    end
+
+    # fetch_accounts already leaves linked accounts out, and a bunq account has no
+    # `account_id` column for the kit's default query to pluck.
+    def unlinked_available_accounts
+      accounts
     end
 
     def upsert_provider_account!(account_id, _account_data)

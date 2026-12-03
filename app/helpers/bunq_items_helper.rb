@@ -2,18 +2,22 @@
 
 module BunqItemsHelper
   # Each monetary account as a selection row: its name, then the IBAN, the
-  # balance and the account flavour the setup screen already shows.
+  # balance and the account flavour the setup screen already shows. The flow
+  # hands over the stored snapshots as hashes, which is why the fields are read
+  # by name rather than through the record.
   def bunq_account_options(accounts)
     accounts.map do |account|
+      account = account.with_indifferent_access
+
       details = [
-        account.account_number.presence || account.bunq_account_id,
-        account.currency,
-        account.current_balance && number_to_currency(account.current_balance, unit: account.currency || "")
+        account[:account_number].presence || account[:bunq_account_id],
+        account[:currency],
+        account[:current_balance] && number_to_currency(account[:current_balance], unit: account[:currency] || "")
       ]
 
       ProviderItem::AccountSelectionComponent::Option.new(
-        id: account.id,
-        name: account.name,
+        id: account[:id],
+        name: account[:name],
         metadata: details.compact_blank.join(" · ")
       )
     end
