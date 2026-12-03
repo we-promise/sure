@@ -71,6 +71,11 @@ struct WidgetAccountEntity: AppEntity {
         case "creditcard", "credit_card": return String(localized: "Credit card")
         case "otherasset", "other_asset": return String(localized: "Other asset")
         case "otherliability", "other_liability": return String(localized: "Other liability")
+        case "investment": return String(localized: "Investment")
+        case "property": return String(localized: "Property")
+        case "vehicle": return String(localized: "Vehicle")
+        case "crypto": return String(localized: "Crypto")
+        case "loan": return String(localized: "Loan")
         default: return raw.prefix(1).uppercased() + raw.dropFirst()
         }
     }

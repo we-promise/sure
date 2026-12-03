@@ -96,12 +96,22 @@ enum WidgetBridge {
 
     case "getPaydays":
       // Payday schedules per account (JSON object), as saved by setPaydays.
-      guard let dir = containerURL(),
-            let data = try? Data(contentsOf: dir.appendingPathComponent(paydaysFile)) else {
+      // Only a missing file means "none yet": a read failure is reported, so
+      // the app doesn't save over schedules it couldn't load.
+      guard let dir = containerURL() else {
+        result(FlutterError(code: "unavailable", message: "App Group container unavailable", details: nil))
+        return
+      }
+      let url = dir.appendingPathComponent(paydaysFile)
+      guard FileManager.default.fileExists(atPath: url.path) else {
         result("{}")
         return
       }
-      result(String(data: data, encoding: .utf8) ?? "{}")
+      guard let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
+        result(FlutterError(code: "read_failed", message: "paydays.json could not be read", details: nil))
+        return
+      }
+      result(text)
 
     case "setPaydays":
       // Not account data, so logout leaves it; the widget only uses it for
