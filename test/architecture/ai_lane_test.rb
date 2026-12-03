@@ -46,13 +46,13 @@ class AiLaneTest < ActiveSupport::TestCase
     end
   end
 
-  test "a job runs in its queue's lane, a legacy queue's job in the lane it moved to, other jobs in none" do
+  test "a job runs in its queue's lane, a legacy queue's job in the lane it moved to, other jobs in the prompt lane" do
     lanes = %w[ai_interactive ai_prompt ai_background ai_high_priority ai_low_priority default].to_h do |queue|
       [ queue, LaneJob.set(queue:).perform_now ]
     end
 
     assert_equal({ "ai_interactive" => :interactive, "ai_prompt" => :prompt, "ai_background" => :background,
-                   "ai_high_priority" => :interactive, "ai_low_priority" => :prompt, "default" => nil }, lanes)
+                   "ai_high_priority" => :interactive, "ai_low_priority" => :prompt, "default" => :prompt }, lanes)
   end
 
   test "a call outside any lane counts as interactive, and with_lane nests" do

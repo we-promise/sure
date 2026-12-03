@@ -59,6 +59,7 @@ class AiAgreementTest < ActionDispatch::IntegrationTest
 
   # The gate chat takes and the typing hold use the route's host; chat itself still calls a provider.
   test "chat's route is on the host of the provider chat calls, in every setup" do
+    Setting.ai_local_chat_first = true
     with_host = []
 
     SETUPS.each_key do |id|

@@ -6,6 +6,9 @@
 # A built-in chat holds its model's host, if that's local. An external assistant calls its own
 # models, which may be on any of the local hosts, so it holds new background requests off them all;
 # prompt requests still start, since the assistant's own tools may need them.
+#
+# Only with Setting.ai_local_chat_first: the hold is per host, not per family, so it suits one
+# household, not an instance many families share.
 class ChatReservation
   TARGETS = ".chat-reservation".freeze
   TTL = 60.seconds
@@ -13,6 +16,8 @@ class ChatReservation
 
   class << self
     def for(user)
+      return new([], lanes: [], user:) unless Setting.ai_local_chat_first
+
       endpoint = Ai::Sequencer.chat_endpoint(user)
       return new([ endpoint ], lanes: %i[prompt background], user:) if endpoint
 
@@ -21,11 +26,11 @@ class ChatReservation
 
     def held?(host, lane) = Ai::SharedState.read(key(host, lane)).present?
 
-    # Ends the user's own holds: the last to type on a host has its hold. Never fails the message: a
-    # hold left standing lapses by itself.
+    # Ends the user's own holds: the last to type on a host has its hold, and a hold another user
+    # wrote meanwhile stays. Never fails the message: a hold left standing lapses by itself.
     def release(endpoints, user:)
       keys = endpoints.map { Ai::Sequencer.host_key(_1) }.uniq.product(%i[prompt background]).map { key(*_1) }
-      keys.each { |key| Ai::SharedState.delete(key) if Ai::SharedState.read(key) == user&.id }
+      keys.each { |key| Ai::SharedState.delete_if(key, user&.id) }
     rescue StandardError => e
       Rails.logger.warn("ChatReservation not released: #{e.class}: #{e.message}")
     end

@@ -323,7 +323,7 @@ class Family::AutoMerchantDetectorTest < ActiveSupport::TestCase
     RuleRun.define_method(:fail_job!, real_fail_job) if real_fail_job
   end
 
-  test "a replay whose saved next job can't be queued leaves it for delivery, which carries the run on once" do
+  test "a next job lost with its worker is left for delivery, which carries the run on once" do
     use_ai_model_settings(batch_size: 1)
     ids = 3.times.map { |i| create_transaction(account: @account, name: "Shop #{i}").transaction.id }
     rule_run = RuleRun.create!(rule: rules(:one), execution_type: "manual", status: "pending", pending_jobs_count: 0,
@@ -340,11 +340,11 @@ class Family::AutoMerchantDetectorTest < ActiveSupport::TestCase
     enqueued_jobs.clear
     assert_equal 4, rule_run.reload.transactions_awaiting_ai
 
-    Ai::GenerationJob.stubs(:perform_later).returns(false)
-    ActiveJob::Base.execute(first)   # the replay can't queue step 1 either: it stays in the run's next_job
+    Ai::GenerationJob.any_instance.stubs(:enqueue).returns(false)
+    ActiveJob::Base.execute(first)   # the replay doesn't queue step 1: it stays in the run's next_job
 
     assert_equal [ 4, 2, "pending" ], rule_run.reload.values_at(:transactions_awaiting_ai, :pending_jobs_count, :status)
-    Ai::GenerationJob.unstub(:perform_later)
+    Ai::GenerationJob.any_instance.unstub(:enqueue)
     Ai::GenerationRun.update_all(updated_at: 2.hours.ago)
     Ai::GenerationDeliveryJob.perform_now
     ActiveJob::Base.execute(enqueued_jobs.shift.stringify_keys) until enqueued_jobs.empty?
