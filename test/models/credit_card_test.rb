@@ -1028,6 +1028,26 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(942.12, "USD"), summary.statement_gap, "printed 2,242.12 against 1,300 in the records"
   end
 
+  test "a printed balance with no entries or balance records behind it leaves the interest unknown" do
+    card = interest_card(close_day: 13, due_day: 27)
+    as_of = Date.new(2026, 7, 20)
+
+    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 7, 13), as_of: as_of).amount, "nothing owed and nothing printed"
+
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1200)
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 7, 15), as_of: as_of)
+    assert_nil card.statement_summary(as_of: as_of, viewer: users(:family_admin)).estimated_interest
+  end
+
+  test "a printed zero balance after a carried statement accrues nothing" do
+    card = interest_card(close_day: 13, due_day: 27)
+    stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1200)
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 0)
+
+    assert_equal 0, card.cycle_interest_money(last_close: Date.new(2026, 7, 15), as_of: Date.new(2026, 7, 20)).amount
+  end
+
   test "a balance update in the open cycle is measured from the records, not the printed bill" do
     card = statement_card(close_day: 13, due_day: 27)
     charge(card.account, Date.new(2026, 7, 1), 1000)
