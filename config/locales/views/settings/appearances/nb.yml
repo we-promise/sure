@@ -3,9 +3,25 @@ nb:
   settings:
     appearances:
       show:
-        modals_title: Modaler
-        modals_subtitle: Tilpass oppførselen til modaler
-        disable_modal_click_outside_title: Hold modaler åpne ved klikk utenfor
-        disable_modal_click_outside_description: Forhindrer at modaler lukkes ved klikk utenfor. Nyttig for å unngå å miste ulagrede endringer ved et uhell.
-        auto_generate_transaction_names_title: Generer transaksjonsnavn automatisk
+        page_title: "Utseende"
+        theme_title: "Tema"
+        theme_subtitle: "Velg et foretrukket tema for appen"
+        theme_dark: "Mørk"
+        theme_light: "Lys"
+        theme_system: "System"
+        modals_title: "Modaler"
+        modals_subtitle: "Tilpass oppførselen til modaler"
+        disable_modal_click_outside_title: "Hold modaler åpne ved klikk utenfor"
+        disable_modal_click_outside_description: "Forhindrer at modaler lukkes ved klikk utenfor. Nyttig for å unngå å miste ulagrede endringer ved et uhell."
+        transactions_title: "Transaksjoner"
+        transactions_subtitle: "Tilpass hvordan transaksjoner vises"
+        dashboard_title: "Oversikt"
+        dashboard_subtitle: "Tilpass hvordan oversikten vises"
+        dashboard_two_column_title: "Oppsett med to kolonner"
+        dashboard_two_column_description: "Vis moduler på oversikten i to kolonner på store skjermer, med bredde- og høydekontroller i toppfeltet til hver modul. Når dette er av, stables modulene i én kolonne."
+        dashboard_account_groups_title: "Vis utvidet som standard"
+        dashboard_account_groups_description: "Disse kontoseksjonene vises utvidet på oversikten og i kontosidefeltet. Du kan fortsatt skjule dem manuelt når som helst."
+        split_grouped_title: "Grupper oppdelte transaksjoner"
+        split_grouped_description: "Vis oppdelte transaksjoner gruppert under hovedtransaksjonen i transaksjonslisten. Når dette er av, vises delene som egne rader."
+        auto_generate_transaction_names_title: "Generer transaksjonsnavn automatisk"
         auto_generate_transaction_names_description: "Når navnet på en manuelt registrert transaksjon står tomt, fylles det ut fra valgt kategori og forhandler (f.eks. «Underholdning - Netflix»). Et navn kreves fortsatt hvis ingen av dem er valgt. Gjelder hele husholdningen, og påvirker bare nye transaksjoner."

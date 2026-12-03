@@ -49,7 +49,9 @@ class GoalsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[data-money-field-target=?][data-action=?]", "amount",
-                  "input->goal-form#suggestedChanged paste->money-field#pasteAmount blur->money-field#normalizeAmount"
+                  "input->goal-form#suggestedChanged paste->money-field#pasteAmount blur->money-field#normalizeAmount " \
+                  "input->money-field#updatePreview input->money-field#updateOverflow " \
+                  "scroll->money-field#updateOverflow keyup->money-field#updateOverflow click->money-field#updateOverflow"
   end
 
   test "create persists a goal with linked accounts" do

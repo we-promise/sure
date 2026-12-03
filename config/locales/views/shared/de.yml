@@ -15,6 +15,10 @@ de:
       operator_subtract: "Subtrahieren"
       operator_multiply: "Multiplizieren"
       operator_divide: "Dividieren"
+      operator_equals: "Ausrechnen"
+      calculator_show: "Rechner einblenden"
+      calculator_hide: "Rechner ausblenden"
+      expression_placeholder: "z. B. %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: FX-Kurs berechnen
       convert_tab: Mit FX-Kurs konvertieren

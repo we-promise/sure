@@ -23,6 +23,10 @@ id:
       operator_subtract: Kurang
       operator_multiply: Kali
       operator_divide: Bagi
+      operator_equals: Hitung
+      calculator_show: Tampilkan kalkulator
+      calculator_hide: Sembunyikan kalkulator
+      expression_placeholder: "mis. %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: Hitung kurs valas
       convert_tab: Konversi dengan kurs valas

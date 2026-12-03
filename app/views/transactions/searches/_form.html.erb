@@ -4,6 +4,7 @@
               method: :get,
               data: { controller: "auto-submit-form" } do |form| %>
   <%= hidden_field_tag :per_page, params[:per_page] %>
+  <%= form.hidden_field :budget_id, value: @q[:budget_id] if @q[:budget_id] %>
 
   <div class="flex gap-2 mb-4">
     <div class="grow">

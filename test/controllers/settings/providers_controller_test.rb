@@ -217,7 +217,7 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  # A panel missing from family_panel_items reports :ok forever, however badly its
+  # A panel whose items don't reach family_panel_items reports :ok forever, however badly its
   # connection is doing: compute_provider_sync_health skips any key whose items are
   # absent, so no error badge ever reaches the page.
   test "a failed monobank sync surfaces as an error on the providers page" do
@@ -688,6 +688,95 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_response :success
     assert_match(/Sync started/i, response.body)
+  end
+
+  test "every account provider but Plaid and FinanceKit has a family panel with its own partial" do
+    panels = Settings::ProvidersController::FAMILY_PANELS
+    declared = Provider::Factory.connection_declarations.map { |declaration| declaration[:key] }
+
+    assert_equal declared - %w[financekit plaid], panels.map { |panel| panel[:key] }
+    assert_equal panels.map { |panel| panel[:title] }.uniq.size, panels.size
+    panels.each do |panel|
+      assert Rails.root.join("app/views/settings/providers/_#{panel[:partial]}.html.erb").exist?, "#{panel[:key]} has no panel partial"
+    end
+  end
+
+  test "family panels keep their declared titles, turbo ids and auto-open targets" do
+    panels = Settings::ProvidersController::FAMILY_PANELS_BY_KEY
+
+    assert_equal({ key: "brex", title: "Brex", turbo_id: "brex", partial: "brex_panel" }, panels.fetch("brex"))
+    assert_equal "Fio banka", panels.fetch("fio")[:title]
+    assert_equal "trade-republic", panels.fetch("trade_republic")[:turbo_id]
+    assert_equal "manage", panels.fetch("snaptrade")[:auto_open]
+    assert_equal Provider::Factory.panel_declarations, Settings::ProvidersController::FAMILY_PANELS
+  end
+
+  test "every family panel syncs its provider's own connection model" do
+    types = Settings::ProvidersController::PANEL_SYNCABLE_TYPES
+
+    assert_equal Settings::ProvidersController::FAMILY_PANEL_KEYS.sort, types.keys.sort
+    types.each do |key, type|
+      model = type.constantize
+      assert model.method_defined?(:sync_later), "#{key} syncs a model that cannot sync"
+      assert_equal "#{key}_items", model.table_name, "#{key} syncs another provider's model"
+    end
+  end
+
+  # The sync health of a panel's connection row reads its items through
+  # family_panel_items, so a newly declared panel gets a sync status of its own.
+  test "family_panel_items hands each declared panel its own loaded items" do
+    controller = Settings::ProvidersController.new
+    keys = Settings::ProvidersController::FAMILY_PANEL_KEYS + [ "gocardless" ]
+    keys.each { |key| controller.instance_variable_set(:"@#{key}_items", [ key ]) }
+    controller.instance_variable_set(:@financekit_items, [ "financekit" ])
+
+    items = stub_const(Settings::ProvidersController, :FAMILY_PANEL_KEYS, keys) do
+      controller.send(:family_panel_items)
+    end
+
+    assert_equal keys.sort, items.keys.sort
+    items.each { |key, value| assert_equal [ key ], value, "#{key} reads another provider's items" }
+
+    without_brex = stub_const(Settings::ProvidersController, :FAMILY_PANEL_KEYS, keys - [ "brex" ]) do
+      controller.send(:family_panel_items)
+    end
+    assert_not_includes without_brex.keys, "brex"
+  end
+
+  # The page and each panel load a provider's items with the queries its adapter declares.
+  test "Bank sync and each panel load items through the declared list queries" do
+    items_for = ->(connection, list) { connection[:lists].fetch(list).call(families(:dylan_family).public_send(connection[:association])) }
+    connections = Provider::Factory.connection_declarations.select do |connection|
+      Settings::ProvidersController::FAMILY_PANEL_KEYS.include?(connection[:key])
+    end
+    assert_equal Settings::ProvidersController::FAMILY_PANEL_KEYS.sort, connections.map { |connection| connection[:key] }
+
+    get settings_providers_url
+    connections.each do |connection|
+      loaded = @controller.view_assigns["#{connection[:key]}_items"]
+      expected = items_for.call(connection, :settings_page)
+      assert_equal expected.to_sql, loaded.to_sql, connection[:key]
+      assert_equal expected.includes_values, loaded.includes_values, connection[:key]
+    end
+
+    connections.each do |connection|
+      get connect_form_settings_providers_path(provider_key: connection[:key])
+      loaded = @controller.view_assigns["#{connection[:key]}_items"]
+      expected = items_for.call(connection, :settings_panel)
+      assert_equal expected.to_sql, loaded.to_sql, connection[:key]
+      assert_equal expected.includes_values, loaded.includes_values, connection[:key]
+    end
+  end
+
+  test "POST sync for a provider without a family panel schedules nothing" do
+    Sync.where(syncable_type: "PlaidItem").delete_all
+
+    assert_no_enqueued_jobs only: SyncJob do
+      post sync_provider_settings_providers_path(provider_key: "plaid")
+    end
+
+    assert_redirected_to settings_providers_path
+    assert_nil flash[:notice]
   end
 
   test "GET show includes Interactive Brokers in bank sync providers" do
