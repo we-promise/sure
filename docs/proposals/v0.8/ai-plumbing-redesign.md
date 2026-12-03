@@ -2167,7 +2167,8 @@ embeddings, probes, Jev and a chat tool's nested call all pass through it. Until
   arrival order and can't be reordered, stays empty. For llama.cpp the health probe reads
   `total_slots` from `/props`; for other local servers it's the endpoint's `parallel_requests`
   (the field the Jev transport already has), default 1. With two or more slots, one is kept for
-  the interactive lane. Two endpoints on one host share the larger size.
+  the interactive lane. Servers on one host's ports share its GPU, so the gate has as many places as
+  the smallest of them has slots (call by @josh-sanders, 2026-12-03).
 - **Cloud endpoints have no gate.**
 
 **Rule 1: callers wait in lane order.** Interactive first, then prompt, then background, each in
@@ -2321,7 +2322,8 @@ and a PDF import.
   Each requester's `ai_cancelled?` reads its own status.
 - **Cooperative, as #2685's cancellation is: nothing is killed mid-write** (call by @josh-sanders during development of PR #4440). The
   plumbing checks it before a request passes the host's gate, between batches, and on every
-  streamed chunk. A cancelled conversation stops reading the stream and closes the connection. A request
+  streamed chunk (PR 4 checks once a request has its place; 3b sets how often a streamed chunk
+  checks). A cancelled conversation stops reading the stream and closes the connection. A request
   that isn't streamed can't be aborted once sent, so its result is discarded when it returns and
   its usage is still recorded. The UI says "Stopped. The model may still finish this request."
 - **In chat**, which has no stop today: stopping a streamed answer closes it at once (llama.cpp

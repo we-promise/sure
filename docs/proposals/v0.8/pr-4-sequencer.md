@@ -47,6 +47,8 @@ PR 4 ships as three PRs: 4a (steps 0–2), 4b (steps 3–4) and 4c (steps 5–9)
 | 4b | `ShadowJob` re-enqueued on `Busy` | skipped | a shadow run is never retried |
 | 4b | nothing | a background Jev batch that has begun on a local server finishes, in the prompt lane | one request per item: `Busy` midway lost every answer; found with Jev on Ollama |
 | 4b | nothing | `Busy` isn't logged as a failed call or traced | found in step 9: the debug log got an error each time a background job came back |
+| 4b | two endpoints on one host share the larger size | as many places as the smallest of the host's servers has slots | they share the host's GPU, so the tightest server's own queue stays empty (call by @josh-sanders, 2026-12-03) |
+| 4b | the cancel check on every streamed chunk (redesign §12) | each chunk checks the call's budget only | nothing passes a cancel check through a gate yet, and one per chunk would read the database per token; 3b, which brings the checks, decides how often (call by @josh-sanders, 2026-12-03) |
 | 4c | "ready" when the gate has waiters | also when the hold refused background work | background calls come back later instead of waiting |
 | 4c | "waiting for the model; N tasks ahead" | "Waiting in line", shown when interactive requests are ahead at the gate | chat interrupts the rest, and the gate can't count chats still in Sidekiq's queue |
 | 4c | the watchdog waits for a reply at the gate | also for one whose job is still queued with a worker polling, and every reply's time counts from its job's start, less what its requests waited for a place | call by @josh-sanders, 2026-11-25, for every model and external assistants |
