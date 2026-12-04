@@ -1,7 +1,14 @@
 <%= render DS::Dialog.new(disable_frame: !turbo_frame_request?) do |dialog| %>
   <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
   <% dialog.with_body do %>
-    <%= styled_form_with url: zakah_hawl_path, method: :patch, data: { turbo_frame: :_top } do %>
+    <%= styled_form_with model: @setting, url: zakah_hawl_path, method: :patch, data: { turbo_frame: :_top }, class: "space-y-4" do |f| %>
+      <% if @setting.errors.any? %>
+        <%= render DS::Alert.new(message: @setting.errors.full_messages.to_sentence, variant: :error) %>
+      <% end %>
+
+      <%= f.date_field :hawl_start_on, label: t(".start_on"), max: Date.current %>
+      <p class="text-xs text-secondary"><%= t(".hint") %></p>
+
       <div class="flex justify-end gap-2">
         <%= render DS::Button.new(text: t("shared.cancel"), type: :button, variant: :secondary, data: { action: "DS--dialog#close" }) %>
         <%= render DS::Button.new(text: t("zakah.save"), type: :submit) %>

@@ -44,6 +44,15 @@ class Zakah::HawlViewTest < ActionView::TestCase
     assert_includes html, I18n.t("zakah.gaps.outside_calendar_range")
   end
 
+  test "shows the found date next to the confirmed one, and links to the form" do
+    html = render_hawl(status(start_on: Date.new(2025, 6, 26), start_hijri: hijri(1447, 1, 1))
+                       .with(found_start_on: Date.new(2025, 6, 20)))
+
+    assert_select_in html, "[data-zakah-hawl=found] dd", text: "20.06.2025"
+    assert_select_in html, "[data-zakah-hawl=start] dd", text: "26.06.2025 (1 Muharram 1447 AH)"
+    assert_select_in html, "a[href='#{edit_zakah_hawl_path}'][data-turbo-frame=modal]"
+  end
+
   private
     def render_hawl(hawl) = render(partial: "zakah/hawl", locals: { hawl: hawl, rules: @rules })
 

@@ -5,10 +5,15 @@ en:
       completed_on: Hawl completed on %{date}.
       completes_on: Hawl completes on %{date}.
       edit:
-        description: Confirming your hawl start date isn't built yet. Saving changes nothing.
+        description: The day your wealth first reached the nisab. Zakah is due one Hijri year later.
+        hint: Leave it empty to remove your date.
+        start_on: Start date
         title: Your hawl
       explanation: 'Hawl: one full Hijri year your wealth must stay above the nisab.'
-      no_start_on: No start date yet.
+      found_start_on: Date found from your history
+      no_start_on: No start date yet. Confirm the day your wealth first reached the nisab.
       open_form: Confirm your hawl start date
-      start_on: Start date
+      start_on: Your start date
       title: Hawl
+      update:
+        saved: Hawl start date saved.

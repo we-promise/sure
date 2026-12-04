@@ -1,0 +1,12 @@
+---
+en:
+  activerecord:
+    attributes:
+      zakah_setting:
+        hawl_start_on: Start date
+    errors:
+      models:
+        zakah_setting:
+          attributes:
+            hawl_start_on:
+              in_future: can't be in the future

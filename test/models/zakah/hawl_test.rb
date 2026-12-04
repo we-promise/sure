@@ -31,6 +31,15 @@ class Zakah::HawlTest < ActiveSupport::TestCase
     assert_empty status.gaps
   end
 
+  test "a start date found but not confirmed is ignored; a confirmed one shows" do
+    setting = ZakahSetting.create!(user: @user, hawl_start_on: Date.new(2025, 6, 26))
+    assert_nil @hawl.status(Date.current).confirmed_start_on
+
+    setting.confirm_hawl_start(Date.new(2025, 6, 26))
+
+    assert_equal Date.new(2025, 6, 26), Zakah::Hawl.new(@user.reload).status(Date.current).confirmed_start_on
+  end
+
   test "complete from the anniversary on" do
     confirm Date.new(2025, 6, 26)
 
@@ -61,6 +70,7 @@ class Zakah::HawlTest < ActiveSupport::TestCase
   end
 
   test "an anniversary past the end of the calendar is a gap" do
+    travel_to Date.new(2077, 6, 1)
     confirm Date.new(2077, 1, 1)
 
     status = @hawl.status(Date.current)
