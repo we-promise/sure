@@ -46,12 +46,32 @@ class CoverflexEntry::ProcessorTest < ActiveSupport::TestCase
     assert_not @account.entries.exists?(external_id: "coverflex_pending-1")
   end
 
+  test "removes a previously imported movement once it is cancelled" do
+    CoverflexEntry::Processor.new(movement(id: "purchase-2", is_debit: true), coverflex_account: @coverflex_account).process
+    assert @account.entries.exists?(external_id: "coverflex_purchase-2")
+
+    cancelled = movement(id: "purchase-2", is_debit: true).merge(status: "cancelled")
+    CoverflexEntry::Processor.new(cancelled, coverflex_account: @coverflex_account).process
+
+    assert_not @account.entries.exists?(external_id: "coverflex_purchase-2")
+  end
+
+  test "uses merchant_name for the transaction name and merchant" do
+    data = movement(id: "purchase-3", is_debit: true).except(:description).merge(merchant_name: "Cantina Lda")
+
+    CoverflexEntry::Processor.new(data, coverflex_account: @coverflex_account).process
+
+    entry = @account.entries.find_by!(external_id: "coverflex_purchase-3")
+    assert_equal "Cantina Lda", entry.name
+    assert_equal "Cantina Lda", entry.transaction.merchant&.name
+  end
+
   private
 
     def movement(id:, is_debit:)
       {
         id: id,
-        status: "COMPLETED",
+        status: "confirmed",
         is_debit: is_debit,
         amount: { amount: 1234, currency: "EUR" },
         executed_at: "2026-12-01T10:00:00Z",

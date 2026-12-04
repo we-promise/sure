@@ -29,7 +29,7 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
       [
         {
           id: "purchase-1",
-          status: "COMPLETED",
+          status: "confirmed",
           is_debit: true,
           amount: { amount: 1250, currency: "EUR" },
           executed_at: "2026-12-01T10:00:00Z",

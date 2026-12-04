@@ -8,6 +8,7 @@ class DataEnrichment < ApplicationRecord
     bayes: "bayes",
     brex: "brex",
     coinstats: "coinstats",
+    coverflex: "coverflex",
     enable_banking: "enable_banking",
     fio: "fio",
     ibkr: "ibkr",
