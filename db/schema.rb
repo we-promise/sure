@@ -447,8 +447,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.date "sync_start_date"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["bunq_account_id"], name: "index_bunq_accounts_on_bunq_account_id", unique: true
-    t.index ["bunq_item_id"], name: "index_bunq_accounts_on_bunq_item_id"
+    t.index ["bunq_item_id", "bunq_account_id"], name: "index_bunq_accounts_on_bunq_item_and_account_id", unique: true
   end
 
   create_table "bunq_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

@@ -56,6 +56,25 @@ class BunqItemTest < ActiveSupport::TestCase
 
   # bunq reports cancelled and pending-acceptance monetary accounts in the same
   # list as live ones; only an ACTIVE account can become a Sure account.
+  # A joint monetary account is shared, so two connections — even of different
+  # families — can be given the same bunq account id. Uniqueness belongs to the
+  # connection, not to the whole table.
+  test "two connections can store the same bunq account id" do
+    family = families(:empty)
+    first = BunqItem.create!(family: family, name: "first", api_key: "k1")
+    second = BunqItem.create!(family: family, name: "second", api_key: "k2")
+
+    first.bunq_accounts.create!(bunq_account_id: "42", name: "Joint", currency: "EUR")
+    second.bunq_accounts.create!(bunq_account_id: "42", name: "Joint", currency: "EUR")
+
+    assert_equal 2, BunqAccount.where(bunq_account_id: "42").count
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      BunqAccount.transaction(requires_new: true) do
+        first.bunq_accounts.create!(bunq_account_id: "42", name: "Duplicate", currency: "EUR")
+      end
+    end
+  end
+
   # The API key is posted in the installation and device handshakes, so a plaintext
   # endpoint would leak it to the network path.
   test "refuses a plaintext api endpoint" do
