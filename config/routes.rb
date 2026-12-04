@@ -521,6 +521,7 @@ Rails.application.routes.draw do
     resources :account_settings, only: %i[edit update], param: :account_id
     resources :metal_prices, only: %i[index create destroy]
     resources :payments, only: %i[index create destroy]
+    resource :goal, only: :create
   end
 
   resources :goals do

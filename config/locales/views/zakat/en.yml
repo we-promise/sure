@@ -29,6 +29,12 @@ en:
         error: 'Could not save the price: %{error}'
       destroy:
         deleted: Price deleted
+    goals:
+      create:
+        name: "Zakat due %{date}"
+        created: "Savings goal created for %{amount}"
+        nothing_due: There is no zakat left to pay right now.
+        error: "Could not create the goal: %{error}"
     payments:
       index:
         title: Zakat payments
@@ -75,6 +81,11 @@ en:
         high: High confidence
         medium: Medium confidence
         low: Low confidence
+      goal:
+        title: Save for your zakat
+        description: "Create a savings goal for the %{amount} still to pay, set aside in an account you choose."
+        account: Set aside in
+        create: Create goal
       what_if:
         title: What if?
         description: Try a change and see the result. Nothing is saved.
