@@ -1741,6 +1741,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
     t.string "provider"
     t.jsonb "raw_payload"
     t.jsonb "raw_transactions_payload"
+    t.date "transactions_sync_start_date"
     t.datetime "updated_at", null: false
     t.index ["mercury_item_id", "account_id"], name: "index_mercury_accounts_on_item_and_account_id", unique: true
   end
