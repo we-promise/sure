@@ -210,6 +210,14 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_raises(Ai::Error::NotJson) { generate(json_mode: :strict) }
   end
 
+  # A bare value answers no item, so halving the batch gets the same back.
+  test "a bare JSON value is NotJson too" do
+    stub_chat(answer("null"))
+
+    error = assert_raises(Ai::Error::NotJson) { generate(json_mode: :strict) }
+    assert_equal "the answer has no JSON object or list (strict)", error.message
+  end
+
   test "the Responses API takes the strict schema and the effort as reasoning.effort" do
     requests = stub_json(RESPONSES_URL, [ 200, responses_answer(FULL) ])
     endpoint = ai_endpoint(name: "openai", preset: :openai, base_url: "https://api.openai.example.test/v1", responses_api: true)

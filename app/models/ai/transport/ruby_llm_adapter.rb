@@ -124,7 +124,7 @@ module Ai::Transport::RubyLlmAdapter
       json = parse_json(text)
       return json if json
 
-      raise Ai::Error::NotJson, "the answer isn't JSON (#{json_mode})"
+      raise Ai::Error::NotJson, "the answer has no JSON object or list (#{json_mode})"
     end
 
     def probe_chat(model, timeout: endpoint.timeout_seconds)

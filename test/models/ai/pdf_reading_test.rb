@@ -93,7 +93,7 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
   end
 
   test "an answer that isn't JSON fails the reading with the unreadable-answer reason" do
-    stub_ai(:extract_pdf, raises: Ai::Error::NotJson.new("the answer isn't JSON (none)"))
+    stub_ai(:extract_pdf, raises: Ai::Error::NotJson.new("the answer has no JSON object or list (none)"))
 
     error = assert_raises(Ai::Error::Unavailable) { reading(@bac).read(read_as: :text) }
 

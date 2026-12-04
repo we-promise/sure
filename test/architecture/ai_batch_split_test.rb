@@ -40,7 +40,7 @@ class AiBatchSplitTest < ActiveSupport::TestCase
   end
 
   test "an answer that isn't JSON at all isn't halved: each route is asked once" do
-    requests = stub_ai(raises: Ai::Error::NotJson.new("the answer isn't JSON (none)"))
+    requests = stub_ai(raises: Ai::Error::NotJson.new("the answer has no JSON object or list (none)"))
 
     result = AiTestGeneration.new(transactions: transactions(8), family: @family).call
 
@@ -52,7 +52,7 @@ class AiBatchSplitTest < ActiveSupport::TestCase
     requests = stub_ai do |request|
       ids = ids_in(request)
       raise Ai::Error::InvalidOutput, "no merchants in the answer" if ids.size == 4
-      raise Ai::Error::NotJson, "the answer isn't JSON (none)" if ids.include?("t0")
+      raise Ai::Error::NotJson, "the answer has no JSON object or list (none)" if ids.include?("t0")
 
       AiTestGeneration.answer(request)
     end
@@ -66,7 +66,7 @@ class AiBatchSplitTest < ActiveSupport::TestCase
 
   test "after one route answers in prose, the batch is halved on the route that answered in JSON" do
     requests = stub_ai do |request|
-      raise Ai::Error::NotJson, "the answer isn't JSON (none)" if request.model.name == "qwen3-8b"
+      raise Ai::Error::NotJson, "the answer has no JSON object or list (none)" if request.model.name == "qwen3-8b"
       raise Ai::Error::InvalidOutput, "no merchants in the answer" if ids_in(request).size == 4
 
       AiTestGeneration.answer(request)
