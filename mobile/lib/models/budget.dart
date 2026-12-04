@@ -221,7 +221,11 @@ class BudgetCategory {
   int get effectiveBudgetCents =>
       (displayBudgetedSpendingCents ?? 0) + (rolledOverAmountCents ?? 0);
 
-  bool get isBudgeted => effectiveBudgetCents > 0;
+  /// A carried overspend counts too: the envelope owes money, so it is
+  /// measured against that debt rather than hidden as unbudgeted.
+  bool get isBudgeted =>
+      (displayBudgetedSpendingCents ?? 0) > 0 ||
+      (rolledOverAmountCents ?? 0) != 0;
 
   /// Over budget: either spending against no budget at all, or a negative
   /// amount left (web: `any_over_budget?`). Subcategories that share their

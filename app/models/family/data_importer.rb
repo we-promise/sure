@@ -1552,14 +1552,16 @@ class Family::DataImporter
         budget_category = budget.budget_categories.find_or_initialize_by(category_id: new_category_id)
         created = budget_category.new_record?
         # Only budget_id/category_id are required. A budgeted amount or
-        # rollover flag the line leaves out (or leaves blank) keeps its current
-        # value -- both columns are NOT NULL, so assigning nil would fail the
+        # rollover/overspend flag the line leaves out (or leaves blank) keeps
+        # its current value -- these columns are NOT NULL, so assigning nil would fail the
         # save; a new row with no amount budgets 0.
         rollover = ActiveModel::Type::Boolean.new.cast(data["rollover_enabled"])
+        carry_overspend = ActiveModel::Type::Boolean.new.cast(data["carry_overspend"])
         budget_category.assign_attributes(
           category_id: new_category_id,
           budgeted_spending: data["budgeted_spending"].present? ? data["budgeted_spending"].to_d : (budget_category.budgeted_spending || 0),
           rollover_enabled: rollover.nil? ? budget_category.rollover_enabled : rollover,
+          carry_overspend: carry_overspend.nil? ? budget_category.carry_overspend : carry_overspend,
           currency: data["currency"] || budget.currency
         )
 
