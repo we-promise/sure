@@ -78,7 +78,10 @@ class BunqItem < ProviderItem
     linked_bunq_accounts.includes(account_provider: :account).each do |bunq_account|
       begin
         result = BunqAccount::Processor.new(bunq_account).process
-        results << { bunq_account_id: bunq_account.id, success: true, result: result }
+        # An account whose payments partly failed is not a success: the ledger is
+        # missing rows, and the sync's health should say so.
+        success = result.nil? || result.fetch(:success, true)
+        results << { bunq_account_id: bunq_account.id, success: success, result: result }
       rescue => e
         Rails.logger.error "BunqItem #{id} - Failed to process account #{bunq_account.id}: #{e.message}"
         results << { bunq_account_id: bunq_account.id, success: false, error: e.message }
