@@ -588,6 +588,25 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal [ "MoneyMoney: A", "MoneyMoney: B", "MoneyMoney: C" ], names
   end
 
+  # A newer export can put a new rule above an already imported one. Appending it
+  # left the older rule in front, and since imported rules stop after the first
+  # match, the older one still won.
+  test "a later upload puts an earlier rule below a new, higher-priority one" do
+    first = [ rule_record("mm-rule-old", "Zuerst", 0) ]
+    @import.update!(raw_file_str: first.map(&:to_json).join("\n"))
+    @import.import!
+
+    second = @family.imports.create!(type: "MoneyMoneyImport")
+    records = [ rule_record("mm-rule-new", "Davor", 0), rule_record("mm-rule-old", "Zuerst", 1) ]
+    second.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    second.import!
+
+    names = @family.rules.where(name: [ "MoneyMoney: Davor", "MoneyMoney: Zuerst" ])
+                     .ordered.pluck(:name)
+    assert_equal [ "MoneyMoney: Davor", "MoneyMoney: Zuerst" ], names,
+      "the export's precedence, not the order the rows happened to arrive in"
+  end
+
   test "imports a rule with its word-boundary condition, stop flag and action" do
     @import.import!
 
