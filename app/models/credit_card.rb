@@ -552,14 +552,16 @@ class CreditCard < ApplicationRecord
       errors.add(:intro_apr_expires_on, :invalid)
     end
 
-    # A step-up rate that is not a number casts to 0; it is left for the
-    # numericality validation to refuse rather than promoted to the APR.
-    # Rails' numericality refuses a hex literal that Float would read.
+    # A step-up rate that is not a number casts to 0, and one outside
+    # after_intro_apr's range would pass the APR's wider one; either is left
+    # for the numericality validation to refuse rather than promoted to the
+    # APR. Rails' numericality refuses a hex literal that Float would read.
     def end_intro_rate
       return if after_intro_apr.nil?
 
       raw = after_intro_apr_before_type_cast.to_s
-      return unless Float(raw, exception: false) && !raw.match?(/\A[+-]?0[xX]/)
+      rate = Float(raw, exception: false)
+      return unless rate && !raw.match?(/\A[+-]?0[xX]/) && rate >= 0 && rate < CREDIT_LIMIT_CEILING
 
       self.apr = after_intro_apr
       self.after_intro_apr = nil

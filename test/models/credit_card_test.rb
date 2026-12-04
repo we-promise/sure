@@ -1903,6 +1903,25 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil card.after_intro_apr
   end
 
+  test "clearing the intro end date with an out-of-range step-up rate is refused and keeps the APR" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 1.99, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    { "-5" => :greater_than_or_equal_to, CreditCard::CREDIT_LIMIT_CEILING.to_s => :less_than }.each do |rate, kind|
+      assert_not card.update(intro_apr_expires_on: "", after_intro_apr: rate), "#{rate} should be refused"
+      assert card.errors.of_kind?(:after_intro_apr, kind), "#{rate} should be refused as #{kind}"
+
+      card.reload
+      assert_equal BigDecimal("1.99"), card.apr
+      assert_equal BigDecimal("22.9"), card.after_intro_apr
+      assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+    end
+
+    card.update!(intro_apr_expires_on: "", after_intro_apr: "0")
+    assert_equal BigDecimal("0"), card.reload.apr
+    assert_nil card.after_intro_apr
+  end
+
   test "an intro end date that is not a real date is invalid" do
     card = statement_card(close_day: 10, due_day: 26)
 
