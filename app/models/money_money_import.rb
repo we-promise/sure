@@ -75,7 +75,19 @@ class MoneyMoneyImport < Import
   end
 
   def account_decisions_saved?
-    account_mappings.all?(&:decided?)
+    account_mappings.all?(&:decided?) && every_source_account_has_its_mapping?
+  end
+
+  # A mapping is destroyed with the account it links to (`dependent: :destroy`),
+  # so deleting a destination leaves the source account without any decision.
+  # Counting only the remaining mappings let the publish through, and the
+  # importer then fell back to a name match or created an account nobody chose.
+  def every_source_account_has_its_mapping?
+    keys = parsed_records.filter_map do |record|
+      record.dig("data", "id") if record["type"] == "Account"
+    end.compact
+
+    account_mappings.where(key: keys).count == keys.size
   end
 
   def inspected?

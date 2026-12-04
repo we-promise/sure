@@ -709,6 +709,31 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_match(/already exists/, error.message)
   end
 
+  # Deleting a linked account destroys its mapping (`dependent: :destroy`), so the
+  # source account had no decision left at all — and the publish went through,
+  # after which the importer fell back to a name match.
+  test "publishing refuses when a source account lost its decision" do
+    sparkonto = @family.accounts.create!(
+      name: "Sparkonto", currency: "EUR", balance: 0,
+      notes: "IBAN NL58BUNQ2070945626", accountable: Depository.new
+    )
+    records = [ money_money_account("mm-account-1", "Savings", "NL58BUNQ2070945626") ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+    @import.apply_account_choices!(
+      { mapping.id => { disposition: "link", target_id: sparkonto.id.to_s } },
+      target_accounts: @family.accounts, require_disposition: true
+    )
+    assert @import.publishable?
+
+    sparkonto.destroy!
+
+    assert_empty @import.account_mappings.where(key: "mm-account-1")
+    refute @import.reload.publishable?,
+      "a source account without a mapping must be decided again before publishing"
+  end
+
   test "a liability balance flips sign, an asset balance does not" do
     rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
     rows[:accounts] = [
