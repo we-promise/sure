@@ -208,6 +208,14 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     assert_equal "", RuleParser.strip_comments(expression).strip
   end
 
+  # `#.*\z` never matched a line that ends in a newline (`.*` stops at it), so a
+  # comment-only rule with a trailing newline reached the tokenizer and failed
+  # the whole upload as "empty expression".
+  test "a comment-only rule ending in a newline has no body left either" do
+    assert_equal "", RuleParser.strip_comments(%(# "Lohn"\n)).strip
+    assert_equal "", RuleParser.strip_comments(%(# "Lohn"\n# "Gehalt"\n)).strip
+  end
+
   test "an unknown field qualifier is counted and never scanned as a word" do
     expression = %(foo:"bar" OR "Lohn")
 
