@@ -44,7 +44,14 @@ class MobileBottomNavClearanceTest < ApplicationSystemTestCase
     with_env_overrides OPENAI_ACCESS_TOKEN: "test-token" do
       users(:family_admin).chats.destroy_all
       visit chats_path
+      assert_composer_above_bottom_nav
+      visit new_chat_path
+      assert_composer_above_bottom_nav
+    end
+  end
 
+  private
+    def assert_composer_above_bottom_nav
       assert_selector "#main #chat-form textarea"
       rects = page.evaluate_script(<<~JS)
         (() => ({
@@ -52,11 +59,9 @@ class MobileBottomNavClearanceTest < ApplicationSystemTestCase
           nav: document.querySelector("nav[data-viewport-target='bottomNav']").getBoundingClientRect().top
         }))()
       JS
-      assert_operator rects["form"], :<=, rects["nav"], "the message box is under the bottom nav: #{rects.inspect}"
+      assert_operator rects["form"], :<=, rects["nav"], "the message box at #{page.current_path} is under the bottom nav: #{rects.inspect}"
     end
-  end
 
-  private
     def visit_account
       visit account_path(accounts(:depository))
       assert_selector "#main nav select[name='per_page']", visible: :all
