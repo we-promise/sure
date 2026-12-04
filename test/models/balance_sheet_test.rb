@@ -408,6 +408,52 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal BigDecimal("890"), sheet.liabilities.total.to_d
   end
 
+  # A synced liability keeps the figure its bank reports. Rebuilding it from an
+  # older reconciliation ignored the bank's newest balance (19.66 read as 22.98).
+  test "a synced liability reports the bank balance even with an older reconciliation" do
+    card = create_account(name: "PayPal", balance: 19.66, accountable: CreditCard.new)
+    item = @family.fio_items.create!(name: "fio", token: "test")
+    fio_account = FioAccount.create!(fio_item: item, name: "PayPal", iban: nil, currency: "USD")
+    AccountProvider.create!(account: card, provider: fio_account)
+    card.entries.create!(entryable: Valuation.new(kind: "reconciliation"), name: "Saldo",
+                         date: 2.months.ago.to_date, amount: 50, currency: "USD")
+    card.entries.create!(entryable: Transaction.new, name: "Gebühr",
+                         date: 1.month.ago.to_date, amount: -27.02, currency: "USD")
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("19.66"), sheet.liabilities.total.to_d
+  end
+
+  # A scheduled booking is not part of the balance before its date, the same rule
+  # the account's own history follows.
+  test "a scheduled booking does not change a liability before its date" do
+    loan = create_account(name: "Baudarlehen", balance: 120_000, accountable: Loan.new)
+    Account::OpeningBalanceManager.new(loan).set_opening_balance(balance: 120_000, date: 1.year.ago.to_date)
+    loan.entries.create!(entryable: Transaction.new, name: "Repayment",
+                         date: Date.current + 10, amount: -5_000, currency: "USD")
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("120000"), sheet.liabilities.total.to_d
+  end
+
+  # A transaction can carry the rate it was converted at; the account's history
+  # uses it, so the sheet has to as well (a EUR repayment at 1.2, not 1.1).
+  test "a liability's ledger uses a transaction's own exchange rate" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 1.week.ago.to_date, rate: 1.1)
+    loan = create_account(name: "Baudarlehen", balance: 1_000, currency: "USD", accountable: Loan.new)
+    loan.entries.create!(entryable: Transaction.new, date: 2.months.ago.to_date,
+                         amount: 1_000, currency: "USD", name: "Opening")
+    loan.entries.create!(entryable: Transaction.new(extra: { "exchange_rate" => 1.2 }),
+                         date: 1.week.ago.to_date, amount: -100, currency: "EUR", name: "Repayment")
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("880"), sheet.liabilities.total.to_d
+  end
+
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
     user = users(:empty)
     user.update!(default_account_order: "manual")
