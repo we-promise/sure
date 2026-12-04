@@ -21,9 +21,16 @@ device, run:
 bin/rails runner script/coverflex_api_check.rb
 ```
 
+Run it from an interactive terminal. In Docker, allocate a TTY so the prompts
+appear and the password is hidden, for example
+`docker compose exec -it web bin/rails runner script/coverflex_api_check.rb`.
+Each step is logged with a `[coverflex]` prefix, and failures end with the
+error class and message.
+
 The script prompts for credentials and, when needed, the SMS code. It does not
-print or save credentials or tokens. Its output includes pocket balances,
-movement counts, statuses, and a few non-identifying amount samples. The
+print or save credentials or tokens. Its output includes pocket types,
+balances, movement counts, date range, status, type and `is_debit` counts, the
+response keys and a few non-identifying amount samples. The
 movement endpoint is unofficial; pagination behavior and the settled-status
 values should be checked against a real account before treating a capped result
 as complete.
