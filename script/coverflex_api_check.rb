@@ -90,6 +90,42 @@ begin
   end
 
   puts JSON.pretty_generate(meal_pockets: results)
+
+  # Looks for older history than /movements?pagination=no returns: the wrapper keys
+  # reveal paging metadata, and /operations is the endpoint other clients use.
+  history_summary = lambda do |path, params, list_key|
+    data = JSON.parse(provider.send(:get, path, params: params).body.presence || "{}")
+    wrapper = data[list_key]
+    list = wrapper.is_a?(Hash) ? wrapper["list"] : wrapper
+    list = [] unless list.is_a?(Array)
+    dates = list.filter_map { |item| item["executed_at"].presence || item["inserted_at"].presence }.sort
+    {
+      top_level_keys: keys_of(data),
+      wrapper_keys: keys_of(wrapper),
+      wrapper_meta: wrapper.is_a?(Hash) ? wrapper.except("list").reject { |_, v| v.is_a?(Array) || v.is_a?(Hash) } : nil,
+      count: list.size,
+      oldest: dates.first,
+      newest: dates.last,
+      item_keys: keys_of(list.first)
+    }
+  rescue Provider::Coverflex::Error, JSON::ParserError => e
+    { error: "#{e.class.name.demodulize}: #{e.message}" }
+  end
+
+  if (pocket_id = meal_pockets.first&.fetch("id"))
+    say "Checking how far back the history goes..."
+    variants = {
+      "movements default paging" => [ "/movements", { pocket_id: pocket_id }, "movements" ],
+      "movements page 2" => [ "/movements", { pocket_id: pocket_id, page: 2 }, "movements" ],
+      "movements per_page 500" => [ "/movements", { pocket_id: pocket_id, per_page: 500 }, "movements" ],
+      "movements from 2020-01-01" => [ "/movements", { pocket_id: pocket_id, pagination: "no", from: "2020-01-01", start_date: "2020-01-01" }, "movements" ],
+      "movements without pocket" => [ "/movements", { pagination: "no" }, "movements" ],
+      "operations" => [ "/operations", { pagination: "no" }, "operations" ]
+    }
+    history = variants.transform_values { |(path, params, key)| history_summary.call(path, params, key) }
+    puts JSON.pretty_generate(history: history)
+  end
+
   say "Done."
 rescue Provider::Coverflex::Error => e
   abort "[coverflex] #{e.class.name.demodulize}: #{e.message}"
