@@ -121,12 +121,6 @@ export function parseGroupedWholeNumber(input) {
   return Number.isFinite(value) && value <= MAX_AMOUNT ? value : null
 }
 
-// True when a number in the text reads as thousands grouping in a
-// whole-number field ("150.000" in "150.000*12"). Such text means something
-// else in a currency with decimals, so a currency switch must not silently
-// take the new reading. Text that is merely invalid ("25.50") has no other
-// reading and is not flagged, nor is a zero cents part alone ("1500,00"),
-// which means 1500 either way.
 function hasBalancedParentheses(text) {
   let depth = 0
   for (const char of text) {
@@ -136,6 +130,12 @@ function hasBalancedParentheses(text) {
   return depth === 0
 }
 
+// True when a number in the text reads as thousands grouping in a
+// whole-number field ("150.000" in "150.000*12"). Such text means something
+// else in a currency with decimals, so a currency switch must not silently
+// take the new reading. Text that is merely invalid ("25.50") has no other
+// reading and is not flagged, nor is a zero cents part alone ("1500,00"),
+// which means 1500 either way.
 export function hasWholeNumberGrouping(value) {
   if (typeof value !== "string") return false
 
@@ -475,12 +475,6 @@ export function isAmountExpression(value) {
   return tokens !== null && tokens.length > 1
 }
 
-// toFixed rounds away IEEE-754 float drift (e.g. "0.1+0.2" evaluates to
-// 0.30000000000000004) but, unlike Number/String round-tripping, never
-// switches to exponential notation for very small magnitudes — that only
-// happens when a number below 1e-6 is converted back through Number()/
-// String(). Trimming the padding zeros toFixed leaves behind keeps a
-// sub-cent crypto price ("0.00000001") intact instead of rounding it to 0.
 // An unrounded amount as text: the exact value of what was typed when it has
 // one (an expression keeps every digit of its operands), else
 // formatUnroundedAmount of its parsed value.
@@ -492,15 +486,21 @@ export function unroundedAmountText(amount, raw, options = {}) {
   return formatUnroundedAmount(amount)
 }
 
+// toFixed rounds away IEEE-754 float drift (e.g. "0.1+0.2" evaluates to
+// 0.30000000000000004) but, unlike Number/String round-tripping, never
+// switches to exponential notation for very small magnitudes — that only
+// happens when a number below 1e-6 is converted back through Number()/
+// String(). Trimming the padding zeros toFixed leaves behind keeps a
+// sub-cent crypto price ("0.00000001") intact instead of rounding it to 0.
 export function formatUnroundedAmount(amount) {
   const fixed = amount.toFixed(10)
   return fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed
 }
 
-// A single plain number ("0.123456789012345678", "12,5") as dot text, or null
-// for anything else (an expression, grouping).
 const PLAIN_NUMBER = /^([+-]?)(\d+)(?:[.,](\d+))?$/
 
+// A single plain number ("0.123456789012345678", "12,5") as dot text, or null
+// for anything else (an expression, grouping).
 export function plainNumberText(text) {
   const match = typeof text === "string" ? text.trim().match(PLAIN_NUMBER) : null
   if (!match) return null
