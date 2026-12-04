@@ -182,7 +182,7 @@ class BalanceSheet::AccountTotals
             .joins(:entry)
             .where(entries: { account_id: account_ids })
             .order("entries.date DESC, entries.id DESC")
-            .pluck("entries.account_id", "valuations.kind", "entries.amount", "entries.date")
+            .pluck("entries.account_id", "valuations.kind", "entries.amount", "entries.date", "entries.currency")
         end
       end
     end
@@ -205,14 +205,19 @@ class BalanceSheet::AccountTotals
         .transform_values(&:first)
     end
 
-    # The newest valuation of each account the block accepts, as
-    # { account_id => [amount, date] }.
+    # The newest valuation of each account the block accepts, in the account's own
+    # currency, as { account_id => [amount, date] }.
     def newest_valuations
-      valuations_by_account.each_with_object({}) do |(account_id, kind, amount, date), newest|
+      accounts_by_id = accounts.index_by(&:id)
+
+      valuations_by_account.each_with_object({}) do |(account_id, kind, amount, date, currency), newest|
         next if newest.key?(account_id)
         next unless yield(kind)
 
-        newest[account_id] = [ amount.to_d, date ]
+        converted = convert_amount(amount, currency, accounts_by_id[account_id], date)
+        next if converted.nil?
+
+        newest[account_id] = [ converted.to_d, date ]
       end
     end
 
@@ -224,11 +229,7 @@ class BalanceSheet::AccountTotals
           .select { |account| LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type) && !account.linked? }
           .map(&:id)
 
-        if account_ids.empty?
-          {}
-        else
-          Entry.where(account_id: account_ids).excluding_split_parents.group(:account_id).sum(:amount)
-        end
+        sum_entries(account_ids)
       end
     end
 
@@ -239,17 +240,51 @@ class BalanceSheet::AccountTotals
         anchors = ledger_anchors.select { |_account_id, (_amount, date)| date.present? }
         sums = Hash.new { |hash, key| hash[key] = BigDecimal(0) }
 
-        Entry.where(account_id: anchors.keys)
-          .excluding_split_parents
-          .pluck(:account_id, :date, :amount)
-          .each do |account_id, date, amount|
-            anchor_date = anchors.dig(account_id, 1)
-            next unless date > anchor_date
+        entries_for(anchors.keys).each do |account_id, date, amount, currency|
+          anchor_date = anchors.dig(account_id, 1)
+          next unless date > anchor_date
 
-            sums[account_id] += amount.to_d
-          end
+          converted = convert_amount(amount, currency, accounts_by_id[account_id], date)
+          sums[account_id] += converted.to_d unless converted.nil?
+        end
 
         sums
       end
+    end
+
+    # Entries summed in the account's currency, so a booking in another currency
+    # is not added to the ledger at its own face value.
+    def sum_entries(account_ids)
+      sums = Hash.new { |hash, key| hash[key] = BigDecimal(0) }
+
+      entries_for(account_ids).each do |account_id, date, amount, currency|
+        converted = convert_amount(amount, currency, accounts_by_id[account_id], date)
+        sums[account_id] += converted.to_d unless converted.nil?
+      end
+
+      sums
+    end
+
+    def entries_for(account_ids)
+      return [] if account_ids.empty?
+
+      Entry.where(account_id: account_ids)
+        .excluding_split_parents
+        .pluck(:account_id, :date, :amount, :currency)
+    end
+
+    def accounts_by_id
+      @accounts_by_id ||= accounts.index_by(&:id)
+    end
+
+    # An amount in the account's own currency. A missing rate leaves the amount
+    # out rather than counting it 1:1, the same rule `Balance::SyncCache` follows.
+    def convert_amount(amount, currency, account, date)
+      return if account.nil?
+      return amount.to_d if currency.blank? || currency == account.currency
+
+      Money.new(amount, currency).exchange_to(account.currency, date: date).amount
+    rescue Money::ConversionError
+      nil
     end
 end

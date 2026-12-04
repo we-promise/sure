@@ -392,6 +392,22 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal BigDecimal("115000"), sheet.liabilities.total.to_d
   end
 
+  # Entry amounts are in their own currency; adding them to a liability's ledger
+  # at face value made a EUR repayment reduce a USD balance by 100 dollars.
+  test "a liability's ledger converts each entry into the account's currency" do
+    ExchangeRate.stubs(:provider).returns(nil)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: 1.week.ago.to_date, rate: 1.1)
+    loan = create_account(name: "Baudarlehen", balance: 1_000, currency: "USD", accountable: Loan.new)
+    loan.entries.create!(entryable: Transaction.new, date: 2.months.ago.to_date,
+                         amount: 1_000, currency: "USD", name: "Opening")
+    loan.entries.create!(entryable: Transaction.new, date: 1.week.ago.to_date,
+                         amount: -100, currency: "EUR", name: "Repayment")
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("890"), sheet.liabilities.total.to_d
+  end
+
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
     user = users(:empty)
     user.update!(default_account_order: "manual")
