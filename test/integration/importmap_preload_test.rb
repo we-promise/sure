@@ -1,0 +1,52 @@
+require "test_helper"
+
+class ImportmapPreloadTest < ActionDispatch::IntegrationTest
+  test "only core boot modules and DS interactive primitives are modulepreloaded" do
+    sign_in users(:family_admin)
+    get root_path
+    assert_response :success
+
+    preloads = css_select("link[rel='modulepreload']").map { |el| el["href"] }
+    importmap_el = css_select("script[type='importmap']").first
+    assert_not_nil importmap_el
+    imports = JSON.parse(importmap_el.text).fetch("imports")
+
+    assert_operator preloads.size, :<=, 25,
+      "Expected bounded modulepreload count, got #{preloads.size}: #{preloads.inspect}"
+
+    # Every static import on the boot path (application -> controllers ->
+    # controllers/application + DS primitives -> floating-ui & utils) must be
+    # preloaded to avoid serial module-loading waterfalls on cold loads.
+    %w[
+      application
+      @hotwired/turbo-rails
+      @hotwired/stimulus
+      @hotwired/stimulus-loading
+      controllers
+      controllers/application
+      controllers/DS/dialog_controller
+      controllers/DS/menu_controller
+      controllers/DS/popover_controller
+      controllers/DS/tabs_controller
+      controllers/DS/tooltip_controller
+      utils/dialog_click_outside
+      utils/replace_url
+    ].each do |key|
+      assert imports.key?(key), "Expected #{key} to be pinned in importmap"
+      assert_includes preloads, imports[key], "Expected #{key} to be modulepreloaded"
+    end
+
+    # Heavy libraries and page-specific controllers stay in the importmap for
+    # lazy loading, without blocking initial HTML parsing with modulepreload tags.
+    %w[
+      d3
+      @simonwep/pickr
+      controllers/sankey_chart_controller
+      controllers/time_series_chart_controller
+    ].each do |key|
+      assert imports.key?(key), "Expected #{key} to remain pinned in importmap"
+      asset_path = imports[key]
+      assert_not_includes preloads, asset_path, "Expected #{key} not to be modulepreloaded"
+    end
+  end
+end
