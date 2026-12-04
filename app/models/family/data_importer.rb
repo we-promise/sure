@@ -1300,7 +1300,6 @@ class Family::DataImporter
           # overwrites, as the CSV importer does.
           entry.import_locked = true if truthy?(data["import_locked"])
         end
-        end
 
         entry.save!
 
