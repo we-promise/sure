@@ -122,6 +122,21 @@ class PlaidAccount::Liabilities::CreditProcessorTest < ActiveSupport::TestCase
     assert_equal Money.new(44.84, "USD"), card.minimum_payment_for(statement, as_of: as_of)
   end
 
+  test "an unchanged negative Plaid minimum leaves the percentage in place" do
+    card = @plaid_account.current_account.credit_card
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    card.update_column(:minimum_payment, -5)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    as_of = Date.new(2025, 11, 20)
+
+    process_credit(minimum_payment_amount: -5, last_statement_issue_date: "2025-11-10")
+
+    card.reload
+    assert_equal(-5, card.minimum_payment)
+    assert_not card.provider_reported_minimum?(as_of: as_of)
+    assert_equal Money.new(44.84, "USD"), card.minimum_payment_for(statement, as_of: as_of)
+  end
+
   test "a minimum Plaid reports again, or anew, for the latest statement stays the bank's" do
     card = @plaid_account.current_account.credit_card
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
