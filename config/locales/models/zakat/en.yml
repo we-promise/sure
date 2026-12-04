@@ -1,0 +1,23 @@
+---
+en:
+  zakat:
+    steps:
+      above_nisab: Net wealth of %{net} is at or above the nisab of %{nisab}.
+      assets_total:
+        one: Zakatable assets from %{count} item add up to %{amount}.
+        other: Zakatable assets from %{count} items add up to %{amount}.
+      below_nisab: Net wealth of %{net} is below the nisab of %{nisab}.
+      deductions_total:
+        one: Debts that may be subtracted, from %{count} item, add up to %{amount}.
+        other: Debts that may be subtracted, from %{count} items, add up to %{amount}.
+      due: 'Zakat due: %{net} × %{rate} = %{amount}.'
+      due_when_hawl_completes: 'Not due yet. If net wealth stays the same until the hawl completes, Zakat will be %{net} × %{rate} = %{amount}.'
+      hawl_complete: A full hawl has passed, from %{start_date} to %{end_date}.
+      hawl_in_progress: The hawl started on %{start_date} and completes on %{end_date}, in %{days_left} days.
+      net: 'Net zakatable wealth: %{assets} − %{deductions} = %{amount}.'
+      nisab: 'Nisab: %{grams} g of %{metal} × %{price} per gram = %{amount}.'
+      no_hawl: No hawl has started, because net wealth has not been at or above the nisab.
+      not_due: No Zakat is due, because net wealth is below the nisab.
+    terms:
+      gold: gold
+      silver: silver
