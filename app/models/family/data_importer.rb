@@ -1313,6 +1313,8 @@ class Family::DataImporter
         part = vest.account.entries.find_by(entryable_type: "Transaction", entryable_id: new_id) if new_id
         # A transfer leg can't also be a vest part, as Transfer refuses the reverse.
         part = nil if part&.transaction&.transfer
+        # The vest's screen shows only its income and taxes, so another label would hide the part.
+        part = nil unless part&.transaction&.investment_activity_label.in?([ Trade::VestForm::INCOME_LABEL, Trade::VestForm::TAX_LABEL ])
         part || invalid_record!("Trade", "vest_part_transaction_ids", old_id)
       end
 

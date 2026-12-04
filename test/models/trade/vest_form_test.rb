@@ -280,7 +280,8 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_not income.update(amount: -900)
     assert_not tax.update(date: 1.day.ago.to_date)
     assert_not income.update(entryable_attributes: { id: income.entryable_id, investment_activity_label: "Other" })
-    assert_not vest.update(entryable_attributes: { id: vest.entryable_id, investment_activity_label: "Buy" })
+    # Reloaded so the refused quantity above isn't what refuses this one.
+    assert_not vest.reload.update(entryable_attributes: { id: vest.entryable_id, investment_activity_label: "Buy" })
     assert_not vest.trade.reload.update(fee: 5)
     assert_not vest.trade.reload.update(security: securities(:msft))
     assert income.reload.update(notes: "from the paystub"), "notes and other details stay editable"
@@ -362,11 +363,31 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   test "a vest's income or tax is deleted only with the vest, or as a line removed on its form" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 200 }, { name: "State", amount: 100 } ])
     form.save
-    income = Trade::VestForm.parts_of(form.entry).first
+    income, (federal, *) = Trade::VestForm.parts_of(form.entry)
 
     assert_no_difference -> { Entry.count } do
-      assert_raises(Entry::VestPartDeletionError) { income.destroy_unless_split_part_transferred! }
+      error = assert_raises(Entry::VestPartDeletionError) { income.destroy_unless_split_part_transferred! }
+      assert_equal Entry::VEST_PART_DELETION_MESSAGES["income"], error.message
+      error = assert_raises(Entry::VestPartDeletionError) { federal.destroy_unless_split_part_transferred! }
+      assert_equal Entry::VEST_PART_DELETION_MESSAGES["tax"], error.message
     end
+  end
+
+  # A bulk delete loads its rows before deleting them, so an import can link a
+  # row to a vest in between.
+  test "a part linked to a vest after it was loaded is still refused" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    form.save
+    income = Trade::VestForm.parts_of(form.entry).first
+    Entry.where(id: income.id).update_all(vest_entry_id: nil)
+    loaded_before_link = Entry.find(income.id)
+    Entry.where(id: income.id).update_all(vest_entry_id: form.entry.id)
+
+    assert_nil loaded_before_link.vest_entry_id
+    assert_no_difference -> { Entry.count } do
+      assert_raises(Entry::VestPartDeletionError) { loaded_before_link.destroy_unless_split_part_transferred! }
+    end
+    assert_equal form.entry.id, income.reload.vest_entry_id
   end
 
   test "removing a tax line on the vest's form is refused while it is a transfer leg" do

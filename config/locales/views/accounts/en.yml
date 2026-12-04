@@ -5,7 +5,9 @@ en:
       destroy:
         success: "Entry deleted successfully."
         part_transferred: "A part of this split is linked as a transfer. Remove that transfer before you delete the transaction."
-        vest_part: "This is a vest's income or tax. Delete the vest, or remove the tax line on the vest's screen."
+        vest_part:
+          income: "This is a vest's income, which is deleted only with its vest. Delete the vest instead."
+          tax: "This is a tax on a vest. Remove its line on the vest's screen, or delete the vest."
   accounts:
     reconciliation_indicator:
       matched: All transactions reconciled

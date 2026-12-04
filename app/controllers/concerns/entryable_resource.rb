@@ -43,7 +43,7 @@ module EntryableResource
   rescue Entry::SplitPartTransferredError
     redirect_back_or_to account_path(@entry.account), alert: t("account.entries.destroy.part_transferred")
   rescue Entry::VestPartDeletionError
-    redirect_back_or_to account_path(@entry.account), alert: t("account.entries.destroy.vest_part")
+    redirect_back_or_to account_path(@entry.account), alert: t("account.entries.destroy.vest_part.#{@entry.vest_part_role}")
   end
 
   private

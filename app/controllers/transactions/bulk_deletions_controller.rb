@@ -16,6 +16,10 @@ class Transactions::BulkDeletionsController < ApplicationController
     rescue Entry::VestPartDeletionError
       vest_parts << entry
       nil
+    rescue ActiveRecord::RecordNotFound
+      # Already deleted with an entry selected before it, such as its vest.
+      vest_parts << entry
+      nil
     end
     # A part of a vest also selected went with that vest, whichever came first.
     removed_with_vest, vest_parts = vest_parts.partition { |part| !Entry.exists?(part.id) }

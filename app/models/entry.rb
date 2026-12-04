@@ -25,6 +25,14 @@ class Entry < ApplicationRecord
   # the tax line removed, on the vest's own screen.
   class VestPartDeletionError < StandardError; end
 
+  # What a user is told when a vest part is deleted on its own, by the part's
+  # role (vest_part_role). The API and the assistant send these as they are;
+  # the screens use the matching keys under account.entries.destroy.vest_part.
+  VEST_PART_DELETION_MESSAGES = {
+    "income" => "This transaction is a vest's income, which is deleted only with its vest. Delete the vest instead.",
+    "tax" => "This transaction is a tax on a vest. Remove its line on the vest's screen, or delete the vest."
+  }.freeze
+
   attr_accessor :unsplitting
 
   monetize :amount
@@ -766,14 +774,26 @@ class Entry < ApplicationRecord
   # a part on its own only through Trade::VestForm (vest_write).
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
-    raise VestPartDeletionError, "Delete the vest, or remove the tax line on the vest's screen" if vest_entry_id? && !vest_write
-    refuse_while_vest_part_transferred! if vest_entry_id? || (trade? && entryable.vest?)
-    return destroy! unless split_parent?
+    self.class.transaction do
+      # Read the vest link as committed: an import may have linked this entry
+      # to a vest since it was loaded, and the checks and the delete both use it.
+      lock! if persisted?
+      raise VestPartDeletionError, VEST_PART_DELETION_MESSAGES.fetch(vest_part_role) if vest_entry_id? && !vest_write
+      refuse_while_vest_part_transferred! if vest_entry_id? || (trade? && entryable.vest?)
+      next destroy! unless split_parent?
 
-    with_split_lock do
-      refuse_while_split_part_transferred! if split_parent?
-      destroy!
+      with_split_lock do
+        refuse_while_split_part_transferred! if split_parent?
+        destroy!
+      end
     end
+  end
+
+  # "income" or "tax" for an entry that is part of a vest, nil otherwise.
+  def vest_part_role
+    return unless vest_entry_id?
+
+    transaction? && entryable.investment_activity_label == Trade::VestForm::INCOME_LABEL ? "income" : "tax"
   end
 
   # The vest this entry records, or is the income or a tax of: what opens when

@@ -1836,6 +1836,17 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert tax.transaction.transfer.present?
   end
 
+  test "a file that lists a transaction with another label as a vest part is refused" do
+    records = vest_export.split("\n").map { |line| JSON.parse(line) }
+    tax = records.find { |record| record["type"] == "Transaction" && record["data"]["investment_activity_label"] == Trade::VestForm::TAX_LABEL }
+    tax["data"]["investment_activity_label"] = "Dividend"
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, records.map(&:to_json).join("\n"), import_session: session).import!
+    end
+  end
+
   test "a split line's activity label is restored" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },

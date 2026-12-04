@@ -144,6 +144,29 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a user who can only read the account sees the vest read-only, with no Save or Delete" do
+    vest = create_vest
+    AccountShare.create!(account: @account, user: users(:family_member), permission: "read_only", include_in_finances: true)
+    sign_in users(:family_member)
+
+    get vest_url(vest)
+
+    assert_response :success
+    assert_select "form[action='#{vest_path(vest)}'] fieldset[disabled]"
+    assert_select "form[action='#{vest_path(vest)}'] fieldset button[type=submit]", count: 0
+    assert_select "form[action='#{vest_path(vest)}'] input[name=_method][value=delete]", count: 0
+  end
+
+  test "an owner sees the vest's fields, Save, and Delete" do
+    vest = create_vest
+
+    get vest_url(vest)
+
+    assert_select "form[action='#{vest_path(vest)}'] fieldset:not([disabled])"
+    assert_select "form[action='#{vest_path(vest)}'] fieldset button[type=submit]", count: 1
+    assert_select "form[action='#{vest_path(vest)}'] input[name=_method][value=delete]", count: 1
+  end
+
   test "a trade that is not a vest has no vest screen" do
     get vest_url(entries(:trade))
 
