@@ -1,0 +1,14 @@
+<%# locals: (form:, settings:) %>
+<%= render DS::Table.new(rows: settings, inset: true, label: t("zakah.debts.table.label")) do |table| %>
+  <% table.with_column(t("zakah.debts.table.account"), row_header: true) do |setting| %>
+    <span class="block text-sm text-primary"><%= setting.account.name %></span>
+    <span class="block text-xs text-secondary"><%= setting.account.short_subtype_label %></span>
+  <% end %>
+  <% table.with_column(t("zakah.debts.table.offset")) do |setting| %>
+    <div class="form-field min-w-56">
+      <%= form.select "accounts[#{setting.account_id}][debt_offset]", zakah_debt_offset_options,
+            { selected: setting.debt_offset, include_blank: t("zakah.debts.table.choose_offset"), label: false },
+            { id: dom_id(setting.account, :zakah_debt_offset), aria: { label: t("zakah.debts.table.offset_label", name: setting.account.name) } } %>
+    </div>
+  <% end %>
+<% end %>

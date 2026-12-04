@@ -13,7 +13,7 @@ class Zakah::Madhabs::Islamweb
 
   # Keyed by a line's ruling_key. The value says how the asset counts, so the
   # code valuing it reads the ruling instead of hard-coding it. Earned interest
-  # inside a balance is taken out separately (see earned_interest).
+  # isn't zakah: the user takes it out of a balance (see earned_interest).
   def assets
     {
       depository: ruling(:full_balance, "en/401332", "en/89755"),
@@ -33,7 +33,7 @@ class Zakah::Madhabs::Islamweb
     }
   end
 
-  # Not zakah: all of it is given away, shown as its own amount.
+  # Not zakah: all of it is given away. The page says so; there is no amount to enter.
   def earned_interest = ruling(:give_away, "en/89755")
 
   # Debt is set against surplus non-zakatable assets first, never against

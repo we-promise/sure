@@ -1,9 +1,30 @@
 ---
 en:
   zakah:
+    debt_offsets:
+      personal_need: A personal need, such as my home or the car I need
+      surplus: Surplus to my needs
     debts:
+      deducted: Deducted
       edit:
-        description: Tagging your debts isn't built yet. Saving changes nothing.
+        description: For each ticked asset that isn't zakatable, say whether you need it or it's surplus. Debt is set against surplus first, and only what surplus doesn't cover is deducted.
+        empty: None of your ticked accounts is an asset that isn't zakatable.
+        invalid: "%{account}: %{errors}"
+        no_offsets: Your madhab doesn't set debts against your other assets, so there's nothing to answer here.
         title: Your debts
+      eligible_debt: Debts
+      empty: You haven't ticked any debts.
+      interest_owed_note: Interest you owe isn't deducted. If a debt here includes interest, only the rest of it should count.
       open_form: Review your debts
+      surplus_applied: Surplus set against them
+      surplus_title: Surplus assets set against your debts
+      table:
+        account: Account
+        choose_offset: Not answered
+        label: Assets that aren't zakatable
+        offset: Personal need or surplus
+        offset_label: Personal need or surplus for %{name}
+      table_label: Your debts
       title: Debts
+      update:
+        saved: Your answers are saved.

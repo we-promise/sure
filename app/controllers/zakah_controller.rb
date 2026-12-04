@@ -8,7 +8,7 @@ class ZakahController < ApplicationController
     @valued_on = valuation_date(@hawl, today)
     @preparing_prices = Zakah::PriceHistory.new(Current.user, today: today, hawl_start_on: @hawl.confirmed_start_on)
                                            .import_if_missing
-    net_wealth = Zakah::NetWealth.new(Current.user)
+    net_wealth = Zakah::NetWealth.new(Current.user, rules: @rules)
     @breakdown = net_wealth.on(@valued_on)
     @hawl_history = hawl_history(net_wealth, @hawl)
     metal_prices = Zakah::MetalPrice.new(Current.family)

@@ -1,0 +1,4 @@
+<%# locals: (sources:) %>
+<% sources.each do |source| %>
+  <%= render DS::Link.new(text: source.label, href: source.url, variant: :default, target: "_blank") %>
+<% end %>

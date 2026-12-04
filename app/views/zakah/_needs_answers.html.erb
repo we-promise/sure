@@ -1,0 +1,19 @@
+<%# locals: (breakdown:) %>
+<% kinds = breakdown.lines_missing(:missing_asset_kind) %>
+<% offsets = breakdown.lines_missing(:missing_debt_offset) %>
+<% if kinds.positive? || offsets.positive? %>
+  <%= render DS::Alert.new(variant: :warning, title: t("zakah.needs_answers.title")) do %>
+    <% if kinds.positive? %>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p><%= t("zakah.needs_answers.kinds", count: kinds) %></p>
+        <%= render DS::Link.new(text: t("zakah.needs_answers.choose_kinds"), href: edit_zakah_accounts_path, variant: :secondary, frame: :modal) %>
+      </div>
+    <% end %>
+    <% if offsets.positive? %>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <p><%= t("zakah.needs_answers.offsets", count: offsets) %></p>
+        <%= render DS::Link.new(text: t("zakah.needs_answers.choose_offsets"), href: edit_zakah_debts_path, variant: :secondary, frame: :modal) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

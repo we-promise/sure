@@ -80,7 +80,7 @@ class Zakah::HawlTest < ActiveSupport::TestCase
     assert_includes status.gaps, Zakah::Gap.new(reason: :outside_calendar_range, subject: :anniversary_on)
   end
 
-  test "history_check keeps one gap per history reason and the accounts whose history starts later" do
+  test "history_check keeps the lines' history gaps and the accounts whose history starts later" do
     start_on = Date.new(2025, 6, 26)
     later = accounts(:depository)
     earlier = accounts(:credit_card)
@@ -89,7 +89,7 @@ class Zakah::HawlTest < ActiveSupport::TestCase
       line(accounts(:investment), history_starts_on: start_on + 2,
                                   gaps: [ Zakah::Gap.new(reason: :before_history, subject: accounts(:investment)) ]),
       line(earlier, history_starts_on: start_on - 30, gaps: [ Zakah::Gap.new(reason: :missing_fx_rate, subject: earlier) ]),
-      line(accounts(:other_asset), history_starts_on: nil, gaps: [ Zakah::Gap.new(reason: :unknown_kind) ])
+      line(accounts(:other_asset), history_starts_on: nil, gaps: [ Zakah::Gap.new(reason: :missing_asset_kind, subject: accounts(:other_asset)) ])
     ]
     breakdown = Zakah::NetWealth::Breakdown.new(lines: lines, zakatable_total: nil, eligible_debt: nil,
                                                 surplus_assets: nil, earned_interest: nil, interest_owed: nil,
@@ -97,7 +97,7 @@ class Zakah::HawlTest < ActiveSupport::TestCase
 
     check = Zakah::Hawl.history_check(breakdown, on: start_on)
 
-    assert_equal %i[before_history missing_fx_rate unknown_kind], check.gaps.map(&:reason)
+    assert_equal %i[before_history before_history missing_fx_rate missing_asset_kind], check.gaps.map(&:reason)
     assert_equal [ [ later, start_on + 30 ], [ accounts(:investment), start_on + 2 ] ], check.accounts
   end
 
@@ -113,7 +113,7 @@ class Zakah::HawlTest < ActiveSupport::TestCase
 
   private
     def line(account, history_starts_on:, gaps:)
-      Zakah::NetWealth::Line.new(account: account, value: nil, ruling_key: :cash, gaps: gaps,
+      Zakah::NetWealth::Line.new(account: account, value: nil, ruling_key: nil, treatment: nil, debt_offset: nil, gaps: gaps,
                                  history_starts_on: history_starts_on)
     end
 

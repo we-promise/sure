@@ -1,7 +1,11 @@
 require "test_helper"
 
 class ZakahControllerTest < ActionDispatch::IntegrationTest
+  include BalanceTestHelper
+
   setup do
+    # Fixture balance rows set only `balance`; their end_balance reads 0.
+    Balance.delete_all
     @user = users(:family_admin)
     sign_in @user
     ensure_tailwind_build
@@ -45,7 +49,8 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: I18n.t("zakah.show.title")
     assert_select "header span[title=?]", I18n.t("shared.preview")
     assert_equal %w[assets total debts nisab hawl result], css_select("[data-zakah-step]").map { |step| step["data-zakah-step"] }
-    assert_select "[data-zakah-step]", text: /#{Regexp.escape(I18n.t("zakah.gaps.not_built"))}/, count: 6
+    assert_select "[data-zakah-step]", text: /#{Regexp.escape(I18n.t("zakah.gaps.not_built"))}/, count: 2 # hawl and result: no start date yet
+    assert_select ".translation_missing", count: 0
     [ edit_zakah_accounts_path, edit_zakah_debts_path, edit_zakah_hawl_path ].each do |path|
       assert_select "a[href=?][data-turbo-frame=modal]", path
     end
@@ -108,6 +113,87 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-zakah-step=nisab]", text: /#{Regexp.escape(I18n.t("zakah.gaps.missing_metal_quote"))}/, count: 0
   end
 
+  test "steps 1 and 2 show the ticked accounts and their total" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: true)
+    create_balance(account: accounts(:depository), date: Date.current, balance: 5000)
+
+    get zakah_path
+
+    assert_select "[data-zakah-step=assets]", text: /Checking Account/
+    assert_select "[data-zakah-step=assets]", text: /\$5,000\.00/
+    assert_select "[data-zakah-step=total]", text: /\$5,000\.00/
+    assert_select "[data-zakah-step=assets] a[href=?]", "https://www.islamweb.net/en/fatwa/89755/"
+    assert_select "[data-zakah-step=assets]", text: /#{Regexp.escape(I18n.t("zakah.assets.interest_note"))}/
+  end
+
+  test "step 1 asks for missing kinds" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:investment), included: true)
+    create_balance(account: accounts(:investment), date: Date.current, balance: 10000, cash_balance: 5000)
+
+    get zakah_path
+
+    assert_select "[data-zakah-step=assets]", text: /#{Regexp.escape(I18n.t("zakah.needs_answers.kinds", count: 1))}/
+    assert_select "[data-zakah-step=assets] a[href=?][data-turbo-frame=modal]", edit_zakah_accounts_path, minimum: 2
+  end
+
+  test "step 3 shows the debts, the surplus set against them and the amount deducted" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:credit_card), included: true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:vehicle), included: true, debt_offset: "surplus")
+    create_balance(account: accounts(:depository), date: Date.current, balance: 20_000)
+    create_balance(account: accounts(:credit_card), date: Date.current, balance: 15_000)
+    create_balance(account: accounts(:vehicle), date: Date.current, balance: 10_000)
+
+    get zakah_path
+
+    step = "[data-zakah-step=debts]"
+    assert_select step, text: /#{Regexp.escape(accounts(:credit_card).name)}/
+    assert_select step, text: /#{Regexp.escape(accounts(:vehicle).name)}/
+    assert_select step, text: /\$15,000\.00/
+    assert_select step, text: /\$10,000\.00/
+    assert_select step, text: /\$5,000\.00/
+    assert_select step, text: /#{Regexp.escape(ERB::Util.html_escape(I18n.t("zakah.debts.interest_owed_note")))}|#{Regexp.escape(I18n.t("zakah.debts.interest_owed_note"))}/
+    assert_select "#{step} a[href=?]", "https://www.islamweb.net/ar/fatwa/137557/"
+  end
+
+  test "step 1 asks for personal need or surplus when there is debt" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:vehicle), included: true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:credit_card), included: true)
+    create_balance(account: accounts(:vehicle), date: Date.current, balance: 18_000)
+    create_balance(account: accounts(:credit_card), date: Date.current, balance: 1000)
+
+    get zakah_path
+
+    assert_select "[data-zakah-step=assets]", text: /#{Regexp.escape(I18n.t("zakah.needs_answers.offsets", count: 1))}/
+    assert_select "[data-zakah-step=assets] a[href=?][data-turbo-frame=modal]", edit_zakah_debts_path
+  end
+
+  test "step 3 lists an overdraft as money owed" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: true)
+    create_balance(account: accounts(:depository), date: Date.current, balance: -200)
+
+    get zakah_path
+
+    step = "[data-zakah-step=debts]"
+    assert_select step, text: /#{Regexp.escape(accounts(:depository).name)}/
+    assert_select step, text: /#{Regexp.escape(I18n.t("zakah.treatments.overdrawn"))}/
+    assert_select step, text: /\$200\.00/
+    assert_select step, text: /#{Regexp.escape(I18n.t("zakah.debts.empty"))}/, count: 0
+  end
+
+  test "with no accounts chosen the total says so" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    get zakah_path
+
+    assert_select "[data-zakah-step=total]", text: /#{Regexp.escape(I18n.t("zakah.gaps.no_accounts_chosen"))}/
+  end
+
   test "a completed hawl values wealth and nisab on its anniversary" do
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
     anniversary = 10.days.ago.to_date
@@ -145,7 +231,8 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     start_on = Date.current - 100
     @user.create_zakah_setting!.confirm_hawl_start(start_on)
     account = accounts(:depository)
-    line = Zakah::NetWealth::Line.new(account: account, value: nil, ruling_key: :cash, history_starts_on: start_on + 30,
+    line = Zakah::NetWealth::Line.new(account: account, value: nil, ruling_key: nil, treatment: nil, debt_offset: nil,
+                                      history_starts_on: start_on + 30,
                                       gaps: [ Zakah::Gap.new(reason: :before_history, subject: account, on: start_on) ])
     Zakah::NetWealth.any_instance.stubs(:on).returns(breakdown(0))
     Zakah::NetWealth.any_instance.stubs(:on).with(start_on).returns(breakdown(0).with(lines: [ line ]))
@@ -154,7 +241,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "[data-zakah-hawl=history] li", text: /#{Regexp.escape(account.name)}/
-    assert_select "[data-zakah-step=hawl]", text: /#{Regexp.escape(I18n.t("zakah.gaps.before_history"))}/
+    assert_select "[data-zakah-step=hawl]", text: /#{Regexp.escape(account.name)}: its balance history starts on/
     assert_select "[data-zakah-hawl=enter_yourself]"
   end
 

@@ -1,5 +1,19 @@
 <%# locals: (breakdown:, rules:) %>
 <%= render "zakah/step", key: "assets", number: 1, title: t("zakah.assets.title"), sources: rules.combine_for_nisab.sources do %>
-  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + breakdown.gaps).uniq %>
+  <%= render "zakah/needs_answers", breakdown: breakdown %>
+
+  <% if breakdown.asset_lines.any? %>
+    <%= render "zakah/lines", lines: breakdown.asset_lines, rules: rules, label: t("zakah.assets.table_label") %>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("zakah.assets.empty") %></p>
+  <% end %>
+
+  <% if rules.earned_interest.value == :give_away %>
+    <%= render DS::Note.new(title: t("zakah.assets.interest_title")) do %>
+      <p><%= t("zakah.assets.interest_note") %></p>
+      <p class="flex flex-wrap gap-x-3"><%= render "zakah/sources", sources: rules.earned_interest.sources %></p>
+    <% end %>
+  <% end %>
+
   <%= render DS::Link.new(text: t("zakah.assets.open_form"), href: edit_zakah_accounts_path, variant: :secondary, frame: :modal) %>
 <% end %>

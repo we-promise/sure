@@ -1,4 +1,9 @@
 <%# locals: (breakdown:, rules:) %>
 <%= render "zakah/step", key: "total", number: 2, title: t("zakah.total.title"), sources: rules.combine_for_nisab.sources do %>
-  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + breakdown.gaps).uniq %>
+  <% if breakdown.zakatable_total %>
+    <dl>
+      <%= render DS::DetailRow.new(label: t("zakah.total.amount"), value: format_money(breakdown.zakatable_total), value_class: "privacy-sensitive") %>
+    </dl>
+  <% end %>
+  <%= render "zakah/gaps", gaps: breakdown.total_gaps %>
 <% end %>

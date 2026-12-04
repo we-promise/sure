@@ -91,11 +91,8 @@ class Zakah::MetalPriceTest < ActiveSupport::TestCase
     assert_equal %i[gold silver], @prices.all_on(@day).map(&:metal)
   end
 
-  test "the quote age comes from the zakah configuration" do
-    Rails.configuration.x.zakah.stubs(:max_quote_age_days).returns(1)
-    rate("XAU", @day - 2, 3000)
-
-    assert_missing @prices.on(:gold, @day), :gold, @day
+  test "the quote age is Zakah::Rates' lookback" do
+    assert_equal Zakah::Rates::LOOKBACK_DAYS, Zakah::MetalPrice.max_quote_age_days
   end
 
   private

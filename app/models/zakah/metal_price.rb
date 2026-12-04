@@ -19,38 +19,23 @@ class Zakah::MetalPrice
 
   def all_on(date) = METALS.keys.map { |metal| on(metal, date) }
 
-  # One Quote per day, from one query.
+  # One Quote per day, from one query. Zakah::Rates gives the latest stored
+  # rate on or before each date, at most max_quote_age_days old, never a
+  # later one.
   def between(metal, from, to)
-    stored_rates_between(METALS.fetch(metal), from, to).to_h do |date, (quoted_on, rate)|
-      [ date, quoted_on ? quote(metal, rate, quoted_on) : missing(metal, date) ]
+    code = METALS.fetch(metal)
+    rates = Zakah::Rates.load({ [ code, currency ] => [ from..to ] })
+
+    (from..to).index_with do |date|
+      rate = rates.find_or_fetch_rate(from: code, to: currency, date: date)
+      rate ? quote(metal, rate.rate, rate.date) : missing(metal, date)
     end
   end
 
-  def self.max_quote_age_days = Rails.configuration.x.zakah.max_quote_age_days
+  def self.max_quote_age_days = Zakah::Rates::LOOKBACK_DAYS
 
   private
     def currency = family.primary_currency_code
-
-    def max_age = self.class.max_quote_age_days
-
-    # { date => [quoted_on, rate] }, or [nil, nil] when no rate is usable: the
-    # latest stored rate on or before the date, at most max_age days old, and
-    # never a later one (ExchangeRate.find_stored_rate and rates_for fall back
-    # to a later rate, so they are not used). Zakah::Rates from #8 has the
-    # same rule; this is the one method to switch to it.
-    def stored_rates_between(code, from, to)
-      rates = ExchangeRate.where(from_currency: code, to_currency: currency, date: (from - max_age)..to)
-        .where("exchange_rates.rate > 0")
-        .order(:date)
-        .pluck(:date, :rate)
-      index = -1
-
-      (from..to).index_with do |date|
-        index += 1 while index + 1 < rates.size && rates[index + 1].first <= date
-        quoted_on, rate = rates[index] if index >= 0
-        quoted_on && quoted_on >= date - max_age ? [ quoted_on, rate ] : [ nil, nil ]
-      end
-    end
 
     def quote(metal, rate, quoted_on)
       Quote.new(metal: metal, per_gram: Money.new(BigDecimal(rate.to_s) / TROY_OUNCE_GRAMS, currency),

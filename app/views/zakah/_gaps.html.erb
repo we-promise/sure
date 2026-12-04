@@ -4,7 +4,7 @@
     <p class="font-medium text-primary"><%= t("zakah.estimate_incomplete") %></p>
     <ul class="space-y-1 text-secondary">
       <% gaps.each do |gap| %>
-        <li><%= t("zakah.gaps.#{gap.reason}") %></li>
+        <li><%= zakah_gap_message(gap) %></li>
       <% end %>
     </ul>
   </div>

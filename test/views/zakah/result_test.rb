@@ -1,6 +1,8 @@
 require "test_helper"
 
 class Zakah::ResultViewTest < ActionView::TestCase
+  helper ZakahHelper
+
   RATE_FATWA = "https://www.islamweb.net/en/fatwa/470932/".freeze
 
   setup do
