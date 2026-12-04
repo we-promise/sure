@@ -495,6 +495,9 @@ class CreditCard < ApplicationRecord
         return scoped.where(date: ..last_day).none? ? 0 : nil
       end
 
+      # The same gap when the records start part-way through the cycle.
+      return nil if carried.nil? && !records.key?(first_day) && printed_closing_balance(first_day - 1)&.positive?
+
       carried ||= 0
       (first_day..last_day).sum do |date|
         if (record = records[date])
