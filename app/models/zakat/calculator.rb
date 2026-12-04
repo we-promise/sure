@@ -34,6 +34,11 @@ class Zakat::Calculator
     raise ArgumentError, "Zakat amounts must be in #{@currency.iso_code}: convert them first" if mismatched.any?
   end
 
+  # The choices that produced this estimate, for display next to the result.
+  def options
+    { calendar: calendar, hawl_method: hawl_method, nisab_metal: nisab_metal }
+  end
+
   def rate
     Zakat::Rules.rate_for(calendar)
   end

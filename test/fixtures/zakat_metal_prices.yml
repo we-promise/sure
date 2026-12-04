@@ -1,0 +1,23 @@
+gold_january:
+  family: dylan_family
+  date: 2026-01-01
+  metal: gold
+  price_per_gram: 100
+  currency: USD
+  source: manual
+
+gold_february:
+  family: dylan_family
+  date: 2026-02-01
+  metal: gold
+  price_per_gram: 110
+  currency: USD
+  source: manual
+
+silver_january:
+  family: dylan_family
+  date: 2026-01-01
+  metal: silver
+  price_per_gram: 1.2
+  currency: USD
+  source: manual

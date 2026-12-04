@@ -221,7 +221,15 @@ balances already show that.
 | Treatment per account | See the next table | Auto |
 
 The calendar, nisab metal and hawl method are saved per user in Settings → Preferences, and are
-shown there only once Show Zakat is on.
+shown there only once Show Zakat is on. The other inputs belong to the family and are stored in
+their own tables:
+
+| Input | Stored in | Notes |
+| --- | --- | --- |
+| Anniversary date, jewellery rule, debt rule | `zakat_profiles` (one per family) | Database checks allow only the choices above. |
+| Treatment per account | `zakat_account_settings` (one per account) | "auto" uses the table below; a debt treatment cannot be set on an asset, nor an asset treatment on a debt. |
+| Metal price per gram | `zakat_metal_prices` (one per family, day, metal and currency) | Must be above zero. The price on a date is the latest on or before it, converted to the family currency (`Zakat::NisabLookup`). |
+| Zakat paid | `zakat_payments` | Shown as paid / remaining for each year (R12). |
 
 ## How Sure accounts map to rules
 
@@ -240,6 +248,10 @@ The "Auto" treatment uses this table. The user can change any account.
 | Credit card | Short-term debt | Subtracted in full | R10 |
 | Loan | Long-term debt | 12 months of payments | R10 |
 | Other liability | Short-term debt | Subtracted in full | R10 |
+
+An Other asset can be set to any asset treatment, including **Gold and silver** (counted in full,
+R3) and **Jewellery** (counted only when the family's jewellery rule is Zakatable, R3). Rental
+property and unclassified Other assets are flagged for the user to confirm.
 
 ## Assumptions
 

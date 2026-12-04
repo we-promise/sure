@@ -1,0 +1,4 @@
+gold_coins:
+  account: other_asset
+  treatment: gold_silver
+  note: Gold coins kept at home
