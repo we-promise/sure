@@ -17,7 +17,7 @@ class ZakatQaDemoTest < ActiveSupport::TestCase
 
     assert_equal counts, qa_counts
     assert_equal 2, Family.where("name LIKE ?", "#{ZakatQaDemo::QA_TAG}%").count
-    assert_equal ZakatQaDemo::USERS.size, User.where("email LIKE ?", "zakat-qa-%@example.test").count
+    assert_equal ZakatQaDemo::USERS.size, qa_user_ids.count
   end
 
   test "leaves every other family and user untouched" do
@@ -60,7 +60,8 @@ class ZakatQaDemoTest < ActiveSupport::TestCase
 
   private
     def qa_user_ids
-      User.where("email LIKE ?", "zakat-qa-%@example.test").select(:id)
+      # Emails are deterministically encrypted, so match them exactly, not with LIKE.
+      User.where(email: ZakatQaDemo::USERS.values.pluck(:email)).select(:id)
     end
 
     def qa_counts
