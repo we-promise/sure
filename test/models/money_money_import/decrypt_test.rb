@@ -74,7 +74,24 @@ class MoneyMoneyImport::DecryptTest < ActiveSupport::TestCase
 
     import.attach_database!(io: File.open(database_path, "rb"),
                             password: File.binread(password_file).strip)
-    assert import.publishable?, "the upload should have been converted"
+    # `attach_database!` converts the file and prepares the mapping rows; it does
+    # not make the person's decision, so a conversion is not yet publishable.
+    assert import.inspected?, "the upload should have been converted"
+    assert_operator import.account_mappings.count, :>, 0, "one row per MoneyMoney account"
+
+    # The decisions the account step asks for: link where the upload found the
+    # account, create where it did not. Only then may the import run.
+    choices = import.account_mappings.each_with_object({}) do |mapping, hash|
+      hash[mapping.id] = if mapping.target.present?
+        { disposition: "link", target_id: mapping.target.id.to_s }
+      else
+        { disposition: "new", target_id: "" }
+      end
+    end
+    import.apply_account_choices!(
+      choices, target_accounts: import.family.accounts, require_disposition: true
+    )
+    assert import.publishable?, "the upload should be converted and decided"
 
     # The conversion's counters must survive the job boundary, not live only in
     # memory: they are how the user sees what a MoneyMoney rule could not say.
