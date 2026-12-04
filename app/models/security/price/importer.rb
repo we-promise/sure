@@ -11,12 +11,38 @@ class Security::Price::Importer
 
   attr_reader :provider_error
 
-  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false)
+  # The earliest date the provider had a price for, when it was later than the
+  # requested start (a listing, or the start of the provider's history).
+  attr_reader :first_price_on
+
+  # Weekdays this import carried a previous close into because the provider
+  # had no quote for them. Weekends are left out: the market keeps them closed.
+  attr_reader :carried_forward_weekdays
+
+  # history_floor: where the provider's history starts, so dates before it are
+  # not requested again. :security (the default) reads and records
+  # security.first_provider_price_on, the assigned provider's floor. A provider
+  # tried ahead of the assigned one (Security#preferred_price_provider) passes
+  # its own floor as a Date, or nil, and records first_price_on itself, so the
+  # assigned provider's floor is neither used nor moved.
+  #
+  # refetch_dates: stored dates to ask the provider for again even though a
+  # real quote follows them, such as the days another provider just carried
+  # forward (Security#import_provider_prices).
+  def initialize(security:, security_provider:, start_date:, end_date:, clear_cache: false, history_floor: :security, refetch_dates: [])
     @security          = security
     @security_provider = security_provider
     @start_date        = start_date
     @end_date          = normalize_end_date(end_date)
     @clear_cache       = clear_cache
+    @history_floor     = history_floor
+    @refetch_dates     = refetch_dates.to_set
+    @carried_forward_weekdays = []
+  end
+
+  # Whether the provider was asked for prices and returned some.
+  def provider_supplied_prices?
+    defined?(@provider_prices) && @provider_prices.any?
   end
 
   # Constructs a daily series of prices for a single security over the date range.
@@ -44,6 +70,7 @@ class Security::Price::Importer
     # before that are intentionally left out of the DB (honest gap) rather
     # than backfilled from a future price.
     advanced_first_price_on = nil
+    @first_price_on = nil
 
     # Filter for valid rows BEFORE picking the earliest — otherwise a
     # single listing-day / halt-day row with a nil or zero price would
@@ -63,6 +90,7 @@ class Security::Price::Importer
         prev_currency           = earliest_provider_price.currency || prev_currency
         @fill_start_date        = earliest_provider_price.date
         advanced_first_price_on = earliest_provider_price.date
+        @first_price_on         = advanced_first_price_on
       end
     end
 
@@ -116,6 +144,7 @@ class Security::Price::Importer
         chosen_price = prev_price_value
         chosen_currency = prev_currency
         used_locf = true
+        @carried_forward_weekdays << date unless date.saturday? || date.sunday?
       end
       prev_price_value = chosen_price
       prev_currency = chosen_currency || prev_currency
@@ -150,7 +179,7 @@ class Security::Price::Importer
     # want subsequent syncs to reflect the new earlier clamp. We never
     # move the column forward from a previously-discovered earlier value,
     # since that would silently hide older rows already in the DB.
-    if advanced_first_price_on.present? &&
+    if @history_floor == :security && advanced_first_price_on.present? &&
        (security.first_provider_price_on.blank? ||
         advanced_first_price_on < security.first_provider_price_on)
       security.update_column(:first_provider_price_on, advanced_first_price_on)
@@ -266,6 +295,7 @@ class Security::Price::Importer
                  lookback: PROVISIONAL_LOOKBACK_DAYS.days.ago.to_date, tail_from: tail_from)
           .pluck(:date)
           .to_set
+          .merge(@refetch_dates.select { |date| date.between?(start_date, end_date) })
       end
     end
 
@@ -280,7 +310,7 @@ class Security::Price::Importer
     # to start_date for any security that has never tripped the fallback.
     def clamped_start_date
       @clamped_start_date ||= begin
-        listed = security.first_provider_price_on
+        listed = @history_floor == :security ? security.first_provider_price_on : @history_floor
         listed.present? && listed > start_date ? listed : start_date
       end
     end

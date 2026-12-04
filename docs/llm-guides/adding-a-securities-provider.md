@@ -494,6 +494,56 @@ security.price_provider present?
   └── NO  → Security.providers.first (first enabled provider)
 ```
 
+## OAuth Providers
+
+Most providers take an API key. A provider that signs in with OAuth instead
+(see `Provider::Schwab` and `Provider::Schwab::Connection`) needs:
+
+- **Instance-wide tokens** in encrypted `Setting` fields, so web and worker
+  share one connection. Serialize refreshes (Schwab uses a Postgres advisory
+  lock), or two workers will refresh the same expired token.
+- **A registry factory that returns nil until connected**, so the provider
+  drops out of `Security.providers` instead of failing every request.
+- **Connect, callback and disconnect actions** limited to instance settings
+  managers, with an OAuth `state` checked on the callback. The callback URL must
+  match the one registered with the provider exactly: show it in the settings
+  partial and allow an ENV override for deployments behind another host.
+- **Visible expiry** when the provider limits how long a sign-in lasts, and a
+  `DebugLogEntry` when a refresh is rejected.
+
+## Preferring a Provider
+
+`Security#price_data_provider` returns the security's assigned provider. A
+preferred provider can be tried first with `Security#preferred_price_provider`
+(today only Schwab, behind `Setting.schwab_preferred`). Keep its two guards:
+
+- **Identity:** a provider asked for a stored ticker can return another
+  security's prices after a rename reuses the ticker. `Security::ProviderIdentity`
+  compares the provider's CUSIP for the ticker with the security's stored one.
+  A security without a CUSIP is verified by comparing recent closes with the
+  stored ones; on a match, the provider's CUSIP is looked up and stored, and
+  later checks use it. If that lookup fails or the provider lists no CUSIP, the
+  security is still verified by its closes, and the closes are compared again
+  when the cached result expires. Checks that cannot be made yet (no stored
+  prices, a failed request) are retried, not cached.
+- **Replacement scope:** the preferred provider never runs with `clear_cache`.
+  It fills missing prices and may replace provisional and carried-forward ones,
+  but never a stored quote (Schwab lowers closes before a special dividend). The
+  assigned provider then fills what is still missing; a cache clear goes to the
+  assigned provider alone. The preferred pass keeps its own history floor
+  (`Security#preferred_history_floor`, cached for 30 days) instead of
+  `first_provider_price_on`, which records the assigned provider's history.
+  Weekdays the preferred pass carried forward are asked of the assigned
+  provider; those from the last `ASSIGNED_REFETCH_DAYS` stay pending in the
+  cache until a request covering them succeeds.
+- **Health checks:** a verified preferred provider can keep a security online
+  when its assigned provider fails, but a security with no assigned provider is
+  not checked at all, as before.
+
+A request budget kept in `Rails.cache` (Schwab's per-minute budget, Tiingo's
+hourly one) is shared across web and worker processes only when `REDIS_URL` is
+set; without it, each process counts separately.
+
 ## Checklist
 
 - [ ] Provider class at `app/models/provider/your_provider.rb`

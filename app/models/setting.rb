@@ -118,6 +118,18 @@ class Setting < RailsSettings::Base
   # Mansa API (mansaapi.com) — African exchanges, including NGX (Nigeria),
   # which none of the providers above cover. See Provider::Mansa.
   field :mansa_api_key, type: :string, default: ENV["MANSA_API_KEY"]
+  # Schwab Trader API app credentials, and the OAuth tokens an administrator's
+  # sign-in stores. See Provider::Schwab::Connection.
+  field :schwab_client_id, type: :string, default: ENV["SCHWAB_CLIENT_ID"]
+  field :schwab_client_secret, type: :string, default: ENV["SCHWAB_CLIENT_SECRET"]
+  field :schwab_access_token, type: :string
+  field :schwab_refresh_token, type: :string
+  field :schwab_access_token_expires_at, type: :string
+  field :schwab_refresh_token_expires_at, type: :string
+  field :schwab_refresh_rejected_at, type: :string
+  # Price US securities from Schwab while it is connected, whichever provider
+  # each security is assigned; see Security#preferred_price_provider.
+  field :schwab_preferred, type: :boolean, default: false
 
   # Property valuation (AVM) provider API keys
   field :rentcast_api_key, type: :string, default: ENV["RENTCAST_API_KEY"]
@@ -144,6 +156,9 @@ class Setting < RailsSettings::Base
       alpha_vantage_api_key
       tinkoff_invest_api_key
       mansa_api_key
+      schwab_client_secret
+      schwab_access_token
+      schwab_refresh_token
       rentcast_api_key
       realie_api_key
       chimnie_api_key

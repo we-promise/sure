@@ -66,6 +66,9 @@
       <% if @show_mansa_settings %>
         <%= render "settings/hostings/mansa_settings" %>
       <% end %>
+      <% if @show_schwab_settings %>
+        <%= render "settings/hostings/schwab_settings" %>
+      <% end %>
     </div>
   <% end %>
   <%= settings_section title: t(".property_valuation_providers") do %>

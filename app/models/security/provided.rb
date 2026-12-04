@@ -1,6 +1,16 @@
 module Security::Provided
   extend ActiveSupport::Concern
 
+  # How long the preferred provider's history floor is remembered. It expires,
+  # so a provider that later extends its history back is asked again.
+  PREFERRED_HISTORY_FLOOR_TTL = 30.days
+
+  # How far back a weekday the preferred provider carried forward is kept
+  # waiting for a successful request to the assigned provider. Counted from the
+  # day itself, so retrying does not extend it, and it bounds how far a pending
+  # day widens the assigned provider's request.
+  ASSIGNED_REFETCH_DAYS = 14
+
   SecurityInfoMissingError = Class.new(StandardError)
 
   # Needs no API key, so it can stand in for an enabled provider that can't be built
@@ -267,18 +277,19 @@ module Security::Provided
     # Don't fetch prices for offline securities (e.g., custom tickers from SimpleFIN)
     return nil if offline?
 
-    # Make sure we have a data provider before fetching
-    provider = price_data_provider
-    return nil unless provider.present?
-    response = provider.fetch_security_price(
-      symbol: ticker,
-      exchange_operating_mic: exchange_operating_mic,
-      date: date
-    )
+    preferred = preferred_price_provider
+    response = fetch_price_from(preferred, date) if preferred
 
-    unless response.success? # Provider error
-      log_failed_price_fetch(response.error, provider)
-      return nil
+    unless response&.success?
+      # Make sure we have a data provider before fetching
+      provider = price_data_provider
+      return nil unless provider.present?
+      response = fetch_price_from(provider, date)
+
+      unless response.success? # Provider error
+        log_failed_price_fetch(response.error, provider)
+        return nil
+      end
     end
 
     price = response.data
@@ -288,6 +299,64 @@ module Security::Provided
       currency: price.currency
     ) { |record| record.price = price.price } if cache
     price
+  end
+
+  def fetch_price_from(provider, date)
+    provider.fetch_security_price(symbol: ticker, exchange_operating_mic: exchange_operating_mic, date: date)
+  end
+
+  # Where the preferred provider's history starts for this security, kept apart
+  # from first_provider_price_on (the assigned provider's).
+  def preferred_history_floor
+    Rails.cache.read(preferred_history_floor_key)
+  end
+
+  def record_preferred_history_floor(date)
+    return if date.blank?
+
+    known = preferred_history_floor
+    return if known.present? && known <= date
+
+    Rails.cache.write(preferred_history_floor_key, date, expires_in: PREFERRED_HISTORY_FLOOR_TTL)
+  end
+
+  def preferred_history_floor_key
+    "security_preferred_history_floor:#{id}"
+  end
+
+  def pending_assigned_refetch_dates
+    retainable_refetch_dates(Array(Rails.cache.read(pending_assigned_refetch_key)))
+  end
+
+  def record_pending_assigned_refetch_dates(dates)
+    dates = retainable_refetch_dates(dates)
+
+    if dates.empty?
+      Rails.cache.delete(pending_assigned_refetch_key)
+    else
+      Rails.cache.write(pending_assigned_refetch_key, dates, expires_in: ASSIGNED_REFETCH_DAYS.days)
+    end
+  end
+
+  def retainable_refetch_dates(dates)
+    cutoff = ASSIGNED_REFETCH_DAYS.days.ago.to_date
+    dates.select { |date| date >= cutoff }.uniq.sort
+  end
+
+  def pending_assigned_refetch_key
+    "security_pending_assigned_refetch:#{id}"
+  end
+
+  def build_price_importer(provider, start_date:, end_date:, clear_cache:, history_floor: :security, refetch_dates: [])
+    Security::Price::Importer.new(
+      security: self,
+      security_provider: provider,
+      start_date: start_date,
+      end_date: end_date,
+      clear_cache: clear_cache,
+      history_floor: history_floor,
+      refetch_dates: refetch_dates
+    )
   end
 
   # Throttled so a page with many holdings missing today's price doesn't
@@ -390,19 +459,65 @@ module Security::Provided
     nil
   end
 
+  # The preferred provider goes first and only fills prices Sure is missing
+  # (or holds provisionally); a cache clear, which replaces stored prices,
+  # always goes to the assigned provider. Schwab lowers every close before a
+  # special dividend by its amount, so replacing stored history with Schwab's
+  # would understate past holdings.
+  #
+  # The assigned provider then runs without a cache clear for whatever is still
+  # missing or carried forward: when Schwab had no quote for a day, its import
+  # carries the previous close forward, and the assigned provider may have the
+  # real one. When Schwab filled everything, that pass sends no request.
   def import_provider_prices(start_date:, end_date:, clear_cache: false)
-    unless price_data_provider.present?
-      Rails.logger.warn("No provider configured for Security.import_provider_prices")
-      return 0
+    preferred_count = 0
+    preferred_supplied = false
+    carried_by_preferred = []
+
+    if !clear_cache && (preferred = preferred_price_provider)
+      preferred_importer = build_price_importer(preferred, start_date:, end_date:, clear_cache: false, history_floor: preferred_history_floor)
+      preferred_count = preferred_importer.import_provider_prices
+      preferred_supplied = preferred_importer.provider_supplied_prices?
+      carried_by_preferred = preferred_importer.carried_forward_weekdays
+      record_preferred_history_floor(preferred_importer.first_price_on)
     end
 
-    importer = Security::Price::Importer.new(
-      security: self,
-      security_provider: price_data_provider,
-      start_date: start_date,
-      end_date: end_date,
-      clear_cache: clear_cache
-    )
-    [ importer.import_provider_prices, importer.provider_error ]
+    # Weekdays the preferred provider had no quote for are asked of the assigned
+    # one even when a later quote settled them. Recent ones stay pending until
+    # a request to the assigned provider covering them succeeds, so one that
+    # failed (or could not be made) is retried by a later import, whatever its
+    # window; a day neither provider has (a market holiday) is then asked about
+    # once and left carried.
+    pending = (pending_assigned_refetch_dates + carried_by_preferred).uniq
+
+    unless price_data_provider.present?
+      record_pending_assigned_refetch_dates(pending)
+      Rails.logger.warn("No provider configured for Security.import_provider_prices") if preferred.blank?
+      return preferred ? [ preferred_count, nil ] : 0
+    end
+
+    assigned_start = [ start_date, pending.min ].compact.min
+    importer = build_price_importer(price_data_provider, start_date: assigned_start, end_date:, clear_cache:, refetch_dates: pending)
+    count = importer.import_provider_prices
+    record_pending_assigned_refetch_dates(importer.provider_error.present? ? pending : pending.select { |date| date > end_date })
+
+    # A gap the assigned provider also cannot fill is only an error when the
+    # preferred provider supplied no prices either.
+    error = importer.provider_error unless preferred_supplied
+    [ [ preferred_count, count ].max, error ]
+  end
+
+  # A provider tried ahead of the assigned one, falling back to it when it
+  # fails or has nothing. Only Schwab, while connected and preferred in
+  # Settings, for the US securities it covers whose recent prices it matches
+  # (see Security::ProviderIdentity); nil otherwise.
+  def preferred_price_provider
+    return if offline? || price_provider == "schwab"
+    return unless Setting.schwab_preferred && Provider::Schwab.covers?(self)
+
+    schwab = self.class.provider_for("schwab")
+    return unless schwab && Security::ProviderIdentity.new(self, schwab, provider_key: "schwab").verified?
+
+    schwab
   end
 end
