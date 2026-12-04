@@ -144,6 +144,12 @@ class BalanceSheet::AccountTotals
       # liability that *does* have an anchor adds the bookings on top of a figure
       # that already contains them: a credit card at 19.66 read as -27.02.
       if LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type)
+        # A synced liability keeps the figure its bank reports. Rebuilding it from
+        # an older reconciliation ignores that the bank's balance already contains
+        # everything up to now: a card at 19.66 read as 22.98 from a reconciliation
+        # of 50 minus a later 27.02.
+        return account.balance if account.linked?
+
         # An anchor states what was owed *on its date*, not what is owed now. An
         # opening anchor is where the history starts, so the entries after it are
         # exactly what it does not contain: a loan imported with 120 000 of
@@ -158,11 +164,8 @@ class BalanceSheet::AccountTotals
 
         return anchor.first.to_d unless anchor.nil?
 
-        # A synced liability keeps the figure its bank reports: its entries are
-        # history, and summing them double counts whatever the bank's balance
-        # already reflects (a card at 19.66 read as -27.02). Only an account the
-        # import created has nothing else to go by, and there the entries are the
-        # disbursements a loan's debt consists of.
+        # Only an account the import created has nothing else to go by, and there
+        # the entries are the disbursements a loan's debt consists of.
         return ledger_sums[account.id].to_d if ledger_sums.key?(account.id)
       end
 
@@ -234,17 +237,23 @@ class BalanceSheet::AccountTotals
     end
 
     # The bookings that came after each liability's newest anchor: what the anchor
-    # does not contain, so the anchor plus these is the balance now.
+    # does not contain, so the anchor plus these is the balance now. Only the
+    # liabilities that use this reconstruction are asked for, and only the entries
+    # after their own anchor are loaded: one anchored loan must not pull the whole
+    # history of every account that has a reconciliation.
     def ledger_movements_after_anchors
       @ledger_movements_after_anchors ||= begin
-        anchors = ledger_anchors.select { |_account_id, (_amount, date)| date.present? }
+        anchors = ledger_anchors.select do |account_id, (_amount, date)|
+          account = accounts_by_id[account_id]
+          date.present? && account.present? && LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type)
+        end
         sums = Hash.new { |hash, key| hash[key] = BigDecimal(0) }
 
-        entries_for(anchors.keys).each do |account_id, date, amount, currency|
+        entries_after_anchors(anchors).each do |account_id, date, amount, currency, stored_rate|
           anchor_date = anchors.dig(account_id, 1)
           next unless date > anchor_date
 
-          converted = convert_amount(amount, currency, accounts_by_id[account_id], date)
+          converted = convert_amount(amount, currency, accounts_by_id[account_id], date, stored_rate)
           sums[account_id] += converted.to_d unless converted.nil?
         end
 
@@ -252,39 +261,67 @@ class BalanceSheet::AccountTotals
       end
     end
 
+    def entries_after_anchors(anchors)
+      return [] if anchors.empty?
+
+      pairs = anchors.map { |account_id, (_amount, date)| [ account_id, date ] }
+      statement = Array.new(pairs.size, "(entries.account_id = ? AND entries.date > ?)").join(" OR ")
+
+      entry_rows(Entry.where(statement, *pairs.flatten))
+    end
+
     # Entries summed in the account's currency, so a booking in another currency
     # is not added to the ledger at its own face value.
     def sum_entries(account_ids)
+      return {} if account_ids.empty?
+
       sums = Hash.new { |hash, key| hash[key] = BigDecimal(0) }
 
-      entries_for(account_ids).each do |account_id, date, amount, currency|
-        converted = convert_amount(amount, currency, accounts_by_id[account_id], date)
+      entry_rows(Entry.where(account_id: account_ids)).each do |account_id, date, amount, currency, stored_rate|
+        converted = convert_amount(amount, currency, accounts_by_id[account_id], date, stored_rate)
         sums[account_id] += converted.to_d unless converted.nil?
       end
 
       sums
     end
 
-    def entries_for(account_ids)
-      return [] if account_ids.empty?
-
-      Entry.where(account_id: account_ids)
+    # Entry amounts with the rate a transaction stored for itself, in date order
+    # of nothing in particular: callers filter by account and date.
+    def entry_rows(scope)
+      scope
+        .joins("LEFT JOIN transactions ON transactions.id = entries.entryable_id " \
+               "AND entries.entryable_type = 'Transaction'")
+        # A scheduled booking is not part of the balance until its date arrives,
+        # the same rule `Balance::SyncCache` follows.
+        .excluding_scheduled
         .excluding_split_parents
-        .pluck(:account_id, :date, :amount, :currency)
+        .pluck("entries.account_id", "entries.date", "entries.amount", "entries.currency",
+               Arel.sql("transactions.extra->>'exchange_rate'"))
     end
 
     def accounts_by_id
-      @accounts_by_id ||= accounts.index_by(&:id)
+      @accounts_by_id ||= accounts.map { |account| [ account.id, account ] }.to_h
     end
 
-    # An amount in the account's own currency. A missing rate leaves the amount
-    # out rather than counting it 1:1, the same rule `Balance::SyncCache` follows.
-    def convert_amount(amount, currency, account, date)
+    # An amount in the account's own currency, at the rate the transaction stored
+    # for itself when it has one (`Balance::SyncCache` does the same) and the
+    # dated market rate otherwise. A missing rate leaves the amount out rather
+    # than counting it 1:1.
+    def convert_amount(amount, currency, account, date, stored_rate = nil)
       return if account.nil?
       return amount.to_d if currency.blank? || currency == account.currency
 
-      Money.new(amount, currency).exchange_to(account.currency, date: date).amount
-    rescue Money::ConversionError
+      Money.new(amount, currency)
+        .exchange_to(account.currency, date: date, custom_rate: custom_rate(stored_rate))
+        .amount
+    rescue Money::ConversionError, ArgumentError, TypeError
       nil
+    end
+
+    def custom_rate(stored_rate)
+      return if stored_rate.blank?
+
+      rate = BigDecimal(stored_rate.to_s)
+      rate if rate.finite? && rate.positive?
     end
 end
