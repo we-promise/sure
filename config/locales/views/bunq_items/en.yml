@@ -15,7 +15,7 @@ en:
       disconnect_confirm: "Disconnect %{name}?"
       setup_accounts: "Set up accounts"
       setup_title: "Setup instructions:"
-      step_1_html: "Visit %{link} and create an API key (bunq app → Profile → Security & Settings → Developers → API keys)"
+      step_1_html: "Visit %{link} and create an API key (bunq app → Profile → Security & Settings → Developers → API keys). A production key can also move money — Sure only ever reads, but the key itself is not read-only, so treat it like your banking login and revoke it in the app when you stop using it."
       step_2: "Allow the IP address this server syncs from, or enable \"Allow All IP Addresses\" in the bunq app"
       step_3: "Paste the key below, save, then set up your accounts from the Accounts tab"
 
@@ -269,7 +269,12 @@ en:
     complete_account_setup:
       all_skipped: "All accounts were skipped. No accounts were created."
       creation_failed: "Failed to create accounts: %{error}"
+      creation_failed_count:
+        one: "%{count} account could not be created."
+        other: "%{count} accounts could not be created."
       no_accounts: "No accounts to set up."
+      partial_skipped: "Created %{created_count} account(s); %{skipped_count} skipped."
+      partial_success: "Created %{created_count} account(s); %{failed_count} failed."
       success: "Successfully created %{count} account(s)."
 
     # Preload accounts
