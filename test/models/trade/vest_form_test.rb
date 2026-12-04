@@ -295,7 +295,8 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_not sale.update(amount: 1)
     assert_not sale.trade.update(qty: -1)
     assert_not sale.trade.reload.update(lot_source_entry_id: nil)
-    assert_raises(Entry::VestPartDeletionError) { sale.reload.destroy_unless_split_part_transferred! }
+    error = assert_raises(Entry::VestPartDeletionError) { sale.reload.destroy_unless_split_part_transferred! }
+    assert_equal Entry::VEST_PART_DELETION_MESSAGES["sale"], error.message
     assert Entry.exists?(sale.id)
   end
 
@@ -395,15 +396,19 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "clearing the shares sold removes the sale, whatever is left in its price and fee" do
-    form = vest_form(vested_qty: 100, price: 10, sold_qty: 30)
-    form.save
+    form = vest_form(vested_qty: 100, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
 
     [ { sold_qty: "", sold_price: "0" }, { sold_qty: "0", sold_price: "abc", sold_fee: "-1" } ].each do |attrs|
+      # Each case starts from a vest that has a sale, so it shows the clearing removes one.
+      with_sale = Trade::VestForm.for(form.entry.reload).tap { |again| again.assign_attributes(sold_qty: 30) }
+      assert with_sale.save, with_sale.errors.full_messages.to_sentence
+      assert Trade::VestForm.parts_of(form.entry.reload).third, "#{attrs.inspect}: a sale to clear"
+
       reopened = Trade::VestForm.for(form.entry.reload)
       reopened.assign_attributes(attrs)
       assert reopened.save, "#{attrs.inspect}: #{reopened.errors.full_messages.to_sentence}"
       assert_nil Trade::VestForm.parts_of(form.entry.reload).third, attrs.inspect
-      Trade::VestForm.for(form.entry.reload).tap { |again| again.assign_attributes(sold_qty: 30) }.save
     end
   end
 
