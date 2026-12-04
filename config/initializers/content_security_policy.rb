@@ -130,16 +130,23 @@ Rails.application.configure do
   # generic DOM access), so injected markup without the nonce is simply not
   # executed. For pages that render scripts (format.html? also matches the
   # Turbo Stream type, text/vnd.turbo-stream.html) the nonce is kept in the
-  # session, so it stays the same across Turbo visits and lasts as long as
-  # that session, as the session id did. Every other
-  # response (JSON, health checks) still carries the policy, so it gets a
-  # fresh nonce and leaves the session alone. Deliberately NOT applied to
-  # style-src: nonces only cover <style> elements, not inline style="..."
-  # attributes, so it would give no benefit there and just make it look like
-  # inline styles need per-element upkeep they don't.
+  # session, so it stays the same across Turbo visits for as long as that
+  # session lasts; a session with no nonce stored yet starts from its
+  # session id. Every other response (JSON, health checks, an Accept header
+  # Rails cannot parse) still carries the policy, so it gets a fresh nonce
+  # and leaves the session alone. Deliberately NOT applied to style-src: nonces only cover
+  # <style> elements, not inline style="..." attributes, so it would give no
+  # benefit there and just make it look like inline styles need
+  # per-element upkeep they don't.
   config.content_security_policy_nonce_generator = ->(request) do
-    if request.format.html?
-      request.session[:csp_nonce] ||= SecureRandom.hex(16)
+    html = begin
+      request.format.html?
+    rescue ActionDispatch::Http::MimeNegotiation::InvalidType
+      false
+    end
+
+    if html
+      request.session[:csp_nonce] ||= request.session.id.to_s.presence || SecureRandom.hex(16)
     else
       SecureRandom.hex(16)
     end
