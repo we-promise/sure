@@ -29,8 +29,9 @@ class RecurringTransactionsController < ApplicationController
     # Fresh detections wait in their own review strip until confirmed; they
     # are not real bills yet and would only be noise inside the main table.
     @suggested_income, @suggested_bills = scope.suggested.order(next_expected_date: :asc).partition(&:typed_income?)
-    # Ended rows are tombstones of removed or dismissed series, not bills.
-    @recurring_transactions = scope.where.not(status: %i[suggested ended])
+    # Ended rows (removed or dismissed series) stay listed so they can be
+    # resumed: their identity still blocks marking the transaction again.
+    @recurring_transactions = scope.where.not(status: :suggested)
                                    .order(status: :asc, next_expected_date: :asc)
     @family = Current.family
   end

@@ -87,14 +87,16 @@
                     href: toggle_status_recurring_transaction_path(series),
                     method: :post
                   ) %>
-                  <%= render DS::Button.new(
-                    text: t("recurring_transactions.actions.delete"),
-                    icon: "trash-2",
-                    variant: "ghost",
-                    href: recurring_transaction_path(series),
-                    method: :delete,
-                    confirm: t(series.typed_income? ? "recurring_transactions.confirm_delete_income" : "recurring_transactions.confirm_delete", name: series.display_name)
-                  ) %>
+                  <% unless series.ended? %>
+                    <%= render DS::Button.new(
+                      text: t("recurring_transactions.actions.delete"),
+                      icon: "trash-2",
+                      variant: "ghost",
+                      href: recurring_transaction_path(series),
+                      method: :delete,
+                      confirm: t(series.typed_income? ? "recurring_transactions.confirm_delete_income" : "recurring_transactions.confirm_delete", name: series.display_name)
+                    ) %>
+                  <% end %>
                 <% end %>
               <% end %>
               <p class="text-sm font-medium text-primary @md:truncate"><%= series.display_name %></p>
