@@ -336,8 +336,20 @@ class MoneyMoneyImport < Import
     Account.where(id: account_ids).find_each do |account|
       next if account.linked?
 
-      balance = account.entries.excluding_split_parents.sum(:amount).to_d
-      account.update!(balance: balance, cash_balance: balance)
+      # The anchor states the balance itself; the bookings move it the way Sure's
+      # own history moves it, and there a positive amount on an asset is a
+      # decrease. Summing the raw amounts turned a 50 € expense into a 50 € gain
+      # (1 050 instead of 950) in the cache every report reads. A liability keeps
+      # the raw sum: there a positive amount is debt.
+      balance = account.entries.excluding_split_parents.sum do |entry|
+        if entry.entryable.is_a?(Valuation) || account.classification != "asset"
+          entry.amount
+        else
+          -entry.amount
+        end
+      end
+
+      account.update!(balance: balance.to_d, cash_balance: balance.to_d)
     end
   end
 
