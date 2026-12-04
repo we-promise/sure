@@ -244,8 +244,6 @@ vi:
         api_key_label: "Khóa API"
         api_key_placeholder_new: "Dán khóa API tại đây"
         api_key_placeholder_update: "Nhập khóa API mới để cập nhật"
-        base_url_label: "URL cơ sở (Tùy chọn)"
-        base_url_placeholder: "https://lunchflow.app/api/v1 (mặc định)"
         sync_start_date_label: "Nhập giao dịch từ"
         sync_start_date_help: "Để trống để nhập mọi thứ Lunch Flow có. Di chuyển ngày sớm hơn nhập kỳ bị thiếu trong lần đồng bộ tiếp theo. Di chuyển nó muộn hơn không ảnh hưởng giao dịch đã nhập."
         save_and_connect: "Lưu và kết nối"
