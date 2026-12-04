@@ -50,6 +50,30 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
     assert_nil @admin.reload.zakat_profile
   end
 
+  test "viewing keeps a snapshot but previewing the other preset does not" do
+    sign_in @admin
+
+    assert_difference -> { @admin.zakat_snapshots.count }, 1 do
+      get zakat_url
+    end
+    assert_no_difference -> { @admin.zakat_snapshots.count } do
+      get zakat_url
+      get zakat_url(madhab: "hanafi")
+    end
+  end
+
+  test "explains a change after balances move" do
+    account = private_account(owner: @admin, name: "Changing savings")
+    sign_in @admin
+    get zakat_url
+
+    account.balances.create!(date: Date.current - 1, balance: 20_000, start_cash_balance: 20_000, currency: account.currency)
+    get zakat_url
+
+    assert_select "#zakat_changes"
+    assert_includes response.body, "Changing savings"
+  end
+
   test "an unknown madhab falls back to the profile" do
     sign_in @admin
     Zakat::Calculator.expects(:new).with(@admin, as_of: Date.current, madhab: nil).returns(stub(result: Zakat::Result.sample))

@@ -26,6 +26,33 @@
     <p class="text-xs text-secondary"><%= t(".confidence.#{@result.confidence}") %> · <%= t(".estimate_note") %></p>
   <% end %>
 
+  <% if @explanation && @explanation.changes.any? %>
+    <%= render DS::Card.new(id: "zakat_changes") do %>
+      <p class="text-sm font-medium text-primary">
+        <%= t(".changes.title", from: Money.new(@explanation.from_due, @explanation.currency).format,
+                                to: Money.new(@explanation.to_due, @explanation.currency).format,
+                                since: l(@explanation.since.to_date)) %>
+      </p>
+      <ul class="text-sm text-secondary space-y-1 mt-2">
+        <% @explanation.changes.first(5).each do |change| %>
+          <li>
+            <% case change.kind %>
+            <% when :account %>
+              <%= t(".changes.account", name: change.label,
+                                        from: Money.new(change.from, @explanation.currency).format,
+                                        to: Money.new(change.to, @explanation.currency).format) %>
+            <% when :nisab %>
+              <%= t(".changes.nisab", from: Money.new(change.from, @explanation.currency).format,
+                                      to: Money.new(change.to, @explanation.currency).format) %>
+            <% else %>
+              <%= t(".changes.#{change.kind}") %>
+            <% end %>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+
   <%= render DS::Card.new do %>
     <table class="w-full text-sm">
       <tbody>
