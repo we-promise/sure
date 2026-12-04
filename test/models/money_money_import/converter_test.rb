@@ -661,6 +661,23 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_empty summary["iban_conflicts"]
   end
 
+  # `notes` keeps the IBAN exactly as MoneyMoney printed it ("AT61 1904 …"), while
+  # the lookup searched for the ungrouped form. It missed the account, so a
+  # second upload could create a duplicate for an IBAN the family already had.
+  test "an iban grouped in the account notes still identifies the account" do
+    existing = @family.accounts.create!(
+      name: "Sparkonto", currency: "EUR", balance: 0,
+      notes: "IBAN AT61 1904 3002 3457 3201 · BIC BKAUATWW · Inhaber Ada",
+      accountable: Depository.new
+    )
+    records = [ money_money_account("mm-account-1", "Savings", "AT611904300234573201") ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+
+    assert_equal [ existing ],
+      Import::MoneyMoneyAccountMapping.accounts_with_iban(@import, "AT611904300234573201")
+  end
+
   test "a liability balance flips sign, an asset balance does not" do
     rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
     rows[:accounts] = [
