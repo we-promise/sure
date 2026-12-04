@@ -18,9 +18,12 @@
         data: { zakat_quotes_target: "frame", action: "turbo:frame-load->zakat-quotes#quoteLoaded" }, aria: { live: "polite" } do %>
         <p class="text-sm text-secondary"><%= t("zakat.prices.loading") %></p>
       <% end %>
-      <%= render DS::Disclosure.new(title: t("zakat.prices.manual"),
+      <%= render DS::Disclosure.new(variant: :inline,
         open: !today || @report.present? || @answers.values_at("gold_price", "silver_price").any?(&:present?),
-        data: { zakat_quotes_target: "manual" }) do %>
+        data: { zakat_quotes_target: "manual" }) do |disclosure| %>
+        <% disclosure.with_summary_content do %>
+          <span class="text-sm text-secondary underline"><%= t("zakat.prices.manual") %></span>
+        <% end %>
         <p class="mb-3 text-sm text-secondary"><%= t("zakat.prices.manual_help") %></p>
         <div class="grid min-w-0 gap-3 sm:grid-cols-2">
           <% %w[gold_price silver_price].each do |field| %>

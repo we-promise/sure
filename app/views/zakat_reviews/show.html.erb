@@ -21,6 +21,7 @@
       <% if quote %>
         <% prices = quote.fetch("metals").index_with { |metal| @review.answers.fetch("#{metal}_price") } %>
         <%= render "metal_prices", quote: quote, prices: prices %>
+        <%= render "metal_quote_details", quote: quote %>
       <% end %>
     </div>
     <dl class="divide-y divide-primary rounded-xl bg-container px-4 shadow-border-xs">
