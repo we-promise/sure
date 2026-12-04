@@ -1148,7 +1148,7 @@ class EnableBankingItem::Importer
         # rejects OTHR still returned its PDNG rows, so the pending set stays
         # complete.
         if enable_banking_account.current_account&.accountable_type == "CreditCard"
-          othr_start_date = deferred_debit_start_date(start_date)
+          othr_start_date = deferred_debit_start_date
           begin
             othr_transactions, _othr_truncated = fetch_paginated_transactions(
               enable_banking_account,
@@ -1544,11 +1544,12 @@ class EnableBankingItem::Importer
     end
 
     # A deferred-debit purchase stays OTHR until its statement closes, so the
-    # OTHR request covers a whole cycle even when the incremental window is a
-    # few days, never before the user's start date and never after today.
-    def deferred_debit_start_date(start_date)
+    # OTHR request covers one whole cycle, whatever the BOOK window: a few days
+    # on an incremental sync, or a date_from older than the ASPSP serves without
+    # SCA on a first fetch. Never before the user's start date, never after today.
+    def deferred_debit_start_date
       lookback = EnableBankingEntry::Processor::DEFERRED_DEBIT_CYCLE_DAYS.days.ago.to_date
-      [ [ [ start_date, lookback ].compact.min, enable_banking_item.sync_start_date ].compact.max, Date.current ].min
+      [ [ lookback, enable_banking_item.sync_start_date ].compact.max, Date.current ].min
     end
 
     # Pairs stored rows with fetched rows describing the same movement. A row that

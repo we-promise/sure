@@ -416,6 +416,7 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
   # --- STET deferred-debit cards (OTHR) ---
 
   test "fetch_and_store_transactions keeps a credit card's OTHR purchases as pending, dated by their purchase date" do
+    travel_to Date.new(2026, 3, 31) # inside the cycle these purchases belong to
     @importer.stubs(:include_pending?).returns(true)
     card = link_credit_card
     purchases = [
@@ -439,6 +440,7 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
   end
 
   test "fetch_and_store_transactions drops an OTHR purchase once it is booked with the same entry_reference" do
+    travel_to Date.new(2026, 3, 31) # inside the cycle these purchases belong to
     @importer.stubs(:include_pending?).returns(true)
     card = link_credit_card
     purchase = othr_purchase("20260302-00000000001", "2026-03-02")
@@ -489,6 +491,23 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
 
     stored_refs = card.reload.raw_transactions_payload.map { |tx| tx["entry_reference"] }
     assert_includes stored_refs, "20260302-00000000010"
+  end
+
+  test "fetch_and_store_transactions asks for one cycle of OTHR purchases when the first fetch reaches further back" do
+    sync_start = 1.year.ago.to_date
+    @enable_banking_item.update!(sync_start_date: sync_start)
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    cycle_start = EnableBankingEntry::Processor::DEFERRED_DEBIT_CYCLE_DAYS.days.ago.to_date
+
+    @importer.expects(:fetch_paginated_transactions)
+      .with(card, has_entries(transaction_status: "BOOK", start_date: sync_start)).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    # A date_from beyond what the ASPSP serves without SCA would be rejected.
+    @importer.expects(:fetch_paginated_transactions)
+      .with(card, has_entries(transaction_status: "OTHR", start_date: cycle_start)).returns([ [], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
   end
 
   test "fetch_and_store_transactions does not ask for OTHR on a depository account" do
