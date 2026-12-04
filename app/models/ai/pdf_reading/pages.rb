@@ -42,7 +42,7 @@ module Ai::PdfReading::Pages
       # A batch can hold pages that aren't contiguous (2 and 4): pass the exact numbers, so a
       # page between two of the batch's is never rendered or can fail it (a page too large, say).
       wanted = items.flat_map { (_1.first_page.._1.last_page).to_a }.uniq.sort
-      Pdf::PageImages.render(content, pages: wanted).zip(wanted).map do |png, page|
+      DocumentFile::PageImages.render(content, pages: wanted).zip(wanted).map do |png, page|
         Ai::Attachment.png(png, filename: "page-#{page}.png")
       end
     else []

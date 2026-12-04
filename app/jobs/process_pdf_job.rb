@@ -36,7 +36,7 @@ class ProcessPdfJob < ApplicationJob
   rescue Ai::Error::Cancelled
     # Stop already wrote the cancelled status. A request that finishes after it keeps its usage
     # row but its answer is fenced out by with_claim; there is no result to apply here.
-  rescue Ai::Error::Base, Pdf::PageImages::Error => e
+  rescue Ai::Error::Base, DocumentFile::Error => e
     # The import is marked failed with its reason, and a failed import isn't processed again, so
     # the job ends here: the user reads it again or uploads again. It isn't re-raised, since
     # Active Job would log the provider's message. A failed write raises a different error, so the
@@ -81,7 +81,7 @@ class ProcessPdfJob < ApplicationJob
       # Only once the result is written: a Stop that wins the last claim check sends no email.
       user = family.users.find_by(role: :admin) || family.users.first
       pdf_import.send_next_steps_email(user) if user
-    rescue Ai::Error::Base, Pdf::PageImages::Error => e
+    rescue Ai::Error::Base, DocumentFile::Error => e
       # The outer rescue records these through the same claim fence.
       raise
     rescue StandardError => e
@@ -115,7 +115,7 @@ class ProcessPdfJob < ApplicationJob
         I18n.t("imports.pdf_import.account_errors.#{ACCOUNT_ERRORS.fetch(error.class)}")
       when Ai::Error::Base
         I18n.t("imports.pdf_import.processing_failed_generic", error: error.class.name.demodulize)
-      when Pdf::PageImages::Error, RuntimeError, ArgumentError
+      when DocumentFile::Error, RuntimeError, ArgumentError
         I18n.t("imports.pdf_import.processing_failed_with_message",
                message: error.message.truncate(500))
       else

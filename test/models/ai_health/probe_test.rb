@@ -582,7 +582,7 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
   end
 
   test "the PDF vision probe reports a missing renderer as such, not as a failed request" do
-    Pdf::PageImages.stubs(:render).raises(Pdf::PageImages::Error.new("pdftoppm is not installed (poppler-utils)", code: :missing_binary))
+    DocumentFile::PageImages.stubs(:render).raises(DocumentFile::Error.new("pdftoppm is not installed (poppler-utils)", code: :missing_binary))
     Rails.logger.stubs(:error)
     DebugLogEntry.stubs(:capture)
 
@@ -597,7 +597,7 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
   test "the PDF vision probe reports a renderer that fails as such, and logs what it did" do
     Rails.logger.stubs(:error)
     { failed: "pdftoppm failed (exit 1)", blank_page: "pdftoppm rendered page 1 as 1x1", timeout: "pdftoppm took longer than 30s" }.each do |code, message|
-      Pdf::PageImages.stubs(:render).raises(Pdf::PageImages::Error.new(message, code:))
+      DocumentFile::PageImages.stubs(:render).raises(DocumentFile::Error.new(message, code:))
       DebugLogEntry.expects(:capture).with { |entry| entry[:metadata][:renderer_error] == "#{code}: #{message}" }
 
       result = @probe.pdf_vision_processing(provider: :openai, endpoint: "https://api.cloudflare.example.test/v1", access_token: "token",
@@ -609,7 +609,7 @@ class AiHealth::ProbeTest < ActiveSupport::TestCase
   end
 
   test "the PDF vision probe reports a model that takes no images as such, not as a failed request" do
-    Pdf::PageImages.stubs(:render).returns([ "png" ])
+    DocumentFile::PageImages.stubs(:render).returns([ "png" ])
     stub_ai(:extract_pdf, raises: Ai::Error::UnsupportedInput.new("image input is not supported", status: 500))
     Rails.logger.stubs(:error)
     DebugLogEntry.stubs(:capture)

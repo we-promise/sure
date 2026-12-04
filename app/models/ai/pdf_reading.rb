@@ -3,7 +3,7 @@
 #
 #   :pdf     the PDF itself, when the model has `documents` and the file is within the preset's
 #            inline limits (Anthropic and OpenAI's own API)
-#   :text    the text layer (Pdf::TextExtractor), page by page, packed into batches by tokens
+#   :text    the text layer (DocumentFile#text_pages), page by page, packed into batches by tokens
 #   :images  page images at 150 dpi, when the model has `vision`
 #   :ocr     an OCR route entry (a model with `ocr`) transcribes the pages, then the text model
 #            reads the transcription like a text layer
@@ -31,7 +31,7 @@ class Ai::PdfReading
   # One page can exceed the renderer's size limit while the rest render. Those failures leave that
   # page untranscribed; a missing renderer or unreadable file is failure of the way as a whole.
   PAGE_LOCAL_RENDER_ERRORS = %i[too_large blank_page timeout failed].freeze
-  # Pdf::PageImages' codes as reasons the import page has text for; any other is `render_failed`.
+  # DocumentFile::PageImages' codes as reasons the import page has text for; any other is `render_failed`.
   RENDER_REASONS = { missing_binary: :missing_binary, too_large: :page_too_large, unreadable: :unreadable }.freeze
 
   Outcome = Data.define(:value, :way, :model, :checks, :attempts) do
@@ -129,7 +129,7 @@ class Ai::PdfReading
           result.value!
         rescue Ai::Error::Cancelled
           raise
-        rescue Ai::Error::Base, Pdf::PageImages::Error => error
+        rescue Ai::Error::Base, DocumentFile::Error => error
           # A lookahead past a generic cover page can fail on its own. The first batch's answer
           # stands; a failure before any answer ends this way.
           raise error if first.nil?
@@ -152,21 +152,16 @@ class Ai::PdfReading
     raise_unavailable(attempts, read_as)
   end
 
-  # The text layer, page by page ("" for a page without one).
-  def text_pages
-    @text_pages ||= Pdf::TextExtractor.pages(content)
-  rescue StandardError => error
-    Rails.logger.warn("[Ai::PdfReading] no text layer: #{error.class}: #{error.message}")
-    @text_pages = []
-  end
+  def file = @file ||= DocumentFile.new(content, filename:)
 
-  def text_layer? = text_pages.any? { _1.strip.present? }
+  delegate :text_pages, :text_layer?, to: :file
 
+  # nil for a file that can't be opened; the reason is kept for the error Auto raises.
   def page_count
     return @page_count if defined?(@page_count)
 
-    @page_count = Pdf::PageImages.page_count(content)
-  rescue Pdf::PageImages::Error => error
+    @page_count = file.page_count
+  rescue DocumentFile::Error => error
     @page_count = nil
     @page_count_error = error.code
     nil
@@ -191,7 +186,7 @@ class Ai::PdfReading
           raise   # a cancellation ends the whole import, not just this way
         rescue *NEXT_WAY => error
           attempts << { way:, error: error.is_a?(Ai::Error::Unavailable) ? error.reason : error.class.name.demodulize }
-        rescue Pdf::PageImages::Error => error
+        rescue DocumentFile::Error => error
           # The pages couldn't be rendered (pdftoppm missing, a page too large): another way may
           # still read the file, and an extraction in hand is kept.
           Rails.logger.warn("[Ai::PdfReading] #{way}: #{error.message}")
@@ -320,8 +315,8 @@ class Ai::PdfReading
     # [the page's text, or nil when every route refused or couldn't read it].
     def transcribe_page(number, routes, timed_out:, cancelled:)
       png = begin
-        Pdf::PageImages.render(content, pages: [ number ]).first
-      rescue Pdf::PageImages::Error => error
+        DocumentFile::PageImages.render(content, pages: [ number ]).first
+      rescue DocumentFile::Error => error
         raise unless error.code.in?(PAGE_LOCAL_RENDER_ERRORS)
 
         Rails.logger.warn("[Ai::PdfReading] OCR page #{number} couldn't be rendered: #{error.code}")

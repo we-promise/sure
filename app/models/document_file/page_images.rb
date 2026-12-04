@@ -13,17 +13,8 @@
 #
 # It still runs as the worker's user with its file access; confining that needs a sandbox
 # (bubblewrap, a separate container).
-module Pdf::PageImages
-  # `code` is what the admin's AI status shows (#3275): :missing_binary, :timeout, :failed,
-  # :too_large, :unreadable or :blank_page.
-  class Error < StandardError
-    attr_reader :code
-
-    def initialize(message, code:)
-      @code = code
-      super(message)
-    end
-  end
+module DocumentFile::PageImages
+  Error = DocumentFile::Error
 
   DPI = 150
   MAX_PIXELS = 25_000_000   # about 23 inches square at 150 dpi; US Letter is 2.1 million

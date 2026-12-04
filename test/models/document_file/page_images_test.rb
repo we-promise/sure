@@ -2,11 +2,11 @@ require "test_helper"
 
 # The hardened pdftoppm, ported from the spike's page_images_test with PDFs
 # built to misbehave and stand-in pdftoppm scripts.
-class Pdf::PageImagesTest < ActiveSupport::TestCase
+class DocumentFile::PageImagesTest < ActiveSupport::TestCase
   test "a page-size bomb is refused before rendering" do
     bomb = blank_pdf(pages: 1, size: [ 14_400, 14_400 ])   # 200 inches, PDF's largest page
 
-    error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(bomb) }
+    error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(bomb) }
     assert_equal :too_large, error.code
     assert_match "page 1 would be 900 million pixels at 150 dpi", error.message
   end
@@ -17,7 +17,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
       File.binwrite(File.join(dir, "1x1.png"), one_pixel)
       binary = fake_pdftoppm(dir, %(for last; do :; done; cp #{dir}/1x1.png "$last-1.png"))
 
-      error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(statement("bac_ocr"), binary:) }
+      error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(statement("bac_ocr"), binary:) }
       assert_equal :blank_page, error.code
       assert_equal "pdftoppm rendered page 1 as 1x1", error.message
     end
@@ -28,7 +28,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
       binary = fake_pdftoppm(dir, "env > #{dir}/env; exit 1")
       ENV["SURE_SECRET_PROBE"] = "s3cret"
 
-      error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(statement("bac_ocr"), binary:) }
+      error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(statement("bac_ocr"), binary:) }
 
       assert_equal :failed, error.code
       environment = File.read(File.join(dir, "env"))
@@ -44,7 +44,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
       pids = File.join(dir, "pids")
       binary = fake_pdftoppm(dir, "sleep 60 & echo $! > #{pids}; echo $$ >> #{pids}; wait")
 
-      error, seconds = timed { assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(statement("bac_ocr"), binary:, timeout: 1) } }
+      error, seconds = timed { assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(statement("bac_ocr"), binary:, timeout: 1) } }
 
       assert_equal :timeout, error.code
       assert_operator seconds, :<, 3
@@ -63,7 +63,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
     pdf << "xref\n0 #{objects.size + 1}\n0000000000 65535 f \n" << offsets.map { format("%010d 00000 n \n", _1) }.join
     pdf << "trailer\n<< /Size #{objects.size + 1} /Root 1 0 R >>\nstartxref\n#{xref}\n%%EOF\n"
 
-    error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(pdf, binary: "no-such-pdftoppm") }
+    error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(pdf, binary: "no-such-pdftoppm") }
     assert_equal :missing_binary, error.code, "the size check passed; only the missing binary stopped it"
   end
 
@@ -71,7 +71,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
     Dir.mktmpdir do |dir|
       binary = fake_pdftoppm(dir, "exit 0")   # succeeds without writing a page
 
-      error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(statement("bac_ocr"), binary:) }
+      error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(statement("bac_ocr"), binary:) }
 
       assert_equal :failed, error.code
       assert_match "rendered 0 of 1 pages", error.message
@@ -83,7 +83,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
       pids = File.join(dir, "pids")
       binary = fake_pdftoppm(dir, "sleep 60 & echo $! > #{pids}; echo $$ >> #{pids}; wait")
 
-      assert_raises(Timeout::Error) { Timeout.timeout(1) { Pdf::PageImages.render(statement("bac_ocr"), binary:, timeout: 30) } }
+      assert_raises(Timeout::Error) { Timeout.timeout(1) { DocumentFile::PageImages.render(statement("bac_ocr"), binary:, timeout: 30) } }
 
       File.read(pids).split.map(&:to_i).each do |pid|
         assert dead_within?(pid, 2), "process #{pid} survived the interruption"
@@ -95,7 +95,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
     Dir.mktmpdir do |dir|
       binary = recording_pdftoppm(dir)
 
-      pages = Pdf::PageImages.render(blank_pdf(pages: 5), pages: [ 4, 2 ], binary:)
+      pages = DocumentFile::PageImages.render(blank_pdf(pages: 5), pages: [ 4, 2 ], binary:)
 
       assert_equal 2, pages.size
       assert pages.all? { _1.start_with?("\x89PNG".b) }
@@ -107,7 +107,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
     Dir.mktmpdir do |dir|
       binary = recording_pdftoppm(dir)
 
-      pages = Pdf::PageImages.render(blank_pdf(pages: 5), pages: 2...4, binary:)
+      pages = DocumentFile::PageImages.render(blank_pdf(pages: 5), pages: 2...4, binary:)
 
       assert_equal 2, pages.size
       assert_equal [ "-f 2 -l 3" ], File.readlines(command_log(dir)).map { _1[/-f \d+ -l \d+/] }
@@ -119,7 +119,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
       one = png_file(dir)
       binary = fake_pdftoppm(dir, "cp #{one} \"$9-1.png\"")
 
-      error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(blank_pdf(pages: 2), pages: 1..2, binary:) }
+      error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(blank_pdf(pages: 2), pages: 1..2, binary:) }
 
       assert_equal :failed, error.code
       assert_match "missing 2", error.message
@@ -129,7 +129,7 @@ class Pdf::PageImagesTest < ActiveSupport::TestCase
   test "a renderer that can't be started keeps a coded error" do
     Process.stubs(:spawn).raises(Errno::EAGAIN, "resource temporarily unavailable")
 
-    error = assert_raises(Pdf::PageImages::Error) { Pdf::PageImages.render(statement("bac_ocr"), binary: "/nonexistent/pdftoppm") }
+    error = assert_raises(DocumentFile::Error) { DocumentFile::PageImages.render(statement("bac_ocr"), binary: "/nonexistent/pdftoppm") }
 
     assert_equal :failed, error.code
     assert_match "could not start pdftoppm", error.message

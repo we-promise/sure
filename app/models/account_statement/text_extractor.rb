@@ -2,7 +2,7 @@ class AccountStatement
   # Reads a stored statement's text, page by page, for get_document_text: a tool client can't
   # reach the file itself, which Active Storage serves only to a signed-in browser.
   #
-  # PDFs are read through Pdf::TextExtractor, with no AI call. A scan has no text, which is
+  # PDFs are read through DocumentFile::TextLayer, with no AI call. A scan has no text, which is
   # reported with the way PDF import could read it on this install (images, OCR or nothing), so
   # an assistant doesn't hunt for figures that were never extracted.
   class TextExtractor
@@ -37,7 +37,7 @@ class AccountStatement
 
     private
       def extract_pdf(content)
-        pages = Pdf::TextExtractor.pages(content).map { |text| encode(text) }
+        pages = DocumentFile::TextLayer.pages(content).map { |text| encode(text) }
 
         if pages.all?(&:blank?)
           return Result.new(
@@ -63,7 +63,7 @@ class AccountStatement
         rescue Ai::Error::Unavailable
           {}
         end
-        rendered = Pdf::PageImages.executable.present?
+        rendered = DocumentFile::PageImages.executable.present?
         way = %i[pdf images ocr].find { reasons.key?(_1) && reasons[_1].nil? && (_1 == :pdf || rendered) }
         if way
           "Importing it as a statement with \"Read as\" set to #{{ pdf: "PDF", images: "Images", ocr: "OCR" }.fetch(way)} can read the " \

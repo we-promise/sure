@@ -224,7 +224,7 @@ class Ai::Generation
 
           log_unanswered(slice)
           [ [], [] ]
-        rescue Pdf::PageImages::Error
+        rescue DocumentFile::Error
           # A later page that can't be rendered (too large, blank) is skipped, so the extraction
           # is incomplete rather than lost. Before any answer, the caller tries another way.
           raise if values.empty? && !answered_before

@@ -141,7 +141,7 @@ class Assistant::Function::GetDocumentTextTest < ActiveSupport::TestCase
     statement = create_statement
     PDF::Reader.stubs(:new).returns(stub(pages: [ stub(text: "") ]))
     Ai::PdfReading.any_instance.stubs(:ways).returns({ pdf: :too_large, text: :no_text_layer, images: nil, ocr: :needs_ocr_route })
-    Pdf::PageImages.stubs(:executable).returns("/usr/bin/pdftoppm")
+    DocumentFile::PageImages.stubs(:executable).returns("/usr/bin/pdftoppm")
 
     result = @fn.call("account_statement_id" => statement.id)
 
@@ -153,7 +153,7 @@ class Assistant::Function::GetDocumentTextTest < ActiveSupport::TestCase
     statement = create_statement
     PDF::Reader.stubs(:new).returns(stub(pages: [ stub(text: "") ]))
     Ai::PdfReading.any_instance.stubs(:ways).returns({ pdf: :too_large, text: :no_text_layer, images: nil, ocr: :needs_ocr_route })
-    Pdf::PageImages.stubs(:executable).returns(nil)
+    DocumentFile::PageImages.stubs(:executable).returns(nil)
 
     result = @fn.call("account_statement_id" => statement.id)
 
