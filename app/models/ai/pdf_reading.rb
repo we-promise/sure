@@ -139,9 +139,11 @@ class Ai::PdfReading
     attempts = []
     each_way(read_as, attempts:, cancelled:) do |way, units, _source|
       first = nil
+      document_units = units
       CLASSIFY_BATCHES.times do
         begin
-          result = Ai::Generations::ReadPdf.new(units:, file:, family:, user:).call(batches: 1, plan: plan_for(way), cancelled:)
+          result = Ai::Generations::ReadPdf.new(units:, document_units:, file:, family:, user:)
+                                           .call(batches: 1, plan: plan_for(way), cancelled:)
           result.value!
         rescue Ai::Error::Cancelled
           raise
