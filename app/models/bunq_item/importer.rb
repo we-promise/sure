@@ -134,6 +134,11 @@ class BunqItem::Importer
           bunq_account.upsert_bunq_transactions_snapshot!(transactions_hashes)
           stats["transactions_found"] = stats.fetch("transactions_found", 0) + transactions_data.size
         end
+      rescue Provider::Bunq::AuthenticationError, Provider::Bunq::IpNotWhitelistedError
+        # Both need the person, not a retry: #import's handler marks the connection
+        # for an update. Swallowing them here reported a healthy connection whose
+        # payments never arrive.
+        raise
       rescue => e
         Rails.logger.warn "BunqItem::Importer - Failed to fetch transactions: #{e.message}"
         register_error(e, context: "transactions", account_id: bunq_account.id)
