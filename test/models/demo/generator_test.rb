@@ -276,6 +276,37 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
       "the extra payment must bring the student loan's payoff forward"
   end
 
+  test "default demo turns on Zakah for the admin with a complete hawl and answered accounts" do
+    @family.update!(currency: "USD")
+    generator = Demo::Generator.new(seed: 42)
+    generator.send(:create_realistic_accounts!, @family)
+    generator.send(:create_zakah_settings!, @family)
+    generator.send(:create_zakah_settings!, @family)
+
+    @admin_user.reload
+    assert @admin_user.zakah_enabled?
+    setting = @admin_user.zakah_setting
+    assert_equal "islamweb", setting.madhab
+    assert setting.hawl_confirmed_at
+    assert_operator setting.hawl_start_on, :<, 354.days.ago.to_date, "the demo hawl must be complete"
+
+    answers = ZakahAccountSetting.accessible_for(@admin_user).includes(:account).index_by { |row| row.account.name }
+    counted = answers.values.select(&:included).map { |row| row.account.name }
+    assert_includes counted, "Chase Premier Checking"
+    assert_includes counted, "Deutsche Bank EUR Account"
+    assert @admin_user.accessible_accounts.exists?(name: "Nancy's Apple Cash")
+    assert_not_includes counted, "Nancy's Apple Cash"
+    assert_equal "trading", answers["Charles Schwab Brokerage"].asset_kind
+    assert_equal "mutual_fund", answers["Vanguard UK ISA"].asset_kind
+    assert_equal 180, answers["Marcus High-Yield Savings"].interest_amount
+    assert_not answers["Primary Residence"].included
+    assert_equal "personal_need", answers["Primary Residence"].debt_offset
+    assert_equal "surplus", answers["2021 Tesla Model 3"].debt_offset
+    [ "Vanguard 401(k)", "Fidelity Roth IRA", "Fidelity HSA Investment" ].each do |name|
+      assert_nil answers[name], "#{name} is a pension, left for review"
+    end
+  end
+
   private
     # Keep the actual loan terms, opening valuations and payment generation in
     # the public orchestration. Unrelated history and provider syncs are omitted
