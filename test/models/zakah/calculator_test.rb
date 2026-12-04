@@ -68,6 +68,22 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     assert_raises(Money::CurrencyMismatchError) { Zakah::Calculator.net(stray, rules: @islamweb) }
   end
 
+  test "a gap does not hide a currency mismatch" do
+    Money.stubs(:strict_currency?).returns(false)
+    mixed = breakdown(total: 100, debt: 0, surplus: nil, gaps: [ @gap ]).with(eligible_debt: Money.new(10, "EUR"))
+
+    assert_raises(Money::CurrencyMismatchError) { Zakah::Calculator.net(mixed, rules: @islamweb) }
+  end
+
+  test "comparing checks currencies before reporting incomplete" do
+    Money.stubs(:strict_currency?).returns(false)
+    net = Zakah::Figure.known(usd(100))
+
+    assert_raises(Money::CurrencyMismatchError) do
+      Zakah::Calculator.compare(net: net, nisab: nisab_value(Money.new(100, "EUR"), gaps: [ @gap ]))
+    end
+  end
+
   test "breakdown gaps make both figures incomplete" do
     net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 0, surplus: 0, gaps: [ @gap ]), rules: @islamweb)
 

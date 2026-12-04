@@ -9,8 +9,8 @@ class Zakah::Madhabs::IslamwebTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.025"), @islamweb.rate.value
     assert_equal({ gold_grams: 85, silver_grams: 595, basis: :lower }, @islamweb.nisab.value)
     assert_equal %i[cash gold silver trade_goods], @islamweb.combine_for_nisab.value
-    assert_equal :surplus_first, @islamweb.debts.value[:method]
-    assert_equal :any_day, @islamweb.hawl.value[:break_below_nisab]
+    assert_equal({ method: :surplus_first, deferred: :deducted, interest_owed: :not_deducted }, @islamweb.debts.value)
+    assert_equal({ calendar: :hijri, break_below_nisab: :any_day, gains: :join_hawl }, @islamweb.hawl.value)
     assert_equal :give_away, @islamweb.earned_interest.value
     assert_equal(
       { depository: :full_balance, savings_gold: :pure_gold_weight, trading: :market_value,

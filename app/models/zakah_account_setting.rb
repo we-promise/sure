@@ -15,6 +15,7 @@ class ZakahAccountSetting < ApplicationRecord
   enum :debt_offset, DEBT_OFFSETS.index_by(&:itself), prefix: true, validate: { allow_nil: true }
 
   validates :account_id, uniqueness: { scope: :user_id }
+  validates :interest_amount, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
   validate :account_accessible_by_user
   validate :asset_kind_fits_account_type
 
@@ -27,9 +28,10 @@ class ZakahAccountSetting < ApplicationRecord
 
   private
     def account_accessible_by_user
-      return if user.nil? || account_id.nil?
+      return if user.nil? || account.nil?
 
-      errors.add(:account, :inaccessible) unless user.accessible_accounts.exists?(account_id)
+      # An unsaved account has no id, so it can't pass: belongs_to would save it first.
+      errors.add(:account, :inaccessible) unless user.accessible_accounts.exists?(account.id)
     end
 
     def asset_kind_fits_account_type

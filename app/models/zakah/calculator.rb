@@ -11,12 +11,13 @@ module Zakah::Calculator
     # Reasons the breakdown gives win; a nil amount nobody explained adds its own.
     gaps = breakdown.gaps.presence || missing_amount_gaps(required)
 
+    # Before the gap return: a gap must not hide a currency mismatch.
+    ensure_one_currency!(money_in(breakdown), :net)
     if gaps.any?
       incomplete = Zakah::Figure.incomplete(gaps)
       return Net.new(deductible: incomplete, net: incomplete)
     end
 
-    ensure_one_currency!(money_in(breakdown), :net)
     zero = Money.new(0, breakdown.zakatable_total.currency)
     deductible =
       case method
@@ -33,9 +34,9 @@ module Zakah::Calculator
   def self.compare(net:, nisab:)
     nisab_gaps = nisab.gaps.presence || missing_amount_gaps(nisab_threshold: nisab.threshold)
     gaps = (net.gaps + nisab_gaps).uniq
+    ensure_one_currency!([ net.amount, nisab.threshold, nisab.gold, nisab.silver ].compact, :compare)
     return Comparison.new(status: :incomplete, gaps: gaps) if gaps.any?
 
-    ensure_one_currency!([ net.amount, nisab.threshold, nisab.gold, nisab.silver ].compact, :compare)
     Comparison.new(status: net.amount < nisab.threshold ? :below_nisab : :at_or_above_nisab, gaps: [])
   end
 
@@ -64,6 +65,8 @@ module Zakah::Calculator
 
   def self.ensure_one_currency!(amounts, operation)
     first = amounts.first
+    return if first.nil?
+
     other = amounts.find { |amount| amount.currency != first.currency }
     return unless other
 

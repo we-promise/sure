@@ -31,6 +31,22 @@ class Zakah::HawlControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("zakah.not_enabled"), flash[:alert]
   end
 
+  test "edit in a modal frame leaves the frame for users without preview access" do
+    set_preferences("preview_features_enabled" => false, "zakah_enabled" => true)
+
+    get edit_zakah_hawl_path, headers: { "Turbo-Frame" => "modal" }
+
+    assert_leaves_frame I18n.t("preview.not_enabled")
+  end
+
+  test "edit in a modal frame leaves the frame for users who have not turned zakah on" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => false)
+
+    get edit_zakah_hawl_path, headers: { "Turbo-Frame" => "modal" }
+
+    assert_leaves_frame I18n.t("zakah.not_enabled")
+  end
+
   test "edit opens the form in the modal" do
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
 
@@ -58,8 +74,8 @@ class Zakah::HawlControllerTest < ActionDispatch::IntegrationTest
     row = ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: false)
 
     assert_no_difference([ "ZakahSetting.count", "ZakahAccountSetting.count" ]) do
-      patch zakah_hawl_path, params: { zakah_setting: { hawl_start_on: "2025-01-01", madhab: "other" },
-                                           zakah_account_setting: { included: true, asset_kind: "trading" } }
+      patch zakah_hawl_path, params: { zakah_setting: { hawl_start_on: "2025-01-01" },
+                                           zakah_account_setting: { included: true } }
     end
 
     assert_redirected_to zakah_path
@@ -68,10 +84,15 @@ class Zakah::HawlControllerTest < ActionDispatch::IntegrationTest
     assert_equal Date.new(2026, 1, 1), setting.hawl_start_on
     assert_equal "islamweb", setting.madhab
     assert_equal false, row.included
-    assert_nil row.asset_kind
   end
 
   private
+    def assert_leaves_frame(alert)
+      assert_response :success
+      assert_select "turbo-frame#modal turbo-stream[action=redirect][target=?]", root_path
+      assert_equal alert, flash[:alert]
+    end
+
     def set_preferences(prefs)
       @user.update!(preferences: (@user.preferences || {}).merge(prefs))
     end

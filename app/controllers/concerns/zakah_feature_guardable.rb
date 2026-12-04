@@ -4,17 +4,27 @@ module ZakahFeatureGuardable
   extend ActiveSupport::Concern
 
   included do
-    before_action :require_preview_features!
+    include StreamExtensions
+
+    before_action :require_zakah_preview_features!
     before_action :require_zakah_enabled!
   end
 
   private
+    # Same as require_preview_features!, but a rejected request inside a turbo
+    # frame (the modal) leaves the frame instead of rendering the dashboard in it.
+    def require_zakah_preview_features!
+      return if preview_features_enabled?
+
+      frame_redirect_to root_path, alert: I18n.t("preview.not_enabled")
+    end
+
     # Lands where require_preview_features! does: the dashboard, with a flash
     # pointing at the toggle in Settings → Preferences.
     def require_zakah_enabled!
       return if Current.user.zakah_enabled?
 
-      redirect_to root_path, alert: t("zakah.not_enabled")
+      frame_redirect_to root_path, alert: t("zakah.not_enabled")
     end
 
     # Reads never create a row; the default madhab comes from the column default.
