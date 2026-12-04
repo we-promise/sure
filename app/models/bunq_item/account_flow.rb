@@ -53,12 +53,25 @@ class BunqItem::AccountFlow < ProviderItem::AccountFlow
     end
 
     # A sync, not a fetch: the account rows the wizard lists are what the sync
-    # imported, and asking bunq twice for the same accounts only burns quota.
+    # imported, and asking bunq twice for the same accounts only burns quota. Once
+    # rows are stored there is nothing to discover, so reopening the wizard does
+    # not queue another sync.
     def import_accounts_from_api
       raise NoApiTokenError unless bunq_item&.credentials_configured?
+      return nil if bunq_item.bunq_accounts.exists?
 
       bunq_item.sync_later unless bunq_item.syncing?
       nil
+    end
+
+    # The kit caches the list it gets for CACHE_TTL. A first read that happens
+    # before the sync has stored anything is therefore an empty list, and caching
+    # it would hide the imported accounts for minutes after the sync finished.
+    def fetch_and_cache_accounts
+      accounts = super
+      Rails.cache.delete(cache_key) if accounts.empty?
+
+      accounts
     end
 
     # The stored monetary accounts, in the shape ProviderItem::AccountFlow reads.
