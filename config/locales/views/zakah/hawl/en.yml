@@ -1,0 +1,9 @@
+---
+en:
+  zakah:
+    hawl:
+      edit:
+        description: Confirming your hawl start date isn't built yet. Saving changes nothing.
+        title: Your hawl
+      open_form: Confirm your hawl start date
+      title: Hawl

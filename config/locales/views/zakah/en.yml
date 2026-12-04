@@ -1,10 +1,19 @@
 ---
 en:
   zakah:
+    estimate_incomplete: Estimate incomplete
+    gaps:
+      missing_amount: An amount the estimate needs is missing.
+      not_built: Not built yet.
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.
     preference:
       description: Show a Zakah page in the sidebar, under Portfolio.
       title: Zakah
+    result:
+      title: Zakah due
+    save: Save
     show:
-      placeholder: Your zakah overview will appear here.
       title: Zakah
+    step:
+      number: Step %{number}
+      sources: Sources

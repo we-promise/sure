@@ -1,0 +1,5 @@
+<%# locals: (hawl:, rules:) %>
+<%= render "zakah/step", key: "hawl", number: 5, title: t("zakah.hawl.title"), sources: rules.hawl.sources do %>
+  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + hawl.gaps).uniq %>
+  <%= render DS::Link.new(text: t("zakah.hawl.open_form"), href: edit_zakah_hawl_path, variant: :secondary, frame: :modal) %>
+<% end %>

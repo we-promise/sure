@@ -1,0 +1,11 @@
+<%# locals: (gaps:) %>
+<% if gaps.any? %>
+  <div class="space-y-1 text-sm">
+    <p class="font-medium text-primary"><%= t("zakah.estimate_incomplete") %></p>
+    <ul class="space-y-1 text-secondary">
+      <% gaps.each do |gap| %>
+        <li><%= t("zakah.gaps.#{gap.reason}") %></li>
+      <% end %>
+    </ul>
+  </div>
+<% end %>

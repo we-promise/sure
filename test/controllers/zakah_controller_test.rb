@@ -34,7 +34,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("zakah.not_enabled"), flash[:alert]
   end
 
-  test "renders the empty page for preview users with zakah on" do
+  test "renders the six steps in order for preview users with zakah on" do
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
 
     get zakah_path
@@ -42,7 +42,21 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "h1", text: I18n.t("zakah.show.title")
     assert_select "header span[title=?]", I18n.t("shared.preview")
-    assert_includes response.body, I18n.t("zakah.show.placeholder")
+    assert_equal %w[assets total debts nisab hawl result], css_select("[data-zakah-step]").map { |step| step["data-zakah-step"] }
+    assert_select "[data-zakah-step]", text: /#{Regexp.escape(I18n.t("zakah.gaps.not_built"))}/, count: 6
+    [ edit_zakah_accounts_path, edit_zakah_debts_path, edit_zakah_hawl_path ].each do |path|
+      assert_select "a[href=?][data-turbo-frame=modal]", path
+    end
+    assert_select "[data-zakah-step=debts] a[href=?][target=_blank]", "https://www.islamweb.net/ar/fatwa/119873/"
+    assert_select "[data-zakah-step=total] a[href=?]", "https://www.islamweb.net/en/fatwa/401332/"
+  end
+
+  test "reading the page creates no zakah setting" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    assert_no_difference("ZakahSetting.count") { get zakah_path }
+
+    assert_response :success
   end
 
   test "the nav has no Zakah entry without preview access" do

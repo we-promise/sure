@@ -1,0 +1,11 @@
+---
+en:
+  activerecord:
+    errors:
+      models:
+        zakah_account_setting:
+          attributes:
+            account:
+              inaccessible: isn't one you can open
+            asset_kind:
+              wrong_account_type: doesn't apply to this type of account

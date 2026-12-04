@@ -1,0 +1,9 @@
+---
+en:
+  zakah:
+    debts:
+      edit:
+        description: Tagging your debts isn't built yet. Saving changes nothing.
+        title: Your debts
+      open_form: Review your debts
+      title: Debts

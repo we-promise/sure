@@ -1,0 +1,4 @@
+<%# locals: (nisab:, comparison:, rules:) %>
+<%= render "zakah/step", key: "nisab", number: 4, title: t("zakah.nisab.title"), sources: rules.nisab.sources do %>
+  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + comparison.gaps).uniq %>
+<% end %>

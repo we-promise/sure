@@ -1,0 +1,12 @@
+---
+en:
+  zakah:
+    accounts:
+      edit:
+        description: Choosing your accounts isn't built yet. Saving changes nothing.
+        title: Your accounts
+    assets:
+      open_form: Choose your accounts
+      title: Assets
+    total:
+      title: Total
