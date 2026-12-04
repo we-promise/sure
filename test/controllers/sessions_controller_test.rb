@@ -1699,6 +1699,16 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/authenticity_token/, @response.body)
   end
 
+  test "sign-in page lets a browser without JavaScript submit the SSO form" do
+    stub_sso_only(one_sso_provider)
+
+    get new_session_path
+
+    # OmniAuth only starts a sign-in on POST, so a plain link would not work.
+    assert_select "form#sso_form[method=post] noscript button[type=submit]", text: I18n.t("sessions.new.submit")
+    assert_select "a[href^='/auth/']", count: 0
+  end
+
   test "sign-in page shows the provider button when auto-redirect is off" do
     stub_sso_only(one_sso_provider, auto_redirect: false)
 
