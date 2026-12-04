@@ -72,7 +72,7 @@ class DatabaseHelper {
 
       return await openDatabase(
         path,
-        version: 4,
+        version: 5,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
       );
@@ -137,7 +137,10 @@ class DatabaseHelper {
           currency TEXT NOT NULL,
           classification TEXT,
           account_type TEXT NOT NULL,
-          synced_at TEXT NOT NULL
+          synced_at TEXT NOT NULL,
+          balance_cents INTEGER,
+          status TEXT,
+          institution_name TEXT
         )
       ''');
 
@@ -232,6 +235,24 @@ class DatabaseHelper {
         if (!columnNames.contains(column.key)) {
           await db.execute(
               'ALTER TABLE transactions ADD COLUMN ${column.key} ${column.value}');
+        }
+      }
+    }
+    if (oldVersion < 5) {
+      // Exact balance, status and institution from the accounts index, so the
+      // cache keeps what the home screen widget sorts and filters by. Rows
+      // cached before this stay null until the next sync.
+      final columns = await db.rawQuery('PRAGMA table_info(accounts)');
+      final columnNames = columns.map((c) => c['name'] as String).toSet();
+      const added = {
+        'balance_cents': 'INTEGER',
+        'status': 'TEXT',
+        'institution_name': 'TEXT',
+      };
+      for (final column in added.entries) {
+        if (!columnNames.contains(column.key)) {
+          await db.execute(
+              'ALTER TABLE accounts ADD COLUMN ${column.key} ${column.value}');
         }
       }
     }
@@ -510,6 +531,44 @@ class DatabaseHelper {
     }
 
     await batch.commit(noResult: true);
+  }
+
+  /// Replaces the whole account cache with [accounts] in one transaction.
+  ///
+  /// [stillValid] is checked inside the transaction, right before anything is
+  /// written; if it returns false nothing changes and this returns false.
+  /// Account writes that start later wait for the transaction, so they can't
+  /// interleave with it.
+  Future<bool> replaceAccounts(
+    List<Map<String, dynamic>> accounts, {
+    bool Function()? stillValid,
+  }) async {
+    if (_useInMemoryStore) {
+      _ensureWebStoreReady();
+      if (stillValid != null && !stillValid()) return false;
+      _memoryAccounts
+        ..clear()
+        ..addAll({
+          for (final account in accounts)
+            account['id'] as String: Map<String, dynamic>.from(account),
+        });
+      return true;
+    }
+    final db = await database;
+    return db.transaction((txn) async {
+      if (stillValid != null && !stillValid()) return false;
+      final batch = txn.batch();
+      batch.delete('accounts');
+      for (final account in accounts) {
+        batch.insert(
+          'accounts',
+          account,
+          conflictAlgorithm: ConflictAlgorithm.replace,
+        );
+      }
+      await batch.commit(noResult: true);
+      return true;
+    });
   }
 
   Future<List<Map<String, dynamic>>> getAccounts() async {

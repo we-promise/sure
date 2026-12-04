@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 import '../models/offline_transaction.dart';
 import '../models/transaction.dart';
@@ -314,34 +315,42 @@ class OfflineStorageService {
   }
 
   // Account operations (for caching)
-  Future<void> saveAccount(Account account) async {
-    final accountMap = {
-      'id': account.id,
-      'name': account.name,
-      'balance': account.balance,
-      'currency': account.currency,
-      'classification': account.classification,
-      'account_type': account.accountType,
-      'synced_at': DateTime.now().toIso8601String(),
-    };
 
-    await _dbHelper.insertAccount(accountMap);
+  /// The cached row for [account]. Keeps the exact balance, status and
+  /// institution, which the home screen widget sorts, filters and labels by.
+  @visibleForTesting
+  static Map<String, dynamic> accountToMap(Account account) => {
+        'id': account.id,
+        'name': account.name,
+        'balance': account.balance,
+        'balance_cents': account.balanceCents,
+        'currency': account.currency,
+        'classification': account.classification,
+        'account_type': account.accountType,
+        'status': account.status,
+        'institution_name': account.institutionName,
+        'synced_at': DateTime.now().toIso8601String(),
+      };
+
+  Future<void> saveAccount(Account account) async {
+    await _dbHelper.insertAccount(accountToMap(account));
   }
 
   Future<void> saveAccounts(List<Account> accounts) async {
-    final accountMaps = accounts
-        .map((account) => {
-              'id': account.id,
-              'name': account.name,
-              'balance': account.balance,
-              'currency': account.currency,
-              'classification': account.classification,
-              'account_type': account.accountType,
-              'synced_at': DateTime.now().toIso8601String(),
-            })
-        .toList();
+    await _dbHelper.insertAccounts(accounts.map(accountToMap).toList());
+  }
 
-    await _dbHelper.insertAccounts(accountMaps);
+  /// Replaces the cached accounts with [accounts] in one step. Nothing is
+  /// written, and false is returned, if [stillValid] returns false right
+  /// before the write (see [DatabaseHelper.replaceAccounts]).
+  Future<bool> replaceAccounts(
+    List<Account> accounts, {
+    bool Function()? stillValid,
+  }) {
+    return _dbHelper.replaceAccounts(
+      accounts.map(accountToMap).toList(),
+      stillValid: stillValid,
+    );
   }
 
   Future<List<Account>> getAccounts() async {

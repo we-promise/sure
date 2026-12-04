@@ -7,6 +7,7 @@ import '../providers/accounts_provider.dart';
 import '../providers/transactions_provider.dart';
 import '../services/log_service.dart';
 import '../services/preferences_service.dart';
+import '../services/widget_bridge_service.dart';
 import '../widgets/account_card.dart';
 import '../widgets/connectivity_banner.dart';
 import '../widgets/net_worth_card.dart';
@@ -97,7 +98,7 @@ class DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  Future<void> _loadAccounts() async {
+  Future<void> _loadAccounts({bool cacheIsFresh = false, int? widgetEpoch}) async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final accountsProvider = Provider.of<AccountsProvider>(context, listen: false);
     
@@ -108,7 +109,11 @@ class DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
-    await accountsProvider.fetchAccounts(accessToken: accessToken);
+    await accountsProvider.fetchAccounts(
+      accessToken: accessToken,
+      cacheIsFresh: cacheIsFresh,
+      widgetEpoch: widgetEpoch,
+    );
     
     // Check if unauthorized
     if (accountsProvider.errorMessage == 'unauthorized') {
@@ -169,11 +174,18 @@ class DashboardScreenState extends State<DashboardScreen> {
     }
 
     try {
+      // Read before syncing, so a logout during the sync drops the widget update.
+      final widgetEpoch = WidgetBridgeService.instance.epoch;
+
       // Perform full sync: upload pending, download from server, sync accounts
       await transactionsProvider.syncTransactions(accessToken: accessToken);
 
-      // Reload accounts to show updated balances
-      await _loadAccounts();
+      // Reload accounts to show updated balances. After a successful sync the
+      // cache holds what the server just returned.
+      await _loadAccounts(
+        cacheIsFresh: transactionsProvider.error == null,
+        widgetEpoch: widgetEpoch,
+      );
 
       if (mounted) {
         ScaffoldMessenger.of(context).clearSnackBars();
