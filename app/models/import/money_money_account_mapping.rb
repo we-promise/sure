@@ -52,13 +52,27 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
     # bank sync linked keeps its IBAN on the provider account, which this import
     # does not read; `notes` is where this import records the IBAN of the account
     # it creates, and therefore what a second upload matches against.
+    #
+    # The stored value is compared after normalizing both sides: `notes` keeps the
+    # IBAN exactly as MoneyMoney printed it ("AT61 1904 …"), so searching for the
+    # ungrouped form missed the account and let a duplicate be created.
     def accounts_with_iban(import, iban)
       normalized = normalize_iban(iban)
       return [] if normalized.blank?
 
       import.family.accounts
-        .where("accounts.notes ILIKE ?", "%IBAN #{normalized}%")
+        .where("accounts.notes ILIKE ?", "%IBAN%")
+        .select { |account| normalize_iban(stored_iban(account.notes)) == normalized }
         .to_a
+    end
+
+    # The IBAN this import wrote into an account's notes, as it was printed.
+    def stored_iban(notes)
+      notes.to_s.split("·").each do |part|
+        return part.strip.sub(/\AIBAN\s+/i, "") if part.strip.match?(/\AIBAN\s+/i)
+      end
+
+      nil
     end
 
     def accounts_with_name(import, name)
