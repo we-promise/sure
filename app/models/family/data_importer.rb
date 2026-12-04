@@ -1874,6 +1874,7 @@ class Family::DataImporter
       with_stored_email_action = Rule.ids_with_stored_email_notification_action(@family.rules)
       # The last rule each group lost in this import, keyed by group id.
       left_group_last = {}
+      imported_rules = []
 
       records.each do |record|
         data = record["data"]
@@ -1939,6 +1940,54 @@ class Family::DataImporter
         end
         map_source!(:rules, old_id, rule)
         increment_summary("Rule", created ? :created : :updated)
+        imported_rules << rule
+      end
+
+      # A newer export can put a new rule above one an earlier upload already
+      # imported. Appending it left the older rule in front, and since every
+      # imported rule stops processing, the older one still won. Reconcile the
+      # imported rules into the export's order once they all exist.
+      reconcile_imported_rule_order(imported_rules) if @match_existing
+    end
+
+    # Puts the imported rules into the export's run order without moving any other
+    # rule: the imported ones swap places among the positions they already hold.
+    # A rule that is a group takes its rules with it, so grouped and ungrouped
+    # rules are reconciled separately.
+    def reconcile_imported_rule_order(imported_rules)
+      return if imported_rules.size < 2
+
+      layout = Rule::Layout.new(@family)
+      items = layout.items
+
+      ungrouped = imported_rules.select { |rule| rule.rule_group_id.nil? }
+      if ungrouped.size > 1
+        keys = items.map(&:key)
+        ids = ungrouped.map(&:id)
+        slots = keys.each_index.select { |index| ids.include?(items[index].rule&.id) }
+        if slots.size == ids.size
+          reordered = keys.dup
+          slots.each_with_index { |slot, index| reordered[slot] = "rule:#{ids[index]}" }
+          layout.reorder!(reordered) unless reordered == keys
+        end
+      end
+
+      imported_rules.group_by(&:rule_group_id).each do |group_id, rules|
+        next if group_id.nil? || rules.size < 2
+
+        group = @family.rule_groups.find_by(id: group_id)
+        next if group.nil?
+
+        current = layout.items.find { |item| item.group? && item.group.id == group.id }&.rules&.map(&:id)
+        next if current.nil?
+
+        ids = rules.map(&:id)
+        slots = current.each_index.select { |index| ids.include?(current[index]) }
+        next if slots.size != ids.size
+
+        reordered = current.dup
+        slots.each_with_index { |slot, index| reordered[slot] = ids[index] }
+        layout.reorder_group!(group, reordered) unless reordered == current
       end
     end
 
