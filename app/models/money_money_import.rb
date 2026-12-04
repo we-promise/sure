@@ -297,11 +297,11 @@ class MoneyMoneyImport < Import
       ).import!
 
       Account.where(id: imported[:account_ids]).update_all(import_id: id)
-      # Both kinds carry it: the rows this import created, and the bookings it
-      # matched into a bank's own rows — "which import touched this?" has to be
-      # answerable from the row. `created_entry_source` keeps a revert from
-      # deleting the second kind.
-      Entry.where(id: imported[:entry_ids] + imported[:matched_entry_ids]).update_all(import_id: id)
+      # Only the rows this import created carry its id: a booking it merely
+      # adopted belongs to whoever created it (a bank, or an earlier import), and
+      # stamping it here made a later revert delete that other owner's row.
+      # Adopted rows stay answerable through `matched_entry_ids` below.
+      Entry.where(id: imported[:entry_ids]).update_all(import_id: id)
       remember_created_accounts!(imported[:account_ids_by_source])
       refresh_created_account_balances!(imported[:account_ids])
       matched_entry_ids = imported[:matched_entry_ids]
