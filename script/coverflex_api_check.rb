@@ -61,8 +61,8 @@ begin
   say "Found #{pockets.size} pocket(s) with types: #{pockets.map { |p| p["type"].inspect }.join(", ")}"
   say "Pocket keys: #{keys_of(pockets.first).inspect}" if pockets.any?
 
-  meal_pockets = pockets.select { |pocket| pocket["type"].to_s.casecmp?("meal") }
-  say "No pocket with type \"meal\" was found; the importer would import nothing." if meal_pockets.empty?
+  meal_pockets = pockets.select { |pocket| CoverflexItem::Importer.meal_pocket?(pocket) }
+  say "No meal pocket (types #{CoverflexItem::Importer::MEAL_POCKET_TYPES.inspect}) was found; the importer would import nothing." if meal_pockets.empty?
 
   results = meal_pockets.map do |pocket|
     say "Fetching movements for a meal pocket..."
