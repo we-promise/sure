@@ -769,6 +769,16 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert Transfer.exists?(inflow_transaction_id: real_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
   end
 
+  test "matching from a date displaces a pending guess on the window's legs" do
+    outflow, guess = pending_cross_currency_guess
+    real_inflow = create_transaction(date: Date.current, account: @credit_card, amount: -400, currency: "GBP")
+
+    @family.auto_match_transfers!(account: @credit_card, on_or_after: Date.current)
+
+    assert_not Transfer.exists?(guess.id)
+    assert Transfer.exists?(inflow_transaction_id: real_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+  end
+
   # Displacement trusts an exact match more than a guess only when the exact
   # pair would itself pass the guess's category check.
   test "a later exact match in a different category does not displace a pending guess" do
