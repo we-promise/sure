@@ -778,6 +778,11 @@ If you download the new `bin/db-backup.sh` without updating the compose file, th
 - **Keep running PostgreSQL 16:** leave your `db` service as it is. Updating Sure (`docker compose pull`) does not touch it, and backups keep working: the Sure image's PostgreSQL tools back up and restore older servers too.
 - **Move to PostgreSQL 18:** change the `db` service as below, then run the upgrade command.
 
+Before you change it:
+
+- **Update Sure first, still on PostgreSQL 16.** The upgrade needs a Sure release whose image ships the PostgreSQL 18 tools: `docker compose run --rm --no-deps --entrypoint pg_dump web --version` should print 18 or newer. Set `SURE_IMAGE_TAG` to that release (or `docker compose pull` if you follow `stable`) and run `docker compose up -d` once with your PostgreSQL 16 setup, so Sure migrates the database and records its version. Coming from 0.7.5 or older this step is required; the command stops and tells you if it was skipped.
+- **Check the free disk space.** The upgrade keeps the old data until you remove it, writes a backup, and restores a second copy, so it needs about 1.2 times the database's size free in the volume, plus room for the backup (about half the database plus your uploaded files) in `backups/` (or `BACKUP_DIR`). It checks this before it stops Sure.
+
 The image and the volume mount of the `db` service change, and the `db-version-check` service is new. Copy them from the current [`compose.example.yml`](https://github.com/we-promise/sure/blob/main/compose.example.yml), or re-download the file. The image is set once, near the top, and used by both services:
 
 ```yaml
@@ -815,9 +820,9 @@ The command supports the setup from `compose.example.yml`:
 
 For anything else it stops before Sure is stopped and says why; use [Upgrading by hand](#upgrading-by-hand) then.
 
-Only Sure's database is carried over. If the server holds other databases, the command refuses and changes nothing; move those yourself (for example with `pg_dumpall` while still on the old version) or give Sure its own database server. That check is a backstop, not a guarantee: it cannot see everything someone may have added to a server. `--yes` skips the confirmation for scripts, and `--old-image` names the image that ran the old version if it can't be worked out (it handles `postgres` and `pgvector/pgvector` images).
+Only Sure's database is carried over. If the server holds other databases, the command refuses and changes nothing; move those yourself (for example with `pg_dumpall` while still on the old version) or give Sure its own database server. That check is a backstop, not a guarantee: it cannot see everything someone may have added to a server. `--yes` skips the confirmation for scripts, `--old-image` names the image that ran the old version if it can't be worked out (it handles `postgres` and `pgvector/pgvector` images), and `--skip-space-check` skips the disk space check when you know the upgrade fits.
 
-It needs a Sure version whose image ships the PostgreSQL 18 tools. If yours is older, the command says so; set `SURE_IMAGE_TAG` to a newer release first.
+If the Sure image doesn't ship the PostgreSQL 18 tools, or this release hasn't run on your database yet, the command says so before it stops anything.
 
 Once you are happy with the result, free the space:
 
