@@ -23,7 +23,7 @@ class BunqItem::Importer
     end
 
     # Step 1: Fetch and store all accounts
-    import_accounts(credentials)
+    import_accounts
 
     # Step 2: For LINKED accounts only, fetch data
     # Unlinked accounts just need basic info (name, balance) for the setup modal
@@ -35,7 +35,7 @@ class BunqItem::Importer
 
     linked_accounts.each do |bunq_account|
       Rails.logger.info "BunqItem::Importer - Processing linked account #{bunq_account.id}"
-      import_account_data(bunq_account, credentials)
+      import_account_data(bunq_account)
     end
 
     # Update raw payload on the item
@@ -59,7 +59,7 @@ class BunqItem::Importer
       sync.update_columns(sync_stats: merged)
     end
 
-    def import_accounts(credentials)
+    def import_accounts
       Rails.logger.info "BunqItem::Importer - Fetching accounts"
 
       accounts_data = bunq_provider.list_monetary_accounts
@@ -67,13 +67,17 @@ class BunqItem::Importer
       stats["api_requests"] = stats.fetch("api_requests", 0) + 1
       stats["total_accounts"] = accounts_data.size
 
-      # Track upstream account IDs to detect removed accounts
-      upstream_account_ids = []
+      # Every account bunq reported, known before any of them is imported: an
+      # account that fails to import still exists upstream, and pruning it would
+      # detach the Sure account it is linked to for a failure that says nothing
+      # about the account being gone.
+      upstream_account_ids = accounts_data.filter_map do |account_data|
+        account_data.with_indifferent_access[:id].to_s.presence
+      end
 
       accounts_data.each do |account_data|
         begin
-          bunq_account = import_account(account_data, credentials)
-          upstream_account_ids << bunq_account.bunq_account_id if bunq_account&.bunq_account_id.present?
+          import_account(account_data)
         rescue => e
           Rails.logger.error "BunqItem::Importer - Failed to import account: #{e.message}"
           stats["accounts_skipped"] = stats.fetch("accounts_skipped", 0) + 1
@@ -87,7 +91,7 @@ class BunqItem::Importer
       prune_removed_accounts(upstream_account_ids)
     end
 
-    def import_account(account_data, credentials)
+    def import_account(account_data)
       data = account_data.with_indifferent_access
       bunq_account_id = data[:id].to_s
       return nil if bunq_account_id.blank?
@@ -101,12 +105,12 @@ class BunqItem::Importer
       bunq_account
     end
 
-    def import_account_data(bunq_account, credentials)
+    def import_account_data(bunq_account)
       # Import transactions
-      import_transactions(bunq_account, credentials)
+      import_transactions(bunq_account)
     end
 
-    def import_transactions(bunq_account, credentials)
+    def import_transactions(bunq_account)
       Rails.logger.info "BunqItem::Importer - Fetching transactions for account #{bunq_account.id}"
 
       begin
@@ -137,9 +141,10 @@ class BunqItem::Importer
     end
 
     def calculate_transaction_start_date(bunq_account)
-      # Use user-specified start date if available
-      user_start = bunq_account.sync_start_date
-      return user_start if user_start.present?
+      # The setup form persists the date on the connection, and a per-account
+      # date can narrow it; whichever the person chose is what the sync uses.
+      user_start = bunq_account.sync_start_date.presence || bunq_item.sync_start_date.presence
+      return user_start.to_date if user_start.present?
 
       # For accounts with existing transactions, use incremental sync
       existing_count = (bunq_account.raw_transactions_payload || []).size
