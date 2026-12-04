@@ -30,6 +30,10 @@ class BunqItem < ProviderItem
 
   validates :name, presence: true
   validates :api_key, presence: true, on: :create
+  # The API key travels in the request body of the installation and device setup,
+  # so a plaintext endpoint would hand it to anyone on the path. Blank means the
+  # production endpoint; the sandbox and production choices are https already.
+  validate :api_base_url_is_https
 
   belongs_to :family
   has_one_attached :logo, dependent: :purge_later
@@ -200,6 +204,15 @@ class BunqItem < ProviderItem
   end
 
   private
+
+    def api_base_url_is_https
+      return if api_base_url.blank?
+
+      uri = URI.parse(api_base_url)
+      errors.add(:api_base_url, "must be an https URL") unless uri.is_a?(URI::HTTPS) && uri.host.present?
+    rescue URI::InvalidURIError
+      errors.add(:api_base_url, "must be an https URL")
+    end
 
     def reset_bunq_api_context
       self.private_key = nil

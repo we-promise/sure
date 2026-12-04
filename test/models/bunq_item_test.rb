@@ -56,6 +56,22 @@ class BunqItemTest < ActiveSupport::TestCase
 
   # bunq reports cancelled and pending-acceptance monetary accounts in the same
   # list as live ones; only an ACTIVE account can become a Sure account.
+  # The API key is posted in the installation and device handshakes, so a plaintext
+  # endpoint would leak it to the network path.
+  test "refuses a plaintext api endpoint" do
+    item = BunqItem.new(family: families(:empty), name: "bunq", api_key: "key",
+                        api_base_url: "http://public-api.sandbox.bunq.com/v1")
+
+    refute item.valid?
+    assert_includes item.errors[:api_base_url], "must be an https URL"
+  end
+
+  test "accepts an https or blank api endpoint" do
+    assert BunqItem.new(family: families(:empty), name: "bunq", api_key: "key",
+                        api_base_url: Provider::Bunq::SANDBOX_BASE_URL).valid?
+    assert BunqItem.new(family: families(:empty), name: "bunq", api_key: "key", api_base_url: nil).valid?
+  end
+
   test "unlinked_bunq_accounts offers only active accounts" do
     active = create_account("1", "Active", "EUR", "ACTIVE")
     create_account("2", "Closed", "SEK", "CANCELLED")
