@@ -306,7 +306,7 @@ R26:
   title: Payments already made reduce what remains
   text: Payments the user records for a hawl are subtracted from what is due for it. Extra paid with that intent counts as an early payment for the next year.
   madhab_scope: all
-  status: planned
+  status: implemented
   ar:
     title: الدفعات المسجّلة تُنقص المتبقي
     text: تُطرح الدفعات التي يسجّلها المستخدم عن حول ما من زكاته. وما زاد بنية التعجيل يُحسب للسنة التالية.
