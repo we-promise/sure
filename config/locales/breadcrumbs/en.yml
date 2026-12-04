@@ -53,6 +53,7 @@ en:
     merchants: Merchants
     mercury_items: Mercury
     messages: Messages
+    metal_prices: Gold and silver prices
     mfa: Two-factor authentication
     monobank_items: Monobank
     oidc_accounts: SSO accounts
@@ -94,3 +95,4 @@ en:
     users: Users
     valuations: Valuations
     vehicles: Vehicles
+    zakat: Zakat

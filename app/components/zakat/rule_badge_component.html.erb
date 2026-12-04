@@ -1,0 +1,39 @@
+<%= render DS::Popover.new(variant: :button, placement: "bottom-end", max_width: "22rem") do |popover| %>
+  <% popover.with_button(
+       class: "inline-flex items-center cursor-pointer focus-ring rounded-full",
+       aria: { label: t("zakat.rule_badge.aria_label", id: rule.id, title: rule.title) }
+     ) do %>
+    <%= render DS::Pill.new(label: rule.id, tone: :neutral, style: :outline, size: :sm, mono: true) %>
+  <% end %>
+
+  <% popover.with_custom_content do %>
+    <div class="p-4 space-y-2.5 text-left">
+      <div class="flex items-start gap-2">
+        <%= render DS::Pill.new(label: rule.id, tone: :neutral, style: :soft, size: :sm, mono: true) %>
+        <h4 class="text-sm font-semibold text-primary leading-snug"><%= rule.title %></h4>
+      </div>
+
+      <p class="text-xs text-secondary leading-relaxed"><%= rule.text %></p>
+
+      <% if rule.sources.any? %>
+        <div class="pt-2 border-t border-subdued space-y-1.5">
+          <p class="text-xs font-medium uppercase tracking-wide text-secondary"><%= t("zakat.rule_badge.sources") %></p>
+          <ul class="space-y-1 text-xs text-secondary">
+            <% rule.sources.each do |source| %>
+              <li>
+                <% if source.url.present? %>
+                  <%= render DS::Link.new(text: source.name, href: source.url, target: "_blank", variant: :default, class: "text-xs") %>
+                <% else %>
+                  <span class="text-primary font-medium"><%= source.name %></span>
+                <% end %>
+                <% if source.ref.present? %>
+                  <span class="text-subdued"> <%= t("shared.dot_separator") %> <%= source.ref %></span>
+                <% end %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

@@ -1,30 +1,73 @@
 <%= render DS::Dialog.new do |dialog| %>
-  <% dialog.with_header(title: t(".title", account: @account.name)) %>
+  <% dialog.with_header(title: t("zakat.account_settings.edit.title", account: @account.name)) %>
 
   <% dialog.with_body do %>
     <%= styled_form_with model: @setting, url: zakat_account_setting_path(@account), method: :patch,
-                         data: { turbo_frame: "_top" }, class: "space-y-4" do |form| %>
+                         data: { turbo_frame: "_top", controller: "zakat-account-fields", zakat_account_fields_default_category_value: @default_category }, class: "space-y-5" do |form| %>
       <% if @setting.errors.any? %>
         <%= render "shared/form_errors", model: @setting %>
       <% end %>
 
-      <%= form.select :category,
-                      Zakat::AccountSetting::CATEGORIES.map { |c| [ t(".categories.#{c}"), c ] },
-                      { include_blank: t(".default_category", category: @default_category ? t(".categories.#{@default_category}") : t(".unclassified")), label: t(".category") } %>
-      <%= form.number_field :ownership_pct, label: t(".ownership_pct"), min: 0, max: 100, step: "any",
-                            value: @setting.effective_ownership_pct %>
-      <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :trade_intent_at_acquisition %> <%= t(".trade_intent") %></label>
-      <%= form.number_field :metal_weight_grams, label: t(".metal_weight_grams"), min: 0, step: "any" %>
-      <%= form.select :metal_karat, Zakat::AccountSetting::KARATS, { include_blank: true, label: t(".metal_karat") } %>
-      <%= form.number_field :monthly_installment, label: t(".monthly_installment"), min: 0, step: "any" %>
-      <%= form.number_field :zakatable_pct, label: t(".zakatable_pct"), min: 0, max: 100, step: "any" %>
-      <%= form.number_field :retirement_deduction_pct, label: t(".retirement_deduction_pct"), min: 0, max: 100, step: "any" %>
-      <%= form.select :receivable_strength, %w[strong weak].map { |v| [ t(".receivable_strengths.#{v}"), v ] }, { include_blank: true, label: t(".receivable_strength") } %>
-      <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :owned_by_minor %> <%= t(".owned_by_minor") %></label>
-      <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :excluded %> <%= t(".excluded") %></label>
-      <%= form.text_field :exclusion_reason, label: t(".exclusion_reason") %>
+      <section class="space-y-4">
+        <div>
+          <%= form.select :category,
+                          Zakat::AccountSetting::CATEGORIES.map { |c| [ t("zakat.account_settings.edit.categories.#{c}"), c ] },
+                          { include_blank: t("zakat.account_settings.edit.default_category", category: @default_category ? t("zakat.account_settings.edit.categories.#{@default_category}") : t("zakat.account_settings.edit.unclassified")), label: t("zakat.account_settings.edit.category") },
+                          data: { action: "change->zakat-account-fields#change", zakat_account_fields_target: "category" } %>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.category") %></p>
+        </div>
+        <div>
+          <%= form.number_field :ownership_pct, label: t("zakat.account_settings.edit.ownership_pct"), min: 0, max: 100, step: "any", value: @setting.effective_ownership_pct %>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.ownership_pct") %></p>
+        </div>
+      </section>
 
-      <%= render DS::Button.new(text: t(".save"), type: "submit", full_width: true) %>
+      <section class="space-y-4 border-t border-subdued pt-4">
+        <h3 class="text-sm font-semibold text-primary"><%= t("zakat.account_settings.edit.sections.category_details") %></h3>
+        <div data-zakat-account-fields-category="gold_jewelry gold_savings silver">
+          <%= form.number_field :metal_weight_grams, label: t("zakat.account_settings.edit.metal_weight_grams"), min: 0, step: "any" %>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.metal_weight_grams") %></p>
+          <div class="mt-3">
+            <%= form.select :metal_karat, Zakat::AccountSetting::KARATS, { include_blank: true, label: t("zakat.account_settings.edit.metal_karat") } %>
+            <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.metal_karat") %></p>
+          </div>
+        </div>
+        <div data-zakat-account-fields-category="debt_long_term">
+          <%= form.number_field :monthly_installment, label: t("zakat.account_settings.edit.monthly_installment"), min: 0, step: "any" %>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.monthly_installment") %></p>
+        </div>
+        <div data-zakat-account-fields-category="investment_long_term investment_trading">
+          <%= form.number_field :zakatable_pct, label: t("zakat.account_settings.edit.zakatable_pct"), min: 0, max: 100, step: "any" %>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.zakatable_pct") %></p>
+        </div>
+        <div data-zakat-account-fields-category="investment_long_term investment_trading residence rental long_term_property trade_goods">
+          <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :trade_intent_at_acquisition %> <%= t("zakat.account_settings.edit.trade_intent") %></label>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.trade_intent") %></p>
+        </div>
+        <div data-zakat-account-fields-category="receivable">
+          <%= form.select :receivable_strength, %w[strong weak].map { |v| [ t("zakat.account_settings.edit.receivable_strengths.#{v}"), v ] }, { include_blank: true, label: t("zakat.account_settings.edit.receivable_strength") } %>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.receivable_strength") %></p>
+        </div>
+        <div data-zakat-account-fields-category="retirement">
+          <%= form.number_field :retirement_deduction_pct, label: t("zakat.account_settings.edit.retirement_deduction_pct"), min: 0, max: 100, step: "any" %>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.retirement_deduction_pct") %></p>
+        </div>
+      </section>
+
+      <section class="space-y-3 border-t border-subdued pt-4">
+        <h3 class="text-sm font-semibold text-primary"><%= t("zakat.account_settings.edit.sections.account_options") %></h3>
+        <div>
+          <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :excluded %> <%= t("zakat.account_settings.edit.excluded") %></label>
+          <p class="mt-1 text-sm text-secondary"><%= t("zakat.account_settings.edit.hints.excluded") %></p>
+        </div>
+        <%= form.text_field :exclusion_reason, label: t("zakat.account_settings.edit.exclusion_reason") %>
+        <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :owned_by_minor %> <%= t("zakat.account_settings.edit.owned_by_minor") %></label>
+      </section>
+
+      <div class="flex justify-end gap-2">
+        <%= render DS::Button.new(text: t("zakat.account_settings.edit.cancel"), variant: :secondary, data: { action: "DS--dialog#close" }) %>
+        <%= render DS::Button.new(text: t("zakat.account_settings.edit.save"), type: "submit") %>
+      </div>
     <% end %>
   <% end %>
 <% end %>

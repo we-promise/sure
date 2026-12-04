@@ -1,0 +1,33 @@
+<%= render DS::Card.new(class: "space-y-4") do %>
+  <div class="flex items-start justify-between gap-2">
+    <div>
+      <p class="text-xs font-medium uppercase tracking-wide text-secondary"><%= t("zakat.show.nisab.heading") %></p>
+      <p class="text-2xl font-semibold text-primary tabular-nums mt-1 privacy-sensitive">
+        <%= nisab.amount ? nisab.amount.format : "—" %>
+      </p>
+    </div>
+    <%= render Zakat::RuleBadgeComponent.new(rule_id: nisab.rule_id) %>
+  </div>
+
+  <dl class="space-y-2.5 pt-3 border-t border-subdued">
+    <%= render DS::DetailRow.new(label: t("zakat.show.nisab.standard"), value: standard_label, align: :center) %>
+    <%= render DS::DetailRow.new(
+          label: t("zakat.show.nisab.price_per_gram"),
+          value: nisab.price_per_gram ? nisab.price_per_gram.format : "—",
+          align: :center,
+          value_class: "tabular-nums privacy-sensitive"
+        ) %>
+    <%= render DS::DetailRow.new(label: t("zakat.show.nisab.source"), value: source_label, align: :center) %>
+    <%= render DS::DetailRow.new(label: t("zakat.show.nisab.price_date"), value: price_date_label, align: :center) %>
+  </dl>
+
+  <div class="pt-1">
+    <%= render DS::Link.new(
+          text: t("zakat.show.nisab.manage_prices"),
+          href: zakat_metal_prices_path,
+          variant: :outline,
+          size: :sm,
+          icon: "coins"
+        ) %>
+  </div>
+<% end %>

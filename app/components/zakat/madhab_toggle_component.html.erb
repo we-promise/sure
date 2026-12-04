@@ -1,0 +1,9 @@
+<%= render DS::SegmentedControl.new(aria_label: t("zakat.show.madhab_toggle_aria")) do |sc| %>
+  <% madhabs.each do |madhab| %>
+    <% sc.with_segment(
+         t("zakat.show.madhabs.#{madhab}"),
+         href: zakat_path(madhab: madhab),
+         active: active?(madhab)
+       ) %>
+  <% end %>
+<% end %>

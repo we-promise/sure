@@ -1,0 +1,12 @@
+<%= render DS::Card.new(class: "space-y-3") do %>
+  <div>
+    <h2 class="text-lg font-semibold text-primary"><%= t("zakat.show.chart.title") %></h2>
+    <p class="text-sm text-secondary"><%= t("zakat.show.chart.description") %></p>
+  </div>
+  <div class="flex flex-wrap gap-x-4 gap-y-2 text-xs text-secondary">
+    <% chart_data[:series].each do |series| %>
+      <span class="inline-flex items-center gap-2"><span class="size-2 rounded-full" style="background-color: <%= series[:color] %>"></span><%= series[:name] %></span>
+    <% end %>
+  </div>
+  <div class="h-64 w-full" data-controller="multi-series-chart" data-multi-series-chart-data-value="<%= chart_data.to_json %>" data-multi-series-chart-currency-value="<%= currency %>"></div>
+<% end %>

@@ -1,0 +1,121 @@
+<%= render DS::Card.new(class: "space-y-5") do %>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center gap-2">
+      <%= render DS::Pill.new(
+            label: status_label,
+            tone: status_variant[:tone],
+            style: :outline,
+            size: :md,
+            marker: false,
+            icon: status_variant[:icon]
+          ) %>
+      <%= render DS::Pill.new(
+            label: confidence_label,
+            tone: confidence_variant[:tone],
+            style: :soft,
+            size: :sm,
+            marker: false,
+            icon: confidence_variant[:icon]
+          ) %>
+    </div>
+
+    <div class="flex items-center gap-1.5 text-xs text-secondary">
+      <span><%= t("zakat.show.result.rate", rate: rate_label) %></span>
+      <%= render Zakat::RuleBadgeComponent.new(rule_id: rate_rule_id) %>
+    </div>
+  </div>
+
+  <% if needs_price? %>
+    <%= render DS::Alert.new(variant: :warning, title: t("zakat.show.statuses.needs_price")) do %>
+      <p class="text-secondary"><%= t("zakat.show.warnings.needs_price") %></p>
+      <div class="mt-2">
+        <%= render DS::Link.new(
+              text: t("zakat.show.result.enter_price_cta"),
+              href: zakat_metal_prices_path,
+              variant: :primary,
+              size: :sm,
+              icon: "coins"
+            ) %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div>
+      <p class="text-xs font-medium uppercase tracking-wide text-secondary">
+        <%= result.running? ? t("zakat.show.result.projected_zakat") : t("zakat.show.result.zakat_due") %>
+      </p>
+      <p class="text-3xl sm:text-4xl font-semibold text-primary tabular-nums mt-1 privacy-sensitive" data-testid="zakat-due">
+        <%= result.zakat_due.format %>
+      </p>
+
+      <% if show_advance? %>
+        <div class="mt-2 flex flex-wrap items-center gap-1.5 text-sm text-secondary">
+          <span class="privacy-sensitive"><%= t("zakat.show.advance", amount: result.zakat_advance.format) %></span>
+          <%= render Zakat::RuleBadgeComponent.new(rule_id: "R7") %>
+        </div>
+      <% end %>
+    </div>
+
+    <% if show_payments_breakdown? %>
+      <div class="grid grid-cols-2 gap-4 sm:gap-6 rounded-xl bg-container-inset px-4 py-3">
+        <div>
+          <p class="text-xs font-medium uppercase tracking-wide text-secondary"><%= t("zakat.show.result.paid_total") %></p>
+          <p class="text-base font-medium text-primary tabular-nums mt-0.5 privacy-sensitive"><%= result.paid_total.format %></p>
+        </div>
+        <div>
+          <p class="text-xs font-medium uppercase tracking-wide text-secondary"><%= t("zakat.show.result.remaining") %></p>
+          <p class="text-base font-semibold text-primary tabular-nums mt-0.5 privacy-sensitive"><%= result.remaining.format %></p>
+        </div>
+      </div>
+    <% end %>
+  </div>
+
+  <% if hawl_date_range || result.days_remaining %>
+    <div class="pt-4 border-t border-subdued grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+      <% if hawl_date_range %>
+        <div class="space-y-0.5">
+          <div class="flex items-center gap-1.5 text-xs font-medium text-secondary">
+            <span><%= t("zakat.show.result.hawl_period") %></span>
+            <%= render Zakat::RuleBadgeComponent.new(rule_id: hawl_rule_id) %>
+          </div>
+          <p class="text-primary"><%= hawl_date_range %></p>
+          <% if result.hawl_end %>
+            <p class="text-xs text-subdued hidden"
+               data-controller="hijri-date"
+               data-hijri-date-date-value="<%= result.hawl_end.iso8601 %>"
+               data-hijri-date-locale-value="<%= I18n.locale %>"
+               data-hijri-date-prefix-value="<%= t("zakat.show.result.hijri_due_prefix") %>"></p>
+          <% end %>
+        </div>
+      <% end %>
+
+      <% if result.days_remaining %>
+        <div class="space-y-0.5 sm:text-right">
+          <p class="text-xs font-medium text-secondary"><%= t("zakat.show.result.hawl_status") %></p>
+          <p class="text-primary tabular-nums"><%= t("zakat.show.days_remaining", count: result.days_remaining) %></p>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if show_reminder? %>
+    <%= render DS::Alert.new(variant: :info) do %>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm text-primary"><%= reminder_message %></p>
+        <%= render DS::Link.new(
+              text: t("zakat.show.result.record_payment_cta"),
+              href: zakat_payments_path,
+              variant: :outline,
+              size: :sm,
+              icon: "hand-coins"
+            ) %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <p class="text-xs text-subdued flex items-center gap-1.5 pt-1">
+    <%= helpers.icon("info", size: "xs", class: "shrink-0") %>
+    <span><%= t("zakat.show.estimate_note") %></span>
+  </p>
+<% end %>

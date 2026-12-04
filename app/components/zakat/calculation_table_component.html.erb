@@ -1,0 +1,41 @@
+<section class="space-y-3">
+  <div>
+    <h2 class="text-lg font-semibold text-primary"><%= t("zakat.show.calculation.title") %></h2>
+    <p class="text-sm text-secondary"><%= t("zakat.show.calculation.description") %></p>
+  </div>
+
+  <%= render DS::Table.new(rows: rows, label: t("zakat.show.calculation.table_label"), inset: false) do |table| %>
+    <% table.with_column(t("zakat.show.calculation.account"), row_header: true) do |(line, _deduction)| %>
+      <% if line.account_id %>
+        <%= link_to line.account_name, edit_zakat_account_setting_path(line.account_id), data: { turbo_frame: "modal" }, class: "text-primary underline-offset-2 hover:underline" %>
+      <% else %>
+        <%= line.account_name %>
+      <% end %>
+    <% end %>
+    <% table.with_column(t("zakat.show.calculation.category")) { |(line, _deduction)| category_label(line.category) } %>
+    <% table.with_column(t("zakat.show.calculation.value"), numeric: true, class: "privacy-sensitive") { |(line, _deduction)| line.value.format } %>
+    <% table.with_column(t("zakat.show.calculation.zakatable_pct"), numeric: true) { |(line, _deduction)| percentage(line.zakatable_pct) } %>
+    <% table.with_column(t("zakat.show.calculation.ownership_pct"), numeric: true) { |(line, _deduction)| percentage(line.ownership_pct) } %>
+    <% table.with_column(t("zakat.show.calculation.zakatable_amount")) do |(line, deduction)| %>
+      <% if deduction && !line.counted %>
+        <span class="text-secondary"><%= t("zakat.show.calculation.not_deducted") %></span>
+      <% else %>
+        <span class="privacy-sensitive"><%= line.zakatable.format %></span>
+      <% end %>
+    <% end %>
+    <% table.with_column(t("zakat.show.calculation.note")) do |(line, _deduction)| %>
+      <span class="text-secondary"><%= line.note.presence || t("zakat.show.calculation.no_note") %></span>
+    <% end %>
+    <% table.with_column(t("zakat.show.calculation.rule")) { |(line, _deduction)| render Zakat::RuleBadgeComponent.new(rule_id: line.rule_id) } %>
+  <% end %>
+
+  <%= render DS::Card.new(class: "space-y-3") do %>
+    <h3 class="text-sm font-semibold text-primary"><%= t("zakat.show.calculation.totals") %></h3>
+    <dl class="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+      <%= render DS::DetailRow.new(label: t("zakat.show.calculation.base"), value: result.base.format, value_class: "privacy-sensitive tabular-nums") %>
+      <%= render DS::DetailRow.new(label: t("zakat.show.calculation.hawl_base"), value: result.hawl_base.format, value_class: "privacy-sensitive tabular-nums") %>
+      <%= render DS::DetailRow.new(label: t("zakat.show.calculation.rate"), value: helpers.number_to_percentage(result.rate * 100, precision: 3, strip_insignificant_zeros: true)) %>
+      <%= render DS::DetailRow.new(label: t("zakat.show.calculation.zakat"), value: result.zakat_due.format, value_class: "privacy-sensitive tabular-nums font-semibold") %>
+    </dl>
+  <% end %>
+</section>

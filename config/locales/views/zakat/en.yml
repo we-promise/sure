@@ -11,6 +11,8 @@ en:
         metal: Metal
         date: Date
         price_per_gram: Price per gram (24k)
+        table_label: Metal price history
+        actions: Actions
         currency: Currency
         source: Source
         save: Save price
@@ -46,6 +48,9 @@ en:
         note: Note
         save: Record payment
         delete: Delete
+        no_note: No note
+        table_label: Zakat payment history
+        actions: Actions
         empty_title: No payments recorded
         empty_description: Record what you have paid so the remaining amount stays accurate.
         kinds:
@@ -60,9 +65,69 @@ en:
       title: Zakat
       setup_needed: Pick your madhab and settings so the estimate follows your choices. Until then the Shafi'i preset with the gold nisab is used.
       setup: Set up zakat
+      setup_banner_title: Personalize your zakat estimate
       settings: Settings
       prices: Gold and silver prices
       payments: Payments
+      warnings_title: Needs attention
+      madhab_toggle_aria: Choose a calculation method
+      result:
+        rate: "Rate: %{rate}"
+        projected_zakat: Projected zakat
+        zakat_due: Zakat due
+        paid_total: Paid so far
+        remaining: Remaining
+        hawl_period: Zakat year
+        hawl_status: Year progress
+        hijri_due_prefix: Hijri date
+        enter_price_cta: Add a metal price
+        record_payment_cta: Record payment
+      nisab:
+        heading: Nisab threshold
+        standard: Standard
+        standard_with_grams: "%{standard} · %{grams} g"
+        price_per_gram: Price per gram
+        source: Price source
+        price_date: Price date
+        manage_prices: Manage prices
+        unknown: Unknown
+      calculation:
+        title: How it was calculated
+        description: Account values and the portions included in this estimate.
+        table_label: Zakat calculation details
+        account: Account
+        category: Category
+        value: Value
+        zakatable_pct: Zakatable %
+        ownership_pct: Your share %
+        zakatable_amount: Zakatable amount
+        not_deducted: Not deducted
+        note: Note
+        no_note: "—"
+        rule: Rule
+        totals: Calculation totals
+        base: Zakatable base
+        hawl_base: Base used for this year
+        rate: Rate
+        zakat: Zakat amount
+      chart:
+        title: Zakat year history
+        description: Your zakatable assets compared with the nisab threshold.
+        base: Zakatable assets
+        nisab: Nisab
+      monthly:
+        title: Monthly breakdown
+        estimate_note: Each month is an estimate based on the recorded balances.
+        table_label: Monthly zakat estimates
+        month: Month
+        base: Zakatable base
+        estimated_zakat: Estimated zakat
+        status: Nisab status
+        above_nisab: Above nisab
+        below_nisab: Below nisab
+      warnings:
+        fix_account: Review account
+        fix_prices: Update metal prices
       advance: 'Optional early payment: %{amount}'
       days_remaining:
         one: 1 day left in this zakat year
@@ -111,6 +176,9 @@ en:
         approx_fx: Some days use the nearest earlier exchange rate.
         missing_fx: An exchange rate is missing, so an account in another currency may be left out.
         syncing: Your accounts are still updating; the estimate may change.
+      reminder:
+        due: "%{remaining} zakat remains unpaid. Record a payment to keep this estimate current."
+        upcoming: Your zakat year ends in %{count} days.
     profiles:
       edit:
         title: Zakat settings
@@ -123,6 +191,18 @@ en:
         stocks_zakatable_pct: Zakatable share of long-term shares (%)
         include_retirement: Include retirement accounts
         save: Save settings
+        sections:
+          method: Calculation method
+          assets_and_debts: Assets and debts
+        hints:
+          madhab: Choose the scholarly method you follow. This changes how assets and debts are counted.
+          nisab_standard: Choose the gold or silver threshold used to decide whether zakat applies.
+          calendar: The Hijri year uses 2.5%; the solar year uses an adjusted rate.
+          hawl_anchor_date: Leave blank to use your account history to find when your zakat year began.
+          long_debt_policy: Choose how much of long-term financing is deducted under the Hanafi method.
+          stocks_method: Choose how the zakatable part of long-term holdings is estimated.
+          stocks_zakatable_pct: Used when the proxy method is selected.
+          include_retirement: Include retirement balances in the estimate; any access penalties can be entered on each account.
         madhabs:
           shafii: Shafi'i (nisab all year, debts not deducted)
           hanafi: Hanafi (nisab at start and end, current debts deducted)
@@ -162,6 +242,21 @@ en:
         excluded: Leave this account out
         exclusion_reason: Reason
         save: Save
+        cancel: Cancel
+        sections:
+          category_details: Details for this category
+          account_options: Account options
+        hints:
+          category: Choose the category that best describes what this account holds.
+          ownership_pct: Enter your share so jointly owned assets are only counted in proportion to your ownership.
+          metal_weight_grams: Enter the weight of the metal held in this account.
+          metal_karat: Select the purity of the gold. Silver does not use karat.
+          monthly_installment: Only the upcoming monthly principal payment is used for this long-term debt setting.
+          zakatable_pct: Estimate the portion of this fund that represents zakatable assets.
+          trade_intent: Mark this when the asset was acquired to resell for a profit.
+          receivable_strength: Strong means you expect to collect the amount owed.
+          retirement_deduction_pct: Enter the share that would be lost to taxes or penalties if withdrawn.
+          excluded: Exclude this account from the calculation.
         categories:
           cash: Cash and deposits
           investment_long_term: Shares held long term

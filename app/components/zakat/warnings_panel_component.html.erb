@@ -1,0 +1,13 @@
+<%= render DS::Card.new(class: "space-y-3") do %>
+  <h2 class="text-lg font-semibold text-primary"><%= t("zakat.show.warnings_title") %></h2>
+  <ul class="space-y-3">
+    <% warnings.each do |warning| %>
+      <li class="flex flex-col gap-2 border-t border-subdued pt-3 first:border-0 first:pt-0 sm:flex-row sm:items-start sm:justify-between">
+        <p class="text-sm text-secondary"><%= t("zakat.show.warnings.#{warning.code}") %></p>
+        <% if fix_path(warning) %>
+          <%= render DS::Link.new(text: fix_label(warning), href: fix_path(warning), variant: :outline, size: :sm, data: (warning.account_id.present? ? { turbo_frame: "modal" } : {})) %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

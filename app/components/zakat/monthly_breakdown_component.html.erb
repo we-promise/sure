@@ -1,0 +1,12 @@
+<section class="space-y-3">
+  <div>
+    <h2 class="text-lg font-semibold text-primary"><%= t("zakat.show.monthly.title") %></h2>
+    <p class="text-sm text-secondary"><%= t("zakat.show.monthly.estimate_note") %></p>
+  </div>
+  <%= render DS::Table.new(rows: monthly, label: t("zakat.show.monthly.table_label")) do |table| %>
+    <% table.with_column(t("zakat.show.monthly.month"), row_header: true) { |month| helpers.format_date(month.month, :month_year) } %>
+    <% table.with_column(t("zakat.show.monthly.base"), numeric: true, class: "privacy-sensitive") { |month| month.base.format } %>
+    <% table.with_column(t("zakat.show.monthly.estimated_zakat"), numeric: true, class: "privacy-sensitive") { |month| month.estimated_zakat.format } %>
+    <% table.with_column(t("zakat.show.monthly.status")) { |month| t(month.above_nisab ? "zakat.show.monthly.above_nisab" : "zakat.show.monthly.below_nisab") } %>
+  <% end %>
+</section>
