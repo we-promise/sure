@@ -144,8 +144,15 @@ class BalanceSheet::AccountTotals
       # liability that *does* have an anchor adds the bookings on top of a figure
       # that already contains them: a credit card at 19.66 read as -27.02.
       if LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type)
-        latest = account.entries.where(entryable_type: "Valuation").order(date: :desc, id: :desc).first
-        return latest.amount if latest
+        # Only an anchor that states what is owed *now* supersedes the ledger. An
+        # opening anchor is where the history starts, so the entries after it are
+        # exactly what it does not contain: a loan imported with 120 000 of
+        # opening debt and 5 000 of repayments owes 115 000, not 120 000.
+        latest = account.valuations
+                        .where.not(kind: "opening_anchor")
+                        .includes(:entry)
+                        .max_by { |valuation| [ valuation.entry.date, valuation.entry.created_at, valuation.entry.id ] }
+        return latest.entry.amount if latest
         # A synced liability keeps the figure its bank reports: its entries are
         # history, and summing them double counts whatever the bank's balance
         # already reflects (a card at 19.66 read as -27.02). Only an account the
