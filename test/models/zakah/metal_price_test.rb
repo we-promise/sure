@@ -1,12 +1,11 @@
 require "test_helper"
-require "ostruct"
 
 class Zakah::MetalPriceTest < ActiveSupport::TestCase
   setup do
     @family = families(:dylan_family)
     @currency = @family.primary_currency_code
     @today = Date.new(2026, 12, 4)
-    @prices = Zakah::MetalPrice.new(@family, today: @today)
+    @prices = Zakah::MetalPrice.new(@family)
     @day = Date.new(2026, 11, 20)
   end
 
@@ -55,54 +54,18 @@ class Zakah::MetalPriceTest < ActiveSupport::TestCase
     assert_missing @prices.on(:gold, @day), :gold, @day
   end
 
-  test "past dates never ask the provider" do
+  test "the provider is never asked, not even for today" do
     ExchangeRate.expects(:find_or_fetch_rate).never
-
-    assert_missing @prices.on(:gold, @day), :gold, @day
-  end
-
-  test "today's missing price is fetched once and used" do
-    ExchangeRate.expects(:find_or_fetch_rate).with(from: "XAU", to: @currency, date: @today).once
-      .returns(OpenStruct.new(date: @today - 1, rate: BigDecimal("3110.34768")))
-
-    first = @prices.on(:gold, @today)
-    second = @prices.on(:gold, @today)
-
-    assert_equal Money.new(100, @currency), first.per_gram
-    assert_equal @today - 1, first.quoted_on
-    assert_equal first, second
-  end
-
-  test "a stored recent price today needs no fetch" do
-    rate("XAU", @today - 2, 3000)
-    ExchangeRate.expects(:find_or_fetch_rate).never
-
-    assert_equal @today - 2, @prices.on(:gold, @today).quoted_on
-  end
-
-  test "a fetched price older than the limit is still a gap" do
-    ExchangeRate.stubs(:find_or_fetch_rate).returns(OpenStruct.new(date: @today - 6, rate: BigDecimal("3000")))
+    ExchangeRate.expects(:import_provider_rates).never
 
     assert_missing @prices.on(:gold, @today), :gold, @today
+    assert_missing @prices.on(:silver, @day), :silver, @day
   end
 
-  test "a provider error is a gap and a debug log entry, not an exception" do
-    ExchangeRate.expects(:find_or_fetch_rate).once.raises(Faraday::TimeoutError, "timed out")
+  test "a stored recent price is used today" do
+    rate("XAU", @today - 2, 3000)
 
-    assert_difference("DebugLogEntry.count", 1) do
-      assert_missing @prices.on(:gold, @today), :gold, @today
-      assert_missing @prices.on(:gold, @today), :gold, @today
-    end
-    entry = DebugLogEntry.order(:created_at).last
-    assert_equal @family, entry.family
-    assert_equal "zakah_metal_price", entry.source
-    assert_equal "XAU/#{@currency}", entry.metadata["pair"]
-  end
-
-  test "no quote from the provider is a gap and a debug log entry" do
-    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
-
-    assert_difference("DebugLogEntry.count", 1) { assert_missing @prices.on(:silver, @today), :silver, @today }
+    assert_equal @today - 2, @prices.on(:gold, @today).quoted_on
   end
 
   test "between reads a range in one query, with each day's quote and gaps" do

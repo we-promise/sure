@@ -5,7 +5,7 @@ class Zakah::NisabTest < ActiveSupport::TestCase
     @user = users(:family_admin)
     @currency = @user.family.primary_currency_code
     @day = Date.new(2026, 11, 20)
-    @nisab = Zakah::Nisab.new(@user, today: Date.new(2026, 12, 4))
+    @nisab = Zakah::Nisab.new(@user)
   end
 
   test "silver lower: the threshold is 595 g of silver" do
@@ -118,6 +118,19 @@ class Zakah::NisabTest < ActiveSupport::TestCase
     assert_no_queries_match(/"exchange_rates"."date", "exchange_rates"."rate"/) do
       assert_equal money(595), @nisab.on(@day).threshold
     end
+  end
+
+  test "a family with no currency set gets the nisab in USD, like its net wealth" do
+    @user.family.update_columns(currency: nil)
+    @currency = "USD"
+    price_per_gram("XAU", 100)
+    price_per_gram("XAG", 1)
+
+    value = Zakah::Nisab.new(@user.reload).on(@day)
+
+    assert_equal "USD", @user.family.primary_currency_code
+    assert_equal money(595), value.threshold
+    assert_equal "USD", value.threshold.currency.iso_code
   end
 
   private

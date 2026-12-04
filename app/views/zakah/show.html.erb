@@ -11,7 +11,7 @@
     <li><%= render "zakah/total", breakdown: @breakdown, rules: @rules %></li>
     <li><%= render "zakah/debts", breakdown: @breakdown, net: @net, rules: @rules %></li>
     <li><%= render "zakah/nisab", nisab: @nisab, comparison: @comparison, metal_quotes: @metal_quotes, preparing_prices: @preparing_prices, rules: @rules %></li>
-    <li><%= render "zakah/hawl", hawl: @hawl, rules: @rules %></li>
+    <li><%= render "zakah/hawl", hawl: @hawl, history: @hawl_history, rules: @rules %></li>
     <li><%= render "zakah/result", result: @result, rules: @rules %></li>
   </ol>
 </div>

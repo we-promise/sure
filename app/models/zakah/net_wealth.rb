@@ -2,8 +2,13 @@
 class Zakah::NetWealth
   Breakdown = Data.define(:lines, :zakatable_total, :eligible_debt, :surplus_assets,
                           :earned_interest, :interest_owed, :gaps)
-  # ruling_key indexes the madhab's asset rulings (Zakah::Madhabs::Islamweb#assets).
-  Line = Data.define(:account, :value, :ruling_key, :gaps)
+  # ruling_key indexes the madhab's asset rulings (Zakah::Madhabs::Islamweb#assets);
+  # history_starts_on is the first date the account has data for.
+  Line = Data.define(:account, :value, :ruling_key, :gaps, :history_starts_on) do
+    def initialize(history_starts_on: nil, **)
+      super
+    end
+  end
 
   attr_reader :user
 

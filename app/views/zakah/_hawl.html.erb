@@ -1,4 +1,4 @@
-<%# locals: (hawl:, rules:) %>
+<%# locals: (hawl:, rules:, history: nil) %>
 <%= render "zakah/step", key: "hawl", number: 5, title: t("zakah.hawl.title"), sources: rules.hawl.sources do %>
   <p class="text-sm text-secondary"><%= t("zakah.hawl.explanation") %></p>
 
@@ -28,6 +28,20 @@
     </p>
   <% end %>
 
-  <%= render "zakah/gaps", gaps: hawl.gaps %>
+  <% if history&.accounts&.any? %>
+    <div class="space-y-1 text-sm" data-zakah-hawl="history">
+      <p class="text-secondary"><%= t("zakah.hawl.history.title") %></p>
+      <ul class="space-y-1">
+        <% history.accounts.each do |account, starts_on| %>
+          <li class="text-primary"><%= t("zakah.hawl.history.account", account: account.name, date: format_date(starts_on)) %></li>
+        <% end %>
+      </ul>
+    </div>
+  <% end %>
+
+  <%= render "zakah/gaps", gaps: hawl.gaps + (history&.gaps || []) %>
+  <% if history&.gaps&.any? %>
+    <p class="text-sm text-secondary" data-zakah-hawl="enter_yourself"><%= t("zakah.hawl.history.enter_yourself") %></p>
+  <% end %>
   <%= render DS::Link.new(text: t("zakah.hawl.open_form"), href: edit_zakah_hawl_path, variant: :secondary, frame: :modal) %>
 <% end %>

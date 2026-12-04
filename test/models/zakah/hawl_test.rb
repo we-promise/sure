@@ -80,7 +80,43 @@ class Zakah::HawlTest < ActiveSupport::TestCase
     assert_includes status.gaps, Zakah::Gap.new(reason: :outside_calendar_range, subject: :anniversary_on)
   end
 
+  test "history_check keeps one gap per history reason and the accounts whose history starts later" do
+    start_on = Date.new(2025, 6, 26)
+    later = accounts(:depository)
+    earlier = accounts(:credit_card)
+    lines = [
+      line(later, history_starts_on: start_on + 30, gaps: [ Zakah::Gap.new(reason: :before_history, subject: later) ]),
+      line(accounts(:investment), history_starts_on: start_on + 2,
+                                  gaps: [ Zakah::Gap.new(reason: :before_history, subject: accounts(:investment)) ]),
+      line(earlier, history_starts_on: start_on - 30, gaps: [ Zakah::Gap.new(reason: :missing_fx_rate, subject: earlier) ]),
+      line(accounts(:other_asset), history_starts_on: nil, gaps: [ Zakah::Gap.new(reason: :unknown_kind) ])
+    ]
+    breakdown = Zakah::NetWealth::Breakdown.new(lines: lines, zakatable_total: nil, eligible_debt: nil,
+                                                surplus_assets: nil, earned_interest: nil, interest_owed: nil,
+                                                gaps: [ Zakah::Gap::NOT_BUILT, Zakah::Gap.new(reason: :missing_amount) ])
+
+    check = Zakah::Hawl.history_check(breakdown, on: start_on)
+
+    assert_equal %i[before_history missing_fx_rate unknown_kind], check.gaps.map(&:reason)
+    assert_equal [ [ later, start_on + 30 ], [ accounts(:investment), start_on + 2 ] ], check.accounts
+  end
+
+  test "history_check of a breakdown without history gaps is empty" do
+    breakdown = Zakah::NetWealth::Breakdown.new(lines: [], zakatable_total: nil, eligible_debt: nil, surplus_assets: nil,
+                                                earned_interest: nil, interest_owed: nil, gaps: [ Zakah::Gap::NOT_BUILT ])
+
+    check = Zakah::Hawl.history_check(breakdown, on: Date.new(2025, 6, 26))
+
+    assert_empty check.gaps
+    assert_empty check.accounts
+  end
+
   private
+    def line(account, history_starts_on:, gaps:)
+      Zakah::NetWealth::Line.new(account: account, value: nil, ruling_key: :cash, gaps: gaps,
+                                 history_starts_on: history_starts_on)
+    end
+
     def confirm(date)
       ZakahSetting.create!(user: @user, hawl_start_on: date, hawl_confirmed_at: Time.current)
     end

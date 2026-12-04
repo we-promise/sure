@@ -19,11 +19,14 @@ en:
       - Dhu al-Hijjah
     estimate_incomplete: Estimate incomplete
     gaps:
+      before_history: An account has no history this far back.
       missing_amount: An amount the estimate needs is missing.
       missing_anniversary: The date your hawl completes isn't known yet.
+      missing_fx_rate: An exchange rate for one of your accounts is missing for this date.
       missing_metal_quote: A gold or silver price is missing for this date.
       not_built: Not built yet.
       outside_calendar_range: A date is outside the range of the Hijri calendar the app knows.
+      unknown_kind: The app doesn't know how to count one of your accounts yet.
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.
     preference:
       description: Show a Zakah page in the sidebar, under Portfolio.

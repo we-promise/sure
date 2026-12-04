@@ -5,8 +5,8 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     sign_in @user
     ensure_tailwind_build
-    # Today's metal prices may be fetched; no test reaches the provider.
-    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
+    # The page reads stored rates only; Zakah::PriceHistoryImportJob downloads what is missing.
+    ExchangeRate.expects(:find_or_fetch_rate).never
   end
 
   test "redirects users without preview access, even with zakah on" do
@@ -112,6 +112,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
     anniversary = 10.days.ago.to_date
     Zakah::Hawl.any_instance.stubs(:status).returns(hawl_status(complete: true, anniversary_on: anniversary))
+    Zakah::NetWealth.any_instance.stubs(:on).returns(breakdown(0)) # the hawl start date
     Zakah::NetWealth.any_instance.expects(:on).with(anniversary).returns(breakdown(10_000))
     Zakah::Nisab.any_instance.expects(:on).with(anniversary).returns(nisab(5_000))
 
@@ -127,6 +128,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
     anniversary = 20.days.from_now.to_date
     Zakah::Hawl.any_instance.stubs(:status).returns(hawl_status(complete: false, anniversary_on: anniversary))
+    Zakah::NetWealth.any_instance.stubs(:on).returns(breakdown(0)) # the hawl start date
     Zakah::NetWealth.any_instance.expects(:on).with(Date.current).returns(breakdown(10_000))
     Zakah::Nisab.any_instance.expects(:on).with(Date.current).returns(nisab(5_000))
 
@@ -136,6 +138,24 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-zakah-step=result]",
                   text: /#{Regexp.escape(I18n.t("zakah.result.hawl_pending", date: I18n.l(anniversary, format: :long)))}/
     assert_select "[data-zakah-step=result]", text: /\$/, count: 0
+  end
+
+  test "step 5 warns when the start date is before an account's history" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    start_on = Date.current - 100
+    @user.create_zakah_setting!.confirm_hawl_start(start_on)
+    account = accounts(:depository)
+    line = Zakah::NetWealth::Line.new(account: account, value: nil, ruling_key: :cash, history_starts_on: start_on + 30,
+                                      gaps: [ Zakah::Gap.new(reason: :before_history, subject: account, on: start_on) ])
+    Zakah::NetWealth.any_instance.stubs(:on).returns(breakdown(0))
+    Zakah::NetWealth.any_instance.stubs(:on).with(start_on).returns(breakdown(0).with(lines: [ line ]))
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-hawl=history] li", text: /#{Regexp.escape(account.name)}/
+    assert_select "[data-zakah-step=hawl]", text: /#{Regexp.escape(I18n.t("zakah.gaps.before_history"))}/
+    assert_select "[data-zakah-hawl=enter_yourself]"
   end
 
   test "reading the page creates no zakah setting" do

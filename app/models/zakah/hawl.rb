@@ -8,6 +8,28 @@ class Zakah::Hawl
     end
   end
 
+  # NetWealth reports these, instead of a zero, for a date it can't value:
+  # before an account's history, without an FX rate, or for an account kind
+  # it doesn't know. The user then enters the start date themselves.
+  HISTORY_GAP_REASONS = %i[before_history missing_fx_rate unknown_kind].freeze
+
+  # gaps holds one Zakah::Gap per reason; accounts lists [account,
+  # history_starts_on] for each account whose history starts after the date.
+  HistoryCheck = Data.define(:gaps, :accounts)
+
+  # What the net wealth on the hawl start date (a Zakah::NetWealth::Breakdown)
+  # can't show.
+  def self.history_check(breakdown, on:)
+    gaps = (breakdown.gaps + breakdown.lines.flat_map(&:gaps))
+      .select { |gap| HISTORY_GAP_REASONS.include?(gap.reason) }
+      .uniq(&:reason)
+    accounts = breakdown.lines
+      .select { |line| line.history_starts_on && line.history_starts_on > on }
+      .map { |line| [ line.account, line.history_starts_on ] }
+
+    HistoryCheck.new(gaps: gaps, accounts: accounts)
+  end
+
   attr_reader :user
 
   def initialize(user)

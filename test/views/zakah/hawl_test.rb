@@ -53,8 +53,36 @@ class Zakah::HawlViewTest < ActionView::TestCase
     assert_select_in html, "a[href='#{edit_zakah_hawl_path}'][data-turbo-frame=modal]"
   end
 
+  test "net wealth gaps on the start date show as warnings, with each account's history start" do
+    account = accounts(:depository)
+    history = Zakah::Hawl::HistoryCheck.new(
+      gaps: [ Zakah::Gap.new(reason: :before_history, subject: account), Zakah::Gap.new(reason: :missing_fx_rate) ],
+      accounts: [ [ account, Date.new(2025, 9, 1) ] ]
+    )
+
+    html = render_hawl(status(start_on: Date.new(2025, 6, 26), start_hijri: hijri(1447, 1, 1)), history: history)
+
+    assert_select_in html, "[data-zakah-hawl=history] li", text: "#{account.name}: history starts on 01.09.2025"
+    assert_includes html, I18n.t("zakah.estimate_incomplete")
+    assert_includes html, I18n.t("zakah.gaps.before_history")
+    assert_includes html, I18n.t("zakah.gaps.missing_fx_rate")
+    assert_select_in html, "[data-zakah-hawl=enter_yourself]", text: I18n.t("zakah.hawl.history.enter_yourself")
+  end
+
+  test "no history section when the start date's net wealth has no history gaps" do
+    history = Zakah::Hawl::HistoryCheck.new(gaps: [], accounts: [])
+
+    html = render_hawl(status(start_on: Date.new(2025, 6, 26), start_hijri: hijri(1447, 1, 1)), history: history)
+
+    assert_select_in html, "[data-zakah-hawl=history]", count: 0
+    assert_select_in html, "[data-zakah-hawl=enter_yourself]", count: 0
+    assert_not_includes html, I18n.t("zakah.estimate_incomplete")
+  end
+
   private
-    def render_hawl(hawl) = render(partial: "zakah/hawl", locals: { hawl: hawl, rules: @rules })
+    def render_hawl(hawl, history: nil)
+      render(partial: "zakah/hawl", locals: { hawl: hawl, history: history, rules: @rules })
+    end
 
     def hijri(year, month, day) = Zakah::HijriDate.new(year: year, month: month, day: day)
 

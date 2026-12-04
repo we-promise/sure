@@ -11,6 +11,10 @@ en:
         title: Your hawl
       explanation: 'Hawl: one full Hijri year your wealth must stay above the nisab.'
       found_start_on: Date found from your history
+      history:
+        account: "%{account}: history starts on %{date}"
+        enter_yourself: The app can't check your wealth that far back. Enter your start date yourself.
+        title: "These accounts' history starts after your start date:"
       no_start_on: No start date yet. Confirm the day your wealth first reached the nisab.
       open_form: Confirm your hawl start date
       start_on: Your start date

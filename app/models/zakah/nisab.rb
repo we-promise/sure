@@ -9,11 +9,10 @@ class Zakah::Nisab
 
   attr_reader :user
 
-  # prices is a Zakah::MetalPrice; pass the page's own so today's price is
-  # fetched at most once per request.
-  def initialize(user, prices: nil, today: Date.current)
+  # prices is a Zakah::MetalPrice; the page passes its own.
+  def initialize(user, prices: nil)
     @user = user
-    @prices = prices || Zakah::MetalPrice.new(user.family, today: today)
+    @prices = prices || Zakah::MetalPrice.new(user.family)
   end
 
   def on(date) = between(date, date).fetch(date)
@@ -62,7 +61,7 @@ class Zakah::Nisab
     def cache_key(from, to)
       codes = metals.map { |metal| Zakah::MetalPrice::METALS.fetch(metal) }
       rates_version = ExchangeRate.where(from_currency: codes, to_currency: currency).updated_at_version
-      [ "zakah_nisab", currency, setting.madhab, ruling.to_s, from, to, @prices.today, rates_version,
+      [ "zakah_nisab", currency, setting.madhab, ruling.to_s, from, to, rates_version,
         Zakah::MetalPrice.max_quote_age_days ]
     end
 end
