@@ -4,8 +4,22 @@ require "test_helper"
 
 class CoverflexItem::ImporterTest < ActiveSupport::TestCase
   class FakeCoverflex
+    attr_reader :movement_requests
+
+    def initialize
+      @movement_requests = []
+    end
+
     def refresh_session!
       { token: "new-access", refresh_token: "new-refresh" }.to_json
+    end
+
+    def session_blob
+      refresh_session!
+    end
+
+    def history_authorized?
+      false
     end
 
     def get_pockets
@@ -23,7 +37,8 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
       ]
     end
 
-    def get_movements(pocket_id:)
+    def get_movements(pocket_id:, start_date: nil)
+      @movement_requests << { pocket_id: pocket_id, start_date: start_date }
       raise "unexpected pocket" unless pocket_id == "meal-pocket-1"
 
       [
@@ -39,6 +54,44 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
     end
   end
 
+  class FakeHistoryCoverflex < FakeCoverflex
+    attr_reader :history_requests
+    attr_accessor :requires_verification
+
+    def initialize
+      super
+      @history_requests = []
+      @history_backfill = true
+      @authorized = true
+    end
+
+    def history_authorized?
+      @authorized
+    end
+
+    def history_backfill_pending?
+      @history_backfill
+    end
+
+    def complete_history_backfill!
+      @history_backfill = false
+    end
+
+    def session_blob
+      { token: "new-access", refresh_token: "new-refresh", history_backfill_pending: @history_backfill }.to_json
+    end
+
+    def get_history_movements(pocket_id:, start_date: nil)
+      @history_requests << { pocket_id: pocket_id, start_date: start_date }
+      if requires_verification
+        @authorized = false
+        raise Provider::Coverflex::HistoryVerificationRequiredError, "History needs verification"
+      end
+
+      [ { id: "historic-purchase", executed_at: "2024-01-01T10:00:00Z", status: "confirmed" } ]
+    end
+  end
+
   setup do
     @item = CoverflexItem.create!(
       family: families(:empty),
@@ -49,7 +102,8 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
   end
 
   test "imports only meal pockets and persists the returned token rotation" do
-    result = CoverflexItem::Importer.new(@item, provider: FakeCoverflex.new).import
+    provider = FakeCoverflex.new
+    result = CoverflexItem::Importer.new(@item, provider: provider).import
 
     assert result[:success]
     assert_equal 1, result[:accounts_created]
@@ -57,10 +111,36 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ "meal-pocket-1" ], @item.coverflex_accounts.pluck(:account_id)
 
     account = @item.coverflex_accounts.sole
+    assert_equal "Work meal wallet", account.name
     assert_equal "EUR", account.currency
     assert_equal BigDecimal("123.45"), account.current_balance
     assert_equal "purchase-1", account.raw_transactions_payload.sole["id"]
     assert_equal "new-refresh", JSON.parse(@item.reload.session_blob)["refresh_token"]
+    assert_equal [ { pocket_id: "meal-pocket-1", start_date: nil } ], provider.movement_requests
+  end
+
+  test "uses the localized connection name once for an unnamed meal pocket" do
+    [ :en, :"pt-PT" ].each do |locale|
+      @item.update!(name: I18n.t("coverflex_items.default_connection_name", locale: locale))
+
+      CoverflexItem::Importer.new(@item, provider: FakeCoverflex.new).import
+
+      assert_equal @item.name, @item.coverflex_accounts.sole.name
+    end
+  end
+
+  test "prefers the name supplied by Coverflex over the connection name" do
+    provider = FakeCoverflex.new
+    provider.stubs(:get_pockets).returns([
+      {
+        id: "meal-pocket-1", type: "meals", name: "Employer meal wallet",
+        balance: { amount: 12345, currency: "EUR" }
+      }
+    ])
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_equal "Employer meal wallet", @item.coverflex_accounts.sole.name
   end
 
   test "merges fresh movements with the existing snapshot by stable movement ID" do
@@ -69,12 +149,102 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
       name: "Meal wallet",
       currency: "EUR",
       current_balance: 100,
-      raw_transactions_payload: [ { id: "older-purchase", description: "Older lunch" } ]
+      raw_transactions_payload: [
+        { id: "older-purchase", description: "Older lunch" },
+        { id: "purchase-1", status: "pending" }
+      ]
     )
 
     CoverflexItem::Importer.new(@item, provider: FakeCoverflex.new).import
 
     movements = account.reload.raw_transactions_payload
     assert_equal %w[older-purchase purchase-1], movements.map { |movement| movement["id"] }.sort
+    assert_equal "confirmed", movements.find { |movement| movement["id"] == "purchase-1" }["status"]
+  end
+
+  test "uses the last completed sync with overlap and preserves older movements" do
+    account = @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1",
+      name: "Meal wallet",
+      currency: "EUR",
+      current_balance: 100,
+      raw_transactions_payload: [ { id: "older-purchase", description: "Older lunch" } ]
+    )
+    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-04 12:00"))
+    provider = FakeCoverflex.new
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_equal Date.new(2026, 11, 27), provider.movement_requests.sole[:start_date]
+    assert_equal %w[older-purchase purchase-1], account.reload.raw_transactions_payload.map { |movement| movement["id"] }.sort
+  end
+
+  test "fetches the full history for a new pocket despite an earlier item sync" do
+    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-04 12:00"))
+    provider = FakeCoverflex.new
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_nil provider.movement_requests.sole[:start_date]
+  end
+
+  test "fetches the full history when an existing pocket has no saved movements" do
+    @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1",
+      name: "Meal wallet",
+      currency: "EUR",
+      current_balance: 100,
+      raw_transactions_payload: []
+    )
+    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-04 12:00"))
+    provider = FakeCoverflex.new
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_nil provider.movement_requests.sole[:start_date]
+  end
+
+  test "honors an explicit sync start date" do
+    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-04 12:00"))
+    provider = FakeCoverflex.new
+    @item.stubs(:coverflex_provider).returns(provider)
+
+    @item.import_latest_coverflex_data(sync_start_date: Date.new(2025, 1, 1))
+
+    assert_equal Date.new(2025, 1, 1), provider.movement_requests.sole[:start_date]
+  end
+
+  test "backfills older history despite the recent sync date then uses the incremental window" do
+    account = @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1", name: "Meal wallet", currency: "EUR", current_balance: 100,
+      raw_transactions_payload: [ { id: "existing-purchase" } ]
+    )
+    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-04 12:00"))
+    provider = FakeHistoryCoverflex.new
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_nil provider.history_requests.sole[:start_date]
+    assert_equal %w[existing-purchase historic-purchase purchase-1], account.reload.raw_transactions_payload.map { |m| m["id"] }.sort
+    assert_not JSON.parse(@item.session_blob)["history_backfill_pending"]
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_equal Date.new(2026, 11, 27), provider.history_requests.last[:start_date]
+  end
+
+  test "keeps recent sync working when history authorization expires and records the incident" do
+    provider = FakeHistoryCoverflex.new
+    provider.requires_verification = true
+
+    assert_difference "DebugLogEntry.count", 1 do
+      result = CoverflexItem::Importer.new(@item, provider: provider).import
+      assert result[:success]
+    end
+
+    assert @item.good?
+    assert_equal "purchase-1", @item.coverflex_accounts.sole.raw_transactions_payload.sole["id"]
+    assert JSON.parse(@item.session_blob)["history_backfill_pending"]
+    assert_equal "warn", DebugLogEntry.order(:created_at).last.level
   end
 end

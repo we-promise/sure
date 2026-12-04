@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+
 class CoverflexItemsController < ProviderItemsController
   def create
     attributes = login_params
@@ -14,6 +16,7 @@ class CoverflexItemsController < ProviderItemsController
     item.sync_later
     redirect_to accounts_path, notice: t("coverflex_items.create.success"), status: :see_other
   rescue Provider::Coverflex::OtpRequiredError
+    @coverflex_login_otp_required = true
     render_provider_panel("coverflex", alert: t("coverflex_items.create.otp_required"), new_item: retry_item(attributes))
   rescue Provider::Coverflex::AuthenticationError => e
     capture_sign_in_failure(e)
@@ -26,6 +29,8 @@ class CoverflexItemsController < ProviderItemsController
   end
 
   def update
+    return update_history_authorization if params[:history_action].present?
+
     attributes = login_params
 
     if attributes[:password].present?
@@ -87,7 +92,33 @@ class CoverflexItemsController < ProviderItemsController
     end
 
     def login_params
-      params.require(:coverflex_item).permit(:name, :email, :password, :otp)
+      params.require(:coverflex_item).permit(:name, :email, :password, :otp, :history_otp)
+    end
+
+    def update_history_authorization
+      @coverflex_history_item_id = @coverflex_item.id
+      return render_provider_panel("coverflex", alert: t("coverflex_items.history.sync_in_progress")) if @coverflex_item.syncing?
+
+      case params[:history_action]
+      when "request"
+        @coverflex_item.request_history_authorization!
+        if @coverflex_item.history_verification_pending?
+          return render_provider_panel("coverflex", notice: t("coverflex_items.history.code_sent"))
+        end
+      when "verify"
+        @coverflex_item.verify_history_otp!(login_params[:history_otp])
+      else
+        return head :bad_request
+      end
+
+      @coverflex_item.sync_later
+      render_provider_panel("coverflex", notice: t("coverflex_items.history.sync_started"))
+    rescue Provider::Coverflex::HistoryVerificationError => e
+      capture_sign_in_failure(e, coverflex_item: @coverflex_item)
+      render_provider_panel("coverflex", alert: t("coverflex_items.history.invalid_code"))
+    rescue Provider::Coverflex::Error => e
+      capture_sign_in_failure(e, coverflex_item: @coverflex_item)
+      render_provider_panel("coverflex", alert: t("coverflex_items.history.connection_failed"))
     end
 
     # Rebuilds the connect form after a failed sign-in without carrying the password or code.
@@ -103,11 +134,22 @@ class CoverflexItemsController < ProviderItemsController
       password = attributes[:password].to_s
       return render_provider_panel("coverflex", alert: t("coverflex_items.create.credentials_required")) if email.blank? || password.blank?
 
-      Provider::Coverflex.authenticate(
+      email_digest = Digest::SHA256.hexdigest(email.strip.downcase)
+      challenge = session[:coverflex_login_challenge]
+      pending = challenge.is_a?(Hash) && challenge["email_digest"] == email_digest && challenge["expires_at"].to_i > Time.current.to_i
+      raise Provider::Coverflex::OtpRequiredError, "Coverflex requires the pending SMS code" if attributes[:otp].blank? && pending
+
+      stored_session_blob = nil if fallback_email.present? && email.strip.downcase != fallback_email.strip.downcase
+      blob = Provider::Coverflex.authenticate(
         email: email,
         password: password,
         otp: attributes[:otp],
         session_blob: stored_session_blob
       )
+      session.delete(:coverflex_login_challenge)
+      blob
+    rescue Provider::Coverflex::OtpRequiredError
+      session[:coverflex_login_challenge] = { "email_digest" => email_digest, "expires_at" => 10.minutes.from_now.to_i } unless pending
+      raise
     end
 end

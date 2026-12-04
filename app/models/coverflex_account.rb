@@ -32,7 +32,7 @@ class CoverflexAccount < ProviderAccount
     raise Provider::Coverflex::MalformedResponseError, "Coverflex meal pocket has no valid balance" if balance.nil? || currency_code.blank?
 
     assign_attributes(
-      name: data[:name].presence || "#{coverflex_item.name} - Meal Wallet",
+      name: data[:name].presence || coverflex_item.name,
       currency: currency_code,
       current_balance: BigDecimal(balance.to_s) / 100,
       raw_payload: pocket

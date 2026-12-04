@@ -102,7 +102,7 @@ begin
     {
       top_level_keys: keys_of(data),
       wrapper_keys: keys_of(wrapper),
-      wrapper_meta: wrapper.is_a?(Hash) ? wrapper.except("list").reject { |_, v| v.is_a?(Array) || v.is_a?(Hash) } : nil,
+      wrapper_meta: wrapper.is_a?(Hash) ? wrapper.slice("current_page", "has_older", "results_per_page", "total_pages", "total_results") : nil,
       count: list.size,
       oldest: dates.first,
       newest: dates.last,
@@ -118,7 +118,8 @@ begin
       "movements default paging" => [ "/movements", { pocket_id: pocket_id }, "movements" ],
       "movements page 2" => [ "/movements", { pocket_id: pocket_id, page: 2 }, "movements" ],
       "movements per_page 500" => [ "/movements", { pocket_id: pocket_id, per_page: 500 }, "movements" ],
-      "movements from 2020-01-01" => [ "/movements", { pocket_id: pocket_id, pagination: "no", from: "2020-01-01", start_date: "2020-01-01" }, "movements" ],
+      "movements from 2020-01-01" => [ "/movements", { pocket_id: pocket_id, pagination: "no", "filters[movement_from]" => "2020-01-01" }, "movements" ],
+      "movements last seven days" => [ "/movements", { pocket_id: pocket_id, pagination: "no", "filters[movement_from]" => 7.days.ago.to_date.iso8601 }, "movements" ],
       "movements without pocket" => [ "/movements", { pagination: "no" }, "movements" ],
       "operations" => [ "/operations", { pagination: "no" }, "operations" ]
     }

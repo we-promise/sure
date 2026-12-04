@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 class CoverflexAccount::Processor
+  class ProcessingError < StandardError; end
+
   attr_reader :coverflex_account
 
   def initialize(coverflex_account)
@@ -11,14 +13,21 @@ class CoverflexAccount::Processor
     account = coverflex_account.current_account
     return unless account
 
-    account.update!(
-      balance: coverflex_account.current_balance,
-      cash_balance: coverflex_account.current_balance,
-      currency: coverflex_account.currency
-    )
+    date = Date.current
+    Account.transaction do
+      account.update!(
+        cash_balance: coverflex_account.current_balance,
+        currency: coverflex_account.currency
+      )
 
-    Array(coverflex_account.raw_transactions_payload).each do |movement|
-      CoverflexEntry::Processor.new(movement, coverflex_account: coverflex_account).process
+      Array(coverflex_account.raw_transactions_payload).each do |movement|
+        CoverflexEntry::Processor.new(movement, coverflex_account: coverflex_account).process
+      end
+
+      result = account.set_current_balance(
+        coverflex_account.current_balance, date: date, schedule_sync: false, reuse_explained_anchor: false
+      )
+      raise ProcessingError, "Failed to set current balance: #{result.error}" unless result.success?
     end
   end
 end
