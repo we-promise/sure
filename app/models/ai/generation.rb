@@ -10,8 +10,8 @@
 #      answers the same batch instead.
 #   4. On a failover error (Ai::DownMarks::FAILOVER), mark it down and take the next route. On
 #      InvalidOutput, escalate to the next route; when no route answers it, halve the batch on
-#      the route that found it unusable (BISECT_DEPTH times at most) and skip what still fails; an
-#      answer that isn't JSON at all (NotJson) isn't halved, since a smaller batch won't fix it. On ContextTooLong
+#      the first route that answered in JSON (BISECT_DEPTH times at most) and skip what still
+#      fails. An answer that isn't JSON at all (NotJson) isn't halved. On ContextTooLong
 #      or an answer cut at the output limit, halve the batch on the same route; a single item
 #      that still can't fit escalates. A route with a smaller batch_size takes the batch in
 #      pieces. A batch no route can use is skipped, unless its answers were unusable before any
@@ -280,7 +280,8 @@ class Ai::Generation
         last_error = error
         if error.is_a?(Ai::Error::InvalidOutput)
           unusable ||= error
-          unusable_on ||= route
+          # An answer that isn't JSON at all comes back the same in halves.
+          unusable_on ||= route unless error.is_a?(Ai::Error::NotJson)
         elsif Ai::DownMarks::FAILOVER.any? { error.is_a?(_1) }
           fail_over(route, error)
           transient = true
@@ -330,7 +331,7 @@ class Ai::Generation
       # A route found the answer unusable and none answered the rest: one odd transaction can derail
       # a model, so look for it by halving on that route, rather than lose the whole batch. A later
       # route that couldn't fit the batch doesn't change that.
-      if unusable_on && !unusable.is_a?(Ai::Error::NotJson) && pending && pending.size > 1 && (try_marked || @down_marks.state(unusable_on) == :up)
+      if unusable_on && pending && pending.size > 1 && (try_marked || @down_marks.state(unusable_on) == :up)
         route = unusable_on
         begin
           done, pending = bisect_pending_runs(route, pending, pending_positions, pending_offset)

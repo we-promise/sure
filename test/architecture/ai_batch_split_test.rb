@@ -64,6 +64,21 @@ class AiBatchSplitTest < ActiveSupport::TestCase
     assert_equal [ %w[t0 t1 t2 t3], %w[t0 t1 t2 t3], %w[t0 t1], %w[t2 t3] ], requests.map { ids_in(_1) }
   end
 
+  test "after one route answers in prose, the batch is halved on the route that answered in JSON" do
+    requests = stub_ai do |request|
+      raise Ai::Error::NotJson, "the answer isn't JSON (none)" if request.model.name == "qwen3-8b"
+      raise Ai::Error::InvalidOutput, "no merchants in the answer" if ids_in(request).size == 4
+
+      AiTestGeneration.answer(request)
+    end
+
+    result = AiTestGeneration.new(transactions: transactions(4), family: @family).call
+
+    assert_equal %w[t0 t1 t2 t3], result.value[:merchants].map { _1[:transaction_id] }
+    assert_equal [ [ "qwen3-8b", 4 ], [ "gpt-4.1-mini", 4 ], [ "gpt-4.1-mini", 2 ], [ "gpt-4.1-mini", 2 ] ],
+                 requests.map { [ _1.model.name, ids_in(_1).size ] }
+  end
+
   test "a configuration error isn't bisected" do
     requests = stub_ai(raises: Ai::Error::Unauthorized.new("bad key"))
 
