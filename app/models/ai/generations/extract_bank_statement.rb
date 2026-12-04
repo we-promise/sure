@@ -21,6 +21,7 @@
 class Ai::Generations::ExtractBankStatement < Ai::Generation
   include Ai::PdfReading::Pages
 
+  feature :extract_pdf
   prompt "extract_bank_statement"
   schema_name "bank_statement"
 

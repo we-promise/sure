@@ -398,11 +398,14 @@ route that answered that item on each side. Nothing is applied.
 ## Documents
 
 PDF import and document search on the plumbing: files on `generate`, `transport.embed` and
-`transport.ocr`, one input step for PDFs, and the vector stores on `Ai::Embeddings`.
+`transport.ocr`, one input step for every uploaded document (a PDF or a photo), and the vector
+stores on `Ai::Embeddings`.
 
 ```mermaid
 flowchart LR
-  J["ProcessPdfJob / import_bank_statement"] --> R["Ai::PdfReading<br/>pdf · text · images · ocr"]
+  J["ProcessPdfJob / import_bank_statement"] --> R["Ai::PdfReading(file:, feature:)<br/>pdf · text · images · ocr"]
+  F["a feature's requester<br/>(as_generation, in Ai::GenerationJob)"] --> R
+  R --> D["DocumentFile<br/>pages, text layer, cleaned photo"]
   R --> G["ReadPdf / ExtractBankStatement<br/>Ai::Batch over units"]
   R -. ocr .-> O["transport.ocr"]
   G --> T["transport.generate<br/>with attachments"]
@@ -416,6 +419,7 @@ flowchart LR
 | A file on a request | `app/models/ai/attachment.rb`, `Request#attachments` in `transport/base.rb` |
 | Embeddings and OCR on the wire | `transport/base.rb` (`embed`, `ocr`), `transport/compatible.rb` |
 | The input step: ways of reading, Auto's order, fallback on failed checks | `app/models/ai/pdf_reading.rb`, `pdf_reading/unit.rb`, `pdf_reading/pages.rb` |
+| Another feature reading an upload: in a job, and the way that last worked | `pdf_reading/generation.rb`, `pdf_reading/remembered.rb` |
 | What a PDF is, and a statement's rows and checks | `app/models/ai/generations/read_pdf.rb`, `extract_bank_statement.rb` |
 | A document's pages, text layer and photo cleaning (no AI) | `app/models/document_file.rb`, `document_file/page_images.rb`, `document_file/image_cleaner.rb` |
 | Embedding for the vector store | `app/models/ai/embeddings.rb`, `vector_store/pgvector.rb` |
@@ -452,6 +456,18 @@ flowchart LR
   vector store; pgvector's scores depend on the embedding model, and 0.3 rarely filters there.
   An embedding model whose dimensions don't match the chunks table is `InvalidOutput`, and Sure
   sends no `dimensions`.
+- **A feature that reads an upload shares PDF import's reading.** Its matrix row says
+  `route_of: :extract_pdf`, so it reads with the same models, OCR entries included, under its own
+  lane and consent row. Its generation includes `Ai::PdfReading::Pages`, declares its own feature
+  and prompt, and sets a page cap. Its requester takes its record from the run's window and
+  returns `Ai::PdfReading.new(file:, family:, user:, feature:, max_pages:).as_generation(Gen,
+  start: Record.last_passing_way(account:, model:))`; `apply_ai` calls
+  `remember_reading!(generation.outcome, tuned_model: generation.tuned_model)` on a record that
+  includes `Ai::PdfReading::Remembered`. `accept:` says whether an answer is good enough to stop,
+  or Auto should try the next way; an answer missing a page is never accepted, and an outage
+  part-way raises `Ai::Error::Upstream`, so the job reads the file again. A route entry's `prompt` applies to every generation on those
+  routes, so `extract_pdf`'s entries name none. The plan is
+  `docs/proposals/v0.8/shared-document-reading.md` on #4440's branch.
 - **Read a file only through `DocumentFile`**: its PDF pages render in `pdftoppm`, hardened in a
   child process, and a photo is cleaned (upright, resized, metadata and location stripped) by
   libvips behind a loader allowlist and a pixel cap. Don't call `pdftoppm` or libvips yourself,
@@ -462,6 +478,9 @@ flowchart LR
 - `stub_ai` answers `embed` (one stable vector per text unless the block returns vectors) and
   `ocr` (a transcription per request) as well as `generate` and `judge`; a block can tell
   `EmbedRequest`, `OcrRequest` and `Request` apart, and `request.attachments` holds the files.
+- `test/models/ai/pdf_reading/feature_reading_test.rb` reads as another feature would, with a
+  stubbed matrix row and requester (`stub_const`): a photo, OCR, the page cap and the job.
+- `test/fixtures/files/photos/` holds #5703's phone photos (EXIF rotation and a GPS location).
 - `test/fixtures/files/statements/` holds the spike's two public sample statements: `bac_ocr.pdf`
   (an OCR'd text layer with errors, 13 transactions) and `impact_scanned.pdf` (a two-page scan).
 - Live tests in `test/models/ai/live/`: `embed_live_test` (venus llama.cpp) and `ocr_live_test`

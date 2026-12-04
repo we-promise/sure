@@ -1,26 +1,26 @@
-# What the two `extract_pdf` generations share: they read Ai::PdfReading::Unit
-# items, batched by cost, and send each batch as text, page images or the PDF itself.
+# What every generation that reads an uploaded document shares (Ai::PdfReading): it reads
+# Ai::PdfReading::Unit items, batched by cost, and sends each batch as text, page images or the
+# PDF itself. Each generation declares its own feature.
 module Ai::PdfReading::Pages
   extend ActiveSupport::Concern
 
-  # Schema fields both generations allow the model to leave empty.
+  # Schema fields generations allow the model to leave empty.
   NULLABLE_STRING = { type: %w[string null] }.freeze
   NULLABLE_NUMBER = { type: %w[number null] }.freeze
 
   included do
-    feature :extract_pdf
     batch :units
   end
 
-  attr_reader :content, :filename
+  attr_reader :file
 
-  # units: Ai::PdfReading::Unit, all one way; content: the PDF's bytes.
-  def initialize(units:, content:, family:, filename: "document.pdf", user: nil)
+  # units: Ai::PdfReading::Unit, all one way; file: the DocumentFile they come from.
+  def initialize(units:, file:, family:, user: nil)
     super(family:, user:)
-    @units, @content, @filename = units, content, filename
+    @units, @file = units, file
   end
 
-  def arguments = { units: @units, content: @content, filename: @filename }
+  def arguments = { units: @units, file: @file }
 
   def way = items.first&.way
 
@@ -33,18 +33,16 @@ module Ai::PdfReading::Pages
     { text: texts.any? ? texts.map { "--- Page #{_1.first_page} ---\n#{_1.text}" }.join("\n\n") : nil, page_label: }
   end
 
-  # Pages are rendered here, for this batch only, by the hardened pdftoppm. A batch split to fit
-  # a model can hold pages that aren't contiguous (2 and 4), so only its own pages are sent.
+  # Pages are turned into images here, for this batch only: a PDF's by the hardened pdftoppm, a
+  # photo as its cleaned copy (DocumentFile#page_images).
   def attachments
     case way
-    when :pdf then [ Ai::Attachment.pdf(content, filename:) ]
+    when :pdf then [ Ai::Attachment.pdf(file.data, filename: file.filename) ]
     when :images
       # A batch can hold pages that aren't contiguous (2 and 4): pass the exact numbers, so a
       # page between two of the batch's is never rendered or can fail it (a page too large, say).
       wanted = items.flat_map { (_1.first_page.._1.last_page).to_a }.uniq.sort
-      DocumentFile::PageImages.render(content, pages: wanted).zip(wanted).map do |png, page|
-        Ai::Attachment.png(png, filename: "page-#{page}.png")
-      end
+      file.page_images(pages: wanted).map { Ai::Attachment.page(_1) }
     else []
     end
   end

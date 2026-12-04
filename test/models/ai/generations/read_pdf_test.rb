@@ -24,6 +24,7 @@ class Ai::Generations::ReadPdfTest < ActiveSupport::TestCase
   end
 
   test "page images are rendered and sent for the batch's own pages only, even when they aren't contiguous" do
+    DocumentFile::PageImages.stubs(:page_count).returns(4)
     DocumentFile::PageImages.expects(:render).with("%PDF", pages: [ 2, 4 ]).returns(%w[png2 png4])
 
     attachments = generation([ Ai::PdfReading::Unit.page(2), Ai::PdfReading::Unit.page(4) ]).attachments
@@ -51,11 +52,11 @@ class Ai::Generations::ReadPdfTest < ActiveSupport::TestCase
   end
 
   test "no batch answered is unusable, not a document of no type" do
-    generation = Ai::Generations::ReadPdf.new(units: [], content: "", family: nil)
+    generation = Ai::Generations::ReadPdf.new(units: [], file: DocumentFile.new(""), family: nil)
 
     assert_raises(Ai::Error::InvalidOutput) { generation.merge_values([]) }
   end
 
   private
-    def generation(units) = Ai::Generations::ReadPdf.new(units:, content: "%PDF", family: @family)
+    def generation(units) = Ai::Generations::ReadPdf.new(units:, file: DocumentFile.new("%PDF"), family: @family)
 end

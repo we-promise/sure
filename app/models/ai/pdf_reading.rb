@@ -1,15 +1,20 @@
-# The one input step before `extract_pdf`'s generations: which way a PDF is read, and in which
-# order.
+# The one input step before a generation reads an uploaded document (a DocumentFile: a PDF or a
+# photo): which way it's read, and in which order.
 #
 #   :pdf     the PDF itself, when the model has `documents` and the file is within the preset's
 #            inline limits (Anthropic and OpenAI's own API)
 #   :text    the text layer (DocumentFile#text_pages), page by page, packed into batches by tokens
-#   :images  page images at 150 dpi, when the model has `vision`
+#   :images  page images at 150 dpi, or the cleaned photo, when the model has `vision`
 #   :ocr     an OCR route entry (a model with `ocr`) transcribes the pages, then the text model
 #            reads the transcription like a text layer
 #
+# A photo is a one-page document with no text layer, so it's read as an image or through OCR.
+# Statements (`extract_pdf`) use `extract` and `read`; another feature reads through `answer`, or
+# `as_generation` inside Ai::GenerationJob, on `extract_pdf`'s routes when its matrix row says
+# `route_of: :extract_pdf`. `max_pages:` refuses a longer file before anything is rendered or sent.
+#
 # Auto tries them in that order, starting from `start:`, the way that last passed for the same
-# account and model (PdfImport.last_passing_way). A way it can't use is skipped: an empty text
+# account and model (Ai::PdfReading::Remembered). A way it can't use is skipped: an empty text
 # layer is never sent. A statement whose extraction fails its checks moves on to the next way;
 # when nothing passes, the best extraction is kept and flagged for review, never dropped (#3105,
 # #1753). "Read as" (`read_as:`) runs one way only.
@@ -31,11 +36,20 @@ class Ai::PdfReading
   # One page can exceed the renderer's size limit while the rest render. Those failures leave that
   # page untranscribed; a missing renderer or unreadable file is failure of the way as a whole.
   PAGE_LOCAL_RENDER_ERRORS = %i[too_large blank_page timeout failed].freeze
-  # DocumentFile::PageImages' codes as reasons the import page has text for; any other is `render_failed`.
-  RENDER_REASONS = { missing_binary: :missing_binary, too_large: :page_too_large, unreadable: :unreadable }.freeze
+  # DocumentFile::Error's codes as reasons the import page has text for; any other is `render_failed`.
+  RENDER_REASONS = { missing_binary: :missing_binary, too_large: :page_too_large, unreadable: :unreadable,
+                     unsupported: :unsupported_file }.freeze
 
-  Outcome = Data.define(:value, :way, :model, :checks, :attempts) do
+  # `route` answered last; `model` is its name, which is what's stored.
+  Outcome = Data.define(:value, :way, :route, :checks, :attempts) do
+    def model = route&.model&.name
     def passed? = checks.nil? || checks.passed?
+  end
+
+  # Whether `answer`'s caller accepted the value: what Remembered learns from.
+  Accepted = Data.define(:passed) do
+    def passed? = passed
+    def to_h = { passed:, settled: passed }
   end
 
   # The OCR text layer, and the pages no route could transcribe: those rows can still net to the
@@ -44,7 +58,7 @@ class Ai::PdfReading
     def text = pages.join("\n")
   end
 
-  attr_reader :content, :filename, :family, :user
+  attr_reader :file, :family, :user, :feature, :max_pages
 
   # What the route can do before a file is chosen, for the "Read as" options: each way with why
   # the route can't, or nil. Text and Auto are always offered; the file decides the rest.
@@ -59,13 +73,15 @@ class Ai::PdfReading
       ocr: (:needs_ocr_route unless models.any? { _1.capable?(:ocr) } && readers.any?) }
   end
 
-  def initialize(content:, family:, filename: "document.pdf", user: nil)
-    @content, @filename, @family, @user = content, filename, family, user
+  # file: a DocumentFile; feature: whose plan (routes, lane, consent) the reading runs on;
+  # max_pages: the most pages the feature reads, or nil for no limit.
+  def initialize(file:, family:, user: nil, feature: :extract_pdf, max_pages: nil)
+    @file, @family, @user, @feature, @max_pages = file, family, user, feature.to_sym, max_pages
   end
 
-  # The plan for `extract_pdf`, or Ai::Error::Unavailable with the router's reason.
+  # The feature's plan, or Ai::Error::Unavailable with the router's reason.
   def plan
-    @plan ||= Ai::Router.new(family:, user:).resolve(:extract_pdf)
+    @plan ||= Ai::Router.new(family:, user:).resolve(feature)
     raise Ai::Error::Unavailable, @plan.reason unless @plan.is_a?(Ai::Plan)
 
     @plan
@@ -96,7 +112,7 @@ class Ai::PdfReading
     attempts = []
     best = nil
     each_way(read_as, start:, attempts:, cancelled:, keep: -> { best }) do |way, units, source, untranscribed_pages|
-      result = Ai::Generations::ExtractBankStatement.new(units:, content:, filename:, family:, user:).call(plan: plan_for(way), cancelled:)
+      result = Ai::Generations::ExtractBankStatement.new(units:, file:, family:, user:).call(plan: plan_for(way), cancelled:)
       result.value!
 
       balances = printed_balances(source)
@@ -106,7 +122,7 @@ class Ai::PdfReading
       value = balances.empty? ? result.value : result.value.merge(balances)
       checks = Ai::Generations::ExtractBankStatement.checks(value, source:, balances:)
                                                     .with(complete: result.skipped.empty? && result.remaining.empty? && untranscribed_pages.blank?)
-      outcome = Outcome.new(value:, way:, model: result.route&.model&.name, checks:, attempts:)
+      outcome = Outcome.new(value:, way:, route: result.route, checks:, attempts:)
       attempts << { way:, checks: checks.to_h }
       return outcome unless checks.worth_another_way? || balances_unknown?(checks, source)
 
@@ -125,7 +141,7 @@ class Ai::PdfReading
       first = nil
       CLASSIFY_BATCHES.times do
         begin
-          result = Ai::Generations::ReadPdf.new(units:, content:, filename:, family:, user:).call(batches: 1, plan: plan_for(way), cancelled:)
+          result = Ai::Generations::ReadPdf.new(units:, file:, family:, user:).call(batches: 1, plan: plan_for(way), cancelled:)
           result.value!
         rescue Ai::Error::Cancelled
           raise
@@ -147,12 +163,39 @@ class Ai::PdfReading
       end
 
       attempts << { way: }
-      return Outcome.new(value: first.value, way:, model: first.route&.model&.name, checks: nil, attempts:)
+      return Outcome.new(value: first.value, way:, route: first.route, checks: nil, attempts:)
     end
     raise_unavailable(attempts, read_as)
   end
 
-  def file = @file ||= DocumentFile.new(content, filename:)
+  # The first value `accept` takes from `generation_class` (an Ai::Generation that includes
+  # Ai::PdfReading::Pages), reading the file each way in Auto's order from `start`. An answer
+  # missing pages no route could read isn't accepted. When none is accepted, the first answer is
+  # kept; when nothing answers, Ai::Error::Unavailable says why. An outage part-way through raises
+  # Ai::Error::Upstream rather than return part of the file, so Ai::GenerationJob reads it again.
+  # `args` go to the generation with the units and file.
+  def answer(generation_class, start: nil, cancelled: nil, accept: ->(_value) { true }, **args)
+    attempts = []
+    kept = nil
+    each_way(:auto, start:, attempts:, cancelled:, keep: -> { kept }) do |way, units|
+      result = generation_class.new(units:, file:, family:, user:, **args).call(plan: plan_for(way), cancelled:)
+      result.value!
+      raise Ai::Error::Upstream, "#{result.remaining.size} of #{units.size} units unanswered after an outage" if result.remaining.any?
+
+      accepted = result.skipped.empty? && accept.call(result.value)
+      attempts << { way:, passed: accepted }
+      outcome = Outcome.new(value: result.value, way:, route: result.route, checks: Accepted.new(accepted), attempts:)
+      return outcome if accepted
+
+      kept ||= outcome
+      nil
+    end
+    kept || raise_unavailable(attempts, :auto)
+  end
+
+  # `answer` as one step of Ai::GenerationJob, for a requester's `ai_generation`; `options` go to
+  # `answer`.
+  def as_generation(generation_class, **options) = Ai::PdfReading::Generation.new(self, generation_class, **options)
 
   delegate :text_pages, :text_layer?, to: :file
 
@@ -172,6 +215,12 @@ class Ai::PdfReading
     # timeout, an unreachable server) then ends the search with that extraction, flagged, rather
     # than failing the import. With nothing in hand the outage is raised to the caller.
     def each_way(read_as, attempts:, start: nil, cancelled: nil, keep: -> { nil })
+      if max_pages
+        # A count that can't be read isn't zero: the PDF itself could still go to a model.
+        raise Ai::Error::Unavailable.new(render_reason(@page_count_error), code: @page_count_error) if page_count.nil?
+        raise Ai::Error::Unavailable, :too_many_pages if page_count > max_pages
+      end
+
       order(read_as, start:).each do |way|
         reason = reason_for(way)
         if reason
@@ -211,7 +260,8 @@ class Ai::PdfReading
         if read_as.to_s == "images" && last_reason == "UnsupportedInput" then :needs_vision
         elsif WAYS.include?(read_as.to_s.presence&.to_sym) then last_reason
         elsif text_layer? then last_reason || ways.values.compact.first
-        elsif render_error.in?(%i[too_large unreadable]) then render_reason(render_error)
+        elsif render_error.in?(%i[too_large unreadable unsupported]) then render_reason(render_error)
+        elsif file.image? then last_reason || :needs_vision
         elsif ways[:pdf] == :too_large then :too_large
         else render_error ? render_reason(render_error) : :no_text_layer
         end
@@ -223,6 +273,7 @@ class Ai::PdfReading
     def reason_for(way)
       case way
       when :pdf
+        return :not_a_pdf unless file.pdf?
         return :needs_documents unless text_routes.any? { _1.model.capable?(:documents) }
 
         :too_large unless text_routes.any? { _1.model.capable?(:documents) && fits?(_1) }
@@ -314,8 +365,8 @@ class Ai::PdfReading
 
     # [the page's text, or nil when every route refused or couldn't read it].
     def transcribe_page(number, routes, timed_out:, cancelled:)
-      png = begin
-        DocumentFile::PageImages.render(content, pages: [ number ]).first
+      page = begin
+        file.page_images(pages: [ number ]).first
       rescue DocumentFile::Error => error
         raise unless error.code.in?(PAGE_LOCAL_RENDER_ERRORS)
 
@@ -327,8 +378,7 @@ class Ai::PdfReading
         raise Ai::Error::Cancelled, "cancelled" if cancelled&.call
 
         begin
-          request = Ai::Transport::Base::OcrRequest.new(feature: :extract_pdf, family:, model: route.model,
-                                                        pages: [ Ai::Attachment.png(png, filename: "page-#{number}.png") ])
+          request = Ai::Transport::Base::OcrRequest.new(feature:, family:, model: route.model, pages: [ Ai::Attachment.page(page) ])
           text = route.transport.ocr(request).text.to_s.strip
           return [ text, nil ] if text.present?
 
@@ -357,7 +407,7 @@ class Ai::PdfReading
 
     def fits?(route)
       limits = route.endpoint.pdf_limits
-      limits.nil? || (content.bytesize <= limits[:bytes] && page_count.to_i <= limits[:pages])
+      limits.nil? || (file.bytesize <= limits[:bytes] && page_count.to_i <= limits[:pages])
     end
 
     # The first live OCR route, then any others: one model's refusal at a page needn't lose it.

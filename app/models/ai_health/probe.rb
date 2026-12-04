@@ -213,7 +213,7 @@ class AiHealth
             end
 
           value = Timeout.timeout(timeout) do
-            Ai::Generations::ReadPdf.new(units:, content: SyntheticPdf.bytes, family: nil).call(batches: 1, plan:, down_marks: false).value!
+            Ai::Generations::ReadPdf.new(units:, file: DocumentFile.new(SyntheticPdf.bytes), family: nil).call(batches: 1, plan:, down_marks: false).value!
           rescue Ai::Error::UnsupportedInput
             raise Failure, :images_refused
           rescue DocumentFile::Error => error
