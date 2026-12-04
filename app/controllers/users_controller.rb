@@ -32,6 +32,8 @@ class UsersController < ApplicationController
       @user.update_show_balance_updates(user_params[:show_balance_updates]) if user_params.key?(:show_balance_updates)
       if @user.update(user_params.except(:redirect_to, :delete_profile_image, :show_balance_updates))
         @user.profile_image.purge if should_purge_profile_image?
+        # Optional zakat madhab from the onboarding preferences step; saved only to zakat_profiles.
+        ZakatProfile.record_signup_choice!(@user, params[:zakat_madhab]) if params.key?(:zakat_madhab)
 
         # Add a special notice if AI was just enabled or disabled
         notice = if !was_ai_enabled && @user.ai_enabled
