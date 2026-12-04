@@ -38,6 +38,49 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "loads localized live prices and saves the signed prices shown in the form" do
+    @user.family.update!(currency: "USD")
+    @balance.update!(date: Date.current)
+    @params[:assessment_date] = Date.current.iso8601
+    stub_request(:get, ZakatReview::MetalQuote::FEED_URL).to_return(body: {
+      unit: "USD per troy ounce", updated: Time.current.iso8601,
+      metals: [ { symbol: "XAU", bid: 3110.34768 }, { symbol: "XAG", bid: 31.1034768 } ]
+    }.to_json)
+
+    get new_zakat_review_path(locale: :ar)
+    assert_response :success
+    assert_select "turbo-frame[src=?]", metal_quotes_zakat_reviews_path(locale: :ar)
+    get metal_quotes_zakat_reviews_path(locale: :ar)
+    assert_response :success
+    assert_select "h2", text: "سعر الصرف:"
+    assert_select "a[href=?]", ZakatReview::MetalQuote::SOURCE_URL, text: "Data by Standard Bullion"
+    token = css_select("input[name='review[metal_quote]']").first["value"]
+
+    @params[:review] = { confirmed: "1", silver_grams: "600", metal_quote: token }
+    assert_difference("ZakatReview.count", 1) { post zakat_reviews_path, params: @params }
+    review = ZakatReview.find_by!(user: @user)
+    assert_equal 240, review.snapshot.fetch("total").to_d
+    assert_equal [ "gold", "silver" ], review.answers.dig("metal_quote", "metals")
+    assert_equal "100.0", review.answers["gold_price"]
+    assert_equal "1.0", review.answers["silver_price"]
+    get zakat_review_path(review)
+    assert_select "h2", text: I18n.t("zakat.prices.title")
+    assert_requested :get, ZakatReview::MetalQuote::FEED_URL, times: 1
+  end
+
+  test "offers a manual quote when the feed fails and does not save without a required price" do
+    stub_request(:get, ZakatReview::MetalQuote::FEED_URL).to_timeout
+    get metal_quotes_zakat_reviews_path
+    assert_response :success
+    assert_includes response.body, I18n.t("zakat.prices.unavailable")
+    assert_select "input[name='review[metal_quote]']", count: 0
+
+    @params[:review] = { confirmed: "1", metal_quote: "invalid" }
+    assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("zakat.issues.gold_quote")
+  end
+
   test "refuses access to a stored review after its account is no longer visible" do
     post zakat_reviews_path, params: @params
     review = ZakatReview.find_by!(user: @user)
