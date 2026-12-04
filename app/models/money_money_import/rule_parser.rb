@@ -67,8 +67,11 @@ module MoneyMoneyImport::RuleParser
   end
 
   # Drops "#" comments so a caller can tell whether a rule still has a body.
+  # Each line is stripped separately: `#.*\z` never matched, because `.` does not
+  # consume the newline `each_line` keeps, so a comment-only rule ending in a
+  # newline survived this and then failed the tokenizer as "empty expression".
   def strip_comments(expression)
-    expression.to_s.each_line.map { |line| line.sub(/#.*\z/, "") }.join
+    expression.to_s.each_line.map { |line| line.sub(/#.*/, "") }.join
   end
 
   # Field names a rule uses that Sure cannot express, so the caller can report
