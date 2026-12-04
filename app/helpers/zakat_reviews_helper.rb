@@ -1,6 +1,6 @@
 module ZakatReviewsHelper
   def zakat_money(amount, currency)
-    format_money(Money.new(amount, currency))
+    format_money(Money.new(BigDecimal(amount.to_s), currency))
   end
 
   def zakat_kinds(account)
