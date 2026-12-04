@@ -21,9 +21,10 @@ class BunqAccount::Processor
     transactions_count = bunq_account.raw_transactions_payload&.size || 0
     Rails.logger.info "BunqAccount::Processor - Transactions payload has #{transactions_count} items"
 
+    transactions = nil
     if bunq_account.raw_transactions_payload.present?
       Rails.logger.info "BunqAccount::Processor - Processing transactions..."
-      BunqAccount::Transactions::Processor.new(bunq_account).process
+      transactions = BunqAccount::Transactions::Processor.new(bunq_account).process
     else
       Rails.logger.warn "BunqAccount::Processor - No transactions payload to process"
     end
@@ -37,7 +38,14 @@ class BunqAccount::Processor
     account.broadcast_sync_complete
     Rails.logger.info "BunqAccount::Processor - Broadcast sync complete for account #{account.id}"
 
-    { transactions_processed: transactions_count > 0 }
+    # The anchor is the provider's figure, so it stays correct even when a payment
+    # fails — but reporting the account as successful would hide the missing row.
+    # A failure only heals if someone looks, so it is carried out of here.
+    {
+      transactions_processed: transactions_count > 0,
+      success: transactions.nil? || transactions[:success],
+      transactions_failed: transactions&.dig(:failed).to_i
+    }
   end
 
   private

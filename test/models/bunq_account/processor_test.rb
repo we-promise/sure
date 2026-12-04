@@ -54,6 +54,22 @@ class BunqAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal 1, account.reload.entries.where(source: "bunq").count
   end
 
+  # A payment that cannot be parsed is skipped and counted; the anchor stays the
+  # provider's figure, but the account must not report success with a hole in its
+  # ledger (review finding on the discarded transaction result).
+  test "reports a failed payment import instead of success" do
+    account = link(accountable: Depository.new(subtype: "checking"), currency: "EUR", balance: 0)
+    broken = JSON.parse(Rails.root.join("test/fixtures/files/bunq/payments.json").read).first
+    broken = broken.merge("id" => 999_001, "amount" => { "value" => "not-a-number", "currency" => "EUR" })
+    @bunq_account.update!(raw_transactions_payload: [ broken ])
+
+    result = BunqAccount::Processor.new(@bunq_account).process
+
+    refute result[:success], "a failed payment must not report success"
+    assert_equal 1, result[:transactions_failed]
+    assert_equal 1, account.reload.entries.count, "the account itself was still processed"
+  end
+
   test "reports no transactions for an empty payload" do
     link(accountable: Depository.new(subtype: "checking"), currency: "EUR", balance: 0)
     @bunq_account.update!(raw_transactions_payload: [])
