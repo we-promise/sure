@@ -1,6 +1,6 @@
 require "sidekiq/fetch"
 
-# Sidekiq's fetch for every capsule (through ChatReservation::Fetch). The ai capsule's queues weigh
+# Sidekiq's fetch for every capsule. The ai capsule's queues weigh
 # the same in config/sidekiq.yml, so Sidekiq takes them in random order and prompt and background
 # work take turns. One household on a local model can turn on
 # Setting.ai_local_chat_first: the AI queues are then taken in lane order (interactive,

@@ -32,14 +32,6 @@ class Ai::LaneFetchTest < ActiveSupport::TestCase
     assert_equal %w[queue:default], fetch_for([ "default" ]).queues_cmd
   end
 
-  test "the chat reservation's fetch orders the lanes too" do
-    Setting.ai_local_chat_first = true
-    capsule = capsule_for(AI_QUEUES)
-
-    assert_equal %w[queue:ai_high_priority queue:ai_prompt queue:ai_low_priority queue:ai_background],
-                 ChatReservation::Fetch.new(capsule).queues_cmd
-  end
-
   private
     def fetch_for(queues) = Ai::LaneFetch.new(capsule_for(queues))
 
