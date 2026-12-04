@@ -49,7 +49,7 @@ class Zakat::MetalPrice < ApplicationRecord
     return 0 if rows.empty?
 
     upsert_all(rows, unique_by: :idx_zakat_metal_prices_provider_unique,
-               update_only: %i[price_per_gram updated_at])
+               update_only: %i[price_per_gram])
     rows.size
   end
 
