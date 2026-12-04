@@ -1,20 +1,57 @@
 <%= content_for :page_title, t(".title") %>
 
-<%= render DS::Card.new do %>
+<div class="max-w-2xl space-y-4 pb-12">
+  <p class="text-sm text-secondary"><%= t(".intro") %></p>
+
   <%= styled_form_with model: @profile, url: zakat_profile_path, method: :patch, class: "space-y-4" do |form| %>
     <% if @profile.errors.any? %>
       <%= render "shared/form_errors", model: @profile %>
     <% end %>
 
-    <%= form.select :madhab, Zakat::Profile::MADHABS.map { |v| [ t(".madhabs.#{v}"), v ] }, { label: t(".madhab") } %>
-    <%= form.select :nisab_standard, Zakat::Profile::NISAB_STANDARDS.map { |v| [ t(".nisab_standards.#{v}"), v ] }, { label: t(".nisab_standard") } %>
-    <%= form.select :calendar, Zakat::Profile::CALENDARS.map { |v| [ t(".calendars.#{v}"), v ] }, { label: t(".calendar") } %>
-    <%= form.date_field :hawl_anchor_date, label: t(".hawl_anchor_date") %>
-    <%= form.select :long_debt_policy, Zakat::Profile::LONG_DEBT_POLICIES.map { |v| [ t(".long_debt_policies.#{v}"), v ] }, { label: t(".long_debt_policy") } %>
-    <%= form.select :stocks_method, Zakat::Profile::STOCKS_METHODS.map { |v| [ t(".stocks_methods.#{v}"), v ] }, { label: t(".stocks_method") } %>
-    <%= form.number_field :stocks_zakatable_pct, label: t(".stocks_zakatable_pct"), min: 0, max: 100, step: "any" %>
-    <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :include_retirement %> <%= t(".include_retirement") %></label>
+    <%= render DS::Card.new do %>
+      <h2 class="text-sm font-medium text-primary mb-3"><%= t(".groups.basics") %></h2>
+      <div class="space-y-4">
+        <div>
+          <%= form.select :madhab, Zakat::Profile::MADHABS.map { |v| [ t(".madhabs.#{v}"), v ] }, { label: t(".madhab") } %>
+          <p class="mt-1 text-xs text-secondary"><%= t(".hints.madhab") %></p>
+        </div>
+        <div>
+          <%= form.select :nisab_standard, Zakat::Profile::NISAB_STANDARDS.map { |v| [ t(".nisab_standards.#{v}"), v ] }, { label: t(".nisab_standard") } %>
+          <p class="mt-1 text-xs text-secondary"><%= t(".hints.nisab_standard") %></p>
+        </div>
+        <div>
+          <%= form.select :calendar, Zakat::Profile::CALENDARS.map { |v| [ t(".calendars.#{v}"), v ] }, { label: t(".calendar") } %>
+          <p class="mt-1 text-xs text-secondary"><%= t(".hints.calendar") %></p>
+        </div>
+        <div>
+          <%= form.date_field :hawl_anchor_date, label: t(".hawl_anchor_date") %>
+          <p class="mt-1 text-xs text-secondary"><%= t(".hints.hawl_anchor_date") %></p>
+        </div>
+      </div>
+    <% end %>
 
-    <%= render DS::Button.new(text: t(".save"), type: "submit") %>
+    <%= render DS::Card.new do %>
+      <h2 class="text-sm font-medium text-primary mb-3"><%= t(".groups.wealth") %></h2>
+      <div class="space-y-4">
+        <div>
+          <%= form.select :long_debt_policy, Zakat::Profile::LONG_DEBT_POLICIES.map { |v| [ t(".long_debt_policies.#{v}"), v ] }, { label: t(".long_debt_policy") } %>
+          <p class="mt-1 text-xs text-secondary"><%= t(".hints.long_debt_policy") %></p>
+        </div>
+        <div>
+          <%= form.select :stocks_method, Zakat::Profile::STOCKS_METHODS.map { |v| [ t(".stocks_methods.#{v}"), v ] }, { label: t(".stocks_method") } %>
+          <p class="mt-1 text-xs text-secondary"><%= t(".hints.stocks_method") %></p>
+        </div>
+        <%= form.number_field :stocks_zakatable_pct, label: t(".stocks_zakatable_pct"), min: 0, max: 100, step: "any" %>
+        <div>
+          <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :include_retirement %> <%= t(".include_retirement") %></label>
+          <p class="mt-1 text-xs text-secondary"><%= t(".hints.include_retirement") %></p>
+        </div>
+      </div>
+    <% end %>
+
+    <div class="flex items-center gap-3">
+      <%= render DS::Button.new(text: t(".save"), type: "submit") %>
+      <%= render DS::Link.new(text: t(".cancel"), href: zakat_path, variant: :ghost) %>
+    </div>
   <% end %>
-<% end %>
+</div>

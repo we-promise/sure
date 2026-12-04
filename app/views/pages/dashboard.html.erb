@@ -55,6 +55,7 @@
         ) %>
     </div>
   </div>
+  <%= turbo_frame_tag "zakat_reminder", src: zakat_reminder_path, loading: :lazy %>
 <% end %>
 
 <%= turbo_frame_tag "dashboard_sections", target: "_top" do %>

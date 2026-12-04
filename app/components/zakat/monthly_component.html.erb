@@ -1,0 +1,16 @@
+<div id="zakat_monthly" class="space-y-2">
+  <div class="flex items-center justify-between">
+    <h2 class="text-base font-medium text-primary"><%= t("zakat.show.monthly.title") %></h2>
+    <%= render DS::Pill.new(label: t("zakat.show.monthly.estimate"), tone: :neutral, marker: false) %>
+  </div>
+  <p class="text-xs text-secondary"><%= t("zakat.show.monthly.hint") %></p>
+  <%= render DS::Table.new(rows: result.monthly, label: t("zakat.show.monthly.title")) do |table| %>
+    <% table.with_column(t("zakat.show.monthly.month"), row_header: true) { |month| l(month.month, format: "%B %Y") } %>
+    <% table.with_column(t("zakat.show.monthly.base"), numeric: true, class: "privacy-sensitive") { |month| month.base.format } %>
+    <% table.with_column(t("zakat.show.monthly.status")) do |month| %>
+      <%= render DS::Pill.new(label: t(month.above_nisab ? "zakat.show.monthly.above" : "zakat.show.monthly.below"),
+                              tone: month.above_nisab ? :success : :neutral, marker: false) %>
+    <% end %>
+    <% table.with_column(t("zakat.show.monthly.zakat"), numeric: true, class: "privacy-sensitive") { |month| month.estimated_zakat.format } %>
+  <% end %>
+</div>

@@ -1,122 +1,86 @@
-<%# Minimal working page. The front end replaces the layout; keep the data it reads. %>
 <%= content_for :page_title, t(".title") %>
+<%= content_for :page_actions do %>
+  <%= render DS::SegmentedControl.new(aria_label: t(".madhab_toggle")) do |control| %>
+    <% Zakat::Profile::MADHABS.each do |madhab| %>
+      <% control.with_segment(t(".madhabs.#{madhab}"), href: zakat_path(madhab: madhab), active: @result.madhab.to_s == madhab) %>
+    <% end %>
+  <% end %>
+  <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :outline, icon: "settings-2") %>
+<% end %>
 
-<div class="space-y-4" id="zakat_result">
-  <% if @profile.nil? %>
-    <%= render DS::Alert.new(message: t(".setup_needed"), variant: :info) %>
-    <%= render DS::Link.new(text: t(".setup"), href: edit_zakat_profile_path, variant: :primary) %>
+<div class="space-y-6 pb-12">
+  <% if @madhab && @profile&.madhab != @madhab %>
+    <%= render DS::Alert.new(message: t(".preview_notice", madhab: t(".madhabs.#{@madhab}")), variant: :info) %>
+  <% end %>
+  <% if @what_if.any? %>
+    <%= render DS::Alert.new(message: t(".what_if.active"), variant: :info) %>
   <% end %>
 
-  <div class="flex gap-2">
-    <% Zakat::Profile::MADHABS.each do |madhab| %>
-      <%= render DS::Link.new(text: t(".madhabs.#{madhab}"), href: zakat_path(madhab: madhab),
-                              variant: @result.madhab.to_s == madhab ? :primary : :outline) %>
+  <div class="grid gap-4 lg:grid-cols-3">
+    <div class="lg:col-span-2">
+      <%= render Zakat::ResultCardComponent.new(result: @result, profile: @profile) %>
+    </div>
+    <%= render Zakat::NisabPanelComponent.new(nisab: @result.nisab, base: @result.base) %>
+  </div>
+
+  <%= render Zakat::ChangesComponent.new(explanation: @explanation) %>
+  <%= render Zakat::WarningsComponent.new(result: @result) %>
+  <%= render Zakat::HawlChartComponent.new(result: @result) %>
+  <%= render Zakat::BreakdownComponent.new(result: @result) %>
+  <%= render Zakat::MonthlyComponent.new(result: @result) %>
+
+  <div class="grid gap-4 lg:grid-cols-2">
+    <%= render DS::Card.new(id: "zakat_what_if") do %>
+      <div class="flex items-center gap-2">
+        <%= icon("flask-conical", size: "sm") %>
+        <h2 class="text-sm font-medium text-primary"><%= t(".what_if.title") %></h2>
+      </div>
+      <p class="text-xs text-secondary mt-1 mb-3"><%= t(".what_if.description") %></p>
+      <%= styled_form_with url: zakat_path, method: :get, scope: :what_if, data: { turbo_action: "replace" }, class: "space-y-3" do |form| %>
+        <%= hidden_field_tag :madhab, @madhab if @madhab %>
+        <%= form.number_field :extra_amount, label: t(".what_if.extra_amount"), min: 0, step: "any", value: @what_if["extra_amount"] %>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <%= form.select :calendar, Zakat::Profile::CALENDARS.map { |v| [ t("zakat.profiles.edit.calendars.#{v}"), v ] },
+                          { include_blank: t(".what_if.unchanged"), selected: @what_if["calendar"], label: t("zakat.profiles.edit.calendar") } %>
+          <%= form.select :nisab_standard, Zakat::Profile::NISAB_STANDARDS.map { |v| [ t("zakat.profiles.edit.nisab_standards.#{v}"), v ] },
+                          { include_blank: t(".what_if.unchanged"), selected: @what_if["nisab_standard"], label: t("zakat.profiles.edit.nisab_standard") } %>
+        </div>
+        <div class="flex items-center gap-3">
+          <%= render DS::Button.new(text: t(".what_if.run"), type: "submit", variant: :outline) %>
+          <% if @what_if.any? %>
+            <%= render DS::Link.new(text: t(".what_if.reset"), href: zakat_path(madhab: @madhab), variant: :ghost) %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+
+    <% if @goal_accounts.present? %>
+      <%= render DS::Card.new(id: "zakat_goal") do %>
+        <div class="flex items-center gap-2">
+          <%= icon("piggy-bank", size: "sm") %>
+          <h2 class="text-sm font-medium text-primary"><%= t(".goal.title") %></h2>
+        </div>
+        <p class="text-xs text-secondary mt-1 mb-3 privacy-sensitive"><%= t(".goal.description", amount: @result.remaining.format) %></p>
+        <%= styled_form_with url: zakat_goal_path, method: :post, class: "space-y-3" do |form| %>
+          <%= form.select :account_id, @goal_accounts.map { |a| [ a.name, a.id ] }, { label: t(".goal.account") } %>
+          <%= render DS::Button.new(text: t(".goal.create"), type: "submit", variant: :outline, icon: "plus") %>
+        <% end %>
+      <% end %>
+    <% else %>
+      <%= render DS::Card.new do %>
+        <div class="flex items-center gap-2">
+          <%= icon("hand-coins", size: "sm") %>
+          <h2 class="text-sm font-medium text-primary"><%= t(".payments") %></h2>
+        </div>
+        <p class="text-xs text-secondary mt-1 mb-3"><%= t(".payments_hint") %></p>
+        <%= render DS::Link.new(text: t(".record_payment"), href: zakat_payments_path, variant: :outline, icon: "plus") %>
+      <% end %>
     <% end %>
   </div>
 
-  <%= render DS::Card.new do %>
-    <p class="text-sm text-secondary"><%= t(".statuses.#{@result.status}") %></p>
-    <p class="text-2xl font-medium text-primary privacy-sensitive" data-testid="zakat-due"><%= @result.zakat_due.format %></p>
-    <% if @result.zakat_advance.amount.positive? %>
-      <p class="text-sm text-secondary privacy-sensitive"><%= t(".advance", amount: @result.zakat_advance.format) %></p>
-    <% end %>
-    <% if @result.days_remaining %>
-      <p class="text-sm text-secondary"><%= t(".days_remaining", count: @result.days_remaining) %></p>
-    <% end %>
-    <p class="text-xs text-secondary"><%= t(".confidence.#{@result.confidence}") %> · <%= t(".estimate_note") %></p>
-  <% end %>
-
-  <% if @explanation && @explanation.changes.any? %>
-    <%= render DS::Card.new(id: "zakat_changes") do %>
-      <p class="text-sm font-medium text-primary">
-        <%= t(".changes.title", from: Money.new(@explanation.from_due, @explanation.currency).format,
-                                to: Money.new(@explanation.to_due, @explanation.currency).format,
-                                since: l(@explanation.since.to_date)) %>
-      </p>
-      <ul class="text-sm text-secondary space-y-1 mt-2">
-        <% @explanation.changes.first(5).each do |change| %>
-          <li>
-            <% case change.kind %>
-            <% when :account %>
-              <%= t(".changes.account", name: change.label,
-                                        from: Money.new(change.from, @explanation.currency).format,
-                                        to: Money.new(change.to, @explanation.currency).format) %>
-            <% when :nisab %>
-              <%= t(".changes.nisab", from: Money.new(change.from, @explanation.currency).format,
-                                      to: Money.new(change.to, @explanation.currency).format) %>
-            <% else %>
-              <%= t(".changes.#{change.kind}") %>
-            <% end %>
-          </li>
-        <% end %>
-      </ul>
-    <% end %>
-  <% end %>
-
-  <%= render DS::Card.new do %>
-    <table class="w-full text-sm">
-      <tbody>
-        <% (@result.lines + @result.deductions).each do |line| %>
-          <tr class="border-t border-primary">
-            <td class="py-2 text-primary">
-              <% if line.account_id %>
-                <%= link_to line.account_name, edit_zakat_account_setting_path(line.account_id), data: { turbo_frame: :modal } %>
-              <% else %>
-                <%= line.account_name %>
-              <% end %>
-            </td>
-            <td class="py-2 text-secondary"><%= line.category %></td>
-            <td class="py-2 text-right tabular-nums privacy-sensitive"><%= line.value.format %></td>
-            <td class="py-2 text-right tabular-nums privacy-sensitive"><%= line.zakatable.format %></td>
-            <td class="py-2 pl-2 text-secondary"><%= line.rule_id %></td>
-            <td class="py-2 text-secondary"><%= line.note %></td>
-          </tr>
-        <% end %>
-      </tbody>
-    </table>
-  <% end %>
-
-  <% if @result.warnings.any? %>
-    <%= render DS::Card.new do %>
-      <ul class="text-sm text-secondary space-y-1">
-        <% @result.warnings.each do |warning| %>
-          <li><%= t(".warnings.#{warning.code}") %></li>
-        <% end %>
-      </ul>
-    <% end %>
-  <% end %>
-
-  <% if @goal_accounts.present? %>
-      <%= render DS::Card.new(id: "zakat_goal") do %>
-        <h2 class="text-sm font-medium text-primary mb-1"><%= t(".goal.title") %></h2>
-        <p class="text-xs text-secondary mb-3"><%= t(".goal.description", amount: @result.remaining.format) %></p>
-        <%= styled_form_with url: zakat_goal_path, method: :post, class: "flex gap-3 items-end" do |form| %>
-          <%= form.select :account_id, @goal_accounts.map { |a| [ a.name, a.id ] }, { label: t(".goal.account") } %>
-          <%= render DS::Button.new(text: t(".goal.create"), type: "submit", variant: :outline) %>
-        <% end %>
-      <% end %>
-  <% end %>
-
-  <%= render DS::Card.new(id: "zakat_what_if") do %>
-    <h2 class="text-sm font-medium text-primary mb-1"><%= t(".what_if.title") %></h2>
-    <p class="text-xs text-secondary mb-3"><%= t(".what_if.description") %></p>
-    <%= styled_form_with url: zakat_path, method: :get, scope: :what_if, class: "grid gap-3 md:grid-cols-4 items-end" do |form| %>
-      <%= hidden_field_tag :madhab, @madhab if @madhab %>
-      <%= form.number_field :extra_amount, label: t(".what_if.extra_amount"), min: 0, step: "any", value: @what_if["extra_amount"] %>
-      <%= form.select :calendar, Zakat::Profile::CALENDARS.map { |v| [ t("zakat.profiles.edit.calendars.#{v}"), v ] },
-                      { include_blank: t(".what_if.unchanged"), selected: @what_if["calendar"], label: t("zakat.profiles.edit.calendar") } %>
-      <%= form.select :nisab_standard, Zakat::Profile::NISAB_STANDARDS.map { |v| [ t("zakat.profiles.edit.nisab_standards.#{v}"), v ] },
-                      { include_blank: t(".what_if.unchanged"), selected: @what_if["nisab_standard"], label: t("zakat.profiles.edit.nisab_standard") } %>
-      <%= render DS::Button.new(text: t(".what_if.run"), type: "submit", variant: :outline) %>
-    <% end %>
-    <% if @what_if.any? %>
-      <p class="text-xs text-warning mt-2"><%= t(".what_if.active") %> <%= link_to t(".what_if.reset"), zakat_path(madhab: @madhab) %></p>
-    <% end %>
-  <% end %>
-
-  <div class="flex gap-2">
-    <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :outline) %>
-    <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :outline) %>
-    <%= render DS::Link.new(text: t(".payments"), href: zakat_payments_path, variant: :outline) %>
+  <div class="flex flex-wrap gap-2">
+    <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :ghost, icon: "coins") %>
+    <%= render DS::Link.new(text: t(".payments"), href: zakat_payments_path, variant: :ghost, icon: "hand-coins") %>
+    <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :ghost, icon: "settings-2") %>
   </div>
 </div>

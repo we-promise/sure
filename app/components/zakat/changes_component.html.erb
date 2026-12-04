@@ -1,0 +1,15 @@
+<%= render DS::Card.new(id: "zakat_changes") do %>
+  <div class="flex items-center gap-2">
+    <%= helpers.icon(increased? ? "trending-up" : "trending-down", size: "sm") %>
+    <h2 class="text-sm font-medium text-primary"><%= t("zakat.show.changes.heading") %></h2>
+  </div>
+  <p class="mt-2 text-sm text-primary privacy-sensitive">
+    <%= t("zakat.show.changes.title", from: money(explanation.from_due).format, to: money(explanation.to_due).format,
+                                      since: l(explanation.since.to_date, format: :long)) %>
+  </p>
+  <ul class="mt-2 space-y-1 text-sm text-secondary privacy-sensitive">
+    <% explanation.changes.first(5).each do |change| %>
+      <li class="flex gap-2"><span aria-hidden="true">•</span><span><%= change_text(change) %></span></li>
+    <% end %>
+  </ul>
+<% end %>

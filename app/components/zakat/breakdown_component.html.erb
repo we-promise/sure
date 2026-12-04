@@ -1,0 +1,70 @@
+<div id="zakat_breakdown" class="space-y-3">
+  <div class="flex items-center justify-between">
+    <h2 class="text-base font-medium text-primary"><%= t("zakat.show.breakdown.title") %></h2>
+    <p class="text-xs text-secondary"><%= t("zakat.show.breakdown.hint") %></p>
+  </div>
+
+  <% if result.lines.any? %>
+    <%= render DS::Table.new(rows: result.lines, label: t("zakat.show.breakdown.assets")) do |table| %>
+      <% table.with_column(t("zakat.show.breakdown.account"), row_header: true) do |line| %>
+        <% if edit_path(line) %>
+          <%= link_to line.account_name, edit_path(line), data: { turbo_frame: :modal }, class: "text-primary hover:underline" %>
+        <% else %>
+          <span class="text-primary"><%= line.account_name %></span>
+        <% end %>
+        <% if line.note.present? %><p class="text-xs text-secondary"><%= line.note %></p><% end %>
+      <% end %>
+      <% table.with_column(t("zakat.show.breakdown.category")) { |line| category_label(line.category) } %>
+      <% table.with_column(t("zakat.show.breakdown.value"), numeric: true, class: "privacy-sensitive") { |line| line.value.format } %>
+      <% table.with_column(t("zakat.show.breakdown.zakatable_pct"), numeric: true) { |line| percent(line.zakatable_pct) } %>
+      <% table.with_column(t("zakat.show.breakdown.share"), numeric: true) { |line| percent(line.ownership_pct) } %>
+      <% table.with_column(t("zakat.show.breakdown.zakatable"), numeric: true, class: "privacy-sensitive") do |line| %>
+        <span class="<%= line.counted ? "text-primary" : "text-subdued" %>"><%= line.zakatable.format %></span>
+      <% end %>
+      <% table.with_column(t("zakat.show.breakdown.rule")) { |line| render(Zakat::RuleBadgeComponent.new(rule_id: line.rule_id)) } %>
+    <% end %>
+  <% else %>
+    <%= render DS::EmptyState.new(icon: "wallet", title: t("zakat.show.breakdown.empty_title"), description: t("zakat.show.breakdown.empty_description")) %>
+  <% end %>
+
+  <% if result.deductions.any? %>
+    <h3 class="text-sm font-medium text-primary pt-2"><%= t("zakat.show.breakdown.debts") %></h3>
+    <%= render DS::Table.new(rows: result.deductions, label: t("zakat.show.breakdown.debts")) do |table| %>
+      <% table.with_column(t("zakat.show.breakdown.account"), row_header: true) do |line| %>
+        <% if edit_path(line) %>
+          <%= link_to line.account_name, edit_path(line), data: { turbo_frame: :modal }, class: "text-primary hover:underline" %>
+        <% else %>
+          <span class="text-primary"><%= line.account_name %></span>
+        <% end %>
+        <% if line.note.present? %><p class="text-xs text-secondary"><%= line.note %></p><% end %>
+      <% end %>
+      <% table.with_column(t("zakat.show.breakdown.category")) { |line| category_label(line.category) } %>
+      <% table.with_column(t("zakat.show.breakdown.owed"), numeric: true, class: "privacy-sensitive") { |line| line.value.format } %>
+      <% table.with_column(t("zakat.show.breakdown.deducted"), numeric: true, class: "privacy-sensitive") do |line| %>
+        <% if line.counted %>
+          <span class="text-primary">−<%= line.zakatable.format %></span>
+        <% else %>
+          <span class="text-subdued"><%= t("zakat.show.breakdown.not_deducted") %></span>
+        <% end %>
+      <% end %>
+      <% table.with_column(t("zakat.show.breakdown.rule")) { |line| render(Zakat::RuleBadgeComponent.new(rule_id: line.rule_id)) } %>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Card.new do %>
+    <dl class="grid grid-cols-2 gap-y-2 text-sm">
+      <dt class="text-secondary"><%= t("zakat.show.breakdown.assets_total") %></dt>
+      <dd class="text-right tabular-nums text-primary privacy-sensitive"><%= assets_total.format %></dd>
+      <dt class="text-secondary"><%= t("zakat.show.breakdown.deductions_total") %></dt>
+      <dd class="text-right tabular-nums text-primary privacy-sensitive">−<%= deductions_total.format %></dd>
+      <dt class="text-secondary"><%= t("zakat.show.breakdown.base_today") %></dt>
+      <dd class="text-right tabular-nums text-primary privacy-sensitive"><%= result.base.format %></dd>
+      <dt class="text-secondary"><%= t("zakat.show.breakdown.hawl_base.#{result.madhab}") %></dt>
+      <dd class="text-right tabular-nums text-primary privacy-sensitive"><%= result.hawl_base.format %></dd>
+      <dt class="text-secondary"><%= t("zakat.show.breakdown.rate") %></dt>
+      <dd class="text-right tabular-nums text-primary"><%= rate_label %></dd>
+      <dt class="font-medium text-primary border-t border-primary pt-2"><%= t("zakat.show.breakdown.zakat") %></dt>
+      <dd class="text-right font-medium tabular-nums text-primary border-t border-primary pt-2 privacy-sensitive"><%= result.zakat_due.format %></dd>
+    </dl>
+  <% end %>
+</div>

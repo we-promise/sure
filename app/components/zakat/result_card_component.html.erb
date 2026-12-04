@@ -1,0 +1,58 @@
+<%= render DS::Card.new(id: "zakat_result") do %>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <%= render DS::Pill.new(label: t("zakat.show.statuses.#{result.status}"), tone: status_tone, marker: false) %>
+      <%= render DS::Pill.new(label: t("zakat.show.confidence.#{result.confidence}"), tone: confidence_tone, marker: false, style: :outline) %>
+    </div>
+    <p class="text-xs text-secondary"><%= t("zakat.show.result.preset", madhab: t("zakat.show.madhabs.#{result.madhab}"), rate: number_to_percentage(result.rate * 100, precision: 3, strip_insignificant_zeros: true)) %></p>
+  </div>
+
+  <div class="mt-4">
+    <p class="text-sm text-secondary"><%= t("zakat.show.result.headline.#{headline_key}") %></p>
+    <p class="text-3xl font-medium text-primary tabular-nums privacy-sensitive" data-testid="zakat-due"><%= result.zakat_due.format %></p>
+
+    <% if show_advance? %>
+      <p class="text-sm text-secondary mt-1 privacy-sensitive"><%= t("zakat.show.advance", amount: result.zakat_advance.format) %></p>
+    <% end %>
+
+    <% if show_payments? %>
+      <p class="text-sm text-secondary mt-1 privacy-sensitive">
+        <%= t("zakat.show.result.paid_remaining", paid: result.paid_total.format, remaining: result.remaining.format) %>
+      </p>
+    <% end %>
+
+    <% if nisab_gap %>
+      <p class="text-sm text-secondary mt-1 privacy-sensitive"><%= t("zakat.show.result.below_by", amount: nisab_gap.format) %></p>
+    <% end %>
+  </div>
+
+  <% if result.hawl_start && result.hawl_end %>
+    <div class="mt-4 grid gap-1 text-sm">
+      <p class="text-primary">
+        <%= t("zakat.show.result.hawl", start: l(result.hawl_start, format: :long), end: l(result.hawl_end, format: :long)) %>
+        <span class="text-secondary" data-controller="zakat-hijri-date" data-zakat-hijri-date-date-value="<%= result.hawl_end.iso8601 %>"></span>
+      </p>
+      <% if result.days_remaining %>
+        <p class="text-secondary"><%= t("zakat.show.days_remaining", count: result.days_remaining) %></p>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if result.status == :needs_price %>
+    <div class="mt-4">
+      <%= render DS::Alert.new(message: t("zakat.show.warnings.needs_price"), variant: :warning) %>
+      <div class="mt-2">
+        <%= render DS::Link.new(text: t("zakat.show.result.add_price"), href: helpers.zakat_metal_prices_path, variant: :primary, icon: "plus") %>
+      </div>
+    </div>
+  <% end %>
+
+  <% if profile.nil? %>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-container-inset p-3">
+      <p class="text-sm text-secondary"><%= t("zakat.show.setup_needed") %></p>
+      <%= render DS::Link.new(text: t("zakat.show.setup"), href: helpers.edit_zakat_profile_path, variant: :primary) %>
+    </div>
+  <% end %>
+
+  <p class="mt-4 text-xs text-secondary"><%= t("zakat.show.estimate_note") %></p>
+<% end %>

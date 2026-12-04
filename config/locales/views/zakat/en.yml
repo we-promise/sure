@@ -31,10 +31,10 @@ en:
         deleted: Price deleted
     goals:
       create:
-        name: "Zakat due %{date}"
-        created: "Savings goal created for %{amount}"
+        name: Zakat due %{date}
+        created: Savings goal created for %{amount}
         nothing_due: There is no zakat left to pay right now.
-        error: "Could not create the goal: %{error}"
+        error: 'Could not create the goal: %{error}'
     payments:
       index:
         title: Zakat payments
@@ -83,7 +83,7 @@ en:
         low: Low confidence
       goal:
         title: Save for your zakat
-        description: "Create a savings goal for the %{amount} still to pay, set aside in an account you choose."
+        description: Create a savings goal for the %{amount} still to pay, set aside in an account you choose.
         account: Set aside in
         create: Create goal
       what_if:
@@ -95,11 +95,12 @@ en:
         active: This is a what-if result, not your saved settings.
         reset: Back to my result
       changes:
-        title: "Your zakat changed from %{from} to %{to} since %{since}"
+        title: Your zakat changed from %{from} to %{to} since %{since}
         account: "%{name}: zakatable amount went from %{from} to %{to}"
-        nisab: "Nisab moved from %{from} to %{to} with the gold price"
+        nisab: Nisab moved from %{from} to %{to} with the gold price
         madhab: Your madhab setting changed
         status: The state of your zakat year changed
+        heading: Why did my zakat change?
       warnings:
         unclassified_asset: An account has no zakat category and is left out until you choose one.
         unclassified_receivable: Say whether money owed to you is likely to be repaid.
@@ -111,6 +112,83 @@ en:
         approx_fx: Some days use the nearest earlier exchange rate.
         missing_fx: An exchange rate is missing, so an account in another currency may be left out.
         syncing: Your accounts are still updating; the estimate may change.
+      madhab_toggle: Madhab preset
+      preview_notice: Preview of the %{madhab} preset. Your saved setting is unchanged.
+      payments_hint: Record what you have paid so the remaining amount stays accurate.
+      record_payment: Record a payment
+      warnings_title: Things to check
+      fix: Fix
+      result:
+        preset: "%{madhab} preset · rate %{rate}"
+        headline:
+          due: Zakat due for the year that ended
+          running: Expected zakat at the end of this year
+          below: No zakat due right now
+          needs_price: Zakat cannot be worked out yet
+        paid_remaining: Paid %{paid} · remaining %{remaining}
+        below_by: Your zakatable wealth is %{amount} below nisab.
+        hawl: 'Zakat year: %{start} to %{end}'
+        add_price: Add today's gold price
+      nisab:
+        title: Nisab
+        standard: "%{grams} g of %{metal}"
+        price: Price per gram
+        source: Source
+        date: Price date
+        your_base: Your zakatable wealth today
+        above: Your wealth is above nisab.
+        below: Your wealth is below nisab.
+      rule:
+        open: 'Rule %{id}: show text and sources'
+        sources: Sources
+        status:
+          implemented: Applied as stated.
+          approximation: Applied as an approximation; see the documentation.
+          user_choice: Depends on a choice you make in settings.
+          planned: Not applied yet.
+      chart:
+        title: Your zakat year
+        base: Zakatable wealth
+        nisab: Nisab
+        hint:
+          shafii: 'Shafi''i: wealth must stay above nisab every day. A dip below it restarts the year.'
+          hanafi: 'Hanafi: wealth must be above nisab at the start and end of the year. Dips in between are ignored unless it reaches zero.'
+      breakdown:
+        title: How it was calculated
+        hint: Click an account to change how it counts.
+        assets: Assets
+        debts: Debts
+        account: Account
+        category: Category
+        value: Value
+        zakatable_pct: Zakatable
+        share: Your share
+        zakatable: Counted
+        owed: Owed
+        deducted: Deducted
+        not_deducted: Not deducted
+        rule: Rule
+        unclassified: Not classified
+        empty_title: No accounts yet
+        empty_description: Add your accounts to see your zakat.
+        assets_total: Zakatable assets
+        deductions_total: Debts deducted
+        base_today: Zakatable wealth today
+        hawl_base:
+          shafii: Lowest wealth held through the year
+          hanafi: Wealth at the end of the year
+        rate: Rate
+        zakat: Zakat
+      monthly:
+        title: Month by month
+        estimate: Estimate
+        hint: What zakat would be at the end of each month if the year ended then.
+        month: Month
+        base: Zakatable wealth
+        status: Nisab
+        above: Above
+        below: Below
+        zakat: Estimated zakat
     profiles:
       edit:
         title: Zakat settings
@@ -139,6 +217,19 @@ en:
           proxy: Zakatable share of company assets
           full: Full market value
           dividends_only: Dividends only
+        intro: These choices decide how your zakat is worked out. You can preview the other madhab on the Zakat page without changing them.
+        cancel: Cancel
+        groups:
+          basics: Madhab and zakat year
+          wealth: Debts, shares and retirement
+        hints:
+          madhab: Shafi'i is the default. Hanafi checks nisab only at the start and end of the year, deducts current debts and counts jewelry.
+          nisab_standard: Gold (85 g) is the standard used by the Palestinian Supreme Fatwa Council. Silver gives a lower nisab.
+          calendar: The hijri year is 354 days. Counting a gregorian year raises the rate to 2.577% to make up the difference.
+          hawl_anchor_date: The day your zakat year usually starts. Leave empty and it is found from your balances.
+          long_debt_policy: Used only with the Hanafi preset. Interest is never deducted.
+          stocks_method: Shares held for income count by the company's zakatable assets, at full value, or by dividends only.
+          include_retirement: Money you cannot withdraw is left out unless you include it.
       update:
         updated: Zakat settings saved
     account_settings:
@@ -162,23 +253,36 @@ en:
         excluded: Leave this account out
         exclusion_reason: Reason
         save: Save
-        categories:
-          cash: Cash and deposits
-          investment_long_term: Shares held long term
-          investment_trading: Shares held to trade
-          retirement: Retirement fund
-          crypto: Crypto
-          gold_savings: Gold kept as savings
-          gold_jewelry: Jewelry for personal use
-          silver: Silver
-          trade_goods: Trade goods
-          receivable: Money owed to you
-          residence: Home
-          rental: Rental property
-          long_term_property: Land or property not for sale
-          personal_use: Personal use
-          debt_current: Debt due now
-          debt_long_term: Long-term financing
-          exempt: Exempt
+        hints:
+          category: Leave on the default to follow the account type.
+          monthly_installment: Principal only, without interest.
+          zakatable_pct: For funds, the share of the fund that is zakatable.
+          ownership_pct: Your share of this account. Shared accounts count only once you set your share.
       update:
         updated: Zakat setting saved
+    categories:
+      cash: Cash and deposits
+      investment_long_term: Shares held long term
+      investment_trading: Shares held to trade
+      retirement: Retirement fund
+      crypto: Crypto
+      gold_savings: Gold kept as savings
+      gold_jewelry: Jewelry for personal use
+      silver: Silver
+      trade_goods: Trade goods
+      receivable: Money owed to you
+      residence: Home
+      rental: Rental property
+      long_term_property: Land or property not for sale
+      personal_use: Personal use
+      debt_current: Debt due now
+      debt_long_term: Long-term financing
+      exempt: Exempt
+    reminders:
+      show:
+        due: Your zakat of %{amount} is due.
+        soon:
+          one: 'Your zakat year ends tomorrow: about %{amount} will be due.'
+          other: 'Your zakat year ends in %{count} days: about %{amount} will be due.'
+        estimate: An estimate from your records, not a fatwa.
+        open: See how it was worked out

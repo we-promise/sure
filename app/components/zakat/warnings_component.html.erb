@@ -1,0 +1,22 @@
+<%= render DS::Card.new(id: "zakat_warnings") do %>
+  <div class="flex items-center gap-2">
+    <%= helpers.icon("triangle-alert", size: "sm", color: "warning") %>
+    <h2 class="text-sm font-medium text-primary"><%= t("zakat.show.warnings_title") %></h2>
+  </div>
+  <ul class="mt-3">
+    <% result.warnings.each_with_index do |warning, index| %>
+      <li class="<%= class_names("flex flex-wrap items-center justify-between gap-2 py-2 text-sm", "border-t border-subdued" => index.positive?) %>">
+        <div>
+          <p class="text-primary"><%= t("zakat.show.warnings.#{warning.code}", default: warning.code.to_s.humanize) %></p>
+          <% if (name = account_name(warning)) %>
+            <p class="text-xs text-secondary"><%= name %></p>
+          <% end %>
+        </div>
+        <% if (path = fix_path(warning)) %>
+          <%= render DS::Link.new(text: t("zakat.show.fix"), href: path, variant: :outline, size: :sm,
+                                  frame: (modal?(warning) ? :modal : nil)) %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

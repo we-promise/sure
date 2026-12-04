@@ -522,6 +522,7 @@ Rails.application.routes.draw do
     resources :metal_prices, only: %i[index create destroy]
     resources :payments, only: %i[index create destroy]
     resource :goal, only: :create
+    resource :reminder, only: :show
   end
 
   resources :goals do

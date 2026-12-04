@@ -1,0 +1,28 @@
+<%= render DS::Card.new(id: "zakat_nisab") do %>
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="text-sm font-medium text-primary"><%= t("zakat.show.nisab.title") %></h2>
+    <%= render Zakat::RuleBadgeComponent.new(rule_id: nisab&.rule_id || "R1") %>
+  </div>
+
+  <% if available? %>
+    <p class="mt-2 text-2xl font-medium text-primary tabular-nums privacy-sensitive"><%= nisab.amount.format %></p>
+    <p class="text-sm text-secondary"><%= t("zakat.show.nisab.standard", grams: nisab.grams, metal: t("zakat.profiles.edit.nisab_standards.#{nisab.standard}")) %></p>
+    <dl class="mt-3 grid grid-cols-2 gap-2 text-sm">
+      <dt class="text-secondary"><%= t("zakat.show.nisab.price") %></dt>
+      <dd class="text-right text-primary tabular-nums"><%= nisab.price_per_gram.format(precision: 2) %></dd>
+      <dt class="text-secondary"><%= t("zakat.show.nisab.source") %></dt>
+      <dd class="text-right text-primary"><%= t("zakat.metal_prices.index.sources.#{nisab.price_source}") %></dd>
+      <dt class="text-secondary"><%= t("zakat.show.nisab.date") %></dt>
+      <dd class="text-right text-primary"><%= l(nisab.price_date) %></dd>
+      <dt class="text-secondary"><%= t("zakat.show.nisab.your_base") %></dt>
+      <dd class="text-right text-primary tabular-nums privacy-sensitive"><%= base.format %></dd>
+    </dl>
+    <p class="mt-3 text-xs <%= above? ? "text-success" : "text-secondary" %>"><%= t(above? ? "zakat.show.nisab.above" : "zakat.show.nisab.below") %></p>
+  <% else %>
+    <p class="mt-2 text-sm text-secondary"><%= t("zakat.show.warnings.needs_price") %></p>
+  <% end %>
+
+  <div class="mt-3">
+    <%= render DS::Link.new(text: t("zakat.show.prices"), href: helpers.zakat_metal_prices_path, variant: :ghost, size: :sm, icon: "coins") %>
+  </div>
+<% end %>

@@ -17,33 +17,18 @@
     <% end %>
   <% end %>
 
-  <%= render DS::Card.new do %>
-    <% if @payments.any? %>
-      <table class="w-full text-sm">
-        <thead class="text-xs text-secondary uppercase">
-          <tr>
-            <th class="text-left py-2"><%= t(".paid_on") %></th>
-            <th class="text-right py-2"><%= t(".amount") %></th>
-            <th class="text-left py-2 pl-4"><%= t(".kind") %></th>
-            <th class="text-left py-2"><%= t(".note") %></th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          <% @payments.each do |payment| %>
-            <tr class="border-t border-primary">
-              <td class="py-2 text-primary"><%= l(payment.paid_on) %></td>
-              <td class="py-2 text-right tabular-nums text-primary privacy-sensitive"><%= payment.amount_money.format %></td>
-              <td class="py-2 pl-4 text-secondary"><%= t(".kinds.#{payment.kind}") %></td>
-              <td class="py-2 text-secondary"><%= payment.note %></td>
-              <td class="py-2 text-right">
-                <%= render DS::Button.new(text: t(".delete"), variant: :ghost, size: :sm, href: zakat_payment_path(payment), method: :delete) %>
-              </td>
-            </tr>
-          <% end %>
-        </tbody>
-      </table>
-    <% else %>
+  <% if @payments.any? %>
+    <%= render DS::Table.new(rows: @payments, label: t(".title")) do |table| %>
+      <% table.with_column(t(".paid_on"), row_header: true) { |payment| l(payment.paid_on) } %>
+      <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") { |payment| payment.amount_money.format } %>
+      <% table.with_column(t(".kind"), class: "text-secondary") { |payment| t(".kinds.#{payment.kind}") } %>
+      <% table.with_column(t(".note"), class: "text-secondary") { |payment| payment.note.to_s } %>
+      <% table.with_column("", align: :right) do |payment| %>
+        <%= render DS::Button.new(text: t(".delete"), variant: :ghost, size: :sm, href: zakat_payment_path(payment), method: :delete) %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <%= render DS::Card.new do %>
       <%= render DS::EmptyState.new(icon: "hand-coins", title: t(".empty_title"), description: t(".empty_description")) %>
     <% end %>
   <% end %>

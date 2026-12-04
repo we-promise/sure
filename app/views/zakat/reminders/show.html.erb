@@ -1,0 +1,20 @@
+<%= turbo_frame_tag "zakat_reminder" do %>
+  <% if @result %>
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-warning/10 p-4" data-testid="zakat-reminder">
+      <div class="flex items-center gap-3">
+        <%= icon("scale", color: "warning") %>
+        <div>
+          <p class="text-sm font-medium text-primary privacy-sensitive">
+            <% if @result.status == :due %>
+              <%= t(".due", amount: @result.remaining.format) %>
+            <% else %>
+              <%= t(".soon", amount: @result.zakat_due.format, count: @result.days_remaining) %>
+            <% end %>
+          </p>
+          <p class="text-xs text-secondary"><%= t(".estimate") %></p>
+        </div>
+      </div>
+      <%= render DS::Link.new(text: t(".open"), href: zakat_path, variant: :outline, size: :sm, frame: "_top") %>
+    </div>
+  <% end %>
+<% end %>

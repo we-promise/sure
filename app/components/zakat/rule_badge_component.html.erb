@@ -1,0 +1,30 @@
+<%= render DS::Popover.new(variant: :button, placement: "bottom-start", max_width: "22rem", mobile_fullwidth: true) do |popover| %>
+  <% popover.with_button(class: "inline-flex items-center rounded-md border border-secondary px-1.5 py-0.5 text-xs font-medium text-secondary hover:text-primary focus-ring",
+                         aria: { label: t("zakat.show.rule.open", id: rule.id) }) do %>
+    <%= rule.id %>
+  <% end %>
+  <% popover.with_custom_content do %>
+    <div class="p-3 space-y-2 text-sm">
+      <p class="font-medium text-primary"><%= rule.id %> · <%= rule.title %></p>
+      <p class="text-secondary"><%= rule.text %></p>
+      <% if rule.sources.any? %>
+        <div>
+          <p class="text-xs font-medium uppercase text-secondary"><%= t("zakat.show.rule.sources") %></p>
+          <ul class="mt-1 space-y-1">
+            <% rule.sources.each do |source| %>
+              <li class="text-xs text-primary">
+                <% if source.url.present? %>
+                  <%= link_to source.name, source.url, target: "_blank", rel: "noopener noreferrer", class: "underline" %>
+                <% else %>
+                  <%= source.name %>
+                <% end %>
+                <% if source.ref.present? %><span class="text-secondary"> · <%= source.ref %></span><% end %>
+              </li>
+            <% end %>
+          </ul>
+        </div>
+      <% end %>
+      <p class="text-xs text-secondary"><%= t("zakat.show.rule.status.#{rule.status}") %></p>
+    </div>
+  <% end %>
+<% end %>

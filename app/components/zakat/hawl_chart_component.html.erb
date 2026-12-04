@@ -1,0 +1,11 @@
+<%= render DS::Card.new(id: "zakat_chart") do %>
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="text-sm font-medium text-primary"><%= t("zakat.show.chart.title") %></h2>
+    <%= render Zakat::RuleBadgeComponent.new(rule_id: result.madhab == :hanafi ? "R6" : "R7") %>
+  </div>
+  <p class="text-xs text-secondary mt-1"><%= t("zakat.show.chart.hint.#{result.madhab}") %></p>
+  <div class="mt-3 h-64 privacy-sensitive"
+       data-controller="multi-series-chart"
+       data-multi-series-chart-data-value="<%= chart_data.to_json %>"
+       data-multi-series-chart-currency-value="<%= currency %>"></div>
+<% end %>
