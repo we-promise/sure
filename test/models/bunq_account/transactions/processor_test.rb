@@ -292,6 +292,25 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal "ALBERT HEIJN", account.reload.entries.sole.name
   end
 
+  # A move between the connection's own accounts carries no description, and bunq
+  # names the counterparty after the holder — dropping that name too left the row
+  # called "Transaction", which says nothing about a 1.00 EUR savings move.
+  test "names a nameless move between its own accounts after the holder" do
+    @bunq_account.update!(account_number: "NL00BUNQ0000000001")
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(
+        description: "",
+        counterparty_name: "B.O. Lorenzen",
+        counterparty_iban: "NL00BUNQ0000000001"
+      )
+    ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    assert_equal "B.O. Lorenzen", account.reload.entries.sole.name
+  end
+
   test "falls back to a generic name when bunq sends nothing to name it by" do
     account = link
     payload = payment(description: "")
