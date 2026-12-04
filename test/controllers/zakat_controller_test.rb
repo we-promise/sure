@@ -62,6 +62,18 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a what-if run changes nothing saved" do
+    sign_in @admin
+
+    assert_no_difference -> { @admin.zakat_snapshots.count } do
+      get zakat_url(what_if: { extra_amount: 50_000, calendar: "gregorian" })
+    end
+
+    assert_response :success
+    assert_select "#zakat_what_if"
+    assert_nil @admin.reload.zakat_profile
+  end
+
   test "explains a change after balances move" do
     account = private_account(owner: @admin, name: "Changing savings")
     sign_in @admin
@@ -76,7 +88,7 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
 
   test "an unknown madhab falls back to the profile" do
     sign_in @admin
-    Zakat::Calculator.expects(:new).with(@admin, as_of: Date.current, madhab: nil).returns(stub(result: Zakat::Result.sample))
+    Zakat::Calculator.expects(:new).with(@admin, as_of: Date.current, madhab: nil, overrides: {}).returns(stub(result: Zakat::Result.sample))
 
     get zakat_url(madhab: "maliki")
 

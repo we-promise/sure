@@ -86,6 +86,23 @@
     <% end %>
   <% end %>
 
+  <%= render DS::Card.new(id: "zakat_what_if") do %>
+    <h2 class="text-sm font-medium text-primary mb-1"><%= t(".what_if.title") %></h2>
+    <p class="text-xs text-secondary mb-3"><%= t(".what_if.description") %></p>
+    <%= styled_form_with url: zakat_path, method: :get, scope: :what_if, class: "grid gap-3 md:grid-cols-4 items-end" do |form| %>
+      <%= hidden_field_tag :madhab, @madhab if @madhab %>
+      <%= form.number_field :extra_amount, label: t(".what_if.extra_amount"), min: 0, step: "any", value: @what_if["extra_amount"] %>
+      <%= form.select :calendar, Zakat::Profile::CALENDARS.map { |v| [ t("zakat.profiles.edit.calendars.#{v}"), v ] },
+                      { include_blank: t(".what_if.unchanged"), selected: @what_if["calendar"], label: t("zakat.profiles.edit.calendar") } %>
+      <%= form.select :nisab_standard, Zakat::Profile::NISAB_STANDARDS.map { |v| [ t("zakat.profiles.edit.nisab_standards.#{v}"), v ] },
+                      { include_blank: t(".what_if.unchanged"), selected: @what_if["nisab_standard"], label: t("zakat.profiles.edit.nisab_standard") } %>
+      <%= render DS::Button.new(text: t(".what_if.run"), type: "submit", variant: :outline) %>
+    <% end %>
+    <% if @what_if.any? %>
+      <p class="text-xs text-warning mt-2"><%= t(".what_if.active") %> <%= link_to t(".what_if.reset"), zakat_path(madhab: @madhab) %></p>
+    <% end %>
+  <% end %>
+
   <div class="flex gap-2">
     <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :outline) %>
     <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :outline) %>
