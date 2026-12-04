@@ -1,4 +1,5 @@
 <%# locals: (nisab:, comparison:, metal_quotes:, rules:) %>
+<% values = { gold: nisab.gold, silver: nisab.silver } %>
 <%= render "zakah/step", key: "nisab", number: 4, title: t("zakah.nisab.title"), sources: rules.nisab.sources do %>
   <p class="text-sm text-secondary"><%= t("zakah.nisab.explanation") %></p>
 
@@ -10,6 +11,12 @@
           <% if quote.per_gram %>
             <span class="tabular-nums"><%= t("zakah.nisab.per_gram", price: format_money(quote.per_gram)) %></span>
             <span class="text-secondary"><%= t("zakah.nisab.quoted_on", date: format_date(quote.quoted_on)) %></span>
+            <% if values[quote.metal] %>
+              <span class="tabular-nums" data-zakah-nisab-value="<%= quote.metal %>">
+                <%= t("zakah.nisab.grams_value", grams: rules.nisab.value.fetch(:"#{quote.metal}_grams"),
+                                                 amount: format_money(values[quote.metal])) %>
+              </span>
+            <% end %>
           <% else %>
             <span class="text-secondary"><%= t("zakah.nisab.no_price") %></span>
           <% end %>
@@ -18,5 +25,12 @@
     <% end %>
   </dl>
 
-  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + comparison.gaps).uniq %>
+  <% if nisab.threshold %>
+    <p class="text-sm font-medium text-primary" data-zakah-nisab="threshold">
+      <%= t("zakah.nisab.threshold.#{rules.nisab.value.fetch(:basis)}",
+            amount: format_money(nisab.threshold), metal: t("zakah.nisab.basis.#{nisab.basis}")) %>
+    </p>
+  <% end %>
+
+  <%= render "zakah/gaps", gaps: (nisab.gaps + comparison.gaps).uniq %>
 <% end %>

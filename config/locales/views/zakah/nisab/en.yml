@@ -5,8 +5,16 @@ en:
       gold: Gold
       silver: Silver
     nisab:
+      basis:
+        gold: gold
+        silver: silver
       explanation: 'Nisab: the minimum wealth you must hold before zakah is due.'
+      grams_value: "· %{grams} g: %{amount}"
       no_price: No price for this date
       per_gram: "%{price} per gram"
       quoted_on: "(price of %{date})"
+      threshold:
+        gold: The nisab is %{amount}, valued in gold.
+        lower: The nisab is %{amount}, the lower of the two values (%{metal}).
+        silver: The nisab is %{amount}, valued in silver.
       title: Nisab

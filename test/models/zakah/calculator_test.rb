@@ -148,14 +148,15 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     end
   end
 
-  test "the stubs together are incomplete, never below nisab" do
+  test "the net wealth stub and missing prices are incomplete, never below nisab" do
     user = users(:family_admin)
-    net = Zakah::Calculator.net(Zakah::NetWealth.new(user).on(Date.current), rules: @islamweb)
+    day = Date.current - 30
+    net = Zakah::Calculator.net(Zakah::NetWealth.new(user).on(day), rules: @islamweb)
 
-    comparison = Zakah::Calculator.compare(net: net.net, nisab: Zakah::Nisab.new(user).on(Date.current))
+    comparison = Zakah::Calculator.compare(net: net.net, nisab: Zakah::Nisab.new(user).on(day))
 
     assert_equal :incomplete, comparison.status
-    assert_equal [ Zakah::Gap::NOT_BUILT ], comparison.gaps
+    assert_equal [ Zakah::Gap::NOT_BUILT ] + missing_quotes(day), comparison.gaps
   end
 
   test "exactly at nisab with a complete hawl is due at 2.5%" do
@@ -240,21 +241,26 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     assert_equal [ Zakah::Gap.new(reason: :missing_anniversary), Zakah::Gap.new(reason: :missing_amount, subject: :nisab_threshold) ], result.gaps
   end
 
-  test "the stubs together give an incomplete result" do
+  test "the stubs and missing prices give an incomplete result" do
     user = users(:family_admin)
-    net = Zakah::Calculator.net(Zakah::NetWealth.new(user).on(Date.current), rules: @islamweb)
-    comparison = Zakah::Calculator.compare(net: net.net, nisab: Zakah::Nisab.new(user).on(Date.current))
+    day = Date.current - 30
+    net = Zakah::Calculator.net(Zakah::NetWealth.new(user).on(day), rules: @islamweb)
+    comparison = Zakah::Calculator.compare(net: net.net, nisab: Zakah::Nisab.new(user).on(day))
 
-    result = Zakah::Calculator.result(hawl: Zakah::Hawl.new(user).status(Date.current), comparison: comparison,
+    result = Zakah::Calculator.result(hawl: Zakah::Hawl.new(user).status(day), comparison: comparison,
                                       net: net.net, rules: @islamweb)
 
     assert_equal :incomplete, result.status
     assert_nil result.due
-    assert_equal [ Zakah::Gap::NOT_BUILT ], result.gaps
+    assert_equal [ Zakah::Gap::NOT_BUILT ] + missing_quotes(day), result.gaps
   end
 
   private
     def usd(amount) = Money.new(amount, "USD")
+
+    def missing_quotes(day)
+      %i[gold silver].map { |metal| Zakah::Gap.new(reason: :missing_metal_quote, subject: metal, on: day) }
+    end
 
     def breakdown(total:, debt: 0, surplus: 0, gaps: [])
       Zakah::NetWealth::Breakdown.new(

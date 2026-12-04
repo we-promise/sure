@@ -70,6 +70,24 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-zakah-metal=silver]", text: /#{Regexp.escape(I18n.t("zakah.nisab.no_price"))}/
   end
 
+  test "step 4 shows both nisab values and the lower one as the threshold, with its fatwa" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    currency = @user.family.primary_currency_code
+    { "XAU" => 100, "XAG" => 1 }.each do |code, per_gram|
+      ExchangeRate.create!(from_currency: code, to_currency: currency, date: Date.current,
+                           rate: Zakah::MetalPrice::TROY_OUNCE_GRAMS * per_gram)
+    end
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-nisab-value=gold]", text: /85 g: #{Regexp.escape(Money.new(8_500, currency).format)}/
+    assert_select "[data-zakah-nisab-value=silver]", text: /595 g: #{Regexp.escape(Money.new(595, currency).format)}/
+    assert_select "[data-zakah-nisab=threshold]",
+                  text: I18n.t("zakah.nisab.threshold.lower", amount: Money.new(595, currency).format, metal: "silver")
+    assert_select "[data-zakah-step=nisab] a[href=?]", "https://www.islamweb.net/en/fatwa/470932/"
+  end
+
   test "a completed hawl values wealth and nisab on its anniversary" do
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
     anniversary = 10.days.ago.to_date
