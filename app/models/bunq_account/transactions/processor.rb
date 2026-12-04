@@ -157,7 +157,10 @@ class BunqAccount::Transactions::Processor
       payee = own_account?(data) ? nil : counterparty_name(data).presence
       description = data[:description].to_s.strip
 
-      return [ "Transaction", nil ] if payee.blank? && description.blank?
+      # A move between the connection's own accounts is named after the holder, which
+      # says nothing about the move — unless the payment carries no description, and
+      # the holder's name is then all there is to name the row by.
+      return [ counterparty_name(data).presence || "Transaction", nil ] if payee.blank? && description.blank?
       return [ description, nil ] if payee.blank? || payee.casecmp?(description)
       return [ payee, nil ] if description.blank?
 
