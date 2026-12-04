@@ -1,6 +1,11 @@
 {
 	"devDependencies": {
-		"@biomejs/biome": "^1.9.3"
+		"@biomejs/biome": "^1.9.3",
+		"@tailwindcss/forms": "0.5.10",
+		"@tailwindcss/typography": "0.5.16",
+		"@tailwindcss/vite": "4.1.18",
+		"tailwindcss": "4.1.18",
+		"vite": "7.3.8"
 	},
 	"name": "sure",
 	"version": "1.0.0",
@@ -13,7 +18,9 @@
 		"format:check": "biome format",
 		"format": "biome format --write",
 		"tokens:build": "node bin/tokens.mjs",
-		"tokens:check": "node bin/tokens.mjs && git diff --quiet -- app/assets/tailwind/sure-design-system/_generated.css"
+		"tokens:check": "node bin/tokens.mjs && git diff --quiet -- app/assets/tailwind/sure-design-system/_generated.css",
+		"dev": "vite",
+		"build": "vite build"
 	},
 	"author": "",
 	"license": "ISC"

@@ -16,7 +16,14 @@
       <h2 class="text-sm text-secondary"><%= t(@changed ? "zakat.provisional" : "zakat.total") %></h2>
       <p class="text-3xl font-medium text-primary tabular-nums privacy-sensitive"><bdi><%= zakat_money(@report.calculation.total, @review.currency) %></bdi></p>
       <p class="text-sm text-secondary"><%= t("zakat.pool", amount: zakat_money(@report.calculation.pool, @review.currency)) %></p>
-      <p class="text-sm text-secondary wrap-anywhere"><%= t("zakat.threshold", amount: zakat_money(@report.calculation.gold_threshold, @review.currency), price: @review.answers["gold_price"], source: @review.answers["quote_source"]) %></p>
+      <% quote = @review.answers["metal_quote"] %>
+      <% gold_source = quote&.fetch("metals")&.include?("gold") ? ZakatReview::MetalQuote::SOURCE_NAME : @review.answers["quote_source"] %>
+      <p class="text-sm text-secondary wrap-anywhere"><%= t("zakat.threshold", amount: zakat_money(@report.calculation.gold_threshold, @review.currency), price: @review.answers["gold_price"], source: gold_source) %></p>
+      <% if quote %>
+        <% prices = quote.fetch("metals").index_with { |metal| @review.answers.fetch("#{metal}_price") } %>
+        <%= render "metal_prices", quote: quote, prices: prices %>
+        <%= render "metal_quote_details", quote: quote %>
+      <% end %>
     </div>
     <dl class="divide-y divide-primary rounded-xl bg-container px-4 shadow-border-xs">
       <% @report.calculation.due.each do |section, due| %>

@@ -4,7 +4,11 @@ Enable **Settings → Preferences → Preview features**, then open **Reports �
 
 ## What the report calculates
 
-Choose an assessment date, enter the dealer's buying price for one gram of 24k gold on that date in the report currency, and identify the quote. Choose each account's purpose and your ownership share. Select **Analyze savings** to review which cash completed its Hawl, which is still pending, and which needs evidence. Confirm the analysis before saving. Fine-metal weights and trade-property maturity still use the amounts entered by the reviewer.
+Choose an assessment date, each account's purpose, and your ownership share. Select **Analyze savings** to review which cash completed its Hawl, which is still pending, and which needs evidence. Confirm the analysis before saving. Enter fine-metal weights and the portion of trade property that has yet to complete its Hawl.
+
+For today's assessment, the form automatically shows indicative wholesale dealer buying prices for 24k gold and fine silver. [Standard Bullion](https://standardbullion.com/market-data) publishes bids in USD per troy ounce. Sure divides each bid by 31.1034768 and displays the price per gram in the family currency. When conversion is needed, Sure uses a recent stored USD rate or [Frankfurter](https://frankfurter.dev/), up to five calendar days back. Open **Quote details** in the saved report to see the quote time and any currency conversion details. The calculation and saved report retain the precision of the submitted quote.
+
+Local dealer prices can differ from the wholesale benchmark. Use the manual fields for a local quote, an earlier assessment date, or when a live quote or currency rate is unavailable. Record the dated dealer buying price and its source. Live metal quotes older than 24 hours are unavailable through the automatic lookup.
 
 | Section | Treatment and source |
 | --- | --- |

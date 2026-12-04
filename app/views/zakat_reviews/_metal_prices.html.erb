@@ -1,0 +1,19 @@
+<div class="min-w-0 space-y-2 border-t border-primary pt-3">
+  <div class="flex flex-wrap items-baseline gap-x-2">
+    <h2 class="font-medium text-primary"><%= t("zakat.prices.title") %></h2>
+    <p class="text-xs text-secondary"><%= t("zakat.prices.per_gram") %></p>
+  </div>
+  <dl class="grid min-w-0 grid-cols-2 gap-x-3">
+    <% prices.each do |metal, amount| %>
+      <div>
+        <dt class="text-xs text-secondary"><%= t("zakat.prices.#{metal}") %></dt>
+        <dd class="font-medium tabular-nums text-primary wrap-anywhere">
+          <bdi><%= zakat_money(amount, quote.fetch("currency"), unit: quote.fetch("currency"), format: "%n %u") %></bdi>
+        </dd>
+      </div>
+    <% end %>
+  </dl>
+  <p class="text-xs text-secondary">
+    <%= link_to t("zakat.prices.attribution"), ZakatReview::MetalQuote::SOURCE_URL, class: "underline", lang: "en", dir: "ltr", target: "_blank", rel: "noopener noreferrer" %>
+  </p>
+</div>

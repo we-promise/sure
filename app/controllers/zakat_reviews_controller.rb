@@ -15,13 +15,21 @@ class ZakatReviewsController < ApplicationController
     if params[:from].present?
       prior = ZakatReview.where(user: Current.user).find(params[:from])
       prior.authorized_accounts(Current.user)
-      @answers = prior.answers.except("confirmed", "fifo_confirmed", "calendar_confirmed")
+      @answers = prior.answers.except("confirmed", "fifo_confirmed", "calendar_confirmed", "metal_quote")
+      prior.answers.dig("metal_quote", "metals")&.each do |metal|
+        @answers.delete("#{metal}_price")
+      end
       if prior.currency != Current.family.currency
         @answers = @answers.except("gold_price", "silver_price", "quote_source", "historical_prices", "historical_assets",
           "historical_ceiling", "historical_start", "historical_end", "historical_source")
       end
       @date = prior.assessment_date
     end
+  end
+
+  def metal_quotes
+    @quote = ZakatReview::MetalQuote.current(currency: Current.family.currency)
+    render layout: false
   end
 
   def create
@@ -40,9 +48,13 @@ class ZakatReviewsController < ApplicationController
       [ id, input ]
     end.to_h
 
-    review = ZakatReview.new(user: Current.user, assessment_date: @date, currency: Current.family.currency,
-      method_version: ZakatReview::METHOD, answers: @answers)
     raise Date::Error if @date.future?
+    currency = Current.family.currency
+    @metal_quote_token = params.dig(:review, :metal_quote)
+    @metal_quote = ZakatReview::MetalQuote.verify(@metal_quote_token, currency: currency, date: @date)
+    answers = ZakatReview::MetalQuote.apply(@answers, quote: @metal_quote)
+    review = ZakatReview.new(user: Current.user, assessment_date: @date, currency: currency,
+      method_version: ZakatReview::METHOD, answers: answers)
     preview = params[:preview] == "1"
     consistent_read do
       @report = ZakatReview::Report.new(review, Current.user, preview: preview)
@@ -50,7 +62,7 @@ class ZakatReviewsController < ApplicationController
       review.update!(snapshot: @report.snapshot) if @report.complete? && !preview && !@needs_confirmation
     end
     if review.persisted?
-      redirect_to review, status: :see_other
+      redirect_to zakat_review_path(review, locale: locale_from_param), status: :see_other
     elsif preview
       respond_to do |format|
         format.turbo_stream { render turbo_stream: turbo_stream.replace("zakat-review-form", partial: "zakat_reviews/form") }

@@ -20,12 +20,12 @@ class ZakatReview::Report
     end
     accounts.each { |account| add_account(account, @answers.fetch("accounts").fetch(account.id)) }
 
-    gold_price = number(@answers["gold_price"], positive: true)
-    source = @answers["quote_source"]
-    issue(:quote) unless source.is_a?(String) && source.present? && source.length <= 200
-    add_metal("gold", gold_price)
     silver_weight = number(@answers["silver_grams"].presence || "0")
-    silver_price = silver_weight.positive? ? number(@answers["silver_price"], positive: true) : 0
+    gold_price = metal_price("gold")
+    silver_price = silver_weight.positive? ? metal_price("silver") : 0
+    return unless gold_price && silver_price
+
+    add_metal("gold", gold_price)
     add_metal("silver", silver_price)
     analyze_cash(accounts, gold_price) unless legacy?
     issue(:empty) if accounts.empty? && @values["gold"].first.zero? && silver_weight.zero?
@@ -93,6 +93,20 @@ class ZakatReview::Report
       amount = BigDecimal(text)
       raise InvalidAmount if positive && amount.zero?
       amount
+    end
+
+    def metal_price(metal)
+      value = @answers["#{metal}_price"]
+      if value.blank?
+        issue(:"#{metal}_quote")
+        return
+      end
+
+      unless @answers.dig("metal_quote", "metals")&.include?(metal)
+        source = @answers["quote_source"]
+        issue(:quote) unless source.is_a?(String) && source.present? && source.length <= 200
+      end
+      number(value, positive: true)
     end
 
     def add_metal(key, price)

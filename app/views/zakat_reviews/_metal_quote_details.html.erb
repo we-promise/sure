@@ -1,0 +1,19 @@
+<%= render DS::Disclosure.new(variant: :inline) do |disclosure| %>
+  <% disclosure.with_summary_content do %>
+    <span class="text-sm text-secondary underline"><%= t("zakat.prices.details") %></span>
+  <% end %>
+  <% quoted_at = Time.iso8601(quote.fetch("quoted_at")).in_time_zone %>
+  <div class="space-y-1 text-xs text-secondary">
+    <p><%= t("zakat.prices.basis") %></p>
+    <p>
+      <%= t("zakat.prices.quoted_at") %>
+      <bdi><time datetime="<%= quote.fetch("quoted_at") %>"><%= l(quoted_at, format: :long) %> (<%= quoted_at.formatted_offset %>)</time></bdi>
+    </p>
+    <% if quote["fx_date"] %>
+      <p>
+        <%= t("zakat.prices.fx", source: quote.fetch("fx_source"), date: l(Date.iso8601(quote.fetch("fx_date")))) %>
+        <bdi><%= number_with_precision(quote.fetch("fx_rate"), precision: 8, strip_insignificant_zeros: true) %> <%= quote.fetch("currency") %> / USD</bdi>
+      </p>
+    <% end %>
+  </div>
+<% end %>

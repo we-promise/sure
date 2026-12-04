@@ -1,0 +1,11 @@
+<%= turbo_frame_tag "zakat_metal_prices" do %>
+  <% if @quote %>
+    <%= hidden_field_tag "review[metal_quote]", ZakatReview::MetalQuote.sign(@quote), id: nil %>
+    <%= render "metal_prices", quote: @quote, prices: @quote.fetch("prices") %>
+  <% else %>
+    <%= render DS::Alert.new(variant: :warning, message: t("zakat.prices.unavailable")) %>
+    <p class="mt-2 text-xs">
+      <%= link_to t("zakat.prices.refresh"), metal_quotes_zakat_reviews_path(locale: locale_from_param), class: "underline text-secondary" %>
+    </p>
+  <% end %>
+<% end %>
