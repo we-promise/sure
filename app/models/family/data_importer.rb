@@ -365,15 +365,15 @@ class Family::DataImporter
       end
 
       # Likewise a minimum payment the card would refuse.
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment)
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
         accountable.minimum_payment = nil
       end
 
       # A floor or percentage the card would refuse is dropped, so it does not fail the whole import.
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment_floor)
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_floor").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
         accountable.minimum_payment_floor = nil
       end
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment_percent && !(0..100).cover?(accountable.minimum_payment_percent)
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_percent").any? { |value| !(0..100).cover?(value) }
         accountable.minimum_payment_percent = nil
       end
 
