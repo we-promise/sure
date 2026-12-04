@@ -876,9 +876,52 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     @family.accounts.reload.each do |account|
       next unless account.import_id == @import.id
 
-      assert_equal account.entries.excluding_split_parents.sum(:amount).to_d,
-        account.balance, "#{account.name}: cached balance must match its own entries"
+      expected = account.entries.excluding_split_parents.sum do |entry|
+        # Sure counts a positive amount on an asset as a decrease; the anchor
+        # already states the balance.
+        if entry.entryable.is_a?(Valuation) || account.classification != "asset"
+          entry.amount
+        else
+          -entry.amount
+        end
+      end
+
+      assert_equal expected.to_d, account.balance,
+        "#{account.name}: cached balance must match the history Sure reports"
     end
+  end
+
+  # Sure treats a positive entry on an asset as a decrease. The cached balance
+  # used to add it, so a 50 € expense on a 1 000 € account read as 1 050.
+  test "an imported asset's cached balance moves the way its history does" do
+    records = [
+      {
+        "type" => "Account",
+        "data" => {
+          "id" => "mm-account-30", "name" => "Giro", "currency" => "EUR",
+          "balance" => "1000.0", "cash_balance" => "1000.0",
+          "accountable_type" => "Depository", "accountable" => {},
+          "iban" => nil, "account_number" => nil, "bic" => nil,
+          "institution_name" => nil, "notes" => nil, "status" => "active"
+        }
+      },
+      {
+        "type" => "Transaction",
+        "data" => {
+          "id" => "mm-transaction-30", "account_id" => "mm-account-30",
+          "date" => "2026-08-26", "amount" => "50.0", "currency" => "EUR",
+          "name" => "Einkauf", "notes" => nil, "category_id" => nil,
+          "kind" => "standard", "extra" => {}, "import_locked" => true
+        }
+      }
+    ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.import!
+
+    account = @family.accounts.find_by!(name: "Giro")
+
+    assert_equal BigDecimal("950"), account.balance
+    assert_equal BigDecimal("950"), account.cash_balance
   end
 
   test "an account the person marked as new is created even when one shares its name" do
