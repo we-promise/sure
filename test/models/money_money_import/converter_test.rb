@@ -734,6 +734,24 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
       "a source account without a mapping must be decided again before publishing"
   end
 
+  # The MoneyMoney export carries no top-level income or spending figure, and
+  # assigning those blanks cleared the plan of a budget the import matched for
+  # its period.
+  test "importing a budget leaves a plan it says nothing about alone" do
+    budget = @family.budgets.create!(
+      start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month,
+      currency: @family.currency, budgeted_spending: 1_200, expected_income: 3_000
+    )
+
+    @import.import!
+
+    budget.reload
+    assert_equal BigDecimal("1200"), budget.budgeted_spending.to_d
+    assert_equal BigDecimal("3000"), budget.expected_income.to_d
+    assert_equal 1, @family.budgets.where(start_date: Date.current.beginning_of_month).count,
+      "the period's budget is reused, not duplicated"
+  end
+
   test "a liability balance flips sign, an asset balance does not" do
     rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
     rows[:accounts] = [
