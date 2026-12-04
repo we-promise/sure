@@ -52,11 +52,14 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   end
 
   # The one block of text the generator inserted between `before` and `after`.
+  # The suffix stops where the prefix ends: a block inserted after one of the same
+  # shape would otherwise lend its last lines to the suffix.
   def inserted_text(before, after)
     old_lines = before.lines
     new_lines = after.lines
     prefix = old_lines.zip(new_lines).take_while { |a, b| a == b }.size
     suffix = old_lines.reverse.zip(new_lines.reverse).take_while { |a, b| a == b }.size
+    suffix = [ suffix, old_lines.size - prefix ].min
     new_lines[prefix...(new_lines.size - suffix)].join
   end
 
@@ -737,7 +740,28 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
       end
 
       assert_includes section, "@gocardless_items"
-      Object.new.instance_eval(ActionView::Template::Handlers::ERB::Erubi.new(section).src)
+      view = Object.new.tap { |object| object.instance_variable_set(:@output_buffer, ActionView::OutputBuffer.new) }
+      view.instance_eval(ActionView::Template::Handlers::ERB::Erubi.new(section).src)
+    end
+  end
+
+  # A provider generated earlier leaves a section of the same shape just above the
+  # new one, which must not change the text found as the new section.
+  test "the code added to /accounts is found whole after another provider's section" do
+    Dir.mktmpdir do |dir|
+      path = "app/views/accounts/index.html.erb"
+      original = Rails.root.join(path).read
+      FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+
+      add_section = lambda do |view, provider|
+        File.write(File.join(dir, path), view)
+        Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ provider ]).update_accounts_index_view } }
+        File.read(File.join(dir, path))
+      end
+      alone = inserted_text(original, add_section.call(original, "gocardless"))
+      with_my_bank = add_section.call(original, "my_bank")
+
+      assert_equal alone, inserted_text(with_my_bank, add_section.call(with_my_bank, "gocardless"))
     end
   end
 
