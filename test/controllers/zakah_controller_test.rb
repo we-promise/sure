@@ -88,6 +88,26 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-zakah-step=nisab] a[href=?]", "https://www.islamweb.net/en/fatwa/470932/"
   end
 
+  test "a page with missing price history queues its import without waiting" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    assert_enqueued_with(job: Zakah::PriceHistoryImportJob) { get zakah_path }
+
+    assert_response :success
+  end
+
+  test "while price history downloads, step 4 says so instead of listing missing prices" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    Zakah::PriceHistory.any_instance.stubs(:import_if_missing).returns(true)
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-nisab=preparing]", text: /#{Regexp.escape(I18n.t("zakah.nisab.preparing.title"))}/
+    assert_select "[data-zakah-nisab=preparing] a[href=?]", zakah_path
+    assert_select "[data-zakah-step=nisab]", text: /#{Regexp.escape(I18n.t("zakah.gaps.missing_metal_quote"))}/, count: 0
+  end
+
   test "a completed hawl values wealth and nisab on its anniversary" do
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
     anniversary = 10.days.ago.to_date

@@ -12,6 +12,10 @@ en:
       grams_value: "· %{grams} g: %{amount}"
       no_price: No price for this date
       per_gram: "%{price} per gram"
+      preparing:
+        message: Gold, silver and exchange rate history is downloading. Reload the page in a minute.
+        reload: Reload
+        title: Preparing your price history…
       quoted_on: "(price of %{date})"
       threshold:
         gold: The nisab is %{amount}, valued in gold.

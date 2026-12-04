@@ -1,4 +1,4 @@
-<%# locals: (nisab:, comparison:, metal_quotes:, rules:) %>
+<%# locals: (nisab:, comparison:, metal_quotes:, rules:, preparing_prices: false) %>
 <% values = { gold: nisab.gold, silver: nisab.silver } %>
 <%= render "zakah/step", key: "nisab", number: 4, title: t("zakah.nisab.title"), sources: rules.nisab.sources do %>
   <p class="text-sm text-secondary"><%= t("zakah.nisab.explanation") %></p>
@@ -32,5 +32,12 @@
     </p>
   <% end %>
 
-  <%= render "zakah/gaps", gaps: (nisab.gaps + comparison.gaps).uniq %>
+  <% if preparing_prices %>
+    <div data-zakah-nisab="preparing" class="space-y-2">
+      <%= render DS::Alert.new(title: t("zakah.nisab.preparing.title"), message: t("zakah.nisab.preparing.message"), variant: :info) %>
+      <%= render DS::Link.new(text: t("zakah.nisab.preparing.reload"), href: zakah_path, variant: :secondary, icon: "refresh-cw") %>
+    </div>
+  <% end %>
+
+  <%= render "zakah/gaps", gaps: zakah_gaps_to_show((nisab.gaps + comparison.gaps).uniq, preparing_prices: preparing_prices) %>
 <% end %>
