@@ -17,7 +17,7 @@ Sidekiq worker, PostgreSQL and Redis, with Caddy in front for HTTPS.
    ```
 
 2. Keep `compose.yml` as it is and put your changes in a `compose.override.yml` beside it. This one publishes the
-   app on `127.0.0.1` only (any free port), tells Rails it is served over HTTPS, requires your own
+   app on `127.0.0.1` only (`PORT` from `.env`, 8121 otherwise), tells Rails it is served over HTTPS, requires your own
    `SECRET_KEY_BASE` and passes your own encryption keys (see
    [Encrypting sensitive data](docker.md#encrypting-sensitive-data)):
 
@@ -32,7 +32,7 @@ Sidekiq worker, PostgreSQL and Redis, with Caddy in front for HTTPS.
    services:
      web:
        ports: !override
-         - "127.0.0.1:8121:3000"
+         - "127.0.0.1:${PORT:-8121}:3000"
        environment: *sure_env
      worker:
        environment: *sure_env
@@ -52,12 +52,13 @@ Sidekiq worker, PostgreSQL and Redis, with Caddy in front for HTTPS.
 4. Once the app answers, run the encryption conversion once, as described in
    [Encrypting data stored without encryption](docker.md#encrypting-data-stored-without-encryption): until then,
    2026.11.30 logs a `[SECURITY]` warning at each start, even on a new instance with its own keys. Go on only if each
-   report shows `"ok":true` and `"failed_count":0`:
+   report shows `"ok":true` and `"failed_count":0`. On a failure the sequence stops with the app stopped: the
+   report's `failed_samples` name the rows at fault, and the command is safe to run again.
 
    ```bash
-   docker compose stop web worker
-   docker compose run --rm web bin/rails "security:backfill_encryption[100,1]"
-   docker compose run --rm web bin/rails "security:backfill_encryption[100,0]"
+   docker compose stop web worker &&
+   docker compose run --rm web bin/rails "security:backfill_encryption[100,1]" &&
+   docker compose run --rm web bin/rails "security:backfill_encryption[100,0]" &&
    docker compose up -d
    ```
 
@@ -78,10 +79,14 @@ Sidekiq worker, PostgreSQL and Redis, with Caddy in front for HTTPS.
 Use the `backup` service of the Compose file, as described in
 [Backups, upgrades and rollbacks](docker.md#backups-upgrades-and-rollbacks): `docker compose run --rm backup create`
 takes a backup now, and `docker compose --profile backup up -d backup` takes one every day. Keep `.env` with them:
-without its keys, the encrypted data cannot be read.
+without its keys, the encrypted data cannot be read. In 2026.11.30, `backup restore` drops the live database before
+loading the dump: stop `web` and `worker`, check that the disk has room for the dump, and keep another copy of the
+backup off the server.
 
 To update, download the new release's `compose.example.yml` as `compose.yml`, set `SURE_IMAGE_TAG` in `.env` to it,
-then run `docker compose pull web worker` and `docker compose up -d`.
+then run `docker compose pull web worker` and `docker compose up -d`. Compare the `db` service before replacing the file:
+the next releases move to PostgreSQL 18, with a new image and data mount, so keep the `db` service of your current
+file or follow [PostgreSQL major version upgrades](docker.md#postgresql-major-version-upgrades) first.
 
 A full walkthrough, with a restore and an upgrade tested on a Simafri VPS, is in the
 [Simafri guide for Sure](https://www.simafri.com/en/guides/self-host-sure/).
