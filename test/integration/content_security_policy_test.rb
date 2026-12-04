@@ -52,6 +52,32 @@ class ContentSecurityPolicyTest < ActionDispatch::IntegrationTest
     ActionController::Base.perform_caching, ActionController::Base.cache_store = original
   end
 
+  test "a signed-in request without the session cookie still gets a nonce" do
+    sign_in users(:family_admin)
+    cookies.delete(Rails.application.config.session_options[:key])
+
+    get root_path
+    assert_response :success
+
+    nonce = csp_directive("script-src").grep(/\A'nonce-/).sole[/\A'nonce-(.*)'\z/, 1]
+    assert_match(/\A[0-9a-f]{32}\z/, nonce)
+
+    inline_scripts = assert_select "script:not([src])"
+    assert_select "script:not([src])[nonce=?]", nonce, count: inline_scripts.size
+  end
+
+  test "the nonce stays the same across requests in one session" do
+    sign_in users(:family_admin)
+
+    nonces = 2.times.map do
+      get root_path
+      response.headers["Content-Security-Policy"][/'nonce-([0-9a-f]+)'/, 1]
+    end
+
+    assert nonces.first.present?
+    assert_equal nonces.first, nonces.last
+  end
+
   test "allows every Plaid API host whatever environment PLAID_ENV names" do
     # The effective Plaid environment can come from Settings > Providers or
     # PLAID_EU_ENV, so the policy must not depend on PLAID_ENV alone.
