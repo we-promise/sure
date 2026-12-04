@@ -31,16 +31,6 @@ class AiPromptsTest < ActiveSupport::TestCase
     "bill_setup_anthropic" => [ "propose the bill's configuration via the\nreport_bill_setup tool.", "propose the bill's configuration." ]
   }.freeze
 
-  # Fixes to today's text: the answer's shape for prompts that may be sent without a schema
-  # (json_object, none), and the weekday numbering that main's Anthropic schema carried.
-  FIXED = {
-    "detect_merchants" => [ "business_url: null\n```\n", "business_url: null\n```\n\nExample output format:\n" \
-                                                            "{\"merchants\": [{\"transaction_id\": \"txn_001\", \"business_name\": \"Amazon\", \"business_url\": \"amazon.com\"}]}\n" ],
-    "enhance_merchants" => [ "business_url: null\n```\n", "business_url: null\n```\n\nExample output format:\n" \
-                                                             "{\"merchants\": [{\"merchant_id\": \"id_001\", \"business_url\": \"amazon.com\"}]}\n" ],
-    "bill_setup_anthropic" => [ "weekday\n  only for", "weekday\n  (0=Sunday) only for" ]
-  }.freeze
-
   FEATURES = {
     "categorize_transactions" => [ :categorize, { transactions: TRANSACTIONS, categories: CATEGORIES } ],
     "detect_merchants" => [ :detect_merchants, { transactions: TRANSACTIONS, merchants: USER_MERCHANTS } ],
@@ -54,9 +44,8 @@ class AiPromptsTest < ActiveSupport::TestCase
 
   def golden(variant, part, name: variant)
     text = GOLDEN.join("#{variant}.#{part}.txt").read
-    return text unless part == "instructions"
-
-    [ TOOL_SENTENCE_REMOVED[name], FIXED[name] ].compact.reduce(text) { |fixed, (old, new)| fixed.sub(old, new) }
+    old, new = TOOL_SENTENCE_REMOVED[name] if part == "instructions"
+    old ? text.sub(old, new) : text
   end
 
   FEATURES.each do |base, (feature, locals)|

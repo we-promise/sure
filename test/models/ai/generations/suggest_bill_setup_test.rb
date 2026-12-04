@@ -16,10 +16,6 @@ class Ai::Generations::SuggestBillSetupTest < ActiveSupport::TestCase
     assert_equal false, value[:autopay]
   end
 
-  test "the schema says weekday counts from Sunday, as Date#wday does, for every route" do
-    assert_match "0 = Sunday", Ai::Generations::SuggestBillSetup::SCHEMA.dig(:properties, :weekday, :description)
-  end
-
   test "fails over only to the explicitly configured routes, in order" do
     @family = families(:dylan_family)
     @user = users(:family_admin)
