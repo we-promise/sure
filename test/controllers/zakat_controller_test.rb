@@ -39,7 +39,7 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[dir=rtl]", 0
     assert_select "link[href*='zakat_glass']", 0
-    assert_no_match(/[؀-ۿ]/, response.body.gsub(/<script.*?</script>/m, ""))
+    assert_no_match(/[؀-ۿ]/, response.body.gsub(%r{<script.*?</script>}m, ""))
     assert_match "Zakat", response.body
   end
 
