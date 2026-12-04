@@ -1,10 +1,25 @@
-<%= render DS::Dialog.new(disable_frame: !turbo_frame_request?) do |dialog| %>
+<%= render DS::Dialog.new(width: "lg", disable_frame: !turbo_frame_request?) do |dialog| %>
   <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
   <% dialog.with_body do %>
-    <%= styled_form_with url: zakah_debts_path, method: :patch, data: { turbo_frame: :_top } do %>
+    <%= styled_form_with url: zakah_debts_path, method: :patch, class: "space-y-4", data: { turbo_frame: :_top } do |form| %>
+      <% if @invalid_setting %>
+        <%= render DS::Alert.new(variant: :error, message: t(".invalid", account: @invalid_setting.account.name,
+              errors: @invalid_setting.errors.full_messages.to_sentence)) %>
+      <% end %>
+
+      <% if !@surplus_first %>
+        <p class="text-sm text-secondary"><%= t(".no_offsets") %></p>
+      <% elsif @settings.empty? %>
+        <p class="text-sm text-secondary"><%= t(".empty") %></p>
+      <% else %>
+        <%= render "zakah/debts/table", form: form, settings: @settings %>
+      <% end %>
+
       <div class="flex justify-end gap-2">
         <%= render DS::Button.new(text: t("shared.cancel"), type: :button, variant: :secondary, data: { action: "DS--dialog#close" }) %>
-        <%= render DS::Button.new(text: t("zakah.save"), type: :submit) %>
+        <% if @settings.any? %>
+          <%= render DS::Button.new(text: t("zakah.save"), type: :submit) %>
+        <% end %>
       </div>
     <% end %>
   <% end %>

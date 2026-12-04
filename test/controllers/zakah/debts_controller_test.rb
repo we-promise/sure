@@ -68,25 +68,101 @@ class Zakah::DebtsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog form[action=?]", zakah_debts_path
   end
 
-  test "update changes nothing and returns to the zakah page" do
-    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
-    setting = ZakahSetting.create!(user: @user, hawl_start_on: Date.new(2026, 1, 1))
-    row = ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: false)
+  test "edit asks about ticked exempt assets only" do
+    enable_zakah
+    tick(:vehicle)
+    tick(:property, asset_kind: "not_for_resale")
+    tick(:depository)
+    tick(:credit_card)
+    tick(:other_asset, asset_kind: "worn_jewelry", included: false)
 
-    assert_no_difference([ "ZakahSetting.count", "ZakahAccountSetting.count" ]) do
-      patch zakah_debts_path, params: { zakah_setting: { hawl_start_on: "2025-01-01" },
-                                           zakah_account_setting: { included: true } }
+    get edit_zakah_debts_path
+
+    assert_select "select[name=?]", "accounts[#{accounts(:vehicle).id}][debt_offset]"
+    assert_select "select[name=?]", "accounts[#{accounts(:property).id}][debt_offset]"
+    [ :depository, :credit_card, :other_asset ].each do |name|
+      assert_select "select[name=?]", "accounts[#{accounts(name).id}][debt_offset]", count: 0
     end
+  end
+
+  test "update saves the offset and nothing else" do
+    enable_zakah
+    setting = tick(:vehicle)
+
+    patch zakah_debts_path, params: { accounts: { accounts(:vehicle).id => { debt_offset: "surplus", included: "0", asset_kind: "for_resale" } } }
 
     assert_redirected_to zakah_path
+    assert_equal I18n.t("zakah.debts.update.saved"), flash[:notice]
     setting.reload
-    row.reload
-    assert_equal Date.new(2026, 1, 1), setting.hawl_start_on
-    assert_equal "islamweb", setting.madhab
-    assert_equal false, row.included
+    assert_equal "surplus", setting.debt_offset
+    assert setting.included
+    assert_nil setting.asset_kind
+  end
+
+  test "update rejects any other account" do
+    enable_zakah
+    tick(:depository)
+
+    patch zakah_debts_path, params: { accounts: { accounts(:depository).id => { debt_offset: "surplus" } } }
+    assert_response :not_found
+    assert_nil ZakahAccountSetting.find_by!(account: accounts(:depository)).debt_offset
+
+    member = users(:family_member)
+    member.update!(preferences: (member.preferences || {}).merge("preview_features_enabled" => true, "zakah_enabled" => true))
+    sign_in member
+    patch zakah_debts_path, params: { accounts: { accounts(:investment).id => { debt_offset: "surplus" } } }
+    assert_response :not_found
+  end
+
+  test "a madhab that doesn't set debt against surplus asks nothing" do
+    enable_zakah
+    tick(:vehicle)
+    Zakah::Madhabs::Islamweb.any_instance.stubs(:debts).returns(Zakah::Ruling.new(value: { method: :full }, sources: []))
+
+    get edit_zakah_debts_path
+    assert_select "p", text: I18n.t("zakah.debts.edit.no_offsets")
+    assert_select "select", count: 0
+
+    patch zakah_debts_path, params: { accounts: { accounts(:vehicle).id => { debt_offset: "surplus" } } }
+    assert_response :not_found
+  end
+
+  test "a share revoked while saving gives 404 and names nothing" do
+    enable_zakah
+    tick(:vehicle)
+    invalid = ZakahAccountSetting.new(user: @user, account: accounts(:vehicle))
+    invalid.errors.add(:account, :inaccessible)
+    ZakahAccountSetting.any_instance.stubs(:update!).raises(ActiveRecord::RecordInvalid.new(invalid))
+
+    patch zakah_debts_path, params: { accounts: { accounts(:vehicle).id => { debt_offset: "surplus" } } }
+
+    assert_response :not_found
+    assert_not_includes response.body, accounts(:vehicle).name
+  end
+
+  test "an invalid answer re-renders the form" do
+    enable_zakah
+    tick(:vehicle)
+    invalid = ZakahAccountSetting.new(user: @user, account: accounts(:vehicle))
+    invalid.errors.add(:debt_offset, :inclusion)
+    ZakahAccountSetting.any_instance.stubs(:update!).raises(ActiveRecord::RecordInvalid.new(invalid))
+
+    patch zakah_debts_path, params: { accounts: { accounts(:vehicle).id => { debt_offset: "surplus" } } }
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, accounts(:vehicle).name
+    assert_includes response.body, ERB::Util.html_escape(invalid.errors.full_messages.to_sentence)
   end
 
   private
+    def enable_zakah
+      set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    end
+
+    def tick(name, **attrs)
+      ZakahAccountSetting.create!(user: @user, account: accounts(name), included: true, **attrs)
+    end
+
     def assert_leaves_frame(alert)
       assert_response :success
       assert_select "turbo-frame#modal turbo-stream[action=redirect][target=?]", root_path

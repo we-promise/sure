@@ -45,8 +45,8 @@ class Zakah::NetWealthTest < ActiveSupport::TestCase
     assert_empty line.gaps
     assert_equal usd(5000), result.zakatable_total
     assert_empty result.total_gaps
-    assert_equal({ zakatable_total: [] }, result.amount_gaps)
-    assert_equal [ Zakah::Gap::NOT_BUILT ], result.gaps
+    assert_equal({ zakatable_total: [], eligible_debt: [], surplus_assets: [] }, result.amount_gaps)
+    assert_empty result.gaps
   end
 
   test "a past date reads the latest row on or before it" do
@@ -491,13 +491,242 @@ class Zakah::NetWealthTest < ActiveSupport::TestCase
     assert_equal [ Zakah::Gap.new(reason: :unclassified_asset, subject: other) ], @subject.on(@day).lines.sole.gaps
   end
 
-  test "a ticked liability isn't read yet" do
-    tick(accounts(:credit_card))
+  test "eligible debt is the ticked liabilities, due and deferred alike" do
+    [ [ :credit_card, 1000 ], [ :loan, 5000 ], [ :other_liability, 200 ] ].each do |name, amount|
+      tick(accounts(name))
+      create_balance(account: accounts(name), date: @day, balance: amount)
+    end
 
     result = @subject.on(@day)
 
-    assert_empty result.lines
+    assert_equal usd(6_200), result.eligible_debt
+    assert(result.debt_lines.all? { |line| line.treatment == :debt && line.ruling_key.nil? })
+    assert_not_includes result.gaps, Zakah::Gap::NOT_BUILT
+
+    ZakahAccountSetting.find_by!(account: accounts(:other_liability)).update!(included: false)
+    assert_equal usd(6_000), @subject.on(@day).eligible_debt
+  end
+
+  test "a liability in credit adds nothing" do
+    tick(accounts(:credit_card))
+    create_balance(account: accounts(:credit_card), date: @day, balance: -50)
+
+    result = @subject.on(@day)
+
+    assert_equal usd(0), result.eligible_debt
+    assert_equal usd(-50), result.lines.sole.value
+  end
+
+  test "an overdraft is debt, not a negative asset" do
+    tick(@depository)
+    tick(accounts(:credit_card))
+    create_balance(account: @depository, date: @day, balance: -200)
+    create_balance(account: accounts(:credit_card), date: @day, balance: 1000)
+
+    result = @subject.on(@day)
+
     assert_equal usd(0), result.zakatable_total
+    assert_equal usd(1_200), result.eligible_debt
+    card, overdrawn = result.owed_lines
+    assert_equal [ usd(1_000), :debt ], [ card.value, card.treatment ]
+    assert_equal [ usd(200), :overdrawn, nil ], [ overdrawn.value, overdrawn.treatment, overdrawn.ruling_key ]
+    assert_equal usd(-200), result.lines.find { |line| line.account == @depository }.value
+  end
+
+  test "an overdraft alone shows as owed" do
+    tick(@depository)
+    create_balance(account: @depository, date: @day, balance: -200)
+
+    result = @subject.on(@day)
+
+    assert_equal usd(200), result.eligible_debt
+    assert_empty result.debt_lines
+    assert_equal 1, result.owed_lines.size
+  end
+
+  test "an asset whose value is unknown leaves the debt unknown" do
+    account = eur_account
+    tick(account)
+    tick(accounts(:credit_card))
+    create_balance(account: account, date: @day, balance: 1000)
+    create_balance(account: accounts(:credit_card), date: @day, balance: 1000)
+
+    result = @subject.on(@day)
+
+    assert_nil result.eligible_debt
+    assert_includes result.amount_gaps[:eligible_debt], Zakah::Gap.new(reason: :missing_fx_rate, subject: account, on: @day)
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day, rate: 1)
+    assert_equal usd(1_000), @subject.on(@day).eligible_debt
+  end
+
+  test "with no debt, a surplus asset's unknown value doesn't hold up the estimate" do
+    tick(@depository)
+    create_balance(account: @depository, date: @day, balance: 20_000)
+    vehicle = @user.family.accounts.create!(owner: @user, name: "Euro car", currency: "EUR", balance: 0, accountable: Vehicle.new)
+    setting = tick(vehicle, debt_offset: "surplus")
+    create_balance(account: vehicle, date: @day, balance: 10_000)
+    rules = Zakah::Madhabs::Islamweb.new
+
+    result = @subject.on(@day)
+
+    assert_equal [ Zakah::Gap.new(reason: :missing_fx_rate, subject: vehicle, on: @day) ], result.lines.find { |line| line.account == vehicle }.gaps
+    assert_nil result.surplus_assets
+    assert_equal usd(0), result.eligible_debt
+    assert_empty result.gaps
+    net = Zakah::Calculator.net(result, rules: rules)
+    assert_equal [ usd(0), usd(0), usd(20_000) ], [ net.deductible.amount, net.surplus_applied.amount, net.net.amount ]
+
+    setting.update!(debt_offset: nil)
+    net = Zakah::Calculator.net(@subject.on(@day), rules: rules)
+    assert_equal [ usd(0), usd(0), usd(20_000) ], [ net.deductible.amount, net.surplus_applied.amount, net.net.amount ]
+
+    tick(accounts(:credit_card))
+    create_balance(account: accounts(:credit_card), date: @day, balance: 1000)
+    setting.update!(debt_offset: "surplus")
+    net = Zakah::Calculator.net(@subject.on(@day), rules: rules)
+    gap = Zakah::Gap.new(reason: :missing_fx_rate, subject: vehicle, on: @day)
+    assert_equal [ [ gap ], [ gap ], [ gap ] ], [ net.deductible.gaps, net.surplus_applied.gaps, net.net.gaps ]
+  end
+
+  test "an asset under review leaves the net unknown but the deduction known" do
+    investment = accounts(:investment)
+    investment.accountable.update!(subtype: "401k")
+    tick(@depository)
+    tick(investment)
+    tick(accounts(:credit_card))
+    tick(accounts(:vehicle), debt_offset: "surplus")
+    create_balance(account: @depository, date: @day, balance: 5000)
+    create_balance(account: investment, date: @day, balance: 1000, cash_balance: 0)
+    create_balance(account: accounts(:credit_card), date: @day, balance: 1000)
+    create_balance(account: accounts(:vehicle), date: @day, balance: 18_000)
+
+    net = Zakah::Calculator.net(@subject.on(@day), rules: Zakah::Madhabs::Islamweb.new)
+
+    assert_equal [ Zakah::Gap.new(reason: :needs_review, subject: investment) ], net.net.gaps
+    assert_equal usd(0), net.deductible.amount
+    assert_equal usd(1_000), net.surplus_applied.amount
+  end
+
+  test "a non-USD family's figures stay in its currency through the calculator" do
+    @user.family.update_column(:currency, "EUR")
+    tick(@depository)
+    tick(accounts(:credit_card))
+    tick(accounts(:vehicle), debt_offset: "surplus")
+    create_balance(account: @depository, date: @day, balance: 20_000)
+    create_balance(account: accounts(:credit_card), date: @day, balance: 15_000)
+    create_balance(account: accounts(:vehicle), date: @day, balance: 10_000)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "EUR", date: @day, rate: 0.5)
+    eur = ->(amount) { Money.new(amount, "EUR") }
+
+    b = @subject.on(@day)
+    net = Zakah::Calculator.net(b, rules: Zakah::Madhabs::Islamweb.new)
+
+    assert_equal [ eur.(10_000), eur.(7_500), eur.(5_000) ], [ b.zakatable_total, b.eligible_debt, b.surplus_assets ]
+    assert_equal [ eur.(2_500), eur.(5_000), eur.(7_500) ], [ net.deductible.amount, net.surplus_applied.amount, net.net.amount ]
+
+    @user.family.update_column(:currency, nil)
+    net = Zakah::Calculator.net(@subject.on(@day), rules: Zakah::Madhabs::Islamweb.new)
+    assert_equal usd(15_000), net.net.amount
+  end
+
+  test "surplus is set against debt, personal need never" do
+    tick(accounts(:vehicle), debt_offset: "surplus")
+    tick(accounts(:property), asset_kind: "not_for_resale", debt_offset: "personal_need")
+    tick(accounts(:credit_card))
+    create_balance(account: accounts(:vehicle), date: @day, balance: 18_000)
+    create_balance(account: accounts(:property), date: @day, balance: 550_000)
+    create_balance(account: accounts(:credit_card), date: @day, balance: 1000)
+
+    result = @subject.on(@day)
+
+    assert_equal usd(18_000), result.surplus_assets
+    assert_equal [ accounts(:vehicle) ], result.surplus_lines.map(&:account)
+    net = Zakah::Calculator.net(result, rules: Zakah::Madhabs::Islamweb.new)
+    assert_equal usd(1_000), net.surplus_applied.amount
+    assert_equal usd(0), net.deductible.amount
+  end
+
+  test "an untagged exempt asset is asked about only when there is debt" do
+    vehicle = accounts(:vehicle)
+    tick(vehicle)
+    create_balance(account: vehicle, date: @day, balance: 18_000)
+
+    result = @subject.on(@day)
+    assert_empty result.lines.sole.gaps
+    assert_equal usd(0), result.surplus_assets
+
+    tick(accounts(:credit_card))
+    create_balance(account: accounts(:credit_card), date: @day, balance: 1000)
+    result = @subject.on(@day)
+
+    gap = Zakah::Gap.new(reason: :missing_debt_offset, subject: vehicle)
+    assert_includes result.lines.find { |line| line.account == vehicle }.gaps, gap
+    assert_nil result.surplus_assets
+    assert_includes result.gaps, gap
+    assert_equal 1, result.lines_missing(:missing_debt_offset)
+  end
+
+  test "unknown debt still asks about untagged assets" do
+    card = @user.family.accounts.create!(owner: @user, name: "Euro card", currency: "EUR", balance: 0, accountable: CreditCard.new)
+    tick(card)
+    tick(accounts(:vehicle))
+    create_balance(account: card, date: @day, balance: 100)
+    create_balance(account: accounts(:vehicle), date: @day, balance: 18_000)
+
+    result = @subject.on(@day)
+
+    assert_nil result.eligible_debt
+    assert_equal 1, result.lines_missing(:missing_debt_offset)
+  end
+
+  test "zakatable or unvalued assets are never surplus" do
+    tick(accounts(:property), asset_kind: "for_resale", debt_offset: "surplus")
+    tick(accounts(:investment), debt_offset: "surplus")
+    create_balance(account: accounts(:property), date: @day, balance: 1000)
+    create_balance(account: accounts(:investment), date: @day, balance: 1000, cash_balance: 0)
+
+    result = @subject.on(@day)
+
+    assert_empty result.surplus_lines
+    assert(result.lines.find { |line| line.account == accounts(:property) }.counted?)
+  end
+
+  test "the debt method decides which gaps count" do
+    full = OpenStruct.new(assets: Zakah::Madhabs::Islamweb.new.assets, debts: Zakah::Ruling.new(value: { method: :full }, sources: []))
+    none = OpenStruct.new(assets: Zakah::Madhabs::Islamweb.new.assets, debts: Zakah::Ruling.new(value: { method: :none }, sources: []))
+    tick(accounts(:vehicle))
+    tick(accounts(:credit_card))
+    create_balance(account: accounts(:vehicle), date: @day, balance: 18_000)
+    create_balance(account: accounts(:credit_card), date: @day, balance: 1000)
+    assert_equal 0, Zakah::NetWealth.new(@user, rules: full).on(@day).lines_missing(:missing_debt_offset)
+
+    ZakahAccountSetting.find_by!(account: accounts(:vehicle)).update!(debt_offset: "surplus")
+    euro = @user.family.accounts.create!(owner: @user, name: "Euro car", currency: "EUR", balance: 0, accountable: Vehicle.new)
+    tick(euro, debt_offset: "surplus")
+    create_balance(account: euro, date: @day, balance: 100)
+    gap = Zakah::Gap.new(reason: :missing_fx_rate, subject: euro, on: @day)
+    assert_not_includes Zakah::NetWealth.new(@user, rules: full).on(@day).gaps, gap
+
+    card = @user.family.accounts.create!(owner: @user, name: "Euro card", currency: "EUR", balance: 0, accountable: CreditCard.new)
+    tick(card)
+    create_balance(account: card, date: @day, balance: 100)
+    result = Zakah::NetWealth.new(@user, rules: none).on(@day)
+    assert_nil result.eligible_debt
+    assert_not_includes result.gaps, Zakah::Gap.new(reason: :missing_fx_rate, subject: card, on: @day)
+  end
+
+  test "the issue's example end to end" do
+    tick(@depository)
+    tick(accounts(:credit_card))
+    tick(accounts(:vehicle), debt_offset: "surplus")
+    create_balance(account: @depository, date: @day, balance: 20_000)
+    create_balance(account: accounts(:credit_card), date: @day, balance: 15_000)
+    create_balance(account: accounts(:vehicle), date: @day, balance: 10_000)
+
+    net = Zakah::Calculator.net(@subject.on(@day), rules: Zakah::Madhabs::Islamweb.new)
+
+    assert_equal [ usd(15_000), usd(5_000), usd(10_000) ], [ net.net.amount, net.deductible.amount, net.surplus_applied.amount ]
   end
 
   test "between has one key per day" do
@@ -513,6 +742,10 @@ class Zakah::NetWealthTest < ActiveSupport::TestCase
     tick(account)
     create_balance(account: account, date: @day - 3, balance: 1000)
     create_balance(account: account, date: @day + 2, balance: 2000)
+    tick(accounts(:credit_card))
+    tick(accounts(:vehicle), debt_offset: "surplus")
+    create_balance(account: accounts(:credit_card), date: @day - 1, balance: 300)
+    create_balance(account: accounts(:vehicle), date: @day + 1, balance: 500)
     [ [ -1, 1.1 ], [ 1, 1.2 ], [ 3, 1.3 ] ].each do |offset, rate|
       ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day + offset, rate: rate)
     end

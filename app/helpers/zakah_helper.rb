@@ -23,4 +23,10 @@ module ZakahHelper
   # The fatwas behind a line's ruling. A debt has none of its own: the debts
   # step cites the madhab's debt ruling.
   def zakah_line_sources(line, rules) = line.ruling_key ? rules.assets.fetch(line.ruling_key).sources : []
+
+  def zakah_surplus_first?(rules) = rules.debts.value.fetch(:method) == :surplus_first
+
+  def zakah_debt_offset_options
+    ZakahAccountSetting::DEBT_OFFSETS.map { |offset| [ t("zakah.debt_offsets.#{offset}"), offset ] }
+  end
 end

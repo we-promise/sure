@@ -12,6 +12,7 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 0, surplus: 10_000), rules: @islamweb)
 
     assert_equal usd(0), net.deductible.amount
+    assert_equal usd(0), net.surplus_applied.amount
     assert_equal usd(20_000), net.net.amount
   end
 
@@ -19,6 +20,7 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 8_000, surplus: 10_000), rules: @islamweb)
 
     assert_equal usd(0), net.deductible.amount
+    assert_equal usd(8_000), net.surplus_applied.amount
     assert_equal usd(20_000), net.net.amount
   end
 
@@ -26,6 +28,7 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 15_000, surplus: 10_000), rules: @islamweb)
 
     assert_equal usd(5_000), net.deductible.amount
+    assert_equal usd(10_000), net.surplus_applied.amount
     assert_equal usd(15_000), net.net.amount
   end
 
@@ -40,6 +43,7 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 15_000, surplus: 10_000), rules: rules(:full))
 
     assert_equal usd(15_000), net.deductible.amount
+    assert_equal usd(0), net.surplus_applied.amount
     assert_equal usd(5_000), net.net.amount
   end
 
@@ -47,6 +51,7 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 15_000, surplus: 10_000), rules: rules(:none))
 
     assert_equal usd(0), net.deductible.amount
+    assert_equal usd(0), net.surplus_applied.amount
     assert_equal usd(20_000), net.net.amount
   end
 
@@ -91,6 +96,7 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     assert_nil net.net.amount
     assert_equal [ @gap ], net.deductible.gaps
     assert_equal [ @gap ], net.net.gaps
+    assert_equal [ @gap ], net.surplus_applied.gaps
   end
 
   test "a missing amount without a reason is incomplete, not an error" do
@@ -99,6 +105,56 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     expected = [ Zakah::Gap.new(reason: :missing_amount, subject: :eligible_debt) ]
     assert_nil net.deductible.amount
     assert_nil net.net.amount
+    assert_equal expected, net.deductible.gaps
+    assert_equal expected, net.net.gaps
+  end
+
+  test "required fields per method" do
+    assert_equal %i[zakatable_total eligible_debt surplus_assets], Zakah::Calculator.required_fields(:surplus_first)
+    assert_equal %i[zakatable_total eligible_debt], Zakah::Calculator.required_fields(:full)
+    assert_equal %i[zakatable_total], Zakah::Calculator.required_fields(:none)
+    assert_equal %i[zakatable_total eligible_debt], Zakah::Calculator.required_fields(:surplus_first, eligible_debt: usd(0))
+    assert_equal %i[zakatable_total eligible_debt surplus_assets], Zakah::Calculator.required_fields(:surplus_first, eligible_debt: usd(1))
+    assert_raises(ArgumentError) { Zakah::Calculator.required_fields(:bogus) }
+  end
+
+  test "with no debt the surplus isn't read" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 0, surplus: nil), rules: @islamweb)
+
+    assert_equal usd(0), net.deductible.amount
+    assert_equal usd(0), net.surplus_applied.amount
+    assert_equal usd(20_000), net.net.amount
+    assert_empty net.deductible.gaps + net.surplus_applied.gaps + net.net.gaps
+  end
+
+  test "each figure takes only its own reasons" do
+    review = Zakah::Gap.new(reason: :needs_review)
+    unknown_total = breakdown(total: nil, debt: 1_000, surplus: 400, gaps: [ review ])
+      .with(amount_gaps: { zakatable_total: [ review ], eligible_debt: [], surplus_assets: [] })
+
+    net = Zakah::Calculator.net(unknown_total, rules: @islamweb)
+
+    assert_equal usd(600), net.deductible.amount
+    assert_equal usd(400), net.surplus_applied.amount
+    assert_nil net.net.amount
+    assert_equal [ review ], net.net.gaps
+
+    unknown_debt = breakdown(total: 20_000, debt: nil, surplus: 400, gaps: [ @gap ])
+      .with(amount_gaps: { zakatable_total: [], eligible_debt: [ @gap ], surplus_assets: [] })
+
+    net = Zakah::Calculator.net(unknown_debt, rules: @islamweb)
+
+    assert_equal [ @gap ], net.deductible.gaps
+    assert_equal [ @gap ], net.surplus_applied.gaps
+    assert_equal [ @gap ], net.net.gaps
+  end
+
+  test "with no amount known nothing is known" do
+    nothing = breakdown(total: nil, debt: nil, surplus: nil).with(earned_interest: nil, interest_owed: nil)
+
+    net = Zakah::Calculator.net(nothing, rules: rules(:none))
+
+    expected = [ Zakah::Gap.new(reason: :missing_amount, subject: :zakatable_total) ]
     assert_equal expected, net.deductible.gaps
     assert_equal expected, net.net.gaps
   end

@@ -16,6 +16,7 @@ en:
       before_history: "%{account}: its balance history starts on %{date}, and not from a recorded zero, so the days before are unknown."
       missing_amount: An amount the estimate needs is missing.
       missing_asset_kind: "%{account} needs a kind."
+      missing_debt_offset: "%{account}: say whether it meets a personal need or is surplus."
       missing_fx_rate: "%{account}: no exchange rate for %{date}."
       needs_gold_weight: "%{account} counts by its pure gold weight, which can't be entered yet."
       needs_review: "%{account} has no settled ruling and needs review."
@@ -33,9 +34,13 @@ en:
       value: Value
     needs_answers:
       choose_kinds: Choose kinds
+      choose_offsets: Answer for your debts
       kinds:
         one: 1 account needs a kind
         other: "%{count} accounts need a kind"
+      offsets:
+        one: 1 asset needs a personal need or surplus answer
+        other: "%{count} assets need a personal need or surplus answer"
       title: Some answers are missing
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.
     preference:
@@ -55,6 +60,7 @@ en:
       exempt: Not zakatable
       full_balance: Counted in full
       market_value: Counted at market value
+      overdrawn: Overdrawn
       pure_gold_weight: By pure gold weight
       review: Needs review
       unknown: No ruling yet
