@@ -1,4 +1,5 @@
 class ZakatReviewsController < ApplicationController
+  before_action :no_store
   before_action :require_preview_features!
   before_action :require_non_guest!, only: :create
   before_action :load_review, only: %i[show]

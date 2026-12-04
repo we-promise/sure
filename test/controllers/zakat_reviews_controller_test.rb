@@ -22,6 +22,8 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     @balance.update!(start_cash_balance: 8300, balance: 8300)
     get zakat_review_path(review)
     assert_response :success
+    assert_includes response.headers.fetch("Cache-Control"), "no-store"
+    assert_select "meta[name=turbo-cache-control][content=no-cache]"
     assert_select "h2", text: I18n.t("zakat.provisional")
     assert_equal 225, review.reload.snapshot.fetch("total").to_d
   end
