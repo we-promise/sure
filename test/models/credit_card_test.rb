@@ -1055,6 +1055,24 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_nil card.statement_summary(as_of: as_of, viewer: users(:family_admin)).estimated_interest
   end
 
+  test "a printed balance with balance records only after the cycle's first day leaves the interest unknown" do
+    card = interest_card(close_day: 13, due_day: 27)
+    charge(card.account, Date.new(2026, 7, 18), 100)
+    as_of = Date.new(2026, 7, 20)
+
+    assert_not_nil card.cycle_interest_money(last_close: Date.new(2026, 7, 15), as_of: as_of), "nothing printed: the days before the charge owed nothing"
+
+    stored_statement(card, period_end_on: Date.new(2026, 7, 15), closing_balance: 1200)
+
+    assert_nil card.cycle_interest_money(last_close: Date.new(2026, 7, 15), as_of: as_of)
+
+    from_first_day = interest_card(close_day: 13, due_day: 27)
+    charge(from_first_day.account, Date.new(2026, 7, 17), 100)
+    stored_statement(from_first_day, period_end_on: Date.new(2026, 7, 15), closing_balance: 1200)
+
+    assert_not_nil from_first_day.cycle_interest_money(last_close: Date.new(2026, 7, 15), as_of: as_of), "the opening record on the first day covers every day"
+  end
+
   test "a printed zero balance after a carried statement accrues nothing" do
     card = interest_card(close_day: 13, due_day: 27)
     stored_statement(card, period_end_on: Date.new(2026, 6, 15), closing_balance: 1200)
