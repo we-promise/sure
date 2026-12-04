@@ -1670,6 +1670,30 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(120, "USD"), cards["2026-07-09"].minimum_payment_for(statement)
   end
 
+  # Close day 13. A statement uploaded as closing on 17 Jun closes the June
+  # cycle late; a Plaid minimum dated before that close's tolerance (13 Jun)
+  # is the May statement's, and must not count for June.
+  test "a late uploaded close does not make a Plaid minimum from before the cycle current" do
+    travel_to Date.new(2026, 6, 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = %w[2026-06-10 2026-06-12 2026-06-13 2026-06-17].to_h do |issued_on|
+      card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_late_#{issued_on}"))
+      report_plaid_minimum(card, 120, issued_on: Date.parse(issued_on))
+      stored_statement(card, period_end_on: Date.new(2026, 6, 17), closing_balance: 2242.12)
+      [ issued_on, card.reload ]
+    end
+
+    assert_not cards["2026-06-10"].provider_reported_minimum?, "a minimum dated 10 Jun is May's"
+    assert_equal Money.new(44.84, "USD"), cards["2026-06-10"].minimum_payment_for(statement)
+    assert_not cards["2026-06-12"].provider_reported_minimum?, "a minimum dated 12 Jun is May's"
+    assert_equal Money.new(44.84, "USD"), cards["2026-06-12"].minimum_payment_for(statement)
+    assert cards["2026-06-13"].provider_reported_minimum?, "a minimum dated 13 Jun is June's"
+    assert_equal Money.new(120, "USD"), cards["2026-06-13"].minimum_payment_for(statement)
+    assert_equal Money.new(120, "USD"), cards["2026-06-17"].minimum_payment_for(statement)
+  end
+
   test "a percentage minimum can ask for a payment unless it is 0% with no floor" do
     card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
     assert_not card.percentage_minimum?, "no rule"
@@ -1883,6 +1907,25 @@ class CreditCardTest < ActiveSupport::TestCase
 
     card.update!(intro_apr_expires_on: "", after_intro_apr: "24.5")
     assert_equal BigDecimal("24.5"), card.reload.apr
+    assert_nil card.after_intro_apr
+  end
+
+  test "clearing the intro end date with an out-of-range step-up rate is refused and keeps the APR" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 1.99, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    { "-5" => :greater_than_or_equal_to, CreditCard::CREDIT_LIMIT_CEILING.to_s => :less_than }.each do |rate, kind|
+      assert_not card.update(intro_apr_expires_on: "", after_intro_apr: rate), "#{rate} should be refused"
+      assert card.errors.of_kind?(:after_intro_apr, kind), "#{rate} should be refused as #{kind}"
+
+      card.reload
+      assert_equal BigDecimal("1.99"), card.apr
+      assert_equal BigDecimal("22.9"), card.after_intro_apr
+      assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+    end
+
+    card.update!(intro_apr_expires_on: "", after_intro_apr: "0")
+    assert_equal BigDecimal("0"), card.reload.apr
     assert_nil card.after_intro_apr
   end
 
