@@ -7,7 +7,8 @@ Zakat::Result = Data.define(
   :rate,            # BigDecimal, 0.025 or 0.02577
   :hawl_start, :hawl_end, :days_remaining,
   :nisab,           # Nisab
-  :base,            # Money, zakatable base at the evaluation date
+  :base,            # Money, zakatable base on the as_of date
+  :hawl_base,       # Money, the base the amount is worked out on (year end, or the year's lowest under Shafi'i)
   :zakat_due,       # Money
   :zakat_advance,   # Money, optional early payment (always zero under Hanafi)
   :paid_total,      # Money
@@ -77,7 +78,7 @@ class Zakat::Result
       hawl_start: as_of - 354, hawl_end: as_of, days_remaining: 0,
       nisab: Nisab.new(amount: money.(5_584.5), standard: "gold", grams: 85, price_per_gram: money.(65.7),
                        price_date: as_of, price_source: "yahoo_finance", rule_id: "R1"),
-      base: money.(base), zakat_due: money.(due), zakat_advance: money.(advance),
+      base: money.(base), hawl_base: money.(min_base), zakat_due: money.(due), zakat_advance: money.(advance),
       paid_total: money.(100), remaining: money.(due - 100),
       lines: lines, deductions: deductions,
       warnings: [ Warning.new(code: :missing_installment, rule_id: "R20", account_id: nil) ],
