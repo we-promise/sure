@@ -56,7 +56,7 @@ module Syncable
   def sync_later(parent_sync: nil, window_start_date: nil, window_end_date: nil)
     Sync.transaction do
       with_lock do
-        sync = self.syncs.visible.first
+        sync = self.syncs.visible.ordered.first
         sync = nil if sync && !sync.take_request(window_start_date, window_end_date)
 
         if sync

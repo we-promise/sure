@@ -45,6 +45,22 @@ class SyncFullResyncConcurrencyTest < ActiveSupport::TestCase
     assert_equal "pending", sync.status
   end
 
+  # While a sync is being finalized, a request starts a new sync next to it.
+  # A further request must join that new sync rather than try the finalizing
+  # one again (the lowest id, which an unordered lookup returns first) and
+  # start a third.
+  test "a second request while a sync is being finalized joins the new sync" do
+    running = Sync.create!(
+      id: "00000000-0000-0000-0000-000000000001", syncable: @account,
+      status: "syncing", created_at: 1.minute.ago)
+
+    first, second = while_finalizing(running) { [ @account.sync_later, @account.sync_later ] }
+
+    assert_not_equal running, first
+    assert_equal first, second
+    assert_equal 2, Sync.where(syncable: @account).count
+  end
+
   # The job starting a pending sync locks its row; a request that waited for
   # that lock would widen the window of a sync that already started.
   test "a request reaching before a sync that is being started gets a new sync" do
