@@ -212,13 +212,13 @@ class MoneyMoneyImport < Import
   # conflict is reported by name — and nothing is written until it is resolved.
   def reject_duplicate_new_accounts!(decisions)
     conflicting = decisions.select do |mapping, disposition, _target|
-      disposition == "new" && mapping.iban_target.present?
+      disposition == "new" && mapping.iban_owners.any?
     end
     return if conflicting.empty?
 
     described = conflicting.map do |mapping, _disposition, _target|
       I18n.t("money_money_import.errors.iban_conflict_row",
-        account: mapping.account_name, name: mapping.iban_target.name, iban: mapping.iban,
+        account: mapping.account_name, name: mapping.iban_owners.first.name, iban: mapping.iban,
         default: "%{account} would duplicate %{name} (IBAN %{iban})")
     end
     rejected = conflicting.first.first
