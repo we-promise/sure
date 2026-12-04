@@ -1546,6 +1546,20 @@ class UserTest < ActiveSupport::TestCase
     assert_not @user.zakah_enabled?, "truthy non-boolean should not enable"
   end
 
+  test "reading default zakah settings leaves the association empty" do
+    setting = assert_no_difference("ZakahSetting.count") { @user.zakah_setting_or_default }
+
+    assert_predicate setting, :new_record?
+    assert_equal ZakahSetting.column_defaults.fetch("madhab"), setting.madhab
+    assert_nil @user.zakah_setting
+  end
+
+  test "reading zakah settings returns the saved setting" do
+    setting = @user.create_zakah_setting!(hawl_start_on: Date.new(2025, 6, 26))
+
+    assert_equal setting, @user.zakah_setting_or_default
+  end
+
   # ActiveStorage attachment cleanup tests
   test "purging a user removes attached profile image" do
     user = users(:family_admin)

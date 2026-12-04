@@ -27,6 +27,19 @@ class ZakahSettingTest < ActiveSupport::TestCase
     assert_nil setting.hawl_confirmed_at
   end
 
+  test "a malformed date preserves the saved date and confirmation" do
+    start_on = Date.current - 1
+    confirmed_at = 1.day.ago.change(usec: 0)
+    setting = ZakahSetting.create!(user: users(:family_admin), hawl_start_on: start_on, hawl_confirmed_at: confirmed_at)
+
+    %w[2025-13-45 abc].each do |date|
+      assert_not setting.confirm_hawl_start(date)
+      assert setting.errors.of_kind?(:hawl_start_on, :invalid)
+      assert_equal start_on, setting.reload.hawl_start_on
+      assert_equal confirmed_at, setting.hawl_confirmed_at
+    end
+  end
+
   test "the hawl can't start in the future" do
     setting = ZakahSetting.new(user: users(:family_admin))
 

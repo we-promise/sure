@@ -1045,6 +1045,9 @@ class User < ApplicationRecord
     preferences&.dig("zakah_enabled") == true
   end
 
+  # The column default supplies the madhab until the user saves a setting.
+  def zakah_setting_or_default = zakah_setting || ZakahSetting.new
+
   def preview_features_enabled?
     preferences&.dig("preview_features_enabled") == true
   end

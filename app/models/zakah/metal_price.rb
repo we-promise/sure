@@ -17,25 +17,30 @@ class Zakah::MetalPrice
 
   def on(metal, date) = between(metal, date, date).fetch(date)
 
-  def all_on(date) = METALS.keys.map { |metal| on(metal, date) }
+  def between(metal, from, to) = between_metals([ metal ], from, to).fetch(metal)
 
-  # One Quote per day, from one query. Zakah::Rates gives the latest stored
-  # rate on or before each date, at most max_quote_age_days old, never a
-  # later one.
-  def between(metal, from, to)
-    code = METALS.fetch(metal)
-    rates = Zakah::Rates.load({ [ code, currency ] => [ from..to ] })
-
-    (from..to).index_with do |date|
-      rate = rates.find_or_fetch_rate(from: code, to: currency, date: date)
-      rate ? quote(metal, rate.rate, rate.date) : missing(metal, date)
-    end
-  end
+  def all_between(from, to) = between_metals(METALS.keys, from, to)
 
   def self.max_quote_age_days = Zakah::Rates::LOOKBACK_DAYS
 
   private
     def currency = family.primary_currency_code
+
+    # Quotes are keyed by metal and date. One query loads all the requested pairs.
+    def between_metals(metals, from, to)
+      dates = from..to
+      target = currency
+      windows = metals.to_h { |metal| [ [ METALS.fetch(metal), target ], [ dates ] ] }
+      rates = Zakah::Rates.load(windows)
+
+      metals.index_with do |metal|
+        code = METALS.fetch(metal)
+        dates.index_with do |date|
+          rate = rates.find_or_fetch_rate(from: code, to: target, date: date)
+          rate ? quote(metal, rate.rate, rate.date) : missing(metal, date)
+        end
+      end
+    end
 
     def quote(metal, rate, quoted_on)
       Quote.new(metal: metal, per_gram: Money.new(BigDecimal(rate.to_s) / TROY_OUNCE_GRAMS, currency),

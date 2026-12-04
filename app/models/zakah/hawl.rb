@@ -8,10 +8,8 @@ class Zakah::Hawl
     end
   end
 
-  # NetWealth reports these, instead of a zero, for a date it can't value:
-  # before an account's history, without an FX rate, or for an account whose
-  # kind it doesn't know. The user then enters the start date themselves.
-  HISTORY_GAP_REASONS = %i[before_history missing_fx_rate missing_asset_kind unclassified_asset].freeze
+  # These gaps mean account history can't verify the hawl start date.
+  HISTORY_GAP_REASONS = %i[before_history no_balance_history missing_fx_rate missing_asset_kind unclassified_asset].freeze
 
   # gaps holds those Zakah::Gaps; accounts lists [account, history_starts_on]
   # for each account whose history starts after the date.
@@ -54,8 +52,7 @@ class Zakah::Hawl
   end
 
   private
-    # Reads never create a row; the default madhab comes from the column default.
-    def setting = @setting ||= user.zakah_setting || ZakahSetting.new
+    def setting = @setting ||= user.zakah_setting_or_default
 
     def rules = setting.rules.hawl.value
 

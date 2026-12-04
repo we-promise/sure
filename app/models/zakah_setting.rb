@@ -3,7 +3,7 @@ class ZakahSetting < ApplicationRecord
   belongs_to :user
 
   validates :madhab, inclusion: { in: -> { Zakah::Madhab.keys } }
-  validate :hawl_start_on_not_in_future
+  validate :hawl_start_on_is_valid
 
   def rules = Zakah::Madhab.for(madhab)
 
@@ -16,9 +16,12 @@ class ZakahSetting < ApplicationRecord
   end
 
   private
-    # A hawl can't start on a day that hasn't come yet. Date.current is in the
-    # family's time zone during a request.
-    def hawl_start_on_not_in_future
-      errors.add(:hawl_start_on, :in_future) if hawl_start_on && hawl_start_on > Date.current
+    # A failed cast is also nil, so check the input before treating it as a clear.
+    def hawl_start_on_is_valid
+      if hawl_start_on.nil? && hawl_start_on_before_type_cast.present?
+        errors.add(:hawl_start_on, :invalid)
+      elsif hawl_start_on && hawl_start_on > Date.current
+        errors.add(:hawl_start_on, :in_future)
+      end
     end
 end

@@ -13,7 +13,7 @@ en:
       found_start_on: Date found from your history
       history:
         account: "%{account}: history starts on %{date}"
-        enter_yourself: The app can't check your wealth that far back. Enter your start date yourself.
+        enter_yourself: The app can't verify your wealth on your start date. Confirm the date using your own records.
         title: "These accounts' history starts after your start date:"
       no_start_on: No start date yet. Confirm the day your wealth first reached the nisab.
       open_form: Confirm your hawl start date

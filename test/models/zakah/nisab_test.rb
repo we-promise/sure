@@ -9,7 +9,7 @@ class Zakah::NisabTest < ActiveSupport::TestCase
   end
 
   test "silver lower: the threshold is 595 g of silver" do
-    price_per_gram("XAU", 100) # 85 g = 8,500
+    price_per_gram("XAU", 100, on: @day - 1) # 85 g = 8,500
     price_per_gram("XAG", 1)   # 595 g = 595
 
     value = @nisab.on(@day)
@@ -18,8 +18,12 @@ class Zakah::NisabTest < ActiveSupport::TestCase
     assert_equal money(595), value.silver
     assert_equal money(595), value.threshold
     assert_equal :silver, value.basis
-    assert_equal @day, value.gold_quote_on
+    assert_equal @day - 1, value.gold_quote_on
     assert_equal @day, value.silver_quote_on
+    assert_equal [
+      Zakah::Nisab::MetalValue.new(metal: :gold, per_gram: money(100), grams: 85, amount: value.gold, quoted_on: @day - 1),
+      Zakah::Nisab::MetalValue.new(metal: :silver, per_gram: money(1), grams: 595, amount: value.silver, quoted_on: @day)
+    ], value.metal_values
     assert_empty value.gaps
   end
 
@@ -53,6 +57,11 @@ class Zakah::NisabTest < ActiveSupport::TestCase
     assert_equal money(8_500), value.gold
     assert_nil value.silver
     assert_nil value.silver_quote_on
+    silver = value.metal_values.find { |metal| metal.metal == :silver }
+    assert_equal 595, silver.grams
+    assert_nil silver.per_gram
+    assert_nil silver.amount
+    assert_nil silver.quoted_on
     assert_equal [ Zakah::Gap.new(reason: :missing_metal_quote, subject: :silver, on: @day) ], value.gaps
   end
 
@@ -74,14 +83,14 @@ class Zakah::NisabTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { @nisab.on(@day) }
   end
 
-  test "a range with a gap in the middle, from one query per metal" do
+  test "a range with a gap in the middle, loading both metals in one query" do
     price_per_gram("XAU", 100, on: @day)
     price_per_gram("XAG", 1, on: @day)
     price_per_gram("XAU", 100, on: @day + 8)
     price_per_gram("XAG", 2, on: @day + 8)
 
-    # The setting, the cache key's rate version and one price query per metal.
-    values = assert_queries_count(4) { @nisab.between(@day, @day + 9) }
+    # The setting, the cache key's rate version and one price query.
+    values = assert_queries_count(3) { @nisab.between(@day, @day + 9) }
 
     assert_equal (@day..@day + 9).to_a, values.keys
     assert_equal money(595), values[@day + 5].threshold
@@ -109,14 +118,14 @@ class Zakah::NisabTest < ActiveSupport::TestCase
     assert_equal money(595), @nisab.on(@day).threshold
   end
 
-  test "a cached value makes no price query" do
+  test "a cached value retains both metals' details without a price query" do
     Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     price_per_gram("XAU", 100)
     price_per_gram("XAG", 1)
-    @nisab.on(@day)
+    value = @nisab.on(@day)
 
     assert_no_queries_match(/"exchange_rates"."date", "exchange_rates"."rate"/) do
-      assert_equal money(595), @nisab.on(@day).threshold
+      assert_equal value, Zakah::Nisab.new(@user).on(@day)
     end
   end
 

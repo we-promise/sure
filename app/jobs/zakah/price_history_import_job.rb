@@ -2,22 +2,21 @@
 class Zakah::PriceHistoryImportJob < ApplicationJob
   queue_as :low_priority
 
-  # pending_key is the page's "importing" marker; it is cleared when the job
-  # ends, so the next visit shows what was imported.
-  def perform(family, codes, start_date, end_date, pending_key = nil)
-    currency = family.primary_currency_code
-
-    codes.each do |code|
-      ExchangeRate.import_provider_rates(from: code, to: currency, start_date: start_date, end_date: end_date)
-    rescue StandardError => e
+  def perform(family, imports, token)
+    imports.each do |request|
+      pending_key = request.fetch(:pending_key)
+      pair = "#{request.fetch(:from)}/#{request.fetch(:to)}"
+      start_date, end_date = request.values_at(:start_date, :end_date)
+      ExchangeRate.import_provider_rates(**request.except(:pending_key))
+    rescue StandardError => error
       DebugLogEntry.capture(
         category: "zakah", level: "error", source: "zakah_price_history",
-        message: "Zakah price history #{code}/#{currency} #{start_date}..#{end_date}: #{e.class}: #{e.message}",
+        message: "Zakah price history #{pair} #{start_date}..#{end_date}: #{error.class}: #{error.message}",
         family: family, provider_key: ExchangeRate.provider_name,
-        metadata: { pair: "#{code}/#{currency}", from_date: start_date, to_date: end_date }
+        metadata: { pair: pair, from_date: start_date, to_date: end_date }
       )
+    ensure
+      Rails.cache.delete(pending_key) if Rails.cache.read(pending_key) == token
     end
-  ensure
-    Rails.cache.delete(pending_key) if pending_key
   end
 end

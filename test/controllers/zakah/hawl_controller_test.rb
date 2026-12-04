@@ -56,6 +56,8 @@ class Zakah::HawlControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#modal", count: 1
     assert_select "turbo-frame#modal dialog form[action=?][data-turbo-frame=_top]", zakah_hawl_path
     assert_select "turbo-frame#modal form input[name=_method][value=patch]"
+    assert_select "turbo-frame#modal input[type=date][aria-describedby=zakah_setting_hawl_start_on_help_text]"
+    assert_select "turbo-frame#modal p#zakah_setting_hawl_start_on_help_text", text: I18n.t("zakah.hawl.edit.hint")
   end
 
   test "a direct visit to edit has one modal frame" do
@@ -125,6 +127,36 @@ class Zakah::HawlControllerTest < ActionDispatch::IntegrationTest
     setting.reload
     assert_nil setting.hawl_start_on
     assert_nil setting.hawl_confirmed_at
+  end
+
+  test "a malformed date re-renders the form and preserves the saved date and confirmation" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    start_on = Date.current - 1
+    confirmed_at = 1.day.ago.change(usec: 0)
+    setting = ZakahSetting.create!(user: @user, hawl_start_on: start_on, hawl_confirmed_at: confirmed_at)
+
+    patch zakah_hawl_path, params: { zakah_setting: { hawl_start_on: "2025-13-45" } }
+
+    assert_response :unprocessable_entity
+    error = I18n.t("activerecord.errors.models.zakah_setting.attributes.hawl_start_on.invalid")
+    assert_select "dialog form[action=?]", zakah_hawl_path do
+      assert_select "p", text: /#{Regexp.escape(error)}/
+    end
+    assert_equal start_on, setting.reload.hawl_start_on
+    assert_equal confirmed_at, setting.hawl_confirmed_at
+  end
+
+  test "omitting the date returns a bad request and preserves the saved date and confirmation" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    start_on = Date.current - 1
+    confirmed_at = 1.day.ago.change(usec: 0)
+    setting = ZakahSetting.create!(user: @user, hawl_start_on: start_on, hawl_confirmed_at: confirmed_at)
+
+    patch zakah_hawl_path, params: { zakah_setting: { madhab: "islamweb" } }
+
+    assert_response :bad_request
+    assert_equal start_on, setting.reload.hawl_start_on
+    assert_equal confirmed_at, setting.hawl_confirmed_at
   end
 
   test "a future date is refused and the form shows why" do

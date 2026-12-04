@@ -3,18 +3,14 @@
   <p class="text-sm text-secondary"><%= t("zakah.hawl.explanation") %></p>
 
   <% if hawl.found_start_on || hawl.confirmed_start_on %>
-    <dl class="space-y-1 text-sm">
+    <dl class="space-y-1">
       <% if hawl.found_start_on %>
-        <div class="flex flex-wrap gap-x-2" data-zakah-hawl="found">
-          <dt class="text-secondary"><%= t("zakah.hawl.found_start_on") %></dt>
-          <dd class="text-primary"><%= format_date(hawl.found_start_on) %></dd>
-        </div>
+        <%= render DS::DetailRow.new(label: t("zakah.hawl.found_start_on"), value: format_date(hawl.found_start_on),
+                                     data: { zakah_hawl: "found" }) %>
       <% end %>
       <% if hawl.confirmed_start_on %>
-        <div class="flex flex-wrap gap-x-2" data-zakah-hawl="start">
-          <dt class="text-secondary"><%= t("zakah.hawl.start_on") %></dt>
-          <dd class="text-primary"><%= zakah_date(hawl.confirmed_start_on, hawl.confirmed_start_hijri) %></dd>
-        </div>
+        <%= render DS::DetailRow.new(label: t("zakah.hawl.start_on"), value: zakah_date(hawl.confirmed_start_on, hawl.confirmed_start_hijri),
+                                     data: { zakah_hawl: "start" }) %>
       <% end %>
     </dl>
   <% else %>

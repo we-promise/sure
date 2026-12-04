@@ -1,27 +1,24 @@
-<%# locals: (nisab:, comparison:, metal_quotes:, rules:, preparing_prices: false) %>
-<% values = { gold: nisab.gold, silver: nisab.silver } %>
+<%# locals: (nisab:, comparison:, rules:, preparing_prices: false) %>
 <%= render "zakah/step", key: "nisab", number: 4, title: t("zakah.nisab.title"), sources: rules.nisab.sources do %>
   <p class="text-sm text-secondary"><%= t("zakah.nisab.explanation") %></p>
 
-  <dl class="space-y-1 text-sm">
-    <% metal_quotes.each do |quote| %>
-      <div class="flex flex-wrap gap-x-2" data-zakah-metal="<%= quote.metal %>">
-        <dt class="text-secondary"><%= t("zakah.metals.#{quote.metal}") %></dt>
-        <dd class="text-primary">
-          <% if quote.per_gram %>
-            <span class="tabular-nums"><%= t("zakah.nisab.per_gram", price: format_money(quote.per_gram)) %></span>
-            <span class="text-secondary"><%= t("zakah.nisab.quoted_on", date: format_date(quote.quoted_on)) %></span>
-            <% if values[quote.metal] %>
-              <span class="tabular-nums" data-zakah-nisab-value="<%= quote.metal %>">
-                <%= t("zakah.nisab.grams_value", grams: rules.nisab.value.fetch(:"#{quote.metal}_grams"),
-                                                 amount: format_money(values[quote.metal])) %>
+  <dl class="space-y-1">
+    <% nisab.metal_values.each do |value| %>
+      <%= render DS::DetailRow.new(label: t("zakah.metals.#{value.metal}"), data: { zakah_metal: value.metal }) do |row| %>
+        <% row.with_value do %>
+          <% if value.per_gram %>
+            <span class="tabular-nums"><%= t("zakah.nisab.per_gram", price: format_money(value.per_gram)) %></span>
+            <span class="text-secondary"><%= t("zakah.nisab.quoted_on", date: format_date(value.quoted_on)) %></span>
+            <% if value.amount %>
+              <span class="tabular-nums" data-zakah-nisab-value="<%= value.metal %>">
+                <%= t("zakah.nisab.grams_value", grams: value.grams, amount: format_money(value.amount)) %>
               </span>
             <% end %>
           <% else %>
             <span class="text-secondary"><%= t("zakah.nisab.no_price") %></span>
           <% end %>
-        </dd>
-      </div>
+        <% end %>
+      <% end %>
     <% end %>
   </dl>
 

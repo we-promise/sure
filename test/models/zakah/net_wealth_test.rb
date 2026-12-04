@@ -311,6 +311,29 @@ class Zakah::NetWealthTest < ActiveSupport::TestCase
     assert_equal usd(520), @subject.on(@day).lines.sole.value
   end
 
+  test "rate windows use the carried row date for holdings and the valuation date for cash" do
+    account = accounts(:investment)
+    account.update_columns(currency: "EUR")
+    tick(account, asset_kind: "long_term_fixed")
+    row_date = @day - 10
+    create_balance(account: account, date: row_date, balance: 500, cash_balance: 400)
+    Holding.create!(account: account, security: Security.cash_for(account, currency: "GBP"), date: row_date,
+                    qty: 100, price: 1, amount: 100, currency: "GBP")
+
+    expected = {
+      %w[EUR USD] => [ @day..@day ],
+      %w[GBP EUR] => [ row_date..row_date ],
+      %w[GBP USD] => [ @day..@day ]
+    }
+    assert_equal expected, @subject.rate_windows_on(@day)
+
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "EUR", date: row_date, rate: 1)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day, rate: 1)
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: @day, rate: 2)
+
+    assert_equal usd(600), @subject.on(@day).zakatable_total
+  end
+
   test "a holding the sync valued one to one makes the account unknown" do
     inv = investment_with_holdings(kind: "trading", eur_cash: 100)
 

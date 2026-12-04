@@ -10,3 +10,4 @@ en:
           attributes:
             hawl_start_on:
               in_future: can't be in the future
+              invalid: must be a valid date

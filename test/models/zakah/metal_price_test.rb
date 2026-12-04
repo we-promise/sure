@@ -87,8 +87,15 @@ class Zakah::MetalPriceTest < ActiveSupport::TestCase
     assert_equal @day - 2, @prices.between(:silver, @day, @day + 1).fetch(@day + 1).quoted_on
   end
 
-  test "all_on lists every metal" do
-    assert_equal %i[gold silver], @prices.all_on(@day).map(&:metal)
+  test "all_between loads both metals in one query" do
+    rate("XAU", @day - 1, 3110.34768)
+    rate("XAG", @day, 31.1034768)
+
+    quotes = assert_queries_count(1) { @prices.all_between(@day, @day) }
+    gold, silver = quotes.values_at(:gold, :silver).map { |by_date| by_date.fetch(@day) }
+
+    assert_equal [ :gold, Money.new(100, @currency), @day - 1 ], [ gold.metal, gold.per_gram, gold.quoted_on ]
+    assert_equal [ :silver, Money.new(1, @currency), @day ], [ silver.metal, silver.per_gram, silver.quoted_on ]
   end
 
   test "the quote age is Zakah::Rates' lookback" do

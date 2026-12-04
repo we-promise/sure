@@ -6,8 +6,7 @@
         <%= render DS::Alert.new(message: @setting.errors.full_messages.to_sentence, variant: :error) %>
       <% end %>
 
-      <%= f.date_field :hawl_start_on, label: t(".start_on"), max: Date.current %>
-      <p class="text-xs text-secondary"><%= t(".hint") %></p>
+      <%= f.date_field :hawl_start_on, label: t(".start_on"), max: Date.current, help_text: t(".hint") %>
 
       <div class="flex justify-end gap-2">
         <%= render DS::Button.new(text: t("shared.cancel"), type: :button, variant: :secondary, data: { action: "DS--dialog#close" }) %>

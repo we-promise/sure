@@ -7,9 +7,10 @@ class Zakah::HawlController < ApplicationController
 
   # Saves only the user's own hawl start date and when they confirmed it.
   def update
+    start_on = hawl_params.fetch(:hawl_start_on)
     @setting = zakah_setting!
 
-    if @setting.confirm_hawl_start(hawl_params[:hawl_start_on])
+    if @setting.confirm_hawl_start(start_on)
       redirect_to zakah_path, notice: t(".saved")
     else
       render :edit, status: :unprocessable_entity

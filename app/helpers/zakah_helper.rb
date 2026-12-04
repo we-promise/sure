@@ -1,9 +1,10 @@
 # Presentation for the Zakah page and its forms.
 module ZakahHelper
-  # A gap's reason as a sentence, naming the account and date it is about.
+  # A gap's reason as a sentence, naming its subject and date when known.
   def zakah_gap_message(gap)
     account = gap.subject if gap.subject.is_a?(Account)
-    t("zakah.gaps.#{gap.reason}", account: account&.name, date: gap.on && l(gap.on, format: :long))
+    metal = t("zakah.metals.#{gap.subject}") if gap.reason == :missing_metal_quote
+    t("zakah.gaps.#{gap.reason}", account: account&.name, metal: metal, date: gap.on && l(gap.on, format: :long))
   end
 
   def zakah_amount(money) = money ? format_money(money) : t("zakah.unknown_amount")
