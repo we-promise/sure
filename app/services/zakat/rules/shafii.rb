@@ -1,8 +1,11 @@
+require "digest"
 require 'bigdecimal'
 require_relative 'base'
 module Zakat
   module Rules
     class Shafii < Base
+      KEY = "shafii".freeze
+      def self.artifact_digest = Digest::SHA256.file(__FILE__).hexdigest
       VERSION = '0.1.0-draft'.freeze
       def rate = BigDecimal('0.025')
       def gold_nisab_grams = BigDecimal('85')
