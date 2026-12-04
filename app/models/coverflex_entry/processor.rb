@@ -5,7 +5,9 @@ require "digest"
 class CoverflexEntry::Processor
   include CurrencyNormalizable
 
-  SETTLED_STATUSES = %w[COMPLETED SETTLED].freeze
+  # Observed live values are lowercase "confirmed" and "cancelled".
+  SETTLED_STATUSES = %w[CONFIRMED COMPLETED SETTLED].freeze
+  CANCELLED_STATUSES = %w[CANCELLED CANCELED].freeze
 
   def self.canonical_external_id(movement)
     data = movement.to_h.with_indifferent_access
@@ -19,7 +21,9 @@ class CoverflexEntry::Processor
   end
 
   def process
-    return if account.blank? || !settled? || external_id.blank? || amount.nil? || date.nil?
+    return if account.blank? || external_id.blank?
+    return remove_cancelled_entry if cancelled?
+    return if !settled? || amount.nil? || date.nil?
 
     import_adapter.import_transaction(
       external_id: external_id,
@@ -53,6 +57,19 @@ class CoverflexEntry::Processor
 
     def external_id
       @external_id ||= self.class.canonical_external_id(movement)
+    end
+
+    def cancelled?
+      CANCELLED_STATUSES.include?(data[:status].to_s.upcase)
+    end
+
+    # A movement imported while confirmed can later be reported as cancelled.
+    def remove_cancelled_entry
+      entry = account.entries.find_by(external_id: external_id, source: "coverflex")
+      return if entry.nil? || entry.protected_from_sync?
+
+      entry.destroy!
+      nil
     end
 
     def settled?
@@ -89,12 +106,13 @@ class CoverflexEntry::Processor
     end
 
     def name
-      data[:description].presence || data[:type].presence || I18n.t("transactions.unknown_name")
+      data[:description].presence || data[:merchant_name].presence || data[:name].presence ||
+        data[:type].presence || I18n.t("transactions.unknown_name")
     end
 
     def merchant
       merchant_data = data[:merchant].is_a?(Hash) ? data[:merchant].with_indifferent_access : {}
-      merchant_name = merchant_data[:name].presence
+      merchant_name = merchant_data[:name].presence || data[:merchant_name].presence
       return if merchant_name.blank?
 
       import_adapter.find_or_create_merchant(
@@ -113,6 +131,8 @@ class CoverflexEntry::Processor
         "coverflex" => {
           "id" => data[:id],
           "type" => data[:type],
+          "category" => data[:category],
+          "subcategory" => data[:subcategory],
           "status" => data[:status],
           "executed_at" => data[:executed_at],
           "is_debit" => data[:is_debit]

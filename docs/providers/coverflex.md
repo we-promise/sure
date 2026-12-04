@@ -10,10 +10,11 @@ When the refresh token expires, reconnect from **Settings → Providers**.
 
 The integration currently reads meal pockets (pocket `type` `meals`, as
 confirmed against the live API) and up to 1,000 movements per
-pocket. Purchases are imported as expenses; incoming refunds and top-ups are
-imported as inflows. Coverflex reports monetary values in euro cents and marks
-outgoing movements with `is_debit`; those assumptions should be confirmed with
-the account check before relying on imported amounts.
+pocket. Coverflex reports amounts in euro cents and marks purchases with
+`is_debit`; purchases are imported as expenses and incoming transfers (top-ups)
+and refunds as inflows. Movements with status `confirmed` are imported; a
+movement later reported as `cancelled` has its imported entry removed. These
+values were confirmed against a live account.
 
 To inspect the API response shape without saving a connection or trusting the
 device, run:
@@ -42,6 +43,5 @@ The script prompts for credentials and, when needed, the SMS code. It does not
 print or save credentials or tokens. Its output includes pocket types,
 balances, movement counts, date range, status, type and `is_debit` counts, the
 response keys and a few non-identifying amount samples. The
-movement endpoint is unofficial; pagination behavior and the settled-status
-values should be checked against a real account before treating a capped result
-as complete.
+movement endpoint is unofficial; pagination behavior should be checked against
+a long-lived account before treating a capped result as complete.
