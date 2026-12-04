@@ -760,8 +760,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "activity filter menu carries no account_ids or active_accounts_only field, which the account page does not accept" do
-    get account_url(@account), params: { q: { account_ids: [ accounts(:credit_card).id ], active_accounts_only: "false" } }
+    params = { q: { account_ids: [ accounts(:credit_card).id ], active_accounts_only: "false" } }
 
+    get account_url(@account), params: params
+    assert_response :success
+    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[active_accounts_only]']", count: 0
+
+    get activity_filters_account_url(@account), params: params, headers: { "Turbo-Frame" => "account-activity-filter-menu" }
     assert_response :success
     assert_select "#transaction-filters-menu"
     assert_select "input[name='q[account_ids][]']", count: 0
