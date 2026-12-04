@@ -129,6 +129,9 @@ class Demo::Generator
       puts "🎯 Seeding goals..."
       generate_goals!(family)
 
+      puts "🌙 Setting up Zakah..."
+      create_zakah_settings!(family)
+
       # Only the demo family: every family with these wallets reads the same
       # addresses from the public explorers on each sync.
       puts "👛 Linking public on-chain wallets..."
@@ -394,6 +397,40 @@ class Demo::Generator
 
       # Other asset (USD)
       @jewelry = family.accounts.create!(accountable: OtherAsset.new, name: "Jewelry Collection", balance: 0, currency: "USD")
+    end
+
+    # The admin's answers for the Zakah page. Retirement accounts (401k, IRA,
+    # HSA) and crypto stay out: their rulings are still under review. The home
+    # and the cars are exempt, so they are not counted, but their debt offset
+    # shows the surplus-first debt rule: the second car is surplus.
+    def create_zakah_settings!(family)
+      user = family.users.find_by!(role: "admin")
+      user.update!(preferences: user.preferences.to_h.merge("zakah_enabled" => true))
+
+      # Just past one Hijri year (about 354 days), so the demo hawl is complete.
+      ZakahSetting.find_or_create_by!(user: user) do |setting|
+        setting.madhab = "islamweb"
+        setting.hawl_start_on = 360.days.ago.to_date
+        setting.hawl_confirmed_at = Time.current
+      end
+
+      accessible = user.accessible_accounts
+      answers = accessible.where(accountable_type: "Depository").index_with { { included: true } }
+      answers.merge!(
+        @marcus_savings => { included: true, interest_amount: 180 },
+        @schwab_brokerage => { included: true, asset_kind: "trading" },
+        @uk_isa => { included: true, asset_kind: "mutual_fund" },
+        @home => { included: false, asset_kind: "not_for_resale", debt_offset: "personal_need" },
+        @honda_accord => { included: false, debt_offset: "personal_need" },
+        @tesla_model3 => { included: false, debt_offset: "surplus" }
+      )
+
+      accessible_ids = accessible.ids
+      answers.each do |account, attributes|
+        next unless account && accessible_ids.include?(account.id)
+
+        ZakahAccountSetting.find_or_initialize_by(user: user, account: account).update!(attributes)
+      end
     end
 
     def create_realistic_transactions!(family)
