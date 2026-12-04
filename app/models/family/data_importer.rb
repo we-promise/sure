@@ -356,8 +356,8 @@ class Family::DataImporter
       # intro. The intro's parts need each other, and keeping the intro rate
       # without its step-up would make it the card's rate for good.
       if accountable.is_a?(CreditCard) &&
-          ((accountable.apr && accountable.apr.abs >= CreditCard::CREDIT_LIMIT_CEILING) ||
-           (accountable.after_intro_apr && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.after_intro_apr)))
+          (credit_card_readings(accountable, "apr").any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING } ||
+           credit_card_readings(accountable, "after_intro_apr").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) })
         accountable.apr = nil
         accountable.after_intro_apr = nil
         accountable.intro_apr_expires_on = nil
