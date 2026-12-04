@@ -337,15 +337,19 @@ module MoneyMoneyImport::RuleParser
   end
 
   # `/GA NR[0-9]{8}/` — everything between the slashes is the pattern, so an
-  # escaped slash stays part of it.
+  # escaped slash stays part of it. A backslash and the character after it are
+  # consumed as a pair: `/INV\/2026/` ends at the second slash, and `/GA\s+NR/`
+  # keeps its `\s`.
   def read_regex(expression, index)
     value = +""
     index += 1
 
     while index < expression.length
       character = expression[index]
-      if character == "/"
-        # Verbatim: a backslash stays in the pattern, so /GA\s+NR/ keeps its \s.
+      if character == "\\" && index + 1 < expression.length
+        value << character << expression[index + 1]
+        index += 2
+      elsif character == "/"
         return [ value, index + 1 ]
       else
         value << character
