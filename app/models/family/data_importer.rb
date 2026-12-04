@@ -1182,6 +1182,15 @@ class Family::DataImporter
               next
             end
 
+            # A part can keep its import_id and still be a leg of a confirmed
+            # transfer, and `Entry#unsplit!` refuses to remove it. Asking for the
+            # split first turned that refusal into a failed re-import that could
+            # never succeed, so the split is reported and kept instead.
+            if entry.split_part_transferred?
+              increment_summary("Transaction", :skipped)
+              next
+            end
+
             entry.unsplit!
           end
 

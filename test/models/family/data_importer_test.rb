@@ -1298,6 +1298,68 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Cash received", transfer.inflow_transaction.entry.name
   end
 
+  # A part that is a leg of a confirmed transfer keeps its import_id, so the
+  # replacement guard let it through and `Entry#unsplit!` refused — the whole
+  # re-import rolled back and retrying failed the same way.
+  test "a re-import keeps a split whose part is a confirmed transfer" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: { id: "checking", name: "Checking", balance: "1000", currency: "USD", accountable_type: "Depository" }
+      },
+      {
+        type: "Account",
+        data: { id: "wallet", name: "Wallet", balance: "500", currency: "USD", accountable_type: "Depository" }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "split-parent",
+          account_id: "checking",
+          date: "2024-01-15",
+          amount: "104.00",
+          name: "ATM withdrawal plus fee",
+          currency: "USD",
+          extra: { moneymoney: { transaction_id: "mm-split-parent" } },
+          split_lines: [
+            { id: "split-transfer-leg", amount: "100.00", name: "Cash movement" },
+            { id: "split-fee-line", amount: "4.00", name: "ATM fee" }
+          ]
+        }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "wallet-inflow", account_id: "wallet", date: "2024-01-15",
+          amount: "-100.00", name: "Cash received", currency: "USD"
+        }
+      },
+      {
+        type: "Transfer",
+        data: {
+          id: "transfer-1", inflow_transaction_id: "wallet-inflow",
+          outflow_transaction_id: "split-transfer-leg", status: "confirmed"
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+    parent = @family.entries.find_by!(name: "ATM withdrawal plus fee")
+    assert parent.split_part_transferred?
+
+    # The first import stamped the parts it created with its own id, which is what
+    # made this re-import eligible to replace them.
+    import = @family.imports.create!(type: "SureImport")
+    parent.child_entries.update_all(import_id: import.id)
+
+    result = Family::DataImporter.new(@family, ndjson, match_existing: true).import!
+
+    parent.reload
+    assert parent.split_parent?, "the split is kept, not half removed"
+    assert_equal 2, parent.child_entries.count
+    assert_equal 1, result[:summary].dig("transactions", "skipped")
+  end
+
   test "imports split lines without adding omitted parent taxonomy to explicit empty values" do
     ndjson = build_ndjson([
       {
