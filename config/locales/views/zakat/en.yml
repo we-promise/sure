@@ -24,7 +24,7 @@ en:
           twelve_data: Market (Twelve Data)
       create:
         created: Price saved
-        error: "Could not save the price: %{error}"
+        error: 'Could not save the price: %{error}'
       destroy:
         deleted: Price deleted
     payments:
@@ -45,6 +45,112 @@ en:
           advance: Early payment
       create:
         created: Payment recorded
-        error: "Could not record the payment: %{error}"
+        error: 'Could not record the payment: %{error}'
       destroy:
         deleted: Payment deleted
+    show:
+      title: Zakat
+      setup_needed: Pick your madhab and settings so the estimate follows your choices. Until then the Shafi'i preset with the gold nisab is used.
+      setup: Set up zakat
+      settings: Settings
+      prices: Gold and silver prices
+      payments: Payments
+      advance: 'Optional early payment: %{amount}'
+      days_remaining:
+        one: 1 day left in this zakat year
+        other: "%{count} days left in this zakat year"
+      estimate_note: This is an estimate, not a fatwa. Ask a qualified scholar about your own case.
+      madhabs:
+        shafii: Shafi'i
+        hanafi: Hanafi
+      statuses:
+        below_nisab: Below nisab
+        hawl_running: Zakat year running
+        due: Zakat due
+        paid: Paid
+        needs_price: Gold price needed
+      confidence:
+        high: High confidence
+        medium: Medium confidence
+        low: Low confidence
+      warnings:
+        unclassified_asset: An account has no zakat category and is left out until you choose one.
+        unclassified_receivable: Say whether money owed to you is likely to be repaid.
+        missing_installment: A loan has no monthly instalment, so nothing is deducted for it.
+        needs_price: There is no gold price for today. Enter one to work out the nisab.
+        stale_metal_price: The latest gold price is more than a week old.
+        missing_history: Your records start inside the zakat year, so earlier balances are unknown.
+        approx_fx: Some days use the nearest earlier exchange rate.
+        missing_fx: An exchange rate is missing, so an account in another currency may be left out.
+        syncing: Your accounts are still updating; the estimate may change.
+    profiles:
+      edit:
+        title: Zakat settings
+        madhab: Madhab
+        nisab_standard: Nisab standard
+        calendar: Zakat year
+        hawl_anchor_date: Zakat year start date (leave empty to detect it)
+        long_debt_policy: Long-term debts (Hanafi)
+        stocks_method: Long-term shares
+        stocks_zakatable_pct: Zakatable share of long-term shares (%)
+        include_retirement: Include retirement accounts
+        save: Save settings
+        madhabs:
+          shafii: Shafi'i (nisab all year, debts not deducted)
+          hanafi: Hanafi (nisab at start and end, current debts deducted)
+        nisab_standards:
+          gold: Gold (85 g)
+          silver: Silver (595 g)
+        calendars:
+          hijri: Hijri year, 2.5%
+          gregorian: Gregorian year, 2.577%
+        long_debt_policies:
+          current_installment: Deduct the current instalment
+          twelve_months: Deduct the next twelve instalments
+        stocks_methods:
+          proxy: Zakatable share of company assets
+          full: Full market value
+          dividends_only: Dividends only
+      update:
+        updated: Zakat settings saved
+    account_settings:
+      edit:
+        title: Zakat for %{account}
+        category: Zakat category
+        default_category: Default (%{category})
+        unclassified: not classified
+        ownership_pct: Your share of this account (%)
+        trade_intent: Bought with the intent to sell
+        metal_weight_grams: Weight in grams
+        metal_karat: Karat
+        monthly_installment: Monthly instalment, principal only
+        zakatable_pct: Zakatable percentage (funds)
+        retirement_deduction_pct: Deduction for tax and penalties (%)
+        receivable_strength: Is this money likely to be repaid?
+        receivable_strengths:
+          strong: 'Yes'
+          weak: Unlikely
+        owned_by_minor: Belongs to a minor
+        excluded: Leave this account out
+        exclusion_reason: Reason
+        save: Save
+        categories:
+          cash: Cash and deposits
+          investment_long_term: Shares held long term
+          investment_trading: Shares held to trade
+          retirement: Retirement fund
+          crypto: Crypto
+          gold_savings: Gold kept as savings
+          gold_jewelry: Jewelry for personal use
+          silver: Silver
+          trade_goods: Trade goods
+          receivable: Money owed to you
+          residence: Home
+          rental: Rental property
+          long_term_property: Land or property not for sale
+          personal_use: Personal use
+          debt_current: Debt due now
+          debt_long_term: Long-term financing
+          exempt: Exempt
+      update:
+        updated: Zakat setting saved

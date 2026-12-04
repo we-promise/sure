@@ -1,0 +1,67 @@
+<%# Minimal working page. The front end replaces the layout; keep the data it reads. %>
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-4" id="zakat_result">
+  <% if @profile.nil? %>
+    <%= render DS::Alert.new(message: t(".setup_needed"), variant: :info) %>
+    <%= render DS::Link.new(text: t(".setup"), href: edit_zakat_profile_path, variant: :primary) %>
+  <% end %>
+
+  <div class="flex gap-2">
+    <% Zakat::Profile::MADHABS.each do |madhab| %>
+      <%= render DS::Link.new(text: t(".madhabs.#{madhab}"), href: zakat_path(madhab: madhab),
+                              variant: @result.madhab.to_s == madhab ? :primary : :outline) %>
+    <% end %>
+  </div>
+
+  <%= render DS::Card.new do %>
+    <p class="text-sm text-secondary"><%= t(".statuses.#{@result.status}") %></p>
+    <p class="text-2xl font-medium text-primary privacy-sensitive" data-testid="zakat-due"><%= @result.zakat_due.format %></p>
+    <% if @result.zakat_advance.amount.positive? %>
+      <p class="text-sm text-secondary privacy-sensitive"><%= t(".advance", amount: @result.zakat_advance.format) %></p>
+    <% end %>
+    <% if @result.days_remaining %>
+      <p class="text-sm text-secondary"><%= t(".days_remaining", count: @result.days_remaining) %></p>
+    <% end %>
+    <p class="text-xs text-secondary"><%= t(".confidence.#{@result.confidence}") %> · <%= t(".estimate_note") %></p>
+  <% end %>
+
+  <%= render DS::Card.new do %>
+    <table class="w-full text-sm">
+      <tbody>
+        <% (@result.lines + @result.deductions).each do |line| %>
+          <tr class="border-t border-primary">
+            <td class="py-2 text-primary">
+              <% if line.account_id %>
+                <%= link_to line.account_name, edit_zakat_account_setting_path(line.account_id), data: { turbo_frame: :modal } %>
+              <% else %>
+                <%= line.account_name %>
+              <% end %>
+            </td>
+            <td class="py-2 text-secondary"><%= line.category %></td>
+            <td class="py-2 text-right tabular-nums privacy-sensitive"><%= line.value.format %></td>
+            <td class="py-2 text-right tabular-nums privacy-sensitive"><%= line.zakatable.format %></td>
+            <td class="py-2 pl-2 text-secondary"><%= line.rule_id %></td>
+            <td class="py-2 text-secondary"><%= line.note %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+
+  <% if @result.warnings.any? %>
+    <%= render DS::Card.new do %>
+      <ul class="text-sm text-secondary space-y-1">
+        <% @result.warnings.each do |warning| %>
+          <li><%= t(".warnings.#{warning.code}") %></li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+
+  <div class="flex gap-2">
+    <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :outline) %>
+    <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :outline) %>
+    <%= render DS::Link.new(text: t(".payments"), href: zakat_payments_path, variant: :outline) %>
+  </div>
+</div>

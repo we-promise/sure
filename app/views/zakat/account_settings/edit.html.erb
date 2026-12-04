@@ -1,0 +1,30 @@
+<%= render DS::Dialog.new do |dialog| %>
+  <% dialog.with_header(title: t(".title", account: @account.name)) %>
+
+  <% dialog.with_body do %>
+    <%= styled_form_with model: @setting, url: zakat_account_setting_path(@account), method: :patch,
+                         data: { turbo_frame: "_top" }, class: "space-y-4" do |form| %>
+      <% if @setting.errors.any? %>
+        <%= render "shared/form_errors", model: @setting %>
+      <% end %>
+
+      <%= form.select :category,
+                      Zakat::AccountSetting::CATEGORIES.map { |c| [ t(".categories.#{c}"), c ] },
+                      { include_blank: t(".default_category", category: @default_category ? t(".categories.#{@default_category}") : t(".unclassified")), label: t(".category") } %>
+      <%= form.number_field :ownership_pct, label: t(".ownership_pct"), min: 0, max: 100, step: "any",
+                            value: @setting.effective_ownership_pct %>
+      <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :trade_intent_at_acquisition %> <%= t(".trade_intent") %></label>
+      <%= form.number_field :metal_weight_grams, label: t(".metal_weight_grams"), min: 0, step: "any" %>
+      <%= form.select :metal_karat, Zakat::AccountSetting::KARATS, { include_blank: true, label: t(".metal_karat") } %>
+      <%= form.number_field :monthly_installment, label: t(".monthly_installment"), min: 0, step: "any" %>
+      <%= form.number_field :zakatable_pct, label: t(".zakatable_pct"), min: 0, max: 100, step: "any" %>
+      <%= form.number_field :retirement_deduction_pct, label: t(".retirement_deduction_pct"), min: 0, max: 100, step: "any" %>
+      <%= form.select :receivable_strength, %w[strong weak].map { |v| [ t(".receivable_strengths.#{v}"), v ] }, { include_blank: true, label: t(".receivable_strength") } %>
+      <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :owned_by_minor %> <%= t(".owned_by_minor") %></label>
+      <label class="flex items-center gap-2 text-sm text-primary"><%= form.check_box :excluded %> <%= t(".excluded") %></label>
+      <%= form.text_field :exclusion_reason, label: t(".exclusion_reason") %>
+
+      <%= render DS::Button.new(text: t(".save"), type: "submit", full_width: true) %>
+    <% end %>
+  <% end %>
+<% end %>

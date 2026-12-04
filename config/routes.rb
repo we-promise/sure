@@ -515,7 +515,10 @@ Rails.application.routes.draw do
     end
   end
 
+  resource :zakat, only: :show, controller: "zakat"
   namespace :zakat do
+    resource :profile, only: %i[edit update]
+    resources :account_settings, only: %i[edit update], param: :account_id
     resources :metal_prices, only: %i[index create destroy]
     resources :payments, only: %i[index create destroy]
   end
