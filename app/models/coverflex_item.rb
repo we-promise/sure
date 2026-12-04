@@ -1,0 +1,128 @@
+# frozen_string_literal: true
+
+class CoverflexItem < ProviderItem
+  include Encryptable, DestroyableLater
+
+  attr_accessor :password, :otp
+
+  enum :status, { good: "good", requires_update: "requires_update" }, default: :good
+
+  if encryption_ready?
+    encrypts :email
+    encrypts :session_blob, deterministic: true
+  end
+
+  belongs_to :family
+  has_many :coverflex_accounts, dependent: :destroy
+  has_many :accounts, through: :coverflex_accounts
+
+  validates :name, :email, :session_blob, presence: true
+
+  scope :active, -> { where(scheduled_for_deletion: false) }
+  scope :syncable, -> { active.where(status: :good).with_credentials }
+  scope :ordered, -> { order(created_at: :desc) }
+  scope :needs_update, -> { where(status: :requires_update) }
+  scope :with_credentials, -> { where.not(session_blob: BLANK_TOKEN_SENTINELS) }
+
+  def credentials_configured?
+    session_blob.present?
+  end
+
+  def import_latest_coverflex_data(sync_start_date: nil)
+    CoverflexItem::Importer.new(self, provider: coverflex_provider).import
+  end
+
+  def process_accounts
+    linked_coverflex_accounts.includes(account_provider: :account).filter_map do |coverflex_account|
+      account = coverflex_account.current_account
+      next if account.nil? || account.pending_deletion? || account.disabled?
+
+      CoverflexAccount::Processor.new(coverflex_account).process
+      { coverflex_account_id: coverflex_account.id, success: true }
+    rescue => e
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "error",
+        message: "Failed to process Coverflex account",
+        source: self.class.name,
+        provider_key: "coverflex",
+        family: family,
+        account_provider: coverflex_account.account_provider,
+        metadata: { coverflex_item_id: id, coverflex_account_id: coverflex_account.id, error_class: e.class.name }
+      )
+      { coverflex_account_id: coverflex_account.id, success: false, error: I18n.t("coverflex_items.syncer.account_processing_failed") }
+    end
+  end
+
+  def schedule_account_syncs(parent_sync: nil, window_start_date: nil, window_end_date: nil)
+    accounts.visible.each_with_object([]) do |account, results|
+      account.sync_later(
+        parent_sync: parent_sync,
+        window_start_date: window_start_date,
+        window_end_date: window_end_date
+      )
+      results << { account_id: account.id, success: true }
+    rescue => e
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "error",
+        message: "Failed to schedule Coverflex account sync",
+        source: self.class.name,
+        provider_key: "coverflex",
+        family: family,
+        account: account,
+        metadata: { coverflex_item_id: id, account_id: account.id, error_class: e.class.name }
+      )
+      results << { account_id: account.id, success: false, error: I18n.t("coverflex_items.syncer.account_sync_failed") }
+    end
+  end
+
+  def linked_coverflex_accounts
+    coverflex_accounts.joins(:account_provider)
+  end
+
+  def has_completed_initial_setup?
+    linked_coverflex_accounts.exists?
+  end
+
+  def institution_display_name
+    I18n.t("providers.coverflex.name")
+  end
+
+  def linked_accounts_count
+    linked_coverflex_accounts.count
+  end
+
+  def unlinked_accounts_count
+    coverflex_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).count
+  end
+
+  def total_accounts_count
+    coverflex_accounts.count
+  end
+
+  def sync_status_summary
+    return I18n.t("coverflex_items.sync_status.requires_update") if requires_update?
+
+    if total_accounts_count.zero?
+      I18n.t("coverflex_items.sync_status.no_accounts")
+    elsif unlinked_accounts_count.zero?
+      I18n.t("coverflex_items.sync_status.all_linked", count: linked_accounts_count)
+    else
+      I18n.t("coverflex_items.sync_status.partial", linked: linked_accounts_count, unlinked: unlinked_accounts_count)
+    end
+  end
+
+  def reload(*)
+    super.tap do
+      @password = nil
+      @otp = nil
+    end
+  end
+
+  private
+
+    def coverflex_provider
+      Provider::Coverflex.new(session_blob: session_blob)
+    end
+end

@@ -1,0 +1,200 @@
+# frozen_string_literal: true
+
+require "json"
+require "net/http"
+require "securerandom"
+require "uri"
+
+class Provider::Coverflex
+  API_BASE_URL = "https://menhir-api.coverflex.com/api/employee".freeze
+  API_HOST = "menhir-api.coverflex.com".freeze
+  API_VERSION = "1.462.0".freeze
+  DEFAULT_TIMEOUT = 30
+  MOVEMENTS_PER_PAGE = 1000
+
+  class Error < StandardError; end
+  class AuthenticationError < Error; end
+  class OtpRequiredError < Error; end
+  class TransientError < Error; end
+  class MalformedResponseError < Error; end
+
+  def self.authenticate(email:, password:, otp: nil, session_blob: nil)
+    new(session_blob: session_blob).authenticate(email: email, password: password, otp: otp)
+  end
+
+  def initialize(session_blob: nil)
+    @tokens = parse_session(session_blob)
+    @rum_session_id = SecureRandom.uuid
+  end
+
+  def authenticate(email:, password:, otp: nil)
+    user_agent_token = otp.present? ? nil : @tokens["user_agent_token"]
+    access_token = login_access_token(email: email, password: password, otp: otp, user_agent_token: user_agent_token)
+
+    trusted = request(
+      :post,
+      "/sessions/trust-user-agent",
+      token: access_token
+    )
+    if [ 401, 403 ].include?(trusted.code.to_i)
+      raise AuthenticationError, "Coverflex could not establish a trusted session"
+    end
+    raise Error, "Coverflex trust request failed (HTTP #{trusted.code})" unless success?(trusted)
+
+    data = response_data(trusted)
+    @tokens = {
+      "token" => data["token"].presence || access_token,
+      "refresh_token" => data["refresh_token"],
+      "user_agent_token" => data["user_agent_token"]
+    }.compact
+    raise MalformedResponseError, "Coverflex trust response did not contain a refresh token" if @tokens["refresh_token"].blank?
+
+    session_blob
+  end
+
+  # Used by the read-only API check. It deliberately skips trusting or persisting this
+  # device; its access token stays in memory and expires with the API session.
+  def login_access_token(email:, password:, otp: nil, user_agent_token: nil)
+    body = { email: email.to_s.strip, password: password.to_s }
+    body[:otp] = otp.to_s.strip if otp.present?
+    body[:user_agent_token] = user_agent_token if user_agent_token.present?
+
+    response = request(:post, "/sessions", body: body)
+    raise OtpRequiredError, "Coverflex requires an SMS verification code" if response.code.to_i == 202
+    if [ 400, 401, 403 ].include?(response.code.to_i)
+      raise AuthenticationError, "Coverflex login was rejected"
+    end
+    raise Error, "Coverflex login failed (HTTP #{response.code})" unless success?(response)
+
+    access_token = response_data(response).fetch("token", nil)
+    raise MalformedResponseError, "Coverflex login response did not contain a token" if access_token.blank?
+
+    @tokens["token"] = access_token
+    access_token
+  end
+
+  # Coverflex rotates refresh tokens. Persist the returned blob immediately after this
+  # call, before making additional requests with the refreshed session.
+  def refresh_session!
+    refresh_token = @tokens["refresh_token"]
+    raise AuthenticationError, "Coverflex session needs to be reconnected" if refresh_token.blank?
+
+    response = request(
+      :post,
+      "/sessions/renew",
+      token: refresh_token
+    )
+    if [ 401, 403 ].include?(response.code.to_i)
+      raise AuthenticationError, "Coverflex session needs to be reconnected"
+    end
+    raise Error, "Coverflex renewal failed (HTTP #{response.code})" unless success?(response)
+
+    data = response_data(response)
+    token = data["token"].presence || data["access_token"]
+    raise MalformedResponseError, "Coverflex renewal response did not contain a token" if token.blank?
+
+    @tokens["token"] = token
+    @tokens["refresh_token"] = data["refresh_token"] if data["refresh_token"].present?
+    session_blob
+  end
+
+  def get_pockets
+    data = response_data(get("/pockets"))
+    pockets = data["pockets"]
+    raise MalformedResponseError, "Coverflex pockets response was malformed" unless pockets.is_a?(Array)
+
+    pockets
+  end
+
+  def get_movements(pocket_id:)
+    response = get(
+      "/movements",
+      params: {
+        pocket_id: pocket_id,
+        per_page: MOVEMENTS_PER_PAGE
+      }
+    )
+    data = response_data(response)
+    movements = data.dig("movements", "list")
+    raise MalformedResponseError, "Coverflex movements response was malformed" unless movements.is_a?(Array)
+
+    movements
+  end
+
+  def session_blob
+    JSON.generate(@tokens)
+  end
+
+  private
+
+    def parse_session(blob)
+      return {} if blob.blank?
+
+      parsed = JSON.parse(blob)
+      raise MalformedResponseError, "Stored Coverflex session was malformed" unless parsed.is_a?(Hash)
+
+      parsed.stringify_keys
+    rescue JSON::ParserError
+      raise MalformedResponseError, "Stored Coverflex session was malformed"
+    end
+
+    def get(path, params: {})
+      response = request(:get, path, params: params, token: access_token)
+      raise AuthenticationError, "Coverflex session needs to be reconnected" if [ 401, 403 ].include?(response.code.to_i)
+      raise Error, "Coverflex API request failed (HTTP #{response.code})" unless success?(response)
+
+      response
+    end
+
+    def access_token
+      @tokens["token"].presence || raise(AuthenticationError, "Coverflex session needs to be reconnected")
+    end
+
+    def request(method, path, body: nil, params: {}, token: nil)
+      uri = URI.join("#{API_BASE_URL}/", path.delete_prefix("/"))
+      uri.query = URI.encode_www_form(params) if params.any?
+      raise Error, "Refusing to send Coverflex credentials to an untrusted host" unless uri.host == API_HOST && uri.scheme == "https"
+
+      request_class = method == :post ? Net::HTTP::Post : Net::HTTP::Get
+      http_request = request_class.new(uri)
+      request_headers.each { |key, value| http_request[key] = value }
+      http_request["Authorization"] = "Bearer #{token}" if token.present?
+      http_request.body = JSON.generate(body) if body
+
+      response = Net::HTTP.start(
+        uri.host,
+        uri.port,
+        use_ssl: true,
+        open_timeout: DEFAULT_TIMEOUT,
+        read_timeout: DEFAULT_TIMEOUT
+      ) { |http| http.request(http_request) }
+      response
+    rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::ETIMEDOUT => e
+      raise TransientError, "Coverflex request failed: #{e.class}"
+    end
+
+    def request_headers
+      {
+        "Accept" => "application/json, text/plain, */*",
+        "Content-Type" => "application/json",
+        "x-coverflex-channel" => "web",
+        "x-coverflex-language" => "en-GB",
+        "x-coverflex-version" => API_VERSION,
+        "x-coverflex-rum-session-id" => @rum_session_id
+      }
+    end
+
+    def success?(response)
+      response.code.to_i.between?(200, 299)
+    end
+
+    def response_data(response)
+      body = response.body
+      parsed = body.present? ? JSON.parse(body) : {}
+      raise MalformedResponseError, "Coverflex response was not a JSON object" unless parsed.is_a?(Hash)
+
+      parsed["data"].is_a?(Hash) ? parsed["data"] : parsed
+    rescue JSON::ParserError
+      raise MalformedResponseError, "Coverflex response was not valid JSON"
+    end
+end

@@ -1,0 +1,24 @@
+---
+pt-PT:
+  settings:
+    providers:
+      coverflex_panel:
+        step_1_html: "Inicie sessão em %{link} e confirme que a carteira de refeição está ativa."
+        step_2: "Indique o email e a palavra-passe Coverflex. Se solicitado, indique o código SMS."
+        step_3: "O Sure guarda apenas tokens de sessão encriptados, nunca a palavra-passe ou o código SMS. Depois, associe a carteira a uma conta."
+        email_label: Email Coverflex
+        email_placeholder: voce@exemplo.com
+        password_label: Palavra-passe
+        password_placeholder_new: Indique a palavra-passe Coverflex
+        password_placeholder_update: Deixe em branco, exceto ao voltar a ligar
+        otp_label: Código de verificação SMS
+        otp_placeholder: Indique o código se solicitado
+        credentials_notice: A palavra-passe e o código são utilizados apenas para iniciar sessão e nunca são guardados.
+        sync: Sincronizar
+        disconnect: Desligar
+        disconnect_confirm: "Tem a certeza de que pretende desligar %{name}?"
+        connection_name_label: Nome da ligação
+        connection_name_placeholder: Saldo de Refeição Coverflex
+        setup_accounts: Configurar carteira
+        add_connection: Adicionar ligação Coverflex
+        update_connection: Atualizar ligação
