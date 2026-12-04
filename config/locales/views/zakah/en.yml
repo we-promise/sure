@@ -21,6 +21,7 @@ en:
     gaps:
       missing_amount: An amount the estimate needs is missing.
       missing_anniversary: The date your hawl completes isn't known yet.
+      missing_metal_quote: A gold or silver price is missing for this date.
       not_built: Not built yet.
       outside_calendar_range: A date is outside the range of the Hijri calendar the app knows.
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.

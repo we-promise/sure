@@ -9,6 +9,8 @@ class ZakahTest < ApplicationSystemTestCase
       "preview_features_enabled" => true,
       "zakah_enabled" => false
     ))
+    # Today's metal prices may be fetched; no test reaches the provider.
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
   end
 
   test "a preview user turns Zakah on in preferences and opens it from the nav" do

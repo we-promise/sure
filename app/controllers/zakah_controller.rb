@@ -8,6 +8,7 @@ class ZakahController < ApplicationController
     @valued_on = valuation_date(@hawl, today)
     @breakdown = Zakah::NetWealth.new(Current.user).on(@valued_on)
     @nisab = Zakah::Nisab.new(Current.user).on(@valued_on)
+    @metal_quotes = Zakah::MetalPrice.new(Current.family, today: today).all_on(@valued_on)
     @net = Zakah::Calculator.net(@breakdown, rules: @rules)
     @comparison = Zakah::Calculator.compare(net: @net.net, nisab: @nisab)
     @result = Zakah::Calculator.result(hawl: @hawl, comparison: @comparison, net: @net.net, rules: @rules)

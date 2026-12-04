@@ -1,5 +1,12 @@
 ---
 en:
   zakah:
+    metals:
+      gold: Gold
+      silver: Silver
     nisab:
+      explanation: 'Nisab: the minimum wealth you must hold before zakah is due.'
+      no_price: No price for this date
+      per_gram: "%{price} per gram"
+      quoted_on: "(price of %{date})"
       title: Nisab

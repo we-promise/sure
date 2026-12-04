@@ -1,4 +1,22 @@
-<%# locals: (nisab:, comparison:, rules:) %>
+<%# locals: (nisab:, comparison:, metal_quotes:, rules:) %>
 <%= render "zakah/step", key: "nisab", number: 4, title: t("zakah.nisab.title"), sources: rules.nisab.sources do %>
+  <p class="text-sm text-secondary"><%= t("zakah.nisab.explanation") %></p>
+
+  <dl class="space-y-1 text-sm">
+    <% metal_quotes.each do |quote| %>
+      <div class="flex flex-wrap gap-x-2" data-zakah-metal="<%= quote.metal %>">
+        <dt class="text-secondary"><%= t("zakah.metals.#{quote.metal}") %></dt>
+        <dd class="text-primary">
+          <% if quote.per_gram %>
+            <span class="tabular-nums"><%= t("zakah.nisab.per_gram", price: format_money(quote.per_gram)) %></span>
+            <span class="text-secondary"><%= t("zakah.nisab.quoted_on", date: format_date(quote.quoted_on)) %></span>
+          <% else %>
+            <span class="text-secondary"><%= t("zakah.nisab.no_price") %></span>
+          <% end %>
+        </dd>
+      </div>
+    <% end %>
+  </dl>
+
   <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + comparison.gaps).uniq %>
 <% end %>

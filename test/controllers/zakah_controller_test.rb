@@ -5,6 +5,8 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     sign_in @user
     ensure_tailwind_build
+    # Today's metal prices may be fetched; no test reaches the provider.
+    ExchangeRate.stubs(:find_or_fetch_rate).returns(nil)
   end
 
   test "redirects users without preview access, even with zakah on" do
@@ -49,6 +51,23 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     end
     assert_select "[data-zakah-step=debts] a[href=?][target=_blank]", "https://www.islamweb.net/ar/fatwa/119873/"
     assert_select "[data-zakah-step=total] a[href=?]", "https://www.islamweb.net/en/fatwa/401332/"
+  end
+
+  test "step 4 lists each metal's price per gram and its quote date, or that it is missing" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    currency = @user.family.primary_currency_code
+    quoted_on = Date.current - 2
+    ExchangeRate.create!(from_currency: "XAU", to_currency: currency, date: quoted_on, rate: 3110.34768)
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-step=nisab]", text: /#{Regexp.escape(I18n.t("zakah.nisab.explanation"))}/
+    assert_select "[data-zakah-metal=gold]", text: /#{Regexp.escape(Money.new(100, currency).format)} per gram/
+    date_format = @user.family.date_format
+    shown_on = date_format.present? ? quoted_on.strftime(date_format) : I18n.l(quoted_on)
+    assert_select "[data-zakah-metal=gold]", text: /#{Regexp.escape(shown_on)}/
+    assert_select "[data-zakah-metal=silver]", text: /#{Regexp.escape(I18n.t("zakah.nisab.no_price"))}/
   end
 
   test "a completed hawl values wealth and nisab on its anniversary" do
