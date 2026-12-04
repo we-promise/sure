@@ -147,10 +147,7 @@ Schemas live in `spec/support/zakat_api_schemas.rb` and are used inline by
 
 ## Assistant tools
 
-Four read-only tool classes are included. Offering them in chat and MCP needs
-one line in `Assistant::PREVIEW_FUNCTION_CLASSES` (`app/models/assistant.rb`),
-an original Sure file; that change waits for approval (see
-`docs/zakat_integration.md`). Until then the classes are tested directly:
+Four read-only tools are offered with the other preview tools (chat and MCP):
 
 | Tool | Purpose |
 |---|---|
