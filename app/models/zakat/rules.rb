@@ -1,8 +1,12 @@
 class Zakat::Rules
-  Rule = Data.define(:id, :title, :text, :madhab_scope, :status, :sources)
+  Rule = Data.define(:id, :title, :text, :madhab_scope, :status, :sources, :translations) do
+    def title_for(locale = I18n.locale) = translations.dig(locale.to_s, "title") || title
+    def text_for(locale = I18n.locale) = translations.dig(locale.to_s, "text") || text
+  end
   Source = Data.define(:name, :ref, :url)
 
   PATH = Rails.root.join("config/zakat/rules.yml")
+  LOCALES = %w[ar].freeze
 
   class << self
     def all
@@ -25,7 +29,7 @@ class Zakat::Rules
 
         [ id, Rule.new(id: id, title: attrs.fetch("title"), text: attrs.fetch("text"),
                        madhab_scope: attrs.fetch("madhab_scope"), status: attrs.fetch("status"),
-                       sources: sources.freeze) ]
+                       sources: sources.freeze, translations: attrs.slice(*LOCALES).freeze) ]
       end
     end
   end

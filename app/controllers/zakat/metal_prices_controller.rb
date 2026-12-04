@@ -1,4 +1,6 @@
 class Zakat::MetalPricesController < ApplicationController
+  include ZakatLocale
+
   before_action :require_admin!, only: %i[create destroy]
 
   def index

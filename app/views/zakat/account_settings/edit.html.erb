@@ -2,6 +2,7 @@
   <% dialog.with_header(title: t(".title", account: @account.name)) %>
 
   <% dialog.with_body do %>
+    <div dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
     <%= styled_form_with model: @setting, url: zakat_account_setting_path(@account), method: :patch,
                          data: { turbo_frame: "_top", controller: "zakat-account-setting",
                                  zakat_account_setting_default_category_value: @default_category },
@@ -59,5 +60,6 @@
 
       <%= render DS::Button.new(text: t(".save"), type: "submit", full_width: true) %>
     <% end %>
+    </div>
   <% end %>
 <% end %>

@@ -1,4 +1,6 @@
 class ZakatController < ApplicationController
+  include ZakatLocale
+
   def show
     @profile = Current.user.zakat_profile
     @madhab = params[:madhab].presence_in(Zakat::Profile::MADHABS)

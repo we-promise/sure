@@ -292,3 +292,26 @@ en:
           other: 'Your zakat year ends in %{count} days: about %{amount} will be due.'
         estimate: An estimate from your records, not a fatwa.
         open: See how it was worked out
+    language:
+      switch_to_en: English
+      switch_to_ar: العربية
+    notes:
+      cash_part: "%{name} (cash)"
+      excluded: Excluded by you
+      minor_not_zakatable: A minor's wealth is not zakatable under this preset
+      shared_set_share: 'Shared with you: set your share to count it'
+      jewelry_not_zakatable: Personal jewelry is not zakatable under this preset
+      rental_rent_only: Only the rent you collect counts, through your cash
+      not_for_sale: Not bought to sell
+      marked_exempt: Marked exempt by you
+      choose_category: Choose a category to count this account
+      stocks_full: Counted at full value
+      stocks_dividends: Only dividends count, through your cash
+      stocks_proxy: Zakatable share of company assets (proxy)
+      retirement_excluded: 'Not included: you chose to leave retirement funds out'
+      receivable_weak: Counted when you receive it
+      receivable_unknown: Say whether this debt is likely to be repaid
+      debt_not_deducted: Not deducted under this preset
+      installment_missing: Enter the monthly instalment (principal only) to deduct it
+      twelve_installments: Next twelve instalments
+      current_installment: Current instalment only

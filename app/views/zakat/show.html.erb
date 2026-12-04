@@ -6,9 +6,11 @@
     <% end %>
   <% end %>
   <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :outline, icon: "settings-2") %>
+  <%= render DS::Link.new(text: t("zakat.language.switch_to_#{zakat_other_language}"), href: zakat_path(lang: zakat_other_language, madhab: @madhab),
+                          variant: :ghost, icon: "languages") %>
 <% end %>
 
-<div class="space-y-6 pb-12">
+<div class="space-y-6 pb-12" dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
   <% if @madhab && @profile&.madhab != @madhab %>
     <%= render DS::Alert.new(message: t(".preview_notice", madhab: t(".madhabs.#{@madhab}")), variant: :info) %>
   <% end %>

@@ -1,6 +1,8 @@
 # A user's own zakat view of an account they can see. Read-only collaborators
 # may classify too: this writes only their personal setting, never the account.
 class Zakat::AccountSettingsController < ApplicationController
+  include ZakatLocale
+
   before_action :set_setting
 
   def edit

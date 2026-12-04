@@ -1,6 +1,6 @@
 <%= content_for :page_title, t(".title") %>
 
-<div class="max-w-2xl space-y-4 pb-12">
+<div class="max-w-2xl space-y-4 pb-12" dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
   <p class="text-sm text-secondary"><%= t(".intro") %></p>
 
   <%= styled_form_with model: @profile, url: zakat_profile_path, method: :patch, class: "space-y-4" do |form| %>

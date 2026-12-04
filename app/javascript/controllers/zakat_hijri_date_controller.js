@@ -13,7 +13,7 @@ export default class extends Controller {
       const [year, month, day] = this.dateValue.split("-").map(Number);
       const date = new Date(Date.UTC(year, month - 1, day));
       const formatted = new Intl.DateTimeFormat(
-        `${document.documentElement.lang || "en"}-u-ca-islamic-umalqura`,
+        `${this.element.closest("[lang]")?.lang || "en"}-u-ca-islamic-umalqura`,
         { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" },
       ).format(date);
       this.element.textContent = `(${formatted})`;

@@ -1,4 +1,6 @@
 class Zakat::PaymentsController < ApplicationController
+  include ZakatLocale
+
   def index
     @payments = Current.user.zakat_payments.includes(:entry).order(paid_on: :desc)
     @payment = Current.user.zakat_payments.new(paid_on: Date.current, currency: Current.family.currency, kind: "payment")

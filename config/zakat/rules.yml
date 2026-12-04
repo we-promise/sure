@@ -9,6 +9,9 @@ R1:
   text: Wealth is zakatable only when it reaches the value of 85 grams of 24k gold on the day, or 595 grams of silver if the user picks the silver standard.
   madhab_scope: all
   status: implemented
+  ar:
+    title: النصاب 85 غراماً من الذهب الخالص (أو 595 غراماً من الفضة)
+    text: لا تجب الزكاة إلا إذا بلغ المال قيمة 85 غراماً من الذهب عيار 24 في ذلك اليوم، أو 595 غراماً من الفضة إذا اخترت معيار الفضة.
   sources:
     - name: Palestinian Supreme Fatwa Council
       ref: Nisab of money set by the value of 85 g of gold
@@ -21,6 +24,9 @@ R2:
   text: Zakat on money and trade goods is one quarter of one tenth (2.5%) of the zakatable base when a hijri year has passed.
   madhab_scope: all
   status: implemented
+  ar:
+    title: النسبة 2.5% عن السنة الهجرية
+    text: زكاة النقود وعروض التجارة ربع العشر (2.5%) من المال الخاضع للزكاة إذا حال عليه حول هجري.
   sources:
     - name: Jordanian General Iftaa Department
       ref: Zakat calculator
@@ -31,6 +37,9 @@ R3:
   text: When the user counts the year by the gregorian calendar the rate is raised to 2.577% to make up for the eleven extra days.
   madhab_scope: all
   status: implemented
+  ar:
+    title: النسبة 2.577% عن السنة الميلادية
+    text: إذا حسبت الحول بالسنة الميلادية ترتفع النسبة إلى 2.577% تعويضاً عن الأيام الأحد عشر الزائدة.
   sources:
     - name: AAOIFI Shari'ah Standard No. 35 (Zakah)
 
@@ -39,6 +48,9 @@ R4:
   text: Zakat falls due once a full hijri year has passed over wealth at or above nisab. The app counts 354 days; real month lengths and moon sighting are not modelled.
   madhab_scope: all
   status: approximation
+  ar:
+    title: الحول سنة قمرية (354 يوماً)
+    text: تجب الزكاة إذا حال حول هجري كامل على مال بلغ النصاب. يحسب التطبيق 354 يوماً، ولا يراعي أطوال الأشهر الحقيقية ولا رؤية الهلال.
   sources:
     - name: Sunan Abi Dawud, Book of Zakat (hadith of the passing of the year)
     - name: Jordanian General Iftaa Department
@@ -48,6 +60,9 @@ R5:
   text: Under the Hanafi preset gold, silver, cash and trade goods are added together and measured against one nisab. Under the Shafi'i preset gold and silver are not combined; silver is tracked in its own chain against the silver nisab.
   madhab_scope: all
   status: implemented
+  ar:
+    title: ضم الذهب والفضة والنقود لتكميل النصاب (الحنفي)
+    text: في المذهب الحنفي يُضم الذهب والفضة والنقود وعروض التجارة ويُقاس مجموعها بنصاب واحد. وفي الشافعي لا يُضم الذهب إلى الفضة، فتُحسب الفضة وحدها بنصاب الفضة.
   sources:
     - name: Jordanian General Iftaa Department
     - name: Al-Qaradawi, Fiqh al-Zakah
@@ -57,6 +72,9 @@ R6:
   text: Nisab must be held on the first and last day of the hawl. Drops in between are ignored unless the wealth is lost completely, which restarts the year.
   madhab_scope: hanafi
   status: implemented
+  ar:
+    title: 'الحول عند الحنفية: أوله وآخره'
+    text: يُشترط بلوغ النصاب في أول الحول وآخره. ولا يضر نقصه بينهما إلا إذا هلك المال كله فيبدأ الحول من جديد.
   sources:
     - name: Jordanian General Iftaa Department
     - name: Al-Mawsu'ah al-Fiqhiyyah al-Kuwaitiyyah, entry "Hawl"
@@ -66,6 +84,9 @@ R7:
   text: Nisab must be held on every day of the hawl. A day below nisab restarts the year. Zakat is due on the lowest balance held through the year; the rest may be paid early as an optional advance.
   madhab_scope: shafii
   status: implemented
+  ar:
+    title: 'الحول عند الشافعية: النصاب طوال السنة'
+    text: يُشترط بقاء النصاب كل يوم من الحول، ونقصه يوماً يبدأ الحول من جديد. تجب الزكاة على أقل مال بقي طوال الحول، وما زاد يجوز تعجيل زكاته اختياراً.
   sources:
     - name: Jordanian General Iftaa Department
     - name: Al-Nawawi, Al-Majmu', Book of Zakat
@@ -75,6 +96,9 @@ R8:
   text: Cash, current and savings accounts and deposits count at their balance.
   madhab_scope: all
   status: implemented
+  ar:
+    title: النقود والودائع البنكية فيها الزكاة
+    text: تُزكّى النقود والحسابات الجارية والتوفير والودائع بأرصدتها.
   sources:
     - name: International Islamic Fiqh Academy
     - name: Jordanian General Iftaa Department
@@ -84,6 +108,9 @@ R9:
   text: Bullion, coins and gold funds count at their market value.
   madhab_scope: all
   status: implemented
+  ar:
+    title: الذهب والفضة المدّخران يُزكّيان بقيمتهما
+    text: السبائك والعملات وصناديق الذهب تُزكّى بقيمتها السوقية.
   sources:
     - name: Jordanian General Iftaa Department
 
@@ -92,6 +119,9 @@ R10:
   text: Jewelry worn by a woman is zakatable under the Hanafi preset and not zakatable under the Shafi'i preset. Its value is weight x karat / 24 x the gold price.
   madhab_scope: all
   status: implemented
+  ar:
+    title: الحلي المستعمل يختلف بحسب المذهب
+    text: حلي المرأة المستعمل فيه الزكاة عند الحنفية ولا زكاة فيه عند الشافعية. قيمته = الوزن × العيار ÷ 24 × سعر الذهب.
   sources:
     - name: Jordanian General Iftaa Department
       ref: Fatwa 525
@@ -101,6 +131,9 @@ R11:
   text: Crypto is treated as a tradeable asset and counted at its market value. Scholars differ on its status.
   madhab_scope: all
   status: approximation
+  ar:
+    title: العملات الرقمية تُحسب بقيمتها السوقية
+    text: تُعامل العملات الرقمية كأصل قابل للتداول وتُزكّى بقيمتها السوقية، مع وجود خلاف بين العلماء في حكمها.
   sources:
     - name: Jordanian General Iftaa Department
     - name: Zakat Foundation of America
@@ -110,6 +143,9 @@ R12:
   text: Shares bought with the intent to sell count at their full market value.
   madhab_scope: all
   status: implemented
+  ar:
+    title: أسهم المتاجرة تُزكّى بكامل قيمتها
+    text: الأسهم المشتراة بنية البيع تُزكّى بكامل قيمتها السوقية.
   sources:
     - name: International Islamic Fiqh Academy
       ref: Resolution 28 (3/4)
@@ -119,6 +155,9 @@ R13:
   text: Shares held for income count by the company's zakatable assets. The user picks a proxy percentage (default 25%), the full value, or dividends only.
   madhab_scope: all
   status: user_choice
+  ar:
+    title: الأسهم طويلة الأجل تُزكّى بحصتها الزكوية أو بأرباحها
+    text: الأسهم المقتناة للدخل تُزكّى بحصتها من موجودات الشركة الزكوية. يختار المستخدم نسبة تقديرية (25% افتراضياً)، أو كامل القيمة، أو الأرباح فقط.
   sources:
     - name: International Islamic Fiqh Academy
       ref: Resolution 28 (3/4)
@@ -129,6 +168,9 @@ R14:
   text: Land, shares and goods are trade goods only if they were bought with the intent to sell.
   madhab_scope: all
   status: user_choice
+  ar:
+    title: النية عند الشراء تحدد التجارة من الاقتناء
+    text: الأرض والأسهم والبضائع لا تكون عروض تجارة إلا إذا اشتُريت بنية البيع.
   sources:
     - name: Jordanian General Iftaa Department
 
@@ -137,6 +179,9 @@ R15:
   text: The user sets which percentage of a fund is zakatable.
   madhab_scope: all
   status: user_choice
+  ar:
+    title: الصناديق تُزكّى بمحتواها الزكوي
+    text: يحدد المستخدم النسبة الخاضعة للزكاة من الصندوق.
   sources:
     - name: AAOIFI Shari'ah Standard No. 35 (Zakah)
 
@@ -145,6 +190,9 @@ R16:
   text: Things kept for personal use are exempt.
   madhab_scope: all
   status: implemented
+  ar:
+    title: السكن والسيارة والأغراض الشخصية لا زكاة فيها
+    text: ما يُقتنى للاستعمال الشخصي معفى من الزكاة.
   sources:
     - name: Jordanian General Iftaa Department
     - name: Sahih al-Bukhari, Book of Zakat (no zakat on a man's horse or slave)
@@ -154,6 +202,9 @@ R17:
   text: Money the user cannot withdraw is not fully owned. The user may include a retirement account, minus a deduction for tax and penalties.
   madhab_scope: all
   status: user_choice
+  ar:
+    title: أموال التقاعد مستثناة إلا إذا اخترت احتسابها
+    text: المال الذي لا يمكن سحبه غير مملوك ملكاً تاماً. يمكن احتساب حساب التقاعد مع خصم الضرائب والغرامات.
   sources:
     - name: Jordanian General Iftaa Department
 
@@ -162,6 +213,9 @@ R18:
   text: Property let out is not zakatable itself; the rent joins the user's cash. Property bought for sale counts at market value.
   madhab_scope: all
   status: implemented
+  ar:
+    title: العقار المؤجّر تُزكّى أجرته فقط
+    text: العقار المؤجّر لا زكاة في أصله، وتُضم الأجرة إلى نقدك. والعقار المشترى للبيع يُزكّى بقيمته السوقية.
   sources:
     - name: International Islamic Fiqh Academy
       ref: Resolution on zakat of rented property (1985)
@@ -171,6 +225,9 @@ R19:
   text: A strong receivable counts every year. A weak one counts only when received; under the Shafi'i preset the zakat of past years is then paid too.
   madhab_scope: all
   status: implemented
+  ar:
+    title: المال المستحق لك بحسب رجاء استرداده
+    text: الدين المرجو يُزكّى كل سنة. وغير المرجو لا يُزكّى إلا عند قبضه، وعند الشافعية تُخرج زكاة السنين الماضية عند قبضه.
   sources:
     - name: Jordanian General Iftaa Department
       ref: Fatwa 2898
@@ -180,6 +237,9 @@ R20:
   text: Under the Hanafi preset debts due now (such as a credit card) are deducted in full. For long financing only the current instalment is deducted by default, or twelve months if the user picks that. Interest is never deducted.
   madhab_scope: hanafi
   status: implemented
+  ar:
+    title: الحنفية تخصم الديون الحالّة والقسط الحالي للديون الطويلة
+    text: في المذهب الحنفي تُخصم الديون الحالّة (كبطاقة الائتمان) كاملة. وفي التمويل الطويل يُخصم القسط الحالي افتراضياً، أو أقساط اثني عشر شهراً إن اخترت ذلك. ولا تُخصم الفوائد.
   sources:
     - name: International Islamic Fiqh Academy
     - name: Jordanian General Iftaa Department
@@ -189,6 +249,9 @@ R21:
   text: Under the Shafi'i preset debts do not reduce the zakatable base. They are shown for information only.
   madhab_scope: shafii
   status: implemented
+  ar:
+    title: الشافعية لا تخصم الديون
+    text: في المذهب الشافعي لا تنقص الديون من المال الخاضع للزكاة، وتُعرض للاطلاع فقط.
   sources:
     - name: Jordanian General Iftaa Department
     - name: Al-Nawawi, Al-Majmu', Book of Zakat
@@ -198,6 +261,9 @@ R22:
   text: The user enters the principal-only instalment; the app does not separate interest automatically.
   madhab_scope: hanafi
   status: user_choice
+  ar:
+    title: فوائد القرض لا تُخصم أبداً
+    text: يُدخل المستخدم القسط من أصل الدين فقط، ولا يفصل التطبيق الفوائد تلقائياً.
   sources:
     - name: International Islamic Fiqh Academy
 
@@ -206,6 +272,9 @@ R23:
   text: The zakatable base never goes below zero.
   madhab_scope: hanafi
   status: implemented
+  ar:
+    title: إذا زادت الديون على الأصول فلا زكاة
+    text: لا ينزل المال الخاضع للزكاة عن الصفر.
   sources:
     - name: Jordanian General Iftaa Department
 
@@ -214,6 +283,9 @@ R24:
   text: Under the Shafi'i preset a minor's wealth is zakatable and the guardian pays it. Under the Hanafi preset it is not zakatable.
   madhab_scope: all
   status: implemented
+  ar:
+    title: مال القاصر بحسب المذهب
+    text: عند الشافعية تجب الزكاة في مال القاصر ويخرجها وليّه. وعند الحنفية لا زكاة فيه.
   sources:
     - name: Jordanian General Iftaa Department
     - name: Al-Nawawi, Al-Majmu', Book of Zakat
@@ -223,6 +295,9 @@ R25:
   text: Paying before the hawl ends is allowed and counts toward the year it was meant for.
   madhab_scope: all
   status: implemented
+  ar:
+    title: يجوز تعجيل الزكاة
+    text: الدفع قبل تمام الحول جائز ويُحسب عن السنة التي قُصدت.
   sources:
     - name: Sunan Abi Dawud, Book of Zakat (al-Abbas paying early)
     - name: Jordanian General Iftaa Department
@@ -232,6 +307,9 @@ R26:
   text: Payments the user records for a hawl are subtracted from what is due for it. Extra paid with that intent counts as an early payment for the next year.
   madhab_scope: all
   status: planned
+  ar:
+    title: الدفعات المسجّلة تُنقص المتبقي
+    text: تُطرح الدفعات التي يسجّلها المستخدم عن حول ما من زكاته. وما زاد بنية التعجيل يُحسب للسنة التالية.
   sources:
     - name: Jordanian General Iftaa Department
 
@@ -240,6 +318,9 @@ R27:
   text: Writing off money someone owes you cannot be counted as zakat. The app does not support recording it as a payment.
   madhab_scope: all
   status: implemented
+  ar:
+    title: إسقاط الدين ليس زكاة
+    text: لا يجوز احتساب إبراء المدين من دينه من الزكاة، ولا يدعم التطبيق تسجيله كدفعة.
   sources:
     - name: Palestinian Supreme Fatwa Council
       ref: Decision 163/2 (2018)

@@ -1,6 +1,8 @@
 # Turns what is left to pay into a family savings goal, earmarking that
 # amount on an account the user can see, so other goals on it are untouched.
 class Zakat::GoalsController < ApplicationController
+  include ZakatLocale
+
   def create
     result = Current.user.zakat_result
     amount = result.remaining.amount

@@ -1,0 +1,329 @@
+---
+ar:
+  zakat:
+    what_if:
+      extra_amount: مدخرات إضافية (افتراضية)
+    language:
+      switch_to_en: English
+      switch_to_ar: العربية
+    notes:
+      cash_part: "%{name} (نقد)"
+      excluded: مستثنى منك
+      minor_not_zakatable: مال القاصر لا زكاة فيه على هذا المذهب
+      shared_set_share: حساب مشترك معك، حدّد حصتك ليُحسب
+      jewelry_not_zakatable: الحلي المستعمل لا زكاة فيه على هذا المذهب
+      rental_rent_only: تُزكّى الأجرة المقبوضة فقط، ضمن نقدك
+      not_for_sale: لم يُشترَ بنية البيع
+      marked_exempt: معفى بحسب اختيارك
+      choose_category: اختر تصنيفاً ليُحسب هذا الحساب
+      stocks_full: يُحسب بكامل قيمته السوقية
+      stocks_dividends: تُزكّى الأرباح الموزعة فقط، ضمن نقدك
+      stocks_proxy: الحصة الزكوية من أصول الشركة (تقديرية)
+      retirement_excluded: غير محسوب، اخترت استثناء أموال التقاعد
+      receivable_weak: يُزكّى عند قبضه
+      receivable_unknown: حدّد هل يُرجى سداد هذا الدين
+      debt_not_deducted: لا يُخصم على هذا المذهب
+      installment_missing: أدخل القسط الشهري (أصل الدين فقط) ليُخصم
+      twelve_installments: أقساط الاثني عشر شهراً القادمة
+      current_installment: القسط الحالي فقط
+    metal_prices:
+      index:
+        title: أسعار الذهب والفضة
+        description: يُحسب النصاب من هذه الأسعار. تُجلب أسعار السوق يومياً، والسعر الذي تدخله ليوم ما يحلّ محل سعر السوق لعائلتك.
+        manual_title: أدخل سعراً محلياً
+        metal: المعدن
+        date: التاريخ
+        price_per_gram: سعر الغرام (عيار 24)
+        currency: العملة
+        source: المصدر
+        save: حفظ السعر
+        delete: حذف
+        empty_title: لا توجد أسعار بعد
+        empty_description: أدخل سعر الذهب المحلي اليوم لحساب النصاب.
+        metals:
+          gold: ذهب
+          silver: فضة
+        sources:
+          manual: أدخلته أنت
+          yahoo_finance: السوق (Yahoo Finance)
+          twelve_data: السوق (Twelve Data)
+      create:
+        created: تم حفظ السعر
+        error: 'تعذّر حفظ السعر: %{error}'
+      destroy:
+        deleted: تم حذف السعر
+    goals:
+      create:
+        name: زكاة مستحقة %{date}
+        created: أُنشئ هدف ادخار بمبلغ %{amount}
+        nothing_due: لا توجد زكاة متبقية للدفع الآن.
+        error: 'تعذّر إنشاء الهدف: %{error}'
+    payments:
+      index:
+        title: دفعات الزكاة
+        description: تُطرح الدفعات التي تسجّلها من الزكاة المستحقة عن السنة التي تقع فيها.
+        new_title: تسجيل دفعة
+        amount: المبلغ
+        paid_on: تاريخ الدفع
+        kind: النوع
+        note: ملاحظة
+        save: تسجيل الدفعة
+        delete: حذف
+        empty_title: لا توجد دفعات مسجّلة
+        empty_description: سجّل ما دفعته ليبقى المبلغ المتبقي دقيقاً.
+        kinds:
+          payment: دفعة
+          advance: تعجيل
+      create:
+        created: تم تسجيل الدفعة
+        error: 'تعذّر تسجيل الدفعة: %{error}'
+      destroy:
+        deleted: تم حذف الدفعة
+    show:
+      title: الزكاة
+      setup_needed: اختر مذهبك وإعداداتك ليتبع التقدير اختياراتك. حتى ذلك الحين يُستخدم المذهب الشافعي ونصاب الذهب.
+      setup: إعداد الزكاة
+      settings: الإعدادات
+      prices: أسعار الذهب والفضة
+      payments: الدفعات
+      advance: 'تعجيل اختياري: %{amount}'
+      days_remaining:
+        zero: ينتهي الحول اليوم
+        one: بقي يوم واحد على نهاية الحول
+        two: بقي يومان على نهاية الحول
+        few: بقي %{count} أيام على نهاية الحول
+        many: بقي %{count} يوماً على نهاية الحول
+        other: بقي %{count} يوم على نهاية الحول
+      next_year_days:
+        zero: ينتهي الحول القادم اليوم.
+        one: ينتهي الحول القادم غداً.
+        two: ينتهي الحول القادم بعد يومين.
+        few: ينتهي الحول القادم بعد %{count} أيام.
+        many: ينتهي الحول القادم بعد %{count} يوماً.
+        other: ينتهي الحول القادم بعد %{count} يوم.
+      estimate_note: هذا تقدير وليس فتوى. اسأل عالماً موثوقاً عن حالتك الخاصة.
+      madhabs:
+        shafii: الشافعي
+        hanafi: الحنفي
+      statuses:
+        below_nisab: دون النصاب
+        hawl_running: الحول جارٍ
+        due: الزكاة مستحقة
+        paid: مدفوعة
+        needs_price: يلزم سعر الذهب
+      confidence:
+        high: موثوقية عالية
+        medium: موثوقية متوسطة
+        low: موثوقية منخفضة
+      goal:
+        title: ادّخر لزكاتك
+        description: أنشئ هدف ادخار بمبلغ %{amount} المتبقي، محجوزاً في حساب تختاره.
+        account: احجزه في
+        create: إنشاء الهدف
+      what_if:
+        title: ماذا لو؟
+        description: جرّب تغييراً وشاهد النتيجة. لا يُحفظ شيء.
+        extra_amount: مدخرات إضافية اليوم
+        unchanged: إبقاء إعدادي
+        run: عرض النتيجة
+        active: هذه نتيجة افتراضية، وليست إعداداتك المحفوظة.
+        reset: العودة إلى نتيجتي
+      changes:
+        heading: لماذا تغيّرت زكاتي؟
+        title: تغيّرت زكاتك من %{from} إلى %{to} منذ %{since}
+        account: "%{name}: المبلغ الخاضع للزكاة تغيّر من %{from} إلى %{to}"
+        nisab: تغيّر النصاب من %{from} إلى %{to} مع سعر الذهب
+        madhab: تغيّر إعداد المذهب
+        status: تغيّرت حالة الحول
+      warnings:
+        unclassified_asset: حساب بلا تصنيف زكوي، ويبقى خارج الحساب حتى تختار له تصنيفاً.
+        unclassified_receivable: حدّد هل يُرجى سداد المال المستحق لك.
+        missing_installment: قرض بلا قسط شهري، فلم يُخصم منه شيء.
+        needs_price: لا يوجد سعر ذهب لليوم. أدخل سعراً لحساب النصاب.
+        stale_metal_price: آخر سعر للذهب أقدم من أسبوع.
+        missing_history: سجلاتك تبدأ داخل الحول، فالأرصدة السابقة غير معروفة.
+        hawl_start_estimated: قُدّرت بداية حولك من أرصدتك. حدّد في الإعدادات اليوم الذي تخرج فيه زكاتك عادةً لتكون دقيقة.
+        approx_fx: بعض الأيام تستخدم أقرب سعر صرف سابق.
+        missing_fx: سعر صرف مفقود، فقد يُستثنى حساب بعملة أخرى.
+        syncing: حساباتك ما زالت تتحدّث، وقد يتغيّر التقدير.
+      madhab_toggle: المذهب
+      preview_notice: معاينة على المذهب %{madhab}. إعدادك المحفوظ لم يتغيّر.
+      payments_hint: سجّل ما دفعته ليبقى المبلغ المتبقي دقيقاً.
+      record_payment: تسجيل دفعة
+      warnings_title: أمور تحتاج مراجعتك
+      fix: إصلاح
+      result:
+        preset: "المذهب %{madhab} · النسبة %{rate}"
+        headline:
+          due: الزكاة المستحقة عن الحول المنتهي
+          running: الزكاة المتوقعة عند نهاية هذا الحول
+          below: لا زكاة مستحقة الآن
+          needs_price: لا يمكن حساب الزكاة بعد
+        paid_remaining: دُفع %{paid} · المتبقي %{remaining}
+        below_by: مالك الخاضع للزكاة أقل من النصاب بمبلغ %{amount}.
+        hawl: 'الحول: من %{start} إلى %{end}'
+        add_price: أضف سعر الذهب اليوم
+      nisab:
+        title: النصاب
+        standard: "%{grams} غراماً من %{metal}"
+        price: سعر الغرام
+        source: المصدر
+        date: تاريخ السعر
+        your_base: مالك الخاضع للزكاة اليوم
+        above: مالك فوق النصاب.
+        below: مالك دون النصاب.
+        metals:
+          gold: الذهب
+          silver: الفضة
+      rule:
+        open: 'القاعدة %{id}: عرض النص والمصادر'
+        sources: المصادر
+        status:
+          implemented: مطبّقة كما هي.
+          approximation: مطبّقة بشكل تقريبي، راجع التوثيق.
+          user_choice: تعتمد على اختيارك في الإعدادات.
+          planned: غير مطبّقة بعد.
+      chart:
+        title: حولك
+        base: المال الخاضع للزكاة
+        nisab: النصاب
+        hint:
+          shafii: 'الشافعي: يجب أن يبقى المال فوق النصاب كل يوم، والنزول تحته يبدأ الحول من جديد.'
+          hanafi: 'الحنفي: يُشترط النصاب في أول الحول وآخره، ولا يضر النقص بينهما إلا إذا هلك المال كله.'
+      breakdown:
+        title: كيف حُسبت
+        hint: اضغط على أي حساب لتغيير طريقة احتسابه.
+        assets: الأصول
+        debts: الديون
+        account: الحساب
+        category: التصنيف
+        value: القيمة
+        zakatable_pct: الخاضع للزكاة
+        share: حصتك
+        zakatable: المحسوب
+        owed: المستحق
+        deducted: المخصوم
+        not_deducted: لا يُخصم
+        rule: القاعدة
+        unclassified: غير مصنّف
+        empty_title: لا توجد حسابات بعد
+        empty_description: أضف حساباتك لترى زكاتك.
+        assets_total: الأصول الخاضعة للزكاة
+        deductions_total: الديون المخصومة
+        base_today: المال الخاضع للزكاة اليوم
+        hawl_base:
+          shafii: أقل مال بقي طوال الحول
+          hanafi: المال في آخر الحول
+        rate: النسبة
+        zakat: الزكاة
+      monthly:
+        title: شهراً بشهر
+        estimate: تقدير
+        hint: ما ستكون عليه الزكاة لو انتهى الحول في آخر كل شهر.
+        month: الشهر
+        base: المال الخاضع للزكاة
+        status: النصاب
+        above: فوقه
+        below: دونه
+        zakat: الزكاة التقديرية
+    profiles:
+      edit:
+        title: إعدادات الزكاة
+        intro: هذه الاختيارات تحدّد كيف تُحسب زكاتك. يمكنك معاينة المذهب الآخر من صفحة الزكاة دون تغييرها.
+        cancel: إلغاء
+        madhab: المذهب
+        nisab_standard: معيار النصاب
+        calendar: الحول
+        hawl_anchor_date: تاريخ بداية الحول (اتركه فارغاً لتحديده تلقائياً)
+        long_debt_policy: الديون طويلة الأجل (الحنفي)
+        stocks_method: الأسهم طويلة الأجل
+        stocks_zakatable_pct: الحصة الزكوية من الأسهم طويلة الأجل (%)
+        include_retirement: احتساب حسابات التقاعد
+        save: حفظ الإعدادات
+        groups:
+          basics: المذهب والحول
+          wealth: الديون والأسهم والتقاعد
+        madhabs:
+          shafii: الشافعي (النصاب طوال الحول، لا تُخصم الديون)
+          hanafi: الحنفي (النصاب أول الحول وآخره، تُخصم الديون الحالّة)
+        nisab_standards:
+          gold: الذهب (85 غراماً)
+          silver: الفضة (595 غراماً)
+        calendars:
+          hijri: سنة هجرية، 2.5%
+          gregorian: سنة ميلادية، 2.577%
+        long_debt_policies:
+          current_installment: خصم القسط الحالي
+          twelve_months: خصم أقساط اثني عشر شهراً
+        stocks_methods:
+          proxy: الحصة الزكوية من أصول الشركة
+          full: كامل القيمة السوقية
+          dividends_only: الأرباح الموزعة فقط
+        hints:
+          madhab: الشافعي هو الافتراضي. الحنفي يشترط النصاب أول الحول وآخره فقط، ويخصم الديون الحالّة، ويوجب الزكاة في الحلي.
+          nisab_standard: الذهب (85 غراماً) هو المعيار المعتمد لدى مجلس الإفتاء الأعلى في فلسطين. الفضة تعطي نصاباً أقل.
+          calendar: السنة الهجرية 354 يوماً. الحساب بالسنة الميلادية يرفع النسبة إلى 2.577% لتعويض الفرق.
+          hawl_anchor_date: اليوم الذي يبدأ فيه حولك عادةً. اتركه فارغاً ليُستنتج من أرصدتك.
+          long_debt_policy: يُستخدم مع المذهب الحنفي فقط. الفوائد لا تُخصم أبداً.
+          stocks_method: الأسهم المقتناة للدخل تُزكّى بحصتها من أصول الشركة الزكوية، أو بكامل قيمتها، أو بأرباحها فقط.
+          include_retirement: المال الذي لا تستطيع سحبه يبقى خارج الحساب إلا إذا اخترت احتسابه.
+      update:
+        updated: تم حفظ إعدادات الزكاة
+    account_settings:
+      edit:
+        title: الزكاة في %{account}
+        category: التصنيف الزكوي
+        default_category: الافتراضي (%{category})
+        unclassified: غير مصنّف
+        ownership_pct: حصتك من هذا الحساب (%)
+        trade_intent: اشتُري بنية البيع
+        metal_weight_grams: الوزن بالغرام
+        metal_karat: العيار
+        monthly_installment: القسط الشهري (أصل الدين فقط)
+        zakatable_pct: النسبة الخاضعة للزكاة (للصناديق)
+        retirement_deduction_pct: خصم الضرائب والغرامات (%)
+        receivable_strength: هل يُرجى سداد هذا المال؟
+        receivable_strengths:
+          strong: نعم
+          weak: مستبعد
+        owned_by_minor: يعود لقاصر
+        excluded: استثناء هذا الحساب
+        exclusion_reason: السبب
+        save: حفظ
+        hints:
+          category: اتركه على الافتراضي ليتبع نوع الحساب.
+          monthly_installment: أصل الدين فقط، دون الفوائد.
+          zakatable_pct: للصناديق، حصة الصندوق الخاضعة للزكاة.
+          ownership_pct: حصتك من هذا الحساب. الحسابات المشتركة لا تُحسب إلا بعد تحديد حصتك.
+      update:
+        updated: تم حفظ إعداد الزكاة
+    categories:
+      cash: نقد وودائع
+      investment_long_term: أسهم مقتناة طويلاً
+      investment_trading: أسهم للمتاجرة
+      retirement: صندوق تقاعد
+      crypto: عملات رقمية
+      gold_savings: ذهب للادخار
+      gold_jewelry: حلي للاستعمال الشخصي
+      silver: فضة
+      trade_goods: عروض تجارة
+      receivable: مال لك عند الغير
+      residence: سكن
+      rental: عقار مؤجّر
+      long_term_property: أرض أو عقار ليس للبيع
+      personal_use: استعمال شخصي
+      debt_current: دين حالّ
+      debt_long_term: تمويل طويل الأجل
+      exempt: معفى
+    reminders:
+      show:
+        due: زكاتك بمبلغ %{amount} مستحقة.
+        soon:
+          zero: 'ينتهي حولك اليوم: ستستحق زكاة بنحو %{amount}.'
+          one: 'ينتهي حولك غداً: ستستحق زكاة بنحو %{amount}.'
+          two: 'ينتهي حولك بعد يومين: ستستحق زكاة بنحو %{amount}.'
+          few: 'ينتهي حولك بعد %{count} أيام: ستستحق زكاة بنحو %{amount}.'
+          many: 'ينتهي حولك بعد %{count} يوماً: ستستحق زكاة بنحو %{amount}.'
+          other: 'ينتهي حولك بعد %{count} يوم: ستستحق زكاة بنحو %{amount}.'
+        estimate: تقدير من سجلاتك، وليس فتوى.
+        open: اعرف كيف حُسبت

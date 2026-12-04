@@ -1,4 +1,6 @@
 class Zakat::ProfilesController < ApplicationController
+  include ZakatLocale
+
   before_action :set_profile
 
   def edit

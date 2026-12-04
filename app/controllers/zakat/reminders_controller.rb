@@ -1,6 +1,8 @@
 # The dashboard's zakat banner, loaded lazily in its own frame so the
 # dashboard never waits for, or fails because of, the zakat calculation.
 class Zakat::RemindersController < ApplicationController
+  include ZakatLocale
+
   SOON = 30
 
   def show

@@ -5,8 +5,8 @@
   <% end %>
   <% popover.with_custom_content do %>
     <div class="p-3 space-y-2 text-sm">
-      <p class="font-medium text-primary"><%= rule.id %> · <%= rule.title %></p>
-      <p class="text-secondary"><%= rule.text %></p>
+      <p class="font-medium text-primary"><%= rule.id %> · <%= rule.title_for %></p>
+      <p class="text-secondary"><%= rule.text_for %></p>
       <% if rule.sources.any? %>
         <div>
           <p class="text-xs font-medium uppercase text-secondary"><%= t("zakat.show.rule.sources") %></p>

@@ -101,7 +101,7 @@ class Zakat::Calculator
       payments_version = @user.zakat_payments.maximum(:updated_at).to_i
       prices_version = Zakat::MetalPrice.where(family_id: [ nil, @family.id ]).maximum(:updated_at).to_i
       @family.build_cache_key(
-        [ "zakat", @user.id, @as_of, @policy.key, @profile.updated_at.to_i,
+        [ "zakat", @user.id, @as_of, @policy.key, I18n.locale, @profile.updated_at.to_i,
           settings_version, payments_version, prices_version ].join("_"),
         invalidate_on_data_updates: true
       )

@@ -24,4 +24,13 @@ class Zakat::RulesTest < ActiveSupport::TestCase
       assert Zakat::Rules.exists?(policy.debt_rule_id)
     end
   end
+
+  test "every rule has an Arabic title and text" do
+    Zakat::Rules.all.each_value do |rule|
+      assert rule.translations.dig("ar", "title").present?, rule.id
+      assert rule.translations.dig("ar", "text").present?, rule.id
+      assert_equal rule.translations["ar"]["title"], rule.title_for(:ar)
+      assert_equal rule.title, rule.title_for(:en)
+    end
+  end
 end

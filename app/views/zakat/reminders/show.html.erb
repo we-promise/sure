@@ -1,6 +1,6 @@
 <%= turbo_frame_tag "zakat_reminder" do %>
   <% if @result %>
-    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-warning/10 p-4" data-testid="zakat-reminder">
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-warning/10 p-4" data-testid="zakat-reminder" dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
       <div class="flex items-center gap-3">
         <%= icon("scale", color: "warning") %>
         <div>

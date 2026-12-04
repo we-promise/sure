@@ -67,7 +67,7 @@ class Zakat::Valuation
     def asset_lines(item, warnings)
       if INVESTMENT_CATEGORIES.include?(item.category) && d(item.cash_amount) != 0
         cash = item.with(category: "cash", amount: item.cash_amount, cash_amount: 0, zakatable_pct: nil,
-                         name: "#{item.name} (cash)")
+                         name: note(:cash_part, name: item.name))
         holdings = item.with(amount: d(item.amount) - d(item.cash_amount), cash_amount: 0)
         return [ asset_line(cash, warnings), asset_line(holdings, warnings) ]
       end
@@ -81,11 +81,11 @@ class Zakat::Valuation
       pct, rule_id, note = zakatable_share(item, warnings)
 
       if item.excluded
-        pct, note = d(0), item.exclusion_reason.presence || "Excluded by you"
+        pct, note = d(0), item.exclusion_reason.presence || note(:excluded)
       elsif item.owned_by_minor && !@policy.minor_wealth_zakatable?
-        pct, rule_id, note = d(0), "R24", "A minor's wealth is not zakatable under this preset"
+        pct, rule_id, note = d(0), "R24", note(:minor_not_zakatable)
       elsif ownership.zero?
-        note = "Shared with you: set your share to count it"
+        note = note(:shared_set_share)
       end
 
       zakatable = value.positive? ? (value * ownership / HUNDRED * pct / HUNDRED).round(4) : d(0)
@@ -104,32 +104,32 @@ class Zakat::Valuation
       when "cash" then [ HUNDRED, "R8", nil ]
       when "gold_savings", "silver" then [ HUNDRED, "R9", nil ]
       when "gold_jewelry"
-        @policy.jewelry_zakatable? ? [ HUNDRED, "R10", nil ] : [ d(0), "R10", "Personal jewelry is not zakatable under this preset" ]
+        @policy.jewelry_zakatable? ? [ HUNDRED, "R10", nil ] : [ d(0), "R10", note(:jewelry_not_zakatable) ]
       when "crypto" then [ HUNDRED, "R11", nil ]
       when "investment_trading", "trade_goods" then [ HUNDRED, item.category == "trade_goods" ? "R14" : "R12", nil ]
       when "investment_long_term" then stocks_share
       when "retirement" then retirement_share(item)
       when "receivable" then receivable_share(item, warnings)
-      when "rental" then [ d(0), "R18", "Only the rent you collect counts, through your cash" ]
-      when "long_term_property" then [ d(0), "R14", "Not bought to sell" ]
+      when "rental" then [ d(0), "R18", note(:rental_rent_only) ]
+      when "long_term_property" then [ d(0), "R14", note(:not_for_sale) ]
       when "residence", "personal_use" then [ d(0), "R16", nil ]
-      when "exempt" then [ d(0), nil, "Marked exempt by you" ]
+      when "exempt" then [ d(0), nil, note(:marked_exempt) ]
       else
         warnings << Zakat::Result::Warning.new(code: :unclassified_asset, rule_id: nil, account_id: item.account_id)
-        [ d(0), nil, "Choose a category to count this account" ]
+        [ d(0), nil, note(:choose_category) ]
       end
     end
 
     def stocks_share
       case @stocks_method
-      when "full" then [ HUNDRED, "R13", "Counted at full value" ]
-      when "dividends_only" then [ d(0), "R13", "Only dividends count, through your cash" ]
-      else [ @stocks_pct, "R13", "Zakatable share of company assets (proxy)" ]
+      when "full" then [ HUNDRED, "R13", note(:stocks_full) ]
+      when "dividends_only" then [ d(0), "R13", note(:stocks_dividends) ]
+      else [ @stocks_pct, "R13", note(:stocks_proxy) ]
       end
     end
 
     def retirement_share(item)
-      return [ d(0), "R17", "Not included: you chose to leave retirement funds out" ] unless @include_retirement
+      return [ d(0), "R17", note(:retirement_excluded) ] unless @include_retirement
 
       [ HUNDRED - d(item.retirement_deduction_pct || 0), "R17", nil ]
     end
@@ -137,10 +137,10 @@ class Zakat::Valuation
     def receivable_share(item, warnings)
       case item.receivable_strength
       when "strong" then [ HUNDRED, "R19", nil ]
-      when "weak" then [ d(0), "R19", "Counted when you receive it" ]
+      when "weak" then [ d(0), "R19", note(:receivable_weak) ]
       else
         warnings << Zakat::Result::Warning.new(code: :unclassified_receivable, rule_id: "R19", account_id: item.account_id)
-        [ d(0), "R19", "Say whether this debt is likely to be repaid" ]
+        [ d(0), "R19", note(:receivable_unknown) ]
       end
     end
 
@@ -152,11 +152,11 @@ class Zakat::Valuation
       unless @policy.deduct_debts?
         return Line.new(account_id: item.account_id, name: item.name, category: item.category, value: owed,
                         zakatable_pct: d(0), ownership_pct: ownership, zakatable: d(0), counted: false,
-                        rule_id: @policy.debt_rule_id, note: "Not deducted under this preset", chain: :main)
+                        rule_id: @policy.debt_rule_id, note: note(:debt_not_deducted), chain: :main)
       end
 
       if item.excluded
-        deducted, note = d(0), item.exclusion_reason.presence || "Excluded by you"
+        deducted, note = d(0), item.exclusion_reason.presence || note(:excluded)
       elsif item.category == "debt_current"
         deducted, note = owed_share, nil
       else
@@ -172,16 +172,20 @@ class Zakat::Valuation
     def long_debt_deduction(item, owed_share, warnings)
       if item.monthly_installment.blank?
         warnings << Zakat::Result::Warning.new(code: :missing_installment, rule_id: "R20", account_id: item.account_id)
-        return [ d(0), "Enter the monthly instalment (principal only) to deduct it" ]
+        return [ d(0), note(:installment_missing) ]
       end
 
       months = @long_debt_policy == "twelve_months" ? 12 : 1
       installment = d(item.monthly_installment) * months * d(item.ownership_pct) / HUNDRED
-      note = months == 12 ? "Next twelve instalments" : "Current instalment only"
+      note = note(months == 12 ? :twelve_installments : :current_installment)
       [ [ installment, owed_share ].min, note ]
     end
 
     def d(value)
       BigDecimal((value || 0).to_s)
+    end
+
+    def note(key, **options)
+      I18n.t("zakat.notes.#{key}", **options)
     end
 end
