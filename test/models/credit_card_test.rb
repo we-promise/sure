@@ -1525,6 +1525,7 @@ class CreditCardTest < ActiveSupport::TestCase
   end
 
   test "on a Plaid-synced card the minimum Plaid reported wins over the percentage" do
+    travel_to Date.new(2026, 12, 20)
     statement = Money.new(BigDecimal("2242.12"), "USD")
     linked = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     linked.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
@@ -1571,6 +1572,7 @@ class CreditCardTest < ActiveSupport::TestCase
   end
 
   test "Plaid's minimum is capped at the statement balance and a zero minimum is none" do
+    travel_to Date.new(2026, 12, 20)
     card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_capped"))
@@ -1585,6 +1587,7 @@ class CreditCardTest < ActiveSupport::TestCase
   end
 
   test "Plaid's minimum stands uncapped when the statement balance is unknown" do
+    travel_to Date.new(2026, 12, 20)
     card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unknown"))
@@ -1688,6 +1691,7 @@ class CreditCardTest < ActiveSupport::TestCase
   end
 
   test "the Plaid minimum check is worked out once per load" do
+    travel_to Date.new(2026, 12, 20)
     card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_memo"))
