@@ -1,7 +1,7 @@
 require "test_helper"
 
 class Zakat::MetalPriceTest < ActiveSupport::TestCase
-  FakeProvider = Struct.new(:responses) do
+  FakeProvider = Struct.new(:responses, keyword_init: false) do
     def fetch_security_prices(symbol:, start_date:, end_date:)
       responses.fetch(symbol)
     end
