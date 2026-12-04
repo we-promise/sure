@@ -944,7 +944,7 @@ namespace :evals do
       }
     end
 
-    # FAIL_FAST=1: see Eval::Runners::Base#each_batch and Eval::GenerationClient.
+    # FAIL_FAST=1: see Eval::Runners::Base#each_batch.
     def fail_fast_config = ENV["FAIL_FAST"] == "1" ? { "fail_fast" => true } : {}
 
     def format_metric_value(value)

@@ -41,13 +41,13 @@ class Eval::Runners::MerchantDetectionRunnerTest < ActiveSupport::TestCase
     assert_equal 0, failed.results.count
   end
 
-  test "a fail-fast run sends each batch once and stops after two batches with no usable answer" do
+  test "a fail-fast run stops after two batches with no usable answer and records the rest as not sent" do
     eval_run = unusable_run(fail_fast: true)
-    requests = stub_ai(:detect_merchants, raises: Ai::Error::InvalidOutput.new("not JSON"))
+    requests = stub_ai(:detect_merchants, raises: Ai::Error::NotJson.new("the answer isn't JSON (none)"))
 
     Eval::Runners::MerchantDetectionRunner.new(eval_run).run
 
-    assert_equal 2, requests.size   # batches 1 and 2, not halved; batch 3 isn't sent
+    assert_equal 2, requests.size   # batches 1 and 2; batch 3 isn't sent
     assert_equal "completed", eval_run.reload.status
     errors = eval_run.results.map { _1.actual_output["error"] }
     assert_equal 6, errors.size
@@ -55,13 +55,13 @@ class Eval::Runners::MerchantDetectionRunnerTest < ActiveSupport::TestCase
     assert_equal 100.0, eval_run.metrics["error_rate"]
   end
 
-  test "without fail-fast every batch is sent and an unusable one is retried in halves" do
+  test "without fail-fast every batch is sent" do
     eval_run = unusable_run(fail_fast: false)
-    requests = stub_ai(:detect_merchants, raises: Ai::Error::InvalidOutput.new("not JSON"))
+    requests = stub_ai(:detect_merchants, raises: Ai::Error::NotJson.new("the answer isn't JSON (none)"))
 
     Eval::Runners::MerchantDetectionRunner.new(eval_run).run
 
-    assert_equal 9, requests.size   # 3 batches of 2: the batch, then each half
+    assert_equal 3, requests.size
   end
 
   private
