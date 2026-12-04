@@ -14,9 +14,48 @@ class ValuationTest < ActiveSupport::TestCase
     entry = Entry.new(name: "Manual balance update", account: accounts(:connected))
     valuation = Valuation.new(kind: "reconciliation")
 
-    assert_equal "Synced balance", valuation.display_name(entry)
+    assert_equal "Balance synced from Plaid", valuation.display_name(entry)
+  end
+
+  test "a locale without the provider wording keeps its own synced name" do
+    entry = Entry.new(name: "Manual balance update", account: accounts(:connected))
+
     I18n.with_locale(:fr) do
-      assert_equal "Solde synchronisé", valuation.display_name(entry)
+      assert_equal "Solde synchronisé", Valuation.new(kind: "reconciliation").display_name(entry)
+    end
+  end
+
+  test "names the provider by its brand, on an account linked through a provider connection" do
+    account = accounts(:investment)
+    AccountProvider.create!(account: account, provider: snaptrade_accounts(:fidelity_401k))
+
+    entry = Entry.new(name: "Manual value update", account: account.reload)
+    assert_equal "Value synced from SnapTrade", Valuation.new(kind: "reconciliation").display_name(entry)
+  end
+
+  # Unlinking keeps the balance history, so a row from before the current link
+  # may have come from another provider: it isn't credited to this one.
+  test "keeps the plain synced name on a row from before the account's link" do
+    account = accounts(:investment)
+    AccountProvider.create!(account: account, provider: snaptrade_accounts(:fidelity_401k))
+
+    entry = Entry.new(name: "Manual value update", account: account.reload, created_at: 1.day.ago)
+    assert_equal "Synced value", Valuation.new(kind: "reconciliation").display_name(entry)
+  end
+
+  test "keeps the plain synced name when the account has more than one link" do
+    account = accounts(:investment)
+    AccountProvider.create!(account: account, provider: snaptrade_accounts(:fidelity_401k))
+    AccountProvider.create!(account: account, provider: trading212_accounts(:main_account))
+
+    entry = Entry.new(name: "Manual value update", account: account.reload)
+    assert_equal "Synced value", Valuation.new(kind: "reconciliation").display_name(entry)
+  end
+
+  test "every provider has a brand name" do
+    Provider::Factory.registered_adapters.each do |adapter|
+      name = adapter.allocate.provider_name
+      assert Provider::Metadata.for(name)[:name].present?, "#{adapter} declares no name for #{name}"
     end
   end
 

@@ -69,6 +69,22 @@ module Account::Linkable
     nil
   end
 
+  # The provider's name as people know it ("SnapTrade", not "snaptrade"), as
+  # its adapter declares it.
+  def provider_display_name
+    name = provider_name
+    Provider::Metadata.for(name)[:name] || name.titleize if name.present?
+  end
+
+  # The brand name of the provider that wrote a record made at `time`, where
+  # that is certain: the account's only link was already in place by then.
+  # Nil with two links, or with a link made later, since that link may have
+  # replaced the provider that wrote the record.
+  def provider_display_name_at(time)
+    linked_at = sole_link_created_at
+    provider_display_name if linked_at && linked_at <= time
+  end
+
   # Check if account is linked to a specific provider
   def linked_to?(provider_type)
     account_providers.exists?(provider_type: provider_type)
@@ -94,4 +110,14 @@ module Account::Linkable
 
     providers.all?(&:can_delete_holdings?)
   end
+
+  private
+    # Legacy Plaid and SimpleFIN links are only ever set when the account is
+    # created, so that is when they were made.
+    def sole_link_created_at
+      linked_at = account_providers.map(&:created_at)
+      linked_at << created_at if plaid_account_id.present?
+      linked_at << created_at if simplefin_account_id.present?
+      linked_at.first if linked_at.one?
+    end
 end
