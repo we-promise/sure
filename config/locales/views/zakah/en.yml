@@ -3,8 +3,25 @@ en:
   zakah:
     estimate_incomplete: Estimate incomplete
     gaps:
+      before_history: "%{account}: its balance history starts on %{date}, and not from a recorded zero, so the days before are unknown."
       missing_amount: An amount the estimate needs is missing.
+      missing_fx_rate: "%{account}: no exchange rate for %{date}."
+      no_accounts_chosen: You haven't chosen your accounts yet.
+      no_balance_history: "%{account} has no balance history yet."
       not_built: Not built yet.
+      unsupported_currency: "%{account}'s currency isn't one the app knows, so it can't be converted."
+    lines:
+      account: Account
+      history_from: History from %{date}
+      ruling: Ruling
+      sources: Sources
+      value: Value
+    needs_answers:
+      choose_kinds: Choose kinds
+      kinds:
+        one: 1 account needs a kind
+        other: "%{count} accounts need a kind"
+      title: Some answers are missing
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.
     preference:
       description: Show a Zakah page in the sidebar, under Portfolio.
@@ -17,3 +34,13 @@ en:
     step:
       number: Step %{number}
       sources: Sources
+    treatments:
+      cash_only: Cash only
+      debt: Debt
+      exempt: Not zakatable
+      full_balance: Counted in full
+      market_value: Counted at market value
+      pure_gold_weight: By pure gold weight
+      review: Needs review
+      unknown: No ruling yet
+    unknown_amount: Unknown

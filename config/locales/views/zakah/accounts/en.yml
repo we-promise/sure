@@ -3,10 +3,25 @@ en:
   zakah:
     accounts:
       edit:
-        description: Choosing your accounts isn't built yet. Saving changes nothing.
+        assets: Assets
+        debts: Debts
+        description: Tick the accounts that are yours. Each one you tick counts in full.
+        empty: You have no accounts yet.
+        invalid: "%{account}: %{errors}"
         title: Your accounts
+      table:
+        account: Account
+        mine: Mine
+        mine_label: "%{name} is mine"
+      update:
+        saved: Your accounts are saved.
     assets:
+      empty: You haven't ticked any assets yet.
+      interest_note: Interest isn't zakatable. All of it must be given away, and giving it away isn't zakah. If a balance here includes interest you earned, take that interest out of it.
+      interest_title: Earned interest
       open_form: Choose your accounts
+      table_label: Your assets
       title: Assets
     total:
+      amount: Zakatable total
       title: Total

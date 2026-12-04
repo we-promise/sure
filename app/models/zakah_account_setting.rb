@@ -25,6 +25,9 @@ class ZakahAccountSetting < ApplicationRecord
   scope :accessible_for, ->(user) { where(user: user, account_id: user.accessible_accounts.select(:id)) }
   # Not `included`: a class method by that name would override Module#included.
   scope :counted, -> { where(included: true) }
+  # Only accounts the balance sheet shows: a disabled or deleted account drops
+  # out, like one whose share was revoked.
+  scope :visible, -> { joins(:account).merge(Account.visible) }
 
   private
     def account_accessible_by_user

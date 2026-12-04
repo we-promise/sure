@@ -68,22 +68,100 @@ class Zakah::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "dialog form[action=?]", zakah_accounts_path
   end
 
-  test "update changes nothing and returns to the zakah page" do
-    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
-    setting = ZakahSetting.create!(user: @user, hawl_start_on: Date.new(2026, 1, 1))
-    row = ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: false)
+  test "edit lists the accounts the user can open and see" do
+    member = users(:family_member)
+    sign_in member
+    set_preferences_for(member, "preview_features_enabled" => true, "zakah_enabled" => true)
 
-    assert_no_difference([ "ZakahSetting.count", "ZakahAccountSetting.count" ]) do
-      patch zakah_accounts_path, params: { zakah_setting: { hawl_start_on: "2025-01-01" },
-                                           zakah_account_setting: { included: true } }
-    end
+    get edit_zakah_accounts_path
+
+    assert_select "input[type=checkbox][name=?]", "accounts[#{accounts(:depository).id}][included]"
+    assert_select "input[type=checkbox][name=?]", "accounts[#{accounts(:credit_card).id}][included]"
+    assert_select "input[type=checkbox][name=?]", "accounts[#{accounts(:investment).id}][included]", count: 0
+
+    accounts(:depository).update_column(:status, "disabled")
+    get edit_zakah_accounts_path
+
+    assert_select "input[type=checkbox][name=?]", "accounts[#{accounts(:depository).id}][included]", count: 0
+  end
+
+  test "update ticks and unticks, writing only its own column" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    row = ZakahAccountSetting.create!(user: @user, account: accounts(:credit_card), included: true)
+
+    patch zakah_accounts_path, params: { accounts: {
+      accounts(:depository).id => { included: "1", asset_kind: "trading", debt_offset: "surplus", interest_amount: "5", user_id: users(:family_member).id },
+      accounts(:credit_card).id => { included: "0" } } }
 
     assert_redirected_to zakah_path
-    setting.reload
-    row.reload
-    assert_equal Date.new(2026, 1, 1), setting.hawl_start_on
-    assert_equal "islamweb", setting.madhab
-    assert_equal false, row.included
+    assert_equal I18n.t("zakah.accounts.update.saved"), flash[:notice]
+    created = ZakahAccountSetting.find_by!(account: accounts(:depository))
+    assert_equal @user, created.user
+    assert_equal true, created.included
+    assert_nil created.asset_kind
+    assert_nil created.debt_offset
+    assert_nil created.interest_amount
+    assert_equal false, row.reload.included
+  end
+
+  test "update rejects an account the user can't open and saves nothing" do
+    member = users(:family_member)
+    sign_in member
+    set_preferences_for(member, "preview_features_enabled" => true, "zakah_enabled" => true)
+
+    assert_no_difference("ZakahAccountSetting.count") do
+      patch zakah_accounts_path, params: { accounts: {
+        accounts(:depository).id => { included: "1" }, accounts(:investment).id => { included: "1" } } }
+    end
+
+    assert_response :not_found
+  end
+
+  test "update with no accounts sent saves nothing" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    assert_no_difference("ZakahAccountSetting.count") { patch zakah_accounts_path }
+
+    assert_response :redirect
+  end
+
+  test "two users' answers on one shared account stay apart" do
+    member = users(:family_member)
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    set_preferences_for(member, "preview_features_enabled" => true, "zakah_enabled" => true)
+    admin_row = ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: true)
+    member_row = ZakahAccountSetting.create!(user: member, account: accounts(:depository), included: false)
+    field = "accounts[#{accounts(:depository).id}][included]"
+
+    assert_no_difference("ZakahAccountSetting.count") do
+      sign_in member
+      get edit_zakah_accounts_path
+      assert_select "input[type=checkbox][name=?]:not([checked])", field
+
+      patch zakah_accounts_path, params: { accounts: { accounts(:depository).id => { included: "1" } } }
+      assert_equal true, member_row.reload.included
+      assert_equal true, admin_row.reload.included
+      assert_equal admin_row.updated_at, ZakahAccountSetting.find(admin_row.id).updated_at
+
+      sign_in @user
+      patch zakah_accounts_path, params: { accounts: { accounts(:depository).id => { included: "0" } } }
+      assert_equal false, admin_row.reload.included
+      assert_equal true, member_row.reload.included
+    end
+  end
+
+  test "a share revoked while saving gives 404 and names nothing" do
+    member = users(:family_member)
+    sign_in member
+    set_preferences_for(member, "preview_features_enabled" => true, "zakah_enabled" => true)
+    invalid = ZakahAccountSetting.new(user: member, account: accounts(:depository))
+    invalid.errors.add(:account, :inaccessible)
+    ZakahAccountSetting.any_instance.stubs(:save!).raises(ActiveRecord::RecordInvalid.new(invalid))
+
+    patch zakah_accounts_path, params: { accounts: { accounts(:depository).id => { included: "1" } } }
+
+    assert_response :not_found
+    assert_not_includes response.body, accounts(:depository).name
   end
 
   private
@@ -94,6 +172,10 @@ class Zakah::AccountsControllerTest < ActionDispatch::IntegrationTest
     end
 
     def set_preferences(prefs)
-      @user.update!(preferences: (@user.preferences || {}).merge(prefs))
+      set_preferences_for(@user, prefs)
+    end
+
+    def set_preferences_for(user, prefs)
+      user.update!(preferences: (user.preferences || {}).merge(prefs))
     end
 end

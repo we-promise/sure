@@ -1,7 +1,11 @@
 require "test_helper"
 
 class ZakahControllerTest < ActionDispatch::IntegrationTest
+  include BalanceTestHelper
+
   setup do
+    # Fixture balance rows set only `balance`; their end_balance reads 0.
+    Balance.delete_all
     @user = users(:family_admin)
     sign_in @user
     ensure_tailwind_build
@@ -43,12 +47,35 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: I18n.t("zakah.show.title")
     assert_select "header span[title=?]", I18n.t("shared.preview")
     assert_equal %w[assets total debts nisab hawl result], css_select("[data-zakah-step]").map { |step| step["data-zakah-step"] }
-    assert_select "[data-zakah-step]", text: /#{Regexp.escape(I18n.t("zakah.gaps.not_built"))}/, count: 6
+    assert_select "[data-zakah-step]", text: /#{Regexp.escape(I18n.t("zakah.gaps.not_built"))}/, count: 4
+    assert_select ".translation_missing", count: 0
     [ edit_zakah_accounts_path, edit_zakah_debts_path, edit_zakah_hawl_path ].each do |path|
       assert_select "a[href=?][data-turbo-frame=modal]", path
     end
     assert_select "[data-zakah-step=debts] a[href=?][target=_blank]", "https://www.islamweb.net/ar/fatwa/119873/"
     assert_select "[data-zakah-step=total] a[href=?]", "https://www.islamweb.net/en/fatwa/401332/"
+  end
+
+  test "steps 1 and 2 show the ticked accounts and their total" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:depository), included: true)
+    create_balance(account: accounts(:depository), date: Date.current, balance: 5000)
+
+    get zakah_path
+
+    assert_select "[data-zakah-step=assets]", text: /Checking Account/
+    assert_select "[data-zakah-step=assets]", text: /\$5,000\.00/
+    assert_select "[data-zakah-step=total]", text: /\$5,000\.00/
+    assert_select "[data-zakah-step=assets] a[href=?]", "https://www.islamweb.net/en/fatwa/89755/"
+    assert_select "[data-zakah-step=assets]", text: /#{Regexp.escape(I18n.t("zakah.assets.interest_note"))}/
+  end
+
+  test "with no accounts chosen the total says so" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    get zakah_path
+
+    assert_select "[data-zakah-step=total]", text: /#{Regexp.escape(I18n.t("zakah.gaps.no_accounts_chosen"))}/
   end
 
   test "reading the page creates no zakah setting" do

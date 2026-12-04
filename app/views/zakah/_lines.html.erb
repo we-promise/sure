@@ -1,0 +1,21 @@
+<%# locals: (lines:, rules:, label:) %>
+<%= render DS::Table.new(rows: lines, inset: true, label: label) do |table| %>
+  <% table.with_column(t("zakah.lines.account"), row_header: true) do |line| %>
+    <span class="block text-sm text-primary"><%= line.account.name %></span>
+    <% if line.history_starts_on %>
+      <span class="block text-xs text-secondary"><%= t("zakah.lines.history_from", date: l(line.history_starts_on, format: :long)) %></span>
+    <% end %>
+  <% end %>
+  <% table.with_column(t("zakah.lines.ruling")) do |line| %>
+    <span class="block text-sm text-primary"><%= zakah_treatment_label(line.treatment) %></span>
+    <% line.gaps.each do |gap| %>
+      <span class="block text-xs text-warning"><%= zakah_gap_message(gap) %></span>
+    <% end %>
+  <% end %>
+  <% table.with_column(t("zakah.lines.value"), numeric: true, class: "privacy-sensitive") do |line| %>
+    <%= zakah_amount(line.value) %>
+  <% end %>
+  <% table.with_column(t("zakah.lines.sources")) do |line| %>
+    <span class="flex flex-wrap gap-x-2 text-xs"><%= render "zakah/sources", sources: zakah_line_sources(line, rules) %></span>
+  <% end %>
+<% end %>
