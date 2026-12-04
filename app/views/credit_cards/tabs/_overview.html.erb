@@ -50,13 +50,14 @@
           <% end %>
           <%# A computed minimum is read against this statement, so it sits on it.
               A fixed one only means something as the comparison further down.
-              One Plaid reported is the bank's figure, and says so. %>
+              One Plaid reported is the bank's figure, and says so; when it is
+              zero, no minimum is due, so none is shown. %>
           <% if card.minimum_payment_percent && summary.minimum %>
             <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
               <span><%= card.provider_reported_minimum?(as_of: today) ? t(".bank_minimum_label") : t(".minimum_label") %></span>
               <span class="font-medium text-primary privacy-sensitive"><%= format_money(summary.minimum) %></span>
             </span>
-          <% elsif summary.balance.nil? && card.percentage_minimum? %>
+          <% elsif summary.balance.nil? && card.percentage_minimum? && !card.provider_reported_minimum?(as_of: today) %>
             <span class="flex items-center justify-between gap-4" data-testid="statement-minimum">
               <span><%= t(".minimum_label") %></span>
               <span class="font-medium text-primary"><%= t(".unknown") %></span>
