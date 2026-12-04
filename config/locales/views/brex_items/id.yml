@@ -265,6 +265,7 @@ id:
       credentials_invalid: Token API Brex tidak valid atau izin rekening tidak mencukupi
       failed: Sinkronisasi gagal. Silakan coba lagi atau hubungi dukungan.
       import_failed: Impor Brex gagal.
+      import_failed_with_error: "Impor Brex gagal: %{error}"
       importing_accounts: Mengimpor rekening dari Brex...
       processing_transactions: Memproses transaksi...
       transactions_failed:
