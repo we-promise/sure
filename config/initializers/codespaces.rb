@@ -25,4 +25,10 @@ if Rails.env.development? && ENV["CODESPACES"] == "true"
     key: Sure::SESSION_COOKIE_KEY,
     same_site: :none,
     secure: true
+
+  # The forwarded port reaches Puma as plain HTTP. Without assuming SSL, Rails
+  # refuses to write the secure session cookie and sees the https Origin as a
+  # different site, so every form post (sign in included) fails the CSRF check.
+  Rails.application.config.assume_ssl = true
+  Rails.application.config.action_controller.forgery_protection_origin_check = false
 end
