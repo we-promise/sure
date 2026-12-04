@@ -158,15 +158,20 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
     target.nil?
   end
 
+  # Every account that already owns this IBAN. Two owners are as undecidable as
+  # none for a suggestion, but they are still a duplicate to refuse.
+  def iban_owners
+    return @iban_owners if defined?(@iban_owners)
+
+    @iban_owners = self.class.accounts_with_iban(import, iban)
+  end
+
   # The account that already owns this IBAN, when exactly one does. Two owners
   # are as undecidable as none, so both answer nil.
   def iban_target
     return @iban_target if defined?(@iban_target)
 
-    @iban_target = begin
-      candidates = self.class.accounts_with_iban(import, iban)
-      candidates.one? ? candidates.first : nil
-    end
+    @iban_target = iban_owners.one? ? iban_owners.first : nil
   end
 
   # The account this row would most plausibly go into, so the wizard can
@@ -197,19 +202,18 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
   # owned elsewhere and the row is not going there. Ignoring the row cannot
   # duplicate anything, so it never conflicts.
   def iban_conflict
-    owner = iban_target
-    return if owner.nil? || ignore?
+    return if ignore? || iban_owners.empty?
     # Creating a second account for an owned IBAN is a duplicate by definition,
     # whatever the row's target says: that is the state the two production
-    # duplicates were left in.
-    return owner if disposition == "new"
-    return if mappable_id == owner.id
+    # duplicates were left in. Two existing owners make it no less of one.
+    return iban_owners.first if disposition == "new"
+    return if iban_owners.any? { |owner| owner.id == mappable_id }
 
-    owner
+    iban_owners.first
   end
 
   def iban_duplicating_new_account?
-    disposition == "new" && iban_target.present?
+    disposition == "new" && iban_owners.any?
   end
 
   def selectable_values

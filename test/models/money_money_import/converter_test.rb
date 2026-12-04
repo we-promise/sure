@@ -674,8 +674,39 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
     @import.prepare_account_mappings!
 
-    assert_equal [ existing ],
-      Import::MoneyMoneyAccountMapping.accounts_with_iban(@import, "AT611904300234573201")
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+
+    assert_equal [ existing ], mapping.iban_owners
+    assert_equal existing, mapping.iban_target, "one owner is still a suggestion"
+  end
+
+  # Two accounts already carrying one IBAN are as undecidable as none for a
+  # suggestion, but creating a third is a duplicate just the same: the validator
+  # used the nil suggestion as permission to create.
+  test "two owners of an iban still refuse a third account" do
+    owners = [ "Alt", "Neu" ].map do |name|
+      @family.accounts.create!(
+        name: name, currency: "EUR", balance: 0,
+        notes: "IBAN DE75 5001 0517 5417 6744 67", accountable: Depository.new
+      )
+    end
+    records = [ money_money_account("mm-account-1", "Girokonto ING", "DE75500105175417674467") ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+
+    assert_nil mapping.iban_target, "two owners are no suggestion"
+    assert_equal owners.map(&:id).sort, mapping.iban_owners.map(&:id).sort
+    assert_includes owners, mapping.iban_conflict, "and still a conflict"
+    assert_equal 1, @import.reload.iban_conflicts.size
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      @import.apply_account_choices!(
+        { mapping.id => { disposition: "new", target_id: "" } },
+        target_accounts: @family.accounts, require_disposition: true
+      )
+    end
+    assert_match(/already exists/, error.message)
   end
 
   test "a liability balance flips sign, an asset balance does not" do
