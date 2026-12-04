@@ -24,6 +24,25 @@ class Transactions::FiltersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[accounts][]'][value='#{account.name}'][checked]"
   end
 
+  test "carries account_ids and active_accounts_only through the filter menu" do
+    account = @user.accessible_accounts.alphabetically.first
+
+    get filters_transactions_url(q: { account_ids: [ account.id ], active_accounts_only: false }),
+        headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    assert_select "input[type=hidden][name='q[account_ids][]'][value='#{account.id}']"
+    assert_select "input[type=hidden][name='q[active_accounts_only]'][value='false']"
+  end
+
+  test "does not render hidden inputs for absent account filters" do
+    get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
+
+    assert_response :success
+    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[active_accounts_only]']", count: 0
+  end
+
   test "groups subcategories immediately after their parent in the category filter" do
     get filters_transactions_url, headers: { "Turbo-Frame" => "transaction-filters" }
     assert_response :success

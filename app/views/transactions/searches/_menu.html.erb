@@ -1,6 +1,17 @@
 <%# locals: (form:, exclude: [], clear_filters_path: nil, balance_updates: false) %>
 <% filters = transaction_search_filters(exclude: exclude, balance_updates: balance_updates) %>
 
+<%# These two filters have no visible control in the menu. Carry them through
+    as hidden fields so applying any tab's filters does not silently drop them. %>
+<% account_ids = @q.is_a?(Hash) ? Array(@q[:account_ids]) : Array(@q&.account_ids) %>
+<% account_ids.each do |account_id| %>
+  <%= form.hidden_field :account_ids, multiple: true, value: account_id %>
+<% end %>
+<% active_accounts_only = @q.is_a?(Hash) ? @q[:active_accounts_only] : @q&.active_accounts_only %>
+<% if active_accounts_only == false %>
+  <%= form.hidden_field :active_accounts_only, value: false %>
+<% end %>
+
 <%= render DS::Tabs.new(
   variant: :unstyled,
   active_tab: filters.first[:key],
