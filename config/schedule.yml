@@ -130,3 +130,10 @@ backfill_account_logos:
   active_job: true
   queue: "scheduled"
   description: "Fetches icons for accounts with an institution domain and no logo"
+
+sync_zakat_metal_prices:
+  cron: "17 23 * * *" # daily, after the US futures close
+  class: "Zakat::MetalPriceSyncJob"
+  active_job: true
+  queue: "scheduled"
+  description: "Fetches daily gold and silver prices used for the zakat nisab"
