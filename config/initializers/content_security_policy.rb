@@ -128,13 +128,22 @@ Rails.application.configure do
   # who injects a script tag via an XSS payload has no way to predict or
   # read it (it is random, and browsers also hide nonce attributes from
   # generic DOM access), so injected markup without the nonce is simply not
-  # executed. The nonce is stored in the session, so it is never empty, even
-  # on a request that arrives without the session cookie, and it stays the
-  # same across Turbo visits in one session. Deliberately NOT applied to
+  # executed. For pages that render scripts (format.html? also matches the
+  # Turbo Stream type, text/vnd.turbo-stream.html) the nonce is kept in the
+  # session, so it stays the same across Turbo visits and lasts as long as
+  # that session, as the session id did. Every other
+  # response (JSON, health checks) still carries the policy, so it gets a
+  # fresh nonce and leaves the session alone. Deliberately NOT applied to
   # style-src: nonces only cover <style> elements, not inline style="..."
   # attributes, so it would give no benefit there and just make it look like
   # inline styles need per-element upkeep they don't.
-  config.content_security_policy_nonce_generator = ->(request) { request.session[:csp_nonce] ||= SecureRandom.hex(16) }
+  config.content_security_policy_nonce_generator = ->(request) do
+    if request.format.html?
+      request.session[:csp_nonce] ||= SecureRandom.hex(16)
+    else
+      SecureRandom.hex(16)
+    end
+  end
   config.content_security_policy_nonce_directives = %w[script-src]
 
   # CSP_REPORT_ONLY=true sends the same policy as
