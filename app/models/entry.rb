@@ -309,14 +309,15 @@ class Entry < ApplicationRecord
   # @param dry_run [Boolean] If true, only report what would be done without making changes
   # @param date_window [Integer] Days to search forward for posted matches (default: 8)
   # @param amount_tolerance [Float] Percentage difference allowed for fuzzy matching (default: 0.25)
+  # @param entries [ActiveRecord::Relation] The entries whose pending ones are checked (default: all)
   # @return [Hash] Stats about what was reconciled
-  def self.reconcile_pending_duplicates(account: nil, dry_run: false, date_window: 8, amount_tolerance: 0.25)
+  def self.reconcile_pending_duplicates(account: nil, dry_run: false, date_window: 8, amount_tolerance: 0.25, entries: Entry.all)
     stats = { checked: 0, reconciled: 0, details: [] }
 
     not_pending_sql = Transaction.not_pending_sql
 
     # Get pending entries to check
-    scope = Entry.pending.where(excluded: false)
+    scope = entries.pending.where(excluded: false)
     scope = scope.where(account: account) if account
 
     scope.includes(:account, :entryable).find_each do |pending_entry|

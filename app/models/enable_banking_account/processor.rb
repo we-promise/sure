@@ -228,16 +228,19 @@ class EnableBankingAccount::Processor
     # because some ASPSPs keep the same id when a pending books: the import then
     # re-activates the entry instead of leaving it excluded and pending. A
     # deferred-debit card purchase books only at its statement close, so it
-    # becomes stale after a whole cycle instead.
+    # becomes stale after a whole cycle instead, and is left out of the
+    # amount-only reconciliation: it settles by its own entry_reference, and the
+    # statement that closes before it books other purchases of the same amount.
     def clean_up_pending_transactions
       account = enable_banking_account.current_account
-
-      Entry.reconcile_pending_duplicates(account: account)
       deferred_debit = account.entries.where(
         entryable_type: "Transaction",
         entryable_id: Transaction.where("transactions.extra -> 'enable_banking' ->> 'deferred_debit' = 'true'").select(:id)
       )
-      Entry.auto_exclude_stale_pending(account: account, mark: true, entries: account.entries.where.not(id: deferred_debit.select(:id)))
+      other_entries = account.entries.where.not(id: deferred_debit.select(:id))
+
+      Entry.reconcile_pending_duplicates(account: account, entries: other_entries)
+      Entry.auto_exclude_stale_pending(account: account, mark: true, entries: other_entries)
       Entry.auto_exclude_stale_pending(
         account: account, mark: true, entries: deferred_debit,
         days: EnableBankingEntry::Processor::DEFERRED_DEBIT_CYCLE_DAYS
