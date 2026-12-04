@@ -8,7 +8,7 @@ metadata:
   updated_at: "2026-12-03"
   source: manual_curation
   notes: |
-    A compact 60-sample dataset designed for quick evaluation runs.
+    A compact 62-sample dataset designed for quick evaluation runs.
     Includes a balanced mix across:
     - All difficulty levels (easy, medium, hard, edge_case)
     - All major category types
@@ -18,7 +18,7 @@ metadata:
 
     Difficulty distribution:
     - easy: 20 samples
-    - medium: 25 samples (10 of them merchant_field)
+    - medium: 27 samples (12 of them merchant_field, 2 with no description)
     - hard: 10 samples
     - edge_case: 5 samples
 
@@ -889,3 +889,28 @@ samples:
       merchant: "Burger King"
     expected:
       category_name: "Fast Food"
+
+  # No description; the merchant is all the model gets
+  - id: cat_light_merchant_011
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_011
+      amount: 10.99
+      classification: expense
+      description: ""
+      merchant: "Spotify"
+    expected:
+      category_name: "Streaming Services"
+
+  - id: cat_light_merchant_012
+    difficulty: medium
+    tags: [merchant_field]
+    input:
+      id: txn_light_merchant_012
+      amount: 189.00
+      classification: expense
+      description: ""
+      merchant: "Marriott"
+    expected:
+      category_name: "Hotels"

@@ -66,10 +66,10 @@ jobs:
       fail-fast: false
       matrix:
         # Replay is deterministic, so each floor is the recorded accuracy less one sample:
-        # 95.0% of 60, and 94.44% of 90.
+        # 95.16% of 62, and 94.44% of 90.
         include:
           - dataset: categorization_golden_v1_light
-            threshold: "95"
+            threshold: "95.1"
           - dataset: merchant_detection_golden_v1
             threshold: "93.3"
 
