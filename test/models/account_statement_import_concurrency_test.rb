@@ -107,14 +107,18 @@ class AccountStatementImportConcurrencyTest < ActiveSupport::TestCase
     end
 
     # The thread cannot finish while the other transaction is open, and
-    # Postgres reports the wait as soon as it starts.
+    # Postgres reports the wait as soon as it starts. The poll is uncached:
+    # the query cache is on for the test's own thread, and would answer every
+    # later poll with the first one's result.
     def assert_waits_on_lock(thread, pid)
       deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 10
       loop do
         flunk "finished without waiting for the other transaction" if thread.join(0.01)
-        wait_event_type = ActiveRecord::Base.connection.select_value(
-          "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{Integer(pid)}"
-        )
+        wait_event_type = ActiveRecord::Base.uncached do
+          ActiveRecord::Base.connection.select_value(
+            "SELECT wait_event_type FROM pg_stat_activity WHERE pid = #{Integer(pid)}"
+          )
+        end
         break if wait_event_type == "Lock"
         flunk "never waited on the other transaction's lock" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
       end

@@ -2,6 +2,23 @@ require "sidekiq/web"
 require "sidekiq/cron/web"
 
 Rails.application.routes.draw do
+  # Routes an account provider on the provider kit serves through ProviderItemsController.
+  concern :provider_items do
+    collection do
+      get :preload_accounts
+      get :select_accounts
+      post :link_accounts
+      get :select_existing_account
+      post :link_existing_account
+    end
+
+    member do
+      post :sync
+      get :setup_accounts
+      post :complete_account_setup
+    end
+  end
+
   resources :web_push_subscriptions, only: [ :create, :show, :destroy ] do
     post :test_notification, on: :member
   end
@@ -36,21 +53,7 @@ Rails.application.routes.draw do
       post :complete_account_setup
     end
   end
-  resources :mercury_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :mercury_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :wise_items, only: %i[index new create show edit update destroy] do
     collection do
@@ -70,21 +73,7 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :brex_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts, to: "brex_items/account_flows#preload_accounts"
-      get :select_accounts, to: "brex_items/account_flows#select_accounts"
-      post :link_accounts, to: "brex_items/account_flows#link_accounts"
-      get :select_existing_account, to: "brex_items/account_flows#select_existing_account"
-      post :link_existing_account, to: "brex_items/account_flows#link_existing_account"
-    end
-
-    member do
-      post :sync
-      get :setup_accounts, to: "brex_items/account_setups#setup_accounts"
-      post :complete_account_setup, to: "brex_items/account_setups#complete_account_setup"
-    end
-  end
+  resources :brex_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :coinbase_items, only: [ :index, :new, :create, :show, :edit, :update, :destroy ] do
     collection do
@@ -912,6 +901,7 @@ Rails.application.routes.draw do
         get "test_family_access", to: "test#family_access"
         get "test_scope_required", to: "test#scope_required"
         get "test_multiple_scopes_required", to: "test#multiple_scopes_required"
+        get "test_filters", to: "test#filters"
       end
     end
   end
@@ -957,21 +947,7 @@ Rails.application.routes.draw do
     end
   end
 
-  resources :lunchflow_items, only: %i[index new create show edit update destroy] do
-    collection do
-      get :preload_accounts
-      get :select_accounts
-      post :link_accounts
-      get :select_existing_account
-      post :link_existing_account
-    end
-
-    member do
-      post :sync
-      get :setup_accounts
-      post :complete_account_setup
-    end
-  end
+  resources :lunchflow_items, only: %i[create update destroy], concerns: :provider_items
 
   resources :redbark_items, only: %i[create update destroy] do
     collection do
