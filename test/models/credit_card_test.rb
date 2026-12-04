@@ -1655,14 +1655,23 @@ class CreditCardTest < ActiveSupport::TestCase
 
   test "a Plaid minimum without a readable statement date gives way to the percentage" do
     statement = Money.new(BigDecimal("2242.12"), "USD")
-    [ nil, "not-a-date" ].each_with_index do |issued_on, index|
-      card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+    [ 13, nil ].product([ nil, "not-a-date" ]).each_with_index do |(close_day, issued_on), index|
+      card = statement_card(close_day: close_day, due_day: 27, minimum_payment: nil)
       card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
       AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_undated_#{index}"))
       report_plaid_minimum(card, 25, issued_on: issued_on)
 
-      assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(statement), "issue date #{issued_on.inspect}"
+      assert_equal Money.new(44.84, "USD"), card.reload.minimum_payment_for(statement), "close day #{close_day.inspect}, issue date #{issued_on.inspect}"
     end
+  end
+
+  test "a dated Plaid minimum on a card with no close day stands" do
+    card = statement_card(close_day: nil, due_day: 27, minimum_payment: nil)
+    card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+    AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_no_close"))
+    report_plaid_minimum(card, 25, issued_on: Date.new(2026, 10, 10))
+
+    assert_equal Money.new(25, "USD"), card.reload.minimum_payment_for(Money.new(BigDecimal("2242.12"), "USD"))
   end
 
   test "the statement summary and the shortfall judge Plaid's minimum on their own date" do

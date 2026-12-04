@@ -351,10 +351,10 @@ class CreditCard < ApplicationRecord
       issued_on = enrichment.metadata&.dig("last_statement_issue_date")
       return false if issued_on.blank?
 
+      issued = Date.parse(issued_on.to_s)
       last_close = last_statement_close_date(as_of: as_of)
       return true if last_close.nil?
 
-      issued = Date.parse(issued_on.to_s)
       issued >= last_close - STATEMENT_CLOSE_TOLERANCE_DAYS &&
         issued < close_after(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS
     rescue Date::Error
