@@ -10,8 +10,9 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_203000) do
   # These are extensions that must be enabled in order to support this database
+  enable_extension "btree_gist"
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
 
@@ -123,6 +124,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.index ["currency"], name: "index_accounts_on_currency"
     t.index ["family_id", "accountable_type"], name: "index_accounts_on_family_id_and_accountable_type"
     t.index ["family_id", "exclude_from_reports"], name: "index_accounts_on_family_id_and_exclude_from_reports"
+    t.index ["family_id", "id"], name: "idx_zakat_accounts_family_id", unique: true
     t.index ["family_id", "id"], name: "index_accounts_on_family_id_and_id"
     t.index ["family_id", "status", "accountable_type"], name: "index_accounts_on_family_id_status_accountable_type"
     t.index ["import_id"], name: "index_accounts_on_import_id"
@@ -727,8 +729,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.index ["account_id", "source", "external_id"], name: "index_entries_on_account_source_and_external_id", unique: true, where: "((external_id IS NOT NULL) AND (source IS NOT NULL))"
     t.index ["currency", "amount", "date", "account_id"], name: "index_entries_on_transfer_match_lookup", where: "(((entryable_type)::text = 'Transaction'::text) AND (excluded = false))"
     t.index ["date"], name: "index_entries_on_date"
-    t.index ["entryable_type"], name: "index_entries_on_entryable_type"
     t.index ["entryable_type", "entryable_id"], name: "index_entries_on_entryable_type_and_entryable_id"
+    t.index ["entryable_type"], name: "index_entries_on_entryable_type"
     t.index ["import_id"], name: "index_entries_on_import_id"
     t.index ["import_locked"], name: "index_entries_on_import_locked_true", where: "(import_locked = true)"
     t.index ["parent_entry_id"], name: "index_entries_on_parent_entry_id"
@@ -2035,7 +2037,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.index ["subscription_type", "subscription_id"], name: "index_push_deliveries_on_subscription"
     t.check_constraint "insight_id IS NULL AND insight_version IS NULL OR insight_id IS NOT NULL AND insight_version IS NOT NULL AND insight_version > 0", name: "chk_push_deliveries_insight_version"
     t.check_constraint "provider_attempts >= 0", name: "chk_push_deliveries_provider_attempts"
-    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'accepted'::character varying, 'skipped'::character varying, 'rejected'::character varying, 'failed'::character varying, 'enqueue_failed'::character varying]::text[])", name: "chk_push_deliveries_status"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying::text, 'accepted'::character varying::text, 'skipped'::character varying::text, 'rejected'::character varying::text, 'failed'::character varying::text, 'enqueue_failed'::character varying::text])", name: "chk_push_deliveries_status"
   end
 
   create_table "push_subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3071,6 +3073,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.string "webauthn_id"
     t.index ["default_account_id"], name: "index_users_on_default_account_id"
     t.index ["email"], name: "index_users_on_email", unique: true
+    t.index ["family_id", "id"], name: "idx_zakat_users_family_id", unique: true
     t.index ["family_id"], name: "index_users_on_family_id"
     t.index ["last_viewed_chat_id"], name: "index_users_on_last_viewed_chat_id"
     t.index ["locale"], name: "index_users_on_locale"
@@ -3170,6 +3173,221 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.datetime "updated_at", null: false
     t.index ["family_id", "profile_id"], name: "index_wise_items_on_family_id_and_profile_id", unique: true
     t.index ["status"], name: "index_wise_items_on_status"
+  end
+
+  create_table "zakat_assessment_items", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "assessment_id", null: false
+    t.string "asset_key", null: false
+    t.uuid "account_id"
+    t.date "valuation_date", null: false
+    t.string "classification", null: false
+    t.string "reason_code", null: false
+    t.decimal "source_balance"
+    t.string "source_currency"
+    t.decimal "fx_rate"
+    t.date "fx_date"
+    t.string "fx_source"
+    t.decimal "ownership_fraction"
+    t.decimal "attributed_amount"
+    t.jsonb "evidence", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "valuation_date"], name: "zai_account_date"
+    t.index ["assessment_id", "asset_key"], name: "zai_asset", unique: true
+    t.check_constraint "(classification::text = ANY (ARRAY['included'::character varying, 'excluded'::character varying, 'unresolved'::character varying]::text[])) AND (classification::text <> 'included'::text OR attributed_amount IS NOT NULL) AND (classification::text <> 'unresolved'::text OR attributed_amount IS NULL) AND length(btrim(reason_code::text)) > 0 AND jsonb_typeof(evidence) = 'object'::text", name: "zai_classification"
+    t.check_constraint "(fx_rate IS NULL OR fx_date IS NOT NULL AND NULLIF(btrim(fx_source::text), ''::text) IS NOT NULL) AND (source_balance IS NULL OR source_currency IS NOT NULL)", name: "zai_provenance"
+    t.check_constraint "attributed_amount > '-Infinity'::numeric AND attributed_amount < 'Infinity'::numeric", name: "zai_amount"
+    t.check_constraint "fx_rate > '-Infinity'::numeric AND fx_rate < 'Infinity'::numeric AND fx_rate > 0::numeric", name: "zai_fx"
+    t.check_constraint "ownership_fraction >= 0::numeric AND ownership_fraction <= 1::numeric AND scale(ownership_fraction) <= 12", name: "zai_fraction"
+    t.check_constraint "source_balance > '-Infinity'::numeric AND source_balance < 'Infinity'::numeric", name: "zai_balance"
+    t.check_constraint "source_currency::text ~ '^[A-Z]{3}$'::text", name: "zai_currency"
+  end
+
+  create_table "zakat_assessments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "profile_id", null: false
+    t.date "assessment_date", null: false
+    t.integer "revision", null: false
+    t.bigint "input_generation", null: false
+    t.string "input_digest", null: false
+    t.uuid "rule_version_id"
+    t.uuid "nisab_id"
+    t.string "base_currency"
+    t.string "status", null: false
+    t.decimal "nisab_amount"
+    t.decimal "zakatable_total"
+    t.decimal "due_unrounded"
+    t.decimal "due_amount"
+    t.jsonb "evidence", null: false
+    t.jsonb "reason_codes", null: false
+    t.uuid "supersedes_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "id"], name: "za_family_id", unique: true
+    t.index ["family_id", "profile_id", "assessment_date", "id"], name: "za_subject_id", unique: true
+    t.index ["profile_id", "assessment_date", "input_generation", "input_digest"], name: "za_input", unique: true
+    t.index ["profile_id", "assessment_date", "revision"], name: "za_revision", unique: true
+    t.index ["profile_id", "input_generation"], name: "za_generation"
+    t.check_constraint "(status::text = ANY (ARRAY['complete'::character varying, 'incomplete'::character varying, 'unsupported'::character varying, 'failed'::character varying]::text[])) AND (status::text = 'complete'::text AND rule_version_id IS NOT NULL AND nisab_id IS NOT NULL AND base_currency IS NOT NULL AND nisab_amount IS NOT NULL AND zakatable_total IS NOT NULL AND due_unrounded IS NOT NULL AND due_amount IS NOT NULL AND reason_codes = '[]'::jsonb AND evidence <> '{}'::jsonb OR status::text <> 'complete'::text AND due_unrounded IS NULL AND due_amount IS NULL AND reason_codes <> '[]'::jsonb)", name: "za_complete"
+    t.check_constraint "base_currency::text ~ '^[A-Z]{3}$'::text", name: "za_currency"
+    t.check_constraint "due_amount > '-Infinity'::numeric AND due_amount < 'Infinity'::numeric AND due_amount >= 0::numeric", name: "za_due_amount"
+    t.check_constraint "due_unrounded > '-Infinity'::numeric AND due_unrounded < 'Infinity'::numeric AND due_unrounded >= 0::numeric", name: "za_due_unrounded"
+    t.check_constraint "jsonb_typeof(evidence) = 'object'::text AND jsonb_typeof(reason_codes) = 'array'::text", name: "za_json"
+    t.check_constraint "nisab_amount > '-Infinity'::numeric AND nisab_amount < 'Infinity'::numeric AND nisab_amount > 0::numeric", name: "za_nisab"
+    t.check_constraint "revision >= 1 AND input_generation >= 0 AND input_digest::text ~ '^[0-9a-f]{64}$'::text AND (supersedes_id IS NULL OR supersedes_id <> id)", name: "za_revision_valid"
+    t.check_constraint "zakatable_total > '-Infinity'::numeric AND zakatable_total < 'Infinity'::numeric AND zakatable_total >= 0::numeric", name: "za_zakatable_total"
+  end
+
+  create_table "zakat_asset_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "profile_id", null: false
+    t.uuid "account_id", null: false
+    t.date "effective_from", null: false
+    t.date "effective_to"
+    t.string "kind", null: false
+    t.string "subtype"
+    t.string "purpose"
+    t.jsonb "details", default: {}, null: false
+    t.string "evidence_status", null: false
+    t.string "evidence_source"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "account_id", "profile_id", "effective_from"], name: "zap_date", unique: true
+    t.index ["profile_id", "effective_from"], name: "zap_profile_date"
+    t.check_constraint "(evidence_status::text = ANY (ARRAY['draft'::character varying, 'confirmed'::character varying, 'disputed'::character varying, 'unknown'::character varying]::text[])) AND (evidence_status::text <> 'confirmed'::text OR NULLIF(btrim(evidence_source::text), ''::text) IS NOT NULL)", name: "zap_evidence"
+    t.check_constraint "effective_to IS NULL OR effective_to > effective_from", name: "zap_interval"
+    t.check_constraint "length(btrim(kind::text)) > 0 AND jsonb_typeof(details) = 'object'::text", name: "zap_details"
+    t.exclusion_constraint "family_id WITH =, account_id WITH =, profile_id WITH =, daterange(effective_from, effective_to, '[)'::text) WITH &&", using: :gist, name: "zap_no_overlap"
+  end
+
+  create_table "zakat_audit_events", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "profile_id"
+    t.uuid "actor_user_id"
+    t.string "event_type", null: false
+    t.datetime "occurred_at", null: false
+    t.string "request_id"
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "occurred_at"], name: "zae_family_date"
+    t.index ["profile_id", "occurred_at"], name: "zae_profile_date"
+    t.check_constraint "(event_type::text = ANY (ARRAY['preference_changed'::character varying, 'ownership_changed'::character varying, 'assessment_created'::character varying, 'assessment_invalidated'::character varying, 'access_denied'::character varying, 'rule_changed'::character varying, 'source_approved'::character varying, 'asset_changed'::character varying]::text[])) AND jsonb_typeof(metadata) = 'object'::text", name: "zae_event"
+  end
+
+  create_table "zakat_nisab_policies", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "rule_version_id", null: false
+    t.string "policy_key", null: false
+    t.string "version", null: false
+    t.string "basis", null: false
+    t.string "country"
+    t.string "source_key", null: false
+    t.date "effective_from", null: false
+    t.date "effective_to"
+    t.decimal "fine_weight_grams"
+    t.string "fixing"
+    t.string "date_policy", null: false
+    t.datetime "reviewed_at"
+    t.string "status", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["policy_key", "effective_from"], name: "znp_date"
+    t.index ["rule_version_id", "policy_key", "version"], name: "znp_version", unique: true
+    t.check_constraint "(basis::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying, 'authority_published'::character varying]::text[])) AND (basis::text = 'authority_published'::text OR fine_weight_grams IS NOT NULL AND NULLIF(btrim(fixing::text), ''::text) IS NOT NULL)", name: "znp_basis"
+    t.check_constraint "(status::text = ANY (ARRAY['draft'::character varying, 'approved'::character varying, 'retired'::character varying]::text[])) AND (status::text <> 'approved'::text OR reviewed_at IS NOT NULL)", name: "znp_review"
+    t.check_constraint "country::text ~ '^[A-Z]{2}$'::text", name: "znp_country"
+    t.check_constraint "effective_to IS NULL OR effective_to > effective_from", name: "znp_interval"
+    t.check_constraint "fine_weight_grams > '-Infinity'::numeric AND fine_weight_grams < 'Infinity'::numeric AND fine_weight_grams > 0::numeric", name: "znp_weight"
+  end
+
+  create_table "zakat_nisabs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "policy_id", null: false
+    t.date "effective_from", null: false
+    t.date "effective_to"
+    t.date "observed_on"
+    t.datetime "published_at"
+    t.datetime "verified_at"
+    t.string "currency", null: false
+    t.decimal "amount", null: false
+    t.string "unit", null: false
+    t.string "source_ref", null: false
+    t.string "source_version", null: false
+    t.integer "revision", null: false
+    t.uuid "supersedes_id"
+    t.string "status", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["policy_id", "effective_from", "id"], name: "zn_subject_id", unique: true
+    t.index ["policy_id", "effective_from", "revision"], name: "zn_revision", unique: true
+    t.check_constraint "(status::text = ANY (ARRAY['draft'::character varying, 'verified'::character varying, 'rejected'::character varying]::text[])) AND (status::text <> 'verified'::text OR verified_at IS NOT NULL) AND length(btrim(source_ref::text)) > 0 AND length(btrim(source_version::text)) > 0 AND length(btrim(unit::text)) > 0", name: "zn_provenance"
+    t.check_constraint "amount > '-Infinity'::numeric AND amount < 'Infinity'::numeric AND amount > 0::numeric", name: "zn_amount"
+    t.check_constraint "currency::text ~ '^[A-Z]{3}$'::text", name: "zn_currency"
+    t.check_constraint "effective_to IS NULL OR effective_to > effective_from", name: "zn_interval"
+    t.check_constraint "revision >= 1 AND (supersedes_id IS NULL OR supersedes_id <> id)", name: "zn_revision_valid"
+  end
+
+  create_table "zakat_ownerships", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "profile_id", null: false
+    t.uuid "account_id", null: false
+    t.date "effective_from", null: false
+    t.date "effective_to"
+    t.decimal "fraction"
+    t.decimal "attributed_amount"
+    t.string "amount_currency"
+    t.string "evidence_status", null: false
+    t.string "evidence_source"
+    t.datetime "confirmed_at"
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "account_id", "profile_id", "effective_from"], name: "zo_date", unique: true
+    t.index ["profile_id", "effective_from"], name: "zo_profile_date"
+    t.check_constraint "(attributed_amount IS NULL) = (amount_currency IS NULL) AND (fraction IS NULL OR attributed_amount IS NULL) AND (attributed_amount IS NULL OR effective_to IS NOT NULL AND effective_to = (effective_from + 1))", name: "zo_amount_shape"
+    t.check_constraint "(evidence_status::text = ANY (ARRAY['draft'::character varying, 'confirmed'::character varying, 'disputed'::character varying, 'unknown'::character varying]::text[])) AND (evidence_status::text <> 'confirmed'::text OR fraction IS NOT NULL AND confirmed_at IS NOT NULL AND NULLIF(btrim(evidence_source::text), ''::text) IS NOT NULL)", name: "zo_evidence"
+    t.check_constraint "amount_currency::text ~ '^[A-Z]{3}$'::text", name: "zo_currency"
+    t.check_constraint "attributed_amount > '-Infinity'::numeric AND attributed_amount < 'Infinity'::numeric AND attributed_amount >= 0::numeric", name: "zo_amount"
+    t.check_constraint "effective_to IS NULL OR effective_to > effective_from", name: "zo_interval"
+    t.check_constraint "fraction >= 0::numeric AND fraction <= 1::numeric AND scale(fraction) <= 12", name: "zo_fraction"
+    t.check_constraint "lock_version >= 0", name: "zo_lock"
+    t.exclusion_constraint "family_id WITH =, account_id WITH =, profile_id WITH =, daterange(effective_from, effective_to, '[)'::text) WITH &&", using: :gist, name: "zo_no_overlap"
+  end
+
+  create_table "zakat_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id", null: false
+    t.uuid "user_id", null: false
+    t.string "madhhab"
+    t.string "base_currency"
+    t.string "country"
+    t.string "preferred_policy_key"
+    t.bigint "input_generation", default: 0, null: false
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "id"], name: "zp_family_id", unique: true
+    t.index ["family_id", "user_id"], name: "zp_subject", unique: true
+    t.check_constraint "base_currency::text ~ '^[A-Z]{3}$'::text", name: "zp_currency"
+    t.check_constraint "country::text ~ '^[A-Z]{2}$'::text", name: "zp_country"
+    t.check_constraint "input_generation >= 0 AND lock_version >= 0", name: "zp_generation"
+    t.check_constraint "madhhab::text = ANY (ARRAY['hanafi'::character varying, 'shafii'::character varying, 'maliki'::character varying, 'hanbali'::character varying]::text[])", name: "zp_school"
+  end
+
+  create_table "zakat_rule_versions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "madhhab", null: false
+    t.string "version", null: false
+    t.string "artifact_digest", null: false
+    t.jsonb "source_refs", null: false
+    t.date "effective_from", null: false
+    t.date "effective_to"
+    t.datetime "reviewed_at"
+    t.string "status", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["madhhab", "version"], name: "zrv_version", unique: true
+    t.check_constraint "(madhhab::text = ANY (ARRAY['hanafi'::character varying, 'shafii'::character varying, 'maliki'::character varying, 'hanbali'::character varying]::text[])) AND length(btrim(version::text)) > 0 AND artifact_digest::text ~ '^[0-9a-f]{64}$'::text", name: "zrv_identity"
+    t.check_constraint "effective_to IS NULL OR effective_to > effective_from", name: "zrv_interval"
+    t.check_constraint "jsonb_typeof(source_refs) = 'array'::text AND (status::text = ANY (ARRAY['draft'::character varying, 'approved'::character varying, 'retired'::character varying]::text[])) AND (status::text <> 'approved'::text OR reviewed_at IS NOT NULL AND source_refs <> '[]'::jsonb)", name: "zrv_review"
   end
 
   add_foreign_key "account_providers", "accounts", on_delete: :cascade
@@ -3385,4 +3603,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
   add_foreign_key "weekly_cleanup_runs", "users", on_delete: :cascade
   add_foreign_key "wise_accounts", "wise_items", on_delete: :cascade
   add_foreign_key "wise_items", "families"
+  add_foreign_key "zakat_assessment_items", "accounts", column: ["family_id", "account_id"], primary_key: ["family_id", "id"], name: "zai_account_fk"
+  add_foreign_key "zakat_assessment_items", "zakat_assessments", column: ["family_id", "assessment_id"], primary_key: ["family_id", "id"], name: "zai_assessment_fk"
+  add_foreign_key "zakat_assessments", "zakat_assessments", column: ["family_id", "profile_id", "assessment_date", "supersedes_id"], primary_key: ["family_id", "profile_id", "assessment_date", "id"], name: "za_previous_fk"
+  add_foreign_key "zakat_assessments", "zakat_nisabs", column: "nisab_id"
+  add_foreign_key "zakat_assessments", "zakat_profiles", column: ["family_id", "profile_id"], primary_key: ["family_id", "id"], name: "za_profile_fk"
+  add_foreign_key "zakat_assessments", "zakat_rule_versions", column: "rule_version_id"
+  add_foreign_key "zakat_asset_profiles", "accounts", column: ["family_id", "account_id"], primary_key: ["family_id", "id"], name: "zap_account_fk"
+  add_foreign_key "zakat_asset_profiles", "zakat_profiles", column: ["family_id", "profile_id"], primary_key: ["family_id", "id"], name: "zap_profile_fk"
+  add_foreign_key "zakat_audit_events", "families"
+  add_foreign_key "zakat_audit_events", "users", column: ["family_id", "actor_user_id"], primary_key: ["family_id", "id"], name: "zae_actor_fk"
+  add_foreign_key "zakat_audit_events", "zakat_profiles", column: ["family_id", "profile_id"], primary_key: ["family_id", "id"], name: "zae_profile_fk"
+  add_foreign_key "zakat_nisab_policies", "zakat_rule_versions", column: "rule_version_id"
+  add_foreign_key "zakat_nisabs", "zakat_nisab_policies", column: "policy_id"
+  add_foreign_key "zakat_nisabs", "zakat_nisabs", column: ["policy_id", "effective_from", "supersedes_id"], primary_key: ["policy_id", "effective_from", "id"], name: "zn_previous_fk"
+  add_foreign_key "zakat_ownerships", "accounts", column: ["family_id", "account_id"], primary_key: ["family_id", "id"], name: "zo_account_fk"
+  add_foreign_key "zakat_ownerships", "zakat_profiles", column: ["family_id", "profile_id"], primary_key: ["family_id", "id"], name: "zo_profile_fk"
+  add_foreign_key "zakat_profiles", "families"
+  add_foreign_key "zakat_profiles", "users", column: ["family_id", "user_id"], primary_key: ["family_id", "id"], name: "zp_user_fk"
 end
