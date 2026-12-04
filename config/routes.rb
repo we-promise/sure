@@ -335,6 +335,7 @@ Rails.application.routes.draw do
         # Client-side watchdog reports a "Thinking…" bubble that never received
         # a response (e.g. the background worker is down) so it can be failed.
         post :report_timeout
+        post :cancel
       end
     end
 

@@ -4,6 +4,7 @@ class Message < ApplicationRecord
 
   enum :status, {
     pending: "pending",
+    streaming: "streaming",
     complete: "complete",
     failed: "failed"
   }

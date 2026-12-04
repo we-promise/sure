@@ -619,6 +619,50 @@ class AssistantTest < ActiveSupport::TestCase
     assert_equal "partial tokens ", partial.content
   end
 
+  test "builtin stops streaming without an error when the user cancels" do
+    @assistant.expects(:get_model_provider).with("gpt-4.1").returns(@provider)
+    pending = AssistantMessage.create!(chat: @chat, content: "", ai_model: "gpt-4.1", status: :pending)
+
+    @provider.stubs(:chat_response).with do |_prompt, **options|
+      options[:streamer].call(provider_text_chunk("partial"))
+      AssistantMessage.find(pending.id).cancel!
+      options[:streamer].call(provider_text_chunk(" never saved"))
+      flunk "a cancelled response must stop the stream"
+    end
+
+    @assistant.respond_to(@message, assistant_message: pending)
+
+    pending.reload
+    assert pending.failed?
+    assert_equal "partial", pending.content
+    assert_nil @chat.reload.error
+  end
+
+  # Tools include ones that create and delete data, so a stopped turn must not run them.
+  test "builtin does not run tool calls the model requested after the user cancelled" do
+    @assistant.expects(:get_model_provider).with("gpt-4.1").returns(@provider)
+    pending = AssistantMessage.create!(chat: @chat, content: "", ai_model: "gpt-4.1", status: :pending)
+    Assistant::Function::GetAccounts.any_instance.expects(:call).never
+
+    tool_round = provider_response_chunk(
+      id: "1",
+      model: "gpt-4.1",
+      messages: [],
+      function_requests: [
+        provider_function_request(id: "1", call_id: "1", function_name: "get_accounts", function_args: "{}")
+      ]
+    )
+    @provider.stubs(:chat_response).with do |_prompt, **_options|
+      AssistantMessage.find(pending.id).cancel!
+      true
+    end.returns(provider_success_response(tool_round.data))
+
+    @assistant.respond_to(@message, assistant_message: pending)
+
+    assert_not Message.exists?(pending.id)
+    assert_nil @chat.reload.error
+  end
+
   test "conversation_history excludes failed and pending messages" do
     # Add a failed assistant turn; it must NOT leak into history.
     AssistantMessage.create!(

@@ -3,7 +3,8 @@
 <div id="<%= dom_id(assistant_message) %>">
   <% if assistant_message.pending? %>
     <div class="flex items-start gap-3 mb-6"
-         data-chat-target="pendingResponse"
+         data-chat-target="pendingResponse activeResponse"
+         data-active-response-cancel-url="<%= cancel_chat_message_path(assistant_message.chat, assistant_message) %>"
          data-pending-response-created-at="<%= assistant_message.created_at&.iso8601 %>"
          data-pending-response-timeout-url="<%= report_timeout_chat_message_path(assistant_message.chat, assistant_message) %>">
       <%= render "chats/ai_avatar" %>
@@ -23,10 +24,11 @@
       <%= render "assistant_messages/tool_calls", message: assistant_message %>
     <% end %>
 
-    <div class="flex items-start gap-3 mb-6">
+    <%= tag.div class: "flex items-start gap-3 mb-6",
+                data: (assistant_message.streaming? ? { chat_target: "activeResponse", active_response_cancel_url: cancel_chat_message_path(assistant_message.chat, assistant_message) } : {}) do %>
       <%= render "chats/ai_avatar" %>
 
       <div class="prose prose--ai-chat"><%= markdown(assistant_message.content) %></div>
-    </div>
+    <% end %>
   <% end %>
 </div>

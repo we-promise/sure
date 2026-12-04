@@ -29,6 +29,8 @@
 
       <%= icon("arrow-up", as_button: true, type: "submit",
               data: { chat_target: "submit" }) %>
+      <%= icon("square", as_button: true, hidden: true, title: t(".stop"), aria: { label: t(".stop") },
+              data: { chat_target: "stop", action: "chat#cancelResponse" }) %>
     </div>
   <% end %>
 

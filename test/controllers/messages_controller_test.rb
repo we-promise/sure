@@ -31,6 +31,16 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to chat_path(@chat)
   end
 
+  test "cancel removes a response that has not streamed anything yet" do
+    pending = @chat.messages.create!(type: "AssistantMessage", content: "", ai_model: "gpt-4.1", status: :pending)
+
+    post cancel_chat_message_url(@chat, pending)
+
+    assert_response :ok
+    assert_not Message.exists?(pending.id)
+    assert_nil @chat.reload.error
+  end
+
   test "report_timeout fails an undelivered assistant message" do
     BackgroundJobHealth.stubs(:snapshot).returns({})
     BackgroundJobHealth.stubs(:summary).returns("")

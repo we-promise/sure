@@ -17,12 +17,30 @@ class AssistantMessageTest < ActiveSupport::TestCase
     assert_equal "assistant_message_#{message.id}", streams.last["target"]
   end
 
-  test "append_text! streams into a pending bubble" do
+  test "append_text! streams into a pending bubble until the response finishes" do
     message = AssistantMessage.create!(chat: @chat, content: "", ai_model: "gpt-4.1", status: :pending)
 
     assert message.append_text!("Hello")
-    assert_equal "Hello", message.reload.content
+    assert message.append_text!(" world")
+    assert message.reload.streaming?
+
+    message.finish_streaming!
+    assert_equal "Hello world", message.reload.content
     assert message.complete?
+  end
+
+  # The job streams from its own copy while the user cancels from the web process.
+  test "append_text! stops writing once the user cancels mid-stream" do
+    message = AssistantMessage.create!(chat: @chat, content: "", ai_model: "gpt-4.1", status: :pending)
+    message.append_text!("partial")
+
+    AssistantMessage.find(message.id).cancel!
+
+    assert_not message.append_text!(" late")
+    message.finish_streaming!
+    message.reload
+    assert message.failed?
+    assert_equal "partial", message.content
   end
 
   # The watchdog runs in the web process; a slow job holds its own copy of the
@@ -46,18 +64,6 @@ class AssistantMessageTest < ActiveSupport::TestCase
     assert_not job_copy.append_text!("late response")
     assert_equal "failed", message.reload.status
     assert_equal "", message.content
-  end
-
-  # Only the first append claims the row, so a streaming response does not pay
-  # for the conditional UPDATE on every chunk.
-  test "append_text! claims the pending row once, then appends in place" do
-    message = AssistantMessage.create!(chat: @chat, content: "", ai_model: "gpt-4.1", status: :pending)
-
-    assert message.append_text!("Hello")
-    assert message.append_text!(" world")
-
-    assert_equal "Hello world", message.reload.content
-    assert message.complete?
   end
 
   test "broadcasts remove after destroy so a failed turn's bubble is cleared" do

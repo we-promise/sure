@@ -7,36 +7,53 @@ class AssistantMessage < Message
 
   # Appends streamed (or, for non-streaming providers, whole) response text.
   #
-  # Returns false without saving if the bubble is no longer awaiting a response.
-  # The watchdog runs in the *web* process and may have destroyed or failed this
-  # message while the job was still waiting on a slow model; the job holds its
-  # own in-memory copy and would otherwise silently resurrect a bubble the user
-  # has already been told failed. Re-checked once, on the first append — later
-  # appends stay in-memory cheap.
+  # Returns false without saving once the response has been stopped: the user
+  # cancelled it, or the watchdog gave up on it, both from the *web* process
+  # while the job holds its own in-memory copy. The write is conditional on the
+  # status, so it doubles as the check and costs nothing over a plain save.
   def append_text!(text)
     return false if destroyed? || frozen?
-    return false if pending? && !claim!
 
-    self.content += text
-    save!
+    unless persisted?
+      self.content += text
+      self.status = :streaming
+      return save!
+    end
+
+    update_while_status(%w[pending streaming], content: content + text, status: "streaming")
+  end
+
+  def finish_streaming!(**attributes)
+    update_while_status(%w[streaming], status: "complete", **attributes)
+  end
+
+  def responding?
+    !persisted? || self.class.where(id: id, status: %w[pending streaming]).exists?
+  end
+
+  # An empty bubble goes away; a partial one stays visible as failed, which the
+  # responder's history builders leave out.
+  def cancel!
+    with_lock do
+      next unless pending? || streaming?
+
+      content.blank? ? destroy! : update!(status: :failed)
+    end
   end
 
   private
 
-    # Flips pending -> complete with a conditional UPDATE, so the check and the
-    # state change cannot be separated by the watchdog's write. Returns false if
-    # the row is already gone or `failed`, meaning this turn lost the race and
-    # must not write. A plain read-then-save would leave a window in which the
-    # watchdog demotes the row between the two, and the late content would land
-    # on a bubble the user was already told had failed.
-    #
-    # Only reached on the first append (later ones are no longer `pending`), so
-    # a streaming response pays for this once, not once per chunk.
-    def claim!
-      return true unless persisted?
+    # The UPDATE holds the row lock until the broadcast is sent, so a concurrent
+    # cancel! (which takes the same lock) always broadcasts after this one and
+    # the browser ends on the cancelled state.
+    def update_while_status(statuses, attributes)
+      self.class.transaction do
+        next false unless self.class.where(id: id, status: statuses).update_all(attributes.merge(updated_at: Time.current)).positive?
 
-      claimed = self.class.where(id: id, status: :pending).update_all(status: "complete").positive?
-      self.status = :complete if claimed
-      claimed
+        assign_attributes(attributes)
+        clear_changes_information
+        broadcast_update_to chat
+        true
+      end
     end
 end
