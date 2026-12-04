@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3196,7 +3196,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
     t.check_constraint "metal_weight_grams IS NULL OR metal_weight_grams >= 0::numeric", name: "chk_zakat_account_settings_weight"
     t.check_constraint "monthly_installment IS NULL OR monthly_installment >= 0::numeric", name: "chk_zakat_account_settings_installment"
     t.check_constraint "ownership_pct IS NULL OR ownership_pct >= 0::numeric AND ownership_pct <= 100::numeric", name: "chk_zakat_account_settings_ownership_pct"
-    t.check_constraint "receivable_strength IS NULL OR (receivable_strength::text = ANY (ARRAY['strong'::character varying, 'weak'::character varying]::text[]))", name: "chk_zakat_account_settings_receivable"
+    t.check_constraint "receivable_strength IS NULL OR (receivable_strength::text = ANY (ARRAY['strong'::character varying::text, 'weak'::character varying::text]))", name: "chk_zakat_account_settings_receivable"
     t.check_constraint "retirement_deduction_pct IS NULL OR retirement_deduction_pct >= 0::numeric AND retirement_deduction_pct <= 100::numeric", name: "chk_zakat_account_settings_retirement_pct"
     t.check_constraint "zakatable_pct IS NULL OR zakatable_pct >= 0::numeric AND zakatable_pct <= 100::numeric", name: "chk_zakat_account_settings_zakatable_pct"
   end
@@ -3213,7 +3213,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
     t.index ["family_id", "metal", "date", "currency"], name: "idx_zakat_metal_prices_manual_unique", unique: true, where: "(family_id IS NOT NULL)"
     t.index ["family_id"], name: "index_zakat_metal_prices_on_family_id"
     t.index ["metal", "date", "currency", "source"], name: "idx_zakat_metal_prices_provider_unique", unique: true, where: "(family_id IS NULL)"
-    t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying]::text[])", name: "chk_zakat_metal_prices_metal"
+    t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying::text, 'silver'::character varying::text])", name: "chk_zakat_metal_prices_metal"
     t.check_constraint "price_per_gram > 0::numeric", name: "chk_zakat_metal_prices_positive"
   end
 
@@ -3231,7 +3231,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
     t.index ["entry_id"], name: "index_zakat_payments_on_entry_id"
     t.index ["user_id"], name: "index_zakat_payments_on_user_id"
     t.check_constraint "amount > 0::numeric", name: "chk_zakat_payments_positive"
-    t.check_constraint "kind::text = ANY (ARRAY['payment'::character varying, 'advance'::character varying]::text[])", name: "chk_zakat_payments_kind"
+    t.check_constraint "kind::text = ANY (ARRAY['payment'::character varying::text, 'advance'::character varying::text])", name: "chk_zakat_payments_kind"
   end
 
   create_table "zakat_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3249,12 +3249,29 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
     t.datetime "updated_at", null: false
     t.index ["interest_category_id"], name: "index_zakat_profiles_on_interest_category_id"
     t.index ["user_id"], name: "index_zakat_profiles_on_user_id", unique: true
-    t.check_constraint "calendar::text = ANY (ARRAY['hijri'::character varying, 'gregorian'::character varying]::text[])", name: "chk_zakat_profiles_calendar"
-    t.check_constraint "long_debt_policy::text = ANY (ARRAY['current_installment'::character varying, 'twelve_months'::character varying]::text[])", name: "chk_zakat_profiles_long_debt_policy"
-    t.check_constraint "madhab::text = ANY (ARRAY['shafii'::character varying, 'hanafi'::character varying]::text[])", name: "chk_zakat_profiles_madhab"
-    t.check_constraint "nisab_standard::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying]::text[])", name: "chk_zakat_profiles_nisab_standard"
-    t.check_constraint "stocks_method::text = ANY (ARRAY['proxy'::character varying, 'full'::character varying, 'dividends_only'::character varying]::text[])", name: "chk_zakat_profiles_stocks_method"
+    t.check_constraint "calendar::text = ANY (ARRAY['hijri'::character varying::text, 'gregorian'::character varying::text])", name: "chk_zakat_profiles_calendar"
+    t.check_constraint "long_debt_policy::text = ANY (ARRAY['current_installment'::character varying::text, 'twelve_months'::character varying::text])", name: "chk_zakat_profiles_long_debt_policy"
+    t.check_constraint "madhab::text = ANY (ARRAY['shafii'::character varying::text, 'hanafi'::character varying::text])", name: "chk_zakat_profiles_madhab"
+    t.check_constraint "nisab_standard::text = ANY (ARRAY['gold'::character varying::text, 'silver'::character varying::text])", name: "chk_zakat_profiles_nisab_standard"
+    t.check_constraint "stocks_method::text = ANY (ARRAY['proxy'::character varying::text, 'full'::character varying::text, 'dividends_only'::character varying::text])", name: "chk_zakat_profiles_stocks_method"
     t.check_constraint "stocks_zakatable_pct >= 0::numeric AND stocks_zakatable_pct <= 100::numeric", name: "chk_zakat_profiles_stocks_pct"
+  end
+
+  create_table "zakat_snapshots", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.date "as_of", null: false
+    t.string "madhab", null: false
+    t.string "status", null: false
+    t.string "currency", null: false
+    t.decimal "zakat_due", precision: 19, scale: 4, null: false
+    t.decimal "base", precision: 19, scale: 4, null: false
+    t.decimal "nisab", precision: 19, scale: 4
+    t.string "digest", null: false
+    t.jsonb "data", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "created_at"], name: "index_zakat_snapshots_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_zakat_snapshots_on_user_id"
   end
 
   add_foreign_key "account_providers", "accounts", on_delete: :cascade
@@ -3477,4 +3494,5 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   add_foreign_key "zakat_payments", "users", on_delete: :cascade
   add_foreign_key "zakat_profiles", "categories", column: "interest_category_id", on_delete: :nullify
   add_foreign_key "zakat_profiles", "users", on_delete: :cascade
+  add_foreign_key "zakat_snapshots", "users", on_delete: :cascade
 end
