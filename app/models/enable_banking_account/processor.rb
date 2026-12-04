@@ -226,12 +226,22 @@ class EnableBankingAccount::Processor
     # could not claim unambiguously is excluded once its booked twin shows up, and
     # a pending that never booked within 8 days is excluded. The latter is marked,
     # because some ASPSPs keep the same id when a pending books: the import then
-    # re-activates the entry instead of leaving it excluded and pending.
+    # re-activates the entry instead of leaving it excluded and pending. A
+    # deferred-debit card purchase books only at its statement close, so it
+    # becomes stale after a whole cycle instead.
     def clean_up_pending_transactions
       account = enable_banking_account.current_account
 
       Entry.reconcile_pending_duplicates(account: account)
-      Entry.auto_exclude_stale_pending(account: account, mark: true)
+      deferred_debit = account.entries.where(
+        entryable_type: "Transaction",
+        entryable_id: Transaction.where("transactions.extra -> 'enable_banking' ->> 'deferred_debit' = 'true'").select(:id)
+      )
+      Entry.auto_exclude_stale_pending(account: account, mark: true, entries: account.entries.where.not(id: deferred_debit.select(:id)))
+      Entry.auto_exclude_stale_pending(
+        account: account, mark: true, entries: deferred_debit,
+        days: EnableBankingEntry::Processor::DEFERRED_DEBIT_CYCLE_DAYS
+      )
     rescue => e
       Rails.logger.warn("EnableBankingAccount::Processor - pending cleanup failed for account #{account&.id}: #{e.class} - #{e.message}")
       capture_debug_log("Pending transaction cleanup failed: #{e.class} - #{e.message}", account) if account

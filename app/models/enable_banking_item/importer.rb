@@ -589,8 +589,10 @@ class EnableBankingItem::Importer
           if fresher
             # fresher_balance takes the first entry of the newest date, so
             # same-type entries of that date go through the same tiebreak.
-            # Older entries of that type still make the pick unverified.
+            # Older entries of that type still make the pick unverified. On a
+            # credit card read as debt, remaining credit stays out here too.
             same_type = by_type[normalize_balance_type(fresher[:balance_type])]
+              .reject { |candidate| credit_card_debt && remaining_credit_balance?(candidate) }
             fresher_date = balance_freshness_date(fresher)
             same_day = same_type.select { |candidate| balance_freshness_date(candidate) == fresher_date }
             fresher, fresher_stage = resolve_same_type_balances(same_day, enable_banking_account)
@@ -1013,6 +1015,27 @@ class EnableBankingItem::Importer
       )
     end
 
+    # Info, not warn: most ASPSPs have no deferred-debit purchases and reject
+    # OTHR on every sync, so only a card missing its current cycle makes it relevant.
+    def capture_othr_unsupported_debug_log(enable_banking_account, error:)
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "info",
+        message: "ASPSP does not support the OTHR transaction status; skipping deferred-debit card purchases",
+        source: self.class.name,
+        provider_key: "enable_banking",
+        family: enable_banking_item.family,
+        account_provider: enable_banking_account.account_provider,
+        metadata: {
+          enable_banking_item_id: enable_banking_item.id,
+          enable_banking_account_id: enable_banking_account.id,
+          uid: enable_banking_account.uid,
+          error_type: error.error_type.to_s,
+          provider_error: sanitized_provider_error(error)
+        }
+      )
+    end
+
     def sanitized_error_message(error)
       return error.message unless error.is_a?(Provider::EnableBanking::EnableBankingError)
 
@@ -1089,6 +1112,7 @@ class EnableBankingItem::Importer
       end
 
       pending_transactions = []
+      othr_start_date = nil
       if include_pending
         # Also fetch pending transactions (visible for 1-3 days before they become BOOK) if setting is enabled.
         # The BOOK fetch above used the same date_from/date_to and succeeded, so any 422 raised here is
@@ -1124,10 +1148,11 @@ class EnableBankingItem::Importer
         # rejects OTHR still returned its PDNG rows, so the pending set stays
         # complete.
         if enable_banking_account.current_account&.accountable_type == "CreditCard"
+          othr_start_date = deferred_debit_start_date(start_date)
           begin
             othr_transactions, _othr_truncated = fetch_paginated_transactions(
               enable_banking_account,
-              start_date: start_date || 30.days.ago.to_date,
+              start_date: othr_start_date,
               transaction_status: "OTHR",
               psu_headers: enable_banking_item.build_psu_headers
             )
@@ -1135,6 +1160,7 @@ class EnableBankingItem::Importer
           rescue Provider::EnableBanking::EnableBankingError => e
             raise unless [ :validation_error, :bad_request ].include?(e.error_type)
             Rails.logger.info "EnableBankingItem::Importer - ASPSP does not support OTHR transaction status for account #{enable_banking_account.uid}, skipping."
+            capture_othr_unsupported_debug_log(enable_banking_account, error: e)
           end
         end
       end
@@ -1183,7 +1209,7 @@ class EnableBankingItem::Importer
         end
 
       # Post-fetch safety filter: some ASPSPs ignore date_from or return extra transactions
-      all_transactions = filter_transactions_by_date(all_transactions, start_date)
+      all_transactions = filter_transactions_by_date(all_transactions, start_date, othr_start_date: othr_start_date)
 
       transactions_count = all_transactions.count
 
@@ -1506,13 +1532,23 @@ class EnableBankingItem::Importer
       [ snapshot, incoming_transactions ]
     end
 
-    def filter_transactions_by_date(transactions, start_date)
+    # OTHR rows were asked for over their own window (deferred_debit_start_date).
+    def filter_transactions_by_date(transactions, start_date, othr_start_date: nil)
       return transactions unless start_date
 
       transactions.reject do |tx|
         date = row_date(tx)
-        date.present? && date < start_date
+        bound = othr_start_date && tx.with_indifferent_access[:status] == "OTHR" ? othr_start_date : start_date
+        date.present? && date < bound
       end
+    end
+
+    # A deferred-debit purchase stays OTHR until its statement closes, so the
+    # OTHR request covers a whole cycle even when the incremental window is a
+    # few days, never before the user's start date and never after today.
+    def deferred_debit_start_date(start_date)
+      lookback = EnableBankingEntry::Processor::DEFERRED_DEBIT_CYCLE_DAYS.days.ago.to_date
+      [ [ [ start_date, lookback ].compact.min, enable_banking_item.sync_start_date ].compact.max, Date.current ].min
     end
 
     # Pairs stored rows with fetched rows describing the same movement. A row that
@@ -1598,7 +1634,7 @@ class EnableBankingItem::Importer
     # Dated as EnableBankingEntry::Processor dates the entry, in the family's zone.
     def row_date(transaction)
       tx = transaction.with_indifferent_access
-      return nil if (tx[:booking_date] || tx[:value_date] || tx[:transaction_date]).blank?
+      return nil if EnableBankingEntry::Processor.raw_date_value(tx).blank?
 
       EnableBankingEntry::Processor.transaction_date(tx, enable_banking_item.family&.timezone)
     rescue ArgumentError, TypeError, RangeError

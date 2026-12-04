@@ -1628,4 +1628,29 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
       assert_equal Date.new(2026, 3, 3), EnableBankingEntry::Processor.transaction_date(row, "Europe/Paris")
     end
   end
+
+  test "marks a pending OTHR purchase as deferred debit, and a PDNG row not" do
+    %w[OTHR PDNG].each do |status|
+      tx = {
+        entry_reference: "ref_#{status.downcase}",
+        transaction_id: nil,
+        transaction_date: Date.current.to_s,
+        value_date: Date.current.end_of_month.to_s,
+        transaction_amount: { amount: "4.50", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        status: status,
+        _pending: true
+      }
+
+      EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+      eb_extra = @account.entries.find_by!(external_id: "enable_banking_ref_#{status.downcase}").transaction.extra["enable_banking"]
+
+      assert_equal true, eb_extra["pending"]
+      if status == "OTHR"
+        assert_equal true, eb_extra["deferred_debit"]
+      else
+        assert_not eb_extra.key?("deferred_debit")
+      end
+    end
+  end
 end

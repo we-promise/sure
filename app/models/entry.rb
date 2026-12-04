@@ -263,9 +263,10 @@ class Entry < ApplicationRecord
   # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
   #   so an import that later books the same bank id can re-activate the entry
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
+  # @param entries [ActiveRecord::Relation] The account's entries to consider (default: all)
   # @return [Integer] Number of entries excluded
-  def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
-    stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
+  def self.auto_exclude_stale_pending(account:, days: 8, mark: false, entries: account.entries)
+    stale_entries = entries.stale_pending(days: days).where(excluded: false)
     count = stale_entries.count
 
     if count > 0

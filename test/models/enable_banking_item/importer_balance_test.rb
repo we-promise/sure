@@ -1326,6 +1326,21 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     assert_equal BigDecimal("-120.50"), @enable_banking_account.reload.current_balance
   end
 
+  test "fetch_and_update_balance leaves a credit card's same-day non-negative available balance out of the tiebreak" do
+    link_account(CreditCard.create!)
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "900.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "-100.00", currency: "EUR" } }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("-100.00"), @enable_banking_account.reload.current_balance
+  end
+
   test "fetch_and_update_balance keeps a stale previously closed balance on a credit card over a newer zero available balance" do
     link_account(CreditCard.create!)
     @mock_provider.stubs(:get_account_balances).returns(

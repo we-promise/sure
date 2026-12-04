@@ -69,6 +69,22 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     assert_equal 0, result.count
   end
 
+  test "skips a blank booking_date for filtering, as the entry's date does" do
+    tx_blank_booking_date = {
+      entry_reference: "blank_bd_ref",
+      transaction_id: nil,
+      booking_date: "",
+      value_date: "2026-02-01",  # Before sync_start_date
+      transaction_amount: { amount: "10.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      status: "BOOK"
+    }
+
+    result = @importer.send(:filter_transactions_by_date, [ tx_blank_booking_date ], Date.new(2026, 3, 1))
+
+    assert_empty result
+  end
+
   test "keeps transactions with no date (cannot determine, keep to avoid data loss)" do
     tx_no_date = {
       entry_reference: "nodate_ref",
@@ -447,8 +463,32 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR"))
       .raises(Provider::EnableBanking::EnableBankingError.new("unsupported", :validation_error))
 
-    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+    assert_difference -> { DebugLogEntry.where(category: "provider_sync_error", level: "info").count }, 1 do
+      assert @importer.send(:fetch_and_store_transactions, card)[:success]
+    end
     assert_not_includes @importer.send(:pending_set_incomplete), card.id
+  end
+
+  test "fetch_and_store_transactions asks for a whole cycle of OTHR purchases on an incremental sync" do
+    @enable_banking_item.update!(sync_start_date: nil)
+    @enable_banking_item.stubs(:last_synced_at).returns(1.day.ago)
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    stored = othr_purchase("20260302-00000000009", 2.days.ago.to_date.iso8601).merge(status: "BOOK", booking_date: 2.days.ago.to_date.iso8601)
+    card.update!(raw_transactions_payload: [ stored ])
+    # Older than the incremental window (a week before the last sync), still in the cycle.
+    purchase = othr_purchase("20260302-00000000010", 20.days.ago.to_date.iso8601)
+    cycle_start = EnableBankingEntry::Processor::DEFERRED_DEBIT_CYCLE_DAYS.days.ago.to_date
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.expects(:fetch_paginated_transactions)
+      .with(card, has_entries(transaction_status: "OTHR", start_date: cycle_start)).returns([ [ purchase ], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    stored_refs = card.reload.raw_transactions_payload.map { |tx| tx["entry_reference"] }
+    assert_includes stored_refs, "20260302-00000000010"
   end
 
   test "fetch_and_store_transactions does not ask for OTHR on a depository account" do

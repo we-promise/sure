@@ -36,6 +36,11 @@ class EnableBankingEntry::Processor
   # with neither transaction_id nor entry_reference.
   CONTENT_ID_PREFIX = "enable_banking_content_"
 
+  # Longer than a deferred-debit card's monthly statement cycle (up to 31 days),
+  # with a margin for the statement to book: how far back OTHR purchases are
+  # fetched, and how long one stays pending before it counts as stale.
+  DEFERRED_DEBIT_CYCLE_DAYS = 45
+
   # extra key listing external_ids a transaction was previously stored under.
   #
   # Deliberately not auto_claimed_pending_ids. That key also makes
@@ -565,6 +570,8 @@ class EnableBankingEntry::Processor
 
       eb[:merchant_category_code] = data[:merchant_category_code] if data[:merchant_category_code].present?
       eb[:pending] = true if pending_payload?
+      # Waits for its statement, not for a few days (see DEFERRED_DEBIT_CYCLE_DAYS).
+      eb[:deferred_debit] = true if pending_payload? && data[:status] == "OTHR"
 
       eb.compact!
       eb.empty? ? nil : { enable_banking: eb }
