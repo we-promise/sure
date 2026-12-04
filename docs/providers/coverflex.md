@@ -9,8 +9,8 @@ and code only for that sign-in; it stores only the encrypted session tokens.
 When the refresh token expires, reconnect from **Settings → Providers**.
 
 The integration currently reads meal pockets (pocket `type` `meals`, as
-confirmed against the live API) and up to 1,000 movements per
-pocket. Coverflex reports amounts in euro cents and marks purchases with
+confirmed against the live API) and requests each pocket's full movement
+history (`pagination=no`). Coverflex reports amounts in euro cents and marks purchases with
 `is_debit`; purchases are imported as expenses and incoming transfers (top-ups)
 and refunds as inflows. Movements with status `confirmed` are imported; a
 movement later reported as `cancelled` has its imported entry removed. These

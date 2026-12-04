@@ -41,6 +41,8 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     )
     assert_equal "123456", provider.requests.first.dig(:body, :otp)
     assert_equal "access-token", provider.requests.second[:token]
+    assert_equal "/sessions/trust-user-agent", provider.requests.second[:path]
+    assert_equal({}, provider.requests.second[:body])
     refute_includes blob, "secret"
     refute_includes blob, "123456"
   end
@@ -98,7 +100,7 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     assert_equal "new-refresh", JSON.parse(blob)["refresh_token"]
     assert_empty provider.get_movements(pocket_id: "meal-pocket")
     assert_equal "old-refresh", provider.requests.first[:token]
-    assert_equal({ pocket_id: "meal-pocket", per_page: 1000 }, provider.requests.second[:params])
+    assert_equal({ pocket_id: "meal-pocket", pagination: "no" }, provider.requests.second[:params])
     assert_equal "new-access", provider.requests.second[:token]
   end
 

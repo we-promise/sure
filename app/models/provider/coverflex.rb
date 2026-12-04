@@ -10,7 +10,6 @@ class Provider::Coverflex
   API_HOST = "menhir-api.coverflex.com".freeze
   API_VERSION = "1.462.0".freeze
   DEFAULT_TIMEOUT = 30
-  MOVEMENTS_PER_PAGE = 1000
 
   class Error < StandardError; end
   class AuthenticationError < Error; end
@@ -34,10 +33,11 @@ class Provider::Coverflex
     trusted = request(
       :post,
       "/sessions/trust-user-agent",
+      body: {},
       token: access_token
     )
     if [ 401, 403 ].include?(trusted.code.to_i)
-      raise AuthenticationError, "Coverflex could not establish a trusted session"
+      raise AuthenticationError, "Coverflex could not establish a trusted session (HTTP #{trusted.code})"
     end
     raise Error, "Coverflex trust request failed (HTTP #{trusted.code})" unless success?(trusted)
 
@@ -62,7 +62,7 @@ class Provider::Coverflex
     response = request(:post, "/sessions", body: body)
     raise OtpRequiredError, "Coverflex requires an SMS verification code" if response.code.to_i == 202
     if [ 400, 401, 403 ].include?(response.code.to_i)
-      raise AuthenticationError, "Coverflex login was rejected"
+      raise AuthenticationError, "Coverflex login was rejected (HTTP #{response.code})"
     end
     raise Error, "Coverflex login failed (HTTP #{response.code})" unless success?(response)
 
@@ -82,6 +82,7 @@ class Provider::Coverflex
     response = request(
       :post,
       "/sessions/renew",
+      body: {},
       token: refresh_token
     )
     if [ 401, 403 ].include?(response.code.to_i)
@@ -111,7 +112,7 @@ class Provider::Coverflex
       "/movements",
       params: {
         pocket_id: pocket_id,
-        per_page: MOVEMENTS_PER_PAGE
+        pagination: "no"
       }
     )
     data = response_data(response)
