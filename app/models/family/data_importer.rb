@@ -356,8 +356,8 @@ class Family::DataImporter
       # intro. The intro's parts need each other, and keeping the intro rate
       # without its step-up would make it the card's rate for good.
       if accountable.is_a?(CreditCard) &&
-          ((accountable.apr && accountable.apr.abs >= CreditCard::CREDIT_LIMIT_CEILING) ||
-           (accountable.after_intro_apr && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.after_intro_apr)))
+          (credit_card_readings(accountable, "apr").any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING } ||
+           credit_card_readings(accountable, "after_intro_apr").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) })
         accountable.apr = nil
         accountable.after_intro_apr = nil
         accountable.intro_apr_expires_on = nil
@@ -390,15 +390,15 @@ class Family::DataImporter
       end
 
       # Likewise a minimum payment the card would refuse.
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment)
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
         accountable.minimum_payment = nil
       end
 
       # A floor or percentage the card would refuse is dropped, so it does not fail the whole import.
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment_floor && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.minimum_payment_floor)
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_floor").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
         accountable.minimum_payment_floor = nil
       end
-      if accountable.is_a?(CreditCard) && accountable.minimum_payment_percent && !(0..100).cover?(accountable.minimum_payment_percent)
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "minimum_payment_percent").any? { |value| !(0..100).cover?(value) }
         accountable.minimum_payment_percent = nil
       end
 
@@ -411,8 +411,8 @@ class Family::DataImporter
     end
 
     # A card detail as stored, and as its numericality validation reads it:
-    # through Float rounded to the column's scale, which can carry a string
-    # the decimal cast kept in range up to the bound.
+    # the raw value through Float, rounded to two places. That reading can
+    # carry a string the decimal cast kept in range up to the bound.
     def credit_card_readings(card, attribute)
       return [] if card[attribute].nil?
 
