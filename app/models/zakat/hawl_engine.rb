@@ -35,6 +35,9 @@ class Zakat::HawlEngine
     min_base = nil
     completed = nil
     restarts = []
+    # First day of the unbroken run of years the current state belongs to.
+    chain_start = nil
+    completed_chain_start = nil
 
     @days.each do |day|
       next if @anchor && day.date < @anchor
@@ -42,6 +45,7 @@ class Zakat::HawlEngine
       if start.nil?
         if day.base >= day.nisab
           start = day.date
+          chain_start = day.date
           min_base = day.base
         end
         next
@@ -52,6 +56,7 @@ class Zakat::HawlEngine
         if day.base >= day.nisab
           completed = Completed.new(start: start, end_date: start + @hawl_length,
                                     base_at_end: day.base, min_base: min_base)
+          completed_chain_start = chain_start
           start = day.date
           min_base = day.base
         else
@@ -71,7 +76,7 @@ class Zakat::HawlEngine
       end
     end
 
-    build_outcome(start, min_base, completed, restarts)
+    build_outcome(start, min_base, completed, restarts, start ? chain_start : completed_chain_start)
   end
 
   private
@@ -82,10 +87,9 @@ class Zakat::HawlEngine
       end
     end
 
-    def build_outcome(start, min_base, completed, restarts)
+    def build_outcome(start, min_base, completed, restarts, chain_start)
       warnings = []
-      first_start = completed&.start || start
-      warnings << :missing_history if @anchor.nil? && first_start == @days.first.date
+      warnings << :missing_history if @anchor.nil? && chain_start == @days.first.date
 
       running = nil
       if start
