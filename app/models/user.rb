@@ -1049,6 +1049,15 @@ class User < ApplicationRecord
     preferences&.dig("zakat_enabled") == true
   end
 
+  # The year, hawl method and nisab metal this user chose for Zakat, with the
+  # default for any choice not made or no longer valid.
+  def zakat_options
+    Zakat::Rules::DEFAULT_OPTIONS.to_h do |option, default|
+      value = preferences&.dig("zakat_#{option}")
+      [ option, Zakat::Rules.valid_option?(option, value) ? value.to_sym : default ]
+    end
+  end
+
   # The experimental Sankey comparison chart (and its feedback prompt) is
   # opt-in on top of preview features, so a user can keep preview features
   # enabled without a second chart rendering underneath the cash flow widget.

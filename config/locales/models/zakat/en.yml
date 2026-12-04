@@ -4,38 +4,37 @@ en:
     basis:
       calendar:
         lunar: A lunar year of 354 days, as in Sure's Zakat rules, with Zakat at 2.5% (one fortieth).
-        solar: A Gregorian year with the rate scaled to about 2.577%. Not available yet.
+        solar: A Gregorian (solar) year, from one date to the same date the next year, with the rate scaled to about 2.577% for the 11 extra days, as accepted by the International Islamic Fiqh Academy's Zakat body.
       hawl_method:
-        hanafi: The Ḥanafī school checks nisab only on the first and last day of the year. Not available yet.
+        hanafi: The Ḥanafī school. Net zakatable wealth is checked against nisab on the first and last day of the year; a dip in between does not matter, but falling to zero or below restarts the year.
         majority: The majority view of the Mālikī, Shāfiʿī and Ḥanbalī schools. Net zakatable wealth must stay at or above nisab every day of the year.
       nisab_metal:
         gold: Nisab is 85 g of gold, as in AAOIFI Sharīʿah Standard No. 35.
-        silver: Nisab is 595 g of silver. Not available yet.
+        silver: Nisab is 595 g of silver, as in AAOIFI Sharīʿah Standard No. 35. It is the lower threshold, so more people pay.
     steps:
       above_nisab: Net wealth of %{net} is at or above the nisab of %{nisab}.
       assets_total:
         one: Zakatable assets from %{count} item add up to %{amount}.
         other: Zakatable assets from %{count} items add up to %{amount}.
       below_nisab: Net wealth of %{net} is below the nisab of %{nisab}.
-      calendar_in_use: 'Year: %{calendar} year of %{year_days} days, with Zakat at %{rate} of net zakatable wealth.'
       deductions_total:
         one: Debts that may be subtracted, from %{count} item, add up to %{amount}.
         other: Debts that may be subtracted, from %{count} items, add up to %{amount}.
       due: 'Zakat due: %{net} × %{rate} = %{amount}.'
-      due_when_hawl_completes: 'Not due yet. If net wealth stays the same until the hawl completes, Zakat will be %{net} × %{rate} = %{amount}.'
+      due_when_hawl_completes: Not due yet. If net wealth stays the same until the hawl completes, Zakat will be %{net} × %{rate} = %{amount}.
+      hanafi_method_in_use: 'Hawl method: Ḥanafī. Nisab is checked on the first and last day of the hawl only, so a dip below nisab in between does not break it. Falling to zero or below does, and a new hawl starts on the first day wealth reaches nisab again.'
       hawl_complete: A full hawl has passed, from %{start_date} to %{end_date}.
       hawl_in_progress: The hawl started on %{start_date} and completes on %{end_date}, in %{days_left} days.
-      hawl_method_in_use: 'Hawl method: %{hawl_method}. A single day below nisab breaks the hawl, and a new one starts on the first day wealth reaches nisab again.'
+      invalid_price: The %{metal} price per gram recorded on or before %{date} is %{price}, which is not above zero, so the estimate is withheld. Correct that price to see your Zakat.
+      lunar_year_in_use: 'Year: lunar year of %{year_days} days, with Zakat at %{rate} of net zakatable wealth.'
+      majority_method_in_use: 'Hawl method: majority view (Mālikī, Shāfiʿī and Ḥanbalī schools). A single day below nisab breaks the hawl, and a new one starts on the first day wealth reaches nisab again.'
       missing_price: No %{metal} price per gram in %{currency} is recorded on or before %{date}, so the estimate is withheld. Enter that price to see your Zakat.
       net: 'Net zakatable wealth: %{assets} − %{deductions} = %{amount}.'
       nisab: 'Nisab: %{grams} g of %{metal} × %{price} per gram = %{amount}.'
       nisab_metal_in_use: 'Nisab metal: %{metal}, %{grams} g.'
       no_hawl: No hawl has started, because net wealth has not been at or above the nisab.
       not_due: No Zakat is due, because net wealth is below the nisab.
+      solar_year_in_use: 'Year: solar (Gregorian) year, from one anniversary date to the same date the next year, with Zakat at %{rate} of net zakatable wealth to allow for the longer year.'
     terms:
       gold: gold
-      hanafi: Ḥanafī
-      lunar: lunar
-      majority: majority view (Mālikī, Shāfiʿī and Ḥanbalī schools)
       silver: silver
-      solar: solar

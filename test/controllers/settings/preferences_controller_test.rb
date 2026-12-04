@@ -91,6 +91,42 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     assert_not user.reload.zakat_enabled?
   end
 
+  test "zakat choices are shown only once zakat is on" do
+    get settings_preferences_url
+    assert_select "select[name='user[zakat_calendar]']", count: 0
+
+    users(:family_admin).update!(preferences: { "zakat_enabled" => true })
+    get settings_preferences_url
+
+    assert_select "select[name='user[zakat_calendar]'] option[selected][value='lunar']"
+    assert_select "select[name='user[zakat_hawl_method]'] option[selected][value='majority']"
+    assert_select "select[name='user[zakat_nisab_metal]'] option[selected][value='gold']"
+  end
+
+  test "update saves each zakat choice and the card names the matching rules" do
+    user = users(:family_admin)
+
+    patch settings_preferences_url, params: { user: { zakat_enabled: "1", zakat_calendar: "solar", zakat_hawl_method: "hanafi", zakat_nisab_metal: "silver" } }
+
+    assert_redirected_to settings_preferences_url
+    assert_equal({ calendar: :solar, hawl_method: :hanafi, nisab_metal: :silver }, user.reload.zakat_options)
+
+    get settings_preferences_url
+    assert_select "select[name='user[zakat_hawl_method]'] option[selected][value='hanafi']"
+    assert_includes response.body, "595 g of silver"
+    assert_includes response.body, "first and last day of the year"
+    assert_not_includes response.body, "85 g of gold, as in"
+  end
+
+  test "update ignores unknown zakat choices and keeps the previous one" do
+    user = users(:family_admin)
+    user.update!(preferences: { "zakat_enabled" => true, "zakat_calendar" => "solar" })
+
+    patch settings_preferences_url, params: { user: { zakat_calendar: "julian", zakat_nisab_metal: "platinum" } }
+
+    assert_equal({ calendar: :solar, hawl_method: :majority, nisab_metal: :gold }, user.reload.zakat_options)
+  end
+
   test "turning zakat on leaves preview features as they were" do
     user = users(:family_admin)
 

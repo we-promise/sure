@@ -22,18 +22,10 @@ module Zakat::Rules
   CALENDARS = %i[lunar solar].freeze
   HAWL_METHODS = %i[majority hanafi].freeze
 
-  # Every option the engine knows, and the ones a caller may use in this
-  # release. The solar calendar, Hanafi method and silver nisab are built and
-  # tested but stay switched off until they are added to ENABLED_OPTIONS.
-  AVAILABLE_OPTIONS = { calendar: CALENDARS, hawl_method: HAWL_METHODS, nisab_metal: METALS }.freeze
-  ENABLED_OPTIONS = { calendar: %i[lunar], hawl_method: %i[majority], nisab_metal: %i[gold] }.freeze
+  # The three choices each user makes in Settings → Preferences, and the value
+  # used until they do.
+  OPTIONS = { calendar: CALENDARS, hawl_method: HAWL_METHODS, nisab_metal: METALS }.freeze
   DEFAULT_OPTIONS = { calendar: :lunar, hawl_method: :majority, nisab_metal: :gold }.freeze
-
-  class DisabledOptionError < ArgumentError
-    def initialize(option, value)
-      super("Zakat #{option.to_s.humanize(capitalize: false)} #{value.inspect} is not enabled in this release")
-    end
-  end
 
   RULE_SECTIONS = {
     due: { id: "R1", anchor: "r1-when-zakat-is-due" },
@@ -54,23 +46,26 @@ module Zakat::Rules
   }.freeze
 
   class << self
-    def enabled_options
-      ENABLED_OPTIONS
+    def valid_option?(option, value)
+      OPTIONS.fetch(option.to_sym, []).include?(value.to_s.to_sym)
     end
 
-    def enabled?(option, value)
-      enabled_options.fetch(option.to_sym).include?(value.to_sym)
-    end
-
-    # Returns the value as a symbol, or raises for an unknown or disabled option.
-    def ensure_enabled!(option, value)
+    # Returns the value as a symbol, or raises ArgumentError for an unknown option or value.
+    def validate_option!(option, value)
       option = option.to_sym
-      value = value.to_sym
-      available = AVAILABLE_OPTIONS.fetch(option) { raise ArgumentError, "Unknown Zakat option: #{option.inspect}" }
-      raise ArgumentError, "Unknown Zakat #{option.to_s.humanize(capitalize: false)}: #{value.inspect}" unless available.include?(value)
-      raise DisabledOptionError.new(option, value) unless enabled?(option, value)
+      values = OPTIONS.fetch(option) { raise ArgumentError, "Unknown Zakat option: #{option.inspect}" }
+      raise ArgumentError, "Unknown Zakat #{option.to_s.humanize(capitalize: false)}: #{value.inspect}" unless valid_option?(option, value)
 
-      value
+      value.to_sym
+    end
+
+    # Fills in defaults and validates every value; unknown keys raise.
+    def resolve_options(options = {})
+      options = options.to_h.symbolize_keys
+      unknown = options.keys - OPTIONS.keys
+      raise ArgumentError, "Unknown Zakat options: #{unknown.join(', ')}" if unknown.any?
+
+      DEFAULT_OPTIONS.merge(options).to_h { |option, value| [ option, validate_option!(option, value) ] }
     end
 
     # The school or standard an option follows, for the settings page.
@@ -78,9 +73,9 @@ module Zakat::Rules
       I18n.t("zakat.basis.#{option}.#{value}")
     end
 
-    # One sentence per option enabled in this release, naming its school or standard.
-    def enabled_basis
-      enabled_options.flat_map { |option, values| values.map { |value| basis(option, value) } }
+    # One sentence per chosen option, naming its school or standard.
+    def basis_for(options)
+      resolve_options(options).map { |option, value| basis(option, value) }
     end
 
     def nisab_grams(metal)

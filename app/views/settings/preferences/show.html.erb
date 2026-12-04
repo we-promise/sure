@@ -330,10 +330,22 @@
       ) %>
     </label>
   <% end %>
+  <% zakat_options = @user.zakat_options %>
+  <% if @user.zakat_enabled? %>
+    <%= styled_form_with url: settings_preferences_path, method: :patch, scope: :user,
+          class: "space-y-4 mt-4", data: { controller: "auto-submit-form" } do |form| %>
+      <% Zakat::Rules::OPTIONS.each do |option, values| %>
+        <%= form.select :"zakat_#{option}",
+            values.map { |value| [ t(".zakat.options.#{option}.#{value}"), value ] },
+            { label: t(".zakat.options.#{option}.label"), selected: zakat_options[option] },
+            { data: { auto_submit_form_target: "auto" } } %>
+      <% end %>
+    <% end %>
+  <% end %>
   <div class="text-sm space-y-2 mt-4">
     <p class="text-primary font-medium"><%= t(".zakat.basis_title") %></p>
     <ul class="list-disc pl-5 space-y-1 text-secondary">
-      <% Zakat::Rules.enabled_basis.each do |basis| %>
+      <% Zakat::Rules.basis_for(zakat_options).each do |basis| %>
         <li><%= basis %></li>
       <% end %>
     </ul>

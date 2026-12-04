@@ -8,13 +8,7 @@ class Zakat::NisabTest < ActiveSupport::TestCase
     assert_equal Money.new(8500, "USD"), nisab.amount
   end
 
-  test "silver nisab cannot be used in this release" do
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Nisab.new(metal: :silver, price_per_gram: Money.new(1, "USD")) }
-  end
-
-  test "silver nisab is 595 grams once silver is enabled" do
-    Zakat::Rules.stubs(:enabled_options).returns(Zakat::Rules::AVAILABLE_OPTIONS)
-
+  test "silver nisab is 595 grams at the price per gram" do
     nisab = Zakat::Nisab.new(metal: "silver", price_per_gram: Money.new(BigDecimal("1.20"), "USD"))
 
     assert_equal :silver, nisab.metal
@@ -25,8 +19,16 @@ class Zakat::NisabTest < ActiveSupport::TestCase
     assert_raises(Zakat::Nisab::MissingPriceError) { Zakat::Nisab.new(metal: :gold, price_per_gram: nil) }
   end
 
-  test "a zero price raises an error" do
-    assert_raises(Zakat::Nisab::MissingPriceError) { Zakat::Nisab.new(metal: :gold, price_per_gram: Money.new(0, "USD")) }
+  test "a zero or negative price raises an invalid price error" do
+    assert_raises(Zakat::Nisab::InvalidPriceError) { Zakat::Nisab.new(metal: :gold, price_per_gram: Money.new(0, "USD")) }
+    assert_raises(Zakat::Nisab::InvalidPriceError) { Zakat::Nisab.new(metal: :gold, price_per_gram: Money.new(-5, "USD")) }
+  end
+
+  test "price_status tells missing, invalid and usable prices apart" do
+    assert_equal :missing, Zakat::Nisab.price_status(nil)
+    assert_equal :invalid, Zakat::Nisab.price_status(Money.new(0, "USD"))
+    assert_equal :invalid, Zakat::Nisab.price_status(100)
+    assert_equal :ok, Zakat::Nisab.price_status(Money.new(1, "USD"))
   end
 
   test "an unknown metal raises an error" do

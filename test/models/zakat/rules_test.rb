@@ -25,30 +25,44 @@ class Zakat::RulesTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { Zakat::Rules.rate_for(:julian) }
   end
 
-  test "this release enables only the lunar calendar, majority method and gold nisab" do
-    assert_equal({ calendar: %i[lunar], hawl_method: %i[majority], nisab_metal: %i[gold] }, Zakat::Rules.enabled_options)
+  test "each setting offers both choices, defaulting to lunar, majority and gold" do
+    assert_equal({ calendar: %i[lunar solar], hawl_method: %i[majority hanafi], nisab_metal: %i[gold silver] }, Zakat::Rules::OPTIONS)
     assert_equal({ calendar: :lunar, hawl_method: :majority, nisab_metal: :gold }, Zakat::Rules::DEFAULT_OPTIONS)
   end
 
-  test "enabled options pass and come back as symbols" do
-    assert_equal :lunar, Zakat::Rules.ensure_enabled!(:calendar, "lunar")
-    assert_equal :majority, Zakat::Rules.ensure_enabled!(:hawl_method, :majority)
-    assert_equal :gold, Zakat::Rules.ensure_enabled!("nisab_metal", :gold)
-  end
-
-  test "deferred options are known but cannot be enabled" do
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Rules.ensure_enabled!(:calendar, :solar) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Rules.ensure_enabled!(:hawl_method, :hanafi) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Rules.ensure_enabled!(:nisab_metal, :silver) }
+  test "every choice is valid and comes back as a symbol" do
+    Zakat::Rules::OPTIONS.each do |option, values|
+      values.each do |value|
+        assert Zakat::Rules.valid_option?(option, value.to_s)
+        assert_equal value, Zakat::Rules.validate_option!(option.to_s, value.to_s)
+      end
+    end
   end
 
   test "unknown options and values are rejected" do
-    assert_raises(ArgumentError) { Zakat::Rules.ensure_enabled!(:calendar, :julian) }
-    assert_raises(ArgumentError) { Zakat::Rules.ensure_enabled!(:madhhab, :hanafi) }
+    assert_raises(ArgumentError) { Zakat::Rules.validate_option!(:calendar, :julian) }
+    assert_raises(ArgumentError) { Zakat::Rules.validate_option!(:madhhab, :hanafi) }
+    assert_not Zakat::Rules.valid_option?(:calendar, nil)
+  end
+
+  test "resolve_options fills in defaults and rejects unknown keys" do
+    assert_equal({ calendar: :solar, hawl_method: :majority, nisab_metal: :silver },
+                 Zakat::Rules.resolve_options("calendar" => "solar", nisab_metal: :silver))
+    assert_raises(ArgumentError) { Zakat::Rules.resolve_options(madhhab: :hanafi) }
+    assert_raises(ArgumentError) { Zakat::Rules.resolve_options(hawl_method: :shafii) }
+  end
+
+  test "basis_for names the school or standard behind each chosen option" do
+    basis = Zakat::Rules.basis_for(calendar: :solar, hawl_method: :hanafi, nisab_metal: :silver)
+
+    assert_equal 3, basis.size
+    assert_match(/2.577%/, basis[0])
+    assert_match(/Ḥanafī/, basis[1])
+    assert_match(/595 g of silver/, basis[2])
   end
 
   test "every option has a translated basis naming its school or standard" do
-    Zakat::Rules::AVAILABLE_OPTIONS.each do |option, values|
+    Zakat::Rules::OPTIONS.each do |option, values|
       values.each do |value|
         assert_no_match(/translation missing/i, Zakat::Rules.basis(option, value), "#{option}.#{value} has no basis text")
       end

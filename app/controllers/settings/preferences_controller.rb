@@ -1,6 +1,8 @@
 class Settings::PreferencesController < ApplicationController
   layout "settings"
 
+  ZAKAT_OPTION_PARAMS = Zakat::Rules::OPTIONS.keys.map { |option| :"zakat_#{option}" }.freeze
+
   def show
     @user = Current.user
     @family_members = Current.family.users.where.not(id: @user.id).where(active: true)
@@ -17,7 +19,7 @@ class Settings::PreferencesController < ApplicationController
   # UsersController#update flow (which expects a full user form payload).
   def update
     @user = Current.user
-    user_params = params.permit(user: [ :preview_features_enabled, :push_budget_warnings_enabled, :zakat_enabled ]).fetch(:user, {})
+    user_params = params.permit(user: [ :preview_features_enabled, :push_budget_warnings_enabled, :zakat_enabled, *ZAKAT_OPTION_PARAMS ]).fetch(:user, {})
     preview_changed = false
 
     @user.with_locked_preferences do |updated_prefs|
@@ -28,6 +30,10 @@ class Settings::PreferencesController < ApplicationController
       end
       if user_params.key?(:zakat_enabled)
         updated_prefs["zakat_enabled"] = ActiveModel::Type::Boolean.new.cast(user_params[:zakat_enabled])
+      end
+      Zakat::Rules::OPTIONS.each_key do |option|
+        value = user_params[:"zakat_#{option}"]
+        updated_prefs["zakat_#{option}"] = value.to_s if Zakat::Rules.valid_option?(option, value)
       end
       if user_params.key?(:push_budget_warnings_enabled) && updated_prefs["preview_features_enabled"] == true
         updated_prefs["push_budget_warnings_enabled"] =

@@ -2,7 +2,8 @@
 # keeps every step it took, in order, so the page can explain the result.
 #
 # This is the calculation entry point, so it refuses any calendar, hawl method
-# or nisab metal that Zakat::Rules has not enabled for this release.
+# or nisab metal that Zakat::Rules does not know. The explanation starts with
+# the three choices in use, each described in its own terms.
 #
 # `hawl` is the Zakat::HawlTracker::Hawl that applies on `as_of`, or nil when
 # no hawl has started. Zakat is due only when the hawl has ended by `as_of`
@@ -11,19 +12,17 @@
 # while the hawl is still running.
 #
 # `price_per_gram` is the metal's price on or before `as_of`, in `currency`.
-# When it is nil the estimate is withheld: `status` is :missing_price, the
-# amounts are nil, and the steps say which price is missing.
+# When it is nil, zero or negative the estimate is withheld: `status` is
+# :missing_price or :invalid_price, the amounts are nil, and the steps say
+# which price is the problem. Every read gives the same answer.
 class Zakat::Calculator
   attr_reader :lines, :price_per_gram, :hawl, :as_of, :currency, :calendar, :hawl_method, :nisab_metal
 
   def initialize(lines:, price_per_gram:, hawl:, as_of:, currency:, **options)
-    options = Zakat::Rules::DEFAULT_OPTIONS.merge(options)
-    unknown = options.keys - Zakat::Rules::DEFAULT_OPTIONS.keys
-    raise ArgumentError, "Unknown Zakat options: #{unknown.join(', ')}" if unknown.any?
-
-    @calendar = Zakat::Rules.ensure_enabled!(:calendar, options[:calendar])
-    @hawl_method = Zakat::Rules.ensure_enabled!(:hawl_method, options[:hawl_method])
-    @nisab_metal = Zakat::Rules.ensure_enabled!(:nisab_metal, options[:nisab_metal])
+    options = Zakat::Rules.resolve_options(options)
+    @calendar = options[:calendar]
+    @hawl_method = options[:hawl_method]
+    @nisab_metal = options[:nisab_metal]
 
     @lines = lines
     @price_per_gram = price_per_gram
@@ -31,7 +30,7 @@ class Zakat::Calculator
     @as_of = as_of
     @currency = Money::Currency.new(currency)
 
-    mismatched = lines.map(&:amount).push(price_per_gram).compact.reject { |money| money.currency == @currency }
+    mismatched = lines.map(&:amount).push(price_per_gram).grep(Money).reject { |money| money.currency == @currency }
     raise ArgumentError, "Zakat amounts must be in #{@currency.iso_code}: convert them first" if mismatched.any?
   end
 
@@ -39,14 +38,20 @@ class Zakat::Calculator
     Zakat::Rules.rate_for(calendar)
   end
 
+  # :ok, :missing or :invalid.
+  def price_status
+    Zakat::Nisab.price_status(price_per_gram)
+  end
+
   def nisab
-    return nil if price_per_gram.nil?
+    return nil unless price_status == :ok
 
     @nisab ||= Zakat::Nisab.new(metal: nisab_metal, price_per_gram: price_per_gram)
   end
 
+  # True when there is no usable price, whether missing or invalid.
   def missing_price?
-    nisab.nil?
+    price_status != :ok
   end
 
   def asset_lines
@@ -96,10 +101,10 @@ class Zakat::Calculator
     above_nisab? && hawl_complete?
   end
 
-  # :missing_price, :below_nisab, :hawl_incomplete or :due.
+  # :missing_price, :invalid_price, :below_nisab, :hawl_incomplete or :due.
   def status
     if missing_price?
-      :missing_price
+      :"#{price_status}_price"
     elsif !above_nisab?
       :below_nisab
     elsif !hawl_complete?
@@ -116,8 +121,8 @@ class Zakat::Calculator
   private
     def rules_steps
       [
-        step(:calendar_in_use, :rate, calendar: calendar, year_days: Zakat::Rules::LUNAR_YEAR_DAYS, rate: rate),
-        step(:hawl_method_in_use, :hawl_method, hawl_method: hawl_method),
+        step(:"#{calendar}_year_in_use", :rate, rate: rate, year_days: Zakat::Rules::LUNAR_YEAR_DAYS),
+        step(:"#{hawl_method}_method_in_use", :hawl_method),
         step(:nisab_metal_in_use, :nisab, metal: nisab_metal, grams: Zakat::Rules.nisab_grams(nisab_metal))
       ]
     end
@@ -131,8 +136,11 @@ class Zakat::Calculator
     end
 
     def result_steps
-      if missing_price?
+      case price_status
+      when :missing
         return [ step(:missing_price, :nisab, metal: nisab_metal, date: as_of, currency: currency.iso_code) ]
+      when :invalid
+        return [ step(:invalid_price, :nisab, metal: nisab_metal, date: as_of, price: price_per_gram.is_a?(Money) ? price_per_gram : price_per_gram.inspect) ]
       end
 
       [

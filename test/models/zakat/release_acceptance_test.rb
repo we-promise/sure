@@ -1,8 +1,8 @@
 require "test_helper"
 
 # The acceptance cases from the Phase 1 review, run through the hawl tracker
-# and the calculator together with the options enabled in this release:
-# lunar year of 354 days, majority method, gold nisab.
+# and the calculator together with the default options: lunar year of 354
+# days, majority method, gold nisab.
 class Zakat::ReleaseAcceptanceTest < ActiveSupport::TestCase
   START = Date.new(2026, 1, 1)
   GOLD_PRICE = Money.new(100, "USD")
@@ -49,7 +49,7 @@ class Zakat::ReleaseAcceptanceTest < ActiveSupport::TestCase
     tracker = track(constant(8_500, days: 354), prices: { START + 10 => GOLD_PRICE })
 
     assert tracker.withheld?
-    assert_equal START, tracker.missing_price_date
+    assert_equal START, tracker.withheld_on
 
     calculator = calculator_for(constant(8_500, days: 354), as_of: START + 354, price: nil)
     assert_equal :missing_price, calculator.status
@@ -60,22 +60,7 @@ class Zakat::ReleaseAcceptanceTest < ActiveSupport::TestCase
   test "the explanation states the rules in use" do
     keys = assess(constant(8_500, days: 354), as_of: START + 354).steps.first(3).map(&:key)
 
-    assert_equal %i[calendar_in_use hawl_method_in_use nisab_metal_in_use], keys
-  end
-
-  test "callers cannot activate the deferred options in this release" do
-    wealth = constant(8_500, days: 10)
-
-    { calendar: :solar, hawl_method: :hanafi, nisab_metal: :silver }.each do |option, value|
-      assert_raises(Zakat::Rules::DisabledOptionError, "#{option} #{value} was accepted by the calculator") do
-        Zakat::Calculator.new(lines: [], price_per_gram: GOLD_PRICE, hawl: nil, as_of: START, currency: "USD", option => value)
-      end
-    end
-
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::HawlTracker.new(wealth_by_date: wealth, price_by_date: GOLD_PRICE, method: :hanafi) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::HawlTracker.new(wealth_by_date: wealth, price_by_date: GOLD_PRICE, calendar: Zakat::SolarCalendar) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::HawlTracker.new(wealth_by_date: wealth, price_by_date: GOLD_PRICE, nisab_metal: :silver) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Nisab.new(metal: :silver, price_per_gram: GOLD_PRICE) }
+    assert_equal %i[lunar_year_in_use majority_method_in_use nisab_metal_in_use], keys
   end
 
   private

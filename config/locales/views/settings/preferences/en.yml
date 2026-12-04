@@ -69,7 +69,20 @@ en:
           title: Enable preview features
           description: Opt in to in-progress features tagged preview or canary.
         zakat:
-          basis_title: Rules Sure follows
+          basis_title: Rules Sure follows for you
           description: Estimate the Zakat due on your accounts. Off by default; turn it on only if you pay Zakat.
-          future: Other schools of thought, a solar year and a silver nisab are planned. Ask a scholar you trust if your school differs.
+          future: Choose the year, hawl method and nisab your school follows. If you are unsure, ask a scholar you trust.
+          options:
+            calendar:
+              label: Year
+              lunar: Lunar year (354 days, 2.5%)
+              solar: Solar year (Gregorian, about 2.577%)
+            hawl_method:
+              hanafi: Ḥanafī (first and last day)
+              label: Hawl method
+              majority: Majority (Mālikī, Shāfiʿī, Ḥanbalī; every day)
+            nisab_metal:
+              gold: Gold (85 g)
+              label: Nisab metal
+              silver: Silver (595 g)
           title: Show Zakat

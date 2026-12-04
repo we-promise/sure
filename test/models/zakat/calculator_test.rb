@@ -69,11 +69,34 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
                  calculator.steps.last.message
   end
 
-  test "deferred options cannot be activated through the calculator" do
-    assert_raises(Zakat::Rules::DisabledOptionError) { build([ asset(1) ], calendar: :solar) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { build([ asset(1) ], hawl_method: :hanafi) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { build([ asset(1) ], nisab_metal: :silver) }
+  test "every combination of year, hawl method and nisab metal is accepted" do
+    Zakat::Rules::CALENDARS.product(Zakat::Rules::HAWL_METHODS, Zakat::Rules::METALS).each do |calendar, hawl_method, metal|
+      calculator = build([ asset(100_000) ], calendar: calendar, hawl_method: hawl_method, nisab_metal: metal)
+
+      assert_equal :due, calculator.status
+      assert_equal [ :"#{calendar}_year_in_use", :"#{hawl_method}_method_in_use", :nisab_metal_in_use ], calculator.steps.first(3).map(&:key)
+    end
+  end
+
+  test "unknown options are rejected" do
     assert_raises(ArgumentError) { build([ asset(1) ], madhhab: :hanafi) }
+    assert_raises(ArgumentError) { build([ asset(1) ], calendar: :julian) }
+  end
+
+  test "a solar year is due at about 2.577 percent and explained as a Gregorian year" do
+    calculator = build([ asset(10_000) ], calendar: :solar)
+
+    assert_equal BigDecimal("257.67"), calculator.due.amount.round(2)
+    assert_equal "Year: solar (Gregorian) year, from one anniversary date to the same date the next year, with Zakat at 2.577% of net zakatable wealth to allow for the longer year.",
+                 calculator.steps.first.message
+    assert_no_match(/354/, calculator.steps.first.message)
+  end
+
+  test "a silver nisab is 595 g at the silver price" do
+    calculator = build([ asset(1_000) ], price: Money.new(1, "USD"), nisab_metal: :silver)
+
+    assert_equal Money.new(595, "USD"), calculator.nisab.amount
+    assert_equal "Nisab metal: silver, 595 g.", calculator.steps[2].message
   end
 
   test "amounts in another currency are refused" do
@@ -86,7 +109,7 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
   test "steps start with the rules in use, then explain the result with the rule behind each one" do
     calculator = build([ asset(12_000), asset(400), deduction(0) ])
 
-    assert_equal %i[calendar_in_use hawl_method_in_use nisab_metal_in_use assets_total deductions_total net nisab above_nisab hawl_complete due],
+    assert_equal %i[lunar_year_in_use majority_method_in_use nisab_metal_in_use assets_total deductions_total net nisab above_nisab hawl_complete due],
                  calculator.steps.map(&:key)
     assert_equal %w[R1b R1c R1a R1 R10 R1 R1a R1 R1 R1b], calculator.steps.map(&:rule_id)
     assert_equal "Year: lunar year of 354 days, with Zakat at 2.5% of net zakatable wealth.", calculator.steps[0].message
@@ -98,6 +121,7 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
 
   test "every step has an English message" do
     [ build([ asset(500) ]), build([ asset(50_000) ]), build([ asset(50_000) ], hawl: nil), build([ asset(50_000) ], price: nil),
+      build([ asset(50_000) ], price: Money.new(0, "USD")), build([ asset(50_000) ], calendar: :solar, hawl_method: :hanafi),
       build([ asset(50_000) ], hawl: Zakat::HawlTracker::Hawl.new(start_date: AS_OF, end_date: AS_OF + 354)) ].each do |calculator|
       calculator.steps.each do |step|
         assert_no_match(/translation missing/i, step.message, "#{step.key} has no English text")

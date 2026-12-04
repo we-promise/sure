@@ -12,8 +12,11 @@ module Zakat::LunarCalendar
       anniversary_date - YEAR_DAYS
     end
 
-    def hawl_end_for(start_date)
-      start_date + YEAR_DAYS
+    # The first anniversary of `anchor` after `start_date`. A hawl that follows
+    # a completed one keeps the first hawl's start as its anchor, so the
+    # anniversary does not drift (a 29 February start returns to the 29th).
+    def hawl_end_for(start_date, anchor: start_date)
+      next_anniversary(from: start_date + 1, anchor: anchor)
     end
 
     # First anniversary on or after `from`, counted in whole lunar years from `anchor`.

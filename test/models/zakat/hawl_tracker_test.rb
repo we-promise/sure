@@ -47,7 +47,6 @@ class Zakat::HawlTrackerTest < ActiveSupport::TestCase
   SCENARIOS.each do |name, scenario|
     %i[majority hanafi].each do |method|
       test "#{name} (#{method})" do
-        enable_deferred_options if method == :hanafi
         tracker = Zakat::HawlTracker.new(wealth_by_date: series(scenario[:segments]), price_by_date: GOLD_PRICE, method: method)
         expected = scenario[method]
 
@@ -63,12 +62,11 @@ class Zakat::HawlTrackerTest < ActiveSupport::TestCase
     end
   end
 
-  test "the deferred Hanafi method, solar calendar and silver nisab cannot be used in this release" do
-    wealth = series([ [ 0, 10, 50_000 ] ])
+  test "a silver nisab uses 595 g at the silver price" do
+    wealth = series([ [ 0, 9, 500 ], [ 10, 20, 700 ] ])
+    tracker = Zakat::HawlTracker.new(wealth_by_date: wealth, price_by_date: Money.new(1, "USD"), nisab_metal: :silver)
 
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::HawlTracker.new(wealth_by_date: wealth, price_by_date: GOLD_PRICE, method: :hanafi) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::HawlTracker.new(wealth_by_date: wealth, price_by_date: GOLD_PRICE, calendar: Zakat::SolarCalendar) }
-    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::HawlTracker.new(wealth_by_date: wealth, price_by_date: GOLD_PRICE, nisab_metal: :silver) }
+    assert_equal [ START + 10, Money.new(595, "USD") ], [ tracker.events.first.date, tracker.events.first.nisab ]
   end
 
   test "each day's nisab follows that day's gold price, so a price rise can stop a hawl" do
@@ -94,7 +92,8 @@ class Zakat::HawlTrackerTest < ActiveSupport::TestCase
     tracker = Zakat::HawlTracker.new(wealth_by_date: series([ [ 0, 10, 50_000 ] ]), price_by_date: { START + 5 => GOLD_PRICE })
 
     assert tracker.withheld?
-    assert_equal START, tracker.missing_price_date
+    assert_equal START, tracker.withheld_on
+    assert_equal :missing_gold_price, tracker.withheld_reason
     assert_nil tracker.current_hawl
     assert_equal [ [ START, :withheld, :missing_gold_price ] ], tracker.events.map { |event| [ event.date, event.kind, event.reason ] }
   end
@@ -116,8 +115,7 @@ class Zakat::HawlTrackerTest < ActiveSupport::TestCase
     assert_equal [ :completed, :held_for_a_year, START + 364 ], [ completed.kind, completed.reason, completed.date ]
   end
 
-  test "a solar calendar completes the hawl after one Gregorian year once enabled" do
-    enable_deferred_options
+  test "a solar calendar completes the hawl after one Gregorian year" do
     tracker = Zakat::HawlTracker.new(wealth_by_date: series([ [ 0, 399, 50_000 ] ]), price_by_date: GOLD_PRICE, calendar: Zakat::SolarCalendar)
 
     assert_equal [ Zakat::HawlTracker::Hawl.new(start_date: START, end_date: Date.new(2026, 1, 1)) ], tracker.completed_hawls
@@ -141,11 +139,13 @@ class Zakat::HawlTrackerTest < ActiveSupport::TestCase
     assert_not tracker.completed?
   end
 
-  private
-    def enable_deferred_options
-      Zakat::Rules.stubs(:enabled_options).returns(Zakat::Rules::AVAILABLE_OPTIONS)
-    end
+  test "lunar anniversaries stay 354 days apart across several years" do
+    tracker = Zakat::HawlTracker.new(wealth_by_date: series([ [ 0, 1_062, 50_000 ] ]), price_by_date: GOLD_PRICE)
 
+    assert_equal [ 354, 708, 1_062 ], tracker.completed_hawls.map { |completed| (completed.end_date - START).to_i }
+  end
+
+  private
     def series(segments)
       segments.each_with_object({}) do |(first_day, last_day, amount), result|
         (first_day..last_day).each { |day| result[START + day] = Money.new(amount, "USD") }
