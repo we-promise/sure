@@ -396,4 +396,97 @@ class EnableBankingItem::ImporterPdngTest < ActiveSupport::TestCase
     stored = @enable_banking_account.reload.raw_transactions_payload.map(&:with_indifferent_access)
     assert_equal [ [ "Corrected text" ] ], stored.map { |tx| tx[:remittance_information] }
   end
+
+  # --- STET deferred-debit cards (OTHR) ---
+
+  test "fetch_and_store_transactions keeps a credit card's OTHR purchases as pending, dated by their purchase date" do
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    purchases = [
+      othr_purchase("20260302-00000000001", "2026-03-02"),
+      othr_purchase("20260302-00000000002", "2026-03-02"),
+      othr_purchase("20260309-00000000003", "2026-03-09")
+    ]
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ purchases, false ])
+
+    result = @importer.send(:fetch_and_store_transactions, card)
+
+    assert result[:success]
+    stored = card.reload.raw_transactions_payload.map(&:with_indifferent_access)
+    # Same merchant and amount, twice the same day and once a week later: all
+    # kept, neither collapsed on content nor on the cycle's shared value_date.
+    assert_equal %w[20260302-00000000001 20260302-00000000002 20260309-00000000003], stored.map { |tx| tx[:entry_reference] }.sort
+    assert stored.all? { |tx| tx[:_pending] }
+  end
+
+  test "fetch_and_store_transactions drops an OTHR purchase once it is booked with the same entry_reference" do
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+    purchase = othr_purchase("20260302-00000000001", "2026-03-02")
+    booked = purchase.merge(status: "BOOK", booking_date: "2026-03-31")
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [ booked ], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR")).returns([ [ purchase ], false ])
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+
+    stored = card.reload.raw_transactions_payload.map(&:with_indifferent_access)
+    assert_equal [ "BOOK" ], stored.map { |tx| tx[:status] }
+  end
+
+  test "fetch_and_store_transactions continues when the ASPSP rejects OTHR, leaving the pending set complete" do
+    @importer.stubs(:include_pending?).returns(true)
+    card = link_credit_card
+
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(card, has_entries(transaction_status: "OTHR"))
+      .raises(Provider::EnableBanking::EnableBankingError.new("unsupported", :validation_error))
+
+    assert @importer.send(:fetch_and_store_transactions, card)[:success]
+    assert_not_includes @importer.send(:pending_set_incomplete), card.id
+  end
+
+  test "fetch_and_store_transactions does not ask for OTHR on a depository account" do
+    @importer.stubs(:include_pending?).returns(true)
+
+    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "BOOK")).returns([ [], false ])
+    @importer.stubs(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "PDNG")).returns([ [], false ])
+    @importer.expects(:fetch_paginated_transactions).with(@enable_banking_account, has_entries(transaction_status: "OTHR")).never
+
+    assert @importer.send(:fetch_and_store_transactions, @enable_banking_account)[:success]
+  end
+
+  private
+
+    def link_credit_card
+      card = EnableBankingAccount.create!(
+        enable_banking_item: @enable_banking_item,
+        name: "Carte à débit différé",
+        uid: "hash_card",
+        account_id: "uuid-card",
+        currency: "EUR"
+      )
+      AccountProvider.create!(account: accounts(:credit_card), provider: card)
+      card
+    end
+
+    def othr_purchase(entry_reference, transaction_date)
+      {
+        entry_reference: entry_reference,
+        transaction_id: nil,
+        status: "OTHR",
+        booking_date: nil,
+        transaction_date: transaction_date,
+        value_date: "2026-03-31",
+        transaction_amount: { amount: "4.50", currency: "EUR" },
+        credit_debit_indicator: "DBIT",
+        creditor: { name: "BOULANGERIE" },
+        remittance_information: [ "CB BOULANGERIE" ]
+      }
+    end
 end

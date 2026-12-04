@@ -77,8 +77,8 @@ class EnableBankingItem::Importer
   # BALANCE_TYPE_PRIORITY, which decides between same-day candidates.
   CLOSING_BOOKED_FRESHNESS_TYPES = (%w[itbd interimbooked opbd openingbooked prcd previouslyclosedbooked] + FRESHNESS_BALANCE_TYPES).uniq.freeze
 
-  # On a credit card read as debt, these report remaining credit, so they can't
-  # replace a booked balance on freshness.
+  # On a credit card read as debt, these report remaining credit unless negative,
+  # so they can't replace a booked balance on freshness (see remaining_credit_balance?).
   AVAILABLE_FRESHNESS_TYPES = %w[clav closingavailable itav interimavailable].freeze
 
   # Balances that already count pending transactions. Sure keeps pending entries
@@ -859,19 +859,29 @@ class EnableBankingItem::Importer
       reference_date = parse_reference_date(period_boundary_balance[:reference_date])
       return nil unless reference_date
 
-      types = freshness_types(normalize_balance_type(period_boundary_balance[:balance_type]), credit_card_debt)
+      types = freshness_types(normalize_balance_type(period_boundary_balance[:balance_type]))
 
       balances
         .select { |balance| types.include?(normalize_balance_type(balance[:balance_type])) }
+        .reject { |balance| credit_card_debt && remaining_credit_balance?(balance) }
         .filter_map { |balance| [ balance, balance_freshness_date(balance) ] }
         .select { |_, date| date && date > reference_date }
         .max_by { |balance, date| [ date, -types.index(normalize_balance_type(balance[:balance_type])) ] }
         &.first
     end
 
-    def freshness_types(period_boundary_type, credit_card_debt)
-      types = %w[clbd closingbooked].include?(period_boundary_type) ? CLOSING_BOOKED_FRESHNESS_TYPES : FRESHNESS_BALANCE_TYPES
-      credit_card_debt ? types - AVAILABLE_FRESHNESS_TYPES : types
+    def freshness_types(period_boundary_type)
+      %w[clbd closingbooked].include?(period_boundary_type) ? CLOSING_BOOKED_FRESHNESS_TYPES : FRESHNESS_BALANCE_TYPES
+    end
+
+    # On a credit card read as debt, a non-negative CLAV/ITAV is remaining
+    # credit (mBank PL), so it can't replace a booked balance on freshness. A
+    # negative one is the debt itself: STET deferred-debit cards (BPCE) report
+    # the current cycle's outstanding amount only as a negative ITAV, next to
+    # the previous cycle's closed PRCD.
+    def remaining_credit_balance?(balance)
+      AVAILABLE_FRESHNESS_TYPES.include?(normalize_balance_type(balance[:balance_type])) &&
+        !signed_balance_amount(balance)&.negative?
     end
 
     # Some ASPSPs (Commerzbank DE) date interim balances only by last_change_date_time.
@@ -1106,6 +1116,27 @@ class EnableBankingItem::Importer
           Rails.logger.warn "EnableBankingItem::Importer - ASPSP does not support PDNG transaction status for account #{enable_banking_account.uid}, skipping pending transactions. API error: #{api_error || e.message}"
           capture_pdng_unsupported_debug_log(enable_banking_account, error: e)
         end
+
+        # STET deferred-debit cards (BPCE) report the current cycle's purchases
+        # only under OTHR until the monthly statement closes; BOOK and PDNG
+        # return none of them. Asked for credit cards only, to spare other
+        # accounts a request against the PSD2 daily access limit. An ASPSP that
+        # rejects OTHR still returned its PDNG rows, so the pending set stays
+        # complete.
+        if enable_banking_account.current_account&.accountable_type == "CreditCard"
+          begin
+            othr_transactions, _othr_truncated = fetch_paginated_transactions(
+              enable_banking_account,
+              start_date: start_date || 30.days.ago.to_date,
+              transaction_status: "OTHR",
+              psu_headers: enable_banking_item.build_psu_headers
+            )
+            pending_transactions += othr_transactions
+          rescue Provider::EnableBanking::EnableBankingError => e
+            raise unless [ :validation_error, :bad_request ].include?(e.error_type)
+            Rails.logger.info "EnableBankingItem::Importer - ASPSP does not support OTHR transaction status for account #{enable_banking_account.uid}, skipping."
+          end
+        end
       end
 
       booked_transactions = all_transactions.reject { |tx| tx.with_indifferent_access[:_pending] }
@@ -1309,8 +1340,12 @@ class EnableBankingItem::Importer
       result
     end
 
+    # An OTHR row (STET deferred-debit card purchase) is pending in Sure but
+    # already carries the entry_reference it keeps once booked, so two identical
+    # purchases on the same day stay apart.
     def distinct_booked_reference?(tx)
-      tx[:entry_reference].present? && !EnableBankingEntry::Processor.pending_payload?(tx)
+      tx[:entry_reference].present? &&
+        (tx[:status] == "OTHR" || !EnableBankingEntry::Processor.pending_payload?(tx))
     end
 
     # Build the content key for deduplication. Different entry_reference values
@@ -1326,7 +1361,7 @@ class EnableBankingItem::Importer
     # them apart (EnableBankingEntry::Processor.external_ids_for gives rows
     # sharing a transaction_id their own ids).
     def build_transaction_content_key(tx)
-      date = tx[:booking_date].presence || tx[:value_date].presence || tx[:transaction_date]
+      date = EnableBankingEntry::Processor.raw_date_value(tx)
       amount = tx.dig(:transaction_amount, :amount).presence || tx[:amount]
       currency = tx.dig(:transaction_amount, :currency).presence || tx[:currency]
       creditor = tx.dig(:creditor, :name).presence || tx[:creditor_name]
@@ -1757,7 +1792,7 @@ class EnableBankingItem::Importer
     def newest_stored_transaction_date(enable_banking_account)
       newest = enable_banking_account.raw_transactions_payload.to_a.filter_map do |tx|
         tx = tx.with_indifferent_access
-        date_str = tx[:booking_date] || tx[:value_date] || tx[:transaction_date]
+        date_str = EnableBankingEntry::Processor.raw_date_value(tx)
         Date.parse(date_str.to_s) if date_str.present?
       rescue ArgumentError
         nil

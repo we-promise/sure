@@ -1614,4 +1614,18 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal rows.map { |r| EnableBankingEntry::Processor.compute_external_id(r) },
                  EnableBankingEntry::Processor.external_ids_for(rows)
   end
+
+  test "transaction_date dates an unbooked OTHR row by its purchase date, not its future settlement date" do
+    row = { status: "OTHR", booking_date: nil, transaction_date: "2026-03-02", value_date: "2026-03-31" }
+
+    assert_equal Date.new(2026, 3, 2), EnableBankingEntry::Processor.transaction_date(row, "Europe/Paris")
+  end
+
+  test "transaction_date keeps preferring value_date over transaction_date outside OTHR" do
+    %w[BOOK PDNG].each do |status|
+      row = { status: status, booking_date: nil, transaction_date: "2026-03-02", value_date: "2026-03-03" }
+
+      assert_equal Date.new(2026, 3, 3), EnableBankingEntry::Processor.transaction_date(row, "Europe/Paris")
+    end
+  end
 end
