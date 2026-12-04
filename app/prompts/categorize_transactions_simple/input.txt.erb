@@ -1,7 +1,9 @@
 AVAILABLE CATEGORIES: <%= categories.map { _1[:name] }.join(", ") %>
 
 TRANSACTIONS TO CATEGORIZE:
-<%= transactions.map { |t| "- ID: #{t[:id]}, Amount: #{t[:amount]}, Type: #{t[:classification]}, Description: \"#{t[:description]}\"#{", Merchant: \"#{t[:merchant]}\"" if t[:merchant].present?}" }.join("\n") %>
+<% transactions.each do |t| -%>
+- ID: <%= t[:id] %>, Amount: <%= t[:amount] %>, Type: <%= t[:classification] %>, Description: "<%= t[:description].presence || t[:merchant] %>"<% if t[:description].present? && t[:merchant].present? %>, Merchant: "<%= t[:merchant] %>"<% end %>
+<% end -%>
 
 CATEGORIZATION GUIDELINES:
 - Prefer specific subcategories over general parent categories when confident
