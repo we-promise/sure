@@ -725,6 +725,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatListDeleteFailed => 'Failed to delete chats';
 
   @override
+  String get chatListIncomplete =>
+      'Some chats may be missing. The list didn\'t finish loading.';
+
+  @override
   String get chatListError => 'Failed to load chats';
 
   @override
@@ -1158,4 +1162,237 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get budgetCategoryTransactionsLoadFailed =>
       'Couldn\'t load transactions';
+
+  @override
+  String get moreCashFlow => 'Cash Flow';
+
+  @override
+  String get moreCashFlowSubtitle => 'Income, spending and savings by category';
+
+  @override
+  String get cashFlowTitle => 'Cash Flow';
+
+  @override
+  String get cashFlowPeriodCurrentMonth => 'This month';
+
+  @override
+  String get cashFlowPeriodLastMonth => 'Last month';
+
+  @override
+  String get cashFlowPeriodLast30Days => 'Last 30 days';
+
+  @override
+  String get cashFlowPeriodLast90Days => 'Last 90 days';
+
+  @override
+  String get cashFlowPeriodCurrentYear => 'Year to date';
+
+  @override
+  String get cashFlowPeriodLast365Days => 'Last 365 days';
+
+  @override
+  String get cashFlowIncome => 'Income';
+
+  @override
+  String get cashFlowExpenses => 'Expenses';
+
+  @override
+  String get cashFlowNetSavings => 'Net savings';
+
+  @override
+  String cashFlowSavingsRate(String rate) {
+    return '$rate savings rate';
+  }
+
+  @override
+  String get cashFlowExpensesByCategory => 'Expenses by category';
+
+  @override
+  String get cashFlowIncomeByCategory => 'Income by category';
+
+  @override
+  String cashFlowShareOfExpenses(String percent) {
+    return '$percent of expenses';
+  }
+
+  @override
+  String cashFlowShareOfIncome(String percent) {
+    return '$percent of income';
+  }
+
+  @override
+  String get cashFlowEmpty => 'No income or expenses in this period';
+
+  @override
+  String get cashFlowEmptySubtitle => 'Try another period or pull to refresh.';
+
+  @override
+  String get cashFlowNoExpenses => 'No expenses in this period';
+
+  @override
+  String get cashFlowNoIncome => 'No income in this period';
+
+  @override
+  String get cashFlowLoadFailed => 'Couldn\'t load cash flow';
+
+  @override
+  String get cashFlowOffline =>
+      'You\'re offline. Cash flow is calculated by your Sure server, so it needs a connection.';
+
+  @override
+  String get cashFlowOutdated => 'Outdated';
+
+  @override
+  String get cashFlowTransactionsEmpty => 'No transactions in this period';
+
+  @override
+  String get cashFlowTransactionsLoadFailed => 'Couldn\'t load transactions';
+
+  @override
+  String get splitBadge => 'Split';
+
+  @override
+  String get splitSectionTitle => 'Split entries';
+
+  @override
+  String get splitSectionDescription =>
+      'This transaction has been split into the following entries.';
+
+  @override
+  String get splitChildTitle => 'Part of split';
+
+  @override
+  String get splitChildDescription =>
+      'This entry is part of a split transaction. Edit the split to change it.';
+
+  @override
+  String get splitChildEditLocked =>
+      'Split entries can\'t be edited directly. Use Edit split below.';
+
+  @override
+  String get splitStatusUnknownLocked =>
+      'Checking whether this transaction is split. The fields stay locked until that finishes.';
+
+  @override
+  String get splitUncategorized => '(uncategorized)';
+
+  @override
+  String get splitTransactionButton => 'Split transaction';
+
+  @override
+  String get splitTransactionDescription =>
+      'Split this transaction into multiple entries with different categories and amounts.';
+
+  @override
+  String get splitEditButton => 'Edit split';
+
+  @override
+  String get splitUnsplitButton => 'Unsplit';
+
+  @override
+  String get splitUnsplitTitle => 'Unsplit transaction';
+
+  @override
+  String get splitUnsplitConfirm =>
+      'This will remove all split entries and restore the original transaction.';
+
+  @override
+  String get splitUnsplitSuccess => 'Transaction unsplit successfully';
+
+  @override
+  String get splitUnsplitFailed => 'Failed to unsplit transaction';
+
+  @override
+  String get splitOfflineNotice =>
+      'Connect to the internet to load or edit split details.';
+
+  @override
+  String get splitLoadFailed => 'Couldn\'t load split details.';
+
+  @override
+  String get splitEditorNewTitle => 'Split transaction';
+
+  @override
+  String get splitEditorEditTitle => 'Edit split';
+
+  @override
+  String get splitEditorOriginalAmount => 'Original amount';
+
+  @override
+  String splitEditorRowLabel(int number) {
+    return 'Split #$number';
+  }
+
+  @override
+  String get splitEditorNameLabel => 'Name';
+
+  @override
+  String get splitEditorNamePlaceholder => 'Split name';
+
+  @override
+  String get splitEditorNameRequired => 'Name is required';
+
+  @override
+  String get splitEditorAmountLabel => 'Amount';
+
+  @override
+  String get splitEditorAmountHelper =>
+      'Enter amounts in the same direction as the original transaction. Use a minus sign for a part that goes the other way.';
+
+  @override
+  String get splitEditorAmountRequired => 'Amount is required';
+
+  @override
+  String get splitEditorAmountInvalid => 'Enter a valid amount';
+
+  @override
+  String get splitEditorAmountZero => 'Amount can\'t be zero';
+
+  @override
+  String splitEditorAmountTooPrecise(int decimals) {
+    return 'Use at most $decimals decimal places';
+  }
+
+  @override
+  String get splitEditorCategoryLabel => 'Category';
+
+  @override
+  String get splitEditorAddRow => 'Add split';
+
+  @override
+  String get splitEditorRemoveRow => 'Remove split';
+
+  @override
+  String get splitEditorRemaining => 'Remaining';
+
+  @override
+  String get splitEditorAmountsMustMatch =>
+      'Split amounts must equal the original transaction amount.';
+
+  @override
+  String get splitEditorSubmitNew => 'Split transaction';
+
+  @override
+  String get splitEditorSubmitEdit => 'Update split';
+
+  @override
+  String get splitEditorSaved => 'Transaction split successfully';
+
+  @override
+  String get splitEditorUpdated => 'Split updated successfully';
+
+  @override
+  String get splitEditorSaveFailed => 'Failed to save split';
+
+  @override
+  String get splitEditorOffline =>
+      'You\'re offline. Splits can only be saved while connected.';
+
+  @override
+  String get transactionsListSplitDeleteBlocked =>
+      'Unsplit this transaction before deleting it.';
+
+  @override
+  String get transactionsListSplitStatusUnknown =>
+      'Couldn\'t check whether this transaction is split. Please try again.';
 }

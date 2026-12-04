@@ -1,4 +1,6 @@
 class UI::Account::ActivityFeed < ApplicationComponent
+  include UI::Account::HiddenParamFields
+
   attr_reader :feed_data, :pagy, :q
 
   def initialize(feed_data:, pagy:, q: {})
@@ -26,6 +28,13 @@ class UI::Account::ActivityFeed < ApplicationComponent
 
   def activity_dates
     feed_data.entries_by_date
+  end
+
+  # Hidden copies of the active filters while the Filter menu is not loaded,
+  # so a search typed before opening it keeps them. The loaded menu replaces
+  # them with its own inputs.
+  def active_filter_fields
+    flatten_params({ q: q.to_h.except("search") })
   end
 
   private

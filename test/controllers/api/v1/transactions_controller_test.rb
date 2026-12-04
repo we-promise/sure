@@ -9,7 +9,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     @family = @user.family
     @account = @family.accounts.first
-    @transaction = @family.transactions.first
+    @transaction = transactions(:one)
 
     # Destroy existing active API keys to avoid validation errors
     @user.api_keys.active.destroy_all
@@ -194,6 +194,234 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_includes transaction_ids, disabled_transaction.id
   end
 
+  # Report scope filters
+
+  test "budget category rows reconcile with actual spending across reporting exclusions" do
+    budget = create_past_budget
+    category = @family.categories.create!(name: "Budget reconciliation", color: "#123456")
+    budget.budget_categories.create!(category:, budgeted_spending: 100, currency: budget.currency)
+    date = budget.start_date + 3.days
+    create_transaction(account: @account, category:, amount: 40, date:)
+    pending = create_transaction(account: @account, category:, amount: 11, date:)
+    pending.transaction.update!(extra: { plaid: { pending: true } })
+    hsa = create_owned_account(owner: @user)
+    hsa.accountable.update!(subtype: "hsa")
+    create_transaction(account: hsa, category:, amount: 22, date:)
+    transfer = create_transaction(account: @account, category:, amount: 33, date:)
+    transfer.transaction.update!(investment_activity_label: "Transfer")
+    shared = create_owned_account(owner: users(:family_member))
+    shared.account_shares.create!(user: @user, permission: "read_write", include_in_finances: false)
+    create_transaction(account: shared, category:, amount: 44, date:)
+    create_transaction(account: @account, category:, amount: 55, date:, excluded: true)
+
+    budget.current_user = @user
+    get api_v1_transactions_url, params: { budget_id: budget.id, category_id: category.id, excluded: false }, headers: api_headers(@api_key)
+    assert_response :success
+    amounts = JSON.parse(response.body)["transactions"].sum { |row| BigDecimal(row["amount_decimal"]) }
+    assert_equal BigDecimal("40"), amounts
+    assert_equal budget.budget_categories.find_by!(category:).actual_spending_money.amount, amounts
+  end
+
+  test "current budget drill-down excludes future-dated transactions" do
+    travel_to Time.zone.local(2031, 11, 10) do
+      budget = @family.budgets.create!(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month,
+        budgeted_spending: 100, currency: "USD")
+      posted = create_transaction(account: @account, amount: 40, date: Date.current)
+      create_transaction(account: @account, amount: 90, date: Date.current + 1.day)
+      get api_v1_transactions_url, params: { budget_id: budget.id }, headers: api_headers(@api_key)
+      assert_response :success
+      assert_equal [ posted.entryable_id ], JSON.parse(response.body)["transactions"].map { |row| row["id"] }
+    end
+  end
+
+  test "budget_id lists what the budget drill-down counts" do
+    budget = create_past_budget
+    in_period = budget.start_date + 3.days
+
+    counted = create_transaction(account: @account, amount: 30, date: in_period, name: "Groceries")
+    loan_payment = create_transaction(account: @account, amount: 200, date: in_period, name: "Loan payment", kind: "loan_payment")
+    contribution = create_transaction(account: @account, amount: 150, date: in_period, name: "Contribution", kind: "investment_contribution")
+    create_transaction(account: @account, amount: 500, date: in_period, name: "Move", kind: "funds_movement")
+    create_transaction(account: @account, amount: 400, date: in_period, name: "Card payment", kind: "cc_payment")
+    create_transaction(account: @account, amount: 900, date: in_period, name: "One off", kind: "one_time")
+    create_transaction(account: @account, amount: 30, date: budget.start_date - 1.day, name: "Before period")
+    create_transaction(account: @account, amount: 30, date: budget.end_date + 1.day, name: "After period")
+    off_report = create_owned_account(owner: @user, exclude_from_reports: true)
+    create_transaction(account: off_report, amount: 30, date: in_period, name: "Off-report account")
+
+    get api_v1_transactions_url, params: { budget_id: budget.id, per_page: 100 }, headers: api_headers(@api_key)
+    assert_response :success
+
+    data = JSON.parse(response.body)
+    assert_equal [ counted, loan_payment, contribution ].map(&:entryable_id).sort,
+                 data["transactions"].map { |row| row["id"] }.sort
+    assert_equal 3, data["pagination"]["total_count"]
+  end
+
+  test "budget_id leaves out investment contributions when the family does not count investing as spending" do
+    @user.family.update!(investment_contributions_as_spending: false)
+    budget = create_past_budget
+    in_period = budget.start_date + 3.days
+
+    counted = create_transaction(account: @account, amount: 30, date: in_period, name: "Groceries")
+    create_transaction(account: @account, amount: 150, date: in_period, name: "Contribution", kind: "investment_contribution")
+
+    get api_v1_transactions_url, params: { budget_id: budget.id, per_page: 100 }, headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal [ counted.entryable_id ], JSON.parse(response.body)["transactions"].map { |row| row["id"] }
+  end
+
+  test "budget_id on the household budget stays within the caller's accounts" do
+    budget = create_past_budget
+    in_period = budget.start_date + 3.days
+    mine = create_transaction(account: @account, amount: 30, date: in_period, name: "Mine")
+    unshared = create_owned_account(owner: users(:family_member))
+    create_transaction(account: unshared, amount: 30, date: in_period, name: "Not shared with me")
+
+    get api_v1_transactions_url, params: { budget_id: budget.id, per_page: 100 }, headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal [ mine.entryable_id ], JSON.parse(response.body)["transactions"].map { |row| row["id"] }
+  end
+
+  test "budget_id combines with the other filters" do
+    budget = create_past_budget
+    in_period = budget.start_date + 3.days
+    category = @family.categories.create!(name: "Budget filter #{SecureRandom.hex(3)}", color: "#000000")
+    matching = create_transaction(account: @account, amount: 30, date: in_period, name: "Categorized", category: category)
+    create_transaction(account: @account, amount: 30, date: in_period, name: "Other category")
+
+    get api_v1_transactions_url,
+        params: { budget_id: budget.id, category_id: category.id },
+        headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal [ matching.entryable_id ], JSON.parse(response.body)["transactions"].map { |row| row["id"] }
+  end
+
+  test "budget_id works with a read-only key" do
+    get api_v1_transactions_url, params: { budget_id: create_past_budget.id }, headers: api_headers(@read_only_api_key)
+    assert_response :success
+  end
+
+  test "budget_id rejects another member's unshared personal budget" do
+    @family.update!(personal_budgets: true)
+    budget = create_past_budget(user: users(:family_member))
+
+    get api_v1_transactions_url, params: { budget_id: budget.id }, headers: api_headers(@api_key)
+    assert_response :not_found
+  end
+
+  test "budget_id on a shared personal budget lists the owner's report accounts shared with the caller" do
+    @family.update!(personal_budgets: true)
+    owner = users(:family_member)
+    budget = create_past_budget(user: owner)
+    BudgetShare.create!(owner: owner, viewer: @user, permission: "read_only")
+    in_period = budget.start_date + 3.days
+    owners_account = create_owned_account(owner: owner)
+    AccountShare.create!(account: owners_account, user: @user, permission: "read_only")
+    owners_row = create_transaction(account: owners_account, amount: 30, date: in_period, name: "Owner spend")
+    create_transaction(account: @account, amount: 30, date: in_period, name: "Viewer spend")
+
+    get api_v1_transactions_url, params: { budget_id: budget.id }, headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal [ owners_row.entryable_id ], JSON.parse(response.body)["transactions"].map { |row| row["id"] }
+  end
+
+  test "budget_id on a shared personal budget leaves out the owner's accounts not shared with the caller" do
+    @family.update!(personal_budgets: true)
+    owner = users(:family_member)
+    budget = create_past_budget(user: owner)
+    BudgetShare.create!(owner: owner, viewer: @user, permission: "read_only")
+    in_period = budget.start_date + 3.days
+    create_transaction(account: create_owned_account(owner: owner), amount: 30, date: in_period, name: "Owner private spend")
+
+    get api_v1_transactions_url, params: { budget_id: budget.id, per_page: 100 }, headers: api_headers(@api_key)
+    assert_response :success
+
+    data = JSON.parse(response.body)
+    assert_empty data["transactions"], "a budget share alone must not expose the owner's account rows"
+    assert_equal 0, data["pagination"]["total_count"]
+  end
+
+  test "budget_id rejects another family's budget" do
+    other_budget = families(:empty).budgets.create!(
+      start_date: 7.months.ago.beginning_of_month.to_date,
+      end_date: 7.months.ago.end_of_month.to_date,
+      currency: "USD"
+    )
+
+    get api_v1_transactions_url, params: { budget_id: other_budget.id }, headers: api_headers(@api_key)
+    assert_response :not_found
+  end
+
+  test "budget_id returns 404 for an unknown budget and 422 for a malformed one" do
+    get api_v1_transactions_url, params: { budget_id: SecureRandom.uuid }, headers: api_headers(@api_key)
+    assert_response :not_found
+
+    get api_v1_transactions_url, params: { budget_id: "not-a-uuid" }, headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "budget_id still requires authentication" do
+    get api_v1_transactions_url, params: { budget_id: create_past_budget.id }
+    assert_response :unauthorized
+  end
+
+  test "exclude_split_parents drops split parents and keeps their children" do
+    parent = split_transaction_for_report_filters
+
+    get api_v1_transactions_url, params: report_filter_params(exclude_split_parents: true), headers: api_headers(@api_key)
+    assert_response :success
+    names = JSON.parse(response.body)["transactions"].map { |row| row["name"] }
+    assert_equal [ "Counted child", "Excluded child", "Excluded plain" ].sort, names.sort
+
+    get api_v1_transactions_url, params: report_filter_params(exclude_split_parents: false), headers: api_headers(@api_key)
+    assert_response :success
+    assert_includes JSON.parse(response.body)["transactions"].map { |row| row["id"] }, parent.entryable_id
+  end
+
+  test "excluded=false keeps only rows counted in totals" do
+    split_transaction_for_report_filters
+
+    get api_v1_transactions_url, params: report_filter_params(excluded: false), headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal [ "Counted child" ], JSON.parse(response.body)["transactions"].map { |row| row["name"] }
+  end
+
+  test "excluded=true keeps only excluded rows, split parents included" do
+    split_transaction_for_report_filters
+
+    get api_v1_transactions_url, params: report_filter_params(excluded: true), headers: api_headers(@api_key)
+    assert_response :success
+
+    names = JSON.parse(response.body)["transactions"].map { |row| row["name"] }
+    assert_equal [ "Excluded child", "Excluded plain", "Report split parent" ].sort, names.sort
+  end
+
+  test "report filters reject values that are not booleans" do
+    %i[exclude_split_parents excluded].each do |key|
+      get api_v1_transactions_url, params: { key => "maybe" }, headers: api_headers(@api_key)
+      assert_response :unprocessable_entity
+      assert_equal "#{key} must be true or false", JSON.parse(response.body)["message"]
+    end
+  end
+
+  test "report filters accept the shared boolean spellings, case and spaces aside" do
+    split_transaction_for_report_filters
+
+    [ " TRUE ", "1" ].each do |value|
+      get api_v1_transactions_url, params: report_filter_params(excluded: value), headers: api_headers(@api_key)
+      assert_response :success, "expected #{value.inspect} to be accepted"
+      names = JSON.parse(response.body)["transactions"].map { |row| row["name"] }
+      assert_equal [ "Excluded child", "Excluded plain", "Report split parent" ].sort, names.sort
+    end
+  end
+
   test "should search transactions" do
     # Create a transaction with a specific name for testing
     entry = @account.entries.create!(
@@ -212,6 +440,38 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     response_data = JSON.parse(response.body)
     found_transaction = response_data["transactions"].find { |t| t["id"] == entry.transaction.id }
     assert_not_nil found_transaction, "Should find the coffee transaction"
+  end
+
+  # The search term is interpolated into an ILIKE pattern, so "%" and "_" from
+  # the caller act as wildcards instead of literals. Unescaped, a search for
+  # "%" matches every transaction in the family rather than the ones that
+  # actually contain a percent sign.
+  test "search treats LIKE wildcards in the term as literal characters" do
+    literal = @account.entries.create!(
+      name: "100% cotton",
+      amount: 5.50, currency: "USD", date: Date.current, entryable: Transaction.new
+    )
+    other = @account.entries.create!(
+      name: "Plain coffee",
+      amount: 5.50, currency: "USD", date: Date.current, entryable: Transaction.new
+    )
+
+    get api_v1_transactions_url,
+        params: { search: "%" },
+        headers: api_headers(@api_key)
+    assert_response :success
+
+    ids = JSON.parse(response.body)["transactions"].map { |t| t["id"] }
+    assert_includes ids, literal.transaction.id, "the transaction containing a literal % must match"
+    assert_not_includes ids, other.transaction.id, "a bare % must not match every transaction"
+  end
+
+  # A list used to search for nothing and return an empty page.
+  test "search refuses a list" do
+    get api_v1_transactions_url, params: { search: [ "coffee" ] }, headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "search must be a string", JSON.parse(response.body)["message"]
   end
 
   test "should search disabled account transactions" do
@@ -237,6 +497,169 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert response_data["transactions"].size <= 5
     assert_equal 1, response_data["pagination"]["page"]
     assert_equal 5, response_data["pagination"]["per_page"]
+  end
+
+  test "per_page above 100 is capped at 100, like every other endpoint" do
+    get api_v1_transactions_url, params: { per_page: 500 }, headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal 100, JSON.parse(response.body)["pagination"]["per_page"]
+  end
+
+  test "reads the date filters with the date reader" do
+    %i[start_date end_date].each do |key|
+      get api_v1_transactions_url, params: { key => "not-a-date" }, headers: api_headers(@api_key)
+      assert_response :unprocessable_entity, key
+      assert_equal "#{key} must be a date in YYYY-MM-DD format", JSON.parse(response.body)["message"]
+    end
+  end
+
+  test "a present but empty filter is refused, except search" do
+    { start_date: "a date in YYYY-MM-DD format", account_id: "a valid UUID", account_ids: "a list of valid UUIDs",
+      min_amount: "a number of at most 20 digits", type: "one of: income, expense", budget_id: "a valid UUID",
+      exclude_split_parents: "true or false", excluded: "true or false" }.each do |key, expected|
+      get "#{api_v1_transactions_url}?#{key}=", headers: api_headers(@api_key)
+      assert_response :unprocessable_entity
+      assert_equal "#{key} must be #{expected}", JSON.parse(response.body)["message"]
+    end
+
+    get "#{api_v1_transactions_url}?search=", headers: api_headers(@api_key)
+    assert_response :success
+  end
+
+  test "a bare key with no = turns its filter off, list keys included" do
+    get api_v1_transactions_url, headers: api_headers(@api_key)
+    unfiltered = JSON.parse(response.body)["pagination"]["total_count"]
+
+    %w[excluded account_ids[] category_ids[] merchant_ids[] tag_ids[]].each do |key|
+      get "#{api_v1_transactions_url}?#{key}", headers: api_headers(@api_key)
+      assert_response :success, "?#{key}"
+      assert_equal unfiltered, JSON.parse(response.body)["pagination"]["total_count"], "?#{key}"
+    end
+  end
+
+  test "ids must be hyphenated UUIDs" do
+    get api_v1_transactions_url, params: { account_id: @account.id.delete("-") }, headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_equal "account_id must be a valid UUID", JSON.parse(response.body)["message"]
+  end
+
+  test "id filters refuse values that are not UUIDs" do
+    { account_id: "1", category_id: "abc", merchant_id: "abc" }.each do |key, value|
+      get api_v1_transactions_url, params: { key => value }, headers: api_headers(@api_key)
+      assert_response :unprocessable_entity
+      assert_equal "#{key} must be a valid UUID", JSON.parse(response.body)["message"]
+    end
+
+    %i[account_ids category_ids merchant_ids tag_ids].each do |key|
+      get api_v1_transactions_url, params: { key => [ SecureRandom.uuid, "abc" ] }, headers: api_headers(@api_key)
+      assert_response :unprocessable_entity
+      assert_equal "#{key} must be a list of valid UUIDs", JSON.parse(response.body)["message"]
+    end
+  end
+
+  test "min_amount and max_amount bound the signed amount and refuse anything but a number" do
+    date = report_filter_date
+    refund = create_transaction(account: @account, amount: -20, date:)
+    small = create_transaction(account: @account, amount: 10, date:)
+    create_transaction(account: @account, amount: 50, date:)
+
+    get api_v1_transactions_url, params: report_filter_params(min_amount: "-20", max_amount: "10.00"), headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal [ refund, small ].map(&:entryable_id).sort, index_ids
+
+    %w[abc 12abc Infinity 1e1000000 1e-1000000].each do |value|
+      get api_v1_transactions_url, params: { min_amount: value }, headers: api_headers(@api_key)
+      assert_response :unprocessable_entity, "expected #{value.inspect} to be refused"
+      assert_equal "min_amount must be a number of at most 20 digits", JSON.parse(response.body)["message"]
+    end
+  end
+
+  test "type income and expense split rows by sign, transfers included" do
+    date = report_filter_date
+    income = create_transaction(account: @account, amount: -20, date:)
+    expense = create_transaction(account: @account, amount: 10, date:)
+    transfer = create_transaction(account: @account, amount: 30, date:, kind: "funds_movement")
+
+    get api_v1_transactions_url, params: report_filter_params(type: "income"), headers: api_headers(@api_key)
+    assert_equal [ income.entryable_id ], index_ids
+
+    get api_v1_transactions_url, params: report_filter_params(type: "expense"), headers: api_headers(@api_key)
+    assert_equal [ expense, transfer ].map(&:entryable_id).sort, index_ids
+  end
+
+  # Case was ignored before the index moved to Transaction::Search.
+  test "type ignores case and surrounding spaces" do
+    date = report_filter_date
+    income = create_transaction(account: @account, amount: -20, date:)
+    expense = create_transaction(account: @account, amount: 10, date:)
+
+    get api_v1_transactions_url, params: report_filter_params(type: "Income"), headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal [ income.entryable_id ], index_ids
+
+    get api_v1_transactions_url, params: report_filter_params(type: " EXPENSE "), headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal [ expense.entryable_id ], index_ids
+  end
+
+  test "type accepts only income or expense" do
+    %w[transfer incomes].each do |value|
+      get api_v1_transactions_url, params: { type: value }, headers: api_headers(@api_key)
+      assert_response :unprocessable_entity, "expected #{value.inspect} to be refused"
+      assert_equal "type must be one of: income, expense", JSON.parse(response.body)["message"]
+    end
+  end
+
+  test "a single id and its list together match their intersection" do
+    date = report_filter_date
+    other_account = create_owned_account(owner: @user)
+    category = @family.categories.create!(name: "Intersection #{SecureRandom.hex(3)}", color: "#000000")
+    mine = create_transaction(account: @account, amount: 10, date:, category:)
+    create_transaction(account: other_account, amount: 10, date:, category:)
+
+    get api_v1_transactions_url,
+        params: report_filter_params(account_id: @account.id, account_ids: [ @account.id, other_account.id ]),
+        headers: api_headers(@api_key)
+    assert_equal [ mine.entryable_id ], index_ids
+
+    get api_v1_transactions_url,
+        params: report_filter_params(account_id: @account.id.upcase, account_ids: [ @account.id ]),
+        headers: api_headers(@api_key)
+    assert_equal [ mine.entryable_id ], index_ids, "UUIDs match in any case"
+
+    get api_v1_transactions_url,
+        params: report_filter_params(account_id: @account.id, account_ids: [ other_account.id ]),
+        headers: api_headers(@api_key)
+    assert_response :success
+    assert_empty index_ids
+
+    get api_v1_transactions_url,
+        params: report_filter_params(category_id: category.id, category_ids: [ SecureRandom.uuid ]),
+        headers: api_headers(@api_key)
+    assert_empty index_ids
+  end
+
+  test "account filters never reach an account the caller cannot access" do
+    unshared = create_owned_account(owner: users(:family_member))
+    create_transaction(account: unshared, amount: 10, date: report_filter_date)
+
+    [ { account_id: unshared.id }, { account_ids: [ unshared.id ] } ].each do |params|
+      get api_v1_transactions_url, params: report_filter_params(params), headers: api_headers(@api_key)
+      assert_response :success
+      assert_empty index_ids
+    end
+  end
+
+  test "search also matches the merchant name, and ignores surrounding spaces" do
+    merchant = @family.merchants.create!(name: "Corner Bakery #{SecureRandom.hex(3)}")
+    by_merchant = create_transaction(account: @account, amount: 10, date: report_filter_date, name: "Morning", merchant:)
+    by_name = create_transaction(account: @account, amount: 10, date: report_filter_date, name: "Bakery run")
+
+    get api_v1_transactions_url, params: report_filter_params(search: merchant.name), headers: api_headers(@api_key)
+    assert_equal [ by_merchant.entryable_id ], index_ids
+
+    get api_v1_transactions_url, params: report_filter_params(search: "  Bakery"), headers: api_headers(@api_key)
+    assert_equal [ by_merchant, by_name ].map(&:entryable_id).sort, index_ids
   end
 
   test "should reject index request without API key" do
@@ -328,6 +751,51 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @account.id, response_data["account"]["id"]
   end
 
+  test "creating and updating via the API runs rules set to apply immediately" do
+    @family.rules.create!(
+      resource_type: "transaction", active: true, apply_immediately: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "API") ],
+      actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @family.categories.first.id) ]
+    )
+
+    post api_v1_transactions_url,
+         params: { transaction: { account_id: @account.id, name: "API purchase", amount: 5, date: Date.current, currency: "USD", nature: "expense" } },
+         headers: api_headers(@api_key)
+    assert_response :created
+    created_id = JSON.parse(response.body)["id"]
+    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @family, { transaction_ids: [ created_id ] } ])
+
+    put api_v1_transaction_url(@transaction), params: { transaction: { name: "API rename" } }, headers: api_headers(@api_key)
+    assert_response :success
+    assert_enqueued_with(job: ApplyImmediateRulesJob, args: [ @family, { transaction_ids: [ @transaction.id ] } ])
+  end
+
+  test "an API update that changes nothing runs no immediate rules" do
+    @family.rules.create!(
+      resource_type: "transaction", active: true, apply_immediately: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "API") ],
+      actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @family.categories.first.id) ]
+    )
+
+    put api_v1_transaction_url(@transaction), params: { transaction: { name: @transaction.entry.name } }, headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
+  end
+
+  test "a rejected API update runs no immediate rules" do
+    @family.rules.create!(
+      resource_type: "transaction", active: true, apply_immediately: true,
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "API") ],
+      actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @family.categories.first.id) ]
+    )
+
+    put api_v1_transaction_url(@transaction), params: { transaction: { name: "" } }, headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
+  end
+
   test "should create transaction with external idempotency key" do
     transaction_params = {
       transaction: {
@@ -402,6 +870,49 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     response_data = JSON.parse(response.body)
     assert_equal false, response_data["user_modified"]
+  end
+
+  test "user_modified accepts 1 and any-case true" do
+    [ "1", "TRUE" ].each do |flag|
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Flagged", amount: 25, date: Date.current, nature: "expense", user_modified: flag } },
+           headers: api_headers(@api_key)
+
+      assert_response :created, flag
+      assert Transaction.find(JSON.parse(response.body)["id"]).entry.user_modified?, flag
+    end
+  end
+
+  test "a JSON null user_modified is absent on create and update" do
+    post api_v1_transactions_url,
+         params: { transaction: { account_id: @account.id, name: "Null flag", amount: 5, date: Date.current, nature: "expense", user_modified: nil } }.to_json,
+         headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+    assert_response :created
+    assert_not Transaction.find(JSON.parse(response.body)["id"]).entry.user_modified?
+
+    patch api_v1_transaction_url(@transaction),
+          params: { transaction: { notes: "n", user_modified: nil } }.to_json,
+          headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+    assert_response :success
+    assert_not @transaction.entry.reload.user_modified?
+  end
+
+  test "a user_modified other than true/false/1/0 is a 422 on create and update and writes nothing" do
+    assert_no_difference [ "Entry.count", "Transaction.count" ] do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Flagged", amount: 25, date: Date.current, nature: "expense", user_modified: "yes" } },
+           headers: api_headers(@api_key)
+    end
+    assert_response :unprocessable_entity
+    assert_equal "user_modified must be true or false", JSON.parse(response.body)["message"]
+
+    assert_no_changes -> { @transaction.entry.reload.slice(:name, :user_modified) } do
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { name: "Renamed", user_modified: "on" } },
+          headers: api_headers(@api_key)
+    end
+    assert_response :unprocessable_entity
+    assert_equal "user_modified must be true or false", JSON.parse(response.body)["message"]
   end
 
   test "should use default source when external_id provided without source" do
@@ -667,6 +1178,62 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Updated Transaction Name", response_data["name"]
   end
 
+  test "update with only a nature applies it to the stored amount" do
+    entry = create_transaction(account: @account, amount: 40, name: "Nature only")
+
+    [ [ "income", -40 ], [ "inflow", -40 ], [ "expense", 40 ], [ "outflow", 40 ] ].each do |nature, expected|
+      put api_v1_transaction_url(entry.transaction), params: { transaction: { nature: nature } }, headers: api_headers(@api_key)
+
+      assert_response :success, nature
+      assert_equal expected, entry.reload.amount, nature
+    end
+  end
+
+  test "update with only a nature syncs the account when the sign flips" do
+    entry = create_transaction(account: @account, amount: 40, name: "Nature flip")
+
+    assert_enqueued_with(job: SyncJob) do
+      put api_v1_transaction_url(entry.transaction), params: { transaction: { nature: "income" } }, headers: api_headers(@api_key)
+    end
+    assert_response :success
+  end
+
+  test "update refuses a nature or amount that would break a transfer's legs" do
+    transfer = create_transfer_between_accounts
+    outflow = transfer.outflow_transaction.entry
+    inflow = transfer.inflow_transaction.entry
+
+    [ { nature: "income" }, { amount: 120 }, { amount: 100, nature: "inflow" } ].each do |change|
+      put api_v1_transaction_url(transfer.outflow_transaction), params: { transaction: change }, headers: api_headers(@api_key)
+
+      assert_response :unprocessable_entity, change.inspect
+      assert_equal 100, outflow.reload.amount, change.inspect
+      assert_equal(-100, inflow.reload.amount, change.inspect)
+    end
+
+    put api_v1_transaction_url(transfer.outflow_transaction), params: { transaction: { nature: "outflow", notes: "Rent" } }, headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal "Rent", outflow.reload.notes
+  end
+
+  test "create and update refuse a nature outside the documented values" do
+    entry = create_transaction(account: @account, amount: 40, name: "Bad nature")
+
+    [ "inlfow", 1, true ].each do |nature|
+      put api_v1_transaction_url(entry.transaction), params: { transaction: { nature: nature } }, headers: api_headers(@api_key), as: :json
+
+      assert_response :unprocessable_entity, nature.inspect
+      assert_equal 40, entry.reload.amount, nature.inspect
+
+      assert_no_difference("@account.entries.count", nature.inspect) do
+        post api_v1_transactions_url,
+             params: { transaction: { account_id: @account.id, name: "Bad", amount: 5, date: Date.current, nature: nature } },
+             headers: api_headers(@api_key), as: :json
+      end
+      assert_response :unprocessable_entity, nature.inspect
+    end
+  end
+
   test "should not sync the account when only notes change" do
     assert_no_enqueued_jobs only: SyncJob do
       put api_v1_transaction_url(@transaction),
@@ -803,6 +1370,503 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal original_tags.map(&:id).sort, @transaction.tag_ids.sort
   end
 
+  # Tags belong to a family: another family's tag id is never linked.
+  test "update with another family's tag id is refused and leaves the tags unchanged" do
+    own_tag = @family.tags.first
+    @transaction.update!(tag_ids: [ own_tag.id ])
+    foreign_tag = families(:empty).tags.create!(name: "Foreign", color: "#e99537")
+
+    assert_no_difference -> { Tagging.where(tag_id: foreign_tag.id).count } do
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { tag_ids: [ own_tag.id, foreign_tag.id ] } },
+          headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal [ own_tag.id ], @transaction.reload.tag_ids
+  end
+
+  test "update with a tag id no family owns is refused and leaves the tags unchanged" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids.sort
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ SecureRandom.uuid ] } },
+        headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal before_ids, @transaction.reload.tag_ids.sort
+  end
+
+  test "create with another family's tag id is refused and creates nothing" do
+    foreign_tag = families(:empty).tags.create!(name: "Foreign", color: "#e99537")
+
+    assert_no_difference [ "@account.entries.count", "Tagging.count" ] do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Tagged", amount: 25.00, date: Date.current,
+                                    currency: "USD", nature: "expense", tag_ids: [ foreign_tag.id ] } },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "update with the family's own tags still assigns them" do
+    tags = @family.tags.limit(2).to_a
+    @transaction.update!(tag_ids: [])
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: tags.map(&:id) } },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal tags.map(&:id).sort, @transaction.reload.tag_ids.sort
+  end
+
+  # One tag named in two spellings is one tag: Postgres matches a UUID in any
+  # case, so counting raw strings would call it unknown.
+  test "create with one tag spelled in two cases tags it once" do
+    tag = @family.tags.first
+
+    assert_difference "Tagging.count", 1 do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Tagged", amount: 25.00, date: Date.current,
+                                    currency: "USD", nature: "expense", tag_ids: [ tag.id, tag.id.upcase ] } },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :success
+  end
+
+  test "update with one tag spelled in two cases assigns it once" do
+    tag = @family.tags.first
+    @transaction.update!(tag_ids: [])
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ tag.id, tag.id.upcase ] } },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal [ tag.id ], @transaction.reload.tag_ids
+  end
+
+  test "update with a tag id that is not a UUID is refused and changes nothing" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ @family.tags.first.id, "not-a-uuid" ] } },
+        headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal before_ids, @transaction.reload.tag_ids
+  end
+
+  # With only invalid ids the cast list is [nil], which is not "any?", and the
+  # collection writer drops the nil, so this would clear every tag.
+  test "update with only ids that are not UUIDs is refused and keeps the tags" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ "not-a-uuid" ] } },
+        headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal before_ids, @transaction.reload.tag_ids
+  end
+
+  test "create with only ids that are not UUIDs is refused and creates nothing" do
+    assert_no_difference [ "@account.entries.count", "Tagging.count" ] do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Tagged", amount: 25.00, date: Date.current,
+                                    currency: "USD", nature: "expense", tag_ids: [ "not-a-uuid" ] } },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+  end
+
+  # Strong parameters drops a tag_ids of any other shape, which would otherwise
+  # read as "no tags" and clear them.
+  [
+    [ "an array holding a hash", ->(id) { [ id, {} ] } ],
+    [ "an array holding a false", ->(id) { [ id, false ] } ],
+    [ "a bare string", ->(id) { id } ],
+    [ "a hash", ->(id) { { id: id } } ]
+  ].each do |shape, build|
+    test "update with #{shape} as tag_ids is refused and changes nothing" do
+      own_tag = @family.tags.first
+      @transaction.update!(tag_ids: [ own_tag.id ])
+      name_before = @transaction.entry.reload.name
+
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { name: "Renamed", tag_ids: build.call(own_tag.id) } },
+          headers: api_headers(@api_key),
+          as: :json
+
+      assert_response :unprocessable_entity
+      assert_equal "validation_failed", JSON.parse(response.body)["error"]
+      assert_equal [ own_tag.id ], @transaction.reload.tag_ids
+      assert_equal name_before, @transaction.entry.reload.name
+    end
+
+    test "create with #{shape} as tag_ids is refused and creates nothing" do
+      assert_no_difference -> { Entry.count } do
+        post api_v1_transactions_url,
+             params: { transaction: { account_id: @account.id, name: "Refused", amount: 10, date: Date.current,
+                                      currency: "USD", nature: "expense", tag_ids: build.call(@family.tags.first.id) } },
+             headers: api_headers(@api_key),
+             as: :json
+      end
+
+      assert_response :unprocessable_entity
+      assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    end
+  end
+
+  [ [ "an empty array", [] ], [ "a null", nil ], [ "a blank entry", [ "" ] ] ].each do |shape, value|
+    test "update with #{shape} as tag_ids still clears the tags" do
+      @transaction.update!(tag_ids: [ @family.tags.first.id ])
+
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { tag_ids: value } },
+          headers: api_headers(@api_key),
+          as: :json
+
+      assert_response :success
+      assert_empty @transaction.reload.tag_ids
+    end
+  end
+
+  # Categories and merchants are used through the family: another family's id
+  # is never linked.
+  test "update with another family's category is refused and changes nothing" do
+    own_category = @family.categories.first
+    @transaction.update!(category: own_category)
+    name_before = @transaction.entry.reload.name
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Renamed", category_id: foreign_category.id } },
+        headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal own_category.id, @transaction.reload.category_id
+    assert_equal name_before, @transaction.entry.reload.name
+  end
+
+  test "update with another family's merchant is refused and changes nothing" do
+    own_merchant = @family.merchants.create!(name: "Own Merchant")
+    @transaction.update!(merchant: own_merchant)
+    name_before = @transaction.entry.reload.name
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Renamed", merchant_id: foreign_merchant.id } },
+        headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal own_merchant.id, @transaction.reload.merchant_id
+    assert_equal name_before, @transaction.entry.reload.name
+  end
+
+  %w[category_id merchant_id].each do |attribute|
+    test "update with a #{attribute} that does not exist is refused" do
+      assert_no_changes -> { @transaction.reload.public_send(attribute) } do
+        put api_v1_transaction_url(@transaction),
+            params: { transaction: { attribute => SecureRandom.uuid } },
+            headers: api_headers(@api_key)
+      end
+
+      assert_response :unprocessable_entity
+    end
+
+    test "create with a #{attribute} that does not exist is refused and creates nothing" do
+      assert_no_difference -> { Entry.count } do
+        post api_v1_transactions_url,
+             params: { transaction: reference_create_params(attribute => SecureRandom.uuid) },
+             headers: api_headers(@api_key)
+      end
+
+      assert_response :unprocessable_entity
+    end
+
+    test "update with #{attribute} omitted or blank keeps its value" do
+      own = { "category_id" => @family.categories.first.id,
+              "merchant_id" => @family.merchants.create!(name: "Kept Merchant").id }.fetch(attribute)
+      @transaction.update!(attribute => own)
+
+      [ { name: "Omitted" }, { name: "Blank", attribute => "" } ].each do |fields|
+        put api_v1_transaction_url(@transaction),
+            params: { transaction: fields },
+            headers: api_headers(@api_key)
+
+        assert_response :success
+        assert_equal fields[:name], @transaction.entry.reload.name
+        assert_equal own, @transaction.reload.public_send(attribute)
+      end
+    end
+  end
+
+  test "create with another family's category is refused and creates nothing" do
+    assert_no_difference -> { Entry.count } do
+      post api_v1_transactions_url,
+           params: { transaction: reference_create_params(category_id: foreign_category.id) },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "create with another family's merchant is refused and creates nothing" do
+    assert_no_difference -> { Entry.count } do
+      post api_v1_transactions_url,
+           params: { transaction: reference_create_params(merchant_id: foreign_merchant.id) },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "create and update still assign the family's own category and merchant" do
+    category = @family.categories.first
+    merchant = @family.merchants.create!(name: "Assigned Merchant")
+
+    post api_v1_transactions_url,
+         params: { transaction: reference_create_params(category_id: category.id, merchant_id: merchant.id) },
+         headers: api_headers(@api_key)
+
+    assert_response :created
+    created = Transaction.find(JSON.parse(response.body)["id"])
+    assert_equal category.id, created.category_id
+    assert_equal merchant.id, created.merchant_id
+
+    @transaction.update!(category: nil, merchant: nil)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { category_id: category.id, merchant_id: merchant.id } },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal category.id, @transaction.reload.category_id
+    assert_equal merchant.id, @transaction.merchant_id
+  end
+
+  test "a provider merchant the user can reach still assigns, and one they cannot is refused" do
+    reachable = ProviderMerchant.create!(name: "Reachable Provider", source: "plaid")
+    unreachable = ProviderMerchant.create!(name: "Unreachable Provider", source: "plaid")
+    other_transaction = @family.transactions.where.not(id: @transaction.id).first
+    other_transaction.update!(merchant: reachable)
+    @transaction.update!(merchant: nil)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { merchant_id: unreachable.id } },
+        headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_nil @transaction.reload.merchant_id
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { merchant_id: reachable.id } },
+        headers: api_headers(@api_key)
+    assert_response :success
+    assert_equal reachable.id, @transaction.reload.merchant_id
+
+    post api_v1_transactions_url,
+         params: { transaction: reference_create_params(merchant_id: reachable.id) },
+         headers: api_headers(@api_key)
+    assert_response :created
+    assert_equal reachable.id, Transaction.find(JSON.parse(response.body)["id"]).merchant_id
+  end
+
+  # A client re-sends the ids it read back, so a row already holding a foreign
+  # category must stay editable. No new link is made.
+  test "update re-sending a foreign category the transaction already holds still saves" do
+    @transaction.update_columns(category_id: foreign_category.id)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Still editable", category_id: foreign_category.id } },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal "Still editable", @transaction.entry.reload.name
+  end
+
+  test "update re-sending a held foreign category or merchant in upper case still saves" do
+    @transaction.update_columns(category_id: foreign_category.id, merchant_id: foreign_merchant.id)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Still editable", category_id: foreign_category.id.upcase,
+                                 merchant_id: foreign_merchant.id.upcase } },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal "Still editable", @transaction.entry.reload.name
+  end
+
+  test "a category or merchant id that is not a UUID is refused" do
+    { category_id: "not-a-uuid", merchant_id: "not-a-uuid" }.each do |key, value|
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { name: "Renamed", key => value } },
+          headers: api_headers(@api_key)
+
+      assert_response :unprocessable_entity, "#{key} was accepted"
+    end
+    assert_not_equal "Renamed", @transaction.entry.reload.name
+  end
+
+  test "update re-sending a foreign merchant the transaction already holds still saves" do
+    @transaction.update_columns(merchant_id: foreign_merchant.id)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { name: "Still editable", merchant_id: foreign_merchant.id } },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_equal "Still editable", @transaction.entry.reload.name
+  end
+
+  test "a foreign merchant already on one transaction cannot be linked to another" do
+    holder = @family.transactions.where.not(id: @transaction.id).first
+    holder.update_columns(merchant_id: foreign_merchant.id)
+    @transaction.update!(merchant: nil)
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { merchant_id: foreign_merchant.id } },
+        headers: api_headers(@api_key)
+    assert_response :unprocessable_entity
+    assert_nil @transaction.reload.merchant_id
+
+    assert_no_difference -> { Entry.count } do
+      post api_v1_transactions_url,
+           params: { transaction: reference_create_params(merchant_id: foreign_merchant.id) },
+           headers: api_headers(@api_key)
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "should store a repeated tag id once in update" do
+    tag = @family.tags.first
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ tag.id, tag.id ] } },
+        headers: api_headers(@api_key)
+    assert_response :success
+
+    assert_equal [ tag.id ], @transaction.reload.taggings.pluck(:tag_id)
+  end
+
+  test "update with a malformed tag id leaves the tags unchanged" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids.sort
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ "not-a-uuid" ] } },
+        headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal before_ids, @transaction.reload.tag_ids.sort
+  end
+
+  test "create with a malformed tag id is refused and creates nothing" do
+    assert_no_difference("@account.entries.count") do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Tagged", amount: 25.00, date: Date.current,
+                                    currency: "USD", nature: "expense", tag_ids: [ "not-a-uuid" ] } },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  # Strong parameters drop a scalar where a list is permitted, so a check made
+  # after `permit` saw no tags, and the update cleared every tag it held.
+  test "update with a scalar tag id leaves the tags unchanged" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids.sort
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: "not-a-uuid" } },
+        headers: api_headers(@api_key)
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal before_ids, @transaction.reload.tag_ids.sort
+  end
+
+  test "update with a tag id that is not a string leaves the tags unchanged" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids.sort
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ { id: @family.tags.first.id } ] } }.to_json,
+        headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal before_ids, @transaction.reload.tag_ids.sort
+  end
+
+  # `compact_blank` would drop an empty object or `false` before the check,
+  # and then `permit` drops the whole list, or the id writer drops `false`:
+  # either way the tags were cleared.
+  test "update with a blank non-string tag id leaves the tags unchanged" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids.sort
+
+    [ [ @family.tags.first.id, {} ], [ false ] ].each do |tag_ids|
+      put api_v1_transaction_url(@transaction),
+          params: { transaction: { tag_ids: tag_ids } }.to_json,
+          headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+
+      assert_response :unprocessable_entity, "tag_ids: #{tag_ids.inspect}"
+      assert_equal "validation_failed", JSON.parse(response.body)["error"], "tag_ids: #{tag_ids.inspect}"
+      assert_equal before_ids, @transaction.reload.tag_ids.sort, "tag_ids: #{tag_ids.inspect}"
+    end
+  end
+
+  test "update with an object for its tag ids leaves the tags unchanged" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+    before_ids = @transaction.reload.tag_ids.sort
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: {} } }.to_json,
+        headers: api_headers(@api_key).merge("Content-Type" => "application/json")
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    assert_equal before_ids, @transaction.reload.tag_ids.sort
+  end
+
+  test "create with a scalar tag id is refused and creates nothing" do
+    assert_no_difference("@account.entries.count") do
+      post api_v1_transactions_url,
+           params: { transaction: { account_id: @account.id, name: "Tagged", amount: 25.00, date: Date.current,
+                                    currency: "USD", nature: "expense", tag_ids: "not-a-uuid" } },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
+  test "update with a blank tag id list still clears the tags" do
+    @transaction.update!(tag_ids: [ @family.tags.first.id ])
+
+    put api_v1_transaction_url(@transaction),
+        params: { transaction: { tag_ids: [ "" ] } },
+        headers: api_headers(@api_key)
+
+    assert_response :success
+    assert_empty @transaction.reload.tag_ids
+  end
+
   test "should clear tags when empty tag_ids explicitly provided in update" do
     # Set up transaction with existing tags
     @transaction.tags = [ Tag.first, Tag.second ]
@@ -868,6 +1932,19 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
   assert response_data.key?("message")
 end
 
+  test "should reject destroying a split whose part is linked as a transfer" do
+    parent = create_transaction(account: accounts(:depository), amount: 100, name: "Mortgage")
+    part = parent.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ]).first
+    link_split_part_to_loan(part)
+
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      delete api_v1_transaction_url(parent.transaction), headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+    assert_equal "validation_failed", JSON.parse(response.body)["error"]
+  end
+
   test "should reject destroy with read-only API key" do
     delete api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
     assert_response :forbidden
@@ -881,6 +1958,100 @@ end
   test "should reject destroy without API key" do
     delete api_v1_transaction_url(@transaction)
     assert_response :unauthorized
+  end
+
+  # Shared-account permission tests
+  test "a member with read-only access can read but not change or delete a shared transaction" do
+    key, entry = shared_member_key_and_entry("read_only")
+
+    get api_v1_transaction_url(entry.transaction), headers: api_headers(key)
+    assert_response :success
+
+    patch api_v1_transaction_url(entry.transaction), params: { transaction: { notes: "hi" } }, headers: api_headers(key)
+    assert_response :forbidden
+    assert_nil entry.reload.notes
+
+    assert_no_difference "Entry.count" do
+      delete api_v1_transaction_url(entry.transaction), headers: api_headers(key)
+    end
+    assert_response :forbidden
+    assert_equal "You do not have permission to delete this transaction", JSON.parse(response.body)["message"]
+  end
+
+  test "a read_write member can annotate but not change financial fields or delete" do
+    key, entry = shared_member_key_and_entry("read_write")
+
+    patch api_v1_transaction_url(entry.transaction), params: { transaction: { notes: "annotated" } }, headers: api_headers(key)
+    assert_response :success
+    assert_equal "annotated", entry.reload.notes
+
+    [ { amount: 999 }, { name: "Renamed" }, { date: 3.days.ago.to_date }, { notes: "x", amount: 999 } ].each do |attrs|
+      patch api_v1_transaction_url(entry.transaction), params: { transaction: attrs }, headers: api_headers(key)
+      assert_response :forbidden, "expected #{attrs.keys} to be refused"
+    end
+    assert_equal "annotated", entry.reload.notes
+    assert_equal 42, entry.amount
+
+    assert_no_difference "Entry.count" do
+      delete api_v1_transaction_url(entry.transaction), headers: api_headers(key)
+    end
+    assert_response :forbidden
+  end
+
+  test "a read_write member can change category, merchant and tags" do
+    key, entry = shared_member_key_and_entry("read_write")
+    category = @user.family.categories.first
+    merchant = @user.family.merchants.first || FamilyMerchant.create!(family: @user.family, name: "Shared Cafe")
+    tag = @user.family.tags.first || @user.family.tags.create!(name: "shared-tag")
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { category_id: category.id, merchant_id: merchant.id, tag_ids: [ tag.id ] } },
+          headers: api_headers(key)
+
+    assert_response :success
+    transaction = entry.transaction.reload
+    assert_equal category.id, transaction.category_id
+    assert_equal merchant.id, transaction.merchant_id
+    assert_equal [ tag.id ], transaction.tag_ids
+  end
+
+  test "a read_write member cannot change description or user_modified" do
+    key, entry = shared_member_key_and_entry("read_write")
+
+    [ { description: "Renamed" }, { user_modified: true } ].each do |attrs|
+      patch api_v1_transaction_url(entry.transaction), params: { transaction: attrs }, headers: api_headers(key)
+      assert_response :forbidden, "expected #{attrs.keys} to be refused"
+      assert_equal "forbidden", JSON.parse(response.body)["error"]
+      assert_equal "You do not have permission to change this transaction", JSON.parse(response.body)["message"]
+    end
+    assert_equal "Shared txn", entry.reload.name
+  end
+
+  test "unpermitted keys are ignored for a read_write member, account_id included" do
+    key, entry = shared_member_key_and_entry("read_write")
+    other = @user.family.accounts.create!(name: "Other", owner: @user, balance: 0, currency: "USD", accountable: Depository.new)
+
+    patch api_v1_transaction_url(entry.transaction),
+          params: { transaction: { notes: "kept", account_id: other.id } },
+          headers: api_headers(key)
+
+    assert_response :success
+    entry.reload
+    assert_equal "kept", entry.notes
+    assert_not_equal other.id, entry.account_id
+  end
+
+  test "a full_control member can change and delete a shared transaction" do
+    key, entry = shared_member_key_and_entry("full_control")
+
+    patch api_v1_transaction_url(entry.transaction), params: { transaction: { name: "Renamed" } }, headers: api_headers(key)
+    assert_response :success
+    assert_equal "Renamed", entry.reload.name
+
+    assert_difference "Entry.count", -1 do
+      delete api_v1_transaction_url(entry.transaction), headers: api_headers(key)
+    end
+    assert_response :success
   end
 
   # JSON structure tests
@@ -1058,30 +2229,186 @@ end
                  "split children should not be loaded just to compute split_parent"
   end
 
-  test "excluded is false, not null, when the stored flag is null" do
-    entry = create_transaction(account: @account, amount: 20, name: "Null exclusion")
-    entry.update_column(:excluded, nil)
+  test "show exposes the activity label and the safe provider fields, not the raw extra" do
+    security = Security.create!(ticker: "WHT#{SecureRandom.hex(2).upcase}", name: "Withholding Security", country_code: "US")
+    entry = create_transaction(
+      account: @account,
+      amount: 1.5,
+      name: "Withholding Tax for WHT",
+      currency: "EUR",
+      source: "ibkr",
+      external_id: "ibkr_cash_#{SecureRandom.hex(4)}",
+      entryable: Transaction.new(
+        investment_activity_label: "Dividend",
+        extra: {
+          "exchange_rate" => 0.9215,
+          "security_id" => security.id,
+          "ibkr" => { "type" => "Withholding Tax", "conid" => "CONID-SECRET-1", "account_id" => "U7654321" }
+        }
+      )
+    )
 
-    get api_v1_transaction_url(entry.transaction), headers: api_headers(@api_key)
+    get api_v1_transaction_url(entry.entryable), headers: api_headers(@read_only_api_key)
     assert_response :success
-    assert_equal false, JSON.parse(response.body)["excluded"]
 
-    get api_v1_transactions_url, params: { per_page: 100 }, headers: api_headers(@api_key)
+    body = JSON.parse(response.body)
+    assert_equal "Dividend", body["investment_activity_label"]
+    assert_equal "Withholding Tax", body["provider_type"]
+    assert_equal security.id, body["security_id"]
+    assert_equal 0.9215, body["exchange_rate"]
+    assert_equal "EUR", body["amount_currency"]
+    assert_not body.key?("extra")
+    assert_not_includes response.body, "CONID-SECRET-1"
+    assert_not_includes response.body, "U7654321"
+  end
+
+  test "index returns null tax fields for a plain transaction and ignores a provider payload that is not a hash" do
+    entry = create_transaction(
+      account: @account,
+      name: "Plain row",
+      source: "plaid",
+      entryable: Transaction.new
+    )
+    # Written past validation, as a provider writing extra directly might.
+    entry.entryable.update_column(:extra, { "plaid" => "raw-string-payload", "security" => "raw-string-security", "exchange_rate" => "not-a-number" })
+
+    get api_v1_transactions_url, params: { account_id: @account.id, per_page: 100 }, headers: api_headers(@read_only_api_key)
     assert_response :success
-    row = JSON.parse(response.body)["transactions"].find { |t| t["id"] == entry.transaction.id }
-    assert_equal false, row["excluded"]
+
+    txn_json = JSON.parse(response.body)["transactions"].find { |txn| txn["id"] == entry.entryable.id }
+    assert txn_json
+    %w[investment_activity_label provider_type security_id exchange_rate].each do |field|
+      assert txn_json.key?(field), "expected #{field} in the response"
+      assert_nil txn_json[field], "expected #{field} to be null"
+    end
+    assert_not_includes response.body, "raw-string-payload"
+    assert_not_includes response.body, "raw-string-security"
+  end
+
+  test "show and index return null tax fields instead of failing when extra is not a hash" do
+    entry = create_transaction(account: @account, name: "Malformed extra row", source: "ibkr", currency: "EUR", entryable: Transaction.new)
+    transaction = entry.entryable
+
+    [ [ 1, 2 ], "raw-string-extra" ].each do |malformed|
+      # Written past the model, as a provider or a migration writing SQL might.
+      transaction.update_column(:extra, malformed)
+
+      get api_v1_transaction_url(transaction), headers: api_headers(@read_only_api_key)
+      assert_response :success, "show failed for extra = #{malformed.inspect}"
+      body = JSON.parse(response.body)
+
+      get api_v1_transactions_url, params: { account_id: @account.id, per_page: 100 }, headers: api_headers(@read_only_api_key)
+      assert_response :success, "index failed for extra = #{malformed.inspect}"
+      txn_json = JSON.parse(response.body)["transactions"].find { |row| row["id"] == transaction.id }
+      assert txn_json
+
+      [ body, txn_json ].each do |json|
+        %w[provider_type security_id exchange_rate].each do |field|
+          assert json.key?(field), "expected #{field} in the response"
+          assert_nil json[field], "expected #{field} to be null for extra = #{malformed.inspect}"
+        end
+      end
+    end
+  end
+
+  test "security_id is only a uuid string, never other data stored under the key" do
+    entry = create_transaction(account: @account, name: "Odd security id", currency: "EUR", entryable: Transaction.new)
+    transaction = entry.entryable
+
+    [ { "account_number" => "U9999999" }, 12345, "not-a-uuid", [ "U9999999" ] ].each do |stored|
+      transaction.update_column(:extra, { "security_id" => stored })
+
+      get api_v1_transaction_url(transaction), headers: api_headers(@read_only_api_key)
+      assert_response :success
+      assert_nil JSON.parse(response.body)["security_id"], "expected null for security_id = #{stored.inspect}"
+      assert_not_includes response.body, "U9999999"
+    end
+  end
+
+  # A stored decimal can be positive and finite yet become 0.0 or Infinity
+  # as a Float, which is what the response carries.
+  test "exchange rate is null when the stored value does not fit a Float" do
+    entry = create_transaction(account: @account, name: "Float range row", currency: "EUR", entryable: Transaction.new)
+    transaction = entry.entryable
+
+    [ "1e-400", "1e400" ].each do |stored|
+      transaction.update_column(:extra, { "exchange_rate" => stored })
+      get api_v1_transaction_url(transaction), headers: api_headers(@read_only_api_key)
+      assert_response :success
+      assert_nil JSON.parse(response.body)["exchange_rate"], stored
+      assert_nil transaction.reload.numeric_exchange_rate, stored
+    end
+  end
+
+  test "exchange rate compares currency codes regardless of case" do
+    entry = create_transaction(account: @account, name: "Lower case row", currency: "EUR", entryable: Transaction.new)
+    entry.update_column(:currency, @account.currency.downcase)
+    entry.entryable.update_column(:extra, { "exchange_rate" => 1.1 })
+
+    get api_v1_transaction_url(entry.entryable), headers: api_headers(@read_only_api_key)
+    assert_response :success
+    assert_nil JSON.parse(response.body)["exchange_rate"]
+  end
+
+  test "exchange rate is read the way the app converts it and only where it applies" do
+    entry = create_transaction(account: @account, name: "Rate row", currency: "EUR", entryable: Transaction.new)
+    transaction = entry.entryable
+
+    # Float() would read "0x10" as 16; the app's to_d reads it as 0 and
+    # refuses to convert with it.
+    transaction.update_column(:extra, { "exchange_rate" => "0x10" })
+    get api_v1_transaction_url(transaction), headers: api_headers(@read_only_api_key)
+    assert_response :success
+    assert_nil JSON.parse(response.body)["exchange_rate"]
+
+    # A row in the account's own currency is never converted, so a stored rate
+    # on it is not exposed.
+    entry.update_column(:currency, @account.currency)
+    transaction.update_column(:extra, { "exchange_rate" => 1.085 })
+    get api_v1_transaction_url(transaction), headers: api_headers(@read_only_api_key)
+    assert_nil JSON.parse(response.body)["exchange_rate"]
   end
 
   private
+
+    def foreign_category
+      @foreign_category ||= families(:empty).categories.create!(name: "Foreign", color: "#e99537", lucide_icon: "circle")
+    end
+
+    def foreign_merchant
+      @foreign_merchant ||= families(:empty).merchants.create!(name: "Foreign")
+    end
+
+    def reference_create_params(references)
+      { account_id: @account.id, name: "With references", amount: 10, date: Date.current,
+        currency: "USD", nature: "expense" }.merge(references)
+    end
+
+    def shared_member_key_and_entry(permission)
+      member = users(:family_member)
+      member.api_keys.active.destroy_all
+      key = ApiKey.create!(user: member, name: "Member RW", key: ApiKey.generate_secure_key, scopes: %w[read_write], source: "web")
+      Redis.new.del("api_rate_limit:#{key.id}")
+
+      account = member.family.accounts.create!(name: "Admin Shared Checking", owner: @user, balance: 1_000,
+                                               currency: "USD", accountable: Depository.new)
+      account.account_shares.create!(user: member, permission: permission, include_in_finances: true)
+      entry = account.entries.create!(name: "Shared txn", amount: 42, currency: "USD", date: Date.current, entryable: Transaction.new)
+      [ key, entry ]
+    end
 
     def api_headers(api_key)
       { "X-Api-Key" => api_key.display_key }
     end
 
+    # Counts every statement, including the ones the query cache answers. The
+    # cache hides a preload whose IN list happens to match an earlier one in the
+    # same order, and that order follows the rows' physical order, so skipping
+    # cached statements made the count change from run to run. It would also
+    # hide a repeated per-row query.
     def count_db_queries(&block)
       queries = 0
       callback = lambda do |_name, _started, _finished, _unique_id, payload|
-        return if payload[:cached]
         return if payload[:name].in?(%w[SCHEMA TRANSACTION])
 
         queries += 1
@@ -1171,5 +2498,51 @@ end
       )
 
       entry.transaction
+    end
+
+    def create_past_budget(user: nil)
+      month = 7.months.ago
+      @family.budgets.create!(
+        user: user,
+        start_date: month.beginning_of_month.to_date,
+        end_date: month.end_of_month.to_date,
+        budgeted_spending: 1000,
+        currency: "USD"
+      )
+    end
+
+    def create_owned_account(owner:, exclude_from_reports: false)
+      @family.accounts.create!(
+        name: "Report filter account #{SecureRandom.hex(4)}",
+        balance: 0,
+        currency: "USD",
+        owner: owner,
+        exclude_from_reports: exclude_from_reports,
+        accountable: Depository.new
+      )
+    end
+
+    def report_filter_date
+      @report_filter_date ||= 9.months.ago.to_date
+    end
+
+    def index_ids
+      JSON.parse(response.body)["transactions"].map { |row| row["id"] }.sort
+    end
+
+    def report_filter_params(extra = {})
+      { start_date: report_filter_date, end_date: report_filter_date, per_page: 100 }.merge(extra)
+    end
+
+    # On one otherwise-empty day: a split parent with one counted and one
+    # excluded child, and a plain excluded transaction.
+    def split_transaction_for_report_filters
+      parent = create_transaction(account: @account, amount: 100, date: report_filter_date, name: "Report split parent")
+      parent.split!([
+        { name: "Counted child", amount: 70, category_id: nil },
+        { name: "Excluded child", amount: 30, category_id: nil, excluded: true }
+      ])
+      create_transaction(account: @account, amount: 15, date: report_filter_date, name: "Excluded plain", excluded: true)
+      parent
     end
 end

@@ -52,7 +52,7 @@ openssl rand -base64 32
 
 ### Choosing the user for static-token auth
 
-The `MCP_USER_EMAIL` must match an existing Sure user's email address. The AI assistant will have access to all financial data for that user's family.
+The `MCP_USER_EMAIL` must match the email address of an existing, active Sure user. The AI assistant will have access to all financial data for that user's family.
 
 > [!CAUTION]
 > The AI assistant can call the MCP tools available to the specified user. This includes reading financial data and write-capable tools such as statement import, goal/category/tag changes, transaction updates, and budget updates. Only set this for users you trust with your AI provider.
@@ -126,6 +126,10 @@ Sure implements the following JSON-RPC 2.0 methods:
 | `initialize` | Protocol handshake, returns server info and capabilities |
 | `tools/list` | Lists available financial tools with schemas |
 | `tools/call` | Executes a tool with provided arguments |
+
+A JSON-RPC notification (a message without an `id`, such as `notifications/initialized`) gets
+`202 Accepted` with an empty body, as MCP's Streamable HTTP transport requires. A `tools/call`
+sent as a notification doesn't run.
 
 ### Available Tools
 
@@ -324,7 +328,7 @@ This ensures the AI assistant can only access data for the intended user.
 
 ### Pipelock Security Scanning
 
-For production deployments, we recommend using [Pipelock](https://github.com/luckyPipewrench/pipelock) to scan MCP traffic for security threats.
+For production deployments, we recommend using [Pipelock](https://github.com/pipelab-org/pipelock) to scan MCP traffic for security threats.
 
 Pipelock provides:
 - **DLP scanning**: Detects secrets being exfiltrated through tool calls
@@ -360,7 +364,9 @@ For a production-ready setup with security scanning:
    curl -o pipelock.example.yaml https://raw.githubusercontent.com/we-promise/sure/main/pipelock.example.yaml
    ```
 
-2. **Set your MCP credentials in `.env`:**
+2. **Set a secret key and your MCP credentials in `.env`:**
+
+   The stack will not start without a `SECRET_KEY_BASE`. On a new install, set one as described in [Configure your environment](docker.md#step-3-required-configure-your-environment). An existing install keeps the key it already runs with; see [Upgrading an install that is already running](docker.md#upgrading-an-install-that-is-already-running-keep-your-secret_key_base). Then add your MCP credentials:
 
    ```bash
    MCP_API_TOKEN=your-secret-token
@@ -439,15 +445,16 @@ MCP does not depend on the in-app assistant. To use only your own agent, set the
 
 - The OAuth flow completed successfully and the client is sending the issued bearer token
 - The static token matches `MCP_API_TOKEN`
-- If you are using the static-token flow, `MCP_USER_EMAIL` matches an existing Sure user
+- If you are using the static-token flow, `MCP_USER_EMAIL` matches an existing, active Sure user
 
 ### Static token works, but the user still gets rejected
 
 **Symptom:** Requests return HTTP 401 even though the bearer token matches `MCP_API_TOKEN`
 
-**Fix:** The `MCP_USER_EMAIL` probably does not match an existing user. Check that:
+**Fix:** The `MCP_USER_EMAIL` probably does not match an existing, active user. Check that:
 - The email is correct
 - The user exists in the database
+- The user is active (deactivated users are rejected)
 - There are no typos or extra spaces
 
 ### Pipelock connection refused

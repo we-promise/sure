@@ -28,8 +28,10 @@ class RedbarkAccount::LoanDetailsProcessor
     return if details.blank?
     return unless details_fetched_this_sync?
 
-    apply_loan_terms
-    apply_rate
+    loan.with_schedule_lock do
+      apply_loan_terms
+      apply_rate
+    end
   end
 
   private
@@ -244,13 +246,7 @@ class RedbarkAccount::LoanDetailsProcessor
     def write(attrs)
       return if attrs.blank?
 
-      # Enrichable logs the DataEnrichment before it saves, and a refused save
-      # does not roll that row back. The outer transaction does, so provenance
-      # never says Redbark supplied a value the loan rejected.
-      ActiveRecord::Base.transaction do
-        loan.enrich_attributes(attrs, source: SOURCE)
-        raise ActiveRecord::Rollback if loan.errors.any?
-      end
+      loan.enrich_attributes(attrs, source: SOURCE)
       return if loan.errors.empty?
 
       capture(
