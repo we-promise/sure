@@ -8,7 +8,8 @@ The first sign-in may require an SMS verification code. Sure uses the password
 and code only for that sign-in; it stores only the encrypted session tokens.
 When the refresh token expires, reconnect from **Settings → Providers**.
 
-The integration currently reads meal pockets and up to 1,000 movements per
+The integration currently reads meal pockets (pocket `type` `meals`, as
+confirmed against the live API) and up to 1,000 movements per
 pocket. Purchases are imported as expenses; incoming refunds and top-ups are
 imported as inflows. Coverflex reports monetary values in euro cents and marks
 outgoing movements with `is_debit`; those assumptions should be confirmed with

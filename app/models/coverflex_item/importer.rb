@@ -1,7 +1,11 @@
 # frozen_string_literal: true
 
 class CoverflexItem::Importer
-  MEAL_POCKET_TYPE = "meal"
+  MEAL_POCKET_TYPES = %w[meals meal].freeze
+
+  def self.meal_pocket?(pocket)
+    MEAL_POCKET_TYPES.include?(pocket.to_h.with_indifferent_access[:type].to_s.downcase)
+  end
 
   attr_reader :coverflex_item, :provider
 
@@ -13,7 +17,7 @@ class CoverflexItem::Importer
   def import
     coverflex_item.update!(session_blob: provider.refresh_session!)
     pockets = provider.get_pockets
-    meal_pockets = pockets.select { |pocket| pocket.to_h.with_indifferent_access[:type].to_s.casecmp?(MEAL_POCKET_TYPE) }
+    meal_pockets = pockets.select { |pocket| self.class.meal_pocket?(pocket) }
     snapshots = meal_pockets.map do |pocket|
       data = pocket.to_h.with_indifferent_access
       id = data[:id].presence

@@ -12,12 +12,12 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
       [
         {
           id: "meal-pocket-1",
-          type: "MEAL",
+          type: "meals",
           balance: { amount: 12345, currency: "EUR" }
         },
         {
-          id: "wellbeing-pocket-1",
-          type: "wellbeing",
+          id: "benefits-pocket-1",
+          type: "benefits",
           balance: { amount: 5000, currency: "EUR" }
         }
       ]
