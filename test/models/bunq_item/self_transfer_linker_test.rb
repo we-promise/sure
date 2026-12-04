@@ -26,6 +26,25 @@ class BunqItem::SelfTransferLinkerTest < ActiveSupport::TestCase
     assert_equal "funds_movement", incoming.reload.transaction.kind
   end
 
+  # Sure's own matcher proposes the pair as a pending transfer as soon as both legs
+  # exist, before this linker runs. bunq proves the pairing with the counterparty
+  # IBAN, so the proposal is this linker's to confirm — skipping a leg that already
+  # carries a transfer left the family confirming every savings move by hand.
+  test "confirms the pending pair the family's matcher proposed" do
+    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+    pending = Transfer.create!(
+      inflow_transaction: incoming.transaction,
+      outflow_transaction: outgoing.transaction,
+      status: "pending"
+    )
+
+    assert_equal 1, BunqItem::SelfTransferLinker.new(@item).link!
+
+    assert pending.reload.confirmed?, "expected the proposed pair to be confirmed"
+    assert_equal "funds_movement", incoming.reload.transaction.kind
+  end
+
   test "leaves a pair on different days unlinked" do
     leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number, date: Date.new(2026, 12, 1))
     leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number, date: Date.new(2026, 12, 2))
