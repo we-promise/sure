@@ -14,8 +14,10 @@ class Trade::Display
     ticker = security.ticker.to_s
     return entry.name if ticker.blank?
 
-    symbol_pattern = /(?<!\w)#{Regexp.escape(ticker)}\z/
-    replaced = entry.name.to_s.sub(symbol_pattern) { security.name.to_s }
+    # Replace the ticker wherever it appears as a standalone word (not only as
+    # a trailing suffix); a name without the ticker is returned unchanged.
+    symbol_pattern = /(?<!\w)#{Regexp.escape(ticker)}(?!\w)/
+    replaced = entry.name.to_s.gsub(symbol_pattern) { security.name.to_s }
     replaced.presence || entry.name
   end
 
@@ -25,7 +27,7 @@ class Trade::Display
   end
 
   def icon_text
-    return security.ticker.to_s.presence || entry.name.to_s unless show_security_name?
+    return security&.ticker.to_s.presence || entry.name.to_s unless show_security_name?
 
     security.name.to_s.presence || security.ticker.to_s.presence || entry.name.to_s
   end
@@ -48,7 +50,7 @@ class Trade::Display
     end
 
     def mutual_fund_security?
-      asset_sub_class = security&.asset_sub_class.to_s.downcase
-      asset_sub_class == "mutual_fund" || asset_sub_class.include?("mutual")
+      # `asset_sub_class` is a validated enum; only "mutual_fund" qualifies.
+      security&.asset_sub_class == "mutual_fund"
     end
 end
