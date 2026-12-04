@@ -1649,6 +1649,27 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(44.84, "USD"), cards["2026-11-06"].minimum_payment_for(statement, as_of: as_of)
   end
 
+  # Close day 13. A statement uploaded as closing on 9 Jul closes the July
+  # cycle early; a Plaid minimum dated before its fixed close's tolerance
+  # (9 Jul) is June's, and must not count for July as well.
+  test "an early uploaded close does not make a Plaid minimum from before the cycle current" do
+    travel_to Date.new(2026, 7, 20)
+    statement = Money.new(BigDecimal("2242.12"), "USD")
+    cards = %w[2026-07-06 2026-07-08 2026-07-09].to_h do |issued_on|
+      card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
+      card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
+      AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_early_#{issued_on}"))
+      report_plaid_minimum(card, 120, issued_on: Date.parse(issued_on))
+      stored_statement(card, period_end_on: Date.new(2026, 7, 9), closing_balance: 2242.12)
+      [ issued_on, card.reload ]
+    end
+
+    assert_equal Money.new(120, "USD"), cards["2026-07-06"].minimum_payment_for(statement, as_of: Date.new(2026, 7, 8))
+    assert_equal Money.new(44.84, "USD"), cards["2026-07-06"].minimum_payment_for(statement)
+    assert_equal Money.new(44.84, "USD"), cards["2026-07-08"].minimum_payment_for(statement)
+    assert_equal Money.new(120, "USD"), cards["2026-07-09"].minimum_payment_for(statement)
+  end
+
   test "a percentage minimum can ask for a payment unless it is 0% with no floor" do
     card = statement_card(close_day: 10, due_day: 26, minimum_payment: nil)
     assert_not card.percentage_minimum?, "no rule"
@@ -1843,6 +1864,25 @@ class CreditCardTest < ActiveSupport::TestCase
 
     card.reload
     assert_equal BigDecimal("22.9"), card.apr
+    assert_nil card.after_intro_apr
+  end
+
+  test "clearing the intro end date with a non-numeric step-up rate is refused and keeps the APR" do
+    card = statement_card(close_day: 10, due_day: 26)
+    card.update!(apr: 1.99, after_intro_apr: 22.9, intro_apr_expires_on: Date.new(2027, 1, 5))
+
+    [ "bad", "0x1A" ].each do |rate|
+      assert_not card.update(intro_apr_expires_on: "", after_intro_apr: rate), "#{rate} should be refused"
+      assert card.errors.of_kind?(:after_intro_apr, :not_a_number), "#{rate} should be not a number"
+
+      card.reload
+      assert_equal BigDecimal("1.99"), card.apr
+      assert_equal BigDecimal("22.9"), card.after_intro_apr
+      assert_equal Date.new(2027, 1, 5), card.intro_apr_expires_on
+    end
+
+    card.update!(intro_apr_expires_on: "", after_intro_apr: "24.5")
+    assert_equal BigDecimal("24.5"), card.reload.apr
     assert_nil card.after_intro_apr
   end
 

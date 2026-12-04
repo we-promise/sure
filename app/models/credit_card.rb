@@ -164,9 +164,10 @@ class CreditCard < ApplicationRecord
 
   # Whether the stored minimum is the bank's for the statement closed by
   # `as_of`: the figure Plaid last wrote, on a card still linked to Plaid, for
-  # a statement Plaid dates from that close up to the next one, give or take
-  # the close tolerance. A minimum typed by hand, or one from an earlier or a
-  # later statement, is not. Worked out once per date per load.
+  # a statement Plaid dates from that cycle's fixed close up to the next one,
+  # each less the close tolerance. A negative minimum, one typed by hand, or
+  # one from an earlier or a later statement, is not. Worked out once per date
+  # per load.
   def provider_reported_minimum?(as_of: Date.current)
     @provider_reported_minimum ||= {}
     return @provider_reported_minimum[as_of] if @provider_reported_minimum.key?(as_of)
@@ -405,7 +406,7 @@ class CreditCard < ApplicationRecord
     def plaid_minimum_current?(as_of)
       enrichment = data_enrichments.find_by(attribute_name: "minimum_payment", source: "plaid")
       reported = enrichment&.value
-      return false if minimum_payment.nil? || reported.nil? || BigDecimal(reported.to_s) != minimum_payment
+      return false if minimum_payment.nil? || minimum_payment.negative? || reported.nil? || BigDecimal(reported.to_s) != minimum_payment
       return false unless account.plaid_account || account.provider_account_for("PlaidAccount")
 
       issued_on = enrichment.metadata&.dig("last_statement_issue_date")
@@ -415,7 +416,7 @@ class CreditCard < ApplicationRecord
       last_close = last_statement_close_date(as_of: as_of)
       return true if last_close.nil?
 
-      issued >= last_close - STATEMENT_CLOSE_TOLERANCE_DAYS &&
+      issued >= cycle_fixed_close(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS &&
         issued < close_after(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS
     rescue Date::Error
       false
@@ -595,8 +596,14 @@ class CreditCard < ApplicationRecord
       errors.add(:intro_apr_expires_on, :invalid)
     end
 
+    # A step-up rate that is not a number casts to 0; it is left for the
+    # numericality validation to refuse rather than promoted to the APR.
+    # Rails' numericality refuses a hex literal that Float would read.
     def end_intro_rate
       return if after_intro_apr.nil?
+
+      raw = after_intro_apr_before_type_cast.to_s
+      return unless Float(raw, exception: false) && !raw.match?(/\A[+-]?0[xX]/)
 
       self.apr = after_intro_apr
       self.after_intro_apr = nil
