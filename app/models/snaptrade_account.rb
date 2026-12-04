@@ -31,7 +31,7 @@ class SnaptradeAccount < ApplicationRecord
     linked_account
   end
 
-  # SnapTrade normalizes provider-specific account types into three categories.
+  # SnapTrade normalizes provider-specific account types into a few categories.
   # Keep this derived from the raw API payload so existing records immediately
   # receive a sensible setup default without a data migration.
   def suggested_account_type
@@ -43,6 +43,8 @@ class SnaptradeAccount < ApplicationRecord
       "Depository"
     when "LOC"
       raw_type.to_s.gsub(/[^a-z]/i, "").downcase.include?("card") ? "CreditCard" : "Loan"
+    when "MORTGAGE"
+      "Loan"
     else
       # SnapTrade documents INVESTMENT and an unknown category as investment
       # accounts. The user may still select a more appropriate Sure type.
@@ -103,8 +105,9 @@ class SnaptradeAccount < ApplicationRecord
     balance_data = (data[:balance] || {}).with_indifferent_access
     total_balance = (balance_data[:total] || {}).with_indifferent_access
 
-    # Institution name can be at top level or in meta
-    institution_name = data[:institution_name] || meta_data[:institution_name]
+    # Institution name can be at top level or in meta. A listing without one
+    # (GET /accounts/all when the connection lookup failed) keeps the stored name.
+    institution_name = data[:institution_name] || meta_data[:institution_name] || brokerage_name
 
     # brokerage_authorization is just a string ID, not an object
     auth_id = data[:brokerage_authorization]
@@ -116,10 +119,14 @@ class SnaptradeAccount < ApplicationRecord
       account_number: data[:number],
       name: data[:name] || "#{institution_name} Account",
       brokerage_name: institution_name,
-      currency: extract_currency_code(total_balance[:currency]) || "USD",
+      # Without a balance currency, keep the known one: the cash balance is
+      # stored against it, so defaulting to USD would relabel a CAD balance.
+      currency: extract_currency_code(total_balance[:currency]) || currency.presence || "USD",
       account_type: meta_data[:type] || data[:raw_type],
       account_status: data[:status],
-      current_balance: total_balance[:amount],
+      # A listing without a valuation keeps the last known total; an explicit
+      # zero is still applied.
+      current_balance: total_balance[:amount].nil? ? current_balance : total_balance[:amount],
       institution_metadata: {
         name: institution_name,
         sync_status: data[:sync_status],
@@ -154,6 +161,12 @@ class SnaptradeAccount < ApplicationRecord
     data = Array(balances_data).map { |b| sdk_object_to_hash(b).with_indifferent_access }
 
     Rails.logger.info "SnaptradeAccount##{id} upsert_balances! - raw data: #{data.inspect}"
+
+    # When the account listing carried no balance currency, the stored currency
+    # is only a default; balances in a single currency identify the real one.
+    listed_currency = extract_currency_code(raw_payload.to_h.with_indifferent_access.dig(:balance, :total, :currency))
+    balance_currencies = data.filter_map { |entry| extract_currency_code(entry[:currency]) }.uniq
+    self.currency = balance_currencies.first if listed_currency.blank? && balance_currencies.one?
 
     # The primary entry (account currency → USD → first) stays in cash_balance;
     # the full set is persisted so the processor can surface non-primary-currency
