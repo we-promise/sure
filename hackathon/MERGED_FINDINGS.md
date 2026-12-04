@@ -23,6 +23,7 @@ Code links are relative to this file (`../app/...`). Arabic fatwas are marked **
 - **New money:**
   - Strictly, each new amount has its own hawl. Source: [en/16627 – Property gained during the year should have its Zakah paid at the end of the lunar year](https://www.islamweb.net/en/fatwa/16627/).
   - The recommended practical method is to pay on everything held on the anniversary of first reaching nisab. Source: [en/49483](https://www.islamweb.net/en/fatwa/49483/).
+  - Profit on your wealth follows that wealth's hawl; new income such as salary or rent starts its own, or may be paid with the rest on the first anniversary as early payment, which the majority allow. Source: [[AR] 140040 – كيف يزكي من له مال وأسهم وعروض تجارية](https://www.islamweb.net/ar/fatwa/140040/).
 - **Gregorian-year fallback (not used in v1).**
   - 2.577%: [en/134143 – Zakah on a restricted investment deposit in an Islamic bank](https://www.islamweb.net/en/fatwa/134143/).
   - 2.575%: [[AR] 411985 – أحكام من يدفع زكاته قبل الحول](https://www.islamweb.net/ar/fatwa/411985/).
@@ -32,7 +33,10 @@ Code links are relative to this file (`../app/...`). Arabic fatwas are marked **
   - Islamweb's adopted fatwa: [[AR] 422932 – هل يُقدّر نصاب العملات الورقية بالذهب أم بالفضة](https://www.islamweb.net/ar/fatwa/422932/).
   - Confirmed in English, which also says following the gold-only view is no sin: [en/470932](https://www.islamweb.net/en/fatwa/470932/).
 - **Older English fatwas prefer gold:** [en/92234 – Assessing the Nisaab of Bank Notes](https://www.islamweb.net/en/fatwa/92234/) and [en/86321 – Gold is the basis for the Zakah of cash](https://www.islamweb.net/en/fatwa/86321/). The app should show both values.
-- **Cash, gold, silver and trade goods are combined to reach nisab.** Sources: [en/81848 – Adding gold and silver together for Zakah](https://www.islamweb.net/en/fatwa/81848/), [en/401332 – Zakah Due on Cash, Gold and Silver](https://www.islamweb.net/en/fatwa/401332/).
+- **Cash, gold, silver and trade goods are combined to reach one nisab**, even when none reaches it alone. Zakah is 2.5% of the total.
+  - Cash, gold and silver: [en/401332 – Zakah Due on Cash, Gold and Silver](https://www.islamweb.net/en/fatwa/401332/) (*"they should all be added to the cash, and then 2.5 percent of the total amount must be paid"*, the majority view). Gold with silver: [en/81848 – Adding gold and silver together for Zakah](https://www.islamweb.net/en/fatwa/81848/), which notes that al-Shafi'i did not combine them. Neither fatwa covers trade goods.
+  - Trade goods, including shares held for trading, with cash: [[AR] 331138 – عروض التجارة تضم إلى النقود في الزكاة](https://www.islamweb.net/ar/fatwa/331138/): *"عروض التجارة، تضم إلى النقود في الزكاة، ويكمل كل منهما نصاب الآخر"* ("trade goods are added to cash, and each completes the other's nisab"); it quotes al-Mughni that there is no disagreement on this. Also [[AR] 484021 – ضم الأموال الزكوية بعضها إلى بعض وإخراج الزكاة منها إذا بلغت نصابا](https://www.islamweb.net/ar/fatwa/484021/) and [[AR] 140040 – كيف يزكي من له مال وأسهم وعروض تجارية](https://www.islamweb.net/ar/fatwa/140040/).
+- **The two fatwas differ on the gold nisab:** [en/81848](https://www.islamweb.net/en/fatwa/81848/) gives 85 g, [en/401332](https://www.islamweb.net/en/fatwa/401332/) gives 84 g. This report uses 85 g.
 - **Gold below 24k:** pure grams = grams × karat ÷ 24. Source: [en/401332](https://www.islamweb.net/en/fatwa/401332/).
 
 ### Debts you owe
@@ -190,10 +194,13 @@ Otherwise show "below nisab" or "estimate incomplete". Show interest to be given
 | 860 | ادفع الزكاة إذا كان المدين غير معسر ولا مماطل | https://www.islamweb.net/ar/fatwa/860/ |
 | 2861 | إذا كان للدائن مال عند المدين المعسر أو المماطل فعليه زكاة ماله عند قبضه لسنة واحدة | https://www.islamweb.net/ar/fatwa/2861/ |
 | 137557 | الأرباح تزكى بزكاة أصل المال (also covers not deducting interest owed) | https://www.islamweb.net/ar/fatwa/137557/ |
+| 140040 | كيف يزكي من له مال وأسهم وعروض تجارية | https://www.islamweb.net/ar/fatwa/140040/ |
+| 331138 | عروض التجارة تضم إلى النقود في الزكاة | https://www.islamweb.net/ar/fatwa/331138/ |
 | 364963 | إذا نقص المال عن النصاب قبل انتهاء الحول | https://www.islamweb.net/ar/fatwa/364963/ |
 | 411985 | أحكام من يدفع زكاته قبل الحول | https://www.islamweb.net/ar/fatwa/411985/ |
 | 422932 | هل يُقدّر نصاب العملات الورقية بالذهب أم بالفضة | https://www.islamweb.net/ar/fatwa/422932/ |
 | 441481 | حكم التعامل بالعملات الألكترونية | https://www.islamweb.net/ar/fatwa/441481/ |
+| 484021 | ضم الأموال الزكوية بعضها إلى بعض وإخراج الزكاة منها إذا بلغت نصابا | https://www.islamweb.net/ar/fatwa/484021/ |
 
 ### Islamweb article
 | ID | Title | URL |
