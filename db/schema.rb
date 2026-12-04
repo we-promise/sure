@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -68,11 +68,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.uuid "suggested_account_id"
     t.datetime "updated_at", null: false
     t.string "upload_status", default: "stored", null: false
+    t.uuid "uploader_id"
     t.index ["account_id", "period_start_on", "period_end_on"], name: "index_account_statements_on_account_period"
     t.index ["family_id", "checksum"], name: "index_account_statements_on_family_checksum"
     t.index ["family_id", "content_sha256"], name: "index_account_statements_on_family_content_sha256", unique: true, where: "(content_sha256 IS NOT NULL)"
     t.index ["family_id", "review_status"], name: "index_account_statements_on_family_review_status"
     t.index ["suggested_account_id", "review_status"], name: "index_account_statements_on_suggested_account_review"
+    t.index ["uploader_id"], name: "index_account_statements_on_uploader_id"
     t.check_constraint "account_last4_hint IS NULL OR char_length(account_last4_hint::text) <= 4", name: "chk_account_statements_account_last4_hint_length"
     t.check_constraint "account_name_hint IS NULL OR char_length(account_name_hint::text) <= 200", name: "chk_account_statements_account_name_hint_length"
     t.check_constraint "byte_size <= 26214400", name: "chk_account_statements_byte_size_max"
@@ -909,10 +911,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.string "provider_file_id"
     t.string "status", default: "pending", null: false
     t.datetime "updated_at", null: false
+    t.uuid "uploader_id"
     t.index ["account_id"], name: "index_family_documents_on_account_id"
     t.index ["family_id"], name: "index_family_documents_on_family_id"
     t.index ["provider_file_id"], name: "index_family_documents_on_provider_file_id"
     t.index ["status"], name: "index_family_documents_on_status"
+    t.index ["uploader_id"], name: "index_family_documents_on_uploader_id"
   end
 
   create_table "family_exports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3209,6 +3213,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
   add_foreign_key "account_statements", "accounts", column: "suggested_account_id", on_delete: :nullify
   add_foreign_key "account_statements", "accounts", on_delete: :nullify
   add_foreign_key "account_statements", "families", on_delete: :cascade
+  add_foreign_key "account_statements", "users", column: "uploader_id", on_delete: :nullify
   add_foreign_key "accounts", "families"
   add_foreign_key "accounts", "imports"
   add_foreign_key "accounts", "plaid_accounts"
@@ -3257,6 +3262,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
   add_foreign_key "eval_samples", "eval_datasets"
   add_foreign_key "family_documents", "accounts", on_delete: :nullify
   add_foreign_key "family_documents", "families"
+  add_foreign_key "family_documents", "users", column: "uploader_id", on_delete: :nullify
   add_foreign_key "family_exports", "families"
   add_foreign_key "family_merchant_associations", "families"
   add_foreign_key "family_merchant_associations", "merchants"

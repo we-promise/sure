@@ -72,7 +72,8 @@ class PdfImport < Import
       statement = AccountStatement.create_from_prepared_upload!(
         family: family,
         account: nil,
-        prepared_upload: AccountStatement.prepare_upload!(file)
+        prepared_upload: AccountStatement.prepare_upload!(file),
+        uploader: user
       )
 
       create_from_statement!(statement: statement, read_as:)

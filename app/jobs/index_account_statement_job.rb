@@ -3,19 +3,13 @@
 class IndexAccountStatementJob < ApplicationJob
   queue_as { Ai::Routes.queue_for(:embed) }
 
-  # uploader_id: whose AI switch allowed the upload; checked again here, as it may have been turned
-  # off while the job waited. A job queued without one predates the check.
-  def perform(statement_id, uploader_id = nil)
+  # legacy_uploader_id: carried by jobs queued before statements recorded their uploader.
+  def perform(statement_id, legacy_uploader_id = nil)
     statement = AccountStatement.find_by(id: statement_id)
     return unless statement
 
-    family = statement.family
-    uploader = User.find_by(id: uploader_id) if uploader_id.present?
-    return if uploader_id.present? && !statement.ai_indexing_allowed?(uploader)
-    return unless Ai.available?(:embed, family:)
-    # A job with no recorded uploader can't re-check their switch; with nobody in the family still
-    # opted in, sending the statement to a provider would ignore a later "AI off".
-    return if uploader.nil? && family.users.none?(&:ai_enabled?)
+    uploader = statement.uploader || (User.find_by(id: legacy_uploader_id) if legacy_uploader_id)
+    return unless statement.family.embedding_allowed_for?(uploader)
 
     return if statement.index_in_vector_store!
     return if statement.indexed_in_vector_store?
