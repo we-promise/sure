@@ -450,6 +450,8 @@ class Demo::Generator
       puts "   👛 Generating Apple Wallet transactions..."
       @financekit_generator.create_transactions!
 
+      Demo::ZakatGenerator.new(@marcus_savings, seed: seed).generate!
+
       puts "   ✅ Reconciling balances to target snapshot..."
       reconcile_balances!(family)
 
