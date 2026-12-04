@@ -1293,6 +1293,18 @@ class Family::DataImporter
                currency: data["currency"].presence || account.currency)
         .order(:id)
 
+      # An entry that already carries another source row's id is that row's
+      # booking: adopting it here would rewrite the id and leave the other row
+      # without its entry, so it would be inserted a second time. A booking
+      # without such an id is still eligible.
+      if (source_id = data.dig("extra", "moneymoney", "transaction_id")).present?
+        candidates = candidates
+          .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id " \
+                 "AND entries.entryable_type = 'Transaction'")
+          .where("transactions.extra->'moneymoney'->>'transaction_id' IS NULL " \
+                 "OR transactions.extra->'moneymoney'->>'transaction_id' = ?", source_id.to_s)
+      end
+
       found = []
       offset = 0
 

@@ -1360,6 +1360,31 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 1, result[:summary].dig("transactions", "skipped")
   end
 
+  # An entry already carrying another source row's MoneyMoney id is that row's
+  # booking. Adopting it here rewrote the id, so the other row's exact lookup
+  # missed and its booking was inserted a second time.
+  test "a heuristic match does not take an entry another booking already owns" do
+    account = @family.accounts.create!(
+      name: "Checking", currency: "USD", balance: 0, accountable: Depository.new
+    )
+    owned = account.entries.create!(
+      entryable: Transaction.new(extra: { "moneymoney" => { "transaction_id" => "other-row" } }),
+      date: Date.new(2024, 1, 15), amount: 10, currency: "USD", name: "Shop"
+    )
+    free = account.entries.create!(
+      entryable: Transaction.new, date: Date.new(2024, 1, 15), amount: 10,
+      currency: "USD", name: "Shop"
+    )
+    importer = Family::DataImporter.new(@family, build_ndjson([]))
+
+    candidates = importer.send(:unmatched_candidates, account,
+      { "date" => "2024-01-15", "amount" => "10", "currency" => "USD",
+        "extra" => { "moneymoney" => { "transaction_id" => "this-row" } } })
+
+    assert_equal [ free.id ], candidates.map(&:id)
+    assert_not_includes candidates, owned
+  end
+
   # The claimed-entry filter ran after LIMIT 21, so a page of already-matched
   # bookings ended the search: an adoptable candidate behind them was never seen
   # and the booking was imported a second time.
