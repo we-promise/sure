@@ -17,6 +17,7 @@ only when that environment work has been explicitly requested. In particular,
 | --- | --- |
 | Initial setup | `cp .env.local.example .env.local` (only if the file does not exist), then `bin/setup` |
 | Development processes | `bin/dev` (Rails, Sidekiq, Tailwind watcher) |
+| Live frontend preview | `npm run dev` (Vite in front of a running Rails development app) |
 | Rails console | `bin/rails console` |
 | Database preparation / migration | `bin/rails db:prepare` / `bin/rails db:migrate` |
 | Database rollback / seed | `bin/rails db:rollback` / `bin/rails db:seed` |
@@ -34,6 +35,19 @@ only when that environment work has been explicitly requested. In particular,
 Lookbook is mounted at `/design-system` outside production; see
 [`config/routes.rb`](../../config/routes.rb). Letter Opener supports development
 email previews. Use Docker/devcontainers where useful for consistent environments.
+
+## Live frontend preview with Vite
+
+Run `npm ci` once (Node 20.19+ or 22.12+), then `npm run dev`. Open
+`http://127.0.0.1:5173`. Vite forwards app requests to the existing Rails
+development server on port 3000. For a server on port 3001, run
+`$env:SURE_RAILS_PORT = '3001'; npm run dev` in PowerShell. Use a Rails server
+running from the same checkout so Rails renders your local edits.
+
+Vite updates Tailwind CSS in the browser and reloads pages after changes to
+Stimulus scripts, Rails templates, components, and translations. Rails still
+serves the import map and handles requests, data, and background jobs.
+The Rails test suite uses its existing backend and database setup.
 
 ## Before opening a pull request
 
