@@ -34,6 +34,11 @@ class AgentStartingPointTest < ActiveSupport::TestCase
   test "keeps the permission boundaries" do
     source = File.read(STARTING_POINT)
 
+    setup_reply = source.split(/^## MCP setup reply\r?$/, 2).fetch(1, "")
+    assert_match(/Start OAuth from the MCP client/, setup_reply)
+    assert_includes setup_reply, "OAuth grants read/write access (`read_write`)."
+    assert_match(/browser.*approve read\/write access on Sure's OAuth consent screen/, setup_reply)
+    assert_includes setup_reply, "Approving the connection does not approve future writes."
     assert_includes source, "review_transfer"
     assert_includes source, "preview_token"
     assert_includes source, "ask me to paste passwords, API keys, or tokens into chat"
@@ -58,5 +63,13 @@ class AgentStartingPointTest < ActiveSupport::TestCase
 
   test "plugin ships a byte-identical copy of the starting-point instructions" do
     assert_equal File.binread(STARTING_POINT), File.binread(PLUGIN_STARTING_POINT)
+  end
+
+  test "Codex plugin ships a literal default MCP endpoint" do
+    plugin = Rails.root.join("plugins/sure")
+    manifest = JSON.parse(File.read(plugin.join(".codex-plugin/plugin.json")))
+    config = JSON.parse(File.read(plugin.join(manifest.fetch("mcpServers"))))
+
+    assert_equal "http://localhost:3000/mcp", config.fetch("mcpServers").fetch("sure").fetch("url")
   end
 end

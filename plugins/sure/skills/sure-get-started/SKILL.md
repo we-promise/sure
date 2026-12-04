@@ -16,8 +16,8 @@ shows under "Give your agent a starting point":
 identical to `docs/agents/starting-point.md` in the Sure repo).
 
 1. Ask the user for their Sure instance URL, or use `http://localhost:3000`
-   (the default in this plugin's `.mcp.json`; override with `SURE_URL` for a
-   remote host) if they are running it locally. Drop any trailing slash.
+   for a default local install. Drop any trailing slash. See the
+   [`sure-mcp` skill](../sure-mcp/SKILL.md#connect) for setting the client's URL.
 2. Read [starting-point.md](starting-point.md) and replace every
    `{{base_url}}` with that URL.
 3. Follow the resulting instructions as written, including its limits:

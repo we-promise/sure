@@ -53,9 +53,10 @@ clients, and LLM agents. See [Sure Clients](docs/clients.md) for an overview.
 
 An agent-agnostic plugin marketplace at [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json) registers
 [`plugins/sure`](plugins/sure), with [agent skills](https://agentskills.io/) for self-hosting Sure, its [MCP server](docs/hosting/mcp.md)
-and the [REST API](docs/api/). The plugin's `.mcp.json` defaults to `http://localhost:3000/mcp`; set `SURE_URL` (no
-trailing slash) to target a remote instance. MCP clients that support OAuth sign in through Sure, and others can use
-`MCP_API_TOKEN`. Claude Code can also install via `claude plugin marketplace add we-promise/sure`.
+and the [REST API](docs/api/). The plugin defaults to `http://localhost:3000/mcp`. For a remote instance, run
+`codex mcp add sure --url https://sure.example.com/mcp` for Codex, or set `SURE_URL` to the instance URL in Claude Code
+without a trailing slash. MCP clients that support OAuth sign in through Sure, and others can use `MCP_API_TOKEN`.
+Claude Code can also install via `claude plugin marketplace add we-promise/sure`.
 The instructions for connecting an agent to your instance (MCP or `sure-cli`, permission limits, a first read-only check)
 are kept in [`docs/agents/starting-point.md`](docs/agents/starting-point.md) (also bundled in the plugin), which the
 skills use and the onboarding "Bring your own AI agent" step can render; see [`docs/agents`](docs/agents/README.md).

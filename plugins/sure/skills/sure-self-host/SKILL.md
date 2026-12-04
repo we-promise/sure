@@ -82,7 +82,8 @@ Once the instance is up and the first account exists, connect an assistant
 with the shared starting-point instructions in
 [starting-point.md](../sure-get-started/starting-point.md)
 (`sure-get-started` skill), using the instance URL you exposed above.
-Set `SURE_URL` to that URL so this plugin's `.mcp.json` targets it.
+Follow the [`sure-mcp` skill](../sure-mcp/SKILL.md#connect) to set the
+MCP URL for your client.
 
 ## Applying changes
 
