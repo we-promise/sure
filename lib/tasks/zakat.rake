@@ -34,3 +34,13 @@ namespace :zakat do
     puts "Seeded #{rows.size} demo prices from #{start} to #{Date.current}"
   end
 end
+
+namespace :zakat do
+  desc "Create six demo households (scenario1..6@zakat.local, password Password1!) covering hawl edge cases"
+  task scenarios: :environment do
+    Zakat::Scenarios.create_all!.each do |row|
+      puts "#{row[:number]}. #{row[:email]}  #{row[:title]}  →  #{row[:expected]}"
+    end
+    puts "Password for all: #{Zakat::Scenarios::PASSWORD}"
+  end
+end
