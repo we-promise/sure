@@ -1,23 +1,19 @@
-# Hanafi — research draft
-Candidate primary reference: Al-Kasani, Bada’i al-Sana’i, Book of Zakat. Exact passages and contemporary currency applications not independently verified.
+# Hanafi monetary zakat
 
-Research treatment of temporary nisab drops, debt deductions, jewelry and acquired wealth.
+The [comparison matrix](comparison_matrix.md) defines the supported classification cases and records the open asset cases.
 
-Common research baseline: monetary zakat is generally 2.5% for a qualifying lunar year; verify all conditions and exceptions before implementation.
+Ordinary fiat cash and ordinary current-account balances enter monetary assessment when the amount belongs to the person being assessed. The contemporary basis is [IIFA 21 (3/9), first clause](https://iifa-aifi.org/1679.html) and [IIFA 143 (1/16), first section (b)](https://iifa-aifi.org/ar/2171.html). For ownership see [Egyptian Dar al-Ifta 17543, discussion of full ownership across the four schools](https://www.dar-alifta.org/ar/fatwa/details/17543/). The attributable amount may be a fraction or a balance already assigned to that person in the snapshot.
 
-| Rule | Status |
-|---|---|
-| Nisab basis | Pending source verification; not implemented |
-| Hawl start/end | Pending source verification; not implemented |
-| Hawl interruption | Pending source verification; not implemented |
-| New wealth | Pending source verification; not implemented |
-| Debts | Pending source verification; not implemented |
-| Gold and silver | Pending source verification; not implemented |
-| Jewelry | Pending source verification; not implemented |
-| Investments | Pending source verification; not implemented |
-| Trade inventory | Pending source verification; not implemented |
-| Receivables | Pending source verification; not implemented |
-| Ownership | Pending source verification; not implemented |
-| Rate | Pending source verification; not implemented |
+## Nisab, hawl and acquisitions
 
-Do not present this draft as an authoritative ruling. Record edition, page, quotation, interpretation, reviewer and rule version before enabling each rule.
+For an existing nisab, same-kind independent acquisitions such as gifts join the original hawl. A temporary shortfall is assessed differently from loss of all relevant wealth. Review endpoints and complete depletion separately. [al-Kasani, Bada'i al-Sana'i, Zakat, conditions relating to wealth, hawl section](https://islamweb.net/ar/library/content/12/685).
+
+The reference metal, authority, dated price and currency policy for modern fiat nisab require team agreement. The assessment needs dated balances, acquisition dates and evidence distinguishing independent acquisitions from returns on existing wealth.
+
+## Debts and joint assessment
+
+A qualifying enforceable debt can prevent liability when it consumes nisab or takes the remainder below it. Confirm the kind and timing of the debt. [Egyptian Dar al-Ifta 15928, four-school comparison](https://dar-alifta.org/ar/fatwa/details/15928/).
+
+Joint balance attribution supplies a value for the person. The effect of pooling on a modern joint account remains `needs verification` for assessment. [Egyptian Dar al-Ifta 20437, discussion of khultah and quotations from al-Nawawi](https://www.dar-alifta.org/ar/Fatwa/Details/20437/).
+
+Savings products with unconfirmed terms, jewelry, property, shares, receivables and debt offsets have no production rule in the classifier. See the matrix for the data required to review them.
