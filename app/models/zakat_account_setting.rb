@@ -4,7 +4,7 @@ class ZakatAccountSetting < ApplicationRecord
   belongs_to :user
   belongs_to :account
 
-  validates :treatment, inclusion: { in: -> (_) { Zakat::AccountTreatment::TREATMENTS } }, allow_nil: true
+  validates :treatment, inclusion: { in: ->(_) { Zakat::AccountTreatment::TREATMENTS } }, allow_nil: true
   validates :zakatable_percent, :ownership_percent,
             numericality: { greater_than_or_equal_to: 0, less_than_or_equal_to: 100 }, allow_nil: true
   validates :annual_due_amount, numericality: { greater_than_or_equal_to: 0 }, allow_nil: true
