@@ -60,6 +60,7 @@ class Transfer::Creator
         transfer.fee_transactions << build_destination_fee_transaction
       end
       transfer.save!
+      transfer.apply_new_transfer_contribution_default!
       apply_tags!(transfer) if tag_ids.any?
     end
 
