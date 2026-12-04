@@ -1,0 +1,176 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "Accounts": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konton"
+          }
+        }
+      }
+    },
+    "net worth": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "nettoförmögenhet"
+          }
+        }
+      }
+    },
+    "+%lld more": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%lld till"
+          }
+        }
+      }
+    },
+    "Open Sure, then More → Home Screen Widget": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öppna Sure och sedan Mer → Hemskärmswidget"
+          }
+        }
+      }
+    },
+    "Couldn't reach your Sure server": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Det gick inte att nå din Sure-server"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Försök igen"
+          }
+        }
+      }
+    },
+    "Account Balances": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontosaldon"
+          }
+        }
+      }
+    },
+    "Your Sure account balances, refreshed automatically or with the refresh button.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dina Sure-kontosaldon, uppdaterade automatiskt eller med uppdateringsknappen."
+          }
+        }
+      }
+    },
+    "Refresh Sure balances": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uppdatera Sure-saldon"
+          }
+        }
+      }
+    },
+    "Shows your Sure account balances.": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visar dina Sure-kontosaldon."
+          }
+        }
+      }
+    },
+    "Show liabilities": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visa skulder"
+          }
+        }
+      }
+    },
+    "Show net worth": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Visa nettoförmögenhet"
+          }
+        }
+      }
+    },
+    "Checking": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lönekonto"
+          }
+        }
+      }
+    },
+    "Savings": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparkonto"
+          }
+        }
+      }
+    },
+    "Retirement": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pension"
+          }
+        }
+      }
+    },
+    "Credit Union": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bank"
+          }
+        }
+      }
+    },
+    "Brokerage": {
+      "localizations": {
+        "sv": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mäklare"
+          }
+        }
+      }
+    }
+  }
+}

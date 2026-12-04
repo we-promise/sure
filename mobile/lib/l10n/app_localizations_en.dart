@@ -1395,4 +1395,109 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get transactionsListSplitStatusUnknown =>
       'Couldn\'t check whether this transaction is split. Please try again.';
+
+  @override
+  String get moreWidget => 'Home Screen Widget';
+
+  @override
+  String get moreWidgetSubtitle => 'Let the widget refresh balances on its own';
+
+  @override
+  String get widgetSettingsTitle => 'Home Screen Widget';
+
+  @override
+  String get widgetSettingsSaveNotShared =>
+      'The key was saved, but the widget couldn\'t be updated. Try again.';
+
+  @override
+  String get widgetSettingsLoggedOutNotSaved =>
+      'You were logged out, so the key wasn\'t saved.';
+
+  @override
+  String get widgetSettingsSaveFailed =>
+      'Couldn\'t save the key on this device.';
+
+  @override
+  String get widgetSettingsSaved =>
+      'Saved. The widget will refresh on its own now.';
+
+  @override
+  String get widgetSettingsRemoveNotShared =>
+      'The widget couldn\'t be updated, so it may still use the old key. Try again.';
+
+  @override
+  String get widgetSettingsLoggedOutCleared =>
+      'You were logged out, so the widget data was already cleared.';
+
+  @override
+  String get widgetSettingsRemoveFailed =>
+      'Couldn\'t remove the key on this device. Try again.';
+
+  @override
+  String get widgetSettingsRemovedLoginKey =>
+      'Removed. The widget will keep refreshing using the API key you logged in with.';
+
+  @override
+  String get widgetSettingsRemovedNoRefresh =>
+      'Removed. The widget will only show balances from when you last opened the app.';
+
+  @override
+  String get widgetSettingsLoadFailed =>
+      'Couldn\'t read the widget settings on this device.';
+
+  @override
+  String get widgetSettingsHttpsOnly =>
+      'The widget can only reach this server over HTTPS. Plain HTTP works only for IP addresses, .local names and single-word hostnames such as http://myserver.';
+
+  @override
+  String get widgetSettingsInvalidUrl =>
+      'The server address isn\'t a valid http:// or https:// URL, so the widget can\'t connect to it.';
+
+  @override
+  String get widgetSettingsNoAppGroup =>
+      'This build can\'t reach the widget\'s shared storage (App Group). Reinstall it with the App Group entitlement.';
+
+  @override
+  String get widgetSettingsAutoRefresh => 'Auto refresh';
+
+  @override
+  String get widgetSettingsAutoRefreshWidgetKey =>
+      'On, using the widget API key';
+
+  @override
+  String get widgetSettingsAutoRefreshLoginKey =>
+      'On, using the API key you logged in with';
+
+  @override
+  String get widgetSettingsAutoRefreshOff => 'Off. Add an API key below';
+
+  @override
+  String get widgetSettingsServer => 'Server';
+
+  @override
+  String get widgetSettingsRemoveKey => 'Remove widget API key';
+
+  @override
+  String get widgetSettingsInstructions =>
+      'Create an API key with Read access in Sure on the web (Settings → API Keys) and paste it here. The widget uses it to refresh balances without opening the app.';
+
+  @override
+  String get widgetSettingsReplaceKey => 'Replace widget API key';
+
+  @override
+  String get widgetSettingsKey => 'Widget API key';
+
+  @override
+  String get widgetSettingsTestAndSave => 'Test and save';
+
+  @override
+  String get widgetSettingsKeyRejected => 'The server rejected this API key.';
+
+  @override
+  String widgetSettingsServerError(int status) {
+    return 'Server returned $status.';
+  }
+
+  @override
+  String get widgetSettingsUnreachable => 'Could not reach the server.';
 }
