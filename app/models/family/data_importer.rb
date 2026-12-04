@@ -1772,10 +1772,13 @@ class Family::DataImporter
         budget.assign_attributes(
           start_date: start_date,
           end_date: end_date,
-          budgeted_spending: data["budgeted_spending"]&.to_d,
-          expected_income: data["expected_income"]&.to_d,
           currency: data["currency"] || @family.currency
         )
+        # A source that leaves the top-level figures out says nothing about them.
+        # Assigning the blanks cleared the plan of a budget the import reuses for
+        # its period, which a first import into an existing family does.
+        budget.budgeted_spending = data["budgeted_spending"].to_d if data["budgeted_spending"].present?
+        budget.expected_income = data["expected_income"].to_d if data["expected_income"].present?
 
         budget.save!
         map_source!(:budgets, old_id, budget)
