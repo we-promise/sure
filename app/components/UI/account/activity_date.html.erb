@@ -46,12 +46,12 @@
         <% if item.is_a?(EntriesHelper::SplitGroup) %>
           <%= render "entries/split_group", split_group: item, view_ctx: "account" %>
         <% else %>
-          <%= render item, view_ctx: "account" %>
+          <%= helpers.render_entry_row(item, view_ctx: "account") %>
         <% end %>
       <% end %>
     <% else %>
       <% entries.each do |entry| %>
-        <%= render entry, view_ctx: "account" %>
+        <%= helpers.render_entry_row(entry, view_ctx: "account") %>
       <% end %>
     <% end %>
   </div>
