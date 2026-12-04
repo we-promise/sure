@@ -2,14 +2,14 @@ require "test_helper"
 
 class Zakat::CalculatorTest < ActiveSupport::TestCase
   AS_OF = Date.new(2026, 2, 17)
+  GOLD_PRICE = Money.new(100, "USD") # nisab = $8,500
 
   setup do
-    @nisab = Zakat::Nisab.new(metal: :gold, price_per_gram: Money.new(116, "USD"))
     @complete_hawl = Zakat::HawlTracker::Hawl.new(start_date: AS_OF - 354, end_date: AS_OF)
   end
 
   test "below nisab means nothing is due" do
-    calculator = build([ asset(9000) ])
+    calculator = build([ asset(8_000) ])
 
     assert_equal :below_nisab, calculator.status
     assert_equal Money.new(0, "USD"), calculator.due
@@ -17,11 +17,11 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
     assert_not calculator.due?
   end
 
-  test "exactly at nisab with a full hawl is due at 2.5 percent" do
-    calculator = build([ asset(9860) ])
+  test "exactly at nisab with a full hawl is due at 2.5 percent of net wealth" do
+    calculator = build([ asset(8_500) ])
 
     assert_equal :due, calculator.status
-    assert_equal Money.new(BigDecimal("246.5"), "USD"), calculator.due
+    assert_equal Money.new(BigDecimal("212.5"), "USD"), calculator.due
   end
 
   test "debts are subtracted before comparing with nisab" do
@@ -58,27 +58,46 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
     assert_includes calculator.steps.map(&:key), :no_hawl
   end
 
-  test "a solar rate is applied as given" do
-    calculator = build([ asset(10_000) ], rate: Zakat::Rules.rate_for(:solar))
+  test "a missing gold price withholds the estimate and says which price is missing" do
+    calculator = build([ asset(50_000) ], price: nil)
 
-    assert_equal BigDecimal("257.67"), calculator.due.amount.round(2)
+    assert_equal :missing_price, calculator.status
+    assert_nil calculator.due
+    assert_nil calculator.amount_if_due
+    assert_nil calculator.nisab
+    assert_equal "No gold price per gram in USD is recorded on or before February 17, 2026, so the estimate is withheld. Enter that price to see your Zakat.",
+                 calculator.steps.last.message
   end
 
-  test "lines in another currency are refused" do
-    assert_raises(ArgumentError) { build([ Zakat::Line.new(label: "Euro savings", amount: Money.new(100, "EUR"), kind: :asset, rule_key: :cash) ]) }
+  test "deferred options cannot be activated through the calculator" do
+    assert_raises(Zakat::Rules::DisabledOptionError) { build([ asset(1) ], calendar: :solar) }
+    assert_raises(Zakat::Rules::DisabledOptionError) { build([ asset(1) ], hawl_method: :hanafi) }
+    assert_raises(Zakat::Rules::DisabledOptionError) { build([ asset(1) ], nisab_metal: :silver) }
+    assert_raises(ArgumentError) { build([ asset(1) ], madhhab: :hanafi) }
   end
 
-  test "steps explain the result in order with the rule behind each one" do
+  test "amounts in another currency are refused" do
+    euro_line = Zakat::Line.new(label: "Euro savings", amount: Money.new(100, "EUR"), kind: :asset, rule_key: :cash)
+
+    assert_raises(ArgumentError) { build([ euro_line ]) }
+    assert_raises(ArgumentError) { build([ asset(1) ], price: Money.new(100, "EUR")) }
+  end
+
+  test "steps start with the rules in use, then explain the result with the rule behind each one" do
     calculator = build([ asset(12_000), asset(400), deduction(0) ])
 
-    assert_equal %i[assets_total deductions_total net nisab above_nisab hawl_complete due], calculator.steps.map(&:key)
-    assert_equal %w[R1 R10 R1 R1a R1 R1 R1b], calculator.steps.map(&:rule_id)
-    assert_equal "Nisab: 85 g of gold × $116.00 per gram = $9,860.00.", calculator.steps[3].message
+    assert_equal %i[calendar_in_use hawl_method_in_use nisab_metal_in_use assets_total deductions_total net nisab above_nisab hawl_complete due],
+                 calculator.steps.map(&:key)
+    assert_equal %w[R1b R1c R1a R1 R10 R1 R1a R1 R1 R1b], calculator.steps.map(&:rule_id)
+    assert_equal "Year: lunar year of 354 days, with Zakat at 2.5% of net zakatable wealth.", calculator.steps[0].message
+    assert_match(/Mālikī, Shāfiʿī and Ḥanbalī/, calculator.steps[1].message)
+    assert_equal "Nisab metal: gold, 85 g.", calculator.steps[2].message
+    assert_equal "Nisab: 85 g of gold × $100.00 per gram = $8,500.00.", calculator.steps[6].message
     assert_equal "Zakat due: $12,400.00 × 2.5% = $310.00.", calculator.steps.last.message
   end
 
   test "every step has an English message" do
-    [ build([ asset(500) ]), build([ asset(50_000) ]), build([ asset(50_000) ], hawl: nil),
+    [ build([ asset(500) ]), build([ asset(50_000) ]), build([ asset(50_000) ], hawl: nil), build([ asset(50_000) ], price: nil),
       build([ asset(50_000) ], hawl: Zakat::HawlTracker::Hawl.new(start_date: AS_OF, end_date: AS_OF + 354)) ].each do |calculator|
       calculator.steps.each do |step|
         assert_no_match(/translation missing/i, step.message, "#{step.key} has no English text")
@@ -93,8 +112,8 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
   end
 
   private
-    def build(lines, hawl: @complete_hawl, rate: Zakat::Rules.rate_for(:lunar))
-      Zakat::Calculator.new(lines: lines, nisab: @nisab, rate: rate, hawl: hawl, as_of: AS_OF)
+    def build(lines, hawl: @complete_hawl, price: GOLD_PRICE, **options)
+      Zakat::Calculator.new(lines: lines, price_per_gram: price, hawl: hawl, as_of: AS_OF, currency: "USD", **options)
     end
 
     def asset(amount)

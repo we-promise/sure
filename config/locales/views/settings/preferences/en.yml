@@ -68,3 +68,8 @@ en:
         preview:
           title: Enable preview features
           description: Opt in to in-progress features tagged preview or canary.
+        zakat:
+          basis_title: Rules Sure follows
+          description: Estimate the Zakat due on your accounts. Off by default; turn it on only if you pay Zakat.
+          future: Other schools of thought, a solar year and a silver nisab are planned. Ask a scholar you trust if your school differs.
+          title: Show Zakat

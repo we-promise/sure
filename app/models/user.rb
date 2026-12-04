@@ -1043,6 +1043,12 @@ class User < ApplicationRecord
     preferences&.dig("preview_features_enabled") == true
   end
 
+  # Zakat is a religious duty that not every user observes, so its surfaces
+  # stay hidden until the user turns them on in Settings → Preferences.
+  def zakat_enabled?
+    preferences&.dig("zakat_enabled") == true
+  end
+
   # The experimental Sankey comparison chart (and its feedback prompt) is
   # opt-in on top of preview features, so a user can keep preview features
   # enabled without a second chart rendering underneath the cash flow widget.

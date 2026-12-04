@@ -1,12 +1,23 @@
 ---
 en:
   zakat:
+    basis:
+      calendar:
+        lunar: A lunar year of 354 days, as in Sure's Zakat rules, with Zakat at 2.5% (one fortieth).
+        solar: A Gregorian year with the rate scaled to about 2.577%. Not available yet.
+      hawl_method:
+        hanafi: The Ḥanafī school checks nisab only on the first and last day of the year. Not available yet.
+        majority: The majority view of the Mālikī, Shāfiʿī and Ḥanbalī schools. Net zakatable wealth must stay at or above nisab every day of the year.
+      nisab_metal:
+        gold: Nisab is 85 g of gold, as in AAOIFI Sharīʿah Standard No. 35.
+        silver: Nisab is 595 g of silver. Not available yet.
     steps:
       above_nisab: Net wealth of %{net} is at or above the nisab of %{nisab}.
       assets_total:
         one: Zakatable assets from %{count} item add up to %{amount}.
         other: Zakatable assets from %{count} items add up to %{amount}.
       below_nisab: Net wealth of %{net} is below the nisab of %{nisab}.
+      calendar_in_use: 'Year: %{calendar} year of %{year_days} days, with Zakat at %{rate} of net zakatable wealth.'
       deductions_total:
         one: Debts that may be subtracted, from %{count} item, add up to %{amount}.
         other: Debts that may be subtracted, from %{count} items, add up to %{amount}.
@@ -14,10 +25,17 @@ en:
       due_when_hawl_completes: 'Not due yet. If net wealth stays the same until the hawl completes, Zakat will be %{net} × %{rate} = %{amount}.'
       hawl_complete: A full hawl has passed, from %{start_date} to %{end_date}.
       hawl_in_progress: The hawl started on %{start_date} and completes on %{end_date}, in %{days_left} days.
+      hawl_method_in_use: 'Hawl method: %{hawl_method}. A single day below nisab breaks the hawl, and a new one starts on the first day wealth reaches nisab again.'
+      missing_price: No %{metal} price per gram in %{currency} is recorded on or before %{date}, so the estimate is withheld. Enter that price to see your Zakat.
       net: 'Net zakatable wealth: %{assets} − %{deductions} = %{amount}.'
       nisab: 'Nisab: %{grams} g of %{metal} × %{price} per gram = %{amount}.'
+      nisab_metal_in_use: 'Nisab metal: %{metal}, %{grams} g.'
       no_hawl: No hawl has started, because net wealth has not been at or above the nisab.
       not_due: No Zakat is due, because net wealth is below the nisab.
     terms:
       gold: gold
+      hanafi: Ḥanafī
+      lunar: lunar
+      majority: majority view (Mālikī, Shāfiʿī and Ḥanbalī schools)
       silver: silver
+      solar: solar

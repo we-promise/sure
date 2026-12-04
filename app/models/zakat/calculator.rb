@@ -1,26 +1,52 @@
 # Works out Zakat from a list of lines on one date (R1, R1a, R1b, R10) and
 # keeps every step it took, in order, so the page can explain the result.
 #
+# This is the calculation entry point, so it refuses any calendar, hawl method
+# or nisab metal that Zakat::Rules has not enabled for this release.
+#
 # `hawl` is the Zakat::HawlTracker::Hawl that applies on `as_of`, or nil when
 # no hawl has started. Zakat is due only when the hawl has ended by `as_of`
-# and net wealth is at or above nisab. `amount_if_due` gives the projected
-# figure even while the hawl is still running.
+# and net wealth is at or above nisab; it is then the rate applied to the full
+# net zakatable wealth on `as_of`. `amount_if_due` gives the projected figure
+# while the hawl is still running.
+#
+# `price_per_gram` is the metal's price on or before `as_of`, in `currency`.
+# When it is nil the estimate is withheld: `status` is :missing_price, the
+# amounts are nil, and the steps say which price is missing.
 class Zakat::Calculator
-  attr_reader :lines, :nisab, :rate, :hawl, :as_of
+  attr_reader :lines, :price_per_gram, :hawl, :as_of, :currency, :calendar, :hawl_method, :nisab_metal
 
-  def initialize(lines:, nisab:, rate:, hawl:, as_of:)
+  def initialize(lines:, price_per_gram:, hawl:, as_of:, currency:, **options)
+    options = Zakat::Rules::DEFAULT_OPTIONS.merge(options)
+    unknown = options.keys - Zakat::Rules::DEFAULT_OPTIONS.keys
+    raise ArgumentError, "Unknown Zakat options: #{unknown.join(', ')}" if unknown.any?
+
+    @calendar = Zakat::Rules.ensure_enabled!(:calendar, options[:calendar])
+    @hawl_method = Zakat::Rules.ensure_enabled!(:hawl_method, options[:hawl_method])
+    @nisab_metal = Zakat::Rules.ensure_enabled!(:nisab_metal, options[:nisab_metal])
+
     @lines = lines
-    @nisab = nisab
-    @rate = rate.to_d
+    @price_per_gram = price_per_gram
     @hawl = hawl
     @as_of = as_of
+    @currency = Money::Currency.new(currency)
 
-    mismatched = lines.reject { |line| line.amount.currency == currency }
-    raise ArgumentError, "Zakat lines must be in #{currency.iso_code}: convert them first" if mismatched.any?
+    mismatched = lines.map(&:amount).push(price_per_gram).compact.reject { |money| money.currency == @currency }
+    raise ArgumentError, "Zakat amounts must be in #{@currency.iso_code}: convert them first" if mismatched.any?
   end
 
-  def currency
-    nisab.currency
+  def rate
+    Zakat::Rules.rate_for(calendar)
+  end
+
+  def nisab
+    return nil if price_per_gram.nil?
+
+    @nisab ||= Zakat::Nisab.new(metal: nisab_metal, price_per_gram: price_per_gram)
+  end
+
+  def missing_price?
+    nisab.nil?
   end
 
   def asset_lines
@@ -45,19 +71,24 @@ class Zakat::Calculator
   end
 
   def above_nisab?
-    net >= nisab.amount
+    !missing_price? && net >= nisab.amount
   end
 
   def hawl_complete?
     hawl.present? && as_of >= hawl.end_date
   end
 
-  # Zakat on today's net wealth, whether or not the hawl has ended yet.
+  # Zakat on today's net wealth, whether or not the hawl has ended yet. Nil
+  # while the price is missing.
   def amount_if_due
+    return nil if missing_price?
+
     above_nisab? ? net * rate : zero
   end
 
   def due
+    return nil if missing_price?
+
     due? ? amount_if_due : zero
   end
 
@@ -65,9 +96,11 @@ class Zakat::Calculator
     above_nisab? && hawl_complete?
   end
 
-  # :due, :below_nisab or :hawl_incomplete.
+  # :missing_price, :below_nisab, :hawl_incomplete or :due.
   def status
-    if !above_nisab?
+    if missing_price?
+      :missing_price
+    elsif !above_nisab?
       :below_nisab
     elsif !hawl_complete?
       :hawl_incomplete
@@ -77,18 +110,39 @@ class Zakat::Calculator
   end
 
   def steps
-    @steps ||= [
-      step(:assets_total, :due, amount: assets_total, count: asset_lines.size),
-      step(:deductions_total, :debts, amount: deductions_total, count: deduction_lines.size),
-      step(:net, :due, assets: assets_total, deductions: deductions_total, amount: net),
-      step(:nisab, :nisab, grams: nisab.grams, metal: nisab.metal, price: nisab.price_per_gram, amount: nisab.amount),
-      nisab_comparison_step,
-      hawl_step,
-      result_step
-    ]
+    @steps ||= rules_steps + totals_steps + result_steps
   end
 
   private
+    def rules_steps
+      [
+        step(:calendar_in_use, :rate, calendar: calendar, year_days: Zakat::Rules::LUNAR_YEAR_DAYS, rate: rate),
+        step(:hawl_method_in_use, :hawl_method, hawl_method: hawl_method),
+        step(:nisab_metal_in_use, :nisab, metal: nisab_metal, grams: Zakat::Rules.nisab_grams(nisab_metal))
+      ]
+    end
+
+    def totals_steps
+      [
+        step(:assets_total, :due, amount: assets_total, count: asset_lines.size),
+        step(:deductions_total, :debts, amount: deductions_total, count: deduction_lines.size),
+        step(:net, :due, assets: assets_total, deductions: deductions_total, amount: net)
+      ]
+    end
+
+    def result_steps
+      if missing_price?
+        return [ step(:missing_price, :nisab, metal: nisab_metal, date: as_of, currency: currency.iso_code) ]
+      end
+
+      [
+        step(:nisab, :nisab, grams: nisab.grams, metal: nisab.metal, price: nisab.price_per_gram, amount: nisab.amount),
+        nisab_comparison_step,
+        hawl_step,
+        outcome_step
+      ]
+    end
+
     def nisab_comparison_step
       key = above_nisab? ? :above_nisab : :below_nisab
       step(key, :due, net: net, nisab: nisab.amount)
@@ -104,7 +158,7 @@ class Zakat::Calculator
       end
     end
 
-    def result_step
+    def outcome_step
       case status
       when :due then step(:due, :rate, net: net, rate: rate, amount: due)
       when :hawl_incomplete then step(:due_when_hawl_completes, :rate, net: net, rate: rate, amount: amount_if_due)

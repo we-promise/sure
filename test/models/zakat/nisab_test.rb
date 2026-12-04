@@ -2,13 +2,19 @@ require "test_helper"
 
 class Zakat::NisabTest < ActiveSupport::TestCase
   test "gold nisab is 85 grams at the price per gram" do
-    nisab = Zakat::Nisab.new(metal: :gold, price_per_gram: Money.new(116, "USD"))
+    nisab = Zakat::Nisab.new(metal: :gold, price_per_gram: Money.new(100, "USD"))
 
     assert_equal 85, nisab.grams
-    assert_equal Money.new(9860, "USD"), nisab.amount
+    assert_equal Money.new(8500, "USD"), nisab.amount
   end
 
-  test "silver nisab is 595 grams at the price per gram" do
+  test "silver nisab cannot be used in this release" do
+    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Nisab.new(metal: :silver, price_per_gram: Money.new(1, "USD")) }
+  end
+
+  test "silver nisab is 595 grams once silver is enabled" do
+    Zakat::Rules.stubs(:enabled_options).returns(Zakat::Rules::AVAILABLE_OPTIONS)
+
     nisab = Zakat::Nisab.new(metal: "silver", price_per_gram: Money.new(BigDecimal("1.20"), "USD"))
 
     assert_equal :silver, nisab.metal

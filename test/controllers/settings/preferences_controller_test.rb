@@ -67,6 +67,39 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Enable preview features"
   end
 
+  test "zakat is off by default and the card names the rules Sure follows" do
+    user = users(:family_admin)
+    assert_not user.zakat_enabled?
+
+    get settings_preferences_url
+
+    assert_response :success
+    assert_includes response.body, "Show Zakat"
+    assert_select "input#user_zakat_enabled:not([checked])"
+    assert_includes response.body, "Mālikī, Shāfiʿī and Ḥanbalī"
+    assert_includes response.body, "85 g of gold"
+  end
+
+  test "update turns zakat on and off" do
+    user = users(:family_admin)
+
+    patch settings_preferences_url, params: { user: { zakat_enabled: "1" } }
+    assert_redirected_to settings_preferences_url
+    assert user.reload.zakat_enabled?
+
+    patch settings_preferences_url, params: { user: { zakat_enabled: "0" } }
+    assert_not user.reload.zakat_enabled?
+  end
+
+  test "turning zakat on leaves preview features as they were" do
+    user = users(:family_admin)
+
+    patch settings_preferences_url, params: { user: { zakat_enabled: "1" } }
+
+    assert user.reload.zakat_enabled?
+    assert_not user.preview_features_enabled?
+  end
+
   test "update toggles preview_features_enabled on" do
     user = users(:family_admin)
     assert_not user.preview_features_enabled?

@@ -9,8 +9,7 @@ class Zakat::Nisab
   attr_reader :metal, :price_per_gram
 
   def initialize(metal:, price_per_gram:)
-    @metal = metal.to_sym
-    Zakat::Rules.nisab_grams(@metal)
+    @metal = Zakat::Rules.ensure_enabled!(:nisab_metal, metal)
 
     raise MissingPriceError.new(@metal) unless price_per_gram.is_a?(Money) && price_per_gram.positive?
 

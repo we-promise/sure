@@ -4,17 +4,40 @@ This document is the single reference for the Zakat feature. Every rule the code
 ID (R1, R2, …). The code and the "How we calculated" panel link to these IDs so a user can check
 which rule produced a number and where that rule comes from.
 
-The feature gives an **estimate** from the records in Sure. It is not a fatwa. Where scholars
-differ, the user picks the opinion they follow, and the page always shows which one was used.
+The feature gives an **estimate** from the records in Sure. It is not a fatwa.
+
+## This release at a glance
+
+- **Off by default.** Zakat is a religious duty that not every Sure user observes, so each user
+  turns it on in **Settings → Preferences → Show Zakat**. Nothing about Zakat appears until they do.
+- **One combination of rules.** Where scholars differ, this release supports one choice and says
+  so on the settings card and at the top of every explanation:
+
+  | Choice | This release | Basis |
+  | --- | --- | --- |
+  | Year | **Lunar**, 354 days, Zakat at **2.5%** of the full net zakatable wealth on the assessment date | R1, R1b |
+  | Hawl method | **Majority**: net wealth must stay at or above each day's nisab | Mālikī, Shāfiʿī and Ḥanbalī schools (R1c) |
+  | Nisab | **Gold**, 85 g × the gold price per gram for that day | AAOIFI Sharīʿah Standard No. 35 (R1a) |
+
+  This is not one whole madhhab: the hawl rule is the majority (jumhūr) view of three schools, and
+  the nisab weight follows AAOIFI. The settings card says exactly this rather than naming a single
+  school.
+- **Deferred, not removed.** A solar year, the Ḥanafī hawl method and a silver nisab are written
+  and tested, but switched off in `Zakat::Rules::ENABLED_OPTIONS`. Any attempt to use them raises
+  `Zakat::Rules::DisabledOptionError`. Each can be enabled later by adding it to that list. See
+  [Future work](#future-work).
 
 ## Contents
 
+- [This release at a glance](#this-release-at-a-glance)
 - [Terms](#terms)
 - [Supported rules](#supported-rules)
 - [User settings and their defaults](#user-settings-and-their-defaults)
 - [How Sure accounts map to rules](#how-sure-accounts-map-to-rules)
 - [Assumptions](#assumptions)
+- [Edge cases and how they are handled](#edge-cases-and-how-they-are-handled)
 - [Not supported](#not-supported)
+- [Future work](#future-work)
 - [Sources](#sources)
 
 ## Terms
@@ -43,22 +66,25 @@ Zakat is due on the anniversary date when **net zakatable wealth is at or above 
 
 ### R1a. Nisab
 
-Nisab is **85 g of gold** or **595 g of silver**, valued in the family currency on the date being
-checked. The user picks which metal to use.
+Nisab is **85 g of gold** times the gold price per gram on the date being checked, in the
+currency of the assessment. (595 g of silver is supported in code but not enabled in this release.)
+If no gold price is recorded on or before that date, the estimate is **withheld**, and the page
+names the missing price and date instead of guessing.
 
 - Source: AAOIFI Sharīʿah Standard No. 35 (Zakah) gives 85 g of pure gold and 595 g of pure
   silver. These figures come from 20 mithqāl × 4.25 g and 200 dirhams × 2.975 g.
-- Why the choice: some bodies use the gold standard, others the silver standard (it is lower,
-  so more people pay). Some scholars use slightly different weights, such as 87.48 g and
-  612.36 g. We use the AAOIFI figures and say so on the page.
+- Why gold: one threshold keeps the first release simple and checkable. Some bodies use the
+  silver standard instead (it is lower, so more people pay); that is future work. Some scholars
+  use slightly different weights, such as 87.48 g; we use the AAOIFI figure and say so on the page.
 - Nisab is **dated**: each day is compared with the price of the metal on or before that day,
   not with today's price. This follows the "historical nisab" approach in Abdulkadir et al.
   (2026), which shows that using one present-day nisab for a past year gives wrong results.
 
 ### R1b. Rate
 
-- **2.5%** (one fortieth) of net zakatable wealth when the user uses a lunar anniversary.
-- **2.577%** when the user uses a solar (Gregorian) anniversary. The solar year is about 11 days
+- **2.5%** (one fortieth) of the **full** net zakatable wealth on the assessment date, on a lunar
+  year. This is the only rate enabled in this release.
+- Not enabled yet: **2.577%** for a solar (Gregorian) anniversary. The solar year is about 11 days
   longer, so the rate is scaled by 365.2425 / 354.367.
 - Source for 2.5%: Sunan Abi Dawud 1573 (half a dinar on twenty dinars = 1/40).
 - Source for 2.577%: the solar-year adjustment (add 11/354 to the rate) accepted by the
@@ -67,13 +93,13 @@ checked. The user picks which metal to use.
 
 ### R1c. Hawl method (user choice)
 
-Wealth can go up and down during the year. Scholars differ on what that does to the hawl. The
-user picks one of two methods.
+Wealth can go up and down during the year. Scholars differ on what that does to the hawl. This
+release uses the **Majority** method only; the Ḥanafī method is built but not enabled.
 
 | Method | Rule | Who holds it |
 | --- | --- | --- |
-| **Majority** (default) | Net wealth must stay at or above nisab **every day** of the hawl. If it falls below nisab on any day, the hawl stops. A new hawl starts on the next day it is at or above nisab again. | Mālikī, Shāfiʿī and Ḥanbalī schools, as reported by al-Nawawī in *Fiqh al-Sunnah* (Sabiq). Also the "continuous possession" model of Abdulkadir et al. (2026). |
-| **Ḥanafī** | Only the **first and last day** of the hawl are checked. A dip below nisab in between does not matter. If net wealth falls to **zero or below**, the hawl stops and starts again. | Abū Ḥanīfah, as reported in *Fiqh al-Sunnah* and in Ḥanafī fatwas (Islamic Portal, Mufti Online). |
+| **Majority** (enabled) | Net wealth must stay at or above that day's nisab **every day** of the hawl. If it falls below nisab on any day, even by one unit of currency, the hawl stops. A new 354-day hawl starts on the first day it is at or above nisab again. | Mālikī, Shāfiʿī and Ḥanbalī schools, as reported by al-Nawawī in *Fiqh al-Sunnah* (Sabiq). Also the "continuous possession" model of Abdulkadir et al. (2026). |
+| **Ḥanafī** (not enabled yet) | Only the **first and last day** of the hawl are checked. A dip below nisab in between does not matter. If net wealth falls to **zero or below**, the hawl stops and starts again. | Abū Ḥanīfah, as reported in *Fiqh al-Sunnah* and in Ḥanafī fatwas (Islamic Portal, Mufti Online). |
 
 Sure keeps a balance for every account for every day, so the Majority method can be checked
 exactly, which a simple yearly calculator cannot do. A change in the nisab price can also stop a
@@ -182,18 +208,19 @@ balances already show that.
 
 ## User settings and their defaults
 
-| Setting | Choices | Default |
+| Setting | Choices in this release | Default |
 | --- | --- | --- |
+| Show Zakat (per user, Settings → Preferences) | On or Off | **Off** |
 | Zakat anniversary date | Any date | None. The user must set one. |
-| Calendar | Lunar (2.5%) or Solar (2.577%) | Lunar |
-| Nisab metal | Gold (85 g) or Silver (595 g) | Silver |
-| Hawl method | Majority or Ḥanafī | Majority |
+| Calendar | **Lunar (2.5%) only**. Solar (2.577%) is future work. | Lunar |
+| Nisab metal | **Gold (85 g) only**. Silver (595 g) is future work. | Gold |
+| Hawl method | **Majority only**. Ḥanafī is future work. | Majority |
 | Jewellery | Exempt or Zakatable | Exempt |
 | Debts | Twelve months, Full or None | Twelve months |
-| Metal price per gram | Entered by the user, by date | None. The page asks for it. |
+| Gold price per gram | Entered by the user, by date | None. The estimate is withheld until one exists. |
 | Treatment per account | See the next table | Auto |
 
-The defaults are chosen so that, when unsure, the estimate errs on the side of paying.
+Where a choice remains, the default errs on the side of paying.
 
 ## How Sure accounts map to rules
 
@@ -223,10 +250,30 @@ The "Auto" treatment uses this table. The user can change any account.
   does it.
 - Amounts in other currencies are converted to the family currency using the exchange rate of
   **the day being checked**, not today's rate.
-- Metal prices come from the user (or, later, a price provider). They are the only outside data
-  used.
+- The gold price per gram comes from the user, by date (later, possibly a price provider). It is
+  the only outside data used. Without one, the estimate is withheld rather than guessed.
 - Zakat results are **not stored**. They are worked out from the records each time the page is
   opened, so they always follow added, edited, deleted and imported entries, including old ones.
+
+## Edge cases and how they are handled
+
+Each case below has a test in `test/models/zakat/`.
+
+| Case | What happens |
+| --- | --- |
+| Net wealth exactly equal to nisab | Counts as reaching nisab ("at or above"). With gold at $100/g, exactly $8,500 for 354 days gives $212.50 due. |
+| The day before the hawl ends | Nothing is due yet; the page shows the projected amount and the days left. |
+| Wealth one unit below nisab for one day (for example $8,499) | The hawl breaks. A new 354-day hawl starts on the recovery date. |
+| Wealth falls to zero or into debt | The hawl breaks, the same as any day below nisab. |
+| Debts larger than assets | Net wealth is negative and shown as such; Zakat is never negative. |
+| Gold price rises above the user's wealth for a day | That day's nisab is higher, so the hawl breaks (Abdulkadir et al., 2026). |
+| No gold price on or before a date | Tracking stops on that date and the estimate is withheld. The page names the missing price, currency and date. |
+| A gold price entered before the period starts | Used until a newer price is entered. |
+| A day with no balance or price row | The last known value carries forward, as on Sure's balance sheet. |
+| Amounts in another currency | Refused by the calculator; they must be converted at the date being checked first. |
+| A hawl ends on the assessment date | Zakat is due on that date, and a new hawl starts the same day. |
+| Wealth grows during the year | The rate applies to the full net wealth on the assessment date (R11), not to the starting amount. |
+| A caller asks for the solar year, Ḥanafī method or silver nisab | Refused with `Zakat::Rules::DisabledOptionError`. |
 
 ## Not supported
 
@@ -242,6 +289,15 @@ These cases are listed on the Zakat page as well.
   instead (R5).
 - More than one Zakat payer in a family.
 - Choosing who receives Zakat (the eight categories in Qurʾān 9:60).
+
+## Future work
+
+- **Other schools of thought.** Let each user choose their madhhab and apply its rules together:
+  the Ḥanafī hawl method (built), a silver nisab (built), and the Shāfiʿī view on debts (R10).
+  Enabling a built option is a change to `Zakat::Rules::ENABLED_OPTIONS` plus a settings choice.
+- **Solar anniversary** at 2.577% (built).
+- **Automatic gold and silver prices** from a price provider instead of manual entry.
+- **Per-person Zakat** inside one family, for members who pay separately.
 
 ## Sources
 

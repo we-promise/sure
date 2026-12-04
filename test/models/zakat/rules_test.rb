@@ -25,6 +25,38 @@ class Zakat::RulesTest < ActiveSupport::TestCase
     assert_raises(ArgumentError) { Zakat::Rules.rate_for(:julian) }
   end
 
+  test "this release enables only the lunar calendar, majority method and gold nisab" do
+    assert_equal({ calendar: %i[lunar], hawl_method: %i[majority], nisab_metal: %i[gold] }, Zakat::Rules.enabled_options)
+    assert_equal({ calendar: :lunar, hawl_method: :majority, nisab_metal: :gold }, Zakat::Rules::DEFAULT_OPTIONS)
+  end
+
+  test "enabled options pass and come back as symbols" do
+    assert_equal :lunar, Zakat::Rules.ensure_enabled!(:calendar, "lunar")
+    assert_equal :majority, Zakat::Rules.ensure_enabled!(:hawl_method, :majority)
+    assert_equal :gold, Zakat::Rules.ensure_enabled!("nisab_metal", :gold)
+  end
+
+  test "deferred options are known but cannot be enabled" do
+    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Rules.ensure_enabled!(:calendar, :solar) }
+    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Rules.ensure_enabled!(:hawl_method, :hanafi) }
+    assert_raises(Zakat::Rules::DisabledOptionError) { Zakat::Rules.ensure_enabled!(:nisab_metal, :silver) }
+  end
+
+  test "unknown options and values are rejected" do
+    assert_raises(ArgumentError) { Zakat::Rules.ensure_enabled!(:calendar, :julian) }
+    assert_raises(ArgumentError) { Zakat::Rules.ensure_enabled!(:madhhab, :hanafi) }
+  end
+
+  test "every option has a translated basis naming its school or standard" do
+    Zakat::Rules::AVAILABLE_OPTIONS.each do |option, values|
+      values.each do |value|
+        assert_no_match(/translation missing/i, Zakat::Rules.basis(option, value), "#{option}.#{value} has no basis text")
+      end
+    end
+
+    assert_match(/Mālikī, Shāfiʿī and Ḥanbalī/, Zakat::Rules.basis(:hawl_method, :majority))
+  end
+
   test "every rule key points to a section that exists in RULES.md" do
     headings = Rails.root.join(Zakat::Rules::RULES_DOC_PATH).read.scan(/^### (.+)$/).flatten
     anchors = headings.map { |heading| github_anchor(heading) }
