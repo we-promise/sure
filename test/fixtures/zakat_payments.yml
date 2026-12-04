@@ -1,0 +1,7 @@
+march_2026:
+  family: dylan_family
+  paid_on: 2026-03-05
+  amount: 250
+  currency: USD
+  hawl_due_date: 2026-03-01
+  note: Paid through the local mosque

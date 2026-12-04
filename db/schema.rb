@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_100300) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3172,6 +3172,60 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.index ["status"], name: "index_wise_items_on_status"
   end
 
+  create_table "zakat_account_settings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "account_id", null: false
+    t.datetime "created_at", null: false
+    t.text "note"
+    t.string "treatment", default: "auto", null: false
+    t.datetime "updated_at", null: false
+    t.decimal "zakatable_percent", precision: 5, scale: 2
+    t.index ["account_id"], name: "index_zakat_account_settings_on_account_id", unique: true
+    t.check_constraint "treatment::text = ANY (ARRAY['auto'::character varying::text, 'cash'::character varying::text, 'gold_silver'::character varying::text, 'jewelry'::character varying::text, 'trade_goods'::character varying::text, 'investment_full'::character varying::text, 'investment_partial'::character varying::text, 'retirement_accessible'::character varying::text, 'personal_use'::character varying::text, 'rental'::character varying::text, 'exempt'::character varying::text, 'debt_short_term'::character varying::text, 'debt_long_term'::character varying::text])", name: "chk_zakat_account_settings_treatment_enum"
+    t.check_constraint "zakatable_percent IS NULL OR zakatable_percent >= 0::numeric AND zakatable_percent <= 100::numeric", name: "chk_zakat_account_settings_percent_range"
+  end
+
+  create_table "zakat_metal_prices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.datetime "created_at", null: false
+    t.string "currency", null: false
+    t.date "date", null: false
+    t.uuid "family_id", null: false
+    t.string "metal", null: false
+    t.decimal "price_per_gram", precision: 19, scale: 4, null: false
+    t.string "source", default: "manual", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "date", "metal", "currency"], name: "index_zakat_metal_prices_unique_per_day", unique: true
+    t.index ["family_id", "metal", "date"], name: "index_zakat_metal_prices_lookup"
+    t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying::text, 'silver'::character varying::text])", name: "chk_zakat_metal_prices_metal_enum"
+    t.check_constraint "price_per_gram > 0::numeric", name: "chk_zakat_metal_prices_price_positive"
+    t.check_constraint "source::text = ANY (ARRAY['manual'::character varying::text, 'provider'::character varying::text])", name: "chk_zakat_metal_prices_source_enum"
+  end
+
+  create_table "zakat_payments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.datetime "created_at", null: false
+    t.string "currency", null: false
+    t.uuid "family_id", null: false
+    t.date "hawl_due_date"
+    t.text "note"
+    t.date "paid_on", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "hawl_due_date"], name: "index_zakat_payments_on_family_id_and_hawl_due_date"
+    t.index ["family_id", "paid_on"], name: "index_zakat_payments_on_family_id_and_paid_on"
+    t.check_constraint "amount > 0::numeric", name: "chk_zakat_payments_amount_positive"
+  end
+
+  create_table "zakat_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.date "anniversary_date"
+    t.datetime "created_at", null: false
+    t.string "debt_rule", default: "twelve_months", null: false
+    t.uuid "family_id", null: false
+    t.string "jewelry_rule", default: "exempt", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_zakat_profiles_on_family_id", unique: true
+    t.check_constraint "debt_rule::text = ANY (ARRAY['twelve_months'::character varying::text, 'full'::character varying::text, 'none'::character varying::text])", name: "chk_zakat_profiles_debt_rule_enum"
+    t.check_constraint "jewelry_rule::text = ANY (ARRAY['exempt'::character varying::text, 'zakatable'::character varying::text])", name: "chk_zakat_profiles_jewelry_rule_enum"
+  end
+
   add_foreign_key "account_providers", "accounts", on_delete: :cascade
   add_foreign_key "account_shares", "accounts"
   add_foreign_key "account_shares", "users"
@@ -3385,4 +3439,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
   add_foreign_key "weekly_cleanup_runs", "users", on_delete: :cascade
   add_foreign_key "wise_accounts", "wise_items", on_delete: :cascade
   add_foreign_key "wise_items", "families"
+  add_foreign_key "zakat_account_settings", "accounts", on_delete: :cascade
+  add_foreign_key "zakat_metal_prices", "families", on_delete: :cascade
+  add_foreign_key "zakat_payments", "families", on_delete: :cascade
+  add_foreign_key "zakat_profiles", "families", on_delete: :cascade
 end
