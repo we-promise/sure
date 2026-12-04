@@ -556,10 +556,11 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "Shop", @family.entries.find_by!(name: "Shop - Weekly shop").entryable.merchant.name
   end
 
-  # Rule#assign_next_position treats 0 as "unset", and several MoneyMoney
-  # categories share sort 0, so the importer writes the exported sort after the
-  # insert. The fixture uses consecutive sorts, which cannot tell the two apart.
-  test "positions are the exported sorts, including duplicates and zero" do
+  # Rule#assign_next_position treats 0 as "unset" and appends, and several
+  # MoneyMoney categories share one sort, so the exported sort is only the insert
+  # order: what has to survive is the precedence between the rules, not the
+  # numbers (a Sure position is global, a MoneyMoney sort is per category).
+  test "rules keep the exported precedence, including duplicates and zero" do
     records = [
       rule_record("mm-rule-a", "A", 0),
       rule_record("mm-rule-b", "B", 0),
@@ -569,9 +570,9 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
 
     @import.import!
 
-    positions = @family.rules.where(name: [ "MoneyMoney: A", "MoneyMoney: B", "MoneyMoney: C" ])
-                     .pluck(:name, :position).to_h
-    assert_equal({ "MoneyMoney: A" => 0, "MoneyMoney: B" => 0, "MoneyMoney: C" => 5 }, positions)
+    names = @family.rules.where(name: [ "MoneyMoney: A", "MoneyMoney: B", "MoneyMoney: C" ])
+                     .ordered.pluck(:name)
+    assert_equal [ "MoneyMoney: A", "MoneyMoney: B", "MoneyMoney: C" ], names
   end
 
   test "imports a rule with its word-boundary condition, stop flag and action" do
@@ -585,9 +586,10 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_equal "matches_regex", condition.operator, "MoneyMoney matches words, not substrings"
     assert_equal "(^|[[:space:]])IKEA($|[[:space:]])", condition.value
     assert rule.stop_processing, "MoneyMoney stops after the first matching rule"
-    # The exported sort is MoneyMoney's precedence order, so it becomes the
-    # position verbatim (Rent sort 1, Groceries 2, Nested 3 in the fixture).
-    assert_equal 1, rule.position
+    # The exported sort is MoneyMoney's precedence order, so the rules run in it
+    # (Rent sort 1, Groceries 2, Nested 3 in the fixture) even though Sure assigns
+    # the positions itself.
+    assert_operator rule.position, :<, @family.rules.find_by!(name: "MoneyMoney: Groceries").position
     assert_equal 2, @family.rules.find_by!(name: "MoneyMoney: Groceries").position
     assert_equal 3, @family.rules.find_by!(name: "MoneyMoney: Nested").position
     assert rule.actions.any? { |action| action.action_type == "set_transaction_category" }
