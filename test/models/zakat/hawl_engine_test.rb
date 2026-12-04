@@ -118,6 +118,21 @@ class Zakat::HawlEngineTest < ActiveSupport::TestCase
     assert_equal START + 708, outcome.running.end_date
   end
 
+  test "two unbroken years starting on the first data day still flag the estimated start" do
+    outcome = run_engine(series(days: 708) { 10_000 }, mode: :continuous)
+
+    assert_equal :due, outcome.status
+    assert_equal START + 354, outcome.completed.start
+    assert_includes outcome.warnings, :missing_history
+  end
+
+  test "a year that starts after a dip is not flagged as estimated" do
+    outcome = run_engine(series(days: 300) { |i| i == 20 ? 1_000 : 10_000 }, mode: :continuous)
+
+    assert_equal START + 21, outcome.running.start
+    assert_empty outcome.warnings
+  end
+
   test "as_of ignores later days" do
     days = series(days: 500) { 10_000 }
 
