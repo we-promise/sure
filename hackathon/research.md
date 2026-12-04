@@ -4,7 +4,7 @@ Which assets count toward zakah, which don't, and which need review, following I
 
 The "Sure account type" column names the account type the asset usually sits in (`Accountable::TYPES`, `app/models/concerns/accountable.rb`). Sure can't tell intention on its own: an `Investment` account may hold trading shares, long-term shares or a pension, and a `Property` may be a home or land for resale, so the user has to tag those accounts.
 
-Cash, gold, silver and trade goods are added together to reach nisab ([en/81848](https://www.islamweb.net/en/fatwa/81848/), [en/401332](https://www.islamweb.net/en/fatwa/401332/)). The rate is 2.5% of the whole net amount, not just the part above nisab ([en/470932](https://www.islamweb.net/en/fatwa/470932/)).
+Cash, gold, silver and trade goods are added together to reach one nisab: cash, gold and silver ([en/401332](https://www.islamweb.net/en/fatwa/401332/), [en/81848](https://www.islamweb.net/en/fatwa/81848/)); trade goods, including shares held for trading, with cash ([[AR] 331138](https://www.islamweb.net/ar/fatwa/331138/), [[AR] 484021](https://www.islamweb.net/ar/fatwa/484021/), [[AR] 140040](https://www.islamweb.net/ar/fatwa/140040/)). The rate is 2.5% of the whole net amount, not just the part above nisab ([en/470932](https://www.islamweb.net/en/fatwa/470932/)).
 
 ## Zakatable
 
