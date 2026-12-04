@@ -380,12 +380,12 @@ class Family::DataImporter
       # A value its column cannot hold is dropped, so it does not fail the whole import.
       if accountable.is_a?(CreditCard)
         %w[available_credit apr annual_fee].each do |attribute|
-          accountable[attribute] = nil if accountable[attribute] && accountable[attribute].abs >= CreditCard::CREDIT_LIMIT_CEILING
+          accountable[attribute] = nil if credit_card_readings(accountable, attribute).any? { |value| value.abs >= CreditCard::CREDIT_LIMIT_CEILING }
         end
       end
 
       # A limit the card would refuse is dropped, so it does not fail the whole import.
-      if accountable.is_a?(CreditCard) && accountable.credit_limit && !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(accountable.credit_limit)
+      if accountable.is_a?(CreditCard) && credit_card_readings(accountable, "credit_limit").any? { |value| !(0...CreditCard::CREDIT_LIMIT_CEILING).cover?(value) }
         accountable.credit_limit = nil
       end
 
@@ -408,6 +408,15 @@ class Family::DataImporter
       if accountable.is_a?(Loan) && schedule.is_a?(Hash)
         accountable.rate_changes = schedule.map { |date, rate| { "effective_date" => date, "rate" => rate } }
       end
+    end
+
+    # A card detail as stored, and as its numericality validation reads it:
+    # through Float rounded to the column's scale, which can carry a string
+    # the decimal cast kept in range up to the bound.
+    def credit_card_readings(card, attribute)
+      return [] if card[attribute].nil?
+
+      [ card[attribute], Float(card.read_attribute_before_type_cast(attribute).to_s).round(2) ]
     end
 
     def import_accounts(records)

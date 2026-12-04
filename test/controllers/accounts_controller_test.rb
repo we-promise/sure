@@ -2039,6 +2039,33 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "credit card overview shows no unknown minimum when the bank reports none and the statement is unknown" do
+    sign_in users(:family_admin)
+    account = accounts(:credit_card)
+    account.credit_card.update!(statement_close_day: 10, due_day: 26, minimum_payment_percent: 2, minimum_payment_floor: 20)
+    plaid_account = plaid_items(:one).plaid_accounts.create!(
+      name: "Plaid Card", plaid_id: "acc_overview_zero", plaid_type: "credit", plaid_subtype: "credit card", currency: "USD", current_balance: 1000
+    )
+    AccountProvider.create!(account: account, provider: plaid_account)
+
+    travel_to Date.new(2026, 10, 16) do
+      account.entries.create!(
+        name: "Foreign charge", date: Date.new(2026, 9, 20), amount: 500, currency: "EUR",
+        entryable: Transaction.new
+      )
+
+      get account_url(account, tab: "overview")
+      assert_select "[data-testid='statement-minimum']", text: /#{I18n.t("credit_cards.tabs.overview.unknown")}/, count: 1
+
+      account.credit_card.enrich_attribute(:minimum_payment, 0, source: "plaid", ignore_locks: true,
+                                           metadata: { "last_statement_issue_date" => "2026-10-10" })
+      get account_url(account, tab: "overview")
+
+      assert_response :success
+      assert_select "[data-testid='statement-minimum']", count: 0
+    end
+  end
+
   test "credit card overview hides the minimum warning when minimum payment is blank" do
     sign_in users(:family_admin)
     account = accounts(:credit_card)

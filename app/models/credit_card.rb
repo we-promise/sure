@@ -411,10 +411,10 @@ class CreditCard < ApplicationRecord
       issued_on = enrichment.metadata&.dig("last_statement_issue_date")
       return false if issued_on.blank?
 
+      issued = Date.parse(issued_on.to_s)
       last_close = last_statement_close_date(as_of: as_of)
       return true if last_close.nil?
 
-      issued = Date.parse(issued_on.to_s)
       issued >= last_close - STATEMENT_CLOSE_TOLERANCE_DAYS &&
         issued < close_after(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS
     rescue Date::Error
@@ -668,6 +668,9 @@ class CreditCard < ApplicationRecord
 
         return scoped.where(date: ..last_day).none? ? [ 0, 0 ] : nil
       end
+
+      # The same gap when the records start part-way through the cycle.
+      return nil if carried.nil? && !records.key?(first_day) && printed_closing_balance(first_day - 1)&.positive?
 
       carried ||= 0
       through_last_day = 0
