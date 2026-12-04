@@ -1,0 +1,53 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-4">
+  <p class="text-sm text-secondary"><%= t(".description") %></p>
+
+  <% if Current.user.admin? %>
+    <%= render DS::Card.new do %>
+      <h2 class="text-sm font-medium text-primary mb-3"><%= t(".manual_title") %></h2>
+      <%= styled_form_with model: @metal_price, url: zakat_metal_prices_path, class: "grid gap-3 md:grid-cols-4 items-end" do |form| %>
+        <%= form.select :metal, Zakat::MetalPrice::METALS.map { |m| [ t(".metals.#{m}"), m ] }, { label: t(".metal") } %>
+        <%= form.date_field :date, label: t(".date"), required: true %>
+        <%= form.number_field :price_per_gram, label: t(".price_per_gram"), min: 0, step: "any", required: true %>
+        <%= form.text_field :currency, label: t(".currency"), required: true %>
+        <div class="md:col-span-4">
+          <%= render DS::Button.new(text: t(".save"), type: "submit") %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Card.new do %>
+    <% if @prices.any? %>
+      <table class="w-full text-sm">
+        <thead class="text-xs text-secondary uppercase">
+          <tr>
+            <th class="text-left py-2"><%= t(".date") %></th>
+            <th class="text-left py-2"><%= t(".metal") %></th>
+            <th class="text-right py-2"><%= t(".price_per_gram") %></th>
+            <th class="text-left py-2 pl-4"><%= t(".source") %></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @prices.each do |price| %>
+            <tr class="border-t border-primary">
+              <td class="py-2 text-primary"><%= l(price.date) %></td>
+              <td class="py-2 text-primary"><%= t(".metals.#{price.metal}") %></td>
+              <td class="py-2 text-right tabular-nums text-primary"><%= Money.new(price.price_per_gram, price.currency).format(precision: 2) %></td>
+              <td class="py-2 pl-4 text-secondary"><%= t(".sources.#{price.source}") %></td>
+              <td class="py-2 text-right">
+                <% if price.family_id == Current.family.id && Current.user.admin? %>
+                  <%= render DS::Button.new(text: t(".delete"), variant: :ghost, size: :sm, href: zakat_metal_price_path(price), method: :delete) %>
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% else %>
+      <%= render DS::EmptyState.new(icon: "coins", title: t(".empty_title"), description: t(".empty_description")) %>
+    <% end %>
+  <% end %>
+</div>

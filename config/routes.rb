@@ -515,6 +515,11 @@ Rails.application.routes.draw do
     end
   end
 
+  namespace :zakat do
+    resources :metal_prices, only: %i[index create destroy]
+    resources :payments, only: %i[index create destroy]
+  end
+
   resources :goals do
     member do
       patch :pause

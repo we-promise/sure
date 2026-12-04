@@ -1,0 +1,50 @@
+---
+en:
+  zakat:
+    metal_prices:
+      index:
+        title: Gold and silver prices
+        description: Nisab is worked out from these prices. Market prices are fetched daily; a price you enter for a day replaces the market price for your family.
+        manual_title: Enter a local price
+        metal: Metal
+        date: Date
+        price_per_gram: Price per gram (24k)
+        currency: Currency
+        source: Source
+        save: Save price
+        delete: Delete
+        empty_title: No prices yet
+        empty_description: Enter today's local gold price to work out the nisab.
+        metals:
+          gold: Gold
+          silver: Silver
+        sources:
+          manual: Entered by you
+          yahoo_finance: Market (Yahoo Finance)
+          twelve_data: Market (Twelve Data)
+      create:
+        created: Price saved
+        error: "Could not save the price: %{error}"
+      destroy:
+        deleted: Price deleted
+    payments:
+      index:
+        title: Zakat payments
+        description: Payments you record are subtracted from the zakat due for the year they fall in.
+        new_title: Record a payment
+        amount: Amount
+        paid_on: Paid on
+        kind: Type
+        note: Note
+        save: Record payment
+        delete: Delete
+        empty_title: No payments recorded
+        empty_description: Record what you have paid so the remaining amount stays accurate.
+        kinds:
+          payment: Payment
+          advance: Early payment
+      create:
+        created: Payment recorded
+        error: "Could not record the payment: %{error}"
+      destroy:
+        deleted: Payment deleted
