@@ -319,6 +319,17 @@ class Rule::RunnerTest < ActiveSupport::TestCase
     assert_equal @dining, children["Whole Foods other"].transaction.category
   end
 
+  test "a category rule looks its category up once, not again for its claims" do
+    5.times { |i| create_rule("Rule #{i}", "Whole Foods", category: i.even? ? @groceries : @dining) }
+
+    category_queries = []
+    callback = ->(*, payload) { category_queries << payload[:sql] if payload[:sql].include?('FROM "categories"') }
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") { run_active_rules }
+
+    assert_equal @groceries, @whole_foods.reload.category
+    assert_operator category_queries.size, :<=, 5, category_queries.join("\n")
+  end
+
   test "raises LockBusy while another run holds the family lock" do
     create_rule("Top", "Whole Foods", category: @groceries)
 
