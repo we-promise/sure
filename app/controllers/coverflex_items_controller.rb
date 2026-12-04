@@ -15,9 +15,11 @@ class CoverflexItemsController < ProviderItemsController
     redirect_to accounts_path, notice: t("coverflex_items.create.success"), status: :see_other
   rescue Provider::Coverflex::OtpRequiredError
     render_provider_panel("coverflex", alert: t("coverflex_items.create.otp_required"), new_item: retry_item(attributes))
-  rescue Provider::Coverflex::AuthenticationError
+  rescue Provider::Coverflex::AuthenticationError => e
+    capture_sign_in_failure(e)
     render_provider_panel("coverflex", alert: t("coverflex_items.create.authentication_failed"), new_item: retry_item(attributes))
-  rescue Provider::Coverflex::Error
+  rescue Provider::Coverflex::Error => e
+    capture_sign_in_failure(e)
     render_provider_panel("coverflex", alert: t("coverflex_items.create.connection_failed"), new_item: retry_item(attributes))
   rescue ActiveRecord::RecordInvalid => e
     render_provider_panel("coverflex", alert: e.record.errors.full_messages.join(", "))
@@ -57,13 +59,28 @@ class CoverflexItemsController < ProviderItemsController
     end
   rescue Provider::Coverflex::OtpRequiredError
     render_provider_panel("coverflex", alert: t("coverflex_items.update.otp_required"))
-  rescue Provider::Coverflex::AuthenticationError
+  rescue Provider::Coverflex::AuthenticationError => e
+    capture_sign_in_failure(e, coverflex_item: @coverflex_item)
     render_provider_panel("coverflex", alert: t("coverflex_items.update.authentication_failed"))
-  rescue Provider::Coverflex::Error
+  rescue Provider::Coverflex::Error => e
+    capture_sign_in_failure(e, coverflex_item: @coverflex_item)
     render_provider_panel("coverflex", alert: t("coverflex_items.update.connection_failed"))
   end
 
   private
+
+    # Error messages are built by Provider::Coverflex and never include credentials or tokens.
+    def capture_sign_in_failure(error, coverflex_item: nil)
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: error.is_a?(Provider::Coverflex::AuthenticationError) ? "warn" : "error",
+        message: "Coverflex sign-in failed",
+        source: self.class.name,
+        provider_key: "coverflex",
+        family: Current.family,
+        metadata: { coverflex_item_id: coverflex_item&.id, error_class: error.class.name, error_message: error.message }.compact
+      )
+    end
 
     def item_params
       login_params

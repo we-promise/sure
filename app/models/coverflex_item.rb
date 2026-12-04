@@ -89,6 +89,15 @@ class CoverflexItem < ProviderItem
     I18n.t("providers.coverflex.name")
   end
 
+  # Every Coverflex wallet belongs to Coverflex itself.
+  def connected_institutions
+    [ { "name" => institution_display_name } ]
+  end
+
+  def institution_summary
+    institution_display_name
+  end
+
   def linked_accounts_count
     linked_coverflex_accounts.count
   end

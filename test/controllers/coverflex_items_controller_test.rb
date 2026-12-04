@@ -29,6 +29,15 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     refute_includes item.attributes.values.compact.map(&:to_s).join, "secret"
   end
 
+  test "accounts page renders a coverflex connection" do
+    @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
+
+    get accounts_url
+
+    assert_response :success
+    assert_includes response.body, I18n.t("providers.coverflex.name")
+  end
+
   test "create asks for the SMS code without persisting or echoing the password" do
     Provider::Coverflex.expects(:authenticate).raises(Provider::Coverflex::OtpRequiredError)
 
@@ -54,6 +63,23 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_includes response.body, I18n.t("coverflex_items.create.authentication_failed")
+  end
+
+  test "create logs a failed trust request without credentials" do
+    Provider::Coverflex.expects(:authenticate).raises(Provider::Coverflex::Error, "Coverflex trust request failed (HTTP 400)")
+
+    assert_difference "DebugLogEntry.count", 1 do
+      post coverflex_items_url, params: {
+        coverflex_item: { email: "person@example.com", password: "secret", otp: "123456" }
+      }, headers: TURBO
+    end
+
+    entry = DebugLogEntry.order(:created_at).last
+    assert_equal "coverflex", entry.provider_key
+    assert_equal "Coverflex trust request failed (HTTP 400)", entry.metadata["error_message"]
+    refute_includes entry.metadata.to_json, "secret"
+    refute_includes entry.metadata.to_json, "123456"
+    assert_includes response.body, I18n.t("coverflex_items.create.connection_failed")
   end
 
   test "reconnect reuses the stored trusted device and clears requires_update" do
