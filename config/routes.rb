@@ -507,7 +507,13 @@ Rails.application.routes.draw do
   end
 
   # Opt-in Zakah page (Settings → Preferences), preview-gated.
-  resource :zakah, only: :show, controller: "zakah"
+  resource :zakah, only: :show, controller: "zakah" do
+    scope module: :zakah do
+      resource :accounts, only: %i[edit update]
+      resource :debts, only: %i[edit update]
+      resource :hawl, only: %i[edit update], controller: "hawl"
+    end
+  end
 
   resources :budgets, only: %i[index show edit update], param: :month_year do
     post :copy_previous, on: :member

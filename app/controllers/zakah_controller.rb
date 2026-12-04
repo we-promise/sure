@@ -1,16 +1,13 @@
 class ZakahController < ApplicationController
-  before_action :require_preview_features!
-  before_action :require_zakah_enabled!
+  include ZakahFeatureGuardable
 
   def show
+    today = Date.current
+    @rules = zakah_setting.rules
+    @breakdown = Zakah::NetWealth.new(Current.user).on(today)
+    @nisab = Zakah::Nisab.new(Current.user).on(today)
+    @hawl = Zakah::Hawl.new(Current.user).status(today)
+    @net = Zakah::Calculator.net(@breakdown, rules: @rules)
+    @comparison = Zakah::Calculator.compare(net: @net.net, nisab: @nisab)
   end
-
-  private
-    # Lands where require_preview_features! does: the dashboard, with a flash
-    # pointing at the toggle in Settings → Preferences.
-    def require_zakah_enabled!
-      return if Current.user.zakah_enabled?
-
-      redirect_to root_path, alert: t("zakah.not_enabled")
-    end
 end

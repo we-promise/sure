@@ -1,0 +1,4 @@
+<%# locals: (breakdown:, rules:) %>
+<%= render "zakah/step", key: "total", number: 2, title: t("zakah.total.title"), sources: rules.combine_for_nisab.sources do %>
+  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + breakdown.gaps).uniq %>
+<% end %>

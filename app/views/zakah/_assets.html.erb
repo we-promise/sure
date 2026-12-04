@@ -1,0 +1,5 @@
+<%# locals: (breakdown:, rules:) %>
+<%= render "zakah/step", key: "assets", number: 1, title: t("zakah.assets.title"), sources: rules.combine_for_nisab.sources do %>
+  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + breakdown.gaps).uniq %>
+  <%= render DS::Link.new(text: t("zakah.assets.open_form"), href: edit_zakah_accounts_path, variant: :secondary, frame: :modal) %>
+<% end %>

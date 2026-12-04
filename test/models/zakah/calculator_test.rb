@@ -1,0 +1,161 @@
+require "test_helper"
+require "ostruct"
+
+class Zakah::CalculatorTest < ActiveSupport::TestCase
+  setup do
+    @islamweb = Zakah::Madhabs::Islamweb.new
+    @gap = Zakah::Gap.new(reason: :missing_fx_rate)
+    @other_gap = Zakah::Gap.new(reason: :missing_metal_quote, subject: :gold)
+  end
+
+  test "surplus_first: no debt deducts nothing" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 0, surplus: 10_000), rules: @islamweb)
+
+    assert_equal usd(0), net.deductible.amount
+    assert_equal usd(20_000), net.net.amount
+  end
+
+  test "surplus_first: surplus covers the whole debt" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 8_000, surplus: 10_000), rules: @islamweb)
+
+    assert_equal usd(0), net.deductible.amount
+    assert_equal usd(20_000), net.net.amount
+  end
+
+  test "surplus_first: surplus covers part of the debt" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 15_000, surplus: 10_000), rules: @islamweb)
+
+    assert_equal usd(5_000), net.deductible.amount
+    assert_equal usd(15_000), net.net.amount
+  end
+
+  test "debt above the zakatable total leaves a Money zero" do
+    net = Zakah::Calculator.net(breakdown(total: 1_000, debt: 15_000, surplus: 0), rules: @islamweb)
+
+    assert_kind_of Money, net.net.amount
+    assert_equal usd(0), net.net.amount
+  end
+
+  test "full deducts the whole debt" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 15_000, surplus: 10_000), rules: rules(:full))
+
+    assert_equal usd(15_000), net.deductible.amount
+    assert_equal usd(5_000), net.net.amount
+  end
+
+  test "none deducts nothing" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 15_000, surplus: 10_000), rules: rules(:none))
+
+    assert_equal usd(0), net.deductible.amount
+    assert_equal usd(20_000), net.net.amount
+  end
+
+  test "an unknown debt method raises" do
+    assert_raises(ArgumentError) { Zakah::Calculator.net(breakdown(total: 1), rules: rules(:bogus)) }
+  end
+
+  test "mixed currencies raise even where Money only reports" do
+    Money.stubs(:strict_currency?).returns(false)
+    mixed = breakdown(total: 100, debt: 0, surplus: 0).with(eligible_debt: Money.new(10, "EUR"))
+
+    assert_raises(Money::CurrencyMismatchError) { Zakah::Calculator.net(mixed, rules: @islamweb) }
+  end
+
+  test "a foreign-currency amount anywhere in the breakdown raises" do
+    Money.stubs(:strict_currency?).returns(false)
+    stray = breakdown(total: 100, debt: 10, surplus: 0).with(earned_interest: Money.new(5, "EUR"))
+
+    assert_raises(Money::CurrencyMismatchError) { Zakah::Calculator.net(stray, rules: @islamweb) }
+  end
+
+  test "breakdown gaps make both figures incomplete" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: 0, surplus: 0, gaps: [ @gap ]), rules: @islamweb)
+
+    assert_nil net.deductible.amount
+    assert_nil net.net.amount
+    assert_equal [ @gap ], net.deductible.gaps
+    assert_equal [ @gap ], net.net.gaps
+  end
+
+  test "a missing amount without a reason is incomplete, not an error" do
+    net = Zakah::Calculator.net(breakdown(total: 20_000, debt: nil, surplus: 0), rules: @islamweb)
+
+    expected = [ Zakah::Gap.new(reason: :missing_amount, subject: :eligible_debt) ]
+    assert_nil net.deductible.amount
+    assert_nil net.net.amount
+    assert_equal expected, net.deductible.gaps
+    assert_equal expected, net.net.gaps
+  end
+
+  test "exactly at nisab counts as reaching it" do
+    comparison = Zakah::Calculator.compare(net: Zakah::Figure.known(usd(5_950)), nisab: nisab_value(usd(5_950)))
+
+    assert_equal :at_or_above_nisab, comparison.status
+    assert_empty comparison.gaps
+  end
+
+  test "one cent below nisab is below" do
+    comparison = Zakah::Calculator.compare(net: Zakah::Figure.known(usd(BigDecimal("5949.99"))), nisab: nisab_value(usd(5_950)))
+
+    assert_equal :below_nisab, comparison.status
+  end
+
+  test "any gap makes the comparison incomplete, with the reasons from both sides" do
+    incomplete_net = Zakah::Figure.incomplete([ @gap ])
+    complete_net = Zakah::Figure.known(usd(100))
+    incomplete_nisab = nisab_value(nil, gaps: [ @other_gap ])
+
+    both = Zakah::Calculator.compare(net: incomplete_net, nisab: incomplete_nisab)
+    assert_equal :incomplete, both.status
+    assert_equal [ @gap, @other_gap ], both.gaps
+
+    assert_equal [ @other_gap ], Zakah::Calculator.compare(net: complete_net, nisab: incomplete_nisab).gaps
+    assert_equal [ @gap ], Zakah::Calculator.compare(net: incomplete_net, nisab: nisab_value(usd(5_950))).gaps
+  end
+
+  test "a nisab without a threshold or a reason is incomplete" do
+    comparison = Zakah::Calculator.compare(net: Zakah::Figure.known(usd(100)), nisab: nisab_value(nil))
+
+    assert_equal :incomplete, comparison.status
+    assert_equal [ Zakah::Gap.new(reason: :missing_amount, subject: :nisab_threshold) ], comparison.gaps
+  end
+
+  test "comparing mixed currencies raises" do
+    Money.stubs(:strict_currency?).returns(false)
+
+    assert_raises(Money::CurrencyMismatchError) do
+      Zakah::Calculator.compare(net: Zakah::Figure.known(usd(100)), nisab: nisab_value(Money.new(100, "EUR")))
+    end
+    assert_raises(Money::CurrencyMismatchError) do
+      Zakah::Calculator.compare(net: Zakah::Figure.known(usd(100)),
+                                nisab: nisab_value(usd(100)).with(gold: Money.new(1, "EUR")))
+    end
+  end
+
+  test "the stubs together are incomplete, never below nisab" do
+    user = users(:family_admin)
+    net = Zakah::Calculator.net(Zakah::NetWealth.new(user).on(Date.current), rules: @islamweb)
+
+    comparison = Zakah::Calculator.compare(net: net.net, nisab: Zakah::Nisab.new(user).on(Date.current))
+
+    assert_equal :incomplete, comparison.status
+    assert_equal [ Zakah::Gap::NOT_BUILT ], comparison.gaps
+  end
+
+  private
+    def usd(amount) = Money.new(amount, "USD")
+
+    def breakdown(total:, debt: 0, surplus: 0, gaps: [])
+      Zakah::NetWealth::Breakdown.new(
+        lines: [], zakatable_total: total && usd(total), eligible_debt: debt && usd(debt),
+        surplus_assets: surplus && usd(surplus), earned_interest: usd(0), interest_owed: usd(0), gaps: gaps
+      )
+    end
+
+    def rules(method) = OpenStruct.new(debts: Zakah::Ruling.new(value: { method: method }, sources: []))
+
+    def nisab_value(threshold, gaps: [])
+      Zakah::Nisab::Value.new(threshold: threshold, basis: :silver, gold: nil, silver: nil,
+                              gold_quote_on: nil, silver_quote_on: nil, gaps: gaps)
+    end
+end

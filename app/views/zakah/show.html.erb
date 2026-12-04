@@ -4,6 +4,14 @@
       <h1 class="text-2xl font-semibold text-primary"><%= t(".title") %></h1>
       <%= render DS::Pill.new(label: t("shared.preview"), size: :md) %>
     </div>
-    <p class="text-sm text-secondary mt-1"><%= t(".placeholder") %></p>
   </header>
+
+  <ol class="space-y-4">
+    <li><%= render "zakah/assets", breakdown: @breakdown, rules: @rules %></li>
+    <li><%= render "zakah/total", breakdown: @breakdown, rules: @rules %></li>
+    <li><%= render "zakah/debts", breakdown: @breakdown, net: @net, rules: @rules %></li>
+    <li><%= render "zakah/nisab", nisab: @nisab, comparison: @comparison, rules: @rules %></li>
+    <li><%= render "zakah/hawl", hawl: @hawl, rules: @rules %></li>
+    <li><%= render "zakah/result", comparison: @comparison, rules: @rules %></li>
+  </ol>
 </div>

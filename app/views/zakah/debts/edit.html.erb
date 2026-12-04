@@ -1,0 +1,11 @@
+<%= render DS::Dialog.new(disable_frame: !turbo_frame_request?) do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".description")) %>
+  <% dialog.with_body do %>
+    <%= styled_form_with url: zakah_debts_path, method: :patch, data: { turbo_frame: :_top } do %>
+      <div class="flex justify-end gap-2">
+        <%= render DS::Button.new(text: t("shared.cancel"), type: :button, variant: :secondary, data: { action: "DS--dialog#close" }) %>
+        <%= render DS::Button.new(text: t("zakah.save"), type: :submit) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>
