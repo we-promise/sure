@@ -1,0 +1,164 @@
+diff --git a/db/schema.rb b/db/schema.rb
+index 08646e4..0217cfa 100644
+--- a/db/schema.rb
++++ b/db/schema.rb
+@@ -10,7 +10,7 @@
+ #
+ # It's strongly recommended that you check this file into your version control system.
+ 
+-ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
++ActiveRecord::Schema[8.1].define(version: 2026_12_05_090000) do
+   # These are extensions that must be enabled in order to support this database
+   enable_extension "pg_catalog.plpgsql"
+   enable_extension "pgcrypto"
+@@ -20,6 +20,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+   create_enum "account_status", ["ok", "syncing", "error"]
+   create_enum "goal_pledge_kind", ["transfer", "manual_save"]
+   create_enum "goal_pledge_status", ["open", "matched", "cancelled", "expired"]
++  create_enum "zakat_recipient_category", ["poor", "needy", "collectors", "reconciliation", "captives", "debtors", "cause_of_allah", "wayfarer"]
+ 
+   create_table "account_providers", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+     t.uuid "account_id", null: false
+@@ -3172,6 +3173,127 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+     t.index ["status"], name: "index_wise_items_on_status"
+   end
+ 
++  create_table "zakat_account_settings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
++    t.uuid "account_id", null: false
++    t.decimal "annual_due_amount", precision: 19, scale: 4
++    t.datetime "created_at", null: false
++    t.decimal "ownership_percent", precision: 7, scale: 4
++    t.string "treatment"
++    t.datetime "updated_at", null: false
++    t.uuid "user_id", null: false
++    t.decimal "zakatable_percent", precision: 7, scale: 4
++    t.index ["account_id"], name: "index_zakat_account_settings_on_account_id"
++    t.index ["user_id", "account_id"], name: "index_zakat_account_settings_on_user_id_and_account_id", unique: true
++    t.index ["user_id"], name: "index_zakat_account_settings_on_user_id"
++    t.check_constraint "annual_due_amount IS NULL OR annual_due_amount >= 0::numeric", name: "chk_zakat_account_settings_annual_due"
++    t.check_constraint "ownership_percent IS NULL OR ownership_percent >= 0::numeric AND ownership_percent <= 100::numeric", name: "chk_zakat_account_settings_ownership_percent"
++    t.check_constraint "zakatable_percent IS NULL OR zakatable_percent >= 0::numeric AND zakatable_percent <= 100::numeric", name: "chk_zakat_account_settings_zakatable_percent"
++  end
++
++  create_table "zakat_harvests", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
++    t.decimal "costs_amount", precision: 19, scale: 4
++    t.datetime "created_at", null: false
++    t.string "crop", null: false
++    t.string "currency"
++    t.date "harvested_on", null: false
++    t.string "irrigation", default: "rain", null: false
++    t.string "note"
++    t.decimal "output_kg", precision: 14, scale: 3
++    t.decimal "ownership_percent", precision: 7, scale: 4, default: "100.0", null: false
++    t.decimal "price_per_kg", precision: 19, scale: 4
++    t.decimal "quantity_kg", precision: 14, scale: 3, null: false
++    t.datetime "updated_at", null: false
++    t.uuid "user_id", null: false
++    t.index ["user_id", "harvested_on"], name: "index_zakat_harvests_on_user_id_and_harvested_on"
++    t.index ["user_id"], name: "index_zakat_harvests_on_user_id"
++    t.check_constraint "irrigation::text = ANY (ARRAY['rain'::character varying, 'irrigated'::character varying, 'mixed'::character varying]::text[])", name: "chk_zakat_harvests_irrigation"
++    t.check_constraint "ownership_percent > 0::numeric AND ownership_percent <= 100::numeric", name: "chk_zakat_harvests_ownership"
++    t.check_constraint "quantity_kg > 0::numeric", name: "chk_zakat_harvests_quantity_positive"
++  end
++
++  create_table "zakat_livestock_herds", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
++    t.datetime "created_at", null: false
++    t.string "currency"
++    t.integer "head_count", null: false
++    t.date "held_since", null: false
++    t.string "note"
++    t.decimal "ownership_percent", precision: 7, scale: 4, default: "100.0", null: false
++    t.decimal "price_per_head", precision: 19, scale: 4
++    t.string "purpose", default: "grazing", null: false
++    t.string "species", null: false
++    t.datetime "updated_at", null: false
++    t.uuid "user_id", null: false
++    t.index ["user_id"], name: "index_zakat_livestock_herds_on_user_id"
++    t.check_constraint "head_count >= 0", name: "chk_zakat_herds_count"
++    t.check_constraint "ownership_percent > 0::numeric AND ownership_percent <= 100::numeric", name: "chk_zakat_herds_ownership"
++    t.check_constraint "purpose::text = ANY (ARRAY['grazing'::character varying, 'fed'::character varying, 'working'::character varying, 'trade'::character varying]::text[])", name: "chk_zakat_herds_purpose"
++    t.check_constraint "species::text = ANY (ARRAY['sheep_goat'::character varying, 'cattle'::character varying, 'camel'::character varying]::text[])", name: "chk_zakat_herds_species"
++  end
++
++  create_table "zakat_metal_prices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
++    t.datetime "created_at", null: false
++    t.string "currency", null: false
++    t.date "date", null: false
++    t.uuid "family_id"
++    t.string "metal", null: false
++    t.decimal "price_per_gram", precision: 19, scale: 6, null: false
++    t.string "source", null: false
++    t.datetime "updated_at", null: false
++    t.index ["family_id", "metal", "currency", "date"], name: "index_zakat_metal_prices_manual_unique", unique: true, where: "(family_id IS NOT NULL)"
++    t.index ["family_id"], name: "index_zakat_metal_prices_on_family_id"
++    t.index ["metal", "currency", "date"], name: "index_zakat_metal_prices_provider_unique", unique: true, where: "(family_id IS NULL)"
++    t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying]::text[])", name: "chk_zakat_metal_prices_metal"
++    t.check_constraint "price_per_gram > 0::numeric", name: "chk_zakat_metal_prices_positive"
++  end
++
++  create_table "zakat_payments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
++    t.decimal "amount", precision: 19, scale: 4, null: false
++    t.datetime "created_at", null: false
++    t.string "currency", null: false
++    t.string "note"
++    t.date "paid_on", null: false
++    t.enum "recipient_category", enum_type: "zakat_recipient_category"
++    t.datetime "updated_at", null: false
++    t.uuid "user_id", null: false
++    t.index ["user_id", "paid_on"], name: "index_zakat_payments_on_user_id_and_paid_on"
++    t.index ["user_id"], name: "index_zakat_payments_on_user_id"
++    t.check_constraint "amount > 0::numeric", name: "chk_zakat_payments_amount_positive"
++  end
++
++  create_table "zakat_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
++    t.datetime "created_at", null: false
++    t.date "hawl_start_override"
++    t.string "madhab", default: "contemporary", null: false
++    t.string "madhab_source", default: "explicit", null: false
++    t.datetime "onboarded_at"
++    t.jsonb "overrides", default: {}, null: false
++    t.jsonb "param_overrides", default: {}, null: false
++    t.uuid "payment_category_id"
++    t.uuid "payment_tag_id"
++    t.datetime "updated_at", null: false
++    t.uuid "user_id", null: false
++    t.index ["payment_category_id"], name: "index_zakat_profiles_on_payment_category_id"
++    t.index ["payment_tag_id"], name: "index_zakat_profiles_on_payment_tag_id"
++    t.index ["user_id"], name: "index_zakat_profiles_on_user_id", unique: true
++    t.check_constraint "madhab::text = ANY (ARRAY['hanafi'::character varying, 'maliki'::character varying, 'shafii'::character varying, 'hanbali'::character varying, 'contemporary'::character varying]::text[])", name: "chk_zakat_profiles_madhab"
++    t.check_constraint "madhab_source::text = ANY (ARRAY['explicit'::character varying, 'existing_user_default'::character varying, 'skipped_default'::character varying]::text[])", name: "chk_zakat_profiles_madhab_source"
++  end
++
++  create_table "zakat_snapshots", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
++    t.datetime "computed_at", null: false
++    t.datetime "created_at", null: false
++    t.string "currency", null: false
++    t.date "due_on"
++    t.date "hawl_started_on"
++    t.jsonb "line_totals", default: {}, null: false
++    t.string "profile_key", null: false
++    t.decimal "total", precision: 19, scale: 4, null: false
++    t.datetime "updated_at", null: false
++    t.uuid "user_id", null: false
++    t.index ["user_id", "profile_key"], name: "index_zakat_snapshots_on_user_id_and_profile_key", unique: true
++    t.index ["user_id"], name: "index_zakat_snapshots_on_user_id"
++  end
++
+   add_foreign_key "account_providers", "accounts", on_delete: :cascade
+   add_foreign_key "account_shares", "accounts"
+   add_foreign_key "account_shares", "users"
+@@ -3385,4 +3507,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+   add_foreign_key "weekly_cleanup_runs", "users", on_delete: :cascade
+   add_foreign_key "wise_accounts", "wise_items", on_delete: :cascade
+   add_foreign_key "wise_items", "families"
++  add_foreign_key "zakat_account_settings", "accounts", on_delete: :cascade
++  add_foreign_key "zakat_account_settings", "users", on_delete: :cascade
++  add_foreign_key "zakat_harvests", "users", on_delete: :cascade
++  add_foreign_key "zakat_livestock_herds", "users", on_delete: :cascade
++  add_foreign_key "zakat_metal_prices", "families", on_delete: :cascade
++  add_foreign_key "zakat_payments", "users", on_delete: :cascade
++  add_foreign_key "zakat_profiles", "categories", column: "payment_category_id", on_delete: :nullify
++  add_foreign_key "zakat_profiles", "tags", column: "payment_tag_id", on_delete: :nullify
++  add_foreign_key "zakat_profiles", "users", on_delete: :cascade
++  add_foreign_key "zakat_snapshots", "users", on_delete: :cascade
+ end
