@@ -1,6 +1,8 @@
 ---
 en:
   zakat:
+    what_if:
+      extra_amount: What-if extra savings
     metal_prices:
       index:
         title: Gold and silver prices
@@ -73,6 +75,14 @@ en:
         high: High confidence
         medium: Medium confidence
         low: Low confidence
+      what_if:
+        title: What if?
+        description: Try a change and see the result. Nothing is saved.
+        extra_amount: Extra savings held today
+        unchanged: Keep my setting
+        run: Show result
+        active: This is a what-if result, not your saved settings.
+        reset: Back to my result
       changes:
         title: "Your zakat changed from %{from} to %{to} since %{since}"
         account: "%{name}: zakatable amount went from %{from} to %{to}"

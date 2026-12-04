@@ -97,6 +97,38 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
     assert_includes codes, :missing_history
   end
 
+  test "what if: extra savings today raise the Hanafi amount and the Shafi'i advance" do
+    account = private_account(owner: @admin)
+    set_balance(account, @as_of - 200, 10_000)
+    only_accounts(account)
+
+    hanafi = Zakat::Calculator.new(@admin, as_of: @as_of, madhab: "hanafi", overrides: { extra_amount: "10000" }).result
+    assert_equal BigDecimal("500"), hanafi.zakat_due.amount
+
+    shafii = Zakat::Calculator.new(@admin, as_of: @as_of, overrides: { "extra_amount" => 10_000 }).result
+    assert_equal BigDecimal("250"), shafii.zakat_due.amount
+    assert_equal BigDecimal("250"), shafii.zakat_advance.amount
+    assert_includes shafii.lines.map(&:account_name), I18n.t("zakat.what_if.extra_amount")
+  end
+
+  test "what if: a gregorian year uses the solar rate without saving it" do
+    account = private_account(owner: @admin)
+    set_balance(account, @as_of - 400, 10_000)
+    only_accounts(account)
+
+    result = Zakat::Calculator.new(@admin, as_of: @as_of, overrides: { calendar: "gregorian" }).result
+
+    assert_equal BigDecimal("0.02577"), result.rate
+    assert_nil @admin.reload.zakat_profile
+  end
+
+  test "what if ignores unknown keys, unknown values and negative amounts" do
+    clean = Zakat::Calculator.clean_overrides(madhab: "hanafi", calendar: "lunar-ish", nisab_standard: "silver",
+                                              extra_amount: "-5", user_id: "x")
+
+    assert_equal({ "nisab_standard" => "silver" }, clean)
+  end
+
   test "recorded payments reduce what remains" do
     account = private_account(owner: @admin)
     set_balance(account, @as_of - 400, 10_000)

@@ -6,16 +6,43 @@ class Zakat::Calculator
   MEDIUM_CONFIDENCE = %i[approx_fx stale_metal_price missing_history hawl_start_estimated syncing].freeze
   WEIGHED_CATEGORIES = %w[gold_jewelry gold_savings silver].freeze
 
-  def initialize(user, as_of: Date.current, madhab: nil)
+  # Settings a "what if" may change for one calculation without saving them.
+  OVERRIDABLE = {
+    "nisab_standard" => Zakat::Profile::NISAB_STANDARDS,
+    "calendar" => Zakat::Profile::CALENDARS,
+    "long_debt_policy" => Zakat::Profile::LONG_DEBT_POLICIES,
+    "stocks_method" => Zakat::Profile::STOCKS_METHODS
+  }.freeze
+
+  def initialize(user, as_of: Date.current, madhab: nil, overrides: {})
     @user = user
     @family = user.family
     @as_of = as_of
-    @profile = user.zakat_profile || user.build_zakat_profile
+    @overrides = self.class.clean_overrides(overrides)
+    @profile = profile_with_overrides(user.zakat_profile || user.build_zakat_profile)
     @policy = @profile.policy(madhab)
     @currency = @family.currency
   end
 
+  # Keeps only known settings with allowed values, plus a non-negative
+  # extra amount of cash held today.
+  def self.clean_overrides(overrides)
+    raw = (overrides || {}).to_h.stringify_keys
+    clean = raw.slice(*OVERRIDABLE.keys).select { |key, value| OVERRIDABLE[key].include?(value.to_s) }
+    clean["include_retirement"] = ActiveModel::Type::Boolean.new.cast(raw["include_retirement"]) if raw.key?("include_retirement") && raw["include_retirement"].present?
+
+    extra = BigDecimal(raw["extra_amount"].to_s, exception: false) if raw["extra_amount"].present?
+    clean["extra_amount"] = extra if extra&.positive?
+    clean
+  end
+
+  def what_if?
+    @overrides.any?
+  end
+
   def result
+    return compute if what_if?
+
     Rails.cache.fetch(cache_key, expires_in: 1.hour) { compute }
   end
 
@@ -59,6 +86,12 @@ class Zakat::Calculator
   end
 
   private
+    def profile_with_overrides(profile)
+      return profile if @overrides.except("extra_amount").empty?
+
+      profile.dup.tap { |copy| copy.assign_attributes(@overrides.except("extra_amount")) }
+    end
+
     def start_date
       @as_of - (2 * @profile.hawl_length)
     end
@@ -75,6 +108,15 @@ class Zakat::Calculator
     end
 
     def items_for(entries, values, date)
+      items = account_items(entries, values, date)
+      if date == @as_of && @overrides["extra_amount"]
+        items << Zakat::Valuation::Item.build(account_id: nil, name: I18n.t("zakat.what_if.extra_amount"),
+                                              category: "cash", amount: @overrides["extra_amount"])
+      end
+      items
+    end
+
+    def account_items(entries, values, date)
       entries.map do |entry|
         account = entry.account
         setting = entry.setting

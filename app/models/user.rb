@@ -212,8 +212,8 @@ class User < ApplicationRecord
     impersonator_support_sessions.create!(impersonated: impersonated)
   end
 
-  def zakat_result(as_of: Date.current, madhab: nil)
-    Zakat::Calculator.new(self, as_of: as_of, madhab: madhab).result
+  def zakat_result(as_of: Date.current, madhab: nil, overrides: {})
+    Zakat::Calculator.new(self, as_of: as_of, madhab: madhab, overrides: overrides).result
   end
 
   def admin?
