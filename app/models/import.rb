@@ -417,12 +417,12 @@ class Import < ApplicationRecord
         ticker: csv_value(row, ticker_col_label, "ticker").to_s,
         exchange_operating_mic: csv_value(row, exchange_operating_mic_col_label, "exchange_operating_mic").to_s,
         price: sanitize_number(csv_value(row, price_col_label, "price")).to_s,
-        amount: sanitize_number(csv_value(row, amount_col_label, "amount", "balance")).to_s,
+        amount: sanitize_number(csv_value(row, amount_col_label, *csv_fallback_headers(:amount, "amount", "balance"))).to_s,
         currency: (csv_value(row, currency_col_label, "currency") || default_currency).to_s,
         name: (csv_value(row, name_col_label, "name") || default_row_name).to_s,
         category: csv_value(row, category_col_label, "category").to_s,
         tags: csv_value(row, tags_col_label, "tags").to_s,
-        entity_type: csv_value(row, entity_type_col_label, "entity_type", "account_type", "type").to_s,
+        entity_type: csv_value(row, entity_type_col_label, *csv_fallback_headers(:entity_type, "entity_type", "account_type", "type")).to_s,
         notes: csv_value(row, notes_col_label, "notes").to_s
       }
     end
@@ -669,6 +669,11 @@ class Import < ApplicationRecord
 
     def default_currency
       account&.currency || family.currency
+    end
+
+    # Headers tried when a mapped column's cell is blank. Subclasses can narrow them.
+    def csv_fallback_headers(_field, *headers)
+      headers
     end
 
     def csv_value(row, label, *aliases)

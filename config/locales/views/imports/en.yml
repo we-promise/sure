@@ -144,6 +144,9 @@ en:
         price_label: Price
         account_label: Account
         name_label: Name
+        activity_label: Activity type
+        amount_label: Amount
+        activity_hint: Rows marked Dividend, Interest or Fee import with the amount column as their value. Buy and Sell rows still use quantity and price, and their label sets the direction. The quantity sign setting applies only to rows without an activity label.
         note_label: Note
         no_security_provider_warning: The security prices provider is not configured.  Your trade imports will work, but Sure will not backfill price history.  Please go to your settings to configure this.
         date_format_label: Date format
