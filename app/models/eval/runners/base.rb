@@ -3,6 +3,7 @@ class Eval::Runners::Base
 
   def initialize(eval_run)
     @eval_run = eval_run
+    @recorded_sample_ids = Set.new
   end
 
   def run
@@ -78,6 +79,7 @@ class Eval::Runners::Base
         correct: correct,
         **attributes
       )
+      @recorded_sample_ids << sample.id
     end
 
     def log_progress(message)

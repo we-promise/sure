@@ -92,7 +92,9 @@ class Eval::Runners::MerchantDetectionRunner < Eval::Runners::Base
     def record_batch_errors(batch_samples, error, per_sample_latency)
       error_message = error.is_a?(Exception) ? error.message : error.to_s
 
-      batch_samples.each do |sample|
+      # Samples recorded before a mid-batch failure already have a real result.
+      # Do not give them a second (error) row; only pending samples need one.
+      batch_samples.reject { |sample| @recorded_sample_ids.include?(sample.id) }.each do |sample|
         record_result(
           sample: sample,
           actual_output: { "error" => error_message },
