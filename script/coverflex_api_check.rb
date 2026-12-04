@@ -1,49 +1,96 @@
 # frozen_string_literal: true
 
+# Read-only check of the Coverflex API assumptions behind Provider::Coverflex.
+# Usage: bin/rails runner script/coverflex_api_check.rb
+# Prompts for credentials (never stored or printed) and does not trust or save
+# this device. Output is limited to shapes, counts, statuses and amounts.
+
 require "io/console"
+require "json"
 
-def prompt_secret(label)
+$stdout.sync = true
+$stderr.sync = true
+
+def say(message)
+  puts "[coverflex] #{message}"
+end
+
+def read_line(label, secret: false)
+  visible_secret = secret && !$stdin.tty?
+  say "(input is not a terminal; the next value will be visible)" if visible_secret
   print "#{label}: "
-  value = STDIN.noecho(&:gets).to_s.chomp
-  puts
-  value
+  value =
+    if secret && !visible_secret
+      $stdin.noecho(&:gets).tap { puts }
+    else
+      $stdin.gets
+    end
+  abort "[coverflex] No input received for #{label.downcase}; aborting." if value.nil?
+  value.chomp.strip
 end
 
-email = begin
-  print "Coverflex email: "
-  STDIN.gets.to_s.chomp
+def keys_of(value)
+  value.is_a?(Hash) ? value.keys.sort : value.class.name
 end
-password = prompt_secret("Coverflex password")
+
+say "Read-only Coverflex API check against #{Provider::Coverflex::API_BASE_URL}"
+say "Credentials are only kept in memory for this run."
+
+email = read_line("Coverflex email")
+abort "[coverflex] Email is required." if email.empty?
+password = read_line("Coverflex password", secret: true)
+abort "[coverflex] Password is required." if password.empty?
+
 provider = Provider::Coverflex.new
 
 begin
-  provider.login_access_token(email: email, password: password)
-rescue Provider::Coverflex::OtpRequiredError
-  otp = prompt_secret("SMS verification code")
-  provider.login_access_token(email: email, password: password, otp: otp)
-end
+  say "Logging in..."
+  begin
+    provider.login_access_token(email: email, password: password)
+    say "Logged in without an SMS code."
+  rescue Provider::Coverflex::OtpRequiredError
+    say "Coverflex sent an SMS code (login returned HTTP 202)."
+    otp = read_line("SMS verification code", secret: true)
+    abort "[coverflex] SMS code is required." if otp.empty?
+    provider.login_access_token(email: email, password: password, otp: otp)
+    say "Logged in with the SMS code."
+  end
 
-pockets = provider.get_pockets
-meal_pockets = pockets.select { |pocket| pocket["type"].to_s.casecmp?("meal") }
-results = meal_pockets.map do |pocket|
-  movements = provider.get_movements(pocket_id: pocket.fetch("id"))
-  {
-    pocket_type: pocket["type"],
-    currency: pocket.dig("balance", "currency"),
-    balance_minor_units: pocket.dig("balance", "amount"),
-    movement_count: movements.size,
-    status_counts: movements.group_by { |movement| movement["status"].presence || "(missing)" }.transform_values(&:size),
-    sample_movements: movements.first(3).map do |movement|
-      {
-        amount_minor_units: movement.dig("amount", "amount"),
-        currency: movement.dig("amount", "currency"),
-        is_debit: movement["is_debit"],
-        type: movement["type"],
-        status: movement["status"],
-        executed_at: movement["executed_at"]
-      }
-    end
-  }
-end
+  say "Fetching pockets..."
+  pockets = provider.get_pockets
+  say "Found #{pockets.size} pocket(s) with types: #{pockets.map { |p| p["type"].inspect }.join(", ")}"
+  say "Pocket keys: #{keys_of(pockets.first).inspect}" if pockets.any?
 
-puts JSON.pretty_generate(meal_pockets: results)
+  meal_pockets = pockets.select { |pocket| pocket["type"].to_s.casecmp?("meal") }
+  say "No pocket with type \"meal\" was found; the importer would import nothing." if meal_pockets.empty?
+
+  results = meal_pockets.map do |pocket|
+    say "Fetching movements for a meal pocket..."
+    movements = provider.get_movements(pocket_id: pocket.fetch("id"))
+    dates = movements.filter_map { |movement| movement["executed_at"].presence }.sort
+    {
+      balance: pocket["balance"].is_a?(Hash) ? pocket["balance"].slice("amount", "currency") : pocket["balance"],
+      movement_count: movements.size,
+      oldest_executed_at: dates.first,
+      newest_executed_at: dates.last,
+      movement_keys: keys_of(movements.first),
+      status_counts: movements.group_by { |m| m["status"].presence || "(missing)" }.transform_values(&:size),
+      type_counts: movements.group_by { |m| m["type"].presence || "(missing)" }.transform_values(&:size),
+      is_debit_counts: movements.group_by { |m| m["is_debit"].inspect }.transform_values(&:size),
+      sample_movements: movements.first(3).map do |m|
+        {
+          amount: m["amount"].is_a?(Hash) ? m["amount"].slice("amount", "currency") : m["amount"],
+          is_debit: m["is_debit"],
+          type: m["type"],
+          status: m["status"],
+          executed_at: m["executed_at"]
+        }
+      end
+    }
+  end
+
+  puts JSON.pretty_generate(meal_pockets: results)
+  say "Done."
+rescue Provider::Coverflex::Error => e
+  abort "[coverflex] #{e.class.name.demodulize}: #{e.message}"
+end
