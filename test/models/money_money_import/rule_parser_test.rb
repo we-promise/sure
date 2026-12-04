@@ -145,9 +145,12 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     assert_equal "transaction_name", only_condition(%("Lohn"))["condition_type"]
   end
 
-  test "name: selects the payee, purpose: and comment: select the notes" do
+  test "name: and purpose: select the name, comment: selects the notes" do
     assert_equal "transaction_name", only_condition(%(name:"Bahn AG"))["condition_type"]
-    assert_equal "transaction_notes", only_condition(%(purpose:"Abrechnung"))["condition_type"]
+    # The converter keeps a booking's purpose inside the entry name
+    # ("Shop - Weekly shop") and only copies it to the notes when the name had
+    # to cut it, so a purpose rule has to read the name.
+    assert_equal "transaction_name", only_condition(%(purpose:"Abrechnung"))["condition_type"]
     assert_equal "transaction_notes", only_condition(%(comment:"Rechnung"))["condition_type"]
   end
 
