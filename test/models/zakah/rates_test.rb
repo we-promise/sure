@@ -8,7 +8,10 @@ class Zakah::RatesTest < ActiveSupport::TestCase
   test "load normalises currency codes" do
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day, rate: 1.1)
 
-    rates = Zakah::Rates.load(from: [ "eur", "XYZ" ], to: [ "usd" ], dates: @day..@day)
+    rates = Zakah::Rates.load({
+      [ "eur", "usd" ] => [ @day..@day ],
+      [ "XYZ", "usd" ] => [ @day..@day ]
+    })
 
     assert_equal 1.1, rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day).rate
   end
@@ -40,16 +43,28 @@ class Zakah::RatesTest < ActiveSupport::TestCase
   end
 
   test "load reads only the pairs and dates asked for, in one query" do
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day - 35, rate: 1.1)
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day - 10, rate: 1.0)
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day, rate: 1.2)
     ExchangeRate.create!(from_currency: "GBP", to_currency: "USD", date: @day, rate: 1.3)
+    ExchangeRate.create!(from_currency: "GBP", to_currency: "JPY", date: @day, rate: 180)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "JPY", date: @day, rate: 170)
 
     rates = nil
-    queries = capture_sql_queries { rates = Zakah::Rates.load(from: [ "EUR" ], to: [ "USD" ], dates: @day..@day) }
+    queries = capture_sql_queries do
+      rates = Zakah::Rates.load({
+        [ "EUR", "USD" ] => [ (@day - 30)..(@day - 30), @day..@day, (@day + 2)..(@day + 2) ],
+        [ "GBP", "JPY" ] => [ @day..@day ]
+      })
+    end
 
     assert_equal 1, queries.size
     assert_equal 1.2, rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day).rate
     assert_nil rates.find_or_fetch_rate(from: "GBP", to: "USD", date: @day)
     assert_nil rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day - 10)
+    assert_equal 1.1, rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day - 30).rate
+    assert_equal 1.2, rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day + 2).rate
+    assert_equal 180, rates.find_or_fetch_rate(from: "GBP", to: "JPY", date: @day).rate
+    assert_nil rates.find_or_fetch_rate(from: "EUR", to: "JPY", date: @day)
   end
 end

@@ -1,25 +1,54 @@
-# Stored exchange rates for a date range, loaded in one query and looked up in
-# memory. It is the store Money#exchange_to asks for a rate, and it answers by
-# that lookup's own rule without the provider: the latest stored rate on or
-# before the date, at most NEAREST_RATE_LOOKBACK_DAYS old, never a later one.
-# Nothing is fetched, so a walk over many days makes no HTTP calls and a
-# missing rate stays missing.
+# Money's in-memory store for rates loaded in one query. It returns the latest
+# stored rate on or before the date within the usual lookback, so the Zakah
+# walk can report missing rates without calling the provider.
 class Zakah::Rates
   LOOKBACK_DAYS = ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS
   Rate = Data.define(:rate)
 
-  # Codes are normalised as Money normalises them, so an account in "eur"
-  # finds the EUR rows; an unknown code is left out.
-  def self.load(from:, to:, dates:)
-    rows = ExchangeRate.where("exchange_rates.rate > 0")
-      .where(from_currency: iso_codes(from), to_currency: iso_codes(to), date: (dates.begin - LOOKBACK_DAYS)..dates.end)
+  # windows: currency pair => date ranges in which the pair is looked up.
+  def self.load(windows)
+    values = normalized_windows(windows).flat_map do |(from, to), dates|
+      merge_windows(dates).map do |window|
+        ExchangeRate.sanitize_sql_array([ "(?, ?, ?::date, ?::date)", from, to, window.begin, window.end ])
+      end
+    end
+    return new([]) if values.empty?
+
+    join = <<~SQL.squish
+      JOIN (VALUES #{values.join(", ")}) rate_windows (from_currency, to_currency, first_date, last_date)
+        ON exchange_rates.from_currency = rate_windows.from_currency
+        AND exchange_rates.to_currency = rate_windows.to_currency
+        AND exchange_rates.date BETWEEN rate_windows.first_date AND rate_windows.last_date
+    SQL
+    rows = ExchangeRate.joins(join).where("exchange_rates.rate > 0")
       .order(:date)
       .pluck(:from_currency, :to_currency, :date, :rate)
     new(rows)
   end
 
-  def self.iso_codes(codes) = codes.filter_map { |code| Family.normalize_currency_code(code) }.uniq
-  private_class_method :iso_codes
+  def self.normalized_windows(windows)
+    normalized = Hash.new { |pairs, pair| pairs[pair] = [] }
+    windows.each do |(from, to), dates|
+      source = Family.normalize_currency_code(from)
+      target = Family.normalize_currency_code(to)
+      normalized[[ source, target ]].concat(dates) if source && target && source != target
+    end
+    normalized
+  end
+
+  # Merge after widening so a rate shared by two lookbacks joins only once.
+  def self.merge_windows(dates)
+    dates.sort_by(&:begin).each_with_object([]) do |range, merged|
+      first = range.begin - LOOKBACK_DAYS
+      previous = merged.last
+      if previous && first <= previous.end + 1
+        merged[-1] = previous.begin..[ previous.end, range.end ].max
+      else
+        merged << (first..range.end)
+      end
+    end
+  end
+  private_class_method :normalized_windows, :merge_windows
 
   # rows: [from_currency, to_currency, date, rate], in date order.
   def initialize(rows)

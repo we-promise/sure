@@ -2,13 +2,8 @@
 # and crypto are classified by their type; other Investment, Property and
 # OtherAsset accounts by the kind the user gives them.
 module Zakah::Classification
-  # Every tax-deferred subtype is a retirement or pension plan; the rest are
-  # retirement plans taxed another way. tax_exempt and tax_advantaged can't be
-  # used whole: they also hold ISAs, TFSAs, 529s and HSAs.
-  PENSION_SUBTYPES = (
-    Investment::SUBTYPES.select { |_, meta| meta[:tax_treatment] == :tax_deferred }.keys +
-    %w[roth_401k roth_ira nps apy epf]
-  ).freeze
+  # Other tax-exempt and tax-advantaged subtypes include ISAs, TFSAs, 529s and HSAs.
+  PENSION_EXCEPTIONS = %w[roth_401k roth_ira nps apy epf].freeze
 
   # Kinds a user can pick that don't say how zakah applies.
   UNCLASSIFIED_KINDS = %w[unknown other].freeze
@@ -36,7 +31,9 @@ module Zakah::Classification
     pension?(account) ? [] : ZakahAccountSetting::ASSET_KINDS.fetch(account.accountable_type, [])
   end
 
-  def self.pension?(account) = account.investment? && PENSION_SUBTYPES.include?(account.subtype)
+  def self.pension?(account)
+    account.investment? && (account.tax_treatment == :tax_deferred || PENSION_EXCEPTIONS.include?(account.subtype))
+  end
 
   def self.kind_key(asset_kind)
     asset_kind.to_sym if asset_kind.present? && UNCLASSIFIED_KINDS.exclude?(asset_kind)

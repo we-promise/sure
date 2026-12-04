@@ -39,11 +39,18 @@ class Zakah::ClassificationTest < ActiveSupport::TestCase
   end
 
   test "the pension list" do
+    account = accounts(:investment)
     tax_deferred = Investment::SUBTYPES.select { |_, meta| meta[:tax_treatment] == :tax_deferred }.keys
+    exceptions = %w[roth_401k roth_ira nps apy epf]
+    pensions = (Investment::SUBTYPES.keys | exceptions).select do |subtype|
+      account.accountable.subtype = subtype
+      Zakah::Classification.pension?(account)
+    end
 
-    assert_empty tax_deferred - Zakah::Classification::PENSION_SUBTYPES
-    assert_empty %w[roth_401k roth_ira nps apy epf] - Zakah::Classification::PENSION_SUBTYPES
-    assert_empty %w[isa tfsa fhsa hsa 529_plan brokerage ppf pea] & Zakah::Classification::PENSION_SUBTYPES
+    assert_empty tax_deferred - pensions
+    assert_empty exceptions - pensions
+    assert_empty %w[isa tfsa fhsa hsa 529_plan brokerage ppf pea] & pensions
+    assert_equal (tax_deferred | exceptions).to_set, pensions.to_set
   end
 
   test "kind choices" do

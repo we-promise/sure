@@ -24,10 +24,11 @@ module Zakah::Calculator
   def self.net(breakdown, rules:)
     method = rules.debts.value.fetch(:method)
     required = required_amounts(breakdown, method)
+    amounts = money_in(breakdown)
     # Before any gap return: a gap must not hide a currency mismatch.
-    ensure_one_currency!(money_in(breakdown), :net)
+    ensure_one_currency!(amounts, :net)
 
-    zero = money_in(breakdown).first&.then { |money| Money.new(0, money.currency) }
+    zero = amounts.first&.then { |money| Money.new(0, money.currency) }
     net_gaps = gaps_behind(breakdown, required)
     # With no amount known there is no currency for a zero, so nothing is.
     debt_gaps = zero ? gaps_behind(breakdown, required.except(:zakatable_total)) : net_gaps

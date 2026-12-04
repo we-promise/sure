@@ -1,11 +1,8 @@
-# The balance rows, holdings, stored rates and unconverted records a walk over
-# from..to
-# reads, each kind loaded in one query.
+# The balance rows, holdings, stored rates and unconverted records a walk
+# reads, each kind loaded in bulk.
 class Zakah::NetWealth::History
-  # In the account currency: the day's end balance, its cash part, and the
-  # balance the day started from (nil on a first row whose start the
-  # calculator assumed).
-  Row = Data.define(:date, :total, :cash, :start_total)
+  Row = Data.define(:date, :total, :cash)
+  FirstRow = Data.define(:date, :start_total)
 
   # A holding on a row's date, its currency normalised (nil when unknown);
   # cash: it is of a cash security (Security.cash_for).
@@ -13,13 +10,13 @@ class Zakah::NetWealth::History
 
   attr_reader :rates
 
-  def initialize(accounts, from:, to:, currency:)
+  def initialize(accounts, from:, to:, currency:, cash_only_ids:)
     ids = accounts.map(&:id)
     @rows = load_rows(ids, from, to)
     @first_rows = load_first_rows(ids)
     @unconverted_since = Zakah::NetWealth::MissingRates.since(accounts, through: [ to, Date.current ].min)
     @positions = load_positions(accounts.select { |account| account.balance_type == :investment }.map(&:id))
-    @rates = load_rates(accounts, from, to, currency)
+    @rates = load_rates(accounts, from, to, currency, cash_only_ids)
   end
 
   # The latest row on or before the date: a balance holds until the next row.
@@ -46,22 +43,22 @@ class Zakah::NetWealth::History
     # Every row in the range, after the latest one before it, which still
     # holds on the range's first days.
     def load_rows(ids, from, to)
-      rows = one_row_per_account(balances(ids).where(date: ...from), :desc).transform_values { |row| [ row ] }
+      carry_forward = Balance.where(date: ...from).order(date: :desc)
+      rows = one_row_per_account(ids, carry_forward, :date, :end_balance, :end_cash_balance)
+        .to_h { |account_id, *values| [ account_id, [ Row.new(*values) ] ] }
       balances(ids).where(date: from..to).order(:date)
-        .pluck(:account_id, :date, :end_balance, :end_cash_balance, :start_balance)
+        .pluck(:account_id, :date, :end_balance, :end_cash_balance)
         .each { |account_id, *values| (rows[account_id] ||= []) << Row.new(*values) }
       rows
     end
 
-    # One row per account, the first in the given date order.
-    def one_row_per_account(scope, direction)
-      scope.select("DISTINCT ON (balances.account_id) balances.*")
-        .order("balances.account_id").order(date: direction)
-        .to_a.to_h { |balance| [ balance.account_id, row_from(balance) ] }
-    end
-
-    def row_from(balance)
-      Row.new(balance.date, balance.end_balance, balance.end_cash_balance, balance.start_balance)
+    def one_row_per_account(ids, scope, *columns)
+      row = scope.where("balances.account_id = accounts.id AND balances.currency = accounts.currency")
+                 .select(:account_id, *columns).limit(1)
+      # Keep the balances alias so pluck uses Balance's date and amount types.
+      Balance.from("accounts").where(accounts: { id: ids })
+        .joins("JOIN LATERAL (#{row.to_sql}) balances ON TRUE")
+        .pluck(:account_id, *columns)
     end
 
     # A first row's start is a balance the calculator was given only for a
@@ -74,10 +71,11 @@ class Zakah::NetWealth::History
       linked = Account.linked.where(id: ids).pluck(:id).to_set
       anchored_on = Valuation.opening_anchor.joins(:entry).where(entries: { account_id: ids })
                              .pluck("entries.account_id", "entries.date").to_h
-      one_row_per_account(balances(ids), :asc).to_h do |account_id, row|
+      first = Balance.order(date: :asc)
+      one_row_per_account(ids, first, :date, :start_balance).to_h do |account_id, date, start_balance|
         anchor = anchored_on[account_id]
-        recorded = linked.include?(account_id) || (anchor.present? && anchor <= row.date)
-        [ account_id, recorded ? row : row.with(start_total: nil) ]
+        recorded = linked.include?(account_id) || (anchor.present? && anchor <= date)
+        [ account_id, FirstRow.new(date, recorded ? start_balance : nil) ]
       end
     end
 
@@ -95,12 +93,35 @@ class Zakah::NetWealth::History
         end
     end
 
-    # Accounts and holdings into the family currency, and holdings into their
-    # account's currency (to spot a row the sync valued at 1:1).
-    def load_rates(accounts, from, to, currency)
-      account_currencies = accounts.map(&:currency)
-      earliest = [ from, *@rows.values.flatten.map(&:date) ].min
-      Zakah::Rates.load(from: account_currencies + @positions.values.flatten.filter_map(&:currency),
-                        to: account_currencies + [ currency ], dates: earliest..to)
+    def load_rates(accounts, from, to, currency, cash_only_ids)
+      windows = Hash.new { |pairs, pair| pairs[pair] = [] }
+      accounts.each do |account|
+        rows = @rows[account.id]
+        source = Family.normalize_currency_code(account.currency)
+        next if rows.blank? || source.nil?
+
+        windows[[ source, currency ]] << ([ from, rows.first.date ].max..to) if source != currency
+        cash_only = cash_only_ids.include?(account.id)
+        rows.each_with_index do |row, index|
+          positions = positions_on(account, row.date)
+          next if positions.empty?
+
+          # The check uses the row's date, but cash is valued on every day
+          # the row is carried forward.
+          first_day = [ from, row.date ].max
+          next_row = rows[index + 1]
+          last_day = next_row ? next_row.date - 1 : to
+          next if first_day > last_day
+
+          positions.each do |position|
+            code = position.currency
+            next if code.nil?
+
+            windows[[ code, source ]] << (row.date..row.date) if code != source
+            windows[[ code, currency ]] << (first_day..last_day) if cash_only && position.cash && code != currency
+          end
+        end
+      end
+      Zakah::Rates.load(windows)
     end
 end

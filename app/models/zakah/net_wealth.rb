@@ -70,9 +70,13 @@ class Zakah::NetWealth
   def between(from, to)
     settings = ZakahAccountSetting.accessible_for(user).visible.merge(Account.alphabetically)
                                   .preload(account: :accountable).to_a
-    counted = settings.select(&:included)
-    history = Zakah::NetWealth::History.new(counted.map(&:account), from: from, to: to, currency: currency)
-    (from..to).index_with { |date| breakdown_on(date, counted, history, chosen: settings.any?) }
+    assets = rules.assets
+    method = rules.debts.value.fetch(:method)
+    base_lines = settings.select(&:included).map { |setting| build_line(setting, assets) }
+    cash_only_ids = base_lines.filter_map { |line| line.account.id if line.treatment == :cash_only }.to_set
+    history = Zakah::NetWealth::History.new(base_lines.map(&:account), from: from, to: to,
+                                           currency: currency, cash_only_ids: cash_only_ids)
+    (from..to).index_with { |date| breakdown_on(date, base_lines, history, method, chosen: settings.any?) }
   end
 
   private
@@ -82,10 +86,8 @@ class Zakah::NetWealth
 
     def zero = Money.new(0, currency)
 
-    def debt_method = rules.debts.value.fetch(:method)
-
-    def breakdown_on(date, settings, history, chosen:)
-      lines = settings.map { |setting| line_on(date, setting, history) }
+    def breakdown_on(date, base_lines, history, method, chosen:)
+      lines = base_lines.map { |line| line_on(date, line, history) }
 
       # An overdrawn asset is money owed: it joins the debts instead of
       # lowering the total. One whose value is unknown leaves the debt unknown.
@@ -93,7 +95,7 @@ class Zakah::NetWealth
       debt_gaps = (debt_lines + lines.select(&:may_be_overdrawn?)).flat_map(&:gaps).uniq
       eligible_debt = known_sum(debt_gaps, debt_lines.map(&:value) + lines.select(&:overdrawn?).map { |line| -line.value })
 
-      lines = ask_for_debt_offsets(lines, eligible_debt)
+      lines = ask_for_debt_offsets(lines, eligible_debt, method)
       surplus_lines = lines.select(&:surplus?)
       surplus_gaps = (surplus_lines.flat_map(&:gaps) +
                       lines.flat_map { |line| line.gaps.select { |gap| gap.reason == :missing_debt_offset } }).uniq
@@ -103,7 +105,7 @@ class Zakah::NetWealth
       zakatable_total = known_sum(total_gaps, lines.select(&:counted?).map(&:value))
 
       amount_gaps = { zakatable_total: total_gaps, eligible_debt: debt_gaps, surplus_assets: surplus_gaps }
-      required = Zakah::Calculator.required_fields(debt_method, eligible_debt: eligible_debt)
+      required = Zakah::Calculator.required_fields(method, eligible_debt: eligible_debt)
       Breakdown.new(lines: lines, zakatable_total: zakatable_total, eligible_debt: eligible_debt,
                     surplus_assets: surplus_assets, earned_interest: nil, interest_owed: nil,
                     gaps: amount_gaps.slice(*required).values.flatten.uniq, amount_gaps: amount_gaps)
@@ -111,8 +113,8 @@ class Zakah::NetWealth
 
     # Whether an exempt asset is surplus matters only when debt is set against
     # surplus first and there is, or may be, debt to set against it.
-    def ask_for_debt_offsets(lines, eligible_debt)
-      return lines unless debt_method == :surplus_first && (eligible_debt.nil? || eligible_debt.positive?)
+    def ask_for_debt_offsets(lines, eligible_debt, method)
+      return lines unless method == :surplus_first && (eligible_debt.nil? || eligible_debt.positive?)
 
       lines.map do |line|
         next line unless line.treatment == :exempt && line.debt_offset.nil?
@@ -121,23 +123,23 @@ class Zakah::NetWealth
       end
     end
 
-    def line_on(date, setting, history)
+    def build_line(setting, assets)
       account = setting.account
-      return debt_line(date, account, history) if account.liability?
-
-      key = Zakah::Classification.ruling_key(account, setting.asset_kind)
-      treatment = key && rules.assets.fetch(key).value
-      value, gaps = value_on(date, account, history, cash_only: treatment == :cash_only)
-      Line.new(account: account, value: value, ruling_key: key, treatment: treatment,
-               debt_offset: setting.debt_offset, history_starts_on: history.first_row(account)&.date,
-               gaps: gaps + ruling_gaps(account, setting, treatment))
+      if account.liability?
+        Line.new(account: account, value: nil, ruling_key: nil, treatment: :debt,
+                 debt_offset: nil, history_starts_on: nil, gaps: [])
+      else
+        key = Zakah::Classification.ruling_key(account, setting.asset_kind)
+        treatment = key && assets.fetch(key).value
+        Line.new(account: account, value: nil, ruling_key: key, treatment: treatment,
+                 debt_offset: setting.debt_offset, history_starts_on: nil, gaps: ruling_gaps(account, setting, treatment))
+      end
     end
 
-    # Credit cards, loans and other liabilities, due and deferred alike.
-    def debt_line(date, account, history)
-      value, gaps = value_on(date, account, history)
-      Line.new(account: account, value: value, ruling_key: nil, treatment: :debt, debt_offset: nil,
-               history_starts_on: history.first_row(account)&.date, gaps: gaps)
+    def line_on(date, line, history)
+      account = line.account
+      value, gaps = value_on(date, account, history, cash_only: line.treatment == :cash_only)
+      line.with(value: value, history_starts_on: history.first_row(account)&.date, gaps: gaps + line.gaps)
     end
 
     # Reasons the ruling itself leaves the line unknown. The value is still

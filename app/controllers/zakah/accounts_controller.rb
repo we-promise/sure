@@ -1,5 +1,6 @@
 class Zakah::AccountsController < ApplicationController
   include ZakahFeatureGuardable
+  include ZakahAccountForm
 
   before_action :set_accounts
 
@@ -9,7 +10,7 @@ class Zakah::AccountsController < ApplicationController
   # Saves each account's answers through its validations, all or none. An
   # account the user can't open, or no longer sees, is rejected.
   def update
-    choices = account_choices
+    choices = account_answers(:included, :asset_kind)
     accounts = @accounts.index_by(&:id)
     raise ActiveRecord::RecordNotFound if (choices.keys - accounts.keys).any?
 
@@ -22,13 +23,7 @@ class Zakah::AccountsController < ApplicationController
 
     redirect_to zakah_path, notice: t(".saved")
   rescue ActiveRecord::RecordInvalid => error
-    # Access was revoked after the form loaded: as for any account the user
-    # can't open, nothing about it is shown.
-    raise ActiveRecord::RecordNotFound if error.record.errors.of_kind?(:account, :inaccessible)
-
-    set_accounts
-    @invalid_setting = error.record
-    render :edit, status: :unprocessable_entity
+    render_invalid_setting(error) { set_accounts }
   end
 
   private
@@ -38,14 +33,6 @@ class Zakah::AccountsController < ApplicationController
       @asset_accounts, @debt_accounts = @accounts.partition(&:asset?)
       @settings = ZakahAccountSetting.accessible_for(Current.user).where(account_id: @accounts.map(&:id))
                                      .index_by(&:account_id)
-    end
-
-    # The columns this form writes; the rest of the row belongs to other forms.
-    def account_choices
-      accounts = params[:accounts]
-      return {} unless accounts.is_a?(ActionController::Parameters)
-
-      accounts.permit(accounts.keys.index_with { %i[included asset_kind] }).to_h
     end
 
     # Of those, the ones that apply to this account: a kind only where the

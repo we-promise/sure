@@ -1,5 +1,6 @@
 class Zakah::DebtsController < ApplicationController
   include ZakahFeatureGuardable
+  include ZakahAccountForm
 
   before_action :set_settings
 
@@ -9,7 +10,7 @@ class Zakah::DebtsController < ApplicationController
   # Saves whether each exempt asset is a personal need or surplus, through its
   # validations, all or none. Any other account is rejected.
   def update
-    choices = offset_choices
+    choices = account_answers(:debt_offset)
     settings = @settings.index_by(&:account_id)
     raise ActiveRecord::RecordNotFound if (choices.keys - settings.keys).any?
 
@@ -19,13 +20,7 @@ class Zakah::DebtsController < ApplicationController
 
     redirect_to zakah_path, notice: t(".saved")
   rescue ActiveRecord::RecordInvalid => error
-    # Access was revoked after the form loaded: as for any account the user
-    # can't open, nothing about it is shown.
-    raise ActiveRecord::RecordNotFound if error.record.errors.of_kind?(:account, :inaccessible)
-
-    set_settings
-    @invalid_setting = error.record
-    render :edit, status: :unprocessable_entity
+    render_invalid_setting(error) { set_settings }
   end
 
   private
@@ -42,13 +37,5 @@ class Zakah::DebtsController < ApplicationController
         .preload(account: :accountable).select do |setting|
           Zakah::Classification.treatment(setting.account, setting.asset_kind, @rules) == :exempt
         end
-    end
-
-    # The one column this form writes.
-    def offset_choices
-      accounts = params[:accounts]
-      return {} unless accounts.is_a?(ActionController::Parameters)
-
-      accounts.permit(accounts.keys.index_with { %i[debt_offset] }).to_h
     end
 end
