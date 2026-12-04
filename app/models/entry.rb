@@ -750,9 +750,12 @@ class Entry < ApplicationRecord
   # on both the entry and its entryable.
   #
   # @return [void]
+  # The transaction row is locked before the entry is written: auto-matching's
+  # displacement locks transactions, then entries, and the same order here
+  # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
-    # Entryable first: the row order syncs lock in (#reload_locked_attributes_for_update).
     self.class.transaction do
+      entryable&.lock!
       entryable&.update!(locked_attributes: {})
       update!(user_modified: false, import_locked: false, locked_attributes: {})
     end

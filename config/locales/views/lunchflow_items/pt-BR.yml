@@ -1,6 +1,15 @@
 ---
 pt-BR:
   lunchflow_items:
+    syncer:
+      balances_failed: "Contas cujo saldo não pôde ser atualizado: %{count}"
+      accounts_failed:
+        one: "Importação do Lunchflow: %{count} conta não foi atualizada"
+        other: "Importação do Lunchflow: %{count} contas não foram atualizadas"
+      import_failed_with_error: "Importação do Lunchflow: %{error}"
+      transactions_failed:
+        one: "Importação do Lunchflow: falha ao buscar transações de %{count} conta"
+        other: "Importação do Lunchflow: falha ao buscar transações de %{count} contas"
     api_error:
       title: Erro de conexão com o Lunch Flow
       unable_to_connect: Não é possível conectar ao Lunch Flow
@@ -85,7 +94,7 @@ pt-BR:
       description: Selecione as contas que você quer vincular à sua conta do %{product_name}.
       link_accounts: Vincular contas selecionadas
       no_accounts_found: Nenhuma conta encontrada. Verifique a configuração da sua chave de API.
-      no_api_key: A chave de API do Lunch Flow não está configurada. Configure-a nas Configurações.
+      no_api_token: A chave de API do Lunch Flow não está configurada. Configure-a nas Configurações.
       no_name_placeholder: (Sem nome)
       title: Selecionar contas do Lunch Flow
     select_existing_account:
@@ -98,15 +107,15 @@ pt-BR:
       link_account: Vincular conta
       no_account_specified: Nenhuma conta especificada
       no_accounts_found: Nenhuma conta do Lunch Flow encontrada. Verifique a configuração da sua chave de API.
-      no_api_key: A chave de API do Lunch Flow não está configurada. Configure-a nas Configurações.
+      no_api_token: A chave de API do Lunch Flow não está configurada. Configure-a nas Configurações.
       no_name_placeholder: (Sem nome)
       title: Vincular %{account_name} ao Lunch Flow
     link_existing_account:
       account_already_linked: Esta conta já está vinculada a um provedor
       api_error: "Erro da API: %{message}"
       invalid_account_name: Não é possível vincular uma conta com o nome em branco
-      lunchflow_account_already_linked: Esta conta do Lunch Flow já está vinculada a outra conta
-      lunchflow_account_not_found: Conta do Lunch Flow não encontrada
+      provider_account_already_linked: Esta conta do Lunch Flow já está vinculada a outra conta
+      provider_account_not_found: Conta do Lunch Flow não encontrada
       missing_parameters: Parâmetros obrigatórios ausentes
       success: "%{account_name} vinculada com sucesso ao Lunch Flow"
     setup_accounts:
@@ -115,7 +124,7 @@ pt-BR:
       api_error: "Erro da API: %{message}"
       fetch_failed: Não foi possível buscar as contas
       no_accounts_to_setup: Nenhuma conta para configurar
-      no_api_key: A chave de API do Lunch Flow não está configurada. Verifique as configurações da sua conexão.
+      no_api_token: A chave de API do Lunch Flow não está configurada. Verifique as configurações da sua conexão.
       page_title: Configurar contas do Lunch Flow
       account_types:
         skip: Ignorar esta conta
