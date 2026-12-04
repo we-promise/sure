@@ -32,7 +32,12 @@ module Assistant
     Function::GetBillAudit,
     Function::CreateBill,
     Function::UpdateBill,
-    Function::RecordBillPayment
+    Function::RecordBillPayment,
+    # Zakat: read-only, computed from the same engine as the zakat page.
+    Function::GetZakat,
+    Function::ExplainZakatRule,
+    Function::CompareZakatMadhabs,
+    Function::SimulateZakat
   ].freeze
 
   # Guests may view family configuration (tags, categories, rules) but not

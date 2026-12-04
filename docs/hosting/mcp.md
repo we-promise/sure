@@ -191,6 +191,10 @@ permissions enforced in the web UI.
 | `create_bill` | Create a bill, subscription, installment plan or income schedule |
 | `update_bill` | Update one bill's configuration; amount changes apply from today forward |
 | `record_bill_payment` | Record a partial payment against a bill's open occurrence, or settle it in full |
+| `get_zakat` | The user's zakat from balances, metal prices and their madhab profile: status, nisab, Hijri hawl dates, amount due and outstanding, unpaid past years, harvests and livestock, with the rule behind each line |
+| `explain_zakat_rule` | A zakat ruling from the rule catalog with the schools that hold it, its sources, the alternatives and the user's current choice |
+| `compare_zakat_madhabs` | The same records under all five madhab profiles, with the spread between them and the rulings that differ |
+| `simulate_zakat` | What-if zakat under another madhab, other rule choices or hypothetical holdings; saves nothing |
 
 Because tool calls never pass through the Bills pages' controllers, the bills
 tools re-check the family's recurring-transactions feature gate (Settings →
