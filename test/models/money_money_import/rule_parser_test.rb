@@ -237,6 +237,12 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     assert_equal "GA\\s+NR[0-9]{8}", only_condition(%(/GA\\s+NR[0-9]{8}/))["value"]
   end
 
+  # The closing delimiter is the first slash that is not escaped; the whole
+  # pattern, `\/` included, has to survive.
+  test "an escaped slash stays inside the regex literal" do
+    assert_equal "INV\\/2026", only_condition(%(/INV\\/2026/))["value"]
+  end
+
   test "a term written with an umlaut also matches the folded spelling" do
     assert_equal "(^|[[:space:]])B(?:ä|ae)ckerei($|[[:space:]])",
       only_condition(%("Bäckerei"))["value"]
