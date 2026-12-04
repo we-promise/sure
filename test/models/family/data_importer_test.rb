@@ -212,6 +212,36 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("99999999.99"), fitting.annual_fee
   end
 
+  test "imports a credit card without a numeric detail its validation reads past the column bound" do
+    # The decimal cast keeps 99999999.99 here; the validation reads the string
+    # through Float and rounds it to 100000000.
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-high", name: "High Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994999999", available_credit: "99999999.994999999", apr: "99999999.994999999", annual_fee: "99999999.994999999", due_day: 15 } } },
+      { type: "Account", data: { id: "card-low", name: "Low Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-99999999.994999999", apr: "-99999999.994999999", annual_fee: "-99999999.994999999" } } },
+      { type: "Account", data: { id: "card-short", name: "Short Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994", available_credit: "-99999999.994", apr: "99999999.994", annual_fee: "99999999.994" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    high = @family.accounts.find_by!(name: "High Precision Card").accountable
+    assert_nil high.credit_limit
+    assert_nil high.available_credit
+    assert_nil high.apr
+    assert_nil high.annual_fee
+    assert_equal 15, high.due_day
+
+    low = @family.accounts.find_by!(name: "Low Precision Card").accountable
+    assert_nil low.available_credit
+    assert_nil low.apr
+    assert_nil low.annual_fee
+
+    short = @family.accounts.find_by!(name: "Short Precision Card").accountable
+    assert_equal BigDecimal("99999999.99"), short.credit_limit
+    assert_equal BigDecimal("-99999999.99"), short.available_credit
+    assert_equal BigDecimal("99999999.99"), short.apr
+    assert_equal BigDecimal("99999999.99"), short.annual_fee
+  end
+
   test "imports a credit card without a numeric detail it cannot read as a number" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "card-text", name: "Text Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "abc", available_credit: "abc", apr: "abc", annual_fee: "abc", due_day: 15 } } },
