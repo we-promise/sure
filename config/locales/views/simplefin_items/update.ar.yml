@@ -1,0 +1,7 @@
+ar:
+  simplefin_items:
+    update:
+      success: تم تحديث الاتصال بخدمة SimpleFIN.
+      errors:
+        blank_token: أدخل رمز الوصول إلى SimpleFIN أو اختر ربط الحسابات الموجودة للمتابعة.
+        update_failed: تعذّر تحديث الاتصال بخدمة SimpleFIN. %{message}

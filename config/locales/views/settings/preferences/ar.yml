@@ -1,0 +1,74 @@
+ar:
+  settings:
+    preferences:
+      show:
+        show_balance_updates: تحديثات الرصيد المتزامن
+        show_balance_updates_hint: قم دائمًا بإدراج الأرصدة اليومية التي يقوم البنك بمزامنة سجلاتها في نشاط الحسابات المرتبطة
+        country: البلد
+        currency: العملة
+        date_format: تنسيق التاريخ
+        general_subtitle: اضبط تفضيلاتك
+        general_title: مسائل عامة
+        transactions_title: المعاملات
+        transactions_subtitle: اضبط كيفية تصرف المعاملات
+        manual_reconciliation: التسوية اليدوية
+        manual_reconciliation_hint: إظهار عناصر التحكم في المطابقة على الحسابات المدخلة يدويًا. الحسابات التي تحتوي على مزامنة مصرفية تستخدم مطابقة كشف الحساب بدلاً من ذلك.
+        default_period: الفترة الافتراضية
+        default_account_order: أمر الحساب الافتراضي
+        default_account_order_hint: مع دليل، اسحب الحسابات في الشريط الجانبي لضبط ترتيبها.
+        language: اللغة
+        language_auto: لغة المتصفح
+        page_title: التفضيلات
+        timezone: المنطقة الزمنية
+        translations_notice: يرجى ملاحظة أننا ما زلنا نعمل على ترجمة لغات مختلفة.
+        rule_suggestions: اقتراحات بشأن القواعد
+        rule_suggestions_hint: عرض لإنشاء قاعدة بعد تغيير فئة المعاملة
+        budget_title: الميزانية
+        budget_subtitle: تكوين كيف تتصرف ميزانياتك
+        month_start_day: شهر الميزانية يبدأ من
+        month_start_day_hint: تعيين وقت بدء شهر الميزانية (على سبيل المثال، يوم الدفع)
+        month_start_day_warning: الميزانيات الخاصة بك و MTD سوف تستخدم الحسابات هذا اليوم بداية مخصصة بدلا من 1st من كل شهر.
+        investment_contributions_as_spending: حساب الاستثمار كإنفاق
+        investment_contributions_as_spending_hint: يتم احتساب الأموال المنقولة إلى حسابات الاستثمار كإنفاق في الميزانيات والتقارير ومخطط التدفق النقدي. إيقاف لإظهارها على أنها استثمرت
+          بدلا من ذلك.
+        personal_budgets: الميزانيات الشخصية
+        personal_budgets_hint: تمكين الميزانيات الفردية لكل فرد من أفراد الأسرة.
+        household_budget_enabled: ميزانية الأسرة المعيشية
+        household_budget_enabled_hint: احتفظ بميزانية عائلية مشتركة إلى جانب الميزانيات الشخصية. إيقاف لاستخدام الميزانيات الشخصية فقط.
+        budget_sharing_title: تقاسم الميزانية
+        budget_sharing_subtitle: السماح للأعضاء الآخرين عرض أو تعديل ميزانيتك الشخصية
+        budget_sharing_no_members: لا أعضاء آخرين في الخاص بك %{moniker} للمشاركة مع
+        budget_sharing_permission_label: '%{name}الوصول إلى'
+        budget_sharing_permissions:
+          none: لا وصول
+          read_only: عرض فقط
+          read_write: يمكن تحرير
+        currencies_title: '%{moniker} العملات الأجنبية'
+        currencies_subtitle: اختر العملات التي تظهر في حقول المال الخاصة بك %{moniker}
+        base_currency_label: العملة الأساسية
+        base_currency_badge: العملة الأساسية
+        additional_currencies_label: عملات إضافية
+        no_additional_currencies: لا يوجد مُنتقى
+        currencies_more: +%{count} المزيد
+        manage_currencies: إدارة العملات
+        manage_currencies_subtitle: قم بإلغاء تحديد العملات التي لا تستخدمها أبدًا ، أو قلل القائمة إلى عدد قليل فقط.
+        select_all_currencies: اختر الكل
+        select_base_only: العملة الأساسية فقط
+        currency_search_placeholder: البحث عن العملات
+        no_matching_currencies: لم يتم العثور على عملات
+        selected_currencies_count:
+          one: '%{count} مختارات'
+          other: '%{count} مختارات'
+          zero: '%{count} مختارات'
+          two: '%{count} مختارات'
+          few: '%{count} مختارات'
+          many: '%{count} مختارات'
+        save_currencies: حفظ العملات
+        sharing_title: '%{moniker} المشاركة'
+        sharing_subtitle: التحكم في كيفية مشاركة الحسابات في حسابك %{moniker}
+        sharing_default_label: المشاركة الافتراضية للحسابات الجديدة
+        sharing_shared: مشاركة مع جميع الأعضاء
+        sharing_private: الحفاظ على الخصوصية بشكل افتراضي
+        preview:
+          title: مكّن خصائص المعاينة
+          description: التقيد في داخل التقدم الميزات الموسومة معاينة أو الكناري.

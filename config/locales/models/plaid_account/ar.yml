@@ -1,0 +1,6 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        plaid_account:
+          no_balance: يجب أن يكون حساب Plaid إما رصيد حالي أو متاح

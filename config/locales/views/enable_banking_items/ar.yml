@@ -1,0 +1,138 @@
+ar:
+  enable_banking_items:
+    errors:
+      api_error: حدث خطأ في الاتصال مع البنك.
+      network_unreachable: الخدمة المصرفية غير قابلة للوصول بشكل مؤقت. يرجى المحاولة مرة أخرى في وقت لاحق.
+      session_invalid: انتهت الجلسة. يرجى إعادة توصيل البنك الخاص بك.
+      unexpected: حدث خطأ غير متوقع أثناء التزامن.
+    authorize:
+      authorization_failed: 'فشل في بدء الإذن: %{message}'
+      bank_required: يرجى اختيار بنك.
+      invalid_redirect: التفويض. URL الإستقبال غير صالح. من فضلك حاول مرة أخرى.
+      redirect_uri_not_allowed: غير مسموح بإعادة التوجيه. يرجى تكوين `%{callback_url}في إعدادات تطبيق تمكين الخدمات المصرفية.
+      unexpected_error: حدث خطأ غير متوقع. من فضلك حاول مرة أخرى.
+    callback:
+      authorization_error: فشل التفويض
+      invalid_callback: معلمات معاودة الاتصال غير صالحة.
+      item_not_found: لم يتم العثور على الاتصال.
+      session_failed: غير قادر على إكمال التفويض
+      success: تم الاتصال بنجاح بالبنك الذي تتعامل معه. تتم مزامنة حساباتك.
+      unexpected_error: حدث خطأ غير متوقع. من فضلك حاول مرة أخرى.
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. اربط واحدًا بحساب لاحقًا لبدء مزامنته.
+      no_accounts: لا توجد حسابات متاحة للإعداد.
+      success: تم إنشاؤها بنجاح %{count} حسابات!
+    create:
+      success: تمكين التكوين المصرفي بنجاح.
+    destroy:
+      success: تم وضع اتصال تمكين المصرفية في قائمة الانتظار للحذف.
+    link_accounts:
+      already_linked: الحسابات المختارة مرتبطة بالفعل.
+      link_failed: فشل في ربط الحسابات
+      no_accounts_selected: لم يتم اختيار أي حسابات.
+      no_session: لا يوجد اتصال فعّال مع الخدمات المصرفية. يرجى الاتصال بالبنك أولاً.
+      success: تم الربط بنجاح %{count} الحسابات.
+    link_existing_account:
+      success: ربط الحساب بنجاح بتمكين الخدمات المصرفية
+      errors:
+        only_manual: يمكن ربط الحسابات اليدوية فقط
+        invalid_enable_banking_account: غير صالح فعّل الحساب المصرفي المحدد
+    enable_banking_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      provider_name: تمكين الخدمات المصرفية
+      syncing: مزامنة...
+      reconnect: أعد الاتصال
+      last_synced: آخر مزامنة %{time} منذ
+      never_synced: لم تتم مزامنته أبداً
+      update: تحديث
+      delete: حذف
+      setup_needed: مطلوب إعداد
+      setup_needed_description:
+        one: يجب إنشاء حساب واحد مستورد من تمكين الخدمات المصرفية
+        other: '%{count} الحسابات المستوردة من تمكين المصرفية تحتاج إلى إعداد'
+        zero: '%{count} الحسابات المستوردة من تمكين المصرفية تحتاج إلى إعداد'
+        two: '%{count} الحسابات المستوردة من تمكين المصرفية تحتاج إلى إعداد'
+        few: '%{count} الحسابات المستوردة من تمكين المصرفية تحتاج إلى إعداد'
+        many: '%{count} الحسابات المستوردة من تمكين المصرفية تحتاج إلى إعداد'
+      set_up_accounts: إعداد الحسابات
+      no_accounts_found: لم يتم العثور على حسابات
+      no_accounts_found_description: لم يتم العثور على أي حسابات من تمكين الخدمات المصرفية. حاول المزامنة مرة أخرى.
+    select_existing_account:
+      title: تمكين الحساب المصرفي
+      all_linked: يبدو أن جميع الحسابات المصرفية الممكنة مرتبطة بالفعل.
+      try_after_sync: إذا كنت متصلاً أو تمت مزامنتك فقط، فحاول مرة أخرى بعد اكتمال المزامنة.
+      unlink_to_move: لربط حساب مختلف، قم أولاً بإلغاء ربطه من قائمة إجراءات الحساب.
+      balance: الرصيد
+      link: رابط الرابط
+      cancel: إلغاء
+    setup_accounts:
+      title: قم بإعداد حساباتك المصرفية الممكّنة
+      header_subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب مصرفي ممكن:'
+      skip_notice: 'يتم تذكر الحسابات التي تم تخطيها: بالتأكيد تتوقف عن استيرادها حتى تقوم بربطها بحساب.'
+      historical_data_range: 'نطاق البيانات التاريخية:'
+      sync_start_date_label: 'ابدأ مزامنة المعاملات من:'
+      sync_start_date_help: اختياري. اتركه فارغًا لاستيراد أكبر قدر من التاريخ الذي يقدمه البنك الذي تتعامل معه ؛ يعتمد مدى العودة إلى الوراء على البنك. إذا اخترت تاريخًا ، فقم بالمعاملات
+        قبل عدم استيرادها.
+      account_type_label: 'نوع الحساب:'
+      account_types:
+        skip: تخطي هذا الحساب
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        investment: حساب الاستثمار
+        loan: القرض أو الرهن العقاري
+        other_asset: أصول أخرى
+      subtype_labels:
+        depository: 'نوع الحساب الفرعي:'
+        investment: 'نوع الاستثمار:'
+        loan: 'نوع القرض:'
+      subtype_messages:
+        credit_card: سيتم إعداد بطاقات الائتمان تلقائيا كحسابات بطاقات الائتمان.
+        other_asset: سيتم إنشاء أصول أخرى كأصول عامة.
+      balance: الرصيد
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      cancel: إلغاء
+      psd2_savings_notice: 'ملاحظة: بعض حسابات الادخار الفرنسية المنظمة (الإيجار ألف، PEL, LEP, LDDSقد يكون الوصول إلى الخدمات المصرفية المفتوحة محدودًا أو معدومًا (PSD2إذا كان هناك
+        حساب توفير مفقود، يمكنك إضافته يدويا.'
+      select_subtype: اختر النوع الفرعي
+      select_type: اختر النوع
+    new:
+      link_enable_banking_title: رابط تمكين الخدمات المصرفية
+      session_expired: انتهت مدة الجلسة - إعادة التفويض مطلوبة
+      connected_bank: البنك المتصل
+      session_expires: تنتهي الدورة
+      unknown: مجهول
+      connection: اتصال
+      configured: مُشكّل
+      ready_to_connect: على استعداد لربط البنك
+      sync: مزامنة
+      reconnect: أعد الاتصال
+      connect_bank: بنك كونيكت
+      remove_confirm: هل أنت متأكد من أنك تريد إزالة هذا الاتصال؟
+      remove: أزل
+      add_connection: إضافة اتصال
+      not_configured: مكّن اتصال مصرفي غير مهيّأ
+      not_configured_description: قبل أن تتمكن من ربط تمكين الحسابات المصرفية، تحتاج إلى تكوين اتصال تمكين المصرفية.
+      setup_steps_title: 'خطوات الإعداد:'
+      setup_step_1_html: اذهب إلى <strong>الإعدادات  ⁇  مقدمي الخدمات</strong>
+      setup_step_2_html: ابحث عن <strong>تمكين الخدمات المصرفية</strong> الباب
+      setup_step_3: أدخل بيانات اعتماد تمكين الخدمات المصرفية
+      setup_step_4: العودة إلى هنا لربط حساباتك
+      go_to_provider_settings: اذهب إلى إعدادات المزود
+    reauthorize:
+      invalid_redirect: التفويض. URL الإستقبال غير صالح. من فضلك حاول مرة أخرى.
+      reauthorization_failed: فشل إعادة التفويض
+    select_bank:
+      beta_label: بيتا بيتا
+      cancel: إلغاء
+      check_country: يرجى التحقق من إعدادات رمز بلدك.
+      credentials_required: يرجى تهيئة بيانات اعتماد تمكين الخدمات المصرفية أولاً.
+      description: حدد البنك الذي تريد الاتصال بحساباتك.
+      no_banks: لا توجد بنوك متاحة لهذا البلد / المنطقة.
+      no_search_results: لا توجد بنوك تطابق بحثك.
+      search_label: ابحث عن البنك الذي تتعامل معه
+      search_placeholder: ابحث عن البنك الذي تتعامل معه...
+      title: اختر البنك الذي تتعامل معه
+    update:
+      success: تمكين تحديث التكوين المصرفي.

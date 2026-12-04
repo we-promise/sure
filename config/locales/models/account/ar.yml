@@ -1,0 +1,52 @@
+ar:
+  account_order:
+    balance_asc:
+      label: التوازن (من منخفض إلى مرتفع)
+      label_short: 'الرصيد  ⁇ '
+    balance_desc:
+      label: التوازن (من الأعلى إلى الأقل)
+      label_short: 'الرصيد  ⁇ '
+    manual:
+      label: دليل (سحب لإعادة ترتيب)
+      label_short: دليل
+    name_asc:
+      label: الاسم (A-Z)
+      label_short: 'الاسم  ⁇ '
+    name_desc:
+      label: الاسم (Z-A)
+      label_short: 'الاسم  ⁇ '
+  activerecord:
+    attributes:
+      account:
+        balance: الرصيد
+        currency: العملة
+        family: '%{moniker}'
+        family_id: '%{moniker}'
+        logo: الشعار
+        name: الاسم
+        subtype: النوع الفرعي
+      depository:
+        subtype: نوع الحساب
+      investment:
+        subtype: نوع الاستثمار
+      loan:
+        subtype: نوع القرض
+    errors:
+      models:
+        account:
+          attributes:
+            logo:
+              invalid_content_type: يجب أن يكون أ PNG, JPEG, GIFأو WebP أو ICO صورة
+              too_large: يجب أن تكون أصغر من %{max_size} MB
+            base:
+              cost_tag_other_family: يجب أن تكون علامة التكلفة واحدة من العلامات الخاصة بك
+    models:
+      account: الحساب
+      account/credit: بطاقة الائتمان
+      account/depository: الحساب المصرفي
+      account/investment: الاستثمار
+      account/loan: قرض القرض
+      account/other_asset: أصول أخرى
+      account/other_liability: مسؤولية أخرى
+      account/property: العقارات العقارية
+      account/vehicle: مركبة

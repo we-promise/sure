@@ -1,0 +1,19 @@
+ar:
+  cryptos:
+    edit:
+      edit: تعديل %{account}
+    form:
+      subtype_label: نوع الحساب
+      subtype_prompt: اختر نوع الحساب
+      subtype_none: لا يوجد
+      tax_treatment_label: المعاملة الضريبية
+      tax_treatment_hint: يتم الاحتفاظ بمعظم العملات المشفرة في حسابات خاضعة للضريبة. حدد خيارًا مختلفًا إذا تم الاحتفاظ به في حساب مستفيد من الضرائب.
+    new:
+      title: أدخل رصيد الحساب
+    subtypes:
+      wallet:
+        short: المحفظة
+        long: محفظة التشفير
+      exchange:
+        short: تبادل
+        long: تبادل التشفير

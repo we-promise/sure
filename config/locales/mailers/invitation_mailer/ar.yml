@@ -1,0 +1,4 @@
+ar:
+  invitation_mailer:
+    invite_email:
+      subject: '%{inviter} وقد دعاك للانضمام إلى أسرهم على Meme it %{product_name}!'

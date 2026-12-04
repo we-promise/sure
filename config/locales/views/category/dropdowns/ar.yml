@@ -1,0 +1,17 @@
+ar:
+  category:
+    dropdowns:
+      row:
+        delete: احذف الفئة
+        edit: تحرير الفئة
+      show:
+        assign_error: أنشئ الفئة ولكن تعذر تعيينها. اختر إنشاء مرة أخرى لإعادة المحاولة.
+        back: رجوع
+        choose_parent: 'إنشاء "%{name}" تحت:'
+        clear: الفئة Clear
+        create: إنشاء "%{name}"
+        create_as_subcategory: إضافة كفئة فرعية...
+        create_error: تعذر إنشاء هذا التصنيف. من فضلك حاول مرة أخرى.
+        no_categories: لم يتم العثور على فئات
+        recent: الأخيرة
+        search_placeholder: بحث

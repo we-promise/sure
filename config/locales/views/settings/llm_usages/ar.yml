@@ -1,0 +1,53 @@
+ar:
+  settings:
+    llm_usages:
+      show:
+        page_title: LLM الاستخدام والتكاليف
+        subtitle: تتبع الخاص بك AI الاستخدام والتكاليف المقدرة
+        start_date: تاريخ البدء
+        end_date: تاريخ الانتهاء
+        filter: فلتر
+        total_calls: إجمالي المكالمات
+        requests_in_calls:
+          one: '%{count} طلب, وشملت retrises'
+          other: '%{count} طلبات, وشملت المحاولات'
+          zero: '%{count} طلبات, وشملت المحاولات'
+          two: '%{count} طلبات, وشملت المحاولات'
+          few: '%{count} طلبات, وشملت المحاولات'
+          many: '%{count} طلبات, وشملت المحاولات'
+        total_tokens: Total Tokens مجموع الرموز
+        prompt: موجه
+        completion: إنجاز المشروع
+        total_cost: التكلفة الإجمالية
+        avg_cost_per_call: متوسط تكلفة / دعوة
+        based_on_calls: استنادا إلى %{with_cost} بل... %{total} المكالمات مع بيانات التكلفة
+        cost_by_operation: تكلفة التشغيل
+        cost_by_model: التكلفة حسب النموذج
+        recent_usage: الاستخدام الأخير
+        recent_usage_scope: تعرض كل مكالمة جميع طلباتها ، حتى تلك التي تقع خارج التواريخ المحددة ، لذلك يمكن أن يختلف إجماليها عن المجاميع المذكورة أعلاه ، والتي تحسب الطلبات فقط في
+          النطاق.
+        col_date: التاريخ
+        col_operation: التشغيل
+        col_model: نموذج
+        col_tokens: التوكينز
+        col_cost: التكلفة
+        failed: فشل
+        cancelled: ألغي
+        no_usage_data: لم يتم العثور على بيانات استخدام للفترة المحددة
+        cost_estimates_title: حول تقديرات التكلفة
+        cost_estimates_description: يتم تقدير التكاليف من تسعير مقدم الخدمة المنشورة آخر التحقق منها على %{date}. قد تختلف التكاليف الفعلية. التسعير لكل مليون رمز مميز ويختلف حسب الموديل.
+          ستظهر الطرز المخصصة أو المستضافة ذاتيًا "N / A" ولا يتم تضمينها في مجاميع التكلفة.
+      requests:
+        summary:
+          one: '%{count} طلب'
+          other: '%{count} طلبات'
+          zero: '%{count} طلبات'
+          two: '%{count} طلبات'
+          few: '%{count} طلبات'
+          many: '%{count} طلبات'
+        request: طلب %{number}
+        tokens: '%{prompt}/%{completion} التوكينز'
+        status:
+          succeeded: نجحوا
+          failed: فشل
+          cancelled: ألغي

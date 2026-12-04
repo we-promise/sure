@@ -1,0 +1,196 @@
+ar:
+  investments:
+    edit:
+      edit: تعديل %{account}
+    form:
+      none: لا يوجد
+      subtype_prompt: اختر نوع الاستثمار
+    new:
+      title: أدخل رصيد الحساب
+    show:
+      chart_title: القيمة الإجمالية
+    subtypes:
+      brokerage:
+        short: الوساطة المالية
+        long: الوساطة المالية
+      cash_management:
+        short: CMA
+        long: حساب إدارة النقد
+      401k:
+        short: 401(ك)
+        long: 401(ك)
+      roth_401k:
+        short: روث 401 (ك)
+        long: روث 401 (ك)
+      403b:
+        short: 403(ب)
+        long: 403(ب)
+      457b:
+        short: 457(ب)
+        long: 457(ب)
+      tsp:
+        short: TSP
+        long: خطة التوفير التوفير
+      ira:
+        short: IRA
+        long: التقليدية IRA
+      roth_ira:
+        short: روث IRA
+        long: روث IRA
+      sep_ira:
+        short: SEP IRA
+        long: SEP IRA
+      simple_ira:
+        short: SIMPLE IRA
+        long: SIMPLE IRA
+      529_plan:
+        short: خطة 529
+        long: 529 خطة ادخار التعليم
+      hsa:
+        short: HSA
+        long: حساب التوفير الصحي
+      ugma:
+        short: UGMA
+        long: UGMA حساب الوديعة
+      utma:
+        short: UTMA
+        long: UTMA حساب الوديعة
+      isa:
+        short: ISA
+        long: حساب التوفير الفردي
+      lisa:
+        short: LISA
+        long: مدى الحياة ISA
+      sipp:
+        short: SIPP
+        long: المعاش الشخصي المستثمر ذاتياً
+      workplace_pension_uk:
+        short: المعاش التقاعدي
+        long: معاش مكان العمل
+      rrsp:
+        short: RRSP
+        long: خطة مدخرات التقاعد المسجلة
+      tfsa:
+        short: TFSA
+        long: حساب توفير معفى من الضرائب
+      resp:
+        short: RESP
+        long: خطة توفير التعليم المسجلة
+      lira:
+        short: LIRA
+        long: تأمين في حساب التقاعد
+      rrif:
+        short: RRIF
+        long: صندوق دخل التقاعد المسجل
+      super:
+        short: سوبر سوبر
+        long: التقاعد الوظيفي
+      smsf:
+        short: SMSF
+        long: صندوق سوبر المدارة ذاتيا
+      pea:
+        short: PEA
+        long: خطة العمل من أجل التنمية المستدامة
+      pillar_3a:
+        short: الدعامة 3أ
+        long: المعاش الخاص (العنصر 3أ)
+      riester:
+        short: ريستر
+        long: ريستر رينتي
+      nps:
+        short: NPS
+        long: النظام الوطني للمعاشات التقاعدية
+      apy:
+        short: APY
+        long: أتال بنسيون يوجانا
+      indian_stocks:
+        short: الأسهم الهندية
+        long: الأسهم الهندية (ديمات)
+      indian_equity:
+        short: الأسهم الهندية
+        long: الأسهم الهندية
+      indian_etf:
+        short: هندي ETF
+        long: هندي ETF
+      life_insurance:
+        short: التأمين على الحياة
+        long: التأمين على الحياة
+      epf:
+        short: EPF
+        long: صندوق ادخار الموظفين
+      ppf:
+        short: PPF
+        long: صندوق الادخار العام
+      ssy:
+        short: SSY
+        long: سوكانيا سامريدهي يوجانا
+      nsc:
+        short: NSC
+        long: شهادة الادخار الوطنية
+      scss:
+        short: SCSS
+        long: خطة ادخار المواطنين المسنين
+      fd:
+        short: FD
+        long: الوديعة الثابتة
+      rd:
+        short: RD
+        long: الوديعة المتكررة
+      pomis:
+        short: POMIS
+        long: خطة الدخل الشهري لمكتب البريد
+      kvp:
+        short: KVP
+        long: كيسان فيكاس باترا
+      gold_etf:
+        short: الذهب ETF
+        long: الذهب ETF
+      gold_mf:
+        short: الذهب MF
+        long: صندوق الذهب المشترك
+      sgb:
+        short: SGB
+        long: سندات الذهب السيادية
+      g_sec:
+        short: جي-سيك
+        long: الأوراق المالية الحكومية (G-Secs)
+      sdl:
+        short: SDL
+        long: قروض تنمية الدولة (SDLs)
+      corporate_bond:
+        short: سندات الشركات
+        long: سندات الشركات
+      infrastructure_bond:
+        short: إنفرا بوند
+        long: البنية التحتية بوند
+      tax_free_bond:
+        short: سندات معفاة من الضرائب
+        long: سندات معفاة من الضرائب
+      pension:
+        short: المعاش التقاعدي
+        long: المعاش التقاعدي
+      retirement:
+        short: التقاعد
+        long: حساب التقاعد
+      mutual_fund:
+        short: الصندوق المشترك
+        long: الصندوق المشترك
+      gold:
+        short: الذهب
+        long: الذهب (المادي أو الرقمي)
+      angel:
+        short: ملاك
+        long: ملاك الاستثمار
+      trust:
+        short: الثقة
+        long: الثقة
+      other:
+        short: نفقات أخرى
+        long: استثمارات أخرى
+    value_tooltip:
+      cash: النقد
+      holdings: المقتنيات
+      projected: الرصيد المسقط
+      scheduled: جدولة
+      total: رصيد الحافظة
+      total_value_tooltip: إجمالي رصيد المحفظة هو مجموع مبلغ الوساطة النقدية (المتاحة للتداول) والقيمة السوقية الحالية لمقتنياتك.

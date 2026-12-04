@@ -1,0 +1,38 @@
+ar:
+  settings:
+    debugs:
+      show:
+        page_title: تصحيح الأخطاء
+        title: تصحيح سجل الأحداث
+        subtitle: أحداث تشغيلية ذات معنى للمشرفين الخارقين. الأحدث أولا.
+        empty: لم يتم العثور على أحداث تصحيح.
+        missing_value: '-'
+        filters:
+          all: الكل
+          category: الفئة
+          level: الرتبة
+          source: المصدر
+          provider: مقدم الخدمة
+          start_date: من
+          end_date: إلى
+          family_id: العائلة ID
+          account_id: الحساب ID
+          user_id: المستخدم ID
+          account_provider_id: مزود حساب ID
+          submit: فلتر
+          reset: إعادة تعيين
+        table:
+          time: الوقت
+          level: الرتبة
+          category: الفئة
+          source: المصدر
+          message: الرسالة
+          context: السياق
+          metadata: البيانات الوصفية
+          view_metadata: عرض
+        context:
+          provider: مزود ⁇ %{value}
+          family: الأسرة ⁇ %{value}
+          account: الحساب ⁇ %{value}
+          user: المستخدم ⁇ %{value}
+          account_provider: account_provider=%{value}

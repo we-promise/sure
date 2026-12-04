@@ -1,0 +1,11 @@
+ar:
+  activerecord:
+    attributes:
+      wise_item:
+        sca_private_key: SCA مفتاح خاص
+    errors:
+      models:
+        wise_item:
+          attributes:
+            sca_private_key:
+              encryption_unavailable: لا يمكن تخزينه لأنه لم يتم تكوين تشفير Active Record على هذا التثبيت

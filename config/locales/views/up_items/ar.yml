@@ -1,0 +1,131 @@
+ar:
+  providers:
+    up:
+      name: أعلى
+      description: قم بتوصيل الحسابات المصرفية الأسترالية Up عبر رمز وصول شخصي
+  family:
+    up:
+      create_up_item:
+        default_name: اتصال Up
+  up_account:
+    fallback: حساب Up
+  up_item:
+    errors:
+      account_processing_failed: تعذّر مزامنة الحساب
+      account_sync_schedule_failed: تعذّر جدولة مزامنة الحساب
+      transactions_failed: تعذر جلب المعاملات
+      sync_failed: تعذّر مزامنة الاتصال
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      all_synced:
+        one: تمت مزامنة حساب واحد
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      partial: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      one: 1 مؤسسة
+      count:
+        one: 1 مؤسسة
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+  up_items:
+    provider_panel:
+      default_connection_name: اتصال Up
+      add_connection: إضافة اتصال
+      update_connection: تحديث الاتصال
+      connection_name_label: اسم الاتصال
+      connection_name_placeholder: الرئيسية حتى
+      access_token_label: رمز الوصول الشخصي
+      access_token_placeholder: الصق رمز الوصول الشخصي الخاص بك
+      keep_access_token_placeholder: اتركه فارغاً للاحتفاظ بالرمز الموجود
+      setup_accounts: حسابات الإعداد
+      syncing: مزامنة...
+      sync: مزامنة
+      disconnect: اقطع الاتصال
+      disconnect_confirm: هل أنت متأكد من أنك تريد قطع الاتصال %{name}?
+    create:
+      success: اتصال فوق حفظ.
+    update:
+      success: تحديث اتصال Up.
+    destroy:
+      success: مُجدولة للإتصال للحذف.
+      unlink_failed: تعذّر فصل الاتصال
+    select_accounts:
+      title: حسابات لينك اب
+      description: اختر الحسابات التي تريد إضافتها
+      no_accounts_found: لم يتم العثور على أي حسابات غير مرتبطة.
+      no_credentials_configured: اضبط الإعدادات في إعدادات المزود أولاً.
+      cancel: إلغاء
+      link_accounts: حسابات الرابط
+    link_accounts:
+      success:
+        one: ربط حساب 1 حتى.
+        other: لينكد %{count} الحسابات.
+        zero: لينكد %{count} الحسابات.
+        two: لينكد %{count} الحسابات.
+        few: لينكد %{count} الحسابات.
+        many: لينكد %{count} الحسابات.
+      no_accounts_selected: اختر حساب واحد على الأقل.
+      no_credentials_configured: اضبط الإعدادات في إعدادات المزود أولاً.
+      unsupported_account_type: لا يدعم هذا النوع من الحسابات.
+      link_failed: لا توجد حسابات مرتبطة.
+    select_existing_account:
+      title: حساب Link Up إلى %{account_name}
+      description: اختر حساب Up غير مرتبط للاتصال بهذا الحساب.
+      no_accounts_found: لم يتم العثور على أي حسابات غير مرتبطة.
+      no_credentials_configured: اضبط الإعدادات في إعدادات المزود أولاً.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      cancel: إلغاء
+      link_account: حساب الرابط
+    link_existing_account:
+      success: حساب Linked Up إلى %{account_name}.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      up_account_already_linked: هذا الحساب مرتبط بالفعل.
+      no_account_selected: حدد حساب Up للارتباط.
+    setup_accounts:
+      title: حسابات الارتباطات
+      subtitle: اختر كيف يجب أن يظهر كل حساب Up في Sure.
+      no_credentials: اضبط بيانات الاعتماد أولاً.
+      api_error: تعذر جلب الحسابات.
+      fetch_failed: تعذّر جلب الحسابات
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      all_accounts_linked: جميع الحسابات مرتبطة بالفعل.
+      choose_account_type: اختر نوع الحساب
+      choose_account_type_description: حسابات Skip التي لا تريد تتبعها.
+      account_type_label: نوع الحساب
+      account_types:
+        skip: تخطي
+        depository: النقد
+        loan: قرض القرض
+      create_accounts: إنشاء حسابات
+      cancel: إلغاء
+    complete_account_setup:
+      success:
+        one: إنشاء حساب 1 حتى.
+        other: تم الإنشاء %{count} الحسابات.
+        zero: تم الإنشاء %{count} الحسابات.
+        two: تم الإنشاء %{count} الحسابات.
+        few: تم الإنشاء %{count} الحسابات.
+        many: تم الإنشاء %{count} الحسابات.
+      all_skipped: لم يتم إنشاء أي حسابات.
+      no_accounts: لم يتم اختيار أي حسابات.
+      creation_failed: تعذر إنشاء حسابات.
+    up_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      syncing: المزامنة
+      error: خطأ
+      status_with_summary: مزامن %{timestamp} منذ  ⁇  %{summary}
+      status_never: لم تتم مزامنته أبداً
+      delete: حذف
+      setup_needed: إعداد الحساب مطلوب
+      setup_description: '%{linked} بل... %{total} حسابات مرتبطة.'
+      setup_action: حسابات الإعداد
+      no_accounts_title: لا توجد حسابات مستوردة حتى الآن
+      no_accounts_description: اعثر على حسابات واختر الحسابات التي تريد ربطها.

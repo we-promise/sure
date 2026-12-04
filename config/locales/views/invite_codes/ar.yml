@@ -1,0 +1,9 @@
+ar:
+  invite_codes:
+    create:
+      success: الكود الذي تم إنشاؤه
+    destroy:
+      success: تم حذف الرمز
+    index:
+      invite_code_description: أنشئ رمزًا جديدًا لعرضه هنا. لن تظهر الرموز التي تم إنشاؤها بعد الآن.
+      no_invite_codes: لا رموز لإظهار

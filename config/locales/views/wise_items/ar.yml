@@ -1,0 +1,204 @@
+ar:
+  wise_items:
+    profile_types:
+      personal: البيانات الشخصية
+      business: الأعمال التجارية
+    entries:
+      default_name: صفقة حكيمة
+      fee_name: رسوم الحكمة
+      refund_name: Wise استرداد
+    activities:
+      jar_deposit: نقل إلى جرة
+      jar_withdrawal: نقل من جرة
+      transfer_to_jar: نقل إلى %{jar}
+      transfer_from_jar: نقل من %{jar}
+      interest: مصلحة حكيمة
+      asset_fee: رسوم الأصول الحكيمة
+      default_name: نشاط حكيم
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      all_synced:
+        one: '%{count} تمت مزامنة الحساب'
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      partial_setup: '%{synced} مزامن, %{pending} تحتاج الإعداد'
+    create:
+      no_profiles_found: لم يتم العثور على ملفات تعريف حكيمة. يرجى التحقق من الخاص بك API رمز.
+      invalid_token: غير صحيح API رمز مميز. يرجى التحقق والمحاولة مرة أخرى.
+      connection_failed: تعذّر الاتصال بـ Wise. من فضلك أعد المحاولة لاحقاً.
+    destroy:
+      success: إزالة اتصال Wise
+    update:
+      success: تم تحديث اتصال Wise
+    sync:
+      success: بدأ المزامنة
+    syncer:
+      importing_accounts: استيراد الحسابات من Wise...
+      checking_account_configuration: جاري التحقق من إعدادات الحساب...
+      accounts_need_setup:
+        one: '%{count} الحساب يحتاج إلى إعداد...'
+        other: '%{count} الحسابات تحتاج إلى إعداد...'
+        zero: '%{count} الحسابات تحتاج إلى إعداد...'
+        two: '%{count} الحسابات تحتاج إلى إعداد...'
+        few: '%{count} الحسابات تحتاج إلى إعداد...'
+        many: '%{count} الحسابات تحتاج إلى إعداد...'
+      processing_transactions: معالجة المعاملات...
+      calculating_balances: '...حساب الأرصدة'
+      credentials_invalid: حكمة غير صالحة API أذونات رمزية أو غير كافية
+      failed: فشل المزامنة. من فضلك حاول مرة أخرى أو اتصل بالدعم.
+      import_failed: فشل الاستيراد الحكيم.
+      accounts_failed:
+        one: '%{count} فشل التوازن في الاستيراد.'
+        other: '%{count} فشل استيراد الأرصدة.'
+        zero: '%{count} فشل استيراد الأرصدة.'
+        two: '%{count} فشل استيراد الأرصدة.'
+        few: '%{count} فشل استيراد الأرصدة.'
+        many: '%{count} فشل استيراد الأرصدة.'
+      transactions_failed:
+        one: '%{count} كان التوازن فشل استيراد المعاملات.'
+        other: '%{count} كانت أرصدة فشل استيراد المعاملات.'
+        zero: '%{count} كانت أرصدة فشل استيراد المعاملات.'
+        two: '%{count} كانت أرصدة فشل استيراد المعاملات.'
+        few: '%{count} كانت أرصدة فشل استيراد المعاملات.'
+        many: '%{count} كانت أرصدة فشل استيراد المعاملات.'
+      account_processing_failed:
+        one: '%{count} فشل الحساب الحكيم أثناء المعالجة.'
+        other: '%{count} فشلت الحسابات الحكيمة أثناء المعالجة.'
+        zero: '%{count} فشلت الحسابات الحكيمة أثناء المعالجة.'
+        two: '%{count} فشلت الحسابات الحكيمة أثناء المعالجة.'
+        few: '%{count} فشلت الحسابات الحكيمة أثناء المعالجة.'
+        many: '%{count} فشلت الحسابات الحكيمة أثناء المعالجة.'
+      account_sync_failed:
+        one: '%{count} تعذّر جدولة مزامنة الحساب الحكيم.'
+        other: '%{count} تعذّر جدولة مزامنة الحساب الحكيم.'
+        zero: '%{count} تعذّر جدولة مزامنة الحساب الحكيم.'
+        two: '%{count} تعذّر جدولة مزامنة الحساب الحكيم.'
+        few: '%{count} تعذّر جدولة مزامنة الحساب الحكيم.'
+        many: '%{count} تعذّر جدولة مزامنة الحساب الحكيم.'
+      fetch_failed:
+        one: '%{count} فشل طلب Wise. المزامنة التالية ستعيد المحاولة.'
+        other: '%{count} فشلت الطلبات الحكيمة. المزامنة التالية ستعيد المحاولة.'
+        zero: '%{count} فشلت الطلبات الحكيمة. المزامنة التالية ستعيد المحاولة.'
+        two: '%{count} فشلت الطلبات الحكيمة. المزامنة التالية ستعيد المحاولة.'
+        few: '%{count} فشلت الطلبات الحكيمة. المزامنة التالية ستعيد المحاولة.'
+        many: '%{count} فشلت الطلبات الحكيمة. المزامنة التالية ستعيد المحاولة.'
+    provider_panel:
+      add_connection: إضافة اتصال حكيم
+      token_label: API رمز مميز
+      token_placeholder: لصق الشخصية الحكيمة الخاصة بك API رمز مميز
+      keep_token_placeholder: اتركه فارغًا للحفاظ على الرمز الحالي
+      connection_name_label: اسم الاتصال
+      connection_name_placeholder: الشخصية الحكيمة
+      sync_start_date_label: معاملات الاستيراد من
+      sync_start_date_help: يتم استيراد البيانات الحكيمة من هذا التاريخ فصاعدا. اترك الافتراضي لمدة تصل إلى سنة واحدة من التاريخ.
+      import_all_history_label: سجل المعاملات الكامل للاستيراد
+      import_all_history_help: استيراد التاريخ الحكيم كله (التحويلات والأنشطة والبيانات) بدلا من العام الماضي فقط. كل رصيد ثم يبدأ في 0 في اليوم الحكمة فتحه.
+      connect: تواصل بحكمة
+      update_connection: تحديث الاتصال
+      setup_accounts: إعداد الحسابات
+      sync: مزامنة
+      disconnect: اقطع الاتصال
+      disconnect_label: اقطع الاتصال %{name}
+      disconnect_confirm: هل أنت متأكد من أنك تريد قطع الاتصال %{name}? هذا سيزيل كل بيانات الحساب المزامنة.
+      sandbox_note_html: استخدم ال <strong>صندوق الرمل</strong> قاعدة URL (<code>https://api.wise-sandbox.com</code>) للاختبار. تعيين <code>WISE_BASE_URL</code> في بيئتك.
+      encryption_warning:
+        title: لم يتم تكوين تشفير قاعدة البيانات
+        message: اضبط مفاتيح تشفير السجل النشط قبل إضافة الرموز الحكيمة في الإنتاج. بدون التشفير ، يتم تخزين الرموز في نص عادي.
+      instructions:
+        sign_in_html: زيارة %{link} تسجيل الدخول إلى حسابك
+        open_tokens: انتقل إلى الإعدادات  ⁇  توصيل وإدارة التطبيقات  ⁇  أدوات المطور  ⁇  API التوكينز
+        create_token: إنشاء شخصية جديدة API رمز مميز مع إمكانية الوصول للقراءة فقط
+        copy_token_html: انسخ الرمز المميز ولصقه أدناه. بالتأكيد يستخدم فقط لمزامنة الأرصدة والمعاملات الخاصة بك.
+      sca:
+        title: مصادقة العملاء القوية (SCA)
+        description: يتطلب Wise تحديًا موقّعًا لمرة واحدة لقراءة بيانات المعاملات الكاملة ، بما في ذلك المدفوعات الواردة. قم بإنشاء زوج مفاتيح هنا وتسجيل المفتاح العام مع Wise لتمكين
+          ذلك.
+        public_key_label: المفتاح العمومي (PEM)
+        registered_help_html: 'قم بتسجيل هذا المفتاح باستخدام Wise: الإعدادات  ⁇  توصيل التطبيقات وإدارتها  ⁇  أدوات المطور  ⁇  المفاتيح العامة  ⁇  إضافة مفتاح عام.'
+        copy: انسخ
+        copied: نسخ!
+        generate: توليد keypair
+        regenerate: تجديد keypair
+        regenerate_confirm: هذا يولد زوج مفاتيح جديد. سيستمر Wise في قبول المفتاح العام السابق حتى تقوم بإزالته بنفسك في حسابك Wise - بالتأكيد لا توجد طريقة لإلغاءه عن بُعد. ستحتاج إلى
+          تسجيل المفتاح العام الجديد مع Wise قبل أن تتم مزامنة البيانات مرة أخرى. متابعة؟
+    provider_connection:
+      default_name: الحكمة
+      default_description: قم بتوصيل حساب Wise متعدد العملات
+      name: حكيم ⁇  %{name}
+      description: الاتصال باستخدام %{name}
+    link_profiles:
+      session_expired: انتهت الجلسة. من فضلك حاول الاتصال مرة أخرى.
+      no_profiles_selected: يرجى اختيار ملف شخصي واحد على الأقل.
+      already_connected: جميع الملفات الشخصية المحددة متصلة بالفعل.
+      success:
+        one: متصل بنجاح %{count} الملف الشخصي الحكيم
+        other: متصل بنجاح %{count} لمحات حكيمة
+        zero: متصل بنجاح %{count} لمحات حكيمة
+        two: متصل بنجاح %{count} لمحات حكيمة
+        few: متصل بنجاح %{count} لمحات حكيمة
+        many: متصل بنجاح %{count} لمحات حكيمة
+    select_profiles:
+      session_expired: انتهت الجلسة. من فضلك حاول الاتصال مرة أخرى.
+      title: حدد الملفات الشخصية الحكيمة
+      subtitle: اختر الملفات الشخصية التي تريد الاتصال بها
+      description: يحتوي حسابك الحكيم على ملفات تعريف متعددة. حدد الملفات التي تريد مزامنتها مع Sure.
+      unnamed_profile: (ملف تعريف غير مسمى)
+      already_connected_label: متصل بالفعل
+      connect: ربط التشكيلات المحددة
+      cancel: إلغاء
+    wise_item:
+      deletion_in_progress: جاري الحذف...
+      syncing: مزامنة...
+      error: خطأ في المزامنة
+      status: مزامن %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} قبل ⁇  %{summary}
+      delete: اقطع الاتصال
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      setup_description: '%{linked} بل... %{total} حسابات مرتبطة. قم بإنشاء حسابات مؤكدة لأرصدة عملتك الحكيمة.'
+      setup_action: إعداد الحسابات
+      no_accounts_title: لا توجد حسابات مرتبطة حتى الآن
+      no_accounts_description: قم بتشغيل مزامنة لاكتشاف أرصدة Wise الخاصة بك ، ثم اربطها بحسابات Sure.
+    setup_accounts:
+      title: إعداد حسابات حكيمة
+      subtitle: ربط أرصدة العملة الحكيمة الخاصة بك
+      description: إنشاء حساب مؤكد لكل رصيد عملة حكيم تريد تتبعه. تصبح كل عملة حسابها الخاص.
+      no_accounts_to_setup: تم إعداد جميع الحسابات
+      all_accounts_linked: وقد تم ربط جميع أرصدة العملة الحكيمة الخاصة بك إلى حسابات مؤكدة.
+      create_account: إنشاء حساب
+      done: تم ذلك
+    select_accounts:
+      title: اختر التوازن الحكيم
+      description: حدد رصيد العملة الحكيمة التي تريد ربطها %{product_name} الحساب.
+      no_accounts_found: جميع الأرصدة الحكيمة مرتبطة بالفعل بحسابات Sure.
+      no_connection: لم يتم العثور على اتصال حكيم. يرجى الاتصال الحكيم في إعدادات المزود أولاً.
+      link_account: رصيد الوصلة
+      cancel: إلغاء
+    select_existing_account:
+      not_found: لم يتم العثور على حساب أو توازن حكيم.
+      title: رابط الرابط %{account_name} مع الحكمة
+      description: حدد رصيد العملة الحكيم لربط مع هذا الحساب. سيتم مزامنة المعاملات تلقائيا.
+      no_accounts_found: لم يتم العثور على أرصدة حكيمة غير مرتبطة.
+      link_account: رصيد الوصلة
+      cancel: إلغاء
+    link_accounts:
+      not_found: لم يتم العثور على التوازن الحكيم.
+      success: ربط بنجاح ميزان الحكمة لحساب.
+      failed: فشل في ربط توازن الحكمة. يرجى المحاولة مرة أخرى.
+    link_existing_account:
+      not_found: لم يتم العثور على حساب أو توازن حكيم.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      unsupported_account_type: لا يمكن ربط الأرصدة الحكيمة إلا بالحسابات النقدية.
+      currency_mismatch: هذا التوازن الحكيم في %{balance_currency}ولكن الحساب موجود في %{account_currency}. اختر رصيد بعملة الحساب.
+      success: تم الربط بنجاح %{account_name} مع الحكمة
+      failed: فشل ربط الحساب. من فضلك حاول مرة أخرى.
+    complete_account_setup:
+      not_found: لم يتم العثور على التوازن الحكيم.
+      success: تم إنشاء الحساب وربطه بنجاح.
+      failed: فشل إنشاء الحساب. من فضلك حاول مرة أخرى.
+    generate_sca_keypair:
+      success: جديد SCA keypair ولدت. تسجيل المفتاح العام مع الحكمة لإنهاء تمكين ذلك.
+      failed: فشل في توليد جديد SCA keypair. يرجى المحاولة مرة أخرى.

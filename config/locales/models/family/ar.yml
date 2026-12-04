@@ -1,0 +1,9 @@
+ar:
+  activerecord:
+    attributes:
+      family:
+        ai_prompt_chat_system: موجه نظام الدردشة
+        ai_prompt_categorizer_openai: موجه تصنيف المعاملات (OpenAI)
+        ai_prompt_categorizer_anthropic: موجه تصنيف المعاملات (الانثروبية)
+        ai_prompt_merchant_openai: موجه كاشف التاجر (OpenAI)
+        ai_prompt_merchant_anthropic: موجه كاشف التاجر (الانثروبية)

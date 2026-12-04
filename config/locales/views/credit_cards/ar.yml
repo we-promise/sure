@@ -1,0 +1,96 @@
+ar:
+  credit_cards:
+    due:
+      in_days:
+        zero: موعد التسليم اليوم
+        one: موعد التسليم غدا
+        other: مستحقات في %{count} أيام
+        two: مستحقات في %{count} أيام
+        few: مستحقات في %{count} أيام
+        many: مستحقات في %{count} أيام
+      overdue:
+        one: مستحقات أمس
+        other: '%{count} الأيام المتأخرة'
+        zero: '%{count} الأيام المتأخرة'
+        two: '%{count} الأيام المتأخرة'
+        few: '%{count} الأيام المتأخرة'
+        many: '%{count} الأيام المتأخرة'
+    edit:
+      edit: تعديل %{account}
+    form:
+      annual_fee: الرسوم السنوية
+      annual_fee_placeholder: '99'
+      apr: APR
+      apr_placeholder: '15.99'
+      available_credit: الائتمان المتاحة
+      available_credit_placeholder: '10000'
+      due_day: تاريخ استحقاق الدفع
+      expiration_date: تاريخ انتهاء الصلاحية
+      minimum_payment: الحد الأدنى للدفع
+      minimum_payment_placeholder: '100'
+      statement_close_day: يغلق البيان في
+      statement_cycle_description: يوم إغلاق كشف الحساب الخاص بك ويوم استحقاق الدفع. مع هذه المجموعة، تظهر علامة التبويب نظرة عامة ما جاء بيانك الأخير إلى وما هو بناء نحو واحد المقبل.
+        بطاقة مرتبطة تملأ هذه تلقائيا ويحافظ على ما قمت بتعيين باليد.
+      sophtron_balance_sign_auto: تلقائي
+      sophtron_balance_sign_credit: الائتمان (البنك مدين لك)
+      sophtron_balance_sign_debt: الدين (أنت مدين للبنك)
+      sophtron_balance_sign_description: استخدم التجاوز فقط عندما يبلغ سوفترون عن علامة غامضة. يستمر تلقائي في إلغاء أرصدة بطاقات الائتمان والمعاملات. يقوم التجاوز أيضًا بتصحيح علامات
+        معاملات هذه البطاقة في المزامنة التالية.
+      sophtron_balance_sign_label: معنى التوازن Sophtron
+      simplefin_balance_sign_auto: تلقائي
+      simplefin_balance_sign_credit: الائتمان (البنك مدين لك)
+      simplefin_balance_sign_debt: الدين (أنت مدين للبنك)
+      simplefin_balance_sign_description: استخدم التجاوز فقط عندما تبلغ SimpleFIN عن علامة غامضة. يستمر تلقائي باستخدام سجل المعاملات ورصيد المزود.
+      simplefin_balance_sign_label: معنى توازن SimpleFIN
+      treat_balance_as_available_credit_description: تمكين إذا أبلغ البنك الذي تتعامل معه عن رصيد هذه البطاقة على أنه رصيد متاح متبقي بدلاً من المبلغ المستحق. ثم يتم اشتقاق الدين من
+        الحد الائتماني الذي أبلغ عنه البنك الذي يتعامل معه ، أو من حقل الائتمان المتاح إذا لم يقدم البنك الخاص بك واحدًا.
+      treat_balance_as_available_credit_label: الرصيد هو الرصيد المتاح
+    tabs:
+      overview:
+        above_minimum: جاء هذا البيان إلى %{balance}، فوق %{minimum} الحد الأدنى. دفع الحد الأدنى فقط يترك الرصيد على البطاقة في هذا APR.
+        annual_percentage_rate: معدل النسبة السنوي
+        apr: APR
+        balance_carried_label: الرصيد المرحل
+        balance_updates: تحديثات الرصيد
+        charges: 'الرسوم:'
+        estimated_interest_label: الفائدة المقدرة
+        monthly_rate_label: المعدل الشهري
+        per_month: '%{amount}/شهر'
+        closes_on_days:
+          zero: إغلاق البيان %{date} (اليوم)
+          one: إغلاق البيان %{date} (يوم واحد)
+          other: إغلاق البيان %{date} (%{count} أيام)
+          two: إغلاق البيان %{date} (%{count} أيام)
+          few: إغلاق البيان %{date} (%{count} أيام)
+          many: إغلاق البيان %{date} (%{count} أيام)
+        due_overdue_days:
+          one: مستحقات %{date} (تأخر يوم واحد)
+          other: مستحقات %{date} (%{count} (الأيام المتأخرة)
+          zero: مستحقات %{date} (%{count} (الأيام المتأخرة)
+          two: مستحقات %{date} (%{count} (الأيام المتأخرة)
+          few: مستحقات %{date} (%{count} (الأيام المتأخرة)
+          many: مستحقات %{date} (%{count} (الأيام المتأخرة)
+        due_on_days:
+          zero: مستحقات %{date} (اليوم)
+          one: مستحقات %{date} (يوم واحد)
+          other: مستحقات %{date} (%{count} أيام)
+          two: مستحقات %{date} (%{count} أيام)
+          few: مستحقات %{date} (%{count} أيام)
+          many: مستحقات %{date} (%{count} أيام)
+        credit_toward_next: الائتمان نحو البيان التالي
+        edit_card_details: تحرير تفاصيل البطاقة
+        payments_applied: المدفوعات المطبقة
+        scheduled_payment: الدفع المجدول %{amount} على %{date}
+        since_last_statement: منذ آخر بيان
+        statement_balance: بيان الرصيد
+        status_paid: المدفوع
+        status_partial: مدفوع جزئيا
+        multi_currency_unavailable: يضيف هذا البيان قيودًا مسجلة بأكثر من عملة واحدة ، والتي لا يمكن مجموعها هنا دون معدل لكل واحد منهم. يتم ترك الأرصدة فارغة بدلاً من تخمينها.
+        no_cycle_description: اضبط اليوم الذي يغلق فيه كشف حسابك والدفعة المستحقة ، وستظهر علامة التبويب هذه ما جاء به كشفك الأخير وما الذي يتم بناؤه نحو البيان التالي. عادةً ما تملأ
+          البطاقة المرتبطة هذه لك.
+        no_cycle_title: لا بيان دورة مجموعة
+        unknown: مجهول
+    new:
+      title: أدخل تفاصيل بطاقة الائتمان
+    update:
+      sophtron_balance_sign_error: تعذر تطبيق معنى توازن سوفترون. تم الاحتفاظ بإعدادك السابق. من فضلك حاول مرة أخرى.

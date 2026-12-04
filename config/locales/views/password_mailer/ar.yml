@@ -1,0 +1,7 @@
+ar:
+  password_mailer:
+    password_reset:
+      cta: إعادة تعيين كلمة المرور الخاصة بك
+      ignore_if_not_requested: إذا لم تقدم هذا الطلب ، فيمكنك تجاهل هذا البريد الإلكتروني.
+      request_made: تم تقديم طلب لإعادة تعيين الخاص بك %{product_name} كلمة المرور. انقر على الرابط لإعادة تعيينه.
+      subject: '%{product_name}: إعادة تعيين كلمة المرور الخاصة بك'

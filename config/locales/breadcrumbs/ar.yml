@@ -1,0 +1,95 @@
+ar:
+  breadcrumbs:
+    account_sharings: مشاركة الحساب
+    account_statements: بيان قبو
+    accounts: الحسابات
+    ai_prompts: AI المُطالبات
+    api_key: API مفتاح
+    api_keys: API مفاتيح المفاتيح
+    appearance: المظهر
+    appearances: المظهر
+    bank_sync: مزامنة البنك
+    binance_items: بينانس
+    brex_items: بريكس
+    budget_categories: فئات الميزانية
+    budgets: الميزانيات
+    categories: الفئات
+    categorize: قسّم
+    changelog: ما هو الجديد
+    chats: دردشات
+    classifier: المصنف
+    coinbase_items: كوين بيز
+    coinstats_items: كوينستاتس
+    credit_cards: بطاقات الائتمان
+    cryptos: تشفير
+    dashboard: لوحة المعلومات
+    debug: تصحيح الأخطاء
+    debugs: تصحيح الأخطاء
+    depositories: الحسابات النقدية
+    enable_banking_items: تمكين الخدمات المصرفية
+    exports: الصادرات والصادرات
+    family_exports: الصادرات والصادرات
+    family_merchants: التجار
+    feedback: ردود الفعل
+    guides: أدلة إرشادية
+    holdings: المقتنيات
+    home: الرئيسية
+    hostings: الاستضافة الذاتية
+    ibkr_items: وسطاء التفاعلية
+    impersonation_sessions: انتحال شخصيات
+    imports: الواردات والواردات
+    indexa_capital_items: مؤشر رأس المال(أ)
+    intro: مقدمة مقدمة
+    investments: الاستثمارات
+    invitations: الدعوات والدعوات
+    invite_codes: رموز دعوة
+    kraken_items: كراكن
+    llm_usage: LLM الاستخدام
+    llm_usages: LLM الاستخدام
+    loans: القروض
+    lunchflow_items: تدفق الغداء
+    mcp: MCP خادم
+    merchants: التجار
+    mercury_items: الزئبق
+    messages: رسائلنا
+    mfa: المصادقة الثنائية Two-factor authentication
+    monobank_items: مونوبنك
+    oidc_accounts: SSO الحسابات
+    onboardings: أونبوردينج
+    other_assets: أصول أخرى
+    other_liabilities: خصوم أخرى
+    payments: المدفوعات
+    pending_duplicate_merges: مراجعة مكررة
+    plaid_items: منقوشة
+    plan: الخطة
+    portfolio: محفظة
+    preferences: التفضيلات
+    profile: معلومات الملف الشخصي
+    profiles: معلومات الملف الشخصي
+    properties: خصائص
+    providers: مقدمي الخدمات
+    recurring_transactions: متكرر
+    redbark_items: ريدبارك
+    registrations: تسجيل الدخول
+    reports: التقارير
+    rules: النظام الداخلي
+    securities: الأمن
+    security: الأمن
+    self_hosting: الاستضافة الذاتية
+    sessions: تسجيل الدخول
+    simplefin_items: سيمبلفين
+    snaptrade_items: سناب تريد
+    sophtron_items: سوفترون
+    splits: سبليت
+    sso_identities: SSO اتصالات
+    sso_providers: SSO مقدمو الخدمات
+    subscriptions: الاشتراك
+    system_health: صحة النظام
+    tags: الوسوم
+    trades: تداولات
+    transactions: المعاملات
+    transfer_matches: مباريات نقل
+    transfers: التحويلات
+    users: المستخدمون
+    valuations: التقييمات.
+    vehicles: المركبات

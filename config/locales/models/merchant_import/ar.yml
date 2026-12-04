@@ -1,0 +1,7 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        merchant_import:
+          missing_columns: 'الأعمدة المطلوبة المفقودة: %{columns}'
+          duplicate_columns: 'تكرار أسماء الأعمدة بعد التطبيع: %{columns}'

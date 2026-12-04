@@ -1,0 +1,251 @@
+ar:
+  rules:
+    no_action: لا يوجد إجراء
+    no_condition: لا يوجد شرط
+    notification_baseline_timed_out: هذه القاعدة لا تزال خارج. التحقق من المعاملات التي تطابقها بالفعل استغرق وقتًا طويلاً ، وبدون ذلك تحقق من أنه سيرسلها بالبريد الإلكتروني جميعًا.
+      تبسيط شروطه ، ثم تشغيله مرة أخرى.
+    category_rule_cta:
+      close: إغلاق
+      create_rule: إنشاء قاعدة
+      description: دائما تصنيف المعاملات المماثلة؟
+      not_today: ليس اليوم
+      turn_off_suggestions: أوقف اقتراحات القواعد
+      message: تحديث إلى %{category_name}
+    classifier_rules:
+      category_classifier: مصنف الفئة
+      merchant_matcher: متطابق التاجر
+    filters:
+      search_label: قواعد البحث
+      search_placeholder: اسم البحث والشروط والإجراءات
+      reset: إعادة تعيين
+      button: فلتر
+      done: تم ذلك
+      active_label: المرشحات النشطة
+      remove: إزالة الفلتر %{filter}
+      status:
+        label: الحالة
+        all: جميع الحالات
+        active: نشط
+        inactive: غير نشط
+      action_type:
+        label: الإجراء المتخذ
+        all: جميع الإجراءات
+      condition_type:
+        label: شرط
+        all: جميع الشروط
+      account:
+        label: الحساب
+        all: كل الحسابات
+      group:
+        label: المجموعة
+        all: جميع المجموعات
+        none: لا توجد مجموعة
+    group:
+      rules_count:
+        one: 1 القاعدة
+        other: '%{count} القواعد'
+        zero: '%{count} القواعد'
+        two: '%{count} القواعد'
+        few: '%{count} القواعد'
+        many: '%{count} القواعد'
+      inactive_count:
+        one: 1 غير نشط
+        other: '%{count} غير نشط'
+        zero: '%{count} غير نشط'
+        two: '%{count} غير نشط'
+        few: '%{count} غير نشط'
+        many: '%{count} غير نشط'
+      empty: لا توجد قواعد في هذه المجموعة بعد. اختر المجموعة في شكل قاعدة.
+      activate_all: تشغيل جميع القواعد
+      deactivate_all: أطفئ جميع القواعد
+      rename: إعادة تسمية
+      delete: احذف المجموعة
+      delete_confirm_title: احذف المجموعة "%{name}"?
+      delete_confirm_body: تبقى القواعد حيث هي، بدون مجموعة. لا يتم حذف أي قاعدة.
+    rule:
+      edit: تعديل
+      re_apply_rule: إعادة تطبيق القاعدة
+      delete: حذف
+      then: THEN
+      and_more_conditions:
+        one: و 1 حالة أخرى
+        other: و %{count} المزيد من الشروط
+        zero: و %{count} المزيد من الشروط
+        two: و %{count} المزيد من الشروط
+        few: و %{count} المزيد من الشروط
+        many: و %{count} المزيد من الشروط
+      and_more_actions:
+        one: 1 المزيد من الإجراءات
+        other: و %{count} المزيد من الإجراءات
+        zero: و %{count} المزيد من الإجراءات
+        two: و %{count} المزيد من الإجراءات
+        few: و %{count} المزيد من الإجراءات
+        many: و %{count} المزيد من الإجراءات
+      action_label_to: '%{label} إلى أن %{value}'
+      all_past_and_future: كل الماضي والمستقبل %{resource}
+      on_or_after: '%{resource} في أو بعد %{date}'
+      stop_processing: توقف
+      stop_processing_hint: القواعد الأكثر انخفاضا لا تغير المعاملات المطابقة لهذه القاعدة.
+      apply_immediately: فوراً
+      apply_immediately_hint: يعمل أيضا مباشرة بعد إنشاء معاملة أو تحريرها باليد، في تحرير بالجملة، في تصنيف، عبر API أو من قبل المساعد ، جنبا إلى جنب مع القواعد النشطة أعلاه.
+    form:
+      rule_name_label: اسم القاعدة (اختياري)
+      rule_name_placeholder: أدخل اسم لهذه القاعدة
+      add_condition: إضافة شرط
+      add_condition_group: إضافة حالة المجموعة
+      add_action: إضافة إجراء
+      all_past_and_future: كل الماضي والمستقبل %{resource}
+      starting_from: تبدأ من
+      then: THEN
+      stop_processing_label: إيقاف معالجة المزيد من القواعد
+      stop_processing_description: لا تغير القواعد الموجودة أسفل القائمة المعاملات التي تتطابق معها هذه القاعدة.
+      apply_immediately_label: تنطبق فورا على المعاملات الجديدة والمتغيرة
+      apply_immediately_description: يعمل مباشرة بعد إنشاء معاملة أو تحريرها باليد ، في تحرير بالجملة ، في التصنيف ، عبر API أو عن طريق المساعد، ولا يزال بين عشية وضحاها.
+      group_label: مجموعة (اختياري)
+      group_select_label: المجموعة
+      no_group: لا توجد مجموعة
+      new_group_label: أو مجموعة جديدة
+      new_group_placeholder: اسم مجموعة جديدة
+      group_hint: تقوم المجموعات بترتيب القائمة فقط. يتم تشغيل قاعدة في مجموعة حيث تقف المجموعة في القائمة.
+    index:
+      page_title: النظام الداخلي
+      delete_all_rules: احذف كل القواعد
+      new_rule: قاعدة جديدة
+      ai_cost_warning: AI-enabled ستكلف إجراءات القواعد المال. تأكد من التصفية بأضيق نطاق ممكن لتجنب التكاليف غير الضرورية.
+      rules_heading: النظام الداخلي
+      order_hint: يتم تشغيل القواعد من الأعلى إلى الأسفل، بما في ذلك القواعد داخل المجموعات. بمجرد أن تحدد القاعدة حقلًا على معاملة، لا تغير القواعد الموجودة أسفل هذا الحقل. تتم إضافة
+        العلامات بواسطة كل قاعدة مطابقة. اسحب القواعد والمجموعات لتغيير الترتيب.
+      new_group: مجموعة جديدة
+      reorder_group: نقل المجموعة %{name}. اضغط على Enter أو Space للاستيلاء عليها ، ثم استخدم مفاتيح الأسهم لتحريكها.
+      filters:
+        no_matches: لا توجد قواعد تطابق البحث أو الفلاتر.
+        drag_disabled: يتم إيقاف الفرز أثناء تنشيط البحث أو الفلتر. إعادة تعيينها لتغيير الترتيب.
+      fold_rule: طي أو تتكشف القاعدة %{name}
+      reorder_rule: نقل القاعدة %{name}. اضغط على Enter أو Space للاستيلاء عليها ، ثم استخدم مفاتيح الأسهم لتحريكها.
+      no_rules_title: لا توجد قواعد بعد
+      no_rules_description: قم بإعداد قواعد لتنفيذ الإجراءات الخاصة بمعاملاتك والبيانات الأخرى في كل مزامنة حساب.
+    confirm:
+      title: تأكيد التغييرات
+      title_with_name: تأكيد التغييرات إلى "%{name}"
+      apply_notice_html: أنت على وشك تطبيق هذه القاعدة على <span class="text-primary font-medium">%{count} %{resource}</span> التي تلبي معايير القاعدة المحددة. يرجى تأكيد ما إذا كنت
+        ترغب في المضي قدما في هذا التغيير.
+      rules_above_notice:
+        one: القاعدة النشطة أعلاه تعمل أولاً ، وبالتالي فإن النتيجة هي نفسها كما في المدى الكامل.
+        other: الـ %{count} القواعد النشطة فوقه تشغيل أولا، وبالتالي فإن النتيجة هي نفسها كما في المدى الكامل.
+        zero: الـ %{count} القواعد النشطة فوقه تشغيل أولا، وبالتالي فإن النتيجة هي نفسها كما في المدى الكامل.
+        two: الـ %{count} القواعد النشطة فوقه تشغيل أولا، وبالتالي فإن النتيجة هي نفسها كما في المدى الكامل.
+        few: الـ %{count} القواعد النشطة فوقه تشغيل أولا، وبالتالي فإن النتيجة هي نفسها كما في المدى الكامل.
+        many: الـ %{count} القواعد النشطة فوقه تشغيل أولا، وبالتالي فإن النتيجة هي نفسها كما في المدى الكامل.
+      ai_cost_title: AI تقدير التكلفة
+      ai_cost_with_estimate_html: 'سيستخدم هذا AI لتصنيفها %{count} (معاملات) - التكلفة المقدرة: <span class="font-semibold">~$%{cost}</span>'
+      ai_cost_no_estimate_html: سيستخدم هذا AI لتصنيفها %{count} المعاملات (المعاملات).
+      cost_unavailable_model: تقدير التكلفة غير متوفر للنموذج "%{model}".
+      cost_unavailable_no_provider: تقدير التكلفة غير متوفر (لا) LLM مزود تكوين).
+      cost_warning: قد تتكبد تكاليف ، يرجى مراجعة مزود الطراز للحصول على أحدث الأسعار.
+      view_usage_history: عرض سجل الاستخدام
+      confirm_changes: تأكيد التغييرات
+    actions:
+      to_label: إلى أن
+      value_placeholder: أدخل قيمة
+      split:
+        type_fixed: المبلغ الثابت
+        type_percentage: النسبة المئوية
+        type_label: نوع الانقسام
+        add_split: إضافة تقسيم
+        name_placeholder: اسم الانقسام
+        share_label: المبلغ أو النسبة المئوية المقسمة
+        category_label: تقسيم الفئة
+        merchant_label: تاجر سبليت
+        tags_label: علامات الانقسام
+        remove_split: إزالة الانقسام
+        hint: يتم طرح التقسيمات الثابتة أولاً كمبالغ دقيقة. ثم تقسم النسبة المئوية ما تبقى. إذا كان كل تقسيم هنا يستخدم مبلغًا ثابتًا ، أضف أيضًا شرطًا يطابق مبلغ المعاملة المحدد (على
+          سبيل المثال المبلغ  ⁇  4200) ، لأن كل معاملة مطابقة تحتاج إلى نفس المجموع للمبالغ الثابتة للجمع. لا يمكن أن يكون لقاعدة الانقسام إجراءات أخرى.
+        fixed_summary_label: ثابت
+        summary:
+          one: '%{count} انقسم'
+          other: '%{count} انقسامات'
+          zero: '%{count} انقسامات'
+          two: '%{count} انقسامات'
+          few: '%{count} انقسامات'
+          many: '%{count} انقسامات'
+    update:
+      success: تم تحديث القاعدة
+    destroy:
+      success: حذفت المادة
+    destroy_all:
+      success: حُذفت جميع القواعد
+    apply_all:
+      button: تطبيق الكل
+      confirm_title: تطبيق جميع القواعد
+      confirm_message: أنت على وشك تقديم طلب %{count} القواعد التي تؤثر %{transactions} معاملات فريدة من نوعها. يرجى تأكيد ما إذا كنت ترغب في المتابعة.
+      confirm_button: تأكيد وتطبيق الكل
+      success: تم وضع جميع القواعد في قائمة الانتظار للتنفيذ
+      ai_cost_title: AI تقدير التكلفة
+      ai_cost_message: سيستخدم هذا AI تصنيف يصل إلى %{transactions} المعاملات.
+      estimated_cost: 'التكلفة التقديرية:  ⁇ %{cost}'
+      cost_unavailable_model: تقدير التكلفة غير متوفر للنموذج "%{model}".
+      cost_unavailable_no_provider: تقدير التكلفة غير متوفر (لا) LLM مزود تكوين).
+      cost_warning: قد تتكبد تكاليف ، يرجى مراجعة مزود الطراز للحصول على أحدث الأسعار.
+      view_usage: عرض سجل الاستخدام
+    recent_runs:
+      title: تشغيل الأخيرة
+      description: عرض تاريخ تنفيذ القواعد الخاصة بك بما في ذلك حالة النجاح / الفشل وعدد المعاملات.
+      unnamed_rule: قاعدة غير مسماة
+      columns:
+        date_time: التاريخ/الوقت
+        execution_type: النوع
+        status: الحالة
+        rule_name: اسم القاعدة
+        transactions_counts:
+          queued: طابور
+          processed: تم تجهيزها
+          modified: معدلة
+          blocked: محجوب
+      execution_types:
+        manual: دليل
+        scheduled: جدولة
+        immediate: فوري
+      statuses:
+        pending: معلق
+        success: النجاح
+        failed: فشل
+    clear_ai_cache:
+      button: إعادة تعيين AI ذاكرة التخزين المؤقت
+      confirm_title: إعادة تعيين AI مخبأ؟
+      confirm_body: هل أنت متأكد من أنك تريد إعادة تعيين AI ذاكرة التخزين المؤقت؟ هذا سيسمح AI قواعد لإعادة معالجة جميع المعاملات. هذا قد يتكبد إضافية API التكاليف.
+      confirm_button: إعادة تعيين ذاكرة التخزين المؤقت
+      success: AI تم مسح ذاكرة التخزين المؤقت. قد يستغرق هذا بضع لحظات.
+    condition_filters:
+      transaction_additional_detail:
+        label: تفاصيل إضافية (مفتاح  ⁇  قيمة)
+      transaction_type:
+        income: الدخل
+        expense: 'النفقات:'
+        transfer: تحويل
+        equal_to: يساوي إلى
+      operators:
+        contains: يحتوي على
+        does_not_contain: لا يحتوي على
+        starts_with: يبدأ مع
+        ends_with: ينتهي مع
+        matches_regex: المباريات regex
+        equal_to: يساوي إلى
+        is_equal_to: يساوي إلى
+        not_equal_to: لا يساوي إلى
+        is_empty: فارغة.
+        is_not_empty: ليست فارغة
+        greater_than: أكبر من
+        greater_or_equal_to: أكبر أو مساو ل
+        less_than: أقل من
+        less_than_or_equal_to: أقل من أو يساوي
+  rule:
+    conditions:
+      condition_group:
+        and_prefix: و
+        match: مباراة
+        all: الكل
+        any: أي منها
+        of_the_following_conditions: من الشروط التالية
+        add_condition: إضافة شرط
+      condition:
+        value_placeholder: أدخل قيمة

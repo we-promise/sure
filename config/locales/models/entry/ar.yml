@@ -1,0 +1,8 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        entry:
+          attributes:
+            base:
+              invalid_sell_quantity: لا يمكن بيع %{sell_qty} أسهم من %{ticker} لأنك تملك فقط %{current_qty} أسهم

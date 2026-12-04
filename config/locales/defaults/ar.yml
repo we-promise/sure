@@ -1,4 +1,3 @@
----
 ar:
   activerecord:
     errors:
@@ -17,7 +16,7 @@ ar:
     - الجمعة
     - السّبت
     abbr_month_names:
-    -
+    - null
     - يناير
     - فبراير
     - مارس
@@ -39,12 +38,14 @@ ar:
     - الجمعة
     - السّبت
     formats:
-      default: "%d-%m-%Y"
-      long: "%e %B، %Y"
-      short: "%e %b"
-      short_with_year: "%-d %b، %Y"
+      default: '%d-%m-%Y'
+      long: '%e %B، %Y'
+      short: '%e %b'
+      short_with_year: '%-d %b، %Y'
+      month_year: '%B %Y'
+      short_month_year: '%b %Y'
     month_names:
-    -
+    - null
     - يناير
     - فبراير
     - مارس
@@ -114,33 +115,40 @@ ar:
         two: أكثر من سنتين
         zero: أكثر من صفر سنوات
       x_days:
-        few: "%{count} أيام"
-        many: "%{count} يوم"
+        few: '%{count} أيام'
+        many: '%{count} يوم'
         one: يوم واحد
-        other: "%{count} يوم"
+        other: '%{count} يوم'
         two: يومان
         zero: صفر أيام
       x_minutes:
-        few: "%{count} دقائق"
-        many: "%{count} دقيقة"
+        few: '%{count} دقائق'
+        many: '%{count} دقيقة'
         one: دقيقة واحدة
-        other: "%{count} دقيقة"
+        other: '%{count} دقيقة'
         two: دقيقتان
         zero: صفر دقائق
       x_months:
-        few: "%{count} أشهر"
-        many: "%{count} شهر"
+        few: '%{count} أشهر'
+        many: '%{count} شهر'
         one: شهر واحد
-        other: "%{count} شهر"
+        other: '%{count} شهر'
         two: شهران
         zero: صفر أشهر
       x_seconds:
-        few: "%{count} ثوان"
-        many: "%{count} ثانية"
+        few: '%{count} ثوان'
+        many: '%{count} ثانية'
         one: ثانية واحدة
-        other: "%{count} ثانية"
+        other: '%{count} ثانية'
         two: ثانيتان
         zero: صفر ثواني
+      x_years:
+        one: '%{count} year'
+        other: '%{count} سنوات'
+        zero: '%{count} سنوات'
+        two: '%{count} سنوات'
+        few: '%{count} سنوات'
+        many: '%{count} سنوات'
     prompts:
       day: اليوم
       hour: ساعة
@@ -149,7 +157,7 @@ ar:
       second: ثانية
       year: السنة
   errors:
-    format: "%{message}"
+    format: '%{message}'
     messages:
       accepted: يجب أن تقبل %{attribute}
       blank: لا يمكن أن يكون محتوى %{attribute} فارغاً
@@ -160,7 +168,7 @@ ar:
       exclusion: حقل %{attribute} محجوز
       greater_than: يجب أن يكون عدد %{attribute} أكبر من %{count}
       greater_than_or_equal_to: يجب أن يكون عدد %{attribute} أكبر أو يساوي %{count}
-      inclusion: "%{attribute} غير وارد في القائمة"
+      inclusion: '%{attribute} غير وارد في القائمة'
       invalid: محتوى %{attribute} غير صالح
       less_than: يجب أن يكون عدد %{attribute} أصغر من %{count}
       less_than_or_equal_to: يجب أن يكون عدد %{attribute} أصغر أو  يساوي %{count}
@@ -197,6 +205,9 @@ ar:
         other: طول %{attribute} غير مطابق للحد المطلوب (يجب أن يكون %{count} حرف)
         two: طول %{attribute} غير مطابق للحد المطلوب (يجب أن يكون حرفان)
         zero: طول %{attribute} غير مطابق للحد المطلوب (يجب أن يكون ولا حرف)
+      in: must be in %{count}
+      model_invalid: 'فشل التحقق من الصحة: %{errors}'
+      required: must exist
     template:
       body: يُرجى التحقّق من الحقول التّالية:%{attribute}
       header:
@@ -209,29 +220,32 @@ ar:
   helpers:
     select:
       prompt: يُرجى الاختيار
+      search_placeholder: بحث
+      default_label: Select...
     submit:
-      create: "%{model} إنشاء"
-      submit: "%{model} حِفظ"
-      update: "%{model} تحديث"
+      create: '%{model} إنشاء'
+      submit: '%{model} حِفظ'
+      update: '%{model} تحديث'
   number:
     currency:
       format:
-        delimiter: ","
-        format: "%u %n"
+        delimiter: ','
+        format: '%u %n'
         precision: 3
-        separator: "."
-        significant: false
-        strip_insignificant_zeros: false
+        separator: .
+        significant: 'false'
+        strip_insignificant_zeros: 'false'
         unit: KWD
     format:
-      delimiter: ","
+      delimiter: ','
       precision: 3
-      separator: "."
-      significant: false
-      strip_insignificant_zeros: false
+      separator: .
+      significant: 'false'
+      strip_insignificant_zeros: 'false'
+      round_mode: default
     human:
       decimal_units:
-        format: "%n %u"
+        format: '%n %u'
         units:
           billion: مليار
           million: مليون
@@ -242,10 +256,10 @@ ar:
       format:
         delimiter: ''
         precision: 3
-        significant: true
-        strip_insignificant_zeros: true
+        significant: 'true'
+        strip_insignificant_zeros: 'true'
       storage_units:
-        format: "%n %u"
+        format: '%n %u'
         units:
           byte:
             few: Bytes
@@ -258,22 +272,40 @@ ar:
           kb: KB
           mb: MB
           tb: TB
+          eb: EB
+          pb: PB
     percentage:
       format:
         delimiter: ''
-        format: "%n%"
+        format: '%n%'
     precision:
       format:
         delimiter: ''
   support:
     array:
-      last_word_connector: " و "
-      two_words_connector: " و "
-      words_connector: " ، "
+      last_word_connector: ' و '
+      two_words_connector: ' و '
+      words_connector: ' ، '
   time:
     am: صباحًا
     formats:
-      default: "%a %d %b %Y %H:%M:%S %Z"
-      long: "%d %B %Y %H:%M"
-      short: "%d %b %H:%M"
+      default: '%a %d %b %Y %H:%M:%S %Z'
+      long: '%d %B %Y %H:%M'
+      short: '%d %b %H:%M'
     pm: مساءً
+  defaults:
+    brand_name: '%{brand_name}'
+    product_name: '%{product_name}'
+    common:
+      close: إغلاق
+  global:
+    expand: توسيع
+  mcp:
+    errors:
+      invalid_session_id: معرّف جلسة MCP غير صالح
+      unsupported_protocol_version: إصدار البروتوكول غير مدعوم %{version}
+  oauth:
+    registration:
+      invalid_redirect_uris: يجب أن يستخدم redirect_uris بروتوكول HTTPS أو عنوان HTTP محلياً أو مخطط URI لتطبيق أصلي
+      invalid_client_name: يجب أن يخلو client_name من محارف التحكم باتجاه النص
+      reserved_client_name: هذا الاسم محجوز لتطبيقات شور الرسمية

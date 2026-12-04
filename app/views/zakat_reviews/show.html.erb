@@ -1,0 +1,61 @@
+<section class="mx-auto min-w-0 w-full max-w-3xl space-y-4">
+  <%= render DS::Link.new(text: t("zakat.title"), href: zakat_reviews_path) %>
+  <header class="space-y-1">
+    <h1 class="text-2xl font-medium text-primary"><%= t("zakat.dated", date: l(@review.assessment_date)) %></h1>
+    <p class="text-sm text-secondary"><%= t("zakat.method") %></p>
+  </header>
+  <% @report.issues.each do |key, name| %>
+    <%= render DS::Alert.new(variant: :warning, message: t("zakat.issues.#{key}", account: name)) %>
+  <% end %>
+  <% if @changed %>
+    <%= render DS::Alert.new(variant: :warning, message: t("zakat.changed", amount: zakat_money(@review.snapshot.fetch("total"), @review.currency))) %>
+  <% end %>
+  <% if @report.complete? %>
+    <div class="rounded-xl bg-container p-5 shadow-border-xs space-y-2">
+      <h2 class="text-sm text-secondary"><%= t(@changed ? "zakat.provisional" : "zakat.total") %></h2>
+      <p class="text-3xl font-medium text-primary tabular-nums privacy-sensitive"><bdi><%= zakat_money(@report.calculation.total, @review.currency) %></bdi></p>
+      <p class="text-sm text-secondary"><%= t("zakat.pool", amount: zakat_money(@report.calculation.pool, @review.currency)) %></p>
+      <p class="text-sm text-secondary wrap-anywhere"><%= t("zakat.threshold", amount: zakat_money(@report.calculation.gold_threshold, @review.currency), price: @review.answers["gold_price"], source: @review.answers["quote_source"]) %></p>
+    </div>
+    <dl class="divide-y divide-primary rounded-xl bg-container px-4 shadow-border-xs">
+      <% @report.calculation.due.each do |section, due| %>
+        <div class="flex flex-wrap justify-between gap-2 py-3">
+          <dt><%= t("zakat.sections.#{section}") %>
+            <% if %w[home rental].include?(section) %>
+              <p class="text-xs text-secondary"><%= t("zakat.exempt") %></p>
+            <% else %>
+              <p class="text-xs text-secondary"><%= t("zakat.base", amount: zakat_money(@report.calculation.amounts.fetch(section).last, @review.currency)) %></p>
+              <% if %w[gold silver].include?(section) && @review.answers["#{section}_grams"].present? %>
+                <p class="text-xs text-secondary"><%= t("zakat.weight", grams: @review.answers["#{section}_grams"], recent: @review.answers["#{section}_recent"].presence || "0", price: @review.answers["#{section}_price"].presence || "0") %></p>
+              <% end %>
+            <% end %>
+          </dt>
+          <dd class="tabular-nums privacy-sensitive"><bdi><%= zakat_money(due, @review.currency) %></bdi></dd>
+        </div>
+      <% end %>
+    </dl>
+  <% end %>
+  <%= render DS::Disclosure.new(title: t("zakat.details"), open: @changed) do %>
+    <ul class="space-y-2 text-sm">
+      <% @report.rows.each do |row| %>
+        <li class="break-words"><strong><bdi><%= row[:name] %></bdi></strong> · <%= t("zakat.sections.#{row[:kind]}") %>
+          <% if row[:balance] %>
+            <bdi class="privacy-sensitive"><%= zakat_money(row[:balance], row[:currency]) %></bdi>
+            <% if row[:transfer] && !row[:transfer].zero? %>
+              · <%= t("zakat.transfer_adjustment", amount: zakat_money(row[:transfer], row[:currency])) %>
+            <% end %>
+            <% if row[:share] %>
+              · <%= t("zakat.detail", share: number_with_precision(row[:share], strip_insignificant_zeros: true), rate: number_with_precision(row[:rate], precision: 8, strip_insignificant_zeros: true), amount: zakat_money(row[:mature], row[:currency])) %>
+            <% end %>
+            <% saved = @review.snapshot.fetch("balances")[row[:id]] %>
+            <% if saved && BigDecimal(saved) != row[:balance] %>
+              · <%= t("zakat.previous", amount: zakat_money(saved, row[:currency])) %>
+            <% end %>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+  <%= render "method" %>
+  <%= render DS::Link.new(text: t("zakat.reassess"), href: new_zakat_review_path(from: @review.id), variant: :primary) unless Current.user.guest? %>
+</section>

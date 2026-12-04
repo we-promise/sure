@@ -1,0 +1,13 @@
+ar:
+  activerecord:
+    models:
+      rule_group:
+        one: المجموعة
+        other: المجموعات
+        zero: المجموعات
+        two: المجموعات
+        few: المجموعات
+        many: المجموعات
+    attributes:
+      rule_group:
+        name: الاسم

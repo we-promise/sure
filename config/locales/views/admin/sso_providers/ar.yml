@@ -1,0 +1,146 @@
+ar:
+  admin:
+    unauthorized: أنت غير مخول للوصول إلى هذه المنطقة.
+    sso_providers:
+      index:
+        page_title: SSO مقدمي الخدمات
+        title: SSO مقدمي الخدمات
+        description: إدارة موفري مصادقة تسجيل الدخول الأحادي لمثيلك.
+        restart_required: تتطلب التغييرات إعادة تشغيل الخادم لكي تصبح نافذة المفعول.
+        configured_providers: المزودين المُعدّين
+        add_provider: إضافة مزود
+        no_providers_title: لا SSO مقدمي الخدمات
+        no_providers_message: لا SSO تم تكوين مقدمي الخدمات حتى الآن.
+        note: التغييرات على SSO يتطلب مقدمو الخدمات إعادة تشغيل الخادم حتى يصبح ساري المفعول. بدلاً من ذلك ، قم بتمكين AUTH_PROVIDERS_SOURCE ⁇ db ميزة العلم لتحميل مقدمي الخدمات من قاعدة
+          البيانات ديناميكيا.
+        enabled: مفعّل
+        disabled: معطل
+        edit: تعديل
+        enable: مكّن
+        disable: عطّل
+        delete: حذف
+        configuration_mode: وضع التهيئة
+        db_backed_providers: مقدمو الخدمات المدعومون بقواعد البيانات
+        db_backed_providers_description: تحميل مقدمي من قاعدة البيانات بدلا من YAML التهيئة
+        db_backed_providers_help_html: مجموعة <code class="bg-surface px-1 py-0.5 rounded text-xs">AUTH_PROVIDERS_SOURCE ⁇ db  ⁇ ادو ⁇ </code> لتمكين مقدمي الخدمات المدعومين من قاعدة
+          البيانات. هذا يسمح بالتغييرات دون إعادة تشغيل الخادم.
+        table:
+          name: الاسم
+          strategy: الاستراتيجية
+          status: الحالة
+          issuer: جهة الإصدار
+          actions: الإجراءات المتخذة
+          enabled: مفعّل
+          disabled: معطل
+        legacy_providers_title: مزودو البيئة المتشكلة
+        legacy_providers_notice: يتم تكوين هؤلاء المزودين من خلال متغيرات البيئة أو YAML ولا يمكن إدارتها من خلال هذه الواجهة. لإدارتها هنا ، قم بترحيلها إلى مقدمي الخدمات المدعومين
+          من قاعدة البيانات عن طريق تمكين AUTH_PROVIDERS_SOURCE ⁇ db وإعادة إنشائها في UI.
+        env_configured: إنف/YAML
+      new:
+        title: إضافة SSO مقدم الخدمة
+        description: اضبط موفر مصادقة تسجيل دخول واحد جديد
+        provider_configuration: تكوين الموفر
+      edit:
+        title: تعديل SSO مقدم الخدمة
+        description: تحديث التكوين ل %{label}
+        provider_configuration: تكوين الموفر
+      create:
+        success: SSO تم إنشاء مزود بنجاح.
+      update:
+        success: SSO تم تحديث مزود الخدمة بنجاح.
+      destroy:
+        success: SSO تم حذف المزود بنجاح.
+        confirm: أمتأكد أنك تريد حذف هذا المزود؟ لا يمكن التراجع عن هذا الإجراء.
+      toggle:
+        success_enabled: SSO تم تمكين مزود الخدمة بنجاح.
+        success_disabled: SSO تم تعطيل المزود بنجاح.
+        confirm_enable: هل أنت متأكد من أنك تريد تمكين هذا المزود؟
+        confirm_disable: هل أنت متأكد من أنك تريد تعطيل هذا المزود؟
+      form:
+        basic_information: معلومات أساسية
+        oauth_configuration: OAuth/OIDC تكوين
+        strategy_label: الاستراتيجية
+        strategy_help: استراتيجية المصادقة لاستخدامها
+        strategy_openid_connect: OpenID الاتصال
+        strategy_saml: SAML 2.0
+        strategy_google_oauth2: جوجل OAuth2
+        strategy_github: جيت هب
+        name_label: الاسم
+        name_placeholder: على سبيل المثال ، keycloak ، authentik
+        name_help: معرّف فريد (أقل ، أرقام ، يشد فقط)
+        label_label: تسمية زر
+        label_placeholder: على سبيل المثال ، تسجيل الدخول باستخدام Keycloak
+        label_help: النص زر تظهر للمستخدمين
+        icon_label: أيقونة (اختياري)
+        icon_placeholder: على سبيل المثال ، مفتاح ، درع
+        icon_help: اسم رمز Lucide لزر تسجيل الدخول
+        enabled_label: مكّن هذا المزود
+        enabled_help: يمكن للمستخدمين تسجيل الدخول باستخدام هذا المزود عند تمكينه
+        issuer_label: جهة الإصدار URL
+        issuer_placeholder: https://your-idp.example.com/realms/your-realm
+        issuer_help: 'OIDC المصدر: URL (يتحقق من صحة .known/openid-configuration)'
+        client_id_label: العميل ID
+        client_id_placeholder: هوية العميل الخاصة بك
+        client_id_help: OAuth العميل ID من مزود الهوية الخاص بك
+        client_secret_label: سر العميل
+        client_secret_placeholder_new: سر العميل الخاص بك
+        client_secret_placeholder_existing: ••••••••
+        client_secret_help: OAuth سر العميل (مشفرة في قاعدة البيانات)
+        client_secret_help_existing: اتركه فارغًا للحفاظ على السر الموجود
+        redirect_uri_label: رد الاتصال URL
+        redirect_uri_placeholder: https://yourdomain.com/auth/openid_connect/callback
+        redirect_uri_help: اضبط هذا URL في مزود الهوية الخاص بك
+        saml_sp_callback_url_label: SP رد الاتصال URL (ACS URL)
+        saml_sp_callback_url_help: اضبط هذا URL كخدمة المستهلك Assertion URL في IDP الخاص بك
+        copy_button: انسخ
+        cancel: إلغاء
+        submit: موفر حفظ
+        create_provider: إنشاء مزود
+        update_provider: مزود التحديث
+        errors_title:
+          one: 'خطأ يمنع هذا المزود من الحفظ:'
+          other: '%{count} الأخطاء التي تمنع هذا المزود من الحفظ:'
+          zero: '%{count} الأخطاء التي تمنع هذا المزود من الحفظ:'
+          two: '%{count} الأخطاء التي تمنع هذا المزود من الحفظ:'
+          few: '%{count} الأخطاء التي تمنع هذا المزود من الحفظ:'
+          many: '%{count} الأخطاء التي تمنع هذا المزود من الحفظ:'
+        provisioning_title: توفير المستخدم
+        default_role_label: الدور الافتراضي للمستخدمين الجدد
+        default_role_help: الدور المعين للمستخدمين الذين تم إنشاؤهم عبر الوقت المناسب (JIT) SSO توفير الحساب. الافتراضي للعضو.
+        role_guest: ضيف
+        role_member: عضو
+        role_admin: المشرف
+        role_super_admin: سوبر أدمن
+        role_mapping_title: رسم خرائط الأدوار (اختياري)
+        role_mapping_help: مجموعات/مطالبات IdP على الخريطة لأدوار التطبيق. يتم تعيين أعلى دور مطابق للمستخدمين. اترك فارغًا لاستخدام الدور الافتراضي أعلاه.
+        super_admin_groups: مجموعات المشرف السوبر
+        admin_groups: المجموعات الإدارية
+        guest_groups: مجموعات الضيوف
+        member_groups: مجموعات الأعضاء
+        groups_help: فاصلة قائمة من IdP مجموعة استخدام إلى طابق الكل المجموعات.
+        advanced_title: متقدم OIDC الإعدادات
+        scopes_label: نطاقات مخصصة
+        scopes_help: قائمة بالفضاء المنفصل OIDC نطاقات. اترك فارغًا للافتراضات (ملف تعريف البريد الإلكتروني المفتوح). أضف 'مجموعات' لاسترداد مطالبات المجموعة.
+        prompt_label: مصادقة موجه
+        prompt_default: الافتراضي (يقرر IdP)
+        prompt_login: قوة تسجيل الدخول (إعادة المصادقة)
+        prompt_consent: إعادة تفويض الموافقة (Re-Authorize)
+        prompt_select_account: اختيار الحساب (اختيار الحساب)
+        prompt_none: لا موجه (الصامت أوث)
+        prompt_help: يتحكم في كيفية مطالبة IdP للمستخدم أثناء المصادقة.
+        test_connection: اتصال اختبار اتصال
+        saml_configuration: SAML تكوين
+        idp_metadata_url: IdP البيانات الوصفية URL
+        idp_metadata_url_help: URL إلى IDP الخاص بك SAML البيانات الوصفية. إذا قدمت, أخرى SAML سيتم تكوين الإعدادات تلقائيًا.
+        manual_saml_config: التكوين اليدوي (إن لم يكن باستخدام البيانات الوصفية URL)
+        manual_saml_help: استخدم هذه الإعدادات فقط إذا لم يوفر IdP الخاص بك بيانات وصفية URL.
+        idp_sso_url: آي دي بي SSO URL
+        idp_slo_url: آي دي بي SLO URL (اختياري)
+        idp_certificate: شهادة IdP
+        idp_certificate_help: شهادة X.509 في PEM تنسيق. مطلوب إذا لم تستخدم البيانات الوصفية URL.
+        idp_cert_fingerprint: بصمة شهادة (بديل)
+        name_id_format: تنسيق اسم المعرف
+        name_id_email: عنوان البريد الإلكتروني (الافتراضي)
+        name_id_persistent: الدائمة
+        name_id_transient: عابراً
+        name_id_unspecified: غير محدد

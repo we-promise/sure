@@ -1,0 +1,218 @@
+ar:
+  providers:
+    trade_republic:
+      name: جمهورية التجارة
+      connection_description: ربط حساب الاستثمار جمهورية التجارة عبر تسجيل الدخول إلى شبكة الإنترنت آمنة
+      institution_name: جمهورية التجارة
+  trade_republic_items:
+    portfolio_categories:
+      brokerage: الوساطة المالية
+      private_markets: الأسواق الخاصة
+      interest_products: المنتجات ذات الاهتمام
+      crypto_wallet: محفظة التشفير
+    duplicate_connection: هذا الحساب Trade Republic متصل بالفعل. تمت إزالة الاتصال الجديد.
+    defaults:
+      name: جمهورية التجارة
+    trade_republic_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      syncing: المزامنة
+      requires_update: إعادة المصادقة المطلوبة
+      session_expires_in: تنتهي صلاحية تسجيل الدخول في %{time} (%{at}).
+      error: خطأ
+      synced: مزامن %{time} قبل. %{summary}.
+      never_synced: لم تتم مزامنته
+      setup_accounts: إعداد الحسابات
+      delete: حذف
+      accounts_need_setup: إعداد الحساب يحتاج إلى إعداد
+      accounts_need_setup_description: يجب ربط حساب الجمهورية التجارية الخاصة بك إلى حساب مؤكد.
+      no_accounts_discovered: لم يتم اكتشاف حساب جمهورية التجارة حتى الآن.
+      no_accounts_discovered_description: أكمل تسجيل الدخول وقم بتشغيل مزامنة لاكتشاف حسابك.
+      data_quality:
+        title: جودة البيانات وتفاصيل المزامنة
+        repair: إصلاح البيانات المستوردة
+        positions:
+          one: '%{count} المنصب'
+          other: '%{count} الوظائف المؤقتة'
+          zero: '%{count} الوظائف المؤقتة'
+          two: '%{count} الوظائف المؤقتة'
+          few: '%{count} الوظائف المؤقتة'
+          many: '%{count} الوظائف المؤقتة'
+        unpriced:
+          one: '%{count} بدون السعر الحالي'
+          other: '%{count} بدون السعر الحالي'
+          zero: '%{count} بدون السعر الحالي'
+          two: '%{count} بدون السعر الحالي'
+          few: '%{count} بدون السعر الحالي'
+          many: '%{count} بدون السعر الحالي'
+        events:
+          one: '%{count} النشاط'
+          other: '%{count} الأنشطة'
+          zero: '%{count} الأنشطة'
+          two: '%{count} الأنشطة'
+          few: '%{count} الأنشطة'
+          many: '%{count} الأنشطة'
+        unknown:
+          one: '%{count} نشاط غير معروف'
+          other: '%{count} أنشطة غير معروفة'
+          zero: '%{count} أنشطة غير معروفة'
+          two: '%{count} أنشطة غير معروفة'
+          few: '%{count} أنشطة غير معروفة'
+          many: '%{count} أنشطة غير معروفة'
+        pending_trade_details:
+          one: '%{count} النشاط الاستثماري في انتظار التفاصيل'
+          other: '%{count} أنشطة استثمارية بانتظار التفاصيل'
+          zero: '%{count} أنشطة استثمارية بانتظار التفاصيل'
+          two: '%{count} أنشطة استثمارية بانتظار التفاصيل'
+          few: '%{count} أنشطة استثمارية بانتظار التفاصيل'
+          many: '%{count} أنشطة استثمارية بانتظار التفاصيل'
+        expenses:
+          one: '%{count} في آخر 30 يومًا (%{amount})'
+          other: '%{count} النفقات في آخر 30 يوما (%{amount})'
+          zero: '%{count} النفقات في آخر 30 يوما (%{amount})'
+          two: '%{count} النفقات في آخر 30 يوما (%{amount})'
+          few: '%{count} النفقات في آخر 30 يوما (%{amount})'
+          many: '%{count} النفقات في آخر 30 يوما (%{amount})'
+        reconciliation: '%{matched}/%{total} أرصدة الحسابات التي تمت تسويتها'
+        sync_history: المزامنة الأخيرة
+        sync_status:
+          completed: أُنجز
+          failed: فشل
+          pending: معلق
+          syncing: المزامنة
+          stale: ستال
+    setup_accounts:
+      page_title: إعداد حساب الجمهورية التجارية
+      dialog_title: قم بإعداد حساب الجمهورية التجارية الخاص بك
+      subtitle: ربط حساب الاستثمار الخاص بك جمهورية التجارة.
+      info_box:
+        title: جمهورية تجارة استيراد
+        items:
+          item_1: المراكز الحالية مع الأسعار والكميات
+          item_2: الصفقات المنفذة (شراء وبيع)
+          item_3: الودائع والسحوبات ودفعات الفائدة
+      status:
+        fetching_accounts: حساب جلب من جمهورية التجارة ...
+        no_accounts_found_title: لم يتم العثور على حساب
+        no_accounts_found_description: بالتأكيد لم أتمكن من العثور على حساب Trade Republic. تحقق من أن جلستك لا تزال صالحة.
+      available_accounts:
+        title: الحساب المتوفر
+        account_type_investment: حافظة الاستثمارات
+        account_type_cash: الحساب النقدي
+        account_type_crypto: حساب Crypto
+        account_summary: '%{account_type}  ⁇  التوازن: %{balance}'
+        account_id: 'الحساب ID: %{account_id}'
+      link_existing:
+        description: أو ربط حساب الجمهورية التجارية المكتشفة بحساب استثمار يدوي موجود.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: اختر حساباً...
+      linked_accounts:
+        title: مرتبطة بالفعل
+        linked_to_html: 'مرتبط بـ: %{account}'
+      buttons:
+        refresh: تحديث
+        cancel: إلغاء
+        back_to_settings: العودة إلى الإعدادات
+        create_selected_accounts: إنشاء حسابات محددة
+        link: رابط الرابط
+        done: تم ذلك
+    sync:
+      errors:
+        phone_number_missing: رقم هاتف جمهورية التجارة مفقود.
+        reauthentication_required: Trade Republic session missing or expired. Re-connect from Settings > Providers.
+      status:
+        checking_credentials: التحقق من أوراق اعتماد جمهورية التجارة...
+        importing_account: استيراد حساب جمهورية التجارة...
+        checking_configuration: جاري التحقق من إعدادات الحساب...
+        accounts_need_setup:
+          one: 1 يحتاج حساب جمهورية التجارة الإعداد ...
+          other: '%{count} تحتاج حسابات جمهورية التجارة إلى إعداد ...'
+          zero: '%{count} تحتاج حسابات جمهورية التجارة إلى إعداد ...'
+          two: '%{count} تحتاج حسابات جمهورية التجارة إلى إعداد ...'
+          few: '%{count} تحتاج حسابات جمهورية التجارة إلى إعداد ...'
+          many: '%{count} تحتاج حسابات جمهورية التجارة إلى إعداد ...'
+        processing_activity: معالجة المواقف والنشاط ...
+        calculating_balances: '...حساب الأرصدة'
+    repair:
+      scheduled: إصلاح البيانات جمهورية التجارة المجدولة.
+    sync_status:
+      no_accounts: لم يتم اكتشاف حساب جمهورية التجارة بعد.
+      all_linked:
+        one: 1 حساب مرتبط
+        other: '%{count} حسابات مرتبطة'
+        zero: '%{count} حسابات مرتبطة'
+        two: '%{count} حسابات مرتبطة'
+        few: '%{count} حسابات مرتبطة'
+        many: '%{count} حسابات مرتبطة'
+      partial: '%{linked} مرتبطة، %{unlinked} تحتاج الإعداد'
+    select_existing_account:
+      title: حساب Link Trade Republic
+      no_accounts_available: لا توجد حسابات جمهورية التجارة غير مرتبطة متاحة حتى الآن.
+      run_sync_hint: Complete the login and run a sync from Settings > Providers.
+      wait_for_sync: انتظر حتى تنتهي مزامنة اكتشاف الحساب.
+      balance: الرصيد
+      link: رابط الرابط
+      cancel: إلغاء
+    create:
+      success: جمهورية التجارة المحفوظة. تأكيد تسجيل الدخول في التطبيق جمهورية التجارة لإنهاء الاتصال.
+    update:
+      success: تحديث بنجاح تكوين جمهورية التجارة.
+      pin_required: أدخل جمهورية التجارة الخاصة بك PIN أو كلمة المرور لإعادة المصادقة.
+    destroy:
+      success: اتصال جمهورية التجارة المجدولة للحذف.
+      unlink_failed: لا يمكن فصل جمهورية التجارة بالكامل. تم الاحتفاظ بالاتصال حتى يمكن إعادة تجربته بأمان.
+    select_accounts:
+      not_configured: لم يتم تكوين جمهورية التجارة.
+    initiate_login:
+      not_configured: لم يتم تكوين جمهورية التجارة.
+      pin_required: أدخل جمهورية التجارة الخاصة بك PIN أو كلمة مرور لبدء تسجيل دخول جديد.
+      verification_required: بدأ تسجيل الدخول. تأكيد ذلك عبر %{method}ثم اضغط على تأكيد تسجيل الدخول.
+    initiate_qr_login:
+      not_configured: لم يتم تكوين جمهورية التجارة.
+    poll_login:
+      no_pending_login: لا يوجد تسجيل دخول معلق حالياً. ابدأ تسجيل دخول جديد أولاً.
+      login_expired: انتهت صلاحية طلب تسجيل الدخول. من فضلك ابدأ من جديد.
+    poll_qr_login:
+      no_pending_login: لا QR تسجيل الدخول معلق.
+      success: جمهورية التجارة متصلة بنجاح.
+    complete_login:
+      no_pending_login: لا يوجد تسجيل دخول معلق حالياً. ابدأ تسجيل دخول جديد أولاً.
+      approval_pending: لم يتم تأكيد ذلك بعد. وافق على تسجيل الدخول في تطبيق Trade Republic ، ثم حاول مرة أخرى.
+      still_pending: لم يتم تأكيد ذلك بعد. وافق على تسجيل الدخول في تطبيق Trade Republic ، ثم حاول مرة أخرى.
+      success: جمهورية التجارة متصلة بنجاح.
+      login_expired: انتهت صلاحية طلب تسجيل الدخول. من فضلك ابدأ من جديد.
+    link_existing_account:
+      not_found: لم يتم العثور على حساب أو تكوين جمهورية التجارة.
+      only_manual_investment: يمكن ربط حسابات الاستثمار اليدوي فقط بالجمهورية التجارية.
+      already_linked: حساب الجمهورية التجارية هذا مرتبط بالفعل.
+      success: ربط بنجاح لحساب الجمهورية التجارية.
+      processing_failed: تم ربط الحساب ، لكن معالجة البيانات الأولية فشلت. تم جدولة مزامنة ؛ تحقق من سجل التصحيح إذا كان لا يزال غير مكتمل.
+      failed: فشل في ربط حساب الجمهورية التجارية.
+    complete_account_setup:
+      success:
+        one: تم إنشاؤها بنجاح %{count} حساب جمهورية التجارة.
+        other: تم إنشاؤها بنجاح %{count} حسابات جمهورية التجارة.
+        zero: تم إنشاؤها بنجاح %{count} حسابات جمهورية التجارة.
+        two: تم إنشاؤها بنجاح %{count} حسابات جمهورية التجارة.
+        few: تم إنشاؤها بنجاح %{count} حسابات جمهورية التجارة.
+        many: تم إنشاؤها بنجاح %{count} حسابات جمهورية التجارة.
+      none_selected: لم يتم اختيار أي حسابات.
+      none_created: لم يتم إنشاء أي حسابات.
+      partial_failure:
+        one: تعذّر إكمال حساب Trade Republic مُنتقى واحد. تحقق من سجل التصحيح وحاول مرة أخرى.
+        other: '%{count} تعذّر إكمال حسابات Trade Republic المحددة. تحقق من سجل التصحيح وحاول مرة أخرى.'
+        zero: '%{count} تعذّر إكمال حسابات Trade Republic المحددة. تحقق من سجل التصحيح وحاول مرة أخرى.'
+        two: '%{count} تعذّر إكمال حسابات Trade Republic المحددة. تحقق من سجل التصحيح وحاول مرة أخرى.'
+        few: '%{count} تعذّر إكمال حسابات Trade Republic المحددة. تحقق من سجل التصحيح وحاول مرة أخرى.'
+        many: '%{count} تعذّر إكمال حسابات Trade Republic المحددة. تحقق من سجل التصحيح وحاول مرة أخرى.'
+    activities:
+      labels:
+        contribution: المساهمة
+        withdrawal: الانسحاب
+        interest: الفائدة
+        dividend: توزيعات الأرباح
+        card_payment: الدفع بالبطاقة
+        cash_withdrawal: السحب النقدي
+        card_fee: رسوم البطاقة
+        card_refund: استرداد البطاقة
+        tax_refund: استرداد الضرائب
+        round_up: جولة فوق

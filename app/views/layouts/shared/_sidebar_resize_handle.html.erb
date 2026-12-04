@@ -4,7 +4,7 @@
   `side` is "left" (accounts) or "right" (assistant). Drives sidebar_resize_controller.
 %>
 <% suffix = side.capitalize %>
-<% edge = side == "left" ? "right-0 translate-x-1/2" : "left-0 -translate-x-1/2" %>
+<% edge = side == "left" ? "end-0 translate-x-1/2 rtl:-translate-x-1/2" : "start-0 -translate-x-1/2 rtl:translate-x-1/2" %>
 <%= tag.div(
   class: class_names("group absolute inset-y-0 z-20 hidden w-2 cursor-col-resize lg:block", edge),
   role: "separator",

@@ -1,0 +1,34 @@
+ar:
+  activerecord:
+    attributes:
+      recurrence_rule:
+        frequency: التردد
+        interval: الفاصل الزمني
+        day_of_month: يوم من الشهر
+        weekday: أيام الأسبوع
+        weekday_ordinal: أسبوع من الشهر
+        month_of_year: الشهر
+      recurring_transaction/recurrence_rules:
+        base: 'قاعدة التكرار:'
+        frequency: التردد
+        interval: الفاصل الزمني
+        day_of_month: يوم من الشهر
+        weekday: أيام الأسبوع
+        weekday_ordinal: أسبوع من الشهر
+        month_of_year: الشهر
+    errors:
+      models:
+        recurrence_rule:
+          day_spec_required: اختر واحدًا من أيام الشهر أو أيام الأسبوع.
+          attributes:
+            weekday:
+              required_for_weekly: مطلوب لقاعدة أسبوعية
+            weekday_ordinal:
+              not_allowed_for_weekly: لا ينطبق على قاعدة أسبوعية
+              required_with_weekday: مطلوب عندما يتم تعيين أيام الأسبوع
+              not_allowed_without_weekday: ينطبق فقط عندما يتم تعيين أيام الأسبوع
+            day_of_month:
+              not_allowed_for_weekly: لا ينطبق على قاعدة أسبوعية
+            month_of_year:
+              required_for_yearly: مطلوب لقاعدة سنوية
+              not_allowed: ينطبق فقط على قاعدة سنوية

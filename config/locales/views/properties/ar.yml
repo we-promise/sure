@@ -1,0 +1,166 @@
+ar:
+  properties:
+    edit:
+      edit: تعديل %{account}
+      title: أدخل الخاصية يدويا
+    form:
+      address_line1: عنوان الشارع
+      address_line1_placeholder: 123 شارع الرئيسي
+      area: منطقة المعيشة
+      area_placeholder: '2000'
+      area_unit: وحدة القياس
+      country: البلد
+      country_placeholder: US
+      locality: المدينة
+      locality_placeholder: سان فرانسيسكو
+      none: لا يوجد
+      postal_code: ZIPالرمز البريدي /
+      postal_code_placeholder: '94105'
+      region: الولاية/المقاطعة
+      region_placeholder: CA
+      subtype_prompt: اختر نوع العقار
+      year_built: سنة البناء
+      year_built_placeholder: '2000'
+    avm_providers:
+      rentcast: رينتكاست
+      realie: ريالي
+      chimnie: تشيمني
+      terrascoutx: تيراسكوتكس
+    new:
+      title: أدخل الخاصية يدويا
+      next: التالي
+      avm_option: إضافة عبر %{provider}
+      avm_title: إضافة عقار عبر %{provider}
+      avm_description: أدخل اسم العقار وعنوانه. %{provider} سوف تبحث عن تفاصيل العقار والقيمة السوقية المقدرة لك.
+      avm_us_only: '%{provider} يدعم فقط العقارات الموجودة في الولايات المتحدة.'
+      avm_uk_only: '%{provider} يدعم فقط العقارات السكنية الموجودة في المملكة المتحدة.'
+      avm_uprn_label: UPRN
+      avm_uprn_placeholder: '100023336956'
+      avm_uprn_help: يحدد الرقم المرجعي الفريد للعقار (حتى 12 رقمًا) كل رقم UK يمكنك العثور عليه على عنوان GeoPlace في findmyaddress.co.uk أو اسأل مجلسك المحلي. %{provider} يستخدمه لتقييم
+        الممتلكات مجانا.
+      avm_county_label: مقاطعة (اختياري)
+      avm_town_label: المدينة أو المدينة
+      avm_postcode_label: الرمز البريدي
+      avm_submit: ابحث عن عقار
+      avm_preview_title: تأكيد تفاصيل العقار
+      avm_preview_description: إليك ما هو %{provider} تم العثور عليها. راجع التفاصيل قبل إضافة الخاصية - لم يتم إنشاء أي شيء بعد.
+      avm_descriptions:
+        terrascoutx: أدخل اسم العقار وعنوانه. %{provider} سوف ننظر في تفاصيل الممتلكات والقيمة المقدرة للمقاطعة من أحدث قائمة الضرائب. هذا ليس تقدير السوق الحالي.
+      avm_roll_value_notes:
+        terrascoutx: '%{provider} تقارير القيمة المقدرة للمقاطعة من أحدث قائمة الضرائب. إنه ليس تقديرًا حاليًا للسوق ، لذلك يمكن أن يختلف عما سيبيعه العقار.'
+      avm_preview_no_record: '%{provider} تعذر العثور على سجل ملكية في هذا العنوان، وبالتالي فإن القيمة المعروضة هي تقدير يستند إلى المنطقة المحيطة. تحقق من العنوان قبل المتابعة.'
+      avm_preview_back: رجوع
+      avm_preview_uprn: UPRN
+      avm_preview_range: النطاق التقديري
+      avm_preview_confidence: الثقة
+      avm_confidence:
+        high: عالية
+        medium: متوسطة
+        low: منخفض
+      avm_attribution_chimnie: بيانات التقييم من Chimnie. يحتوي OS  ⁇  حقوق الطبع والنشر الملكية وحقوق قاعدة البيانات، بيانات البريد الملكي  ⁇  حق النشر وقاعدة البيانات للبريد الملكي،
+        و HM بيانات السجل العقاري  ⁇  حقوق الطبع والنشر للتاج وحق قاعدة البيانات ، مرخصة بموجب ترخيص الحكومة المفتوحة v3.0.
+      avm_preview_confirm: إضافة خاصية
+    address:
+      title: أدخل الخاصية يدويا
+      address_line1_label: العنوان الخط 1
+      address_line1_placeholder: 123 الشارع الرئيسي
+      city_label: المدينة
+      city_placeholder: سان فرانسيسكو
+      state_region_label: الولاية/المنطقة
+      state_region_placeholder: CA
+      postal_code_label: الرمز البريدي
+      postal_code_placeholder: '12345'
+      country_label: البلد
+      country_placeholder: USA
+      save: حفظ
+    balances:
+      title: أدخل الخاصية يدويا
+      market_value_label: القيمة السوقية المقدرة
+      market_value_tooltip: القيمة السوقية المقدرة لممتلكاتك. غالبًا ما يمكن العثور على هذا الرقم في مواقع مثل Zillow أو Redfin ، وهو ليس رقمًا دقيقًا أبدًا.
+      purchase_date_label: تاريخ الشراء
+      save: حفظ
+      next: التالي
+    overview_fields:
+      notes_label: الحواشي
+      notes_placeholder: السجل أو الرقم المساحي ، مرجع سند الملكية ، كاتب العدل ، إلخ.
+      name_label: الاسم
+      name_placeholder: عطلة المنزل
+      subtype_prompt: اختر النوع
+      property_type_label: نوع العقار
+      year_built_label: سنة البناء (اختياري)
+      year_built_placeholder: '1990'
+      area_label: منطقة (اختياري)
+      area_placeholder: '1200'
+      square_feet: قدم مربع
+      square_meters: متر مربع
+      area_unit_label: وحدة المساحة
+      cost_tag_label: علامة التكلفة (اختياري)
+      cost_tag_prompt: لا يوجد
+      cost_tag_hint: المعاملات مع هذه العلامة، مثل رسوم كاتب العدل والضرائب، تحسب على أساس تكلفة العقار.
+    overview:
+      living_area: منطقة المعيشة
+      market_value: القيمة السوقية
+      purchase_price: سعر الشراء
+      trend: تريند
+      unknown: مجهول
+      year_built: سنة البناء
+    tabs:
+      overview:
+        living_area: منطقة المعيشة
+        market_value: القيمة السوقية
+        purchase_price: سعر الشراء
+        trend: تريند
+        trend_in_currency: الاتجاه في %{currency}
+        rate_unavailable: سعر الصرف غير متوفر
+        purchase_costs: تكاليف الشراء
+        purchase_costs_in_currency: تكاليف الشراء في %{currency}
+        cost_transactions:
+          one: 1 المعاملة الموسومة %{tag}
+          other: '%{count} المعاملات الموسومة %{tag}'
+          zero: '%{count} المعاملات الموسومة %{tag}'
+          two: '%{count} المعاملات الموسومة %{tag}'
+          few: '%{count} المعاملات الموسومة %{tag}'
+          many: '%{count} المعاملات الموسومة %{tag}'
+        cost_basis: أساس التكلفة
+        cost_basis_in_currency: أساس التكلفة في %{currency}
+        gain_after_costs: الربح بعد التكاليف
+        gain_after_costs_in_currency: الربح بعد التكاليف في %{currency}
+        unknown: مجهول
+        year_built: سنة البناء
+        edit_account_details: تحرير تفاصيل الحساب
+        refresh_valuation: تحديث التقييم
+        valuation_source: قيّمت من قبل %{provider}, آخر تحديث %{date}
+        link_valuation: تحديث القيمة تلقائيا مع %{provider}
+        link_valuation_description: يتم تحديث قيمة هذه الخاصية يدوياً فقط.
+    update_balances:
+      invalid_currency: اختر عملة من القائمة.
+      invalid_purchase_date: أدخل تاريخ شراء ليس في المستقبل أو منذ أكثر من 30 عامًا.
+    refresh_valuation:
+      queued: وقد بدأ تحديث التقييم، وستظهر القيمة الجديدة قريبا.
+      not_linked: هذه الخاصية ليست مرتبطة بمزود التقييم.
+      not_configured: '%{provider} لم يتم تكوينه. أضف API المفتاح في الإعدادات  ⁇  الاستضافة الذاتية لتحديث هذا التقييم.'
+    link_valuation:
+      linked: مرتبط بـ %{provider} وتحديث قيمة العقار.
+      link_failed: '%{provider} لم يمكن تقييم هذه الخاصية، لذلك لم يتم ربطها. تحقق من صحة العنوان، ثم حاول مرة أخرى.'
+      not_linkable: لا يمكن ربط هذه الخاصية بهذا المزود. تحقق من أن عنوانها كامل وفي بلد مدعوم، وأن عملة الحساب تتطابق مع المزود.
+    subtypes:
+      apartment:
+        short: شقة
+        long: شقة
+      plot:
+        short: القصة
+        long: قطعة أرض / أرض
+      commercial:
+        short: تجاري
+        long: العقارات التجارية
+      rented:
+        short: المستأجرة
+        long: العقارات المستأجرة
+      agri_land:
+        short: الأراضي الزراعية
+        long: الأراضي الزراعية
+    form_tabs:
+      address: العنوان
+      aria_label: تفاصيل العقار
+      overview: نظرة عامة
+      value: القيمة

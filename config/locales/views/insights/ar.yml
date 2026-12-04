@@ -1,0 +1,179 @@
+ar:
+  insights:
+    notification:
+      title: رؤية مالية جديدة
+      body: افتح بالتأكيد لمراجعة أحدث بصيرة لديك.
+    index:
+      title: البصائر
+      subtitle: ما يحدث في جميع أنحاء اموالك، منتعشة ليلا.
+      refresh: تحقق من وجود رؤى جديدة
+      empty:
+        title: لا توجد رؤى حتى الآن
+        description: تظهر رؤى هنا مرة واحدة هناك ما يكفي من النشاط في حساباتك. يتم تحديثها تلقائيا كل ليلة.
+    refresh:
+      queued: نحن نولد رؤى جديدة تحقق مرة أخرى في دقيقة واحدة
+      checking: جاري التحقق...
+    card:
+      acknowledged: إنسايت رفض
+      acknowledge: حصلت عليه
+      acknowledge_title: اخف هذا حتى تتغير الأرقام
+      new: جديد
+      dig_in: حفر في مع AI
+    dig_in:
+      prompt: 'ساعدني في البحث عن هذه الفكرة.
+
+
+        البصيرة: %{title}
+
+        ما وجدت بالتأكيد: %{body}
+
+        الفترة: %{period}
+
+        أرقام:
+
+        %{facts}
+
+
+        ماذا وراء ذلك، وهل هناك أي شيء يجب أن أفعله؟'
+    feed:
+      view_all: عرض جميع الأفكار
+      header: آخر الأخبار
+      header_new: جديد
+      acknowledge_aria: 'حصلت عليه: %{title}'
+    types:
+      spending_anomaly: الإنفاق
+      cash_flow_warning: التدفق النقدي
+      net_worth_milestone: صافي الثروة
+      subscription_audit: الاشتراكات
+      savings_rate_change: معدل الوفورات
+      idle_cash: النقدية الخاملة
+      budget_at_risk: الميزانية
+      budget_on_track: الميزانية
+      maintained_goal_depleted: الاحتياطي
+      bill_not_covered: الفواتير
+      loan_payment_change: دفع القرض
+      bank_fees: الرسوم
+      fixed_commitments_ratio: الالتزامات الثابتة
+    meta:
+      next_n_days:
+        one: اليوم التالي
+        other: التالي %{count} أيام
+        zero: التالي %{count} أيام
+        two: التالي %{count} أيام
+        few: التالي %{count} أيام
+        many: التالي %{count} أيام
+      last_n_days:
+        one: اليوم الأخير
+        other: آخر مشاركة %{count} أيام
+        zero: آخر مشاركة %{count} أيام
+        two: آخر مشاركة %{count} أيام
+        few: آخر مشاركة %{count} أيام
+        many: آخر مشاركة %{count} أيام
+      date_range: '%{from} إلى أن %{to}'
+    figures:
+      vs_previous_three_months: مقابل الأشهر الثلاثة السابقة
+      today: اليوم
+      on_pace: على وتيرة
+      of_budget: من الميزانية
+      need_attention: تحتاج إلى عناية
+      of_income: من الإيرادات
+      days_overdue:
+        one: '%{count} اليوم متأخر'
+        other: '%{count} الأيام المتأخرة'
+        zero: '%{count} الأيام المتأخرة'
+        two: '%{count} الأيام المتأخرة'
+        few: '%{count} الأيام المتأخرة'
+        many: '%{count} الأيام المتأخرة'
+      idle_days:
+        one: الخمول %{count} اليوم
+        other: الخمول %{count} أيام
+        zero: الخمول %{count} أيام
+        two: الخمول %{count} أيام
+        few: الخمول %{count} أيام
+        many: الخمول %{count} أيام
+      short_on: قصيرة على %{date}
+      fee_charges:
+        one: '%{count} تهمة'
+        other: '%{count} الرسوم'
+        zero: '%{count} الرسوم'
+        two: '%{count} الرسوم'
+        few: '%{count} الرسوم'
+        many: '%{count} الرسوم'
+    actions:
+      spending_anomaly: عرض %{category} المعاملات
+      cash_flow_warning: استعراض المعاملات المتكررة
+      net_worth_milestone: اعرض تقرير القيمة الصافية
+      subscription_audit: استعراض المعاملات المتكررة
+      savings_rate_change: عرض معاملات تلك الأشهر
+      idle_cash: اذهب إلى الحساب
+      budget: عرض الميزانية
+      maintained_goal_depleted: اعرض الاحتياطي
+      bill_not_covered: اذهب إلى الحساب
+      loan_payment_change: عرض القرض
+      bank_fees: عرض الرسوم
+      fixed_commitments_ratio: استعراض المعاملات المتكررة
+    titles:
+      spending_anomaly:
+        above: '%{category} الإنفاق يتجه صعودا'
+        below: '%{category} الإنفاق يتجه نحو الانخفاض'
+      cash_flow_warning:
+        low: قد يكون رصيدك النقدي منخفضًا
+        negative: قد يصبح رصيدك النقدي سالباً
+      net_worth_milestone: 'علامة فارقة لصافي القيمة: %{milestone}'
+      maintained_goal_depleted: '%{goal} انخفض إلى ما دون مستواه'
+      subscription_audit: هو كذلك %{name} لا تزال نشطة؟
+      savings_rate_change:
+        up: تحسن معدل الادخار الخاص بك على مدى الأشهر الثلاثة الماضية
+        down: معدل الادخار الخاص بك انخفض خلال الأشهر الثلاثة الماضية
+      idle_cash: النقدية الخاملة في %{account}
+      budget_at_risk:
+        one: فئة واحدة تحتاج إلى الاهتمام في ميزانيتك
+        other: '%{count} فئات تحتاج إلى الاهتمام في ميزانيتك'
+        zero: '%{count} فئات تحتاج إلى الاهتمام في ميزانيتك'
+        two: '%{count} فئات تحتاج إلى الاهتمام في ميزانيتك'
+        few: '%{count} فئات تحتاج إلى الاهتمام في ميزانيتك'
+        many: '%{count} فئات تحتاج إلى الاهتمام في ميزانيتك'
+      budget_on_track: ميزانيتك على المسار الصحيح
+      bill_not_covered: '%{account} قد لا تغطي %{name}'
+      loan_payment_change:
+        up: '%{account} الدفع آخذ في الارتفاع'
+        down: '%{account} الدفع يسير إلى أسفل'
+      bank_fees: الرسوم على %{account}
+      fixed_commitments_ratio:
+        up: الالتزامات الثابتة تأخذ المزيد من دخلك
+        over_half: الالتزامات الثابتة الآن تأخذ نصف دخلك أو أكثر
+    templates:
+      spending_anomaly:
+        above: أنت على وتيرة الإنفاق %{projected_spend} على %{category} هذا الشهر، حول %{deviation_pct}% more than your recent monthly average of %{baseline_spend}.
+        below: أنت على وتيرة الإنفاق %{projected_spend} على %{category} هذا الشهر، حول %{deviation_pct}% less than your recent monthly average of %{baseline_spend}.
+      cash_flow_warning:
+        low: استنادًا إلى معاملاتك المتكررة القادمة والإنفاق النموذجي ، يمكن أن ينخفض رصيدك النقدي إلى %{projected_low} حول %{projected_low_date}.
+        negative: استنادًا إلى معاملاتك المتكررة القادمة والإنفاق النموذجي ، يمكن أن ينخفض رصيدك النقدي إلى %{projected_low} حول %{projected_low_date}.
+      net_worth_milestone: ثروتك الصافية عبرت %{milestone} والآن تقف في %{net_worth}.
+      maintained_goal_depleted: '%{goal} يحمل %{saved} برنامج الجلسات وجدول الأعمال %{target} ومن المفترض أن تبقى. هو %{missing} قصيرة.'
+      subscription_audit: '%{name} (%{amount}) لم يظهر منذ كان متوقعا على Meme it %{expected_on}. قد يكون قد تم إلغاؤه ، أو قد تكون الرسوم قد انتقلت.'
+      savings_rate_change:
+        up: من %{from_month} إلى أن %{to_month} معدل الادخار الخاص بك ضد دخلك الشهري النموذجي كان %{current_rate}%, up %{change_pp} نقاط مئوية من %{previous_rate}٪ في الأشهر الثلاثة
+          السابقة.
+        down: من %{from_month} إلى أن %{to_month} معدل الادخار الخاص بك ضد دخلك الشهري النموذجي كان %{current_rate}%, down %{change_pp} نقاط مئوية من %{previous_rate}٪ في الأشهر الثلاثة
+          السابقة.
+        down_negative: 'من %{from_month} إلى أن %{to_month} لقد أنفقت أكثر مما كسبت: انخفض معدل الادخار الخاص بك إلى %{current_rate}%, from %{previous_rate}٪ في الأشهر الثلاثة السابقة.'
+      idle_cash: '%{account} يحمل %{balance} دون أي نشاط في الماضي %{idle_days} أيام.'
+      budget_at_risk:
+        over: '%{categories} تجاوزت الميزانية هذا الشهر. لقد استخدمت %{budget_spent_pct}% of your total budget so far.'
+        near: '%{categories} قريبون من حدودهم هذا الشهر. لقد استخدمت %{budget_spent_pct}% of your total budget so far.'
+      budget_on_track: لقد أنفقتِ %{spent} منك %{budgeted} الميزانية (%{budget_spent_pct}٪) وكل شيء في حدوده.
+      bill_not_covered: '%{name} بل... %{amount} يحل موعده يوم %{due_on} من %{account}. عد الفواتير الأخرى والإيرادات المجدولة على هذا الحساب حتى ذلك الحين ، سيكون حول %{shortfall} قصيرة.'
+      loan_payment_change:
+        up: الخاص بك %{account} التغييرات في الدفع من %{previous_payment} إلى أن %{new_payment} على %{effective_on}, %{change_pct}٪ أكثر ، وفقا لجدول القرض ومعدلاته المسجلة.
+        down: الخاص بك %{account} التغييرات في الدفع من %{previous_payment} إلى أن %{new_payment} على %{effective_on}, %{change_pct}أقل من ذلك، وفقا لجدول القرض ومعدلاته المسجلة.
+      bank_fees:
+        recurring: '%{account} كان %{amount} في الرسوم على مدى الماضي %{days} أيام.'
+        new: '%{account} كان %{amount} في الرسوم على مدى الماضي %{days} أيام, بعد لا شيء في %{days} قبل أيام.'
+      fixed_commitments_ratio: التزامات متكررة من %{commitments} شهر اتخاذ %{current_ratio}% of your typical monthly income of %{income}، حتى من %{previous_ratio}قبل ستة أشهر. %{explanation}
+    fixed_commitments_ratio:
+      contributors: 'التغييرات الرئيسية: %{list}.'
+      contributor:
+        new: '%{name} (جديد، %{amount} (شهر)'
+        raised: '%{name} (%{amount} شهر أكثر)'
+      income_fell: انخفض دخلك الشهري المعتاد من %{previous_income} إلى أن %{current_income}.

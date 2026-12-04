@@ -1,0 +1,101 @@
+ar:
+  providers:
+    ibkr:
+      named_connection: وسطاء التفاعلية (%{name})
+      named_connection_description: ربط الحسابات من حسابك %{name} الاستعلام المرن
+      name: وسطاء التفاعلية
+      connection_description: قم بتوصيل تقرير خدمة ويب فليكس وسطاء التفاعلية
+      institution_name: وسطاء التفاعلية
+  ibkr_items:
+    defaults:
+      name: وسطاء التفاعلية
+    ibkr_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      flex_web_service: خدمة الويب فليكس
+      syncing: المزامنة
+      requires_update: وثائق التفويض تحتاج إلى عناية
+      error: خطأ
+      synced: مزامن %{time} قبل. %{summary}.
+      never_synced: لم تتم مزامنته
+      setup_accounts: إعداد الحسابات
+      delete: حذف
+      accounts_need_setup: الحسابات تحتاج إلى إعداد
+      accounts_need_setup_description: بعض الحسابات من IBKR يجب أن تكون مرتبطة بحسابات مؤكدة.
+      no_accounts_discovered: لا IBKR الحسابات المكتشفة حتى الآن
+      no_accounts_discovered_description: قم بتشغيل مزامنة بعد تكوين استعلام Flex الخاص بك لاكتشاف الحسابات.
+    setup_accounts:
+      page_title: إعداد حسابات وسطاء التفاعلية
+      dialog_title: قم بإعداد حسابات الوسطاء التفاعلية الخاصة بك
+      subtitle: اختر الذي IBKR حسابات الوساطة لربط.
+      info_box:
+        title: IBKR استعلام فليكس استيراد
+        items:
+          item_1: الحيازات بالأسعار والكميات الحالية
+          item_2: أساس التكلفة لكل وظيفة
+          item_3: الصفقات والأرباح والعمولات والودائع النقدية أو السحب
+        warning: يتم استيراد النشاط الأقدم من فترة Flex Query خلال المزامنة التالية ، حتى أربع سنوات إلى الوراء
+      status:
+        fetching_accounts: جلب حسابات من وسطاء التفاعلية ...
+        no_accounts_found_title: لا توجد حسابات.
+        no_accounts_found_description: بالتأكيد لم أجد أي منها IBKR الحسابات في أحدث تقرير فليكس.
+      available_accounts:
+        title: الحسابات المتاحة
+        account_type_investment: الاستثمار
+        account_summary: '%{account_type}  ⁇  التوازن: %{balance}'
+        account_id: 'الحساب ID: %{account_id}'
+      link_existing:
+        description: أو ربط اكتشاف IBKR حساب الاستثمار اليدوي الحالي.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: اختر حساباً...
+      linked_accounts:
+        title: مرتبطة بالفعل
+        linked_to_html: 'مرتبط بـ: %{account}'
+      buttons:
+        refresh: تحديث
+        cancel: إلغاء
+        back_to_settings: العودة إلى الإعدادات
+        create_selected_accounts: إنشاء حسابات محددة
+        link: رابط الرابط
+        done: تم ذلك
+    sync_status:
+      no_accounts: لا IBKR الحسابات المكتشفة حتى الآن
+      all_linked:
+        one: 1 حساب مرتبط
+        other: '%{count} حسابات مرتبطة'
+        zero: '%{count} حسابات مرتبطة'
+        two: '%{count} حسابات مرتبطة'
+        few: '%{count} حسابات مرتبطة'
+        many: '%{count} حسابات مرتبطة'
+      partial: '%{linked} مرتبطة، %{unlinked} تحتاج الإعداد'
+    select_existing_account:
+      title: حساب الوسيط التفاعلي لينك لينك
+      no_accounts_available: لا توجد حسابات وسطاء التفاعلية غير مرتبطة متاحة حتى الآن.
+      run_sync_hint: Run a sync from Settings > Providers after updating your Flex query.
+      wait_for_sync: انتظر حتى تنتهي مزامنة اكتشاف الحساب.
+      balance: الرصيد
+      link: رابط الرابط
+      cancel: إلغاء
+    create:
+      success: تكوين بنجاح وسطاء التفاعلية.
+    update:
+      success: تحديث بنجاح تكوين وسطاء التفاعلية.
+    destroy:
+      success: جدولة اتصال وسطاء التفاعلية للحذف.
+    select_accounts:
+      not_configured: لم يتم تكوين وسطاء التفاعلية.
+    link_existing_account:
+      not_found: لم يتم العثور على حساب أو تكوين وسطاء التفاعلية.
+      only_manual_investment: يمكن ربط حسابات الاستثمار اليدوي فقط بالوسطاء التفاعليين.
+      already_linked: هذا حساب وسطاء التفاعلية مرتبط بالفعل.
+      success: ربط بنجاح لحساب وسطاء التفاعلية.
+      failed: فشل في ربط حساب وسطاء التفاعلية.
+    complete_account_setup:
+      success:
+        one: تم إنشاؤها بنجاح %{count} حساب وسطاء التفاعلية.
+        other: تم إنشاؤها بنجاح %{count} حسابات وسطاء التفاعلية.
+        zero: تم إنشاؤها بنجاح %{count} حسابات وسطاء التفاعلية.
+        two: تم إنشاؤها بنجاح %{count} حسابات وسطاء التفاعلية.
+        few: تم إنشاؤها بنجاح %{count} حسابات وسطاء التفاعلية.
+        many: تم إنشاؤها بنجاح %{count} حسابات وسطاء التفاعلية.
+      none_selected: لم يتم اختيار أي حسابات.
+      none_created: لم يتم إنشاء أي حسابات.

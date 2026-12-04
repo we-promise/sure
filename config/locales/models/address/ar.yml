@@ -1,0 +1,10 @@
+ar:
+  address:
+    attributes:
+      country: البلد
+      line1: العنوان الخط 1
+      line2: العنوان الخط 2
+      locality: محلة
+      postal_code: الرمز البريدي
+      region: المنطقة
+    format: '%{line1} %{line2}, %{locality}, %{region} %{postal_code} %{country}'

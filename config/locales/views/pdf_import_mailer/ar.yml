@@ -1,0 +1,16 @@
+ar:
+  pdf_import_mailer:
+    next_steps:
+      greeting: مرحبا %{name},
+      intro: لقد انتهينا من تحليل PDF المستند الذي قمت بتحميله إلى %{product}.
+      document_type_label: نوع الوثيقة
+      summary_label: AI موجز
+      transactions_note: يبدو أن هذا المستند يحتوي على معاملات. يمكنك استخراجها ومراجعتها الآن.
+      document_stored_note: تم تخزين هذا المستند للرجوع إليه. يمكن استخدامه لتوفير السياق في المستقبل AI المحادثات.
+      next_steps_label: ما التالي؟
+      next_steps_intro: 'لديك عدة خيارات:'
+      option_extract_transactions: استخراج المعاملات من هذا البيان
+      option_keep_reference: احتفظ بهذه الوثيقة للرجوع إليها في المستقبل AI المحادثات
+      option_delete: احذف هذا الاستيراد إذا لم تعد بحاجة إليه
+      view_import_button: عرض تفاصيل الاستيراد
+      footer_note: هذه رسالة آلية. الرجاء عدم الرد مباشرة على هذا البريد الإلكتروني.

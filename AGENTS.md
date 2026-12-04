@@ -43,3 +43,51 @@ Adding or modifying `app/controllers/api/v1/` endpoints requires Minitest behavi
 - For securities providers, follow [adding a securities provider](docs/llm-guides/adding-a-securities-provider.md).
 - For AI transports, AI HTTP clients, AI usage rows or tracing, follow the [AI pipeline guide](docs/llm-guides/ai-pipeline.md).
 - For feature rollout, follow [preview-feature gating](docs/llm-guides/gating-a-preview-feature.md); for goals, read the [Goals guide](docs/llm-guides/goals.md).
+
+## Sure and Zakat
+
+Sure is a Rails 8.1 web application. PostgreSQL stores the financial ledger and
+saved reports. Redis and Sidekiq handle background work, including balance
+synchronization. Hotwire, Stimulus, ERB and ViewComponent render the web UI.
+[Architecture and conventions](docs/llm-guides/architecture.md) describes how
+the ledger, accounts, permissions and imports fit together. [Design](design.md)
+covers the shared visual system and how the Zakat screens use it.
+
+| Where | Responsibility |
+| --- | --- |
+| [Routes](config/routes.rb), [Reports index](app/views/reports/index.html.erb), [Zakat controller](app/controllers/zakat_reviews_controller.rb) | Expose **Reports → Zakat** through the existing per-user Preview Features gate. Validate the request and serve private, uncached pages. |
+| [Review](app/models/zakat_review.rb), [migration](db/migrate/20261204120000_create_zakat_reviews.rb) | Store assessment date, report currency, method version, the user's inputs and the original estimate. Resolve included accounts through the viewer's current access. |
+| [Report](app/models/zakat_review/report.rb), [Transfers](app/models/zakat_review/transfers.rb) | Read dated balances and exchange rates, review recorded transfers, validate facts and detect relevant balance-history changes. |
+| [Calculation](app/models/zakat_review/calculation.rb) | Compute the thresholds, per-section amounts and total with exact decimal arithmetic. Keep these rules in Ruby. |
+| [Views](app/views/zakat_reviews/), [Arabic and English strings](config/locales/views/zakat_reviews/) | Collect assessment inputs and show missing information, the breakdown, changes and the sources. |
+| [Model tests](test/models/zakat_review/), [request tests](test/controllers/zakat_reviews_controller_test.rb), [rules and demo](docs/zakat.md) | Cover the supported behavior and explain the adopted rulings and limits. |
+
+### Requirements and workflow for Zakat changes
+
+1. Start with the expected user outcome and reproduce it with a dated example.
+   Inspect the existing code, data, migration and tests before choosing where to
+   change behavior. Reuse the app's balance and sync machinery.
+2. Use the Jordan General Iftaa Department sources and the documented Shafi‘i
+   method in [the Zakat rules](docs/zakat.md). If a new case has competing
+   rulings or the data cannot establish the outcome, identify the missing fact or
+   the rule that needs review. When changing a calculation rule, update the
+   rule documentation, bilingual explanation and tests together. Preserve the
+   meaning of estimates saved under earlier method versions.
+3. Use dated balances and dated exchange rates. Require the user to confirm
+   ownership and hawl. Treat missing inputs, incomplete synchronization and
+   ambiguous transfers as review states. Show a zero amount only when the
+   available facts support it. Count a proven transfer between included cash
+   accounts once and keep paid transfer fees as expenses.
+4. Keep reviews private to the current user. Recheck access to every included
+   account when a saved review is opened or copied. Retain the saved estimate
+   when earlier records change and make a revised estimate visibly provisional
+   until the user confirms the facts again. Keep calculation and review
+   persistence separate from actual Zakat payments.
+5. Use focused tests for thresholds, missing data, dated edits or imports,
+   ownership, revoked access and transfers around the assessment date.
+   For a shared component or layout change, check its other callers and verify
+   the Arabic RTL and English LTR flows on narrow and wide screens. Follow the
+   repository's verification checklist before pushing or opening a PR.
+6. Report what actually ran. Isolated Ruby or browser previews help verify
+   logic and presentation. A full-app result requires the branch's Rails
+   application, PostgreSQL schema and background worker.

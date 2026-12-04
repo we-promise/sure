@@ -1,0 +1,112 @@
+ar:
+  onboardings:
+    header:
+      sign_out: تسجيل الخروج
+      setup: إعداد الإعداد
+      preferences: التفضيلات
+      tools: الأدوات/AI
+      start: ابدأ
+    logout:
+      sign_out: تسجيل الخروج
+    show:
+      title: دعنا ننشئ حسابك
+      subtitle: أول الأشياء أولا، دعونا الحصول على ملف التعريف الخاص بك إعداد.
+      first_name: الاسم الأول
+      first_name_placeholder: الاسم الأول
+      last_name: اسم العائلة
+      last_name_placeholder: اسم العائلة
+      group_name: اسم المجموعة
+      group_name_placeholder: اسم المجموعة
+      household_name: اسم العائلة
+      household_name_placeholder: اسم العائلة
+      moniker_prompt: سيتم استخدام %{product_name} مع...
+      moniker_family: أفراد الأسرة (فقط نفسك أو مع شريك، والمراهقين، وما إلى ذلك)
+      moniker_group: مجموعة من الناس (شركة، نادي، جمعية، أي نوع آخر)
+      country: البلد
+      submit: متابعة
+    preferences:
+      title: اضبط تفضيلاتك
+      subtitle: دعنا نهيئ تفضيلاتك.
+      example: حساب المثال
+      preview: معاينة كيفية عرض البيانات بناءً على التفضيلات.
+      color_theme: موضوع اللون
+      theme_system: النظام
+      theme_light: ضوء
+      theme_dark: الظلام المظلم
+      locale: اللغة
+      currency: العملة
+      date_format: تنسيق التاريخ
+      submit: اكتمل
+    tools:
+      title: تصرفي كأنك في منزلك
+      subtitle: بضعة خيارات لجعل %{product_name} لك.
+      starting_point:
+        eyebrow: نقطة انطلاقك
+        title: ماذا كنت تستخدم؟
+        description: اختر الأدوات التي تستخدمها لإدارة شؤونك المالية.
+        select: اختر أدواتك
+        other_placeholder: أداة أخرى (اختياري)
+        hint: اختر كل ما ينطبق. هذا يساعدنا على اقتراح نقطة بداية ، وليس افتراض توافق الاستيراد.
+        tools:
+          nothing_yet: لا شيء بعد
+          actual_budget: الميزانية الفعلية
+          banktivity: المصرفيّة
+          copilot_money: Copilot المال
+          firefly_iii: اليراع III
+          gnucash: جنوكاش
+          lunch_money: غداء المال
+          maybe: ربما
+          monarch_money: مونارك المال
+          money_manager_ex: مدير المال السابقين
+          moneywiz: مونيويز
+          pocketsmith: Pocketسميث
+          quicken_classic: Quicken الكلاسيكية
+          quicken_simplifi: كويكن سيمبليفي
+          ynab: YNAB
+          other: نفقات أخرى
+      ai:
+        eyebrow: الخاص بك AI الأفضلية
+        title: ما رأيك في استخدام %{product_name}?
+        description: أنتِ المسيطرة، اختاري ما يناسبكِ
+        default: افتراضي
+        modes:
+          none:
+            title: لا AI
+            description: إدارة أموالك دون مساعد داخل التطبيق.
+          builtin:
+            title: المدمج في AI
+            description: قم بتشغيل المساعد داخل التطبيق ، باستخدام هذه الحالة AI مزود.
+          external:
+            title: أحضر بنفسك AI وكيل
+            description: استخدم مساعدك الخاص ، المرتبط بإذن منك.
+        panels:
+          admin_on: بصفتك مشرفًا ، هذه أيضًا موافقة أسرتك على AI الميزات التي تعمل في الخلفية ، مثل التصنيف.
+          admin_off: بصفتك مشرفًا ، يسحب هذا أيضًا موافقتك على AI الميزات التي تعمل في الخلفية ، مثل التصنيف. أنها تبقى فقط إذا كان مشرف آخر لديه AI لقد انشغلت
+          none:
+            title: مساعدك يبقى بعيدا.
+            body: هذا إيقاف مساعد في التطبيق لحسابك.
+          builtin:
+            title: مساعدك يعمل
+            body: يعمل هذا على تشغيل مساعد داخل التطبيق لحسابك. الذي AI المزود الذي يستخدمه ، وما إذا كان متاحًا ، لا يزال يعتمد على هذه الحالة AI الإعدادات.
+            not_configured: لا AI تم إعداد مزود الخدمة على هذه الحالة حتى الآن. يمكن للمشرف إضافة واحد في الإعدادات  ⁇  الاستضافة الذاتية.
+            unavailable: الوضع الحالي لعائلتك AI لا تعمل الإعدادات على تشغيل مساعد داخل التطبيق ، لذلك لن يجيب حتى يقوم المشرف بتغييرها.
+          external:
+            title: قم بتوصيل وكيلك عندما تكون مستعدًا.
+            body: هذا يبقي AI تمكين لحسابك. عندما يتم تكوين منزلك للدردشة الخارجية، المحادثات استخدام مساعد خارجي تكوين بدلا من %{product_name}المساعد المدمج في نفس واجهة الدردشة. %{product_name}
+              لا يزال يتعامل مع الواردات والتصنيف وغيرها من عمليات نظام السجل. يمكن لوكيلك التفاعل معه من خلال MCP أو sure-cli; انظر الإعدادات  ⁇  MCP للاتصال. لا يقوم هذا الخيار بتكوين
+              الواجهة الخلفية للدردشة أو إنشاء أي اتصال أو تغييره أو إزالته.
+      submit: التالي
+    trial:
+      title: جرب بالتأكيد لمدة 45 يوما
+      data_deletion: سيتم حذف البيانات بعد ذلك
+      description_html: بدءا من اليوم يمكنك إعطاء المنتج نظرة جيدة.<br/>إذا كنت ترغب في ذلك، المضيف الذاتي أو المساهمة لمواصلة استخدامه هنا.
+      try_button: جرب بالتأكيد لمدة 45 يوما
+      continue_trial: مواصلة المحاكمة
+      upgrade: ترقية
+      how_it_works: كيف تسير الأمور هنا
+      today: اليوم
+      today_description: ستحصل على دخول مجاني إلى Sure لمدة 45 يومًا على موقعنا AWS.
+      in_40_days: في 40 يوما (%{date})
+      in_40_days_description: سنقوم بإعلامك لتذكيرك بتصدير بياناتك.
+      in_45_days: في 45 يوما (%{date})
+      in_45_days_description: نحن حذف البيانات الخاصة بك  ⁇  المساهمة في مواصلة استخدام تأكد هنا!

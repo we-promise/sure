@@ -1,0 +1,124 @@
+ar:
+  truelayer_items:
+    default_name: اتصال TrueLayer
+    redirect_blocked: تعذر فتح TrueLayer. من فضلك حاول مرة أخرى.
+    create:
+      success: بيانات اعتماد TrueLayer محفوظة. يمكنك الآن الاتصال بأحد البنوك.
+    update:
+      success: تم تحديث بيانات اعتماد TrueLayer
+    destroy:
+      success: اتصال TrueLayer مجدول للحذف.
+    connect:
+      credentials_required: أضف عميل TrueLayer الخاص بك ID السر أولاً.
+    sync:
+      not_connected: قم بتوصيل أحد البنوك قبل المزامنة.
+    callback:
+      authorization_error: 'فشل تفويض TrueLayer: %{error}'
+      authorization_failed: 'تعذر إكمال اتصال TrueLayer: %{message}'
+      invalid_callback: انتهت صلاحية تسجيل الدخول إلى TrueLayer أو لم يتطابق مع هذه الجلسة. يرجى البدء من جديد.
+      success: البنك متصل. يتم استيراد حساباتك ؛ قم بإعدادها بمجرد انتهاء المزامنة.
+    truelayer_item:
+      consent_expiring: تنتهي صلاحية الوصول إلى البنك عند %{date}
+      delete: احذف الاتصال
+      deletion_in_progress: جاري الحذف...
+      error: خطأ
+      history_missed: التاريخ القديم لم يستورد أعد الإتصال لإحضاره
+      no_accounts_description: هذا الاتصال لا يوجد لديه حسابات مرتبطة حتى الآن.
+      no_accounts_title: لا توجد حسابات
+      reconnect: أعد الاتصال
+      requires_update: أعد توصيل هذا البنك للحفاظ على التزامن
+      setup_action: إعداد حسابات جديدة
+      setup_description: '%{linked} بل... %{total} الحسابات المرتبطة. اختر أنواع الحسابات لحساباتك المستوردة حديثاً TrueLayer.'
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      status: مزامن %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} منذ  ⁇  %{summary}
+      syncing: مزامنة...
+      sync_status:
+        no_accounts: لم يتم العثور على حسابات
+        synced:
+          one: '%{count} تمت مزامنة الحساب'
+          other: '%{count} تمت مزامنة الحسابات'
+          zero: '%{count} تمت مزامنة الحسابات'
+          two: '%{count} تمت مزامنة الحسابات'
+          few: '%{count} تمت مزامنة الحسابات'
+          many: '%{count} تمت مزامنة الحسابات'
+        partial_setup:
+          one: '%{linked} مزامن, %{unlinked} يحتاج الإعداد'
+          other: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          zero: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          two: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          few: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          many: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    subtype_select:
+      placeholder:
+        subtype: اختر النوع الفرعي
+        type: اختر النوع
+    setup_accounts:
+      account_type_label: 'نوع الحساب:'
+      all_accounts_linked: لقد تم بالفعل إنشاء جميع حسابات TrueLayer الخاصة بك.
+      cancel: إلغاء
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب TrueLayer:'
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      kind_account: حساب مصرفي
+      kind_card: البطاقة
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      page_title: إعداد حسابات TrueLayer
+      subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      sync_start_date_help: يتم استبعاد المعاملات قبل هذا التاريخ. اتركه فارغًا للحفاظ على كل ما قدمه البنك.
+      sync_start_date_label: معاملات الاستيراد من
+      title: قم بإعداد حسابات TrueLayer الخاصة بك
+      account_types:
+        skip: تخطي هذا الحساب
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        loan: القرض أو الرهن العقاري
+      subtype_labels:
+        depository: 'نوع الحساب الفرعي:'
+        credit_card: ''
+        loan: 'نوع القرض:'
+      subtype_messages:
+        credit_card: سيتم إعداد بطاقات الائتمان تلقائيا كحسابات بطاقات الائتمان.
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. لم يتم إنشاء أي حسابات.
+      creation_failed: 'فشل في إنشاء حسابات: %{error}'
+      success:
+        one: تم الإنشاء %{count} الحساب.
+        other: تم الإنشاء %{count} الحسابات.
+        zero: تم الإنشاء %{count} الحسابات.
+        two: تم الإنشاء %{count} الحسابات.
+        few: تم الإنشاء %{count} الحسابات.
+        many: تم الإنشاء %{count} الحسابات.
+    select_existing_account:
+      cancel: إلغاء
+      description: اختر حساب TrueLayer للربط. ستتم مزامنة معاملاتها في هذا الحساب.
+      link_account: حساب الرابط
+      no_accounts: لا توجد حسابات TrueLayer غير مرتبطة. قم بتوصيل أحد البنوك في الإعدادات  ⁇  مقدمي الخدمات أولاً.
+      title: رابط الرابط %{account_name} بواسطة TrueLayer
+    link_existing_account:
+      already_linked: يرتبط حساب TrueLayer هذا بالفعل بحساب آخر.
+      only_manual: يمكن ربط الحسابات اليدوية فقط بـ TrueLayer.
+      success: لينكد %{account_name} مع ترولاير.
+  settings:
+    providers:
+      truelayer_panel:
+        client_id_label: العميل ID
+        client_id_placeholder: على سبيل المثال ، بالتأكيد-abc123 (صندوق رمل - ... لبنك Mock)
+        client_secret_label: سر العميل
+        client_secret_placeholder_new: الصق سر العميل الخاص بك
+        client_secret_placeholder_update: اتركه فارغًا للحفاظ على السر الحالي
+        connect_bank: قم بتوصيل البنك
+        consent_expires: انتهاء صلاحية الوصول إلى البنك %{date}
+        reconnect: أعد الاتصال
+        reconnect_required: إعادة الاتصال المطلوبة
+        remove: أزل
+        remove_confirm: أزلت هذا الإتصال المصرفي؟ الحسابات المرتبطة تحتفظ بتاريخها ولكن توقف عن المزامنة.
+        save_credentials: احفظ بيانات الاعتماد
+        step_1_html: إنشاء تطبيق في %{link} ونسخ عميلها ID والسر.
+        step_2_html: إضافة %{callback_url} إلى إعادة التوجيه المسموح بها للتطبيق URIs.
+        step_3: احفظ بيانات الاعتماد أدناه ، ثم قم بتوصيل أحد البنوك. بالتأكيد تستورد التاريخ الكامل في الدقائق القليلة بعد الموافقة على الوصول.
+        step_4: UK تطلب منك البنوك إعادة الاتصال كل 90 يومًا ؛ بالتأكيد يظهر زر إعادة الاتصال قبل انتهاء صلاحية الوصول.
+        sync: مزامنة
+        syncing: مزامنة...
+        update_credentials: تحديث بيانات الاعتماد

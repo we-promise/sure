@@ -1,0 +1,13 @@
+ar:
+  tag:
+    deletions:
+      create:
+        deleted: حُذفت العلامة
+      new:
+        delete_and_leave_uncategorized: '" حذف "%{tag_name}"'
+        delete_and_recategorize: '" حذف "%{tag_name}" وتعيين علامة جديدة'
+        delete_and_reassign: حذف وإعادة تعيين
+        delete_tag: حذف العلامة؟
+        explanation: '%{tag_name} ستتم إزالة من المعاملات والكيانات الأخرى القابلة للوسم. بدلاً من تركها غير موسومة ، يمكنك أيضًا تعيين علامة جديدة أدناه.'
+        replacement_tag_prompt: اختر وسم
+        tag: الوسم

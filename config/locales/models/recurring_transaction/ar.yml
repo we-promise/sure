@@ -1,0 +1,38 @@
+ar:
+  recurring_transactions:
+    allocator:
+      missing_rate: لا يوجد سعر صرف من %{from} إلى أن %{to}; أدخل المبلغ بشكل صريح
+      unmeasurable: هذه الصفقة تحمل تخصيص لا يمكن تحويلها إلى %{currency}لذلك ما تبقى منه لا يمكن قياسه. إضافة سعر صرف ل %{date} أو إلغاء الدفعة الحالية أولاً
+      over_allocated: تخصيص الموارد %{amount} يتجاوز ما تبقى من الصفقة %{capacity} %{currency}
+      entry_exhausted: يتم بالفعل تطبيق المبلغ الكامل لهذه المعاملة على المدفوعات الأخرى المستحقة
+      split_counterpart_allocated: يتم تقسيم هذه المعاملة ، ويتم تطبيق الرسوم الأصلية أو أحد أجزائها بالفعل على فاتورة
+      already_allocated: يتم تطبيق هذه الصفقة بالفعل على مشروع القانون هذا.
+      exceeds_remaining: '%{amount} يتجاوز ال %{remaining} تبقى على هذه الدورة'
+  activerecord:
+    attributes:
+      recurring_transaction:
+        payment_url: رابط الدفع
+        bank_reference: مرجع البنك
+        frequency_interval: تكرار الفاصل الزمني
+    errors:
+      models:
+        recurring_transaction:
+          merchant_or_name_required: يجب أن يكون أي تاجر أو اسم حاضرا.
+          attributes:
+            bank_reference:
+              needs_account_and_expense: يعمل فقط على فاتورة النفقات مع حساب، لأنه يقابل مقابل مدفوعات هذا الحساب.
+            payment_url:
+              invalid_scheme: يجب أن يكون عنوان http:// أو https:// صالحًا
+            anchor_date:
+              required_for_intervals: مطلوب عندما تتكرر قاعدة كل فترتين أو أكثر.
+            bill_type:
+              transfer_shape_mismatch: لا يمكن نقله إلا عند تعيين حساب الوجهة
+            expected_amount_min:
+              greater_than_max: لا يمكن أن يكون أكبر من الحد الأقصى المتوقع
+            account:
+              required_for_transfer: يجب أن تكون موجودة على نقل المتكررة
+              wrong_family: يجب أن ينتمي إلى هذه العائلة.
+            destination_account:
+              same_as_source: لا يمكن أن يكون نفس الحساب المصدر
+              family_mismatch: يجب أن ينتمي إلى نفس العائلة التي ينتمي إليها الحساب المصدر
+              wrong_family: يجب أن ينتمي إلى هذه العائلة.

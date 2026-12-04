@@ -1,0 +1,8 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        rule_import:
+          unsupported_resource_type: 'نوع الموارد غير المدعومة: %{resource_type}'
+          invalid_json: 'غير صحيح JSON في الظروف أو الإجراءات: %{message}'
+          min_actions: يجب أن يكون هناك قاعدة واحدة على الأقل.

@@ -1,0 +1,8 @@
+<% content_for :head, tag.meta(name: "turbo-cache-control", content: "no-cache") %>
+<%= render DS::Disclosure.new(title: t("zakat.rules")) do %>
+  <div class="space-y-2 text-sm text-secondary">
+    <% ZakatReview::SOURCES.each do |key, url| %>
+      <p><%= t("zakat.rules_text.#{key}") %> <%= link_to t("zakat.source"), url, class: "underline", target: "_blank", rel: "noopener noreferrer" %></p>
+    <% end %>
+  </div>
+<% end %>

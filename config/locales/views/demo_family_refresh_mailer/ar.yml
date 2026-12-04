@@ -1,0 +1,14 @@
+ar:
+  demo_family_refresh_mailer:
+    completed:
+      subject: تم الانتهاء من تحديث عائلة Demo
+      activity_heading: النشاط خلال هذه الفترة
+      sessions_label: جلسات تسجيل دخول فريدة من نوعها لعائلة التجريبي السابق
+      families_label: إنشاء حسابات عائلية جديدة
+      period_heading: الفترة المشمولة بالتقرير (UTC)
+      from_label: 'من:'
+      to_label: 'إلى:'
+      time_format: '%b %-d, %Y في %H:%M:%S UTC'
+      family_heading: السابق عائلة ديمو
+      family_not_found: غير موجود
+      id_label: 'ID:'

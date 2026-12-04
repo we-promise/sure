@@ -1,0 +1,34 @@
+ar:
+  providers:
+    truelayer:
+      description: اتصل بشركتك UK البنك عبر TrueLayer
+    property_valuation:
+      not_configured: لم يتم تكوين موفر بيانات الملكية هذا.
+      missing_fields: يرجى تقديم اسم وكامل US العنوان (الشارع، المدينة، الولاية، و ZIP الرمز).
+      missing_fields_gb: يرجى تقديم اسم وعنوان الشارع والرمز البريدي ، والممتلكات UPRN.
+      preview_expired: انتهت صلاحية معاينة الخاصية هذه - يرجى البحث عن العنوان مرة أخرى.
+      entry_name: '%{provider} التقييم'
+    rentcast:
+      errors:
+        no_valuation: لم RentCast لا يعود قيمة تقديرية لهذا العنوان.
+        not_found: RentCast لا يمكن العثور على الممتلكات مطابقة لهذا العنوان.
+    realie:
+      errors:
+        no_property: لم تقم Realie بإعادة ملكية لهذا العنوان.
+        no_valuation: ولم تقدم شركة Realie تقييماً لهذا العقار.
+        not_found: لم يتمكن Realie من العثور على عقار يطابق هذا العنوان.
+        location_mismatch: ريالي مطابقة الممتلكات في مدينة مختلفة أو ZIP رمز الرجاء التحقق من العنوان
+    chimnie:
+      errors:
+        invalid_uprn: ألف ألف UPRN هو عدد من الأرقام يصل إلى 12 أرقام. يرجى التحقق من UPRN وحاول مرة أخرى.
+        no_estimate: لا يوجد لدى Chimnie تقدير قيمة لهذا العقار.
+        not_found: لم يتمكن Chimnie من العثور على عقار بهذا UPRN.
+        unsupported_property: Chimnie فقط قيم العقارات السكنية. هذا UPRN ينتمي إلى ملكية تجارية أو متعددة الاستخدامات.
+        unauthorized: تشيمني رفض API مفتاح. تحقق من المفتاح في الإعدادات  ⁇  الاستضافة الذاتية.
+        insufficient_balance: رصيد حسابك في Chimnie منخفض جدًا لهذا الطلب.
+    terrascoutx:
+      errors:
+        no_property: لم يتمكن TerraScoutX من العثور على عقار يطابق هذا العنوان.
+        no_valuation: لم تُرجع TerraScoutX قيمة لهذا العقار.
+        location_mismatch: طابق TerraScoutX خاصية برقم منزل مختلف أو ZIP رمز الرجاء التحقق من العنوان
+        insecure_url: TERRASCOUTX_URL يجب أن تستخدم https://.

@@ -1,0 +1,84 @@
+ar:
+  concerns:
+    self_hostable:
+      redis_configured: تم تكوين Redis الآن بشكل صحيح! يمكنك الآن إعداد تطبيق Sure.
+  shared:
+    preview: معاينة
+    exchange_rate_notes:
+      missing:
+        one: لا يوجد سعر صرف من %{currencies} إلى أن %{currency} يتم تخزين حتى الآن، لذلك بعض المجاميع قد تترك كميات في %{currencies}.
+        other: لا أسعار الصرف من. %{currencies} إلى أن %{currency} يتم تخزين حتى الآن، لذلك بعض المجاميع قد تترك مبالغ بتلك العملات.
+        zero: لا أسعار الصرف من. %{currencies} إلى أن %{currency} يتم تخزين حتى الآن، لذلك بعض المجاميع قد تترك مبالغ بتلك العملات.
+        two: لا أسعار الصرف من. %{currencies} إلى أن %{currency} يتم تخزين حتى الآن، لذلك بعض المجاميع قد تترك مبالغ بتلك العملات.
+        few: لا أسعار الصرف من. %{currencies} إلى أن %{currency} يتم تخزين حتى الآن، لذلك بعض المجاميع قد تترك مبالغ بتلك العملات.
+        many: لا أسعار الصرف من. %{currencies} إلى أن %{currency} يتم تخزين حتى الآن، لذلك بعض المجاميع قد تترك مبالغ بتلك العملات.
+      stale:
+        one: 'أحدث سعر الصرف إلى. %{currency} هو خارج التاريخ: %{rates}. المجاميع اليوم استخدامه.'
+        other: 'أحدث أسعار الصرف إلى %{currency} عفا عليها الزمن: %{rates}. المجاميع اليوم استخدامها.'
+        zero: 'أحدث أسعار الصرف إلى %{currency} عفا عليها الزمن: %{rates}. المجاميع اليوم استخدامها.'
+        two: 'أحدث أسعار الصرف إلى %{currency} عفا عليها الزمن: %{rates}. المجاميع اليوم استخدامها.'
+        few: 'أحدث أسعار الصرف إلى %{currency} عفا عليها الزمن: %{rates}. المجاميع اليوم استخدامها.'
+        many: 'أحدث أسعار الصرف إلى %{currency} عفا عليها الزمن: %{rates}. المجاميع اليوم استخدامها.'
+      stale_rate: '%{from} من %{date}'
+    dot_separator: ·
+    sync_toast:
+      message: البيانات الجديدة المتاحة
+      refresh: تحديث
+    confirm_modal:
+      accept: أكّد
+      body_html: <p>لن تتمكن من التراجع عن هذا القرار</p>
+      cancel: إلغاء
+      title: هل أنت متأكد؟
+    money_field:
+      above_max: أدخل كمية على الأكثر %{max}.
+      below_min: أدخل كمية على الأقل. %{min}.
+      invalid_amount: أدخل كمية أو تعبير صحيح.
+      label: المبلغ
+      operator_add: إضافة
+      operator_subtract: اطرح
+      operator_multiply: اضرب
+      operator_divide: قسّم
+      operator_equals: احسب
+      calculator_show: اعرض الآلة الحاسبة
+      calculator_hide: إخفاء الآلة الحاسبة
+      expression_placeholder: على سبيل المثال. %{example}
+    exchange_rate_tabs:
+      calculate_rate_tab: احسب FX المعدل
+      convert_tab: تحويل مع FX المعدل
+      destination_amount: مبلغ الوجهة
+      exchange_rate: سعر الصرف
+      exchange_rate_help: اختر كيفية إدخال المبلغ.
+    syncing_notice:
+      syncing: مزامنة بيانات الحسابات...
+    require_admin: فقط المشرفون يمكنهم تنفيذ هذا الإجراء
+    require_non_guest: لا يمكن للضيوف تنفيذ هذا الإجراء
+    require_connector_owner: يمكنك فقط إدارة الاتصالات التي أضفتها
+    custom_confirm:
+      default_title: هل أنت متأكد؟
+      default_body: وهذا أمر لا يمكن عكسه.
+      default_btn_text: أكّد
+      resource_deletion_title: حذف %{resource}?
+      resource_deletion_body: هل أنت متأكد من أنك تريد حذف %{resource}? هذا لا يمكن عكسه.
+      resource_deletion_btn_text: حذف %{resource}
+    family_moniker:
+      group_plural: المجموعات
+      group_singular: المجموعة
+      plural: الأسر
+      singular: العائلة
+    trend_change:
+      no_change: لا تغيير
+    cancel: إلغاء
+    transaction_tabs:
+      expense: 'النفقات:'
+      income: الدخل
+      transfer: تحويل
+    sidekiq_health_banner:
+      title: قد تكون بعض البيانات قديمة
+      body: لا تتم معالجة وظائف الخلفية ، لذلك قد تكون الأرصدة والقيمة الصافية ومزامنة الحساب قديمة أو مفقودة.
+      cta: عرض النظام الصحي
+      reasons:
+        redis_unreachable: لا يمكن للتطبيق الوصول إلى Redis. تحقق من REDIS_URL وأن ريديس يعمل.
+        no_worker_processes: لا توجد عملية عامل Sidekiq متصلة. ابدأ حاوية العامل أو الوحدة المنظمة.
+        stale_heartbeat: عامل "سايد كيك" لم يبلغ عن نبضات قلب مؤخراً قد تكون عالقة أو متحطمة
+        ai_queues_not_polled: لا يوجد عامل يقوم بمعالجة AI قوائم الانتظار (الدردشة ، كشف التاجر ، التصنيف). تحقق من أن العامل يقوم بتحميل config / sidekiq.yml.
+        queue_backed_up: كانت أقدم وظيفة تنتظر ما وراء ميزانية الكمون. العامل على قيد الحياة لكنه يتخلف.

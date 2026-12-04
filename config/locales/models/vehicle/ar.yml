@@ -1,0 +1,13 @@
+ar:
+  activerecord:
+    attributes:
+      account/accountable:
+        purchase_date: تاريخ الشراء
+      vehicle:
+        purchase_date: تاريخ الشراء
+    errors:
+      models:
+        vehicle:
+          attributes:
+            purchase_date:
+              must_precede_entries: يجب أن يكون قبل أقدم دخول للحساب

@@ -1,0 +1,46 @@
+<section class="mx-auto w-full min-w-0 max-w-3xl space-y-4">
+  <%= render DS::Link.new(text: t("zakat.title"), href: zakat_reviews_path) %>
+  <h1 class="text-2xl font-medium text-primary"><%= t("zakat.start") %></h1>
+  <p class="text-sm text-secondary"><%= t("zakat.method") %></p>
+  <% if @report %>
+    <% @report.issues.each do |key, name| %>
+      <%= render DS::Alert.new(variant: :warning, message: t("zakat.issues.#{key}", account: name)) %>
+    <% end %>
+  <% end %>
+  <%= styled_form_with url: zakat_reviews_path, scope: :review, skip_default_ids: false, class: "space-y-4" do |form| %>
+    <div class="grid min-w-0 gap-3 rounded-xl bg-container p-4 shadow-border-xs sm:grid-cols-2">
+      <%= form.date_field :assessment_date, name: "assessment_date", label: t("zakat.date"), value: @date, max: Date.current.iso8601, required: true %>
+      <%= form.number_field :gold_price, label: t("zakat.gold_price", currency: Current.family.currency), value: @answers["gold_price"], step: "any", min: "0.00000001", required: true %>
+      <div class="sm:col-span-2"><%= form.text_field :quote_source, label: t("zakat.quote_source"), value: @answers["quote_source"], maxlength: 200, required: true %></div>
+    </div>
+    <section class="min-w-0 space-y-3 rounded-xl bg-container p-4 shadow-border-xs">
+      <h2 class="font-medium"><%= t("zakat.accounts") %></h2>
+      <p class="text-sm text-secondary"><%= t("zakat.account_help") %></p>
+      <% @accounts.each do |account| %>
+        <% input = @answers.fetch("accounts", {}).fetch(account.id, {}) %>
+        <%= render DS::Disclosure.new(title: "#{account.name} · #{account.currency}", class: "wrap-anywhere", open: input["kind"].present?) do %>
+          <%= fields_for "accounts[#{account.id}]", nil, builder: StyledFormBuilder do |line| %>
+            <div class="grid min-w-0 gap-2 sm:grid-cols-2">
+              <div class="sm:col-span-2"><%= line.select :kind, zakat_kinds(account), { selected: input["kind"], label: t("zakat.treatment") } %></div>
+              <%= line.number_field :share, label: t("zakat.share"), value: input["share"] || (100 if account.owner_id == Current.user.id), step: "any", min: 0, max: 100 %>
+              <%= line.number_field :recent, label: t("zakat.recent", currency: account.currency), value: input["recent"], placeholder: "0", min: 0, step: "any" %>
+            </div>
+          <% end %>
+        <% end %>
+      <% end %>
+    </section>
+    <section class="rounded-xl bg-container p-4 shadow-border-xs">
+      <%= render DS::Disclosure.new(title: t("zakat.metals"), open: @answers["gold_grams"].present? || @answers["silver_grams"].present?) do %>
+        <p class="mb-3 text-sm text-secondary"><%= t("zakat.metals_help") %></p>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <% %w[gold_grams gold_recent silver_grams silver_recent silver_price].each do |field| %>
+            <%= form.number_field field, label: t("zakat.#{field}", currency: Current.family.currency), value: @answers[field], min: 0, step: "any" %>
+          <% end %>
+        </div>
+      <% end %>
+    </section>
+    <%= render "method" %>
+    <label class="flex items-start gap-3 text-sm"><%= form.check_box :confirmed, { checked: false, class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.confirm") %></span></label>
+    <%= form.submit t("zakat.calculate") %>
+  <% end %>
+</section>

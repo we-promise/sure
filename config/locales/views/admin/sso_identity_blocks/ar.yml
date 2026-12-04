@@ -1,0 +1,5 @@
+ar:
+  admin:
+    sso_identity_blocks:
+      destroy:
+        success: الـ SSO يمكن للهوية تسجيل الدخول أو إنشاء حساب مرة أخرى.

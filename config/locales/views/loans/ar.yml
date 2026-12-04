@@ -1,0 +1,155 @@
+ar:
+  loans:
+    edit:
+      edit: تعديل %{account}
+      stale_rate_schedule: هذا النموذج قديم. أعد تحميل القرض وأعد تطبيق التغييرات. لم يتم حفظ أي شيء.
+    form:
+      interest_rate: سعر الفائدة
+      interest_rate_placeholder: '5.25'
+      initial_balance: رصيد القرض الأصلي
+      day_count_convention: على أساس الفائدة
+      day_count_convention_actual_365: العدد الفعلي/365
+      day_count_convention_actual_actual: الفعلية/الفعلية
+      day_count_convention_hint: كيف يقيس المقرض الخاص بك كل فترة مقابل سنة. الرسوم الفعلية / 365 حسب طول الشهر وهي قياسية لـ UK والرهون العقارية الأسترالية. 30/360 تتقاضى شقة الثانية
+        عشرة، على أساس تأكد قد استخدمت دائما.
+      day_count_convention_thirty_360: 30/360 (شقة من الدرجة الثانية عشرة)
+      rate_type: نوع السعر
+      term_months: المدة (بالأشهر)
+      term_months_placeholder: '360'
+      none: لا يوجد
+      subtype_prompt: اختر نوع القرض
+      subtype_none: لا يوجد
+      rate_type_adjustable: قابل للتعديل
+      rate_type_fixed: ثابت
+      rate_type_variable: متغير
+      rate_changes: تغييرات في الأسعار
+      rate_changes_hint: يحدد كل صف المعدل الذي ينطبق من تاريخ سريانه حتى التاريخ التالي. إعادة إدخال تاريخ يحل محل هذا الصف بدلاً من إضافة ثانية.
+      rate_changes_empty: لم يتم تسجيل أي تغييرات في سعر الفائدة. يعمل القرض بسعر الفائدة أعلاه.
+      rate_change_effective_date: تاريخ بدء النفاذ
+      rate_change_rate: المعدل
+      rate_change_add: إضافة تغيير في السعر
+      rate_change_remove: أزل
+      start_date: تاريخ المنشأ
+      start_date_hint: عندما يتم سحب القرض. يبدأ تاريخ رصيد القرض الجديد في هذا التاريخ ، وليس تاريخ الرصيد الافتتاحي. اتركه فارغًا لاستخدام تاريخ الرصيد المفتوح.
+      down_payment: الدفعة الأولى
+      insurance_rate: معدل التأمين
+      insurance_rate_placeholder: '0.36'
+      insurance_rate_hint: معدل سنوي ، يتم فرضه شهريًا إلى جانب السداد. يتم احتساب مدة المستوى على الرصيد الأصلي ؛ انخفاض على ما لا يزال مستحقا.
+      insurance_rate_type: نوع التأمين
+      insurance_rate_type_decreasing_life: تضاؤل
+      insurance_rate_type_level_term: مصطلح المستوى
+      principal_only_transfers: التحويلات المرتبطة هي الرئيسية فقط
+      principal_only_transfers_hint: قم بتشغيل هذا عند تحويل رأس المال فقط وتسجيل الفائدة بشكل منفصل. اتركه عندما يكون التحويل المرتبط هو الدفع الكامل.
+    new:
+      title: أدخل تفاصيل القرض
+    overview:
+      interest_rate: سعر الفائدة
+      monthly_payment: الدفع الشهري
+      not_applicable: غير متاح
+      original_payoff_date: تاريخ الدفع الأصلي
+      original_principal: مبلغ القرض الأصلي
+      remaining_principal: مبلغ القرض المتبقي
+      term: مصطلح
+      type: النوع
+      unknown: مجهول
+    subtypes:
+      auto:
+        long: قرض السيارات
+        short: قرض السيارات
+      business:
+        long: قرض الأعمال
+        short: قرض الأعمال
+      home_equity:
+        long: قرض رأس المال العقاري
+        short: الرئيسية الأسهم
+      line_of_credit:
+        long: خط الائتمان
+        short: خط الائتمان
+      mortgage:
+        long: الرهن العقاري
+        short: الرهن العقاري
+      other:
+        long: قرض آخر
+        short: قرض آخر
+      student:
+        long: قرض الطالب
+        short: قرض الطالب
+    tabs:
+      extra_repayments:
+        amount_label: السداد الإضافي
+        amount_placeholder: '0.00'
+        apply: تطبيق
+        baseline_not_cleared: على السداد الحالي لا يتم سداد هذا القرض من قبل الاستحقاق الأصلي ، و %{balloon} سيظل مستحقًا ، لذلك لا يوجد تاريخ سابق أو توفير في الفائدة للمقارنة. مع هذه
+          الإضافة يتم سدادها في التاريخ أعلاه.
+        clear: امسح
+        comparison_basis: مقارنة مع دفع السداد الحالي ولا شيء إضافي ، من رصيد اليوم.
+        dated_note: يتم احتساب الإضافات الأسبوعية ونصف الشهرية عند السداد التالي بعد دفع كل واحد ، وبالتالي فإن الفائدة المدخرة ، إن وجدت ، أقل من قيمتها.
+        extra_not_cleared: حتى مع هذه الإضافة ، لا يتم سداد القرض من خلال الاستحقاق الأصلي. حاول مبلغ أكبر.
+        frequencies:
+          fortnightly: كل أسبوعين
+          monthly: شهري
+          weekly: أسبوعي
+        frequency_label: كم مرة
+        interest_saved: الفائدة المحفوظة
+        intro: انظر كم من الوقت يتم سداد القرض، ومقدار الفائدة التي توفرها، إذا كنت تدفع مبلغ إضافي كل أسبوع أو أسبوعين أو شهر على رأس المدفوعات الخاصة بك.
+        invalid_amount: أدخل كمية من الصفر أو أكثر، في أرقام.
+        invalid_frequency: اختر أسبوعيًا أو نصف شهريًا.
+        months_sooner:
+          zero: الدفع في نفس الشهر
+          one: '%{count} قبل شهر'
+          other: '%{count} أشهر أقرب'
+          two: '%{count} أشهر أقرب'
+          few: '%{count} أشهر أقرب'
+          many: '%{count} أشهر أقرب'
+        no_scheduled_repayments: لا توجد تسديدات مجدولة على هذا القرض ، ولكن لا يزال هناك رصيد مستحق ، لذلك لا يوجد سداد لإضافة مبلغ إضافي.
+        not_applicable: لا يوجد شيء متبقي لسداده على هذا القرض ، لذلك لا يوجد سداد إضافي للنموذج.
+        payoff_with_extra: مكافأة مع إضافية
+        total_cost: التكلفة الإجمالية من اليوم
+        total_cost_not_cleared: لم تسدد من قبل الاستحقاق الأصلي
+        total_cost_saved: '%{amount} أقل من دون اضافية'
+        variable_rate_notice: يتغير سعر هذا القرض مع مرور الوقت. تطبق هذه الأرقام تغييرات السعر المسجلة بالفعل ؛ التغيير الذي لم يتم تسجيله بعد سيغيرها.
+      repayment_progress:
+        instalment: الدفع %{number} · %{date}
+        insurance: التأمين
+        interest: الفائدة
+        of_original: بل... %{amount}
+        principal: الرئيسية
+        repaid: المستردة
+        total: المجموع
+      schedule:
+        date: التاريخ
+        description: المتوقع من الرصيد الأصلي، المعدل والأجل، ابتداء من %{start_date}. لا تنعكس المدفوعات الإضافية.
+        variable_rate_notice: يتغير معدل هذا القرض مع مرور الوقت. الجدول الزمني يعيد استهلاك في كل تغيير مسجل، والحفاظ على تاريخ السداد الأصلي وتغيير حجم السداد؛ التغيير الذي لم يتم
+          تسجيله بعد سيغير هذه الأرقام.
+        opening_payment: افتتاح الدفع
+        forecasted_payoff_date: تاريخ العائد المتوقع
+        forecasted_payoff_not_converged: لم تسدد على السداد الحالي
+        interest: الفائدة
+        monthly_payment: الدفع الشهري
+        not_applicable: غير متاح
+        number: '#'
+        payment: الدفع
+        principal: الرئيسية
+        remaining_balance: الرصيد المتبقي
+        total_cost: التكلفة الإجمالية
+        total_interest: مجموع الفوائد
+      overview:
+        insurance_rate_only: '%{rate} في السنة'
+        interest_rate: سعر الفائدة
+        leverage: الرافعة المالية
+        leverage_band_conservative: المحافظون
+        leverage_band_high: عالية
+        leverage_band_moderate: معتدل
+        leverage_multiple: '%{ratio}س س'
+        monthly_payment: الدفع الشهري
+        not_applicable: غير متاح
+        original_payoff_date: تاريخ الدفع الأصلي
+        original_principal: مبلغ القرض الأصلي
+        remaining_principal: مبلغ القرض المتبقي
+        total_cost: التكلفة الإجمالية
+        total_cost_with_insurance: إجمالي التكلفة شامل التأمين
+        total_insurance: التأمين
+        term: مصطلح
+        type: النوع
+        unknown: مجهول
+        edit_loan_details: تحرير تفاصيل القرض

@@ -1,0 +1,142 @@
+ar:
+  providers:
+    akahu:
+      name: أكاهو
+      description: ربط الحسابات المصرفية نيوزيلندا عبر أكاهو
+  family:
+    akahu:
+      create_akahu_item:
+        default_name: اتصال أكاهو
+  akahu_account:
+    fallback: حساب Akahu
+  akahu_entry:
+    notes:
+      reference: المرجع
+      particulars: التفاصيل الخاصة
+      code: الكود
+      other_account: حساب آخر
+  akahu_item:
+    errors:
+      account_processing_failed: تعذّر مزامنة حساب Akahu
+      account_sync_schedule_failed: تعذر جدولة مزامنة حساب Akahu
+      pending_transactions_failed: تعذر جلب معاملات Akahu المعلقة
+      transactions_failed: تعذر جلب معاملات أكاهو
+      sync_failed: تعذّر مزامنة اتصال Akahu
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      all_synced:
+        one: تمت مزامنة حساب واحد
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      partial: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      one: 1 مؤسسة
+      count:
+        one: 1 مؤسسة
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+  akahu_items:
+    provider_panel:
+      default_connection_name: اتصال أكاهو
+      add_connection: إضافة اتصال Akahu
+      update_connection: تحديث الاتصال
+      connection_name_label: اسم الاتصال
+      connection_name_placeholder: الرئيسية أكاهو
+      app_token_label: رمز التطبيق
+      app_token_placeholder: الصق رمز تطبيق Akahu الخاص بك
+      keep_app_token_placeholder: اتركه فارغًا للحفاظ على رمز التطبيق الحالي
+      user_token_label: رمز المستخدم
+      user_token_placeholder: الصق رمز مستخدم Akahu الخاص بك
+      keep_user_token_placeholder: اتركه فارغًا للحفاظ على رمز المستخدم الحالي
+      setup_accounts: حسابات الإعداد
+      syncing: مزامنة...
+      sync: مزامنة
+      disconnect: اقطع الاتصال
+      disconnect_confirm: هل أنت متأكد من أنك تريد قطع الاتصال %{name}?
+    create:
+      success: اتصال Akahu محفوظ.
+    update:
+      success: تم تحديث اتصال Akahu.
+    destroy:
+      success: اتصال Akahu مجدول للحذف.
+      unlink_failed: لا يمكن فصل اتصال Akahu
+    select_accounts:
+      title: حسابات لينك أكاهو
+      description: اختر حسابات Akahu لإضافة.
+      no_accounts_found: لم يتم العثور على حسابات أكاهو غير مرتبطة.
+      no_credentials_configured: اضبط Akahu في إعدادات المزود أولاً.
+      cancel: إلغاء
+      link_accounts: حسابات الرابط
+    link_accounts:
+      success:
+        one: حساب 1 Akahu.
+        other: لينكد %{count} حسابات Akahu.
+        zero: لينكد %{count} حسابات Akahu.
+        two: لينكد %{count} حسابات Akahu.
+        few: لينكد %{count} حسابات Akahu.
+        many: لينكد %{count} حسابات Akahu.
+      no_accounts_selected: اختر حساب واحد على الأقل.
+      no_credentials_configured: اضبط Akahu في إعدادات المزود أولاً.
+      unsupported_account_type: Akahu لا يدعم هذا النوع من الحساب.
+      link_failed: لا توجد حسابات مرتبطة.
+    select_existing_account:
+      title: حساب لينك أكاهو إلى %{account_name}
+      description: اختر حساب Akahu غير مرتبط للاتصال بهذا الحساب.
+      no_accounts_found: لم يتم العثور على حسابات أكاهو غير مرتبطة.
+      no_credentials_configured: اضبط Akahu في إعدادات المزود أولاً.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      cancel: إلغاء
+      link_account: حساب الرابط
+    link_existing_account:
+      success: حساب Akahu المرتبط إلى %{account_name}.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      akahu_account_already_linked: حساب Akahu هذا مرتبط بالفعل.
+    setup_accounts:
+      title: إعداد حسابات Akahu
+      subtitle: اختر كيفية ظهور كل حساب Akahu في Sure.
+      no_credentials: اضبط أوراق اعتماد Akahu أولاً.
+      api_error: تعذر جلب حسابات Akahu.
+      fetch_failed: تعذّر جلب الحسابات
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      all_accounts_linked: جميع حسابات Akahu مرتبطة بالفعل.
+      choose_account_type: اختر نوع الحساب
+      choose_account_type_description: حسابات Skip التي لا تريد تتبعها.
+      account_type_label: نوع الحساب
+      account_types:
+        skip: تخطي
+        depository: النقد
+        credit_card: بطاقة الائتمان
+        investment: الاستثمار
+        loan: قرض القرض
+      create_accounts: إنشاء حسابات
+      cancel: إلغاء
+    complete_account_setup:
+      success:
+        one: إنشاء حساب 1 Akahu.
+        other: تم الإنشاء %{count} حسابات Akahu.
+        zero: تم الإنشاء %{count} حسابات Akahu.
+        two: تم الإنشاء %{count} حسابات Akahu.
+        few: تم الإنشاء %{count} حسابات Akahu.
+        many: تم الإنشاء %{count} حسابات Akahu.
+      all_skipped: لم يتم إنشاء حسابات Akahu.
+      no_accounts: لم يتم اختيار أي حسابات أكاهو.
+      creation_failed: تعذر إنشاء حسابات Akahu.
+    akahu_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      syncing: المزامنة
+      error: خطأ
+      status_with_summary: مزامن %{timestamp} منذ  ⁇  %{summary}
+      status_never: لم تتم مزامنته أبداً
+      delete: حذف
+      setup_needed: إعداد الحساب مطلوب
+      setup_description: '%{linked} بل... %{total} حسابات مرتبطة.'
+      setup_action: حسابات الإعداد
+      no_accounts_title: لا توجد حسابات مستوردة حتى الآن
+      no_accounts_description: أحضر حسابات Akahu واختر الحسابات التي تريد ربطها.

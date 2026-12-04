@@ -1,0 +1,10 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        transaction:
+          attributes:
+            attachments:
+              too_many: لا يمكن أن تتجاوز %{max} ملفات لكل معاملة
+              too_large: ملف %{index} كبيرة جدا (الحد الأقصى) %{max_mb}MB)
+              invalid_format: ملف %{index} تنسيق غير مدعوم (%{file_format})

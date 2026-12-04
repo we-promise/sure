@@ -1,0 +1,491 @@
+ar:
+  transactions:
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: 'لم يتم حذف معاملة تقسيم واحدة: جزء منها مرتبط كنقل. أزل هذا النقل أولاً.'
+          other: '%{count} لم يتم حذف المعاملات المقسمة: يتم ربط جزء من كل منها كتحويل. إزالة تلك التحويلات أولا.'
+          zero: '%{count} لم يتم حذف المعاملات المقسمة: يتم ربط جزء من كل منها كتحويل. إزالة تلك التحويلات أولا.'
+          two: '%{count} لم يتم حذف المعاملات المقسمة: يتم ربط جزء من كل منها كتحويل. إزالة تلك التحويلات أولا.'
+          few: '%{count} لم يتم حذف المعاملات المقسمة: يتم ربط جزء من كل منها كتحويل. إزالة تلك التحويلات أولا.'
+          many: '%{count} لم يتم حذف المعاملات المقسمة: يتم ربط جزء من كل منها كتحويل. إزالة تلك التحويلات أولا.'
+    bulk_updates:
+      new:
+        cancel: إلغاء
+        category_label: الفئة
+        category_prompt: اختر فئة
+        date_label: التاريخ
+        header_title: تحرير المعاملات
+        merchant_label: التاجر
+        merchant_prompt: اختر تاجر
+        name_label: الاسم
+        name_placeholder: أدخل اسمًا سيتم تطبيقه على معاملات محددة
+        no_change: (لا تغيير)
+        none: (لا شيء)
+        notes_label: الحواشي
+        notes_placeholder: أدخل ملاحظة سيتم تطبيقها على معاملات مختارة
+        overview: نظرة عامة
+        reconciled_status_hint: ينطبق فقط على الحسابات المدخلة يدويًا (لا توجد مزامنة مصرفية).
+        reconciled_status_label: حالة المصالحة
+        transfer_fields_hint: بالنسبة للتحويلات ، يبقى التاريخ والتاجر دون تغيير. تنطبق الفئة فقط على عمليات النقل الخارجة التي تسمح بذلك.
+        save: حفظ
+        tags_label: الوسوم
+        transactions_section: المعاملات
+    unknown_name: معاملة غير معروفة
+    selection_bar:
+      duplicate: مكررة
+      edit: تعديل
+      reconcile: المصالحة والتصالح
+      selected: مختارات
+    form:
+      details: التفاصيل
+      account: الحساب
+      account_prompt: اختر حسابا
+      amount: المبلغ
+      category: الفئة
+      category_label: الفئة
+      category_prompt: اختر الفئة
+      category_search_placeholder: فئات البحث
+      create_category: إنشاء "%{name}"
+      create_category_error: لا يمكن إنشاء الفئة
+      create_as_subcategory: إضافة كفئة فرعية...
+      choose_parent: 'إنشاء "%{name}" تحت:'
+      back_to_categories: رجوع
+      date: التاريخ
+      description: الوصف
+      description_placeholder: وصف المعاملة
+      description_placeholder_optional: اتركه فارغًا لاستخدام اسم الفئة / التاجر ، أو حدد أحد تلك الأسماء الأولى
+      expense: 'النفقات:'
+      income: الدخل
+      merchant_label: التاجر
+      none: (لا شيء)
+      note_label: الحواشي
+      note_placeholder: أدخل ملاحظة
+      create_tag: إنشاء
+      create_merchant: إنشاء
+      create_merchant_error: لم يمكن إنشاء التاجر
+      merchant_search_placeholder: بحث أو إنشاء تاجر
+      no_matching_categories: لا توجد فئات مطابقة
+      submit: إضافة معاملة
+      tag_search_placeholder: بحث أو إنشاء علامة
+      tags_label: الوسوم
+      tags_save_error: تعذّر حفظ الوسوم. غيّرها مرة أخرى لإعادة المحاولة أو إعادة تحميل الصفحة.
+      transfer: تحويل
+    create:
+      created: المعاملة المنشأة
+    update:
+      updated: تحديث المعاملة
+    new:
+      new_transaction: معاملة جديدة
+    transaction_category:
+      set_on_outflow: تنتمي الفئة إلى الجانب الصادر من هذا النقل ولا يمكن تغييرها هناك إلا
+    show:
+      category_set_on_hidden_outflow: هذا هو الجانب الوارد من النقل. فئتها تنتمي إلى الجانب الصادر ، على حساب لا يمكنك الوصول إليه ، ولا يمكن تغييره إلا هناك.
+      category_set_on_outflow: هذا هو الجانب الوارد من النقل. فئتها تنتمي إلى الجانب الصادر ولا يمكن تغييرها إلا هناك ، لذلك تعد الميزانيات مرة واحدة.
+      keep_both: كلا، احتفظ بكلاهما
+      loan_payment: سداد القرض
+      mark_recurring: مارك كعلامة متكررة
+      create_bill: إنشاء فاتورة
+      mark_recurring_subtitle: تتبع هذا كمعاملة متكررة. يتم حساب فرق المبلغ تلقائيًا من الأشهر الستة الماضية من المعاملات المماثلة.
+      mark_recurring_title: المعاملات المتكررة
+      applied_to_title: الفواتير التي تم دفعها
+      applied_to_detail: '%{amount} نحو مشروع القانون المستحق %{date}'
+      applied_to_unreviewed: استعراض الاحتياجات
+      merge_duplicate: نعم، دمجها
+      potential_duplicate_description: قد تكون هذه المعاملة المعلقة هي نفس المعاملة المنشورة أدناه. إذا كان الأمر كذلك ، فقم بدمجها لتجنب الحساب المزدوج.
+      potential_duplicate_title: إمكانية تكرار الكشف
+      transfer: تحويل
+      account_label: الحساب
+      amount: المبلغ
+      category_label: الفئة
+      date_label: التاريخ
+      delete: حذف
+      delete_subtitle: يؤدي هذا إلى حذف المعاملة بشكل دائم ، ويؤثر على أرصدةك التاريخية ، ولا يمكن التراجع عنه.
+      delete_title: احذف المعاملة
+      details: التفاصيل
+      attachments: المرفقات
+      exclude: استثناء
+      exclude_description: ستتم إزالة المعاملات المستبعدة من حسابات وتقارير الميزانية.
+      activity_type: نوع النشاط
+      activity_type_description: نوع النشاط الاستثماري (شراء، بيع، توزيعات الأرباح، الخ). يتم اكتشافها تلقائيا أو تعيين يدويا.
+      one_time_title: مرة واحدة %{type}
+      one_time_description: سيتم استبعاد المعاملات لمرة واحدة من بعض حسابات وتقارير الميزانية لمساعدتك على معرفة ما هو مهم حقا.
+      convert_to_trade_title: تحويل إلى تجارة الأمن
+      convert_to_trade_description: تحويل هذه الصفقة إلى شراء أو بيع التجارة مع تفاصيل الأمن لتتبع محفظة.
+      convert_to_trade_button: تحويل إلى تجارة
+      transfer_matcher_description: قم بتوصيل هذه المعاملة بنظيرها في حساب آخر.
+      pending_duplicate_merger_title: تكرار المعاملة المنشورة؟
+      pending_duplicate_merger_description: ادمج هذه المعاملة المعلقة يدويًا مع النسخة المنشورة.
+      pending_duplicate_merger_button: الاندماج المفتوح
+      merchant_label: التاجر
+      name_label: الاسم
+      nature: النوع
+      none: (لا شيء)
+      note_label: الحواشي
+      note_placeholder: أدخل ملاحظة
+      overview: نظرة عامة
+      settings: الإعدادات
+      tags_label: الوسوم
+      tab_transactions: المعاملات
+      tab_upcoming: القادمون
+      uncategorized: (غير مصنف)
+      additional_details: تفاصيل إضافية
+      payee: بايي
+      description: الوصف
+      memo: مذكرة تذكيرية
+      original_description: الوصف الأصلي
+      payment_channel: قناة الدفع
+      transaction_code: رمز المعاملة
+      provider_extras: إضافات مقدم الخدمة
+      plaid_payment_meta_label: ميتا الدفع  ⁇  %{name}
+      plaid_counterparty_label: الطرف المقابل %{index}
+      provider_extra_fields:
+        by_order_of: بأمر من
+        confidence_level: مستوى الثقة
+        entity_id: الكيان ID
+        logo_url: الشعار URL
+        name: الاسم
+        payee: بايي
+        payer: بايير
+        phone_number: رقم الهاتف
+        ppd_id: PPD ID
+        reason: السبب
+        reference_number: الرقم المرجعي
+        type: النوع
+        website: الموقع الإلكتروني
+      transfer_or_debt_payment: تحويل أو سداد الديون؟
+      open_matcher: متطابق مفتوح
+      convert: تحويل
+    activity_labels:
+      buy: شراء
+      sell: بيع
+      sweep_in: اكتساح في
+      sweep_out: اكتساح خارج
+      dividend: توزيعات الأرباح
+      reinvestment: إعادة الاستثمار
+      interest: الفائدة
+      fee: الرسوم
+      transfer: تحويل
+      contribution: المساهمة
+      withdrawal: الانسحاب
+      exchange: تبادل
+      other: نفقات أخرى
+    mark_recurring: مارك كعلامة متكررة
+    mark_recurring_subtitle: تتبع هذا كمعاملة متكررة. يتم حساب فرق المبلغ تلقائيًا من الأشهر الستة الماضية من المعاملات المماثلة.
+    mark_recurring_title: المعاملات المتكررة
+    potential_duplicate_title: إمكانية تكرار الكشف
+    potential_duplicate_description: قد تكون هذه المعاملة المعلقة هي نفس المعاملة المنشورة أدناه. إذا كان الأمر كذلك ، فقم بدمجها لتجنب الحساب المزدوج.
+    keep_both: كلا، احتفظ بكلاهما
+    split_parent_row:
+      split_label: سبليت
+    transfer_match:
+      auto_matched: مباراة؟
+      auto_matched_short: مباراة؟
+      auto_matched_tooltip_html: '%{amount} في %{account} على %{date}. انقر للمراجعة.'
+      auto_matched_tooltip_hidden: معاملة في حساب لا يمكنك رؤيته.
+      confirm_match: تأكيد المطابقة
+      payment_confirmed: يتم تأكيد الدفع
+      reject_match: رفض المباراة
+      transfer_confirmed: تم تأكيد النقل
+    category_provenance:
+      title: التصنيف التلقائي
+      assigned: '" تعيين "%{category}بواسطة " %{source} %{time_ago} قبل.'
+      changed_afterwards: تم تغيير الفئة بعد ذلك.
+      deleted_category: فئة لم تعد موجودة
+      sources:
+        ai: AI
+        bayes: المصنف بايز المحلي
+      labels:
+        ai:
+          current: AI
+          history: AI التاريخ
+        bayes:
+          current: بايز
+          history: تاريخ بايز
+    transaction:
+      pending: معلق
+      pending_tooltip: المعاملة المعلقة - قد تتغير عند نشرها
+      linked_with_provider: Linked مع %{provider}
+      activity_type_tooltip: نوع النشاط الاستثماري
+      possible_duplicate: مكررة؟
+      potential_duplicate_tooltip: قد يكون هذا تكرارًا لمعاملة أخرى.
+      review_recommended: استعراض
+      review_recommended_tooltip: فرق كبير في المبلغ - مراجعة موصى بها للتحقق مما إذا كانت هذه مكررة
+      scheduled: جدولة
+      scheduled_tooltip: التاريخ في المستقبل - لن يؤثر على رصيدك حتى ذلك الحين
+      split: سبليت
+      split_tooltip: تم تقسيم هذه المعاملة إلى إدخالات متعددة
+      split_child_tooltip: جزء من صفقة مجزأة
+      transfer_hint: نقل؟
+      transfer_hint_dismiss: لا نقل
+      transfer_hint_tooltip: تبدو المعاملة المطابقة في حساب آخر مثل الجانب الآخر من عملية النقل - انقر فوق لمطابقتها
+      view_merchant: عرض التاجر
+    merge_duplicate:
+      success: تم دمج المعاملات بنجاح
+      failure: تعذر دمج المعاملات
+    dismiss_duplicate:
+      success: الاحتفاظ بها كمعاملات منفصلة
+      failure: لا يمكن رفض الاقتراح المكرر
+    reconcile:
+      success: مُعلّم كـ %{status}
+      failure: تعذّر تحديث حالة المطابقة
+      unavailable: المصالحة غير ممكنة لهذه العائلة
+      not_manual_account: لا تنطبق حالة المطابقة إلا على الحسابات المدخلة يدويًا (لا توجد مزامنة مصرفية)
+      statuses:
+        unreconciled: غير متصالح
+        cleared: مسحت
+        reconciled: تم التوفيق بينهما
+      badge:
+        unreconciled_tooltip: لم يتم التحقق منه بعد مقابل بيان. انقر لوضع علامة كما مسح.
+        cleared_tooltip: تم التأكيد على بيان ، لم يتم التوفيق بينه بالكامل بعد. انقر لوضع علامة على أنه تم التوفيق.
+        reconciled_tooltip: فترة البيان مطابقة بالكامل. انقر لإعادة التعيين إلى غير مطابقة.
+    pending_duplicate_merge:
+      possible_duplicate: مكررة؟
+      possible_duplicate_short: دوب؟
+      review_recommended: استعراض
+      review_recommended_short: القس
+      confirm_title: دمج مع المعاملات المنشورة (%{posted_amount})
+      reject_title: الاحتفاظ بها كمعاملات منفصلة
+    summary:
+      total_transactions: مجموع المعاملات
+      scheduled_count:
+        one: بما فيها %{count} مجدول
+        other: بما فيها %{count} مجدول
+        zero: بما فيها %{count} مجدول
+        two: بما فيها %{count} مجدول
+        few: بما فيها %{count} مجدول
+        many: بما فيها %{count} مجدول
+      income: الدخل
+      expenses: المصروفات
+      inflow: تدفق داخلي
+      outflow: التدفق الخارجي
+    header:
+      edit_categories: حرّر التصنيفات
+      edit_imports: تحرير الواردات
+      edit_merchants: تحرير التجار
+      edit_tags: حرّر الوسوم
+      import: استيراد
+    index:
+      title: المعاملات
+      transaction: المعاملات
+      transactions: المعاملات
+      import: استيراد
+      new_rule: قاعدة جديدة
+      edit_rules: تحرير القواعد
+      edit_categories: حرّر التصنيفات
+      edit_tags: حرّر الوسوم
+      edit_merchants: تحرير التجار
+      edit_imports: تحرير الواردات
+      new_transaction: معاملة جديدة
+      categorize_button:
+        one: تصنيف (1)
+        other: تصنيف (%{count})
+        zero: تصنيف (%{count})
+        two: تصنيف (%{count})
+        few: تصنيف (%{count})
+        many: تصنيف (%{count})
+    categorizes:
+      show:
+        exit: الخروج
+        skip: تخطي
+        remaining:
+          one: 1 معاملة غير مصنفة متبقية
+          other: '%{count} المعاملات غير المصنفة المتبقية'
+          zero: '%{count} المعاملات غير المصنفة المتبقية'
+          two: '%{count} المعاملات غير المصنفة المتبقية'
+          few: '%{count} المعاملات غير المصنفة المتبقية'
+          many: '%{count} المعاملات غير المصنفة المتبقية'
+        transaction_count:
+          one: صفقة واحدة
+          other: '%{count} المعاملات'
+          zero: '%{count} المعاملات'
+          two: '%{count} المعاملات'
+          few: '%{count} المعاملات'
+          many: '%{count} المعاملات'
+        transactions_hint: إلغاء تحديد لاستبعاد معاملة، أو تعيين فئة مختلفة مباشرة في صفها.
+        assign_category: تعيين فئة
+        assign_category_prompt: ' ⁇  تعيين'
+        filter_placeholder: فئات البحث...
+        col_transaction: المعاملة
+        col_date: التاريخ
+        col_amount: المبلغ
+        col_category: الفئة
+        type_income: الدخل
+        type_expense: 'النفقات:'
+        create_rule_label: إنشاء قاعدة التصنيف
+        rule_description_prefix: المستقبل %{type} المعاملات التي تحتوي على أسماء
+        rule_description_suffix: يجب أيضا الحصول على هذه الفئة.
+        no_categories: لا توجد فئات مطابقة
+        all_done: يتم تصنيف جميع المعاملات
+      create:
+        categorized:
+          one: 1 المعاملات المصنفة
+          other: '%{count} المعاملات المصنفة'
+          zero: '%{count} المعاملات المصنفة'
+          two: '%{count} المعاملات المصنفة'
+          few: '%{count} المعاملات المصنفة'
+          many: '%{count} المعاملات المصنفة'
+        rule_creation_failed: المعاملات المصنفة، ولكن لا يمكن إنشاء القاعدة (قد تكون موجودة بالفعل).
+      entry_row:
+        include_checkbox: تشمل %{name}
+        assign_category_select: فئة التعيين لـ %{name}
+    list:
+      drag_drop_title: إسقاط قطرة CSV للاستيراد
+      drag_drop_subtitle: تحميل المعاملات مباشرة
+      transaction: المعاملات
+      transactions: المعاملات
+    toggle_recurring_section: رجح المعاملات المتكررة القادمة
+    search:
+      filters:
+        balance_updates: الأرصدة
+        account: الحساب
+        date: التاريخ
+        type: النوع
+        status: الحالة
+        reconcile_status: المصالحة
+        reconcile_status_hint: يتم تضمين الحسابات اليدوية فقط.
+        amount: المبلغ
+        category: الفئة
+        tag: الوسم
+        merchant: التاجر
+        ai: AI
+        attachment: مرفقات
+    convert_to_trade:
+      title: تحويل إلى تجارة الأمن
+      description: تحويل هذه الصفقة إلى تجارة مع تفاصيل الأمان
+      date_label: 'التاريخ:'
+      account_label: 'الحساب:'
+      amount_label: 'المبلغ:'
+      security_label: الأمن
+      security_prompt: انتقِ a أمان.
+      security_custom: ' ⁇  أدخل شريط مخصص'
+      security_not_listed_hint: لا ترى الأمان الخاص بك؟ حدد "أدخل شريط مخصص" في أسفل القائمة.
+      ticker_placeholder: AAPL
+      ticker_hint: أدخل المخزون/ETF رمز المؤشر (على سبيل المثال ، AAPL, MSFT)
+      ticker_search_placeholder: ابحث عن شريط...
+      ticker_search_hint: البحث عن طريق رمز شريط أو اسم الشركة، أو اكتب شريط مخصص
+      price_mismatch_title: السعر قد لا يتطابق
+      price_mismatch_message: السعر (%{entered_price}المشاركة) يختلف اختلافا كبيرا عن %{ticker}سعر السوق الحالي (%{market_price}إذا كان هذا يبدو خاطئًا ، فربما تكون قد حددت الأمان الخاطئ
+        - حاول استخدام "أدخل شريطًا مخصصًا" لتحديد الخيار الصحيح.
+      quantity_label: الكمية (السهم)
+      quantity_placeholder: مثلاً 20
+      quantity_hint: عدد الأسهم المتداولة
+      price_label: سعر السهم الواحد
+      price_placeholder: مثلاً 52.15
+      price_hint: سعر السهم (%{currency})
+      qty_or_price_hint: أدخل الكمية على الأقل OR سيتم احتساب سعر الآخر من مبلغ المعاملة (%{amount}).
+      trade_type_label: نوع التجارة
+      trade_type_hint: شراء أو بيع أسهم الأمن.
+      exchange_label: تبادل (اختياري)
+      exchange_placeholder: XNAS
+      exchange_hint: اتركه فارغاً للكشف التلقائي
+      cancel: إلغاء
+      submit: تحويل إلى تجارة
+      success: تحويل المعاملات إلى تجارة
+      conversion_note: 'تحويل من معاملة: %{original_name} (%{original_date})'
+      errors:
+        not_investment_account: فقط المعاملات في حسابات الاستثمار يمكن تحويلها إلى صفقات.
+        already_converted: تم بالفعل تحويل هذه المعاملة أو استبعادها
+        enter_ticker: من فضلك أدخل رمز شريط
+        security_not_found: الأمان المحدد لم يعد موجودا. من فضلك اختر آخر.
+        select_security: الرجاء تحديد أو إدخال الأمان
+        enter_qty_or_price: يرجى إدخال الكمية أو السعر للسهم الواحد. سيتم احتساب الآخر من مبلغ المعاملة.
+        invalid_qty_or_price: الكمية أو السعر غير صحيح. يرجى إدخال قيم موجبة صالحة.
+        conversion_failed: 'فشل تحويل المعاملة: %{error}'
+        unexpected_error: 'خطأ غير متوقع أثناء التحويل: %{error}'
+    searches:
+      filters:
+        balance_updates_filter:
+          always_shown: يظهر دائما، كما هو محدد في
+          hint: لهذا العرض فقط. لإظهارها دائمًا ، قم بتشغيلها في
+          preferences_link: التفضيلات
+          show: أظهر تحديثات الرصيد المزامن
+        account_filter:
+          filter_accounts: تصفية الحسابات
+        category_filter:
+          filter_category: فئة الفلتر
+        date_filter:
+          start_date: تاريخ البدء
+          end_date: تاريخ الانتهاء
+        merchant_filter:
+          filter_merchants: تصفية التجار
+        tag_filter:
+          filter_tags: علامات الفلتر
+        amount_filter:
+          equal_to: يساوي إلى
+          greater_than: أكبر من
+          less_than: أقل من
+          placeholder: '0'
+        badge:
+          balance_updates: الأرصدة المتزامنة
+          expense: 'النفقات:'
+          income: الدخل
+          on_or_after: في أو بعد %{date}
+          on_or_before: في أو قبل %{date}
+          transfer: تحويل
+          confirmed: تم التأكيد
+          pending: معلق
+          ai_current: AI
+          ai_history: AI التاريخ
+          attachment_with: مع مرفق
+          attachment_without: بدون مرفق
+          budget: 'الميزانية: %{name}'
+        attachment_filter:
+          with: مع مرفق
+          without: بدون مرفق
+        ai_filter:
+          current: AI
+          current_description: الفئة لا تزال هي التي تم تعيينها تلقائيا (AI أو بايز).
+          history: AI التاريخ
+          history_description: تم تصنيفها تلقائيًا ، ولكن تم تغيير الفئة منذ ذلك الحين.
+        type_filter:
+          expense: 'النفقات:'
+          income: الدخل
+          transfer: تحويل
+        status_filter:
+          confirmed: تم التأكيد
+          pending: معلق
+      menu:
+        account_filter: الحساب
+        amount_filter: المبلغ
+        apply: تطبيق
+        cancel: إلغاء
+        category_filter: الفئة
+        clear_filters: امسح المرشحات
+        date_filter: التاريخ
+        loading: جاري تحميل المرشحات...
+        merchant_filter: التاجر
+        reconcile_status_filter: المصالحة
+        status_filter: الحالة
+        tag_filter: الوسم
+        type_filter: النوع
+      search:
+        equal_to: يساوي إلى
+        greater_than: أكبر من
+        less_than: أقل من
+      form:
+        toggle_selection_checkboxes: بدّل كل خانات الاختيار
+        search_placeholder: معاملات البحث ...
+        filter: فلتر
+    attachments:
+      cannot_exceed: لا يمكن أن تتجاوز %{count} المرفقات لكل معاملة
+      uploaded_one: تم تحميل المرفق بنجاح
+      uploaded_many: '%{count} المرفقات المحملة بنجاح'
+      failed_upload: 'فشل في تحميل المرفق: %{error}'
+      no_files_selected: لا توجد ملفات محددة للتحميل
+      attachment_deleted: حُذف المرفق بنجاح
+      failed_delete: 'فشل حذف المرفق: %{error}'
+      upload_failed: فشل تحميل المرفق. من فضلك حاول مرة أخرى أو اتصل بالدعم.
+      delete_failed: فشل حذف المرفق. من فضلك حاول مرة أخرى أو اتصل بالدعم.
+      upload: ارفع
+      no_attachments: لا توجد مرفقات بعد
+      select_up_to: اختر ما يصل إلى %{count} الملفات (صور أو PDFs، كحد أقصى %{size}MB كل)  ⁇  %{used} بل... %{count} مستعمل
+      files:
+        one: ملف (1)
+        other: ملفات (%{count})
+        zero: ملفات (%{count})
+        two: ملفات (%{count})
+        few: ملفات (%{count})
+        many: ملفات (%{count})
+      browse_to_add: تصفح لإضافة ملفات
+      max_reached: تم الوصول إلى الحد الأقصى للملف (%{count}/%{max}). حذف ملف موجود لتحميل آخر.

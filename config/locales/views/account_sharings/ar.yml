@@ -1,0 +1,32 @@
+ar:
+  account_sharings:
+    show:
+      title: مشاركة الحساب
+      subtitle: التحكم في من يمكنه رؤية هذا الحساب والتفاعل معه
+      member: عضو
+      permission: الإذن
+      shared: مشترك
+      no_members: لا أعضاء آخرين في الخاص بك %{moniker} للمشاركة مع
+      permissions:
+        full_control: التحكم الكامل
+        full_control_description: يمكن عرض وتحرير وإدارة المعاملات
+        read_write: يمكن التعليق التوضيحي
+        read_write_description: يمكن تصنيف، وسم، وإضافة ملاحظات
+        read_only: عرض فقط
+        read_only_description: يمكن عرض بيانات الحساب فقط
+      save: حفظ إعدادات المشاركة
+      owner_label: 'المالك: %{name}'
+      shared_with_count:
+        one: مشترك مع 1 عضو
+        other: مشترك مع %{count} الأعضاء
+        zero: مشترك مع %{count} الأعضاء
+        two: مشترك مع %{count} الأعضاء
+        few: مشترك مع %{count} الأعضاء
+        many: مشترك مع %{count} الأعضاء
+      include_in_finances: تضمين في الميزانيات والتقارير الخاصة بي
+      exclude_from_finances: استبعاد من الميزانيات والتقارير الخاصة بي
+      finance_toggle_description: قم بحساب هذا الحساب في صافي ثروتك وميزانيتك وتقاريرك
+    update:
+      success: تم تحديث إعدادات المشاركة
+      not_owner: فقط صاحب الحساب يمكنه إدارة المشاركة
+      finance_toggle_success: تحديث تفضيل الشمول المالي

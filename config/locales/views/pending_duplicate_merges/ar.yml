@@ -1,0 +1,20 @@
+ar:
+  pending_duplicate_merges:
+    create:
+      no_posted_selected: يرجى تحديد معاملة تم نشرها للاندماج معها
+      invalid_transaction: معاملة غير صالحة مختارة للدمج
+      merge_success: تم دمج المعاملة المعلقة مع المعاملة المنشورة
+      merge_failed: تعذر دمج المعاملات
+    set_transaction:
+      pending_only: هذه الميزة متاحة فقط للمعاملات المعلقة
+    new:
+      title: دمج مع المعاملات المنشورة
+      warning_title: دمج يدوي مكررة
+      warning_description: استخدم هذا لدمج معاملة معلقة يدويًا مع الإصدار المنشور. سيؤدي ذلك إلى حذف المعاملة المعلقة والاحتفاظ بالمعاملة المنشورة فقط.
+      pending_transaction: المعاملات المعلقة
+      select_posted: حدد المعاملة المنشورة للدمج مع
+      showing_range: عرض %{start} - %{end}
+      previous: ' ⁇  السابق 10'
+      next: 'التالى 10  ⁇ '
+      no_candidates: لا توجد معاملات منشورة موجودة في هذا الحساب.
+      submit_button: دمج المعاملات

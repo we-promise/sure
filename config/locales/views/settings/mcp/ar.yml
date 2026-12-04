@@ -1,0 +1,22 @@
+ar:
+  settings:
+    mcp:
+      show:
+        page_title: MCP خادم
+        connect_title: اتصل بـ AI مساعد
+        connect_subtitle: الصق هذا URL كلود.أي (أو أي MCP-compatible العميل) لتوصيله بحساب Sure الخاص بك.
+        copy_url: انسخ
+        copied: نسخ!
+        how_to_connect_title: كيفية ربط كلود
+        step_1: افتح Claude.ai وانتقل إلى الإعدادات  ⁇  تخصيص  ⁇  الموصلات.
+        step_2: انقر فوق "إضافة موصل" ولصق MCP خادوم URL فوق.
+        step_3: انقر فوق اتصال - ستتم إعادة توجيهك إلى تأكد من تسجيل الدخول وتفويض الوصول.
+        step_4: وبمجرد الحصول على إذن، يمكن لكلود قراءة حساباتك ومعاملاتك وبيانات الرصيد.
+        connected_title: عملاء متصلين
+        connected_subtitle: تتمتع هذه التطبيقات حاليًا بالوصول إلى بياناتك المؤكدة. قم بإلغاء أي استخدام لم تعد تستخدمه.
+        unknown_client: عميل مجهول
+        connected_ago: متصل %{time} منذ
+        revoke: ريفوكي
+        revoke_confirm: إلغاء الوصول إلى هذا العميل؟
+      revoke:
+        revoked: أُلغي الاتصال.

@@ -1,0 +1,118 @@
+ar:
+  admin:
+    users:
+      index:
+        title: إدارة المستخدم
+        description: إدارة أدوار المستخدم ، وعضوية العائلة / المجموعة ، وإزالة الحساب لمثيلك. يمكن للمسؤولين السوبر الوصول SSO إعدادات مزود وإدارة المستخدم.
+        section_title: الأسر / المجموعات
+        you: (أنت)
+        trial_ends_at: تنتهي المحاكمة
+        not_available: غير متاح
+        no_users: لم يتم العثور على مستخدمين
+        unnamed_family: عائلة / مجموعة غير مسمى
+        no_subscription: لا يوجد اشتراك
+        family_summary: '%{members} الأعضاء  ⁇  %{accounts} الحسابات  ⁇  %{transactions} المعاملات'
+        filters:
+          role: الدور
+          role_all: جميع الأدوار
+          trial_status: حالة المحاكمة
+          trial_all: الكل
+          trial_expiring_soon: تنتهي صلاحيتها في 7 أيام
+          trial_trialing: قيد المحاكمة
+          submit: فلتر
+        table:
+          user: المستخدم
+          trial_ends_at: تنتهي المحاكمة
+          family_accounts: حسابات العائلة
+          family_transactions: المعاملات العائلية
+          last_login: آخر تسجيل دخول
+          session_count: عدد الجلسات
+          never: أبداً
+          role: الدور
+          family: عائلة / مجموعة
+          keep_current_family: حافظ على العائلة/المجموعة الحالية
+          create_new_family_option: ' ⁇  إنشاء عائلة / مجموعة جديدة'
+          new_family_name: اسم العائلة / المجموعة الجديدة
+          new_family_name_placeholder: أدخل اسمًا لإنشاء عائلة / مجموعة جديدة
+          new_family_moniker: نوع الأسرة/المجموعة الجديدة
+          set_password: تعيين كلمة مرور جديدة
+          password_placeholder: اتركه فارغًا للحفاظ على الحالي
+          actions: الإجراءات المتخذة
+        family_monikers:
+          family: العائلة
+          group: المجموعة
+        actions:
+          manage_user: إدارة المستخدم
+          update: تحديث المستخدم
+          delete_user: حذف المستخدم
+          self_edit_warning: تغيير دورك الخاص سيعدل امتيازاتك الإدارية.
+          self_update_confirm: هل أنت متأكد من أنك تريد تحديث دور حسابك أو عائلتك؟
+          last_super_admin_role_locked: يتم حظر تغيير الدور لأنك آخر مشرف ممتاز في النظام.
+        delete_confirm: أمتأكد أنك تريد حذف هذا المستخدم؟ لا يمكن التراجع عن هذا الإجراء.
+        delete_confirm_last_user: هل أنت متأكد من أنك تريد حذف هذا المستخدم؟ هذا هو آخر مستخدم في عائلته / مجموعته ، لذا فإن حذفهم سيؤدي أيضًا إلى حذف العائلة / المجموعة بأكملها وجميع
+          البيانات المرتبطة بها. لا يمكن التراجع عن هذا الإجراء.
+        remove: حذف المستخدم
+        role_descriptions_title: أوصاف الأدوار
+        removed_sso_identities:
+          title: أزيلت SSO الهويات
+          description: لا يمكن لهذه الهويات إنشاء حساب أو إعادة الاتصال به. لا تسمح للهوية مرة أخرى إلا عندما تكون الإزالة عرضية.
+          allow_again: اسمح مرة أخرى
+          confirm: اسمح %{email} لتسجيل الدخول أو إنشاء حساب من خلال SSO مرة أخرى؟
+        roles:
+          guest: ضيف
+          member: عضو
+          admin: المشرف
+          super_admin: سوبر أدمن
+        auth_types:
+          sso: SSO
+          local: المحلية
+          local_and_sso: محلي  ⁇  SSO
+          sso_provider_tooltip: 'SSO مزود: %{providers}'
+        role_descriptions:
+          guest: تجربة مساعد أول مع الأذونات المقيدة عمدا لسير عمل مقدمة.
+          member: الوصول الأساسي للمستخدم. يمكن إدارة حساباتهم الخاصة والمعاملات والإعدادات.
+          admin: مسؤول العائلة. يمكن الوصول إلى الإعدادات المتقدمة مثل API الرئيسية والواردات و AI المطالبات.
+          super_admin: مدير الحالة. يمكن إدارة SSO يقوم مقدمو الخدمات وأدوار المستخدمين وانتحال هوية المستخدمين للحصول على الدعم.
+        invitations:
+          pending_label: مدعو (لم يبت فيه)
+          expires: تنتهي صلاحيتها %{date}
+          delete: حذف
+          delete_all: احذف الكل
+        unused_families:
+          title: الأسر/المجموعات غير المستخدمة
+          family_id: 'العائلة ID: %{id}'
+          delete: احذف العائلة غير المستخدمة
+          delete_confirm: هل أنت متأكد أنك تريد حذف هذه العائلة/المجموعة غير المستخدمة؟ لا يمكن التراجع عن هذا الإجراء.
+          empty: لم يتم العثور على عائلات/مجموعات غير مستخدمة.
+      update:
+        success_role: تم تحديث دور المستخدم بنجاح.
+        success_password: تم تحديث كلمة مرور المستخدم بنجاح.
+        success_role_and_password: تم تحديث دور المستخدم وكلمة المرور بنجاح.
+        success_family: تم تحديث عضوية عائلة المستخدم / المجموعة بنجاح.
+        failure: فشل في تحديث تفاصيل المستخدم (دور أو عضوية العائلة / المجموعة).
+        family_required: حدد عائلة / مجموعة موجودة أو أدخل اسمًا لواحد جديد.
+        password_and_family_conflict: لا يمكن تحديث كلمة المرور والعضوية العائلية / المجموعة في نفس الوقت.
+        password_disabled: تم تعطيل تعيين كلمة مرور لأنه لا يمكن للمستخدمين تسجيل الدخول إلا باستخدام SSO.
+        password_too_short: يجب أن يكون طول كلمة المرور 8 أحرف على الأقل.
+        password_missing_case: يجب أن تتضمن كلمة المرور كل من الأحرف الكبيرة والصغيرة.
+        password_missing_number: يجب أن تحتوي كلمة المرور على رقم واحد على الأقل.
+        password_missing_special: يجب أن تتضمن كلمة المرور حرف خاص واحد على الأقل.
+        last_super_admin_error: لا يمكن تخفيض آخر مشرف سوبر في النظام.
+      destroy:
+        success: تم إلغاء وصول المستخدم وجدولة الحذف الدائم.
+        failure: فشل في إزالة المستخدم.
+        cannot_remove_self: لا يمكنك إزالة حسابك الخاص من هنا.
+        cannot_remove_last_super_admin: لا يمكنك إزالة آخر مشرف سوبر نشط.
+        confirmation_mismatch: لم يتطابق عنوان البريد الإلكتروني. لم تتم إزالة المستخدم.
+      deletion:
+        title: إزالة المستخدم بشكل دائم
+        warning: هذا يلغي على الفور الوصول وجداول الحذف الدائم للمستخدم وبياناته. لا يمكن التراجع عن ذلك.
+        instruction: النوع %{email} للتأكيد.
+        email_label: البريد الإلكتروني للمستخدم
+        cancel: إلغاء
+        submit: إزالة المستخدم بشكل دائم
+    families:
+      destroy:
+        family_has_active_subscription: العائلة / المجموعة لديها اشتراك نشط ولا يمكن حذفها حتى يتم إلغاء الاشتراك.
+        family_has_users: لا يزال لدى العائلة / المجموعة مستخدمين ولا يمكن حذفها.
+        success: تم حذف العائلة/المجموعة بنجاح.

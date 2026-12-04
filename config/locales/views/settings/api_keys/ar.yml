@@ -1,0 +1,78 @@
+ar:
+  settings:
+    api_keys_controller:
+      success: الخاص بك API تم إنشاء المفتاح بنجاح
+      revoked_successfully: API تم إلغاء المفتاح بنجاح
+      revoke_failed: فشل في الإلغاء API مفتاح
+    api_keys:
+      create:
+        success: الخاص بك API تم إنشاء المفتاح بنجاح
+        creation_failed: لا يمكن إنشاء الخاص بك API المفتاح. الرجاء المحاولة مرة أخرى.
+      destroy:
+        revoked_successfully: API تم إلغاء المفتاح بنجاح
+        revoke_failed: فشل في الإلغاء API مفتاح
+      shared:
+        active: نشط
+        created_ago: تم الإنشاء %{time} منذ
+        last_used_ago: آخر استخدام %{time} منذ
+        never_used: لم تستخدم أبدا
+        scope_read_only: للقراءة فقط
+        scope_read_write: قراءة/كتابة
+      index:
+        title: API مفاتيح المفاتيح
+        subtitle: إدارة API مفاتيح الوصول المبرمج إلى البيانات الخاصة بك.
+        new_key: جديد API مفتاح
+        empty_heading: لا API المفاتيح حتى الآن
+        empty_description: إنشاء a API مفتاح الوصول إلى البيانات الخاصة بك برمجيا.
+        revoke_key: ريفوكي
+        revoke_confirmation: هل أنت متأكد من أنك تريد إلغاء "%{name}"? هذا سوف تعطيل فورا أي تطبيق باستخدام هذا المفتاح.
+      key_reveal:
+        copied: نسخ!
+      show:
+        title: API إدارة المفاتيح
+        newly_created:
+          page_title: API تم إنشاء المفتاح بنجاح
+          heading: API تم إنشاء المفتاح بنجاح!
+          key_ready: جديدك API مفتاح "%{name}"تم إنشاؤه وهو جاهز للاستخدام.
+          your_api_key: الخاص بك API مفتاح
+          copy_store_securely: نسخ وتخزين هذا المفتاح بشكل آمن. ستحتاج إليه لمصادقة API طلبات.
+          copy_api_key: انسخ API مفتاح
+          how_to_use: كيفية استخدام الخاص بك API مفتاح
+          continue: استمر في API إعدادات المفتاح
+        current_api_key:
+          title: الخاص بك API مفتاح
+          permissions: الأذونات
+          copy_api_key: انسخ API مفتاح
+          copy_store_securely: نسخ وتخزين هذا المفتاح بشكل آمن. ستحتاج إليه لمصادقة API طلبات.
+          usage_instructions_title: كيفية استخدام الخاص بك API مفتاح
+          usage_instructions: 'تضمين الخاص بك API المفتاح في رأس مفتاح X-Api عند تقديم طلبات إلى %{product_name} API:'
+          back_to_keys: العودة إلى API مفاتيح المفاتيح
+          revoke_key: Revoke مفتاح
+          revoke_confirmation: هل أنت متأكد من أنك تريد إلغاء هذا API مفتاح؟ لا يمكن التراجع عن هذا الإجراء وسيقوم على الفور بتعطيل جميع التطبيقات باستخدام هذا المفتاح.
+      new:
+        title: إنشاء API مفتاح
+        create_new_api_key: إنشاء جديد API مفتاح
+        subtitle: توليد جديد API مفتاح للوصول إلى البيانات الخاصة بك بالتأكيد برمجيا.
+        description: اضبط إعداداتك الجديدة API المفتاح مع اسم وصفي والأذونات المناسبة.
+        name_label: API اسم المفتاح
+        name_placeholder: على سبيل المثال ، تطبيق ميزانيتي ، متتبع المحفظة
+        name_help_text: اختر اسمًا وصفيًا لمساعدتك في تحديد هذا المفتاح لاحقًا.
+        name_help: اختر اسمًا وصفيًا لمساعدتك في تحديد الغرض من هذا المفتاح.
+        permissions_label: الأذونات
+        permissions_help: 'اختر الأذونات هذا API المفتاح يجب أن يكون:'
+        scope_read_only: للقراءة فقط
+        scope_read_only_description: عرض حساباتك ومعاملاتك وأرصدةك
+        scope_read_write: قراءة/كتابة
+        scope_read_write_description: عرض بياناتك وإنشاء معاملات جديدة
+        scope_details:
+          read_accounts: عرض معلومات الحساب والأرصدة وبيانات مستوى الحساب
+          read_transactions: عرض بيانات المعاملات وفئاتها وتفاصيلها
+          read_balances: عرض بيانات الرصيد التاريخية واتجاهات قيمة الحساب
+          write_transactions: إنشاء وتحديث سجلات المعاملات (قريبا)
+        security_warning_title: تحذير أمني
+        security_warning_body: الخاص بك API سيتم عرض المفتاح مرة واحدة فقط بعد الإنشاء. تأكد من نسخه وتخزينه بشكل آمن. يمكن لأي شخص لديه حق الوصول إلى هذا المفتاح الوصول إلى بياناتك
+          وفقًا للأذونات التي تحددها.
+        security_warning: الخاص بك API سيظهر المفتاح مرة واحدة فقط بعد الإنشاء. قم بتخزينه بشكل آمن ولا تشاركه أبدًا علنًا. إذا فقدته ، فستحتاج إلى إنشاء واحد جديد.
+        create_key: إنشاء API مفتاح
+        cancel: إلغاء
+        save_api_key: حفظ API مفتاح

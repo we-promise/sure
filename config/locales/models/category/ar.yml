@@ -1,0 +1,28 @@
+ar:
+  models:
+    category:
+      uncategorized: غير مصنف
+      other_investments: استثمارات أخرى
+      investment_contributions: مساهمات الاستثمار
+      defaults:
+        income: الدخل
+        food_and_drink: الطعام والشراب
+        groceries: محلات البقالة
+        shopping: التسوق
+        transportation: النقل
+        travel: السفر
+        entertainment: الترفيه
+        healthcare: الرعاية الصحية
+        personal_care: العناية الشخصية
+        home_improvement: تحسين المنزل
+        mortgage_rent: الرهن العقاري / الإيجار
+        utilities: المرافق العامة
+        subscriptions: الاشتراكات
+        insurance: التأمين
+        sports_and_fitness: الرياضة واللياقة البدنية
+        gifts_and_donations: الهدايا والتبرعات
+        taxes: الضرائب
+        loan_payments: مدفوعات القروض
+        services: الخدمات
+        fees: الرسوم
+        savings_and_investments: الادخار والاستثمار

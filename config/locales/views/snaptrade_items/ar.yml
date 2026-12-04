@@ -1,0 +1,255 @@
+ar:
+  snaptrade_items:
+    default_name: اتصال SnapTrade
+    destroy:
+      success: جدولة اتصال SnapTrade للحذف.
+    connect:
+      decryption_failed: تعذر قراءة بيانات اعتماد SnapTrade. يرجى حذف هذا الاتصال وإعادة إنشائه.
+      connection_failed: 'فشل الاتصال بـ SnapTrade: %{message}'
+    callback:
+      success: وساطة متصلة! يرجى اختيار الحسابات التي سيتم ربطها.
+      no_item: لم يتم العثور على تكوين SnapTrade.
+    complete_account_setup:
+      success:
+        one: تم الربط بنجاح %{count} الحساب.
+        other: تم الربط بنجاح %{count} الحسابات.
+        zero: تم الربط بنجاح %{count} الحسابات.
+        two: تم الربط بنجاح %{count} الحسابات.
+        few: تم الربط بنجاح %{count} الحسابات.
+        many: تم الربط بنجاح %{count} الحسابات.
+      partial_success:
+        one: لينكد %{count} الحساب. %{failed_count} فشل في الربط.
+        other: لينكد %{count} الحسابات. %{failed_count} فشل في الربط.
+        zero: لينكد %{count} الحسابات. %{failed_count} فشل في الربط.
+        two: لينكد %{count} الحسابات. %{failed_count} فشل في الربط.
+        few: لينكد %{count} الحسابات. %{failed_count} فشل في الربط.
+        many: لينكد %{count} الحسابات. %{failed_count} فشل في الربط.
+      link_failed: 'فشل ربط الحسابات: %{errors}'
+      no_accounts: لم يتم اختيار أي حسابات للربط.
+    preload_accounts:
+      not_configured: لم يتم تكوين SnapTrade.
+    select_accounts:
+      not_configured: لم يتم تكوين SnapTrade.
+    oauth_authorize:
+      not_configured: يحتاج ترخيص متصفح SnapTrade إلى إذن SNAPTRADE_OAUTH_CLIENT_SECRET كذلك كما SNAPTRADE_OAUTH_CLIENT_ID. اضبطه وأعد تشغيله ، أو قم بالتفويض باستخدام رمز الجهاز بدلاً
+        من ذلك.
+    oauth_callback:
+      success: اكتمال تفويض SnapTrade.
+      access_denied: تم إلغاء ترخيص SnapTrade.
+      state_mismatch: فشل تفويض SnapTrade في فحص الأمان. يرجى المحاولة مرة أخرى.
+      failed: تعذر إكمال تفويض SnapTrade. الرجاء المحاولة مرة أخرى.
+    oauth_device_flow:
+      title: الاتصال SnapTrade
+      subtitle: قم بالتفويض بالتأكيد لـ SnapTrade باستخدام رمز الجهاز.
+      instructions: افتح SnapTrade ، تأكد من رمز الجهاز هذا ، ثم عد إلى هنا لإنهاء.
+      code_label: رمز الجهاز
+      open_snaptrade: افتح SnapTrade
+      start_button: إذن بدء التشغيل
+      complete_button: لقد أذنت SnapTrade
+      cancel_button: إلغاء
+      missing_client_id: سناب تريد OAuth لم يتم تكوينه. أضف SNAPTRADE_OAUTH_CLIENT_ID إلى .env.local ، أعد تشغيل التطبيق ، ثم حاول مرة أخرى.
+    start_oauth_device_flow:
+      failed: غير قادر على بدء تفويض جهاز SnapTrade. من فضلك حاول مرة أخرى.
+    personal_key:
+      success: سناب تريد الشخصية API المفتاح محفوظ. مزامنة حساباتك...
+      missing_fields: أدخل كل من عميل SnapTrade ID مفتاح المستهلك.
+    complete_oauth_device_flow:
+      success: اكتمال تفويض SnapTrade.
+      device_code_required: لا يوجد ترخيص لجهاز SnapTrade قيد التقدم لهذا الاتصال. ابدأ مرة أخرى للحصول على رمز جديد.
+      authorization_pending: لم تر SnapTrade تأكيدك بعد. وافق على الرمز في SnapTrade ، ثم حاول مرة أخرى.
+      expired: انتهت صلاحية رمز الجهاز هذا. ابدأ التفويض من جديد.
+      access_denied: تم رفض إذن SnapTrade.
+      failed: تعذر إكمال تفويض جهاز SnapTrade. الرجاء المحاولة مرة أخرى.
+    select_existing_account:
+      not_found: لم يتم العثور على تكوين الحساب أو SnapTrade.
+      title: وصلة إلى حساب SnapTrade
+      header: رابط الحساب الحالي
+      subtitle: حدد حساب SnapTrade للارتباط به
+      no_accounts: لا توجد حسابات SnapTrade غير مرتبطة متاحة.
+      connect_hint: قد تحتاج إلى ربط الوساطة أولا.
+      settings_link: اذهب إلى إعدادات المزود
+      linking_to: 'الربط بالحساب:'
+      balance_label: 'الرصيد:'
+      link_button: رابط الرابط
+      cancel_button: إلغاء
+    link_existing_account:
+      success: ربط بنجاح إلى حساب SnapTrade.
+      failed: 'فشل ربط الحساب: %{message}'
+      not_found: لم يتم العثور على الحساب.
+    connections:
+      unknown_brokerage: وساطة مجهولة
+    delete_connection:
+      success: تم حذف الاتصال بنجاح. تم تحرير فتحة واحدة.
+      failed: 'فشل حذف الاتصال: %{message}'
+      missing_authorization_id: إذن مفقود ID
+      api_deletion_failed: تعذر حذف الاتصال من SnapTrade - هذا العنصر غير مصرح به. قد لا يزال الاتصال موجودًا في حساب SnapTrade الخاص بك.
+    setup_accounts:
+      title: إعداد حسابات SnapTrade
+      header: قم بإعداد حسابات SnapTrade الخاصة بك
+      subtitle: اختر حسابات الوساطة التي تريد ربطها
+      syncing: جلب حساباتك...
+      loading: جلب حسابات من SnapTrade ...
+      loading_hint: انقر فوق تحديث للتحقق من الحسابات.
+      refresh: تحديث
+      info_title: بيانات الاستثمار SnapTrade
+      info_holdings: الحيازات بالأسعار والكميات الحالية
+      info_cost_basis: أساس التكلفة لكل وظيفة (عند توفرها)
+      info_activities: تاريخ التجارة مع علامات النشاط (شراء، بيع، توزيعات الأرباح، الخ)
+      info_history: ما يصل إلى 3 سنوات من تاريخ المعاملات
+      free_tier_note: الطبقة الحرة SnapTrade يسمح 20 اتصالات الوساطة.
+      no_accounts_title: لم يتم العثور على حسابات
+      no_accounts_message: لم يتم العثور على حسابات وساطة. يمكن أن يحدث هذا إذا قمت بإلغاء الاتصال أو إذا لم يتم دعم الوساطة الخاصة بك.
+      try_again: وساطة الاتصال
+      back_to_settings: العودة إلى الإعدادات
+      available_accounts: الحسابات المتاحة
+      balance_label: 'الرصيد:'
+      account_number: 'الحساب:'
+      account_type_label: نوع الحساب
+      account_types:
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        investment: حساب الاستثمار
+        crypto: حساب تشفير
+        loan: القرض أو خط الائتمان
+        other_asset: أصول أخرى
+      sync_start_date_label: 'معاملات الاستيراد من:'
+      sync_start_date_help: اترك فارغًا لكل التاريخ المتاح
+      create_button: إنشاء حسابات محددة
+      cancel_button: إلغاء
+      creating: إنشاء حسابات...
+      done_button: تم ذلك
+      or_link_existing: 'أو رابط لحساب موجود بدلاً من إنشاء حساب جديد:'
+      select_account: اختر حساباً...
+      link_button: رابط الرابط
+      linked_accounts: Linked بالفعل
+      linked_to: 'مرتبط بـ:'
+    snaptrade_item:
+      accounts_need_setup:
+        one: '%{count} حساب يحتاج الإعداد'
+        other: '%{count} الحسابات تحتاج إلى إعداد'
+        zero: '%{count} الحسابات تحتاج إلى إعداد'
+        two: '%{count} الحسابات تحتاج إلى إعداد'
+        few: '%{count} الحسابات تحتاج إلى إعداد'
+        many: '%{count} الحسابات تحتاج إلى إعداد'
+      deletion_in_progress: الحذف قيد التنفيذ...
+      syncing: مزامنة...
+      requires_update: يحتاج الاتصال التحديث
+      error: خطأ في المزامنة
+      status: آخر مزامنة %{timestamp} قبل - %{summary}
+      status_never: لم تتم مزامنته أبداً
+      reconnect: أعد الاتصال
+      connect_brokerage: وساطة الاتصال
+      add_another_brokerage: ربط وساطة أخرى
+      delete: حذف
+      setup_needed: الحسابات تحتاج إلى إعداد
+      setup_description: بعض الحسابات من سناب تريد تحتاج إلى أن تكون مرتبطة حسابات مؤكدة.
+      setup_action: إعداد الحسابات
+      setup_accounts_menu: إعداد الحسابات
+      manage_connections: إدارة الاتصالات
+      more_accounts_available:
+        one: '%{count} المزيد من الحسابات المتاحة للإعداد'
+        other: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        zero: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        two: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        few: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        many: '%{count} المزيد من الحسابات المتاحة لإعداد'
+      no_accounts_title: لم يتم اكتشاف أي حسابات
+      no_accounts_description: ربط الوساطة لاستيراد حسابات الاستثمار الخاص بك.
+  providers:
+    snaptrade:
+      name: سناب تريد
+      connection_description: اتصل بالوساطة الخاصة بك عبر SnapTrade (أكثر من 25 وسطاء معتمدين)
+      description: يربط سناب تريد إلى 25  ⁇  شركات الوساطة الرئيسية (الفضيلة، الطليعة، شواب، روبنهود، وما إلى ذلك) ويوفر التاريخ التجاري الكامل مع تسميات النشاط وأساس التكلفة.
+      oauth_setup_step_1_html: تسجيل a OAuth التطبيق في <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener noreferrer" class="underline">لوحة القيادة.snaptrade.com</a>
+      oauth_setup_step_2_html: 'لتدفق المتصفح فقط: أضف رد الاتصال لهذا التطبيق URL (<code>%{callback_url}</code>) كإعادة توجيه مسجلة URI'
+      oauth_setup_step_3: مجموعة SNAPTRADE_OAUTH_CLIENT_ID في بيئتك وإعادة التشغيل. هذا وحده يتيح تدفق رمز الجهاز ؛ إضافة SNAPTRADE_OAUTH_CLIENT_SECRET تدفق المتصفح أيضا
+      free_tier_warning: الطبقة الحرة سناب تريد يغطي 20 اتصالات الوساطة.
+      personal_key_title: سناب تريد الشخصية API مفتاح
+      personal_key_description_html: استخدم المفتاح الشخصي المجاني لحسابات الوساطة الخاصة بك. قم بإنشائه في <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener noreferrer"
+        class="underline">لوحة القيادة.snaptrade.com</a> ولصق العميل ID مفتاح المستهلك هنا.
+      personal_key_client_id_label: العميل ID
+      personal_key_consumer_key_label: مفتاح المستهلك
+      personal_key_save_button: احفظ المفتاح
+      oauth_alternative: 'تشغيل متأكد لأشخاص آخرين؟ تسجيل SnapTrade OAuth التطبيق بدلا من ذلك:'
+      oauth_title: سناب تريد OAuth
+      oauth_status_ready: قم بالتفويض بالتأكيد لقراءة بيانات حسابك في SnapTrade.
+      oauth_status_ready_device: قم بتفويض Sure باستخدام رمز الجهاز لقراءة بيانات حسابك في SnapTrade.
+      oauth_status_authorized: مرخصة مع SnapTrade.
+      oauth_status_personal_key: مزامنة مع SnapTrade الشخصية الخاصة بك API مفتاح. تخويل مع OAuth تبديل هذا الاتصال إلى OAuth.
+      oauth_connect_button: تواصل مع SnapTrade
+      oauth_device_button: استخدم رمز الجهاز
+      oauth_reauthorize_button: أعِد التفويض
+      status_connected:
+        one: '%{count} حساب من SnapTrade'
+        other: '%{count} حسابات من SnapTrade'
+        zero: '%{count} حسابات من SnapTrade'
+        two: '%{count} حسابات من SnapTrade'
+        few: '%{count} حسابات من SnapTrade'
+        many: '%{count} حسابات من SnapTrade'
+      needs_setup:
+        one: '%{count} يحتاج الإعداد'
+        other: '%{count} تحتاج الإعداد'
+        zero: '%{count} تحتاج الإعداد'
+        two: '%{count} تحتاج الإعداد'
+        few: '%{count} تحتاج الإعداد'
+        many: '%{count} تحتاج الإعداد'
+      status_ready: على استعداد لربط شركات الوساطة
+      setup_accounts_button: إعداد الحسابات
+      connect_button: وساطة الاتصال
+      connected_brokerages: 'متصل:'
+      manage_connections: إدارة الاتصالات
+      loading_connections: جاري تحميل الاتصالات...
+      connections_error: 'فشل تحميل الاتصالات: %{message}'
+      accounts_count:
+        one: '%{count} الحساب'
+        other: '%{count} الحسابات'
+        zero: '%{count} الحسابات'
+        two: '%{count} الحسابات'
+        few: '%{count} الحسابات'
+        many: '%{count} الحسابات'
+      orphaned_connection: اتصال اليتيم (غير متزامنة محليا)
+      needs_linking: احتياجات الربط
+      no_connections: لم يتم العثور على اتصالات الوساطة.
+      delete_connection: حذف
+      delete_connection_title: حذف اتصال الوساطة؟
+      delete_connection_body: سيؤدي ذلك إلى إزالة دائمة. %{brokerage} اتصال من SnapTrade. سيتم إلغاء ربط جميع الحسابات من هذه الوساطة. ستحتاج إلى إعادة الاتصال لمزامنة هذه الحسابات مرة
+        أخرى.
+      delete_connection_confirm: احذف الاتصال
+      manage_at_snaptrade: إدارة الاتصالات في SnapTrade
+  snaptrade_item:
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      synced:
+        one: '%{count} تمت مزامنة الحساب'
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      synced_with_setup: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      count:
+        one: '%{count} مؤسسة'
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+    brokerage_summary:
+      none: لا توجد وساطة متصلة
+      count:
+        one: '%{count} الوساطة'
+        other: '%{count} السمسرة'
+        zero: '%{count} السمسرة'
+        two: '%{count} السمسرة'
+        few: '%{count} السمسرة'
+        many: '%{count} السمسرة'
+    syncer:
+      discovering: اكتشاف الحسابات...
+      importing: استيراد الحسابات من SnapTrade ...
+      processing: تجهيز المقتنيات والأنشطة...
+      calculating: '...حساب الأرصدة'
+      checking_config: جاري التحقق من إعدادات الحساب...
+      needs_setup: '%{count} الحسابات تحتاج إلى إعداد...'
+      activities_fetching_async: يتم جلب الأنشطة في الخلفية. قد يستغرق هذا ما يصل إلى دقيقة لاتصالات الوساطة الجديدة.

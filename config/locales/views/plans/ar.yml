@@ -1,0 +1,58 @@
+ar:
+  plans:
+    show:
+      title: الخطة
+      subtitle: حدد أين تذهب أموالك - ما تنفقه وما توفره.
+    budget_card:
+      title: هذا الشهر
+      edit_budget: تحرير الميزانية
+      of_total: بل... %{total}
+      days_left:
+        one: يوم واحد متبقي
+        other: '%{count} أيام متبقية'
+        zero: '%{count} أيام متبقية'
+        two: '%{count} أيام متبقية'
+        few: '%{count} أيام متبقية'
+        many: '%{count} أيام متبقية'
+      percent_used: '%{percent}النسبة المئوية المستخدمة'
+      top_categories: أعلى الفئات
+      view_budget: عرض الميزانية الكاملة
+      empty_body: حدد هدفًا شهريًا للإنفاق وحدودًا لكل فئة لمعرفة كيفية تتبع هذا الشهر.
+      set_up: قم بإعداد ميزانية هذا الشهر
+    goals_card:
+      title: أهدافكم
+      currency_warning:
+        one: هدف واحد يغيب %{currencies} الأرصدة (لا يوجد سعر صرف حتى الآن).
+        other: '%{count} الأهداف ترحل %{currencies} الأرصدة (لا يوجد سعر صرف حتى الآن).'
+        zero: '%{count} الأهداف ترحل %{currencies} الأرصدة (لا يوجد سعر صرف حتى الآن).'
+        two: '%{count} الأهداف ترحل %{currencies} الأرصدة (لا يوجد سعر صرف حتى الآن).'
+        few: '%{count} الأهداف ترحل %{currencies} الأرصدة (لا يوجد سعر صرف حتى الآن).'
+        many: '%{count} الأهداف ترحل %{currencies} الأرصدة (لا يوجد سعر صرف حتى الآن).'
+      new_goal: هدف جديد
+      active_count:
+        one: 1 نشط
+        other: '%{count} نشط'
+        zero: '%{count} نشط'
+        two: '%{count} نشط'
+        few: '%{count} نشط'
+        many: '%{count} نشط'
+      of_targets: بل... %{total} عبر الأهداف
+      behind_count:
+        one: 1 وراء وتيرة
+        other: '%{count} وراء وتيرة'
+        zero: '%{count} وراء وتيرة'
+        two: '%{count} وراء وتيرة'
+        few: '%{count} وراء وتيرة'
+        many: '%{count} وراء وتيرة'
+      pending_count:
+        one: 1 قيد الانتظار
+        other: '%{count} التبرعات المعلنة المعلقة'
+        zero: '%{count} التبرعات المعلنة المعلقة'
+        two: '%{count} التبرعات المعلنة المعلقة'
+        few: '%{count} التبرعات المعلنة المعلقة'
+        many: '%{count} التبرعات المعلنة المعلقة'
+      all_on_pace: كل شيء يسير بخطى
+      active_goals: الأهداف النشطة
+      pending_marker: لم يبت فيه
+      runway: '%{months} مدرج مو  ⁇  %{pace}/شهر'
+      all_goals: جميع الأهداف

@@ -1,0 +1,17 @@
+ar:
+  activerecord:
+    attributes:
+      import:
+        col_sep: فاصل العمود
+        col_seps:
+          comma: فاصلة (,)
+          semicolon: فاصلة منقوطة (;)
+        currency: العملة
+        number_format: تنسيق الرقم
+    errors:
+      models:
+        import:
+          duplicate_headers: 'CSV ترويسات تطبيع إلى تكرار الأعمدة: %{columns}'
+          attributes:
+            raw_file_str:
+              invalid_csv_format: غير صالح. CSV الشكل

@@ -1,0 +1,7 @@
+ar:
+  invitation_mailer:
+    invite_email:
+      accept_button: قبول الدعوة
+      body: '%{inviter} وقد دعاك للانضمام إلى %{family} %{moniker} على %{product_name}!'
+      expiry_notice: تنتهي صلاحية هذه الدعوة في %{days} أيام
+      greeting: مرحبا بكم في %{product_name}!

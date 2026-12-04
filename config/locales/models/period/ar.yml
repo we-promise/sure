@@ -1,0 +1,55 @@
+ar:
+  period:
+    last_day:
+      label_short: 1 دال
+      label: اليوم الأخير
+      comparison_label: مقابل الأمس
+    current_week:
+      label_short: WTD
+      label: الأسبوع الحالي
+      comparison_label: مقابل بداية الأسبوع
+    last_7_days:
+      label_short: 7 دال
+      label: آخر 7 أيام
+      comparison_label: مقابل الأسبوع الماضي
+    current_month:
+      label_short: MTD
+      label: الشهر الحالي
+      comparison_label: مقابل بداية الشهر.
+    last_month:
+      label_short: LM
+      label: الشهر الماضي
+      comparison_label: مقابل الشهر الماضي
+    last_30_days:
+      label_short: 30 دال
+      label: آخر 30 يوم
+      comparison_label: آخر 30 يوماً
+    last_90_days:
+      label_short: 90 د
+      label: آخر 90 يوم
+      comparison_label: الربع الأخير مقابل الربع الأخير
+    current_year:
+      label_short: YTD
+      label: السنة الحالية
+      comparison_label: بداية السنة - Start of year
+    last_365_days:
+      label_short: 365 د
+      label: آخر 365 يوم
+      comparison_label: منذ 1 سنة مضت
+    last_5_years:
+      label_short: 5ص
+      label: آخر 5 سنوات
+      comparison_label: vs. منذ 5 سنوات
+    last_10_years:
+      label_short: 10ص
+      label: آخر 10 سنوات
+      comparison_label: مقابل. منذ 10 سنوات
+    all_time:
+      label_short: الكل
+      label: كل الوقت
+      comparison_label: vs البداية
+    custom:
+      label_short: مخصص
+      label: فترة مخصصة
+      comparison_label: '%{start_date} إلى أن %{end_date}'
+    range: '%{start_date} – %{end_date}'

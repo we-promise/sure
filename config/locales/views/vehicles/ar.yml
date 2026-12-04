@@ -1,0 +1,38 @@
+ar:
+  vehicles:
+    edit:
+      edit: تعديل %{account}
+    form:
+      make: اصنع
+      make_placeholder: تويوتا
+      mileage: عدد الأميال
+      mileage_placeholder: '15000'
+      mileage_unit: الوحدة
+      model: نموذج
+      model_placeholder: كامري
+      purchase_date: تاريخ الشراء
+      purchase_price: سعر الشراء
+      year: السنة
+      year_placeholder: '2023'
+      mileage_unit_kilometers: كيلومترًا
+      mileage_unit_miles: مايلز
+    new:
+      title: أدخل تفاصيل السيارة
+    overview:
+      current_price: السعر الحالي
+      make_model: صنع & نموذج
+      mileage: عدد الأميال
+      purchase_price: سعر الشراء
+      trend: تريند
+      unknown: مجهول
+      year: السنة
+    tabs:
+      overview:
+        current_price: السعر الحالي
+        make_model: صنع & نموذج
+        mileage: عدد الأميال
+        purchase_price: سعر الشراء
+        trend: تريند
+        unknown: مجهول
+        year: السنة
+        edit_account_details: تحرير تفاصيل الحساب

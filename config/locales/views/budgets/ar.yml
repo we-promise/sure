@@ -1,0 +1,139 @@
+ar:
+  budgets:
+    switcher:
+      aria_label: ميزانية التبديل
+      household: الأسرة المعيشية
+    budget_donut:
+      spent: أنفق
+      new_budget: الميزانية الجديدة
+      of_budget: بل... %{amount}
+      unused: غير مستعمل
+    budget_header:
+      today: اليوم
+    budget_nav:
+      categories: الفئات
+      setup: إعداد الإعداد
+    over_allocation_warning:
+      over_allocated_message: لقد بالغت في تخصيص ميزانيتك. يرجى تحديد مخصصاتك.
+      fix_allocations: مخصصات الإصلاح
+    actuals_summary:
+      income: الدخل
+      expenses: المصروفات
+    budgeted_summary:
+      expected_income: الإيرادات المتوقعة
+      budgeted: مُدرج في الميزانية
+      earned: '%{amount} المكتسبات'
+      over: '%{amount} أكثر من'
+      left: '%{amount} يسار'
+      spent: '%{amount} المصروف'
+    edit:
+      setup_title: إعداد ميزانيتك
+      setup_description: أدخل أرباحك الشهرية والإنفاق المخطط أدناه لإعداد ميزانيتك.
+      budgeted_spending: الإنفاق في الميزانية
+      expected_income: الإيرادات المتوقعة
+      autosuggest_title: اقتراح ميزانية الدخل والإنفاق بشكل تلقائي
+      autosuggest_description: وسيستند ذلك إلى تاريخ المعاملات. AI يمكن أن يخطئ ، تحقق قبل المتابعة.
+      continue: متابعة
+    name:
+      custom_range: '%{start} - %{end_date}'
+      month_year: '%{month}'
+    available_cash:
+      heading: النقدية الحاضرة
+      subtitle: بجانب الخطة أعلاه، وليس جزءا منها.
+      available: متوفر نقداً
+      earmarked: تم تخصيصها بالفعل للأهداف
+      free: حقا حرة
+      goals_link: عرض الأهداف
+      currency_warning: '%{currencies} لا يتم تضمين الأرصدة لأنه لا يوجد سعر صرف ل. %{currency} متاح حتى الآن.'
+    show:
+      categories:
+        amount: المبلغ
+        edit: تعديل
+        title: الفئات
+      on_track_categories:
+        short_title: على المسار الصحيح
+        title: على المسار الصحيح
+      over_budget_categories:
+        short_title: أكثر من الميزانية
+        title: أكثر من الميزانية
+      filter:
+        all: الكل
+        aria_label: فئات تصفية الميزانية
+        on_track: على المسار الصحيح
+        over_budget: أكثر من الميزانية
+      tabs:
+        actual: الفعلية
+        budgeted: مُدرج في الميزانية
+    copy_previous_prompt:
+      title: قم بإعداد ميزانيتك
+      description: يمكنك نسخ ميزانيتك من %{source_name} أو البدء من جديد.
+      copy_button: نسخة من %{source_name}
+      fresh_button: ابدأ طازجًا
+    copy_previous:
+      success: الميزانية نسخة من %{source_name}
+      no_source: لم يتم العثور على ميزانية سابقة لنسخها من
+      already_initialized: وقد تم بالفعل إعداد هذه الميزانية.
+  budget_categories:
+    bills_reserved: '%{amount} محجوز بواسطة الفواتير'
+    bills_reserved_unconvertible:
+      one: 1 فاتورة غير محجوزة ، لا يوجد سعر صرف متاح
+      other: '%{count} الفواتير غير محجوزة ، لا يوجد سعر صرف متاح'
+      zero: '%{count} الفواتير غير محجوزة ، لا يوجد سعر صرف متاح'
+      two: '%{count} الفواتير غير محجوزة ، لا يوجد سعر صرف متاح'
+      few: '%{count} الفواتير غير محجوزة ، لا يوجد سعر صرف متاح'
+      many: '%{count} الفواتير غير محجوزة ، لا يوجد سعر صرف متاح'
+    allocation_progress:
+      budget_exceeded_html: تجاوزت الميزانية <span class="text-red-500 privacy-sensitive">%{amount}</span>
+      left_to_allocate: اليسار لتخصيص
+      over_set: '> 100% set'
+      percent_set: '%{percent} مجموعة'
+    budget_category:
+      rolled_over: +%{amount} تدحرجت
+    budget_category_form:
+      monthly_average: '%{amount}/m متوسط'
+      rollover_label: رولوفر
+      rollover_title: احتفظ بالأموال غير المنفقة لهذه الفئة من شهر إلى آخر
+      shared_placeholder: مشترك
+      shared_title: اترك فارغًا لمشاركة ميزانية الوالدين
+    confirm_button:
+      confirm: أكّد
+    move:
+      button_title: نقل الأموال من هذه الفئة
+      cancel: إلغاء
+      dialog_title: نقل الأموال
+      no_destination: هذا هو الظرف الوحيد الذي يمكن أن ينتقل بين المال الآن - فئة لا يمكن إرسالها إلى والديها أو طفلها.
+      submit: نقل
+      amount_label: المبلغ
+      available: '%{amount} متاح'
+      from_label: من
+      to_label: إلى
+      success: المال يتحرك.
+      errors:
+        different_budgets: يجب أن تنتمي كلتا الفئتين إلى نفس الميزانية.
+        insufficient_funds: وهذا أكثر مما خصصته هذه الفئة.
+        non_positive_amount: أدخل كمية أكبر من الصفر.
+        parent_child: لا يمكن نقل الأموال بين فئة وفئتها الفرعية الخاصة - اضبط الفئة الفرعية مباشرة.
+        same_category: اختيار فئة مختلفة لنقل الأموال إلى.
+        uncategorized: غير مصنف ليس ظرف حقيقي، لذلك المال لا يمكن أن تتحرك داخل أو الخروج منه.
+    no_categories:
+      oops: عفواً!
+      no_categories_message: لم تقم بإنشاء أو تعيين أي فئات حساب إلى معاملاتك حتى الآن.
+      use_defaults: استخدام الافتراضيات (موصى به)
+      new_category: الفئة الجديدة
+    index:
+      title: تحرير ميزانيات الفئات الخاصة بك
+      description: ضبط ميزانيات الفئات لتحديد حدود الإنفاق. سيتم تعيين الأموال غير المخصصة تلقائيًا على أنها غير مصنفة.
+    show:
+      category: الفئة
+      overview: نظرة عامة
+      spending: '%{date} الإنفاق'
+      status: الحالة
+      overspent: تجاوز الإنفاق
+      left: يسار
+      budgeted: مُدرج في الميزانية
+      rolled_over: تدحرجت
+      monthly_average_spending: متوسط الإنفاق الشهري
+      monthly_median_spending: متوسط الإنفاق الشهري
+      recent_transactions: المعاملات الأخيرة
+      view_all_transactions: عرض جميع المعاملات فئة
+      no_transactions: لم يتم العثور على معاملات لفترة الميزانية هذه.

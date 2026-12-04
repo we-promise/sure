@@ -1,0 +1,23 @@
+ar:
+  transfer_matches:
+    create:
+      success: نقل إنشاء
+    new:
+      header:
+        title: تحويل المباراة أو الدفع
+        subtitle: مطابقة المعاملة المقابلة في حساب آخر أو إنشاء واحد إذا لم يكن موجودًا.
+      from_account: من الحساب
+      from_account_named: 'من الحساب: %{name}'
+      to_account: إلى الحساب
+      to_account_named: 'الحساب: %{name}'
+      outflow_transaction: معاملات التدفقات الخارجة
+      inflow_transaction: معاملات التدفق الداخلي
+      create_transfer_match: إنشاء مباراة نقل
+    matching_fields:
+      select_method: اختر طريقة لمطابقة معاملاتك.
+      match_existing_recommended: مطابقة المعاملة الحالية (موصى بها)
+      create_new_transaction: إنشاء معاملة جديدة
+      matching_method: طريقة المطابقة
+      matching_transaction: مطابقة المعاملة
+      target_account: الحساب المستهدف
+      no_matching_transactions: لم نتمكن من العثور على أي معاملات لمطابقة من حساباتك الأخرى. يرجى تحديد حساب وسنقوم بإنشاء معاملة تدفق جديدة لك.

@@ -1,0 +1,8 @@
+ar:
+  messages:
+    create:
+      chat_not_found: هذه الدردشة لم تعد متوفرة.
+    chat_form:
+      placeholder: اسأل أي شيء ...
+      disclaimer: AI الردود هي معلوماتية فقط. ليس المشورة المالية!
+      coming_soon: قريباً

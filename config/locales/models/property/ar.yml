@@ -1,0 +1,11 @@
+ar:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: تكلفة العلامة
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: يجب أن تكون واحدة من العلامات الخاصة بك

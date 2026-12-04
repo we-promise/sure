@@ -1,0 +1,84 @@
+ar:
+  valuations:
+    names:
+      current_account_value: قيمة الحساب الجاري
+      current_balance: الرصيد الحالي
+      current_loan_balance: رصيد القرض الجاري
+      current_market_value: القيمة السوقية الحالية
+      manual_balance_update: تحديث الرصيد اليدوي
+      manual_principal_update: التحديث الرئيسي اليدوي
+      manual_value_update: تحديث القيمة اليدوية
+      opening_account_value: قيمة فتح الحساب
+      opening_balance: الرصيد الافتتاحي
+      original_principal: الرئيسية Original
+      original_purchase_price: سعر الشراء الأصلي
+      synced_balance: التوازن المتزامن
+      synced_principal: مزامنة الرئيسية
+      synced_value: القيمة المزامنة
+    confirmation_contents:
+      this_will: هذه الإرادة %{action_verb} قيمة الحساب على
+      to_colon: 'إلى:'
+      total_account_value: إجمالي قيمة الحساب
+      holdings_value: قيمة الحيازات
+      brokerage_cash: وساطة نقدية
+      account_balance: رصيد الحساب
+      credit_card_balance: رصيد بطاقة الائتمان
+      loan_balance: رصيد القرض
+      property_value: قيمة العقار
+      vehicle_value: قيمة المركبة
+      crypto_balance: رصيد التشفير
+      asset_value: قيمة الأصول
+      liability_balance: رصيد الخصوم
+      balance: الرصيد
+      'on': على
+      to: إلى أن
+      recalculate_notice: سيتم إعادة حساب جميع المعاملات والأرصدة المستقبلية على أساس هذا. %{change_or_update}.
+      change: التغيير
+      update: تحديث
+      action_set: مجموعة
+      action_update: تحديث
+    create:
+      account_updated: تم تحديث الحساب
+    update:
+      account_updated: تم تحديث الحساب
+      entry_updated: تم تحديث الإدخال
+    errors:
+      amount_required: المبلغ مطلوب
+    form:
+      amount: المبلغ
+      submit: إضافة تحديث الرصيد
+    header:
+      balance: الرصيد
+    index:
+      change: التغيير
+      date: التاريخ
+      new_entry: إدخال جديد
+      no_valuations: لا يوجد تقييم لهذا الحساب حتى الآن
+      valuations: القيمة
+      value: القيمة
+    new:
+      title: الرصيد الجديد
+      amount: المبلغ
+      submit: إضافة تحديث الرصيد
+    show:
+      amount: المبلغ
+      amount_label: قيمة الحساب في التاريخ
+      date_label: التاريخ
+      delete: حذف
+      delete_subtitle: لا يمكن التراجع عن هذا الإجراء
+      delete_title: حذف الإدخال
+      details: التفاصيل
+      name_label: الاسم
+      name_placeholder: إدخال a الاسم لـ إدخال
+      note_label: الحواشي
+      note_placeholder: إضافة أي تفاصيل إضافية حول هذا الدخول
+      overview: نظرة عامة
+      settings: الإعدادات
+      opening_balance: الرصيد الافتتاحي
+      update_value: قيمة التحديث
+    confirm_create:
+      confirm: أكّد
+      title: تأكيد الرصيد الجديد
+    confirm_update:
+      title: تحديث الرصيد
+      update: تحديث

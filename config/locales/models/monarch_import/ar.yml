@@ -1,0 +1,20 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        monarch_import:
+          missing_columns: الـ %{file} الملف مفقود الأعمدة %{columns}. هل هو تصدير العاهل الصحيح؟
+          malformed_csv: 'الـ %{file} الملف غير قابل للقراءة CSV: %{error}'
+          invalid_number: '%{value} ليس رقماً'
+          invalid_date: '%{value} ليس تاريخاً في النموذج 2024-01-31'
+          date_out_of_range: '%{value} خارج التواريخ واردات أكيدة (%{from} إلى أن %{to})'
+          blank_account: الصف ليس له اسم حساب. تحقق من أن الملف هو تصدير العاهل.
+          blank_transaction_id: المعاملة لا يوجد لديه معرف. تحقق من أن الملف هو تصدير المعاملات العاهل.
+          opening_balance_changed: الرصيد الافتتاحي لـ %{account} تغيير أثناء الاستيراد. مراجعة الاستيراد ونشرها مرة أخرى.
+          target_not_supported: بالتأكيد لا يمكن الاستيراد إلى %{accounts} بعد الآن. يجب أن تكون الوجهات حسابات يدوية دون حيازات أو صفقات. اختر وجهات أخرى وانشر مرة أخرى.
+          no_accounts: الصادرات لا تحتوي على أي حسابات. تحقق من أنك قمت بتصدير الملفات الصحيحة من Monarch.
+          files:
+            balances: الأرصدة
+            transactions: المعاملات
+        import/monarch_account_mapping:
+          target_taken: '%{account} هو بالفعل الوجهة من حساب العاهل آخر. اختيار حساب مختلف ل %{monarch}أو استيراده كحساب جديد.'

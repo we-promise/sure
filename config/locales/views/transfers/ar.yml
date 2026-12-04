@@ -1,0 +1,57 @@
+ar:
+  transfers:
+    create:
+      success: نقل إنشاء
+      exchange_rate_unavailable: سعر الصرف غير متوفر للعملات المختارة والتاريخ
+      date_invalid: غير صالح
+      stale_form: تم إرسال هذا النموذج بالفعل بتفاصيل مختلفة. يرجى تحديث الصفحة والمحاولة مرة أخرى.
+    destroy:
+      success: نقل إزالة
+    form:
+      amount: المبلغ
+      bank_charges: الرسوم المصرفية
+      outgoing_fee: رسوم النقل الصادرة
+      incoming_fee: رسوم النقل الواردة
+      date: التاريخ
+      destination_amount: مبلغ الوجهة
+      destination_amount_display: 'مقدار الوجهة: %{amount}'
+      exchange_rate_display: 'سعر الصرف: %{rate}'
+      expense: 'النفقات:'
+      from: من
+      income: الدخل
+      select_account: اختر الحساب
+      source_amount: المبلغ المصدر
+      submit: إنشاء نقل
+      to: إلى
+      transfer: تحويل
+    new:
+      title: نقل جديد
+    show:
+      delete: إزالة نقل
+      delete_subtitle: هذا يزيل النقل. لن يحذف المعاملات الأساسية.
+      delete_title: إزالة نقل؟
+      details: التفاصيل
+      investment_contribution_subtitle: عد هذا التحويل كإنفاق في الميزانيات والتقارير. قم بإيقاف تشغيله عندما يقوم حساب الوساطة أو التشفير بتحويل الأموال إلى عملة أخرى فقط.
+      investment_contribution_title: مساهمة الاستثمار
+      mark_recurring: علامة كـ متكرر
+      mark_recurring_subtitle: تتبع هذا النقل كنمط متكرر في صفحة التغذية والمتكررة القادمة.
+      mark_recurring_title: نقل علامة كما المتكررة
+      note_label: الحواشي
+      note_placeholder: إضافة ملاحظة إلى هذا النقل
+      overview: نظرة عامة
+      settings: الإعدادات
+      from: من
+      to: إلى
+      date: التاريخ
+      transfer_amount: مبلغ التحويل
+      transaction: المعاملة
+      total: المجموع
+      bank_charges: الرسوم المصرفية
+      source_fee: رسوم المصدر
+      destination_fee: رسوم الوجهة
+      category: الفئة
+      uncategorized: غير مصنف
+    update:
+      busy: يتم تحديث هذا النقل في مكان آخر ، لذلك لم يتم حفظ أي شيء. يرجى المحاولة مرة أخرى.
+      removed: تم استبدال هذا النقل أو إزالته ، لذلك لم يتم حفظ التغييرات.
+      success: نقل محدث

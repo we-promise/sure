@@ -1,0 +1,54 @@
+ar:
+  settings:
+    encryption_migration_guide: إعداد التشفير ودليل الهجرة
+    settings_nav:
+      accounts_label: الحسابات
+      advanced_section_title: متقدم
+      ai_prompts_label: AI المُطالبات
+      auto_matches_label: مباريات السيارات
+      classifier_label: المصنف
+      background_jobs_label: وظائف الخلفية
+      api_key_label: API مفاتيح المفاتيح
+      payment_label: الدفع
+      categories_label: الفئات
+      feedback_label: ردود الفعل
+      general_section_title: مسائل عامة
+      imports_label: الواردات والواردات
+      exports_label: الصادرات والصادرات
+      llm_usage_label: LLM الاستخدام
+      logout: تسجيل الخروج
+      merchants_label: التجار
+      providers_label: مقدمي الخدمات
+      guides_label: أدلة إرشادية
+      other_section_title: المزيد
+      preferences_label: التفضيلات
+      profile_label: معلومات الملف الشخصي
+      recurring_transactions_label: متكرر
+      rules_label: النظام الداخلي
+      mcp_label: MCP
+      security_label: الأمن
+      self_hosting_label: الاستضافة الذاتية
+      sso_providers_label: SSO مقدمي الخدمات
+      statement_vault_label: بيان المدفن
+      system_health_label: صحة النظام
+      tags_label: الوسوم
+      transactions_section_title: المعاملات
+      users_label: المستخدمون
+      whats_new_label: ما هو الجديد
+      api_keys_label: API مفاتيح المفاتيح
+      appearance_label: المظهر
+      bank_sync_label: مزامنة البنك
+      debug_label: تصحيح الأخطاء
+    settings_search:
+      aria_label: إعدادات البحث
+      no_results: لا توجد إعدادات تطابق بحثك.
+      placeholder: إعدادات البحث
+      results_label: إعدادات المطابقة
+    settings_nav_link_large:
+      next: التالي
+      previous: رجوع
+    user_avatar_field:
+      accepted_formats: JPG أو PNG. 5MB كحد أقصى.
+      choose: تحميل الصورة
+      choose_label: (اختياري)
+      change: تغيير الصورة

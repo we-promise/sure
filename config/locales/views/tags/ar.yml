@@ -1,0 +1,30 @@
+ar:
+  tags:
+    create:
+      created: أنشئ الوسم
+      error: 'خطأ في إنشاء العلامة: %{error}'
+    destroy:
+      deleted: حُذفت العلامة
+    destroy_all:
+      all_deleted: حُذفت جميع العلامات
+    edit:
+      edit: حرّر العلامة
+    form:
+      placeholder: اسم العلامة
+    index:
+      empty: لا توجد علامات حتى الآن
+      new: وسم جديد
+      tags: الوسوم
+      delete_all: احذف الكل
+    menu:
+      label: حرّر الوسوم
+    new:
+      new: وسم جديد
+    summary:
+      add: أضف وسوم
+      title: 'العلامات: %{names}'
+    tag:
+      delete: حذف
+      edit: تعديل
+    update:
+      updated: تم تحديث العلامة

@@ -1,0 +1,28 @@
+ar:
+  settings:
+    appearances:
+      show:
+        page_title: المظهر
+        theme_title: سمة
+        theme_subtitle: اختر سمة مفضلة للتطبيق
+        theme_dark: الظلام المظلم
+        theme_light: ضوء
+        theme_system: النظام
+        modals_title: مودالز
+        modals_subtitle: تخصيص سلوك مشروط
+        disable_modal_click_outside_title: إبقاء الشروط مفتوحة على نقرة خارجية
+        disable_modal_click_outside_description: منع الشروط من الإغلاق عند النقر خارج. مفيدة لتجنب فقدان التغييرات غير المحفوظة عن طريق الخطأ.
+        transactions_title: المعاملات
+        transactions_subtitle: تخصيص كيفية عرض المعاملات
+        dashboard_title: لوحة المعلومات
+        dashboard_subtitle: تخصيص كيفية عرض لوحة القيادة
+        dashboard_two_column_title: تخطيط عمودين
+        dashboard_two_column_description: عرض أدوات لوحة المعلومات في عمودين على شاشات كبيرة ، مع عناصر التحكم في العرض والارتفاع لكل عنصر واجهة في رأس كل أداة. عند إيقاف التشغيل ، تتكدس
+          الأدوات في عمود واحد.
+        dashboard_account_groups_title: ابدأ بالتوسع افتراضيا
+        dashboard_account_groups_description: ستبدأ أقسام الحساب هذه في التوسع على لوحة المعلومات وفي الشريط الجانبي للحساب. لا يزال بإمكانك إنهائها يدويًا في أي وقت.
+        split_grouped_title: معاملات المجموعة المقسمة
+        split_grouped_description: اعرض المعاملات المقسمة المجمعة تحت الوالد في قائمة المعاملات. عند إيقاف التشغيل ، يظهر الأطفال المنقسمون كصفوف فردية.
+        auto_generate_transaction_names_title: توليد أسماء المعاملات تلقائيا
+        auto_generate_transaction_names_description: عندما يتم ترك اسم المعاملة التي تم إدخالها يدويًا فارغًا ، املأه من الفئة والتاجر المحددين (على سبيل المثال "الترفيه - Netflix").
+          لا يزال الاسم مطلوبًا إذا لم يتم تحديد أي منهما. ينطبق على جميع أفراد العائلة ، ويؤثر فقط على المعاملات الجديدة.

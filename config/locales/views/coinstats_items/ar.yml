@@ -1,0 +1,80 @@
+ar:
+  coinstats_items:
+    create:
+      success: تم تكوين اتصال مزود CoinStats بنجاح.
+      default_name: اتصال CoinStats
+      errors:
+        validation_failed: 'فشل التحقق من الصحة: %{message}.'
+    update:
+      success: تم تحديث اتصال مزود CoinStats بنجاح.
+      errors:
+        validation_failed: 'فشل التحقق من الصحة: %{message}.'
+    destroy:
+      success: اتصال مزود CoinStats المقرر حذفه.
+    link_wallet:
+      success: '%{count} تم ربط محفظة (محافظ) التشفير بنجاح.'
+      missing_params: 'مفقود المعلمات المطلوبة: العنوان و blockchain.'
+      failed: فشل ربط محفظة التشفير.
+      error: 'فشل ربط محفظة التشفير: %{message}.'
+    link_exchange:
+      success: '%{name} التبادل مرتبط.'
+      missing_params: مطلوب تبادل ووثائق التفويض.
+      invalid_exchange: لم يعد دعم التبادل المحدد مدعومًا.
+      failed: فشل في ربط التبادل.
+      error: 'فشل في ربط التبادل: %{message}.'
+    new:
+      title: ربط التشفير مع CoinStats
+      blockchain_fetch_error: فشل تحميل Blockchains. يرجى المحاولة مرة أخرى في وقت لاحق.
+      link_wallet_title: عنوان المحفظة رابط المحفظة
+      link_wallet_description: تتبع محفظة الوصاية الذاتية أو عنوان واحد على السلسلة من خلال CoinStats.
+      address_label: العنوان
+      address_placeholder: مطلوب
+      blockchain_label: البلوكشين
+      blockchain_placeholder: مطلوب
+      blockchain_select_blank: اختر Blockchain
+      link_wallet_submit: رابط محفظة التشفير
+      link_exchange_title: تبادل وصلة API
+      link_exchange_description: استخدام تبادل للقراءة فقط API مفتاح CoinStats حتى تتمكن من مزامنة الأرصدة والمعاملات من Bitvavo و Binance وغيرها من البورصات المدعومة.
+      link_exchange_note: إذا كان التبادل يتطلب API-key تفعيل أو تأكيد البريد الإلكتروني، واستكمال هذه الخطوة قبل ربط هنا.
+      exchange_select_blank: حدد تبادل
+      exchange_label: تبادل
+      link_exchange_submit: تبادل وصلة
+      not_configured_title: لم يتم تكوين اتصال مزود CoinStats
+      not_configured_message: لربط محفظة التشفير أو تبادل، يجب عليك أولا تكوين اتصال مزود CoinStats.
+      not_configured_step1_html: اذهب إلى <strong>الإعدادات  ⁇  مقدمي الخدمات</strong>
+      not_configured_step2_html: حدد موقع الـ <strong>كوينستاتس</strong> مقدم الخدمة
+      not_configured_step3_html: اتبع المقدمة <strong>تعليمات الإعداد</strong> لإكمال تكوين مزود الخدمة
+      go_to_settings: اذهب إلى إعدادات المزود
+      setup_instructions: 'تعليمات الإعداد:'
+      step1_html: زيارة الموقع <a href="https://openapi.coinstats.app/" class="link" target="_blank" rel="noopener noreferrer">CoinStats العامة API لوحة المعلومات</a> للحصول على A API
+        المفتاح.
+      step2: أدخل الخاص بك API انقر فوق المفتاح أدناه وانقر فوق تكوين.
+      step3_html: بعد اتصال ناجح ، قم بزيارة <a href="%{accounts_url}" class="link" data-turbo-frame="_top">الحسابات</a> علامة التبويب لإعداد حسابات التشفير الخاصة بك.
+      api_key_label: API مفتاح
+      api_key_placeholder: مطلوب
+      api_key_placeholder_update: أدخل جديد API مفتاح التحديث
+      configure: اضبط
+      update_configuration: أعد التهيئة
+      default_name: اتصال CoinStats
+    coinstats_item:
+      deletion_in_progress: يتم حذف بيانات محفظة Crypto ...
+      provider_name: كوينستاتس
+      syncing: مزامنة...
+      sync_status:
+        no_accounts: لم يتم العثور على محافظ تشفير
+        all_synced:
+          one: '%{count} محفظة التشفير تمت مزامنة'
+          other: '%{count} مزامنة محافظ التشفير'
+          zero: '%{count} مزامنة محافظ التشفير'
+          two: '%{count} مزامنة محافظ التشفير'
+          few: '%{count} مزامنة محافظ التشفير'
+          many: '%{count} مزامنة محافظ التشفير'
+        partial_sync: '%{linked_count} محافظ التشفير متزامنة, %{unlinked_count} تحتاج الإعداد'
+      reconnect: أعد الاتصال
+      status: آخر مزامنة %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} منذ  ⁇  %{summary}
+      update_api_key: تحديث API مفتاح
+      delete: حذف
+      no_wallets_title: لا توجد محافظ تشفير متصلة
+      no_wallets_message: لا توجد محافظ تشفير مرتبطة حاليًا بـ CoinStats.

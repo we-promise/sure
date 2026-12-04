@@ -2,7 +2,7 @@ module LanguagesHelper
   LANGUAGE_MAPPING = {
     en: "English",
     ru: "Russian",
-    ar: "Arabic",
+    ar: "العربية",
     bg: "Bulgarian",
     'ca-CAT': "Catalan (Catalonia)",
     ca: "Catalan",
@@ -156,6 +156,7 @@ module LanguagesHelper
 
   # Locales with complete/extensive translations
   SUPPORTED_LOCALES = [
+    "ar",   # Arabic
     "en",   # English
     "fr",   # French
     "de",   # German

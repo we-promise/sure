@@ -1,0 +1,21 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        transfer:
+          attributes:
+            base:
+              inflow_cannot_be_in_multiple_transfers: لا يمكن أن تكون معاملات التدفق الداخلي جزءًا من عمليات نقل متعددة
+              must_be_from_different_accounts: يجب أن يكون للتحويل حسابات مختلفة
+              must_be_from_same_family: يجب أن يكون النقل من نفس العائلة.
+              must_be_within_date_range: يجب أن تكون تواريخ التحويل خلال 4 أيام من بعضها البعض
+              must_have_opposite_amounts: يجب أن تكون معاملات التحويل بمبالغ متعارضة.
+              must_have_single_currency: يجب أن يكون للتحويل عملة واحدة.
+              outflow_cannot_be_in_multiple_transfers: لا يمكن أن تكون معاملات التدفق الخارجي جزءًا من عمليات نقل متعددة
+          different_accounts: يجب أن يكون من حسابات مختلفة
+          same_family: يجب أن يكون من نفس العائلة
+          opposite_amounts: يجب أن يكون هناك مبالغ متعارضة
+          within_days: يجب أن يكون في الداخل %{count} أيام
+  transfer:
+    name: نقل إلى %{to_account}
+    payment_name: الدفع إلى %{to_account}

@@ -1,0 +1,50 @@
+ar:
+  splits:
+    new:
+      title: معاملة الانقسام
+      description: تقسيم هذه المعاملة إلى إدخالات متعددة مع فئات ومبالغ مختلفة.
+      submit: معاملة الانقسام
+      cancel: إلغاء
+      add_row: إضافة تقسيم
+      remove_row: أزل
+      remaining: متبقية
+      amounts_must_match: يجب أن تساوي المبالغ المقسمة مبلغ المعاملة الأصلي.
+      name_label: الاسم
+      name_placeholder: اسم الانقسام
+      amount_label: المبلغ
+      category_label: الفئة
+      uncategorized: (غير مصنف)
+      merchant_label: التاجر
+      no_merchant: (تاجر المعاملات)
+      tags_label: الوسوم
+      original_name: 'الاسم:'
+      original_date: 'التاريخ:'
+      original_amount: المبلغ
+      split_number: تقسيم  ⁇ %{number}
+    create:
+      success: انقسمت المعاملة بنجاح
+      not_splittable: لا يمكن تقسيم هذه الصفقة.
+    destroy:
+      success: تم إلغاء تقسيم المعاملة بنجاح
+    show:
+      title: إدخالات الانقسام
+      description: تم تقسيم هذه الصفقة إلى الإدخالات التالية.
+      button_title: معاملة الانقسام
+      button_description: تقسيم هذه المعاملة إلى إدخالات متعددة مع فئات ومبالغ مختلفة.
+      button: سبليت
+      unsplit_title: معاملة غير مقسمة
+      unsplit_button: غير مقسم
+      unsplit_confirm: سيؤدي ذلك إلى إزالة جميع الإدخالات المقسمة واستعادة المعاملة الأصلية.
+    edit:
+      title: تحرير سبليت
+      description: قم بتعديل الإدخالات المقسمة لهذه المعاملة.
+      submit: تحديث سبليت
+      not_split: هذه الصفقة ليست مقسمة.
+      part_transferred: يتم ربط جزء من هذا الانقسام كنقل. قم بإزالة هذا النقل قبل تحرير أو إلغاء تقسيم الانقسام.
+    update:
+      success: تم تحديث سبليت بنجاح
+    child:
+      title: جزء من الانقسام
+      description: هذا الدخول هو جزء من صفقة مقسمة.
+      edit_split: تحرير سبليت
+      unsplit: غير مقسم

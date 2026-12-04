@@ -1,0 +1,118 @@
+ar:
+  holdings:
+    cash:
+      brokerage_cash: وساطة نقدية
+    destroy:
+      success: حُذف عقد
+      cannot_delete: لا يمكنك حذف هذا الحجز
+    update:
+      success: أساس التكلفة المحفوظة.
+      error: قيمة أساس التكلفة غير صالحة.
+    unlock_cost_basis:
+      success: أساس التكلفة غير مقفلة. قد يتم تحديثه في المزامنة التالية.
+    remap_security:
+      success: تم تحديث الأمان بنجاح.
+      security_not_found: تعذر العثور على الأمان المحدد.
+    reset_security:
+      success: إعادة تعيين الأمان لقيمة المزود.
+    sync_prices:
+      success: تمت مزامنة بيانات السوق بنجاح.
+      unavailable: مزامنة بيانات السوق غير متوفرة للأوراق المالية غير المتصلة بالإنترنت.
+      provider_error: تعذر جلب أحدث الأسعار. يرجى المحاولة مرة أخرى في بضع دقائق.
+    errors:
+      security_collision: 'لا يمكن إعادة رسم: لديك بالفعل عقد ل %{ticker} على %{date}.'
+    cost_basis_sources:
+      manual: تعيين المستخدم
+      calculated: من الصفقات
+      provider: من مقدم الخدمة
+    cost_basis_cell:
+      unknown: --
+      set: مجموعة
+      set_cost_basis_header: أساس التكلفة المحددة لـ %{ticker}
+      total_cost_basis_label: أساس التكلفة الإجمالية
+      per_share_label: للسهم الواحد
+      cancel: إلغاء
+      save: حفظ
+      overwrite_confirm_title: الكتابة فوق أساس التكلفة؟
+      overwrite_confirm_body: وسيحل هذا محل أساس التكلفة الحالي %{current}.
+    holding:
+      per_share: للسهم الواحد
+      shares: '%{qty} أسهم'
+      unknown: --
+      no_cost_basis: عدم وجود أساس التكلفة
+    index:
+      average_cost: متوسط التكلفة
+      holdings: المقتنيات
+      name: الاسم
+      new_holding: نشاط جديد
+      no_holdings: لا حيازات لإظهار.
+      positions:
+        one: '%{count} المنصب'
+        other: '%{count} الوظائف المؤقتة'
+        zero: '%{count} الوظائف المؤقتة'
+        two: '%{count} الوظائف المؤقتة'
+        few: '%{count} الوظائف المؤقتة'
+        many: '%{count} الوظائف المؤقتة'
+      return: العائد الإجمالي
+      weight: الوزن
+    lots:
+      title: الكثير
+      opening: عقدت قبل التجارة الأولى.
+      unknown: غير معروف لكل وحدة
+      per_unit: '%{amount} لكل وحدة'
+      total_cost_label: إجمالي المبلغ المدفوع لهذا الكثير
+      total_cost_hint: تكلفة الطرود بأكملها عند شرائها. يؤدي حذف تجارتها إلى إزالة الكثير والتكلفة التي تحددها.
+      save: حفظ
+      unlock: مسح التكلفة اليدوية
+      provider_cost_hint: مزود الخاص بك يوفر تكلفة هذا الموقف، لذلك لا يمكن تعيين تكاليف الكثير.
+      provider_cost_clear_hint: التكلفة التي قمت بتعيينها في وقت سابق لا يزال من الممكن تطهيرها.
+    missing_price_tooltip:
+      description: هذا الاستثمار له قيم مفقودة ولم نتمكن من حساب عوائده أو قيمته.
+      missing_data: البيانات المفقودة
+    show:
+      avg_cost_label: متوسط التكلفة
+      current_market_price_label: سعر السوق الحالي
+      delete: حذف
+      delete_subtitle: سيؤدي هذا إلى حذف عقد وجميع الصفقات المرتبطة بك على هذا الحساب. لا يمكن التراجع عن هذا الإجراء.
+      delete_title: حذف عقد
+      edit_security: حرّر الأمان
+      history: التاريخ
+      no_trade_history: لا يوجد تاريخ تجاري متاح لهذا عقد.
+      overview: نظرة عامة
+      portfolio_weight_label: وزن المحفظة
+      settings: الإعدادات
+      security_label: الأمن
+      originally: كان %{ticker}
+      search_security: أمن البحث
+      search_security_placeholder: البحث عن طريق شريط أو اسم
+      cancel: إلغاء
+      remap_security: حفظ
+      provider_disabled_warning: تحديثات الأسعار متوقفة مؤقتا ⁇  %{provider} تم تعطيل مزود الخدمة. التبديل إلى مزود آخر أدناه أو إعادة تمكينه في الإعدادات.
+      truncated_history_warning: تاريخ الأسعار متاح فقط من %{date} التواريخ السابقة لا تحتوي على بيانات من المزود المحدد - يمكن أن يحدث هذا عندما يتم إدراج الأصل بعد تاريخ التداول الخاص
+        بك، أو عندما يقدم مزود فقط نافذة تاريخية محدودة على خطته الحالية.
+      switch_provider_label: مزود التبديل
+      switch_provider_description: '%{provider} معطّل. ابحث عن هذا الأمان من مزوّد تمكين آخر.'
+      switch_provider_button: التبديل التبديل
+      no_security_provider: مزود الأمن لم يتم تكوينه. لا يمكن البحث عن الأوراق المالية.
+      security_remapped_label: الأمن إعادة رسمها
+      provider_sent: 'أرسل المزوّد: %{ticker}'
+      reset_to_provider: إعادة تعيين إلى المزود
+      reset_confirm_title: إعادة تعيين الأمان إلى المزود؟
+      reset_confirm_body: هذا سيغير الأمن من %{current} العودة إلى %{original} ونقل جميع الصفقات المرتبطة بها.
+      ticker_label: شريط شريط
+      trade_history_entry: '%{qty} أسهم من %{security} في %{price}'
+      total_return_label: إجمالي العائد
+      unknown: مجهول
+      cost_basis_locked_label: يتم تأمين أساس التكلفة
+      cost_basis_locked_description: لن يتم تغيير أساس التكلفة المحدد يدويًا بواسطة المزامنة.
+      unlock_cost_basis: إفتح
+      unlock_confirm_title: فتح أساس التكلفة؟
+      unlock_confirm_body: وهذا سوف يسمح لتحديث أساس التكلفة من قبل مزامنة مزود أو الحسابات التجارية.
+      shares_label: الأسهم
+      book_value_label: القيمة الدفترية
+      market_value_label: القيمة السوقية
+      market_data_label: بيانات السوق
+      market_data_sync_button: تحديث
+      last_price_update: آخر تحديث للسعر
+      syncing: مزامنة...
+      never: أبداً

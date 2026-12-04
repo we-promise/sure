@@ -1,0 +1,53 @@
+ar:
+  chats:
+    demo_banner_title: الوضع التجريبي Active
+    demo_banner_message: 'مجاناً LLM الرموز المميزة مجاملة من Vercel AI البوابة. قد تختلف النتائج لأننا نغير أوزان الطراز في كثير من الأحيان لأغراض الاختبار. ارجع إلى وثائق Vercel لمعرفة
+      أين تذهب محادثاتك!  ⁇ '
+    thinking: التفكير ...
+    ai_busy: بمجرد الانتهاء من مهمة خلفية ، سأدخل مباشرة في رسالتك.
+    reservation:
+      ready_html: لقد أجلت بعض المهام الخلفية حتى أتمكن من الحصول مباشرة على رسالتك. سوف التسلل مرة أخرى في %{countdown} S ، لذلك استمر في الكتابة!
+      busy: مجرد الانتهاء من مهمة خلفية ، ثم أنا كل شيء لك. استمر في الكتابة!
+    worker_unhealthy_warning: AI قد لا يتم تسليم الردود في الوقت الحالي - يبدو أن عامل الخلفية لأسفل أو احتياطيًا. تحقق من أن عامل Sidekiq الخاص بك يعمل.
+    ai_greeting:
+      greeting: مرحباً %{name}-أنا مُجرم ! AIنموذج اللغة الكبيرة التي يمكن أن تساعد في اموالك. لدي حق الوصول إلى الويب وبيانات حسابك.
+      there: هناك.
+      commands_hint_html: يمكنك استخدام <span class="bg-container border border-secondary px-1.5 py-0.5 rounded font-mono text-xs">/</span> للوصول إلى الأوامر
+      questions_intro: 'إليك بعض الأسئلة التي يمكنك طرحها:'
+      evaluate_portfolio: تقييم المحفظة الاستثمارية
+      spending_insights: عرض رؤى الإنفاق
+      unusual_patterns: العثور على أنماط غير عادية
+    chat:
+      edit_chat_title: تحرير عنوان الدردشة
+      delete_chat: احذف الدردشة
+    chat_nav:
+      all_chats: جميع الدردشات
+      start_new_chat: بدء دردشة جديدة
+      edit_chat_title: تحرير عنوان الدردشة
+      delete_chat: احذف الدردشة
+    error:
+      retry: أعد المحاولة
+    destroy:
+      notice: تم حذف الدردشة بنجاح
+    index:
+      chats: دردشات
+      new_chat: دردشة جديدة
+    new:
+      default_title: دردشة جديدة %{timestamp}
+    update:
+      success: تم تحديث الدردشة
+    ai_consent:
+      title: مكّن AI دردشات
+      available_description: AI يمكن للدردشة الإجابة على الأسئلة المالية وتقديم رؤى بناءً على بياناتك. لاستخدام هذه الميزة ، ستحتاج إلى تمكينها بشكل صريح.
+      unavailable_description_html: لاستخدام ال AI مساعد، تحتاج إلى تعيين <code class="bg-surface-inset px-1 py-0.5 rounded font-mono text-xs">OPENAI_ACCESS_TOKEN</code> متغير البيئة
+        أو تكوينه في إعدادات الاستضافة الذاتية من مثيلك.
+      enable_button: مكّن AI دردشات
+      disable_note: تعطيل في أي وقت. هذا يتحول على AI للدردشة والفواتير والبحث عن المستندات ، والتي ترسل رسائلك ومعاملاتك ووثائقك إلى هذه الحالة AI مزود كما هي.
+      family_note: كمسؤول الأسرة، فإنه يتحول أيضا على AI تصنيف وكشف التاجر لعائلتك ، والتي ترسل أسماء المعاملات والمبالغ وأسماء التجار.
+  assistant_messages:
+    assistant_message:
+      assistant_reasoning: الاستدلال المساعد
+    tool_calls:
+      tool_calls: أداة المكالمات
+      function: 'وظيفة:'
+      arguments: 'الحجج:'

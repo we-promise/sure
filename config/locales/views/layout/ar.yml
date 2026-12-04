@@ -1,0 +1,43 @@
+ar:
+  layouts:
+    application:
+      insights: البصائر
+      privacy_mode: بدّل وضع الخصوصية
+      resize_left_sidebar: غيّر حجم الشريط الجانبي للحسابات
+      resize_right_sidebar: غيّر حجم الشريط الجانبي المساعد
+      skip_to_main: تخطي إلى المحتوى الرئيسي
+      release_highlight:
+        title: ما هو الجديد
+        done: حصلت عليه
+      nav:
+        assistant: المساعد
+        bills: الفواتير
+        budgets: الميزانيات
+        home: الرئيسية
+        plan: الخطة
+        portfolio: محفظة
+        reports: التقارير
+        goals: الأهداف
+        transactions: المعاملات
+    auth:
+      existing_account: هل لديك حساب بالفعل؟
+      no_account: هل تستخدم %{product_name} لأول مرة؟
+      sign_in: تسجيل الدخول
+      sign_up: إنشاء حساب
+    shared:
+      footer:
+        privacy_policy: سياسة الخصوصية
+        terms_of_service: شروط الخدمة
+      confirm_dialog:
+        are_you_sure: هل أنت متأكد؟
+        cannot_be_undone: ولا يمكن التراجع عن هذا الإجراء.
+        confirm: أكّد
+      notification_tray:
+        download_complete: اكتمل التنزيل
+        download_failed: فشل التنزيل. من فضلك حاول مرة أخرى.
+        download_location: الملف موجود في مجلد التنزيلات.
+        order_save_failed: تعذّر حفظ الترتيب الجديد. تحقّق من اتصالك وأعد تحميل الصفحة.
+    trial:
+      open_demo: افتح العرض التوضيحي
+      data_deleted_in_days: تُحذَف البيانات بعد %{days} يومًا
+      contribute: ساهم

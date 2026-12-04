@@ -1,0 +1,50 @@
+ar:
+  invitations:
+    accept_choice:
+      create_account: إنشاء حساب جديد
+      existing_account_hint: هل لديك حساب بالفعل؟ لا يمكن للحسابات الحالية الانضمام إلى أسرة أخرى من خلال دعوة.
+      joined_household: لقد انضممت إلى الأسرة.
+      message: '%{inviter} وقد دعاك للانضمام كما %{role}.'
+      title: انضم إلينا %{family}
+    bulk_create:
+      download: تحميل التقرير
+      errors:
+        email_not_queued: تم حفظ الدعوة ، لكن تعذر وضع البريد الإلكتروني في قائمة الانتظار. قم بإزالته وحاول مرة أخرى.
+        processing_failed: تعذرت معالجة الدعوة. تحقق من وجود دعوة معلقة قبل إعادة المحاولة.
+      invalid_role: لا يمكن إرسال الدعوات الجماعية إلا للأعضاء والضيوف.
+      invite_more: دعوة المزيد
+      no_emails: أدخل عنوان بريد إلكتروني واحد على الأقل.
+      status:
+        invalid: لم أتمكن من دعوة
+        link_only: جاهز للمشاركة
+        sent: أرسلت الدعوة
+      summary: '%{sent} أرسلت، %{link_only} على استعداد للمشاركة، %{invalid} فشلت.'
+      title: نتائج الدعوة
+      too_many: يمكنك دعوة ما يصل إلى %{max} الناس في وقت واحد. الرجاء إرسال أقل.
+    bulk_new:
+      emails_label: عناوين البريد الإلكتروني
+      emails_placeholder: أدخل عناوين البريد الإلكتروني مفصولة بفواصل أو أسطر جديدة
+      role_guest: ضيف
+      role_label: الدور
+      role_member: عضو
+      submit: إرسال الدعوات
+      subtitle: دعوة العديد من الناس للانضمام الخاص بك %{moniker} حساب على %{product_name}
+      title: دعوة أشخاص متعددين
+    create:
+      failure: تعذر إرسال الدعوة
+      own_email: لا يمكنك دعوة نفسك.
+      success: تم إرسال الدعوة بنجاح
+    destroy:
+      failure: كانت هناك مشكلة في إزالة الدعوة.
+      not_authorized: أنت غير مخول لإدارة الدعوات.
+      success: تمت إزالة الدعوة بنجاح.
+    new:
+      email_label: عنوان البريد الإلكتروني
+      email_placeholder: أدخل عنوان البريد الإلكتروني
+      role_admin: مدير البرنامج
+      role_guest: ضيف
+      role_label: الدور
+      role_member: عضو
+      submit: إرسال دعوة
+      subtitle: إرسال دعوة للانضمام إلى الخاص بك %{moniker} حساب على %{product_name}
+      title: دعوة شخص ما

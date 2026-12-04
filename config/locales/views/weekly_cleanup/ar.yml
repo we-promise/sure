@@ -1,0 +1,21 @@
+ar:
+  weekly_cleanup:
+    chat_title: تنظيف أسبوعي - أسبوع من %{date}
+    intro: ها هو تقرير التنظيف الأسبوعي الخاص بك لقد وجدت %{count} منطقة (مناطق) تستحق نظرة - كل شيء أدناه للقراءة فقط ؛ لم يتغير شيء.
+    clean: لا شيء لتنظيف هذا الأسبوع - الكتب تبدو مرتبة.
+    outro: الرد هنا إذا كنت ترغب في حفر في أي من هذه - يمكنني مساعدتك في تصنيف أو دمج التجار أو مراجعة التكرارات.
+    detectors:
+      uncategorized_transactions:
+        heading: المعاملات غير المصنفة (أكثر من 7 أيام)
+      stale_imports:
+        heading: واردات قديمة أو فاشلة
+      provider_data_gaps:
+        heading: مشاكل مزامنة المزود (الماضي 7 أيام)
+      missing_merchant_info:
+        heading: المعاملات في عداد المفقودين معلومات التاجر (الماضي 7 أيام)
+      duplicate_imported_entries:
+        heading: الإدخالات المستوردة المحتملة المكررة (الماضي 30 يوما)
+      missing_context:
+        heading: نفقات أكبر بدون ملاحظات أو إيصالات (أكثر من 7 أيام)
+      merchant_duplicates:
+        heading: التاجر إلغاء الازدواجية ⁇  %{total} التجار، %{clusters} مجموعات مكررة (%{coverage}النسبة المئوية المجمعة)

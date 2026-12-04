@@ -1,0 +1,151 @@
+ar:
+  providers:
+    fio:
+      name: فيو بانكا
+      description: مزامنة حساب فيو بنكا مع قراءة فقط API رمز مميز
+  family:
+    fio:
+      create_fio_item:
+        default_name: فيو بنكا اتصال
+  fio_item:
+    errors:
+      account_processing_failed: تعذّر مزامنة حساب Fio
+      account_mismatch: ينتمي هذا الرمز المميز إلى حساب Fio مختلف عن الحساب الذي تتم مزامنته بالفعل. أضفه كاتصال منفصل بدلاً من ذلك.
+      account_sync_schedule_failed: تعذر جدولة مزامنة حساب Fio
+      statement_too_large: يحتوي البيان على معاملات أكثر مما يقدمه Fio في طلب واحد. انقل تاريخ بدء المزامنة إلى الأمام وتزامن مرة أخرى.
+      statement_fetch_failed: تعذر جلب البيان من Fio
+      history_locked: رفض فيو هذه الفترة بيان. فتح التاريخ الكامل للحساب في الخدمات المصرفية عبر الإنترنت تحت إعدادات  ⁇  APIثم مزامنة مرة أخرى في غضون 10 دقائق.
+      sync_failed: تعذّر مزامنة اتصال Fio
+    sync:
+      status:
+        importing: واستورد البيان من فيو ...
+        checking_setup: جاري التحقق من إعدادات الحساب...
+        needs_setup:
+          one: 1 حساب يحتاج الإعداد...
+          other: '%{count} الحسابات تحتاج إلى إعداد...'
+          zero: '%{count} الحسابات تحتاج إلى إعداد...'
+          two: '%{count} الحسابات تحتاج إلى إعداد...'
+          few: '%{count} الحسابات تحتاج إلى إعداد...'
+          many: '%{count} الحسابات تحتاج إلى إعداد...'
+        processing: معالجة المعاملات...
+        calculating: '...حساب الأرصدة'
+    sync_status:
+      no_accounts: لم يتم العثور على حساب حتى الآن
+      all_synced:
+        one: تمت مزامنة حساب واحد
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      partial: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+  fio_items:
+    account_types:
+      depository: الحساب الجاري أو حساب التوفير
+      loan: القرض أو الرهن العقاري أو السحب على المكشوف
+    provider_panel:
+      default_connection_name: فيو بنكا اتصال
+      add_connection: إضافة اتصال Fio Banka
+      update_connection: تحديث الاتصال
+      connection_name_label: اسم الاتصال
+      connection_name_placeholder: حسابي فيو
+      token_label: API الرمز المميز (قراءة فقط)
+      token_placeholder: الصق رمز 64 حرفًا
+      keep_token_placeholder: اتركه فارغاً للاحتفاظ بالرمز الموجود
+      sync_start_date_label: معاملات الاستيراد من
+      sync_start_date_hint: يخدم Fio آخر 90 يومًا دون إذن إضافي. لأي شيء أقدم ، افتح التاريخ الكامل للحساب في الخدمات المصرفية عبر الإنترنت ضمن الإعدادات  ⁇  API (رمز قفل) - يفتح نافذة
+        مدتها 10 دقائق - ويتزامن أثناءها.
+      one_account_notice: يصل رمز مميز واحد إلى حساب Fio واحد ، لذا أضف اتصالًا لكل حساب تريد تتبعه. يمكن استخدام الرمز المميز مرة واحدة كل 30 ثانية ؛ يتم التقاط المزامنة التي تصل عاجلاً
+        بواسطة الحساب التالي.
+      connected_account: الحساب المتصل
+      no_account_yet: لا يوجد حساب حتى الآن - تكتشف المزامنة الأولى الحساب الذي يصل إليه هذا الرمز المميز.
+      account_needs_setup: غير مرتبط بحساب مؤكد حتى الآن.
+      requires_update: رمز جديد مطلوب
+      requires_update_notice: رفض Fio هذا الرمز المميز. الرموز صالحة لمدة تصل إلى 180 يومًا ما لم يتم تمديدها تلقائيًا في كل تسجيل دخول مصرفي ، لذلك قم بإنشاء رمز جديد للقراءة فقط ضمن
+        الإعدادات  ⁇  API ولصقه أدناه.
+      last_synced: مزامن %{timestamp} منذ
+      never_synced: لم تتم مزامنته أبداً
+      syncing: مزامنة...
+      sync: مزامنة
+      setup_accounts: حساب الإعداد
+      disconnect: اقطع الاتصال
+      disconnect_confirm: هل أنت متأكد من أنك تريد قطع الاتصال %{name}?
+    create:
+      success: تم حفظ اتصال Fio Banka.
+      token_required: لصق ال API الرمز المميز من الخدمات المصرفية عبر الإنترنت Fio.
+    update:
+      success: تم تحديث اتصال Fio Banka.
+    destroy:
+      success: جدولة اتصال بنك فيو للحذف.
+      unlink_failed: تعذّر فصل اتصال Fio banka
+    select_accounts:
+      title: اربط حساب Fio الخاص بك
+      description: يصل هذا الرمز المميز إلى حساب واحد. اختر كيف يجب تتبعه في Sure.
+      account_type_label: نوع الحساب
+      awaiting_first_sync: لم يبلغ Fio عن الحساب لهذا الرمز المميز حتى الآن. قم بتشغيل مزامنة وارجع.
+      already_linked: حساب هذا الاتصال مرتبط بالفعل بحساب Sure.
+      sync_now: مزامنة الآن
+      no_credentials_configured: اضبط Fio banka في إعدادات المزود أولاً.
+      cancel: إلغاء
+      link_account: حساب الرابط
+    link_accounts:
+      success: ربط حساب Fio الخاص بك إلى %{account_name}.
+      no_account_found: لم يتم العثور على حساب Fio غير مرتبط لهذا الاتصال.
+      no_credentials_configured: اضبط Fio banka في إعدادات المزود أولاً.
+      unsupported_account_type: لا يدعم Fio نوع الحساب هذا.
+      link_failed: لا يمكن ربط الحساب.
+    select_existing_account:
+      title: حساب لينك فيو إلى %{account_name}
+      description: قم بتوصيل الحساب الذي يصل إليه هذا الرمز المميز بالحساب الذي اخترته.
+      awaiting_first_sync: لم يبلغ Fio عن الحساب لهذا الرمز المميز حتى الآن. قم بتشغيل مزامنة وارجع.
+      already_linked: حساب هذا الاتصال مرتبط بالفعل بحساب Sure.
+      sync_now: مزامنة الآن
+      no_credentials_configured: اضبط Fio banka في إعدادات المزود أولاً.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      cancel: إلغاء
+      link_account: حساب الرابط
+    link_existing_account:
+      success: ربط حساب Fio الخاص بك إلى %{account_name}.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      fio_account_already_linked: حساب Fio هذا مرتبط بالفعل.
+      no_account_selected: لم يكن هناك حساب Fio متاح للربط.
+      unsupported_account_type: يمكن لـ Fio فقط مزامنة حسابات النقد والقروض.
+    setup_accounts:
+      title: اربط حساب Fio الخاص بك
+      subtitle: اختر كيف يجب أن يظهر الحساب الذي يصل إليه هذا الرمز المميز في Sure.
+      choose_account_type: اختر نوع الحساب
+      choose_account_type_description: تخطي ذلك إذا كنت لا تريد تتبع هذا الحساب.
+      account_type_label: نوع الحساب
+      account_types:
+        skip: تخطي
+      create_account: إنشاء حساب
+      awaiting_first_sync: لم يتم العثور على حساب حتى الآن
+      awaiting_first_sync_description: يقوم Fio بالإبلاغ عن الحساب فقط في بيان ، لذلك يظهر بعد المزامنة الناجحة الأولى.
+      sync_now: مزامنة الآن
+      nothing_to_setup: لا شيء لإعداد
+      account_already_handled: تم بالفعل ربط حساب هذا الاتصال أو تخطيه.
+      close: إغلاق
+      cancel: إلغاء
+    complete_account_setup:
+      success: تم الإنشاء %{account_name}.
+      skipped: تم تخطي حساب Fio.
+      no_account: لم يكن هناك حاجة إلى إنشاء حساب Fio.
+      unsupported_account_type: لا يدعم Fio نوع الحساب هذا.
+      creation_failed: تعذر إنشاء الحساب المؤكد.
+    fio_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      syncing: المزامنة
+      requires_update: رمز جديد مطلوب
+      error: خطأ
+      status_with_summary: مزامن %{timestamp} منذ  ⁇  %{summary}
+      status_never: لم تتم مزامنته أبداً
+      delete: حذف
+      requires_update_title: رمز جديد مطلوب
+      requires_update_description: رفض Fio الرمز المميز لهذا الاتصال. إنشاء رمز جديد للقراءة فقط ضمن الإعدادات  ⁇  API في الخدمات المصرفية عبر الإنترنت.
+      update_token: تحديث الرمز المميز
+      setup_needed: إعداد الحساب مطلوب
+      setup_description: الحساب الذي يصل إليه هذا الرمز المميز غير مرتبط بحساب Sure بعد.
+      setup_action: حساب الإعداد
+      no_accounts_title: لا يوجد حساب مستورد حتى الآن
+      no_accounts_description: يقوم Fio بالإبلاغ عن الحساب فقط في بيان ، لذلك يظهر بعد المزامنة الناجحة الأولى.
+      sync_now: مزامنة الآن

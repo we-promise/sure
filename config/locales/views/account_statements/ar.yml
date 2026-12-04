@@ -1,0 +1,125 @@
+ar:
+  account_statements:
+    account_tab:
+      coverage_title: تغطية البيان
+      coverage_description: الأشهر التاريخية مدعومة بالبيانات التي تم تحميلها والتحقق من الرصيد.
+      coverage_range: '%{start} - %{end}'
+      empty: لا توجد بيانات مرتبطة بهذا الحساب حتى الآن.
+      open_inbox: علبة الوارد
+      statements_title: البيانات
+      year_label: سنة التغطية
+    balance:
+      unknown: مجهول
+    coverage:
+      status:
+        ambiguous: مبهمة
+        covered: مغطى
+        duplicate: مكررة
+        mismatched: غير متطابق
+        missing: مفقود
+        not_expected: غير متوقع
+    create:
+      duplicates:
+        one: تم تخطي 1 بيان مكرر.
+        other: '%{count} تم تخطي البيانات المكررة.'
+        zero: '%{count} تم تخطي البيانات المكررة.'
+        two: '%{count} تم تخطي البيانات المكررة.'
+        few: '%{count} تم تخطي البيانات المكررة.'
+        many: '%{count} تم تخطي البيانات المكررة.'
+      invalid_file_type: رفع a PDF, CSVأو، أو XLSX بيان تحت حد الحجم.
+      no_files: حدد ملف بيان واحد على الأقل.
+      success:
+        one: 1 بيان تحميل.
+        other: '%{count} تم رفع البيانات.'
+        zero: '%{count} تم رفع البيانات.'
+        two: '%{count} تم رفع البيانات.'
+        few: '%{count} تم رفع البيانات.'
+        many: '%{count} تم رفع البيانات.'
+    destroy:
+      failure: تعذّر حذف البيان.
+      success: حذف البيان.
+    form:
+      account_upload: رفع بيان
+      files_hint: PDF, CSVأو، أو XLSX. %{max_size}MB ماكس لكل ملف.
+      files_label: ملفات البيان
+      inbox_upload: ارفع
+      period_hint: بالتأكيد يقرأ الفترة من PDF عندما يذكر واحدًا ، أو من تاريخ في اسم الملف (مثل 2026-04). يمكنك أيضًا تعيينه على البيان.
+    index:
+      account_label: الحساب
+      confidence: '%{confidence} مباراة'
+      empty_linked: لا توجد بيانات مرتبطة حتى الآن.
+      empty_unmatched: صندوق البريد الوارد واضح.
+      leave_unmatched: ترك لا مثيل لها
+      linked_title: البيانات المرتبطة
+      no_suggestion: لا يوجد اقتراح
+      storage_used: التخزين المستخدمة
+      title: بيان المدفن
+      unmatched_title: صندوق الوارد غير المطابق
+      upload_description: قم بتحميل البيانات إلى صندوق الوارد ، أو اختر حسابًا للارتباط على الفور.
+      upload_title: تحميل البيانات
+    link:
+      no_account: اختر حساب قبل ربط هذا البيان.
+      success: بيان مرتبط إلى %{account}.
+    period:
+      unknown: الفترة غير معروفة
+    reconciliation:
+      checks:
+        closing_balance: الرصيد الختامي
+        opening_balance: الرصيد الافتتاحي
+        period_movement: حركة الفترة
+        unknown_check: تحقق مجهول
+      matched: المتطابقة
+      mismatched: غير متطابق
+      unavailable: لم يتم التحقق
+    reject:
+      success: بيان المباراة مرفوض
+    show:
+      account_label: الحساب
+      account_last4_hint: الحساب الأخير 4
+      account_name_hint: اسم الحساب تلميح
+      closing_balance: الرصيد الختامي
+      currency: العملة
+      delete: حذف
+      difference: الفرق
+      download: تحميل
+      institution_name_hint: تلميح المؤسسة
+      ledger_amount: دفتر الأستاذ بالتأكيد
+      linked_to: مرتبط بـ %{account}.
+      linking_title: رابط الحساب
+      link_suggestion: اقتراح وصلة
+      metadata_title: بيان البيانات الوصفية
+      no_suggestion: لا يوجد حساب حتى الآن.
+      opening_balance: الرصيد الافتتاحي
+      period_end_on: نهاية الفترة
+      period_start_on: بداية الفترة
+      reconciliation_title: المصالحة
+      reconciliation_unavailable: إضافة فترة البيان وفتح أو إغلاق الرصيد، ثم تأكد من أن لديه تاريخ التوازن لتلك التواريخ.
+      reject: ارفض
+      save: احفظ البيان
+      statement_amount: بيان
+      suggested_account: الحساب المقترح هو %{account} (%{confidence} الثقة).
+      title: بيان
+      unlink: فك الارتباط
+      unmatched_account: صندوق الوارد غير المطابق
+      unknown_value: مجهول
+    status:
+      linked: لينكد
+      rejected: مرفوضة
+      unmatched: لا مثيل لها
+    table:
+      account: الحساب
+      actions: الإجراءات المتخذة
+      download: تحميل
+      edit: تعديل
+      file: ملف
+      link_suggestion: اقتراح وصلة
+      period: الفترة
+      reconciliation: المصالحة
+      reject: رفض الاقتراح
+      suggestion: إقتراحات
+      unlink: فك الارتباط
+      view: عرض
+    unlink:
+      success: انتقل البيان مرة أخرى إلى صندوق الوارد الذي لا مثيل له.
+    update:
+      success: تم تحديث البيان.

@@ -1,0 +1,9 @@
+ar:
+  sure_import:
+    preflight:
+      missing_reference: خط %{line} %{type} مراجع مفقودة %{field} %{value}.
+      skipped_missing_reference: خط %{line} %{type} مراجع مفقودة %{field} %{value}. سيتم تخطيها أثناء الاستيراد.
+      skipped_missing_merchant_reference: خط %{line} %{type} إشارة إلى التاجر (%{value}) التي لا يتم تضمينها في هذا التصدير. يمكن أن يحدث هذا مع التصدير الذي تم إجراؤه قبل إضافة التجار
+        المعينين من قبل المزود إلى صادرات Sure. سوف تستورد بدون ذلك التاجر.
+      skipped_unnamed_recurring: خط %{line} %{type} ليس له اسم ومراجع التاجر (%{value}) التي لا يتم تضمينها في هذا التصدير. سيتم تخطيها أثناء الاستيراد.
+      provider_merchant_diff: خط %{line} المزودتاجر %{name} موجود بالفعل مع مختلف %{fields}. سيتم الاحتفاظ التاجر الحالي.
