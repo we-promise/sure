@@ -30,6 +30,15 @@ class MoveFamilyDocumentStatementLinksIntoMetadata < ActiveRecord::Migration[8.1
   def down
     add_reference :family_documents, :account_statement, type: :uuid, index: true,
                   foreign_key: { on_delete: :cascade }
+
+    # Main's document search hides a processed PDF without this link. A statement deleted since
+    # leaves the column empty.
+    execute <<~SQL.squish
+      UPDATE family_documents
+      SET account_statement_id = statements.id
+      FROM account_statements AS statements
+      WHERE statements.id::text = family_documents.metadata->>'account_statement_id'
+    SQL
   end
 
   private
