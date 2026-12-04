@@ -78,6 +78,25 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("250"), hanafi.zakat_due.amount
   end
 
+  test "records older than the window estimate the year start instead of reporting missing history" do
+    account = private_account(owner: @admin)
+    set_balance(account, @as_of - 900, 10_000)
+    only_accounts(account)
+
+    codes = Zakat::Calculator.new(@admin, as_of: @as_of).compute.warnings.map(&:code)
+    assert_includes codes, :hawl_start_estimated
+    assert_not_includes codes, :missing_history
+  end
+
+  test "records that start inside the window report missing history" do
+    account = private_account(owner: @admin)
+    set_balance(account, @as_of - 400, 10_000)
+    only_accounts(account)
+
+    codes = Zakat::Calculator.new(@admin, as_of: @as_of).compute.warnings.map(&:code)
+    assert_includes codes, :missing_history
+  end
+
   test "recorded payments reduce what remains" do
     account = private_account(owner: @admin)
     set_balance(account, @as_of - 400, 10_000)

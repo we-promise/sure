@@ -3,7 +3,7 @@
 # (even an old one) changes the answer once the account sync finishes.
 class Zakat::Calculator
   LOW_CONFIDENCE = %i[unclassified_asset unclassified_receivable needs_price missing_installment missing_fx].freeze
-  MEDIUM_CONFIDENCE = %i[approx_fx stale_metal_price missing_history syncing].freeze
+  MEDIUM_CONFIDENCE = %i[approx_fx stale_metal_price missing_history hawl_start_estimated syncing].freeze
   WEIGHED_CATEGORIES = %w[gold_jewelry gold_savings silver].freeze
 
   def initialize(user, as_of: Date.current, madhab: nil)
@@ -47,7 +47,13 @@ class Zakat::Calculator
     if !@policy.combine_gold_silver? && day_values.values.any? { |dv| dv.silver_base.positive? }
       outcomes << run_engine(day_values) { |date, dv| [ dv.silver_base, @nisab.nisab(:silver, date) ] }
     end
-    outcomes.flat_map(&:warnings).each { |code| warnings << warning(code) }
+    # The engine only sees the window it is given. When the records reach back
+    # further, a year starting on the window's first day is an estimate, not
+    # missing history.
+    outcomes.flat_map(&:warnings).uniq.each do |code|
+      code = :hawl_start_estimated if code == :missing_history && !ledger.warnings.include?(:missing_history)
+      warnings << warning(code, "R4")
+    end
 
     build(status: nil, today: today, day_values: day_values, warnings: warnings, outcomes: outcomes)
   end
