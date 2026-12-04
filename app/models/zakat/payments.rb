@@ -33,15 +33,17 @@ module Zakat
       amount = BigDecimal(amount.to_s)
       raise ArgumentError, "Zakat payment must be greater than zero" unless amount.positive?
 
-      entry = Entry.transaction do
-        account.entries.create!(
-          date: date,
-          name: CATEGORY_NAME,
-          amount: amount,
-          currency: account.currency,
-          entryable: Transaction.new(category: find_or_create_category!)
-        )
-      end
+      # Created first and outside any transaction: on a concurrent insert the
+      # rescue in find_or_create_category! needs a usable connection.
+      zakat_category = find_or_create_category!
+
+      entry = account.entries.create!(
+        date: date,
+        name: CATEGORY_NAME,
+        amount: amount,
+        currency: account.currency,
+        entryable: Transaction.new(category: zakat_category)
+      )
 
       entry.sync_account_later
       entry
