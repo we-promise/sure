@@ -706,6 +706,12 @@ class TradeTest < ActiveSupport::TestCase
       buy
     end
 
+    test "a blank activity label means no label" do
+      trade = Trade.new(investment_activity_label: "")
+
+      assert_nil trade.investment_activity_label
+    end
+
     test "label_for_side follows the side for Buy, Sell and a missing label, and keeps any other activity" do
       trade = Trade.new(investment_activity_label: "Buy")
       assert_equal "Sell", trade.label_for_side(sell: true)
