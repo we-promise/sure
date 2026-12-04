@@ -1,0 +1,46 @@
+# frozen_string_literal: true
+
+class CoverflexItem::AccountFlow < ProviderItem::AccountFlow
+  def self.cache_sensitive_params
+    %i[session_blob]
+  end
+
+  private
+
+    def provider_error_class
+      Provider::Coverflex::Error
+    end
+
+    def resolve_item(id)
+      items = family.coverflex_items.active.with_credentials.ordered
+      id.present? ? items.find_by(id: id) : items.first if items.one? || id.present?
+    end
+
+    def fetch_accounts
+      item.coverflex_accounts.map do |account|
+        {
+          id: account.account_id,
+          name: account.name,
+          currency: account.currency,
+          current_balance: account.current_balance,
+          raw_payload: account.raw_payload
+        }
+      end
+    end
+
+    def provider_account_snapshot_changed?(coverflex_account, account_data)
+      coverflex_account.raw_payload.to_h.deep_stringify_keys != account_data[:raw_payload].to_h.deep_stringify_keys
+    end
+
+    def upsert_provider_account!(account_id, account_data)
+      coverflex_account = item.coverflex_accounts.find_or_initialize_by(account_id: account_id.to_s)
+      coverflex_account.assign_attributes(
+        name: account_data[:name],
+        currency: account_data[:currency],
+        current_balance: account_data[:current_balance],
+        raw_payload: account_data[:raw_payload]
+      )
+      coverflex_account.save!
+      coverflex_account
+    end
+end

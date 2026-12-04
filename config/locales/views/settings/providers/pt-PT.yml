@@ -57,6 +57,7 @@ pt-PT:
         lunchflow: Ligue 20 mil+ bancos de 40+ países (RU, UE, EUA e mais!)
         redbark: Sincronize contas bancárias australianas através do open banking Redbark.
         enable_banking: Sincronize contas bancárias europeias através do open banking PSD2.
+        coverflex: Sincronize o saldo e os movimentos do cartão refeição Coverflex.
         coinstats: Acompanhe toda a sua carteira de criptomoedas em carteiras e exchanges.
         wise: Sincronize automaticamente os seus saldos multi-moeda Wise e transferências internacionais.
         mercury: Sincronize automaticamente as suas contas bancárias empresariais Mercury.

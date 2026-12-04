@@ -1,0 +1,36 @@
+---
+pt-PT:
+  coverflex_items:
+    default_connection_name: Saldo de Refeição Coverflex
+    sync_status:
+      no_accounts: Ainda não foi encontrada uma carteira de refeição
+      requires_update: Sessão Coverflex expirada — volte a ligar nas definições do fornecedor
+      all_linked:
+        one: 1 carteira de refeição ligada
+        other: "%{count} carteiras de refeição ligadas"
+      partial: "%{linked} ligadas, %{unlinked} precisam de configuração"
+    syncer:
+      credentials_invalid: A sessão Coverflex expirou. Volte a ligar nas definições do fornecedor.
+      failed: A sincronização falhou. Tente novamente ou contacte o suporte.
+      import_failed: Falha ao importar dados da Coverflex.
+      importing_accounts: A importar a carteira de refeição Coverflex...
+      checking_account_configuration: A verificar a configuração da conta...
+      processing_transactions: A processar transações...
+      calculating_balances: A calcular saldos...
+      accounts_need_setup:
+        one: "%{count} carteira de refeição precisa de configuração..."
+        other: "%{count} carteiras de refeição precisam de configuração..."
+      account_processing_failed:
+        one: "Falha ao processar %{count} conta Coverflex."
+        other: "Falha ao processar %{count} contas Coverflex."
+      account_sync_failed:
+        one: "Não foi possível agendar a sincronização de %{count} conta Coverflex."
+        other: "Não foi possível agendar a sincronização de %{count} contas Coverflex."
+      balances_failed: "Não foi possível atualizar o saldo de %{count} contas"
+      accounts_failed:
+        one: "Importação Coverflex: falha ao atualizar %{count} conta"
+        other: "Importação Coverflex: falha ao atualizar %{count} contas"
+      import_failed_with_error: "Importação Coverflex: %{error}"
+      transactions_failed:
+        one: "Importação Coverflex: falha ao obter transações de %{count} conta"
+        other: "Importação Coverflex: falha ao obter transações de %{count} contas"
