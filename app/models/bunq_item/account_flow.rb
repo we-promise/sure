@@ -33,6 +33,21 @@ class BunqItem::AccountFlow < ProviderItem::AccountFlow
     super(account: account, provider_account_id: bunq_account_id || provider_account_id)
   end
 
+  # A cancelled or not-yet-accepted monetary account cannot hold money, so the
+  # setup dialog must not offer it — and a stale form must not link it either.
+  def unlinked_provider_accounts
+    super.merge(BunqAccount.linkable)
+  end
+
+  def complete_setup!(account_types:, account_subtypes: {})
+    linkable_ids = item.provider_accounts.merge(BunqAccount.linkable).pluck(:id).map(&:to_s)
+
+    super(
+      account_types: account_types.slice(*linkable_ids),
+      account_subtypes: account_subtypes.slice(*linkable_ids)
+    )
+  end
+
   # The wizard opens on the accounts a sync imported, so opening it asks for one.
   def preload_payload
     import_accounts_from_api
