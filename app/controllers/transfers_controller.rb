@@ -102,11 +102,20 @@ class TransfersController < ApplicationController
     # Confirming or rejecting rewrites the kind of both legs
     return unless require_account_permission!(inflow_account, redirect_path: transactions_url)
 
-    Transfer.transaction do
-      update_transfer_status
-      update_transfer_fees_and_amount
-      update_transfer_details
-      update_investment_contribution
+    begin
+      # The transfer row before any leg, the order unlinking, confirm! and
+      # Entry#unsplit! take them in, so an edit racing an unlink cannot deadlock.
+      @transfer.with_edit_lock do
+        update_transfer_status
+        update_transfer_fees_and_amount
+        update_transfer_details
+        update_investment_contribution
+      end
+    rescue Transfer::Removed
+      return redirect_after_unsaved_update(t(".removed"))
+    rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
+      Rails.logger.error("Failed to update transfer #{@transfer.id}: #{e.message}")
+      return redirect_after_unsaved_update(t(".busy"))
     end
 
     @view_ctx = view_ctx_from_referer
@@ -248,8 +257,15 @@ class TransfersController < ApplicationController
       @view_ctx = view_ctx_from_referer
       # Locked, so a confirmation landing meanwhile cannot change what the
       # rejection undoes after the response was chosen.
-      in_place = @transfer.with_lock do
-        rejection_redraws_in_place?.tap { @transfer.reject! }
+      begin
+        in_place = @transfer.with_edit_lock do
+          rejection_redraws_in_place?.tap { @transfer.reject! }
+        end
+      rescue Transfer::Removed
+        return redirect_after_unsaved_update(t(".removed"))
+      rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
+        Rails.logger.error("Failed to reject transfer #{@transfer.id}: #{e.message}")
+        return redirect_after_unsaved_update(t(".busy"))
       end
 
       respond_to do |format|
@@ -375,6 +391,13 @@ class TransfersController < ApplicationController
       params.require(:transfer).permit(:notes, :status, :category_id, :amount, :source_fee_amount, :destination_fee_amount, :investment_contribution)
     end
 
+    def redirect_after_unsaved_update(alert)
+      respond_to do |format|
+        format.html { redirect_back_or_to transactions_url, alert: alert }
+        format.turbo_stream { stream_redirect_back_or_to transactions_url, alert: alert }
+      end
+    end
+
     def update_transfer_status
       if transfer_update_params[:status] == "rejected"
         @transfer.reject!
@@ -420,7 +443,9 @@ class TransfersController < ApplicationController
       current_destination_fee = @transfer.derived_destination_fee_amount
       source_fee_changed = new_source_fee.present? && new_source_fee.to_d != current_source_fee
       dest_fee_changed = new_destination_fee.present? && new_destination_fee.to_d != current_destination_fee
-      amount_changed = new_amount.present? && new_amount.to_d != @transfer.amount.to_d
+      # A split part's amount belongs to the split: changing it here would make
+      # the parts stop adding up to the parent.
+      amount_changed = new_amount.present? && new_amount.to_d != @transfer.amount.to_d && !split_part_leg?
 
       return unless amount_changed || source_fee_changed || dest_fee_changed
 
@@ -457,6 +482,10 @@ class TransfersController < ApplicationController
       end
 
       @transfer.save!
+    end
+
+    def split_part_leg?
+      [ @transfer.outflow_transaction, @transfer.inflow_transaction ].any? { |transaction| transaction.entry.split_child? }
     end
 
     def update_fee_transaction(account:, old_fee:, new_fee:, name:)

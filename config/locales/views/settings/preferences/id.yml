@@ -66,3 +66,5 @@ id:
         preview:
           title: "Aktifkan fitur pratinjau"
           description: "Ikut serta dalam fitur yang sedang dikembangkan dengan tag pratinjau atau canary."
+        show_balance_updates: "Pembaruan saldo tersinkronisasi"
+        show_balance_updates_hint: "Selalu tampilkan saldo harian yang dicatat oleh sinkronisasi bank di aktivitas rekening tertaut"

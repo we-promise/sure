@@ -41,6 +41,7 @@ id:
       description: Ubah entri pembagian untuk transaksi ini.
       submit: Perbarui Pembagian
       not_split: Transaksi ini tidak dibagi.
+      part_transferred: "Sebagian dari transaksi yang dibagi ini tertaut sebagai transfer. Hapus transfer tersebut sebelum Anda mengedit atau membatalkan pembagian."
     update:
       success: Pembagian berhasil diperbarui
     child:
