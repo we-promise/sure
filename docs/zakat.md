@@ -4,12 +4,14 @@ Sure works out the zakat each user owes on the accounts they can see, from the
 balances already in the app. It follows the Shafi'i school by default, and the
 Hanafi school is one click away.
 
-Every rule the calculation applies comes from published fatwas and official
-references: the Palestinian Supreme Fatwa Council, the Jordanian General Iftaa
-Department, Egypt's Dar al-Ifta, the International Islamic Fiqh Academy and the
+Each rule the calculation applies names its sources: fatwas and references from
+bodies such as the Palestinian Supreme Fatwa Council, the Jordanian General Iftaa
+Department, Egypt's Dar al-Ifta and the International Islamic Fiqh Academy, and the
 classical books of each school. Each figure on the page carries the id of its rule
-(R1–R27), and each rule names its sources (see Rules and Sources below). Where the scholars differ, the app follows the school the user
-picked and says which opinion it took.
+(R1–R27); see Rules and Sources below. Some sources are cited by name and have not
+yet been checked against the original text; the Sources section says which. Where
+the scholars differ, the app follows the school the user picked and says which
+opinion it took.
 
 The app applies these rulings to the user's records; it does not issue new ones.
 For a situation the rules below do not cover, the page points the user to a scholar.
@@ -278,9 +280,107 @@ rebuilds them.
 | 3 | Wealth grows from 40,000 to 60,000 mid-year | ₪1,500 due | ₪1,000 due + ₪500 optional |
 | 4 | Gold price rises and pushes nisab above wealth | ₪875 due | year restarts |
 | 5 | A credit card debt pulls wealth below nisab | no zakat | ₪1,250 due |
-| 6 | Same as 3 with a Gregorian year | ₪1,546 due (2.577%) | ₪1,030 due + ₪515 optional |
+| 6 | Same as 3 with a Gregorian year | ₪1,546.20 due (2.577%) | ₪1,030.80 due + ₪515.40 optional |
 
 Use the madhab switch on the page to compare the two answers for the same household.
+
+## Edge-case coverage
+
+The team listed 51 edge cases (E1–E51) while researching. Each row says what the app actually does and which rule from the Rules table covers it; "—" marks behaviour that is technical rather than a ruling.
+
+✅ 42 handled · 🟡 7 handled with a stated limit · ❌ 2 not handled.
+
+**Hawl and nisab**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E1 | Wealth never reaches nisab | Below nisab; no hawl starts. The page shows how far below. | R1 | ✅ |
+| E2 | Wealth reaches nisab for the first time mid-year | The hawl starts on the first day the base reaches nisab; the due date is shown. | R1, R4 | ✅ |
+| E3 | Wealth dips below nisab mid-year, then recovers | Hanafi: the dip is ignored. Shafi'i: the hawl restarts from the recovery. Scenario 1. | R6, R7 | ✅ |
+| E4 | Zakatable wealth reaches zero mid-year | The hawl restarts under both presets. Scenario 2. | R6, R7 | ✅ |
+| E5 | New money arrives during the year | Hanafi: joins the year. Shafi'i: due on the lowest base; the rest is an optional early payment. Scenario 3. | R6, R7, R25 | ✅ |
+| E6 | Existing money grows with profit | The growth is in the daily balance and follows the same year. | R6, R7 | ✅ |
+| E7 | The gold price moves nisab during the year | Nisab is checked against each day's price. Scenario 4. | R1, R6, R7 | ✅ |
+| E8 | Wealth equals nisab exactly | Zakat is due (at or above nisab). | R1 | ✅ |
+| E9 | Length of the Hijri year | Fixed at 354 days; moon sighting is not modelled. | R4 | 🟡 |
+| E10 | Counting by the Gregorian year | 365 days at 2.577%. Scenario 6. | R3 | ✅ |
+| E11 | More than one year passed without paying | Only the latest completed hawl and the current one are calculated; older years can be recorded by hand. | R26 | 🟡 |
+| E12 | The hawl has not finished | Shows the zakat expected at the end of the hawl and the days left. | R4, R25 | ✅ |
+
+**Data and updates**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E13 | A past transaction is edited | Balances are rebuilt and the result recalculates on the next visit. | — | ✅ |
+| E14 | Old transactions are imported | Same as E13: imports go through the same sync. | — | ✅ |
+| E15 | A transaction or a whole account is deleted | Its effect disappears; no totals are stored. | — | ✅ |
+| E16 | An account's history starts inside the hawl | Earlier days count as zero and the page warns that the hawl start is estimated. | — | ✅ |
+| E17 | A sync is still running | The page warns that figures are being updated. | — | ✅ |
+| E18 | Future-dated transactions | Not counted before their date. | — | ✅ |
+| E19 | Accounts valued only by valuation (property, vehicle) | The latest valuation before the date is used. | R16 | ✅ |
+
+**Currencies**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E20 | Accounts in several currencies | Converted at each day's stored rate; a missing rate is flagged. | R1 | ✅ |
+| E21 | Gold price entered in another currency | Converted the same way; a price that cannot be converted is skipped for the last usable one. | R1 | ✅ |
+
+**Assets**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E22 | Investment account with cash and holdings | Cash counts in full; holdings follow trading or long-term. | R8, R12, R13 | ✅ |
+| E23 | Retirement accounts | Excluded unless the user includes them, after a penalty and tax percentage. | R17 | ✅ |
+| E24 | HSA account | Counted as cash by default; the user can reclassify it as retirement. | R17 | 🟡 |
+| E25 | Crypto wallet or exchange | Counted at full market value. | R11 | ✅ |
+| E26 | Property: home, rental, land or commercial | Home and rental are exempt (rent counts as cash); land is exempt unless marked for sale. | R14, R16, R18 | ✅ |
+| E27 | Car | Exempt unless marked for sale. | R14, R16 | ✅ |
+| E28 | Other asset not classified | Left out with a warning until the user picks a category. | — | ✅ |
+| E29 | Jewelry for personal use | Valued by weight and karat; counted under Hanafi, not under Shafi'i. | R10 | ✅ |
+| E30 | Account excluded from reports | Still counted toward zakat (test T17). The user can exclude an account from zakat by hand, with a reason. | — | ✅ |
+| E31 | Overdrawn bank account | The negative balance stays on the cash line and is netted against the user's other cash in both schools. Strictly, under Shafi'i it is a debt and should not reduce the base. | R8, R20, R21 | 🟡 |
+| E32 | Bank interest received | Not separated: interest stays in the balance and no amount to give away is shown. | — | ❌ |
+
+**Debts**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E33 | Credit card | Hanafi deducts the full balance; Shafi'i deducts nothing. Scenario 5. | R20, R21 | ✅ |
+| E34 | Mortgage or long loan | Hanafi deducts the current instalment (or 12, by choice), principal only; Shafi'i deducts nothing. | R20, R22 | ✅ |
+| E35 | Debts larger than assets | Hanafi base floors at zero: no zakat. | R23 | ✅ |
+| E36 | Money lent to someone | Strong: counts every year. Weak: left out until received. | R19 | ✅ |
+
+**Ownership and permissions**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E37 | Account shared between family members | Each user counts their own share; a shared-in account counts zero until the share is set. | — | ✅ |
+| E38 | A family member without access to an account | The account never appears in their result. | — | ✅ |
+| E39 | Admin user | Same rule: only accounts the admin can open. | — | ✅ |
+
+**Payments**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E40 | The user has paid | Recorded payments reduce what remains; status becomes paid. | R26 | ✅ |
+| E41 | Paying part early | Allowed; counted toward the year it was meant for. | R25 | ✅ |
+| E42 | The zakat payment lowers the balance after the due date | The finished hawl is judged on its own days; the later payment does not change it. | R6, R7 | ✅ |
+
+**Cases from official sources**
+
+| # | Case | What the app does | Rule | Status |
+|---|---|---|---|---|
+| E43 | Account owned by a minor | Flag on the account: counted under Shafi'i, not under Hanafi. | R24 | ✅ |
+| E44 | Undivided inheritance | No category of its own; the user can exclude it with a reason. | — | 🟡 |
+| E45 | A gift intended but not yet handed over | Still the user's money and counted. | — | ✅ |
+| E46 | Investment funds and sukuk | Counted like long-term shares, or at a zakatable percentage the user enters. | R15 | 🟡 |
+| E47 | Gold kept as savings, or forbidden jewelry | Counted under both presets. | R9 | ✅ |
+| E48 | Land: inherited, bought to live on then sold, or to keep value | Exempt by default; counts in full once marked for sale. | R14 | 🟡 |
+| E49 | Counting a forgiven debt as zakat | Not possible: payments record money given, not debts written off. | R27 | ✅ |
+| E50 | A weak debt is repaid (Shafi'i) | Counted from when it is received; zakat for the past years is not worked out. | R19 | ❌ |
+| E51 | Long-term shares, dividends only | The shares are left out; dividends received count with cash. | R13 | ✅ |
+
 
 ## Tests
 
@@ -364,6 +464,10 @@ and for them the page points the user to a scholar.
   and the current one are shown, and payments for older years can only be recorded
   by hand.
 - Forgiving a debt cannot be recorded as a zakat payment.
+- An overdrawn bank account stays on the cash line, so its negative balance is netted
+  against the user's other cash under both presets. Under the Shafi'i school an
+  overdraft is a debt and should not reduce the base (R21); separating it is future
+  work (E31).
 
 **Data and money**
 - Amounts in several currencies are converted with the rates Sure has stored. When a

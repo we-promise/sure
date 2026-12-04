@@ -33,6 +33,13 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
     assert_not Zakat::AccountSetting.new(user: @member, account: mine, category: "cash").valid?
   end
 
+  test "T17 an account hidden from reports still counts toward zakat" do
+    hidden = private_account(owner: @admin, name: "Hidden savings")
+    hidden.update!(exclude_from_reports: true)
+
+    assert_includes Zakat::AccountScope.new(@admin).accounts, hidden
+  end
+
   test "T23 an account shared in counts zero until the user sets a share" do
     joint = private_account(owner: @admin, name: "Joint")
     AccountShare.create!(account: joint, user: @member, permission: "read_only", include_in_finances: true)
