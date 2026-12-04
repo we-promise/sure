@@ -15,11 +15,12 @@ This connection is **read-only**. Sure never creates a payment, a draft or a req
 Two things about that key matter for a self-hosted Sure:
 
 - **The IP is part of the credential.** bunq binds the installation and the device
-  to the IP address the first API call comes from, and it cannot add another IP later
-  through the API. If your server's address changes (a dynamic home IP, a new host, a
-  VPN), the connection answers `403` until you fix it. Either keep the address stable,
-  or turn on **Allow All IP Addresses** for that key in the bunq app before connecting —
-  that wildcard can only be set in the app, never through the API.
+  to the IP address the first API call comes from. A different address answers `403`
+  until that IP is added to the credential: bunq has an API operation for adding a
+  specific IP, which needs the installation's signature, so in practice you add it in
+  the bunq app. Turning on **Allow All IP Addresses** is the app-only shortcut and
+  gives up the per-IP restriction, so prefer keeping the address stable or listing the
+  one IP your server uses.
 - **The key is a bearer credential** with the same reach as your banking login. Revoke
   it in the app if it leaks; Sure stores it encrypted and never logs it.
 
@@ -135,7 +136,7 @@ carries a permit requirement. The connection therefore works exactly like the
 
 | Symptom | Cause and fix |
 | --- | --- |
-| `403`, sync fails with an IP error | The server's IP is not whitelisted for this key — the connection stays `good`, only the sync fails. Use a stable IP or enable **Allow All IP Addresses** in the bunq app, then sync again. |
+| `403`, sync fails with an IP error | The server's IP is not whitelisted for this key. The connection changes to `requires_update` and stays there until a sync succeeds. Use a stable IP, add the server's address in the bunq app, or enable **Allow All IP Addresses**, then sync again. |
 | `429` after a retry | Too many requests for this endpoint. Wait a minute; the next sync continues where this one stopped. |
 | `401` twice in a row, connection marked *needs update* | The session was revoked, or the API key was deleted in the app. Only an authentication failure sets that status. Create a new connection with a fresh key. |
 | `491` | bunq is in maintenance. Nothing is lost; sync later. |
