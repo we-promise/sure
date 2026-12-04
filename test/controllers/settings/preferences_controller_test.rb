@@ -152,6 +152,64 @@ class Settings::PreferencesControllerTest < ActionDispatch::IntegrationTest
     assert_not user.reload.push_budget_warnings_enabled?
   end
 
+  test "zakah toggle is preview gated and off by default" do
+    get settings_preferences_url
+    assert_select "input[name='user[zakah_enabled]']", count: 0
+
+    user = users(:family_admin)
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
+    get settings_preferences_url
+
+    assert_response :success
+    assert_select "form[action=?][data-controller=auto-submit-form]", settings_preferences_path do
+      assert_select "input[name=_method][value=patch]"
+      assert_select "input[type=hidden][name='user[zakah_enabled]'][value='0']", count: 1
+      assert_select "input#user_zakah_enabled[type=checkbox][name='user[zakah_enabled]'][data-auto-submit-form-target=auto]:not([checked])", count: 1
+      assert_select "#zakah_enabled_label", text: /#{Regexp.escape(I18n.t("zakah.preference.title"))}/
+      assert_select "#zakah_enabled_label span[title=?]", I18n.t("shared.preview")
+    end
+    assert_includes response.body, I18n.t("zakah.preference.description")
+  end
+
+  test "zakah is saved only for this user" do
+    user = users(:family_admin)
+    other = users(:family_member)
+    user.update!(preferences: (user.preferences || {}).merge("preview_features_enabled" => true))
+    assert_not user.zakah_enabled?
+
+    patch settings_preferences_url, params: { user: { zakah_enabled: "1" } }
+    assert_redirected_to settings_preferences_url
+    assert user.reload.zakah_enabled?
+    assert_not other.reload.zakah_enabled?
+    follow_redirect!
+    assert_select "input#user_zakah_enabled[checked]", count: 1
+
+    patch settings_preferences_url, params: { user: { zakah_enabled: "0" } }
+    assert_not user.reload.zakah_enabled?
+    follow_redirect!
+    assert_select "input#user_zakah_enabled:not([checked])", count: 1
+  end
+
+  test "zakah is not saved without preview features" do
+    user = users(:family_admin)
+    user.update!(preferences: {})
+
+    patch settings_preferences_url, params: { user: { zakah_enabled: "1" } }
+
+    assert_redirected_to settings_preferences_url
+    assert_not user.reload.zakah_enabled?
+  end
+
+  test "disabling preview in the request prevents enabling zakah" do
+    user = users(:family_admin)
+    user.update!(preferences: { "preview_features_enabled" => true })
+
+    patch settings_preferences_url, params: { user: { preview_features_enabled: "0", zakah_enabled: "1" } }
+
+    assert_not user.reload.preview_features_enabled?
+    assert_not user.zakah_enabled?
+  end
+
   test "browser registration inventory contains only current session ids and digests" do
     require Rails.root.join("test/support/web_push_test_helper")
     extend WebPushTestHelper

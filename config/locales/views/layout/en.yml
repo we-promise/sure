@@ -20,6 +20,7 @@ en:
         reports: Reports
         goals: Goals
         transactions: Transactions
+        zakah: Zakah
     auth:
       existing_account: Already have an account?
       no_account: New to %{product_name}?
