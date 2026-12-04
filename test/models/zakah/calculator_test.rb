@@ -229,6 +229,17 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a missing anniversary preserves comparison gaps" do
+    hawl = hawl_status(complete: true, anniversary_on: nil)
+    net = Zakah::Figure.known(usd(100))
+    comparison = Zakah::Calculator.compare(net: net, nisab: nisab_value(nil))
+
+    result = Zakah::Calculator.result(hawl: hawl, comparison: comparison, net: net, rules: @islamweb)
+
+    assert_equal :incomplete, result.status
+    assert_equal [ Zakah::Gap.new(reason: :missing_anniversary), Zakah::Gap.new(reason: :missing_amount, subject: :nisab_threshold) ], result.gaps
+  end
+
   test "the stubs together give an incomplete result" do
     user = users(:family_admin)
     net = Zakah::Calculator.net(Zakah::NetWealth.new(user).on(Date.current), rules: @islamweb)

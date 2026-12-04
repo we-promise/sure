@@ -50,7 +50,9 @@ module Zakah::Calculator
 
     return incomplete.((hawl.gaps + comparison.gaps).uniq) if hawl.gaps.any?
     # Pending or complete, the result is dated by the anniversary.
-    return incomplete.([ Zakah::Gap.new(reason: :missing_anniversary) ]) if anniversary_on.nil?
+    if anniversary_on.nil?
+      return incomplete.(([ Zakah::Gap.new(reason: :missing_anniversary) ] + comparison.gaps).uniq)
+    end
     return Result.new(status: :hawl_pending, due: nil, anniversary_on: anniversary_on, gaps: []) unless hawl.complete
 
     case comparison.status

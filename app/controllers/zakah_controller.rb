@@ -2,9 +2,10 @@ class ZakahController < ApplicationController
   include ZakahFeatureGuardable
 
   def show
+    today = Date.current
     @rules = zakah_setting.rules
-    @hawl = Zakah::Hawl.new(Current.user).status(Date.current)
-    @valued_on = valuation_date(@hawl, Date.current)
+    @hawl = Zakah::Hawl.new(Current.user).status(today)
+    @valued_on = valuation_date(@hawl, today)
     @breakdown = Zakah::NetWealth.new(Current.user).on(@valued_on)
     @nisab = Zakah::Nisab.new(Current.user).on(@valued_on)
     @net = Zakah::Calculator.net(@breakdown, rules: @rules)

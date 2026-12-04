@@ -5,7 +5,7 @@ class ZakahTest < ApplicationSystemTestCase
 
   setup do
     @user = users(:family_admin)
-    @user.update!(preferences: (@user.preferences || {}).merge(
+    @user.update!(locale: "en", preferences: (@user.preferences || {}).merge(
       "preview_features_enabled" => true,
       "zakah_enabled" => false
     ))

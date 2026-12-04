@@ -415,7 +415,7 @@ class Demo::Generator
       end
 
       accessible = user.accessible_accounts
-      answers = accessible.where(accountable_type: "Depository").index_with { { included: true } }
+      answers = [ @chase_checking, @ally_checking, @marcus_savings, @eu_checking ].index_with { { included: true } }
       answers.merge!(
         @marcus_savings => { included: true, interest_amount: 180 },
         @schwab_brokerage => { included: true, asset_kind: "trading" },

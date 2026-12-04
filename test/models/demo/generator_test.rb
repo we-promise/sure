@@ -294,6 +294,8 @@ class Demo::GeneratorTest < ActiveSupport::TestCase
     counted = answers.values.select(&:included).map { |row| row.account.name }
     assert_includes counted, "Chase Premier Checking"
     assert_includes counted, "Deutsche Bank EUR Account"
+    assert @admin_user.accessible_accounts.exists?(name: "Nancy's Apple Cash")
+    assert_not_includes counted, "Nancy's Apple Cash"
     assert_equal "trading", answers["Charles Schwab Brokerage"].asset_kind
     assert_equal "mutual_fund", answers["Vanguard UK ISA"].asset_kind
     assert_equal 180, answers["Marcus High-Yield Savings"].interest_amount
