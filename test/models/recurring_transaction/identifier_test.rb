@@ -674,6 +674,48 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  [ true, false ].each do |manual|
+    test "refreshes a finished #{manual ? "manual" : "detected"} installment without clearing its next date" do
+      travel_to Date.new(2026, 12, 4) do
+        account = accounts(:depository)
+        dates = [ Date.new(2026, 9, 15), Date.new(2026, 10, 15), Date.new(2026, 11, 15) ]
+        recurring = @family.recurring_transactions.create!(
+          account: account, name: "Finished installment", amount: 100, currency: "USD",
+          bill_type: "installment", manual: manual, status: "active",
+          expected_day_of_month: 15, anchor_date: dates.first,
+          end_mode: "after_count", end_after_count: 3,
+          last_occurrence_date: dates.first, next_expected_date: dates.last
+        )
+        entries = dates.map do |date|
+          account.entries.create!(
+            name: recurring.name, date: date, amount: 100, currency: "USD",
+            entryable: Transaction.new
+          )
+        end
+        RecurringTransaction::OccurrenceGenerator.new(recurring).backfill!(from: dates.first, through: dates.last)
+        recurring.recurring_occurrences.order(:due_on).zip(entries).each do |occurrence, entry|
+          RecurringTransaction::Allocator.new(occurrence).allocate!(entry: entry)
+        end
+        occurrence_ids = recurring.recurring_occurrences.order(:due_on).pluck(:id)
+        assert_equal 3, occurrence_ids.size
+        allocation_ids = RecurringAllocation.where(recurring_occurrence_id: occurrence_ids).order(:id).pluck(:id)
+
+        2.times { @identifier.identify_recurring_patterns }
+
+        recurring.reload
+        assert_equal dates.last, recurring.next_expected_date
+        assert_equal dates.last, recurring.last_occurrence_date
+        assert_equal 3, recurring.occurrence_count
+        assert_equal 100, recurring.expected_amount_avg
+        assert_equal "active", recurring.status
+        assert_nil recurring.schedule.next_occurrence_after(dates.last)
+        assert_equal occurrence_ids, recurring.recurring_occurrences.order(:due_on).pluck(:id)
+        assert_equal 3, recurring.recurring_occurrences.paid.count
+        assert_equal allocation_ids, RecurringAllocation.where(recurring_occurrence_id: occurrence_ids).order(:id).pluck(:id)
+      end
+    end
+  end
+
   # A weekly cadence lands on a weekday, not near one day of the month, so the
   # variance refresh must keep every weekly payment instead of only the ones
   # that happen to sit within two days of expected_day_of_month.

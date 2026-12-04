@@ -194,7 +194,7 @@ class RecurringTransaction
           expected_amount_avg: matching_amounts.sum / matching_amounts.size,
           occurrence_count: matching_amounts.size,
           last_occurrence_date: last_entry.date,
-          next_expected_date: recurring.schedule.next_occurrence_after(last_entry.date)
+          next_expected_date: recurring.calculate_next_expected_date(last_entry.date)
         )
 
         fill_blank_category(recurring, modal_category_id(matching_entries))
@@ -384,7 +384,7 @@ class RecurringTransaction
 
         recurring.update!(
           last_occurrence_date: pattern[:last_occurrence_date],
-          next_expected_date: recurring.schedule.next_occurrence_after(pattern[:last_occurrence_date]),
+          next_expected_date: recurring.calculate_next_expected_date(pattern[:last_occurrence_date]),
           occurrence_count: pattern[:occurrence_count],
           expected_amount_min: pattern[:expected_amount_min],
           expected_amount_max: pattern[:expected_amount_max],
