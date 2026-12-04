@@ -54,13 +54,22 @@ class Zakat::NisabSeries
 
       manual = rows.select(&:family_id).index_by(&:date)
       shared = rows.reject(&:family_id).group_by(&:date).transform_values(&:first)
-      before = rows.select { |r| r.date < @dates.first }
-      last = before.select(&:family_id).last.then { |m| m && m.date == before.last.date ? m : before.last }
-
+      # A price that cannot be converted into the family currency is skipped,
+      # so the last usable price carries forward instead of leaving a gap.
+      # On the same day the family's own price is preferred.
+      last_price = nil
+      rows.select { |r| r.date < @dates.first }
+          .sort_by { |r| [ r.date, r.family_id ? 1 : 0 ] }
+          .each { |r| last_price = to_price(r, fx, @dates.first) || last_price }
       @dates.to_h do |date|
-        row = manual[date] || shared[date]
-        last = row if row
-        [ date, last && to_price(last, fx, date) ]
+        [ manual[date], shared[date] ].compact.each do |row|
+          converted = to_price(row, fx, date)
+          if converted
+            last_price = converted
+            break
+          end
+        end
+        [ date, last_price ]
       end
     end
 
