@@ -72,6 +72,42 @@
                 href: bills_path(view: "all")
               ) %>
         </div>
+      <%# Without the preview there is no Bills page, so this is the only place
+          a series (including one marked by hand) can be paused or removed. %>
+      <% elsif @recurring_transactions.any? %>
+        <%= render DS::Section.new(title: t("recurring_transactions.title"), count: @recurring_transactions.size) do %>
+          <% @recurring_transactions.each do |series| %>
+            <%= render DS::ReviewRow.new do |row| %>
+              <% if series_writable?(series) %>
+                <% row.with_actions do %>
+                  <%= render DS::Button.new(
+                    text: series.active? ? t("recurring_transactions.actions.pause") : t("recurring_transactions.actions.resume"),
+                    icon: series.active? ? "pause" : "play",
+                    variant: "outline",
+                    href: toggle_status_recurring_transaction_path(series),
+                    method: :post
+                  ) %>
+                  <% unless series.ended? %>
+                    <%= render DS::Button.new(
+                      text: t("recurring_transactions.actions.delete"),
+                      icon: "trash-2",
+                      variant: "ghost",
+                      href: recurring_transaction_path(series),
+                      method: :delete,
+                      confirm: t(series.typed_income? ? "recurring_transactions.confirm_delete_income" : "recurring_transactions.confirm_delete", name: series.display_name)
+                    ) %>
+                  <% end %>
+                <% end %>
+              <% end %>
+              <p class="text-sm font-medium text-primary @md:truncate"><%= series.display_name %></p>
+              <p class="text-xs text-secondary">
+                <span class="privacy-sensitive"><%= format_money(series.amount_money.abs) %></span>
+                &middot; <%= frequency_label(series) %>
+                <% unless series.active? %>&middot; <%= t("recurring_transactions.status.#{series.status}") %><% end %>
+              </p>
+            <% end %>
+          <% end %>
+        <% end %>
       <% end %>
   <% end %>
 </div>
