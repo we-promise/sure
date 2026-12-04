@@ -27,6 +27,8 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
 
   DATE_WINDOW = 120
   MIN_DATES_ANCHORED = 0.5
+  # A yearless date may resolve this far outside the printed period: rows post a few days either side.
+  PERIOD_SLACK = 7.days
   DATE_FORMATS = %w[%m/%d %-m/%-d %d/%m %-d/%-m %d.%m %-d.%-m %-d%B %-d%b %B%-d %b%-d %Y-%m-%d].freeze
   # strftime's %B/%b are English; statements use whichever locale the bank prints. Build the
   # month names once from Rails' locale data instead of keeping an English-only list.
@@ -135,9 +137,9 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
 
   # The cut row can carry its year on one side only ("2026-01-05" and "--01-05"), so dates
   # compare as resolved against the statement period.
-  def same_row?(row, other, period: nil)
-    date = ->(r) { self.class.normal_date(r[:date], period:) || r[:date] }
-    date.(row) == date.(other) && row.values_at(:amount, :description, :reference) == other.values_at(:amount, :description, :reference)
+  def same_row?(row, other, period:)
+    key = ->(r) { [ self.class.normal_date(r[:date], period:) || r[:date], *r.values_at(:amount, :description, :reference) ] }
+    key.(row) == key.(other)
   end
 
   # source: the text the model read, or nil for images and the PDF. balances: the opening and
@@ -201,9 +203,6 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
     end
 
     private
-      # A row can be posted a few days either side of the printed period.
-      PERIOD_SLACK = 7.days
-
       # Date.parse ignores a year after --MM-DD and reads "02-14 2023" or "XXXX-02-14 2023" as
       # 2 December of this year, so a month and day, with or without a placeholder year (XXXX,
       # YYYY), is built from its parts. Any other parse that lands outside the year is left
