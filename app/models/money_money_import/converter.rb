@@ -84,7 +84,12 @@ class MoneyMoneyImport::Converter
       # flattened to one level. Counted because that changes its meaning.
       "rules_flattened" => rules_flattened_count,
       "rules_negated" => rules_negated_count,
-      "rules_operands_dropped" => rules_operands_dropped_count
+      "rules_operands_dropped" => rules_operands_dropped_count,
+      # Rules imported inactive because their condition is not what MoneyMoney
+      # wrote: a required operand Sure cannot express, a regex its database
+      # refuses, or a nested group with a different operator. Active would mean
+      # categorising bookings the source never meant.
+      "rules_inactive" => rules_inactive_count
     }
   end
 
@@ -497,6 +502,7 @@ class MoneyMoneyImport::Converter
         @rules_flattened = 0
         @rules_negated = 0
         @rules_operands_dropped = 0
+        @rules_inactive = 0
 
         rule_rows.filter_map do |row|
           expression = row["rules"].to_s
@@ -523,6 +529,8 @@ class MoneyMoneyImport::Converter
           @rules_flattened += 1 if MoneyMoneyImport::RuleParser.nested_compound?(expression)
           @rules_negated += MoneyMoneyImport::RuleParser.negated_terms(expression)
           @rules_operands_dropped += MoneyMoneyImport::RuleParser.unsupported_operands(expression)
+          lossy = MoneyMoneyImport::RuleParser.lossy?(expression)
+          @rules_inactive += 1 if lossy
 
           record = {
             "type" => "Rule",
@@ -531,8 +539,9 @@ class MoneyMoneyImport::Converter
               # MoneyMoney names the rule after the category it assigns.
               "name" => "MoneyMoney: #{row['name']}",
               "resource_type" => "transaction",
-              # A commented-out expression is MoneyMoney's "rule disabled".
-              "active" => !disabled,
+              # A commented-out expression is MoneyMoney's "rule disabled", and a
+              # condition that is not the one the source wrote must not run.
+              "active" => !disabled && !lossy,
               "effective_date" => nil,
               # MoneyMoney applies its rules in category order and stops at the
               # first match, so the exported sort becomes the position and every
@@ -557,6 +566,8 @@ class MoneyMoneyImport::Converter
     def rules_negated_count = @rules_negated.to_i
 
     def rules_operands_dropped_count = @rules_operands_dropped.to_i
+
+    def rules_inactive_count = @rules_inactive.to_i
 
     def budget_records
       period = current_period

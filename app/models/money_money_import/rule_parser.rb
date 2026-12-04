@@ -118,6 +118,20 @@ module MoneyMoneyImport::RuleParser
     [ normalise(condition) ].compact
   end
 
+  # Whether the compiled condition says something else than the expression the
+  # source wrote: a required operand that Sure cannot express, a pattern its
+  # database refuses, or a nested group the one-level compound has to widen or
+  # narrow. The caller imports such a rule inactive instead of letting it
+  # categorise bookings it should not, and counts it.
+  def lossy?(expression)
+    node = parse(expression)
+    return false if node.nil?
+
+    compile_node(node).last
+  rescue SyntaxError, StandardError
+    false
+  end
+
   # The AST, or nil for an expression with no expressible body.
   def parse(expression)
     tokens = tokenize(expression.to_s)
@@ -132,33 +146,55 @@ module MoneyMoneyImport::RuleParser
 
   # Turns an AST into Sure condition attributes. A term becomes one condition on
   # the field the source named — `transaction_name` for a bare word or a
-  # purpose:, `notes` for comment:. A compound becomes Sure's one-level compound.
+  # purpose:, `transaction_notes` for comment:. A compound becomes Sure's
+  # one-level compound.
   def compile(node)
+    compile_node(node).first
+  end
+
+  # [condition, lossy] for one node: Sure condition attributes (nil when this
+  # part is not expressible) and whether dropping or reshaping it changed what
+  # the expression matches.
+  def compile_node(node)
     case node
-    when nil then nil
-    when Negation then nil # not expressible, counted by negated_terms
+    when nil then [ nil, false ]
+    when Negation then [ nil, false ] # not expressible; counted by negated_terms
     when Term
       # A field Sure cannot express, and a literal that matches everything, are
       # dropped (and counted by the caller) instead of becoming an empty or
-      # meaningless condition.
+      # meaningless condition. Dropping a required one leaves a broader rule, so
+      # the caller has to know.
       type = node.field ? FIELD_TO_CONDITION[node.field] : "transaction_name"
-      return nil if type.nil?
+      return [ nil, true ] if type.nil?
 
       pattern = token_pattern(node.literal)
-      return nil if pattern.nil?
+      return [ nil, true ] if pattern.nil?
 
-      { "condition_type" => type, "operator" => "matches_regex", "value" => pattern }
+      [ { "condition_type" => type, "operator" => "matches_regex", "value" => pattern }, false ]
     when Regex
       type = node.field ? FIELD_TO_CONDITION[node.field] : "transaction_name"
-      return nil if type.nil? || node.pattern.to_s.empty?
+      pattern = node.pattern.to_s
+      # Postgres refuses embedded options anywhere but the start and rejects
+      # patterns it cannot compile; the save-time check would raise inside the
+      # publish transaction and roll the whole import back.
+      return [ nil, true ] if type.nil? || pattern.empty? || Rule::SafeRegex.error_for(pattern)
 
-      { "condition_type" => type, "operator" => "matches_regex", "value" => node.pattern }
+      [ { "condition_type" => type, "operator" => "matches_regex", "value" => pattern }, false ]
     when Group
-      children = node.children.filter_map { |child| compile(child) }
-      return nil if children.empty?
-      return children.first if children.size == 1
+      compiled = node.children.map { |child| compile_node(child) }
+      children = compiled.map(&:first).compact
+      lossy = compiled.any? { |condition, lost| condition.nil? || lost }
+      return [ nil, true ] if children.empty?
+      return [ children.first, lossy ] if children.size == 1
 
-      { "condition_type" => "compound", "operator" => node.operator, "sub_conditions" => children }
+      # Sure has one level of compound only, so a nested group is hoisted below.
+      # That is equivalent only while the operators agree: `A OR (B AND C)`
+      # flattened to `A OR B OR C` also matches a booking that has just B.
+      mismatched = children.any? do |child|
+        child["condition_type"] == "compound" && child["operator"] != node.operator
+      end
+
+      [ { "condition_type" => "compound", "operator" => node.operator, "sub_conditions" => children }, lossy || mismatched ]
     end
   end
 

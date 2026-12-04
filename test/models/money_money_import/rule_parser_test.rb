@@ -254,6 +254,37 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     assert_equal "INV\\/2026", only_condition(%(/INV\\/2026/))["value"]
   end
 
+  # --- lossy conditions ------------------------------------------------------
+
+  test "a condition that is exactly what the source wrote is not lossy" do
+    refute RuleParser.lossy?(%(name:"Bahn AG" AND "Lohn"))
+    refute RuleParser.lossy?(%("Lohn" OR "Gehalt"))
+    refute RuleParser.lossy?(%(("Lohn" AND "Gehalt") AND "Rechnung")),
+      "a nested group with the same operator flattens to the same predicate"
+  end
+
+  test "dropping a required operand makes the condition lossy" do
+    assert RuleParser.lossy?(%(local_account:"DE*" AND name:"REWE")),
+      "the account restriction is gone, so the rule would match on every account"
+    assert RuleParser.lossy?(%(remote_account:"DE123"))
+  end
+
+  test "a nested group with another operator is lossy, not flattened silently" do
+    assert RuleParser.lossy?(%(name:"A" OR (name:"B" AND name:"C"))),
+      "A OR (B AND C) is not A OR B OR C"
+    assert RuleParser.lossy?(%(name:"A" AND (name:"B" OR name:"C")))
+  end
+
+  # Postgres accepts embedded options only at the start of a pattern, so a save
+  # would raise inside the publish transaction; the condition is dropped and the
+  # rule reported instead of blocking the whole upload.
+  test "a regex the database refuses is dropped and counted as lossy" do
+    expression = %(name:"Lohn" OR /(?i:lohn)/)
+
+    assert RuleParser.lossy?(expression)
+    assert_equal "(^|[[:space:]])Lohn($|[[:space:]])", only_condition(expression)["value"]
+  end
+
   test "a term written with an umlaut also matches the folded spelling" do
     assert_equal "(^|[[:space:]])B(?:ä|ae)ckerei($|[[:space:]])",
       only_condition(%("Bäckerei"))["value"]

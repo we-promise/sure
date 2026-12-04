@@ -460,6 +460,19 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_equal 1, @converter.summary["rules_dropped"]
   end
 
+  # A condition Sure cannot express exactly must not run broadened: the rule is
+  # imported inactive and counted instead of categorising bookings the source
+  # never meant.
+  test "a rule whose condition lost a required operand is imported inactive" do
+    groceries = @by_type["Rule"].find { |r| r["data"]["name"].include?("Groceries") }
+    nested = @by_type["Rule"].find { |r| r["data"]["name"].include?("Nested") }
+
+    refute groceries["data"]["active"],
+      "local_account was dropped, so the rule would match a REWE payee on every account"
+    refute nested["data"]["active"], "A AND (B OR C) is not A AND B AND C"
+    assert_equal 2, @converter.summary["rules_inactive"]
+  end
+
   test "the summary counts the rules actually emitted" do
     assert_equal @by_type["Rule"].size, @converter.summary["rules"]
   end
