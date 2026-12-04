@@ -2,7 +2,10 @@
 
 <% currency = Money::Currency.new(budget_category.budget.currency) %>
 
-<div id="<%= dom_id(budget_category, :form) %>" class="w-full flex gap-3">
+<%# Wraps on a phone: the name, the move button, the toggles and the amount
+    field don't all fit in one 375px row, and a row that overflows makes the
+    whole page scroll sideways. %>
+<div id="<%= dom_id(budget_category, :form) %>" class="w-full flex flex-wrap gap-x-3 gap-y-2">
   <div class="w-1 h-3 rounded-xl mt-1" style="background-color: <%= budget_category.category.color %>"></div>
 
   <div class="text-sm mr-3">
