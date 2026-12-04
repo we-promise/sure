@@ -9,8 +9,8 @@ class RestrictStatementDeletionWhileImportsCarryItMigrationTest < ActiveSupport:
   # migrations. DDL is transactional in Postgres, so the change is rolled back
   # with the rest of the test.
   setup do
-    migrate(validation, :down)
-    migrate(restriction, :down)
+    run_quietly(validation, :down)
+    run_quietly(restriction, :down)
     @statement = AccountStatement.create_from_upload!(
       family: families(:dylan_family),
       account: accounts(:depository),
@@ -20,34 +20,34 @@ class RestrictStatementDeletionWhileImportsCarryItMigrationTest < ActiveSupport:
   end
 
   test "the key added not valid already refuses to delete a statement an import carries" do
-    migrate(restriction, :up)
+    run_quietly(restriction, :up)
 
     assert_not foreign_key_validated?
     assert_statement_deletion_refused
   end
 
   test "the database refuses to delete a statement an import carries once the key is validated" do
-    migrate(restriction, :up)
-    migrate(validation, :up)
+    run_quietly(restriction, :up)
+    run_quietly(validation, :up)
 
     assert foreign_key_validated?
     assert_statement_deletion_refused
   end
 
   test "rolling back the validation leaves the key not valid and still enforced" do
-    migrate(restriction, :up)
-    migrate(validation, :up)
-    migrate(validation, :down)
+    run_quietly(restriction, :up)
+    run_quietly(validation, :up)
+    run_quietly(validation, :down)
 
     assert_not foreign_key_validated?
     assert_statement_deletion_refused
   end
 
   test "rolling back both nullifies the import's statement again" do
-    migrate(restriction, :up)
-    migrate(validation, :up)
-    migrate(validation, :down)
-    migrate(restriction, :down)
+    run_quietly(restriction, :up)
+    run_quietly(validation, :up)
+    run_quietly(validation, :down)
+    run_quietly(restriction, :down)
 
     assert foreign_key_validated?
     AccountStatement.where(id: @statement.id).delete_all
@@ -59,17 +59,19 @@ class RestrictStatementDeletionWhileImportsCarryItMigrationTest < ActiveSupport:
   test "setup and the migrations leave migration output on" do
     assert ActiveRecord::Migration.verbose
 
-    migrate(restriction, :up)
-    migrate(validation, :up)
-    migrate(validation, :down)
-    migrate(restriction, :down)
+    assert_output("", "") do
+      run_quietly(restriction, :up)
+      run_quietly(validation, :up)
+      run_quietly(validation, :down)
+      run_quietly(restriction, :down)
+    end
 
     assert ActiveRecord::Migration.verbose
   end
 
   test "a statement without imports can still be deleted" do
-    migrate(restriction, :up)
-    migrate(validation, :up)
+    run_quietly(restriction, :up)
+    run_quietly(validation, :up)
     @import.destroy!
 
     assert_difference -> { AccountStatement.count }, -1 do
@@ -78,7 +80,7 @@ class RestrictStatementDeletionWhileImportsCarryItMigrationTest < ActiveSupport:
   end
 
   private
-    def migrate(migration, direction)
+    def run_quietly(migration, direction)
       ActiveRecord::Migration.suppress_messages { migration.public_send(direction) }
     end
 
