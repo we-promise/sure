@@ -4,6 +4,8 @@
 module Zakah::Calculator
   Net = Data.define(:deductible, :surplus_applied, :net)   # Zakah::Figure each
   Comparison = Data.define(:status, :gaps)       # :incomplete, :below_nisab, :at_or_above_nisab
+  # status: :hawl_pending, :due, :below_nisab, :incomplete; due is Money only when :due.
+  Result = Data.define(:status, :due, :anniversary_on, :gaps)
 
   # The amounts each debt method reads.
   REQUIRED_FIELDS = {
@@ -48,6 +50,34 @@ module Zakah::Calculator
     return Comparison.new(status: :incomplete, gaps: gaps) if gaps.any?
 
     Comparison.new(status: net.amount < nisab.threshold ? :below_nisab : :at_or_above_nisab, gaps: [])
+  end
+
+  # Hawl first: no amount is projected before the anniversary, and a hawl gap
+  # makes the result incomplete whatever the comparison says.
+  def self.result(hawl:, comparison:, net:, rules:)
+    anniversary_on = hawl.anniversary_on
+    incomplete = ->(gaps) { Result.new(status: :incomplete, due: nil, anniversary_on: anniversary_on, gaps: gaps) }
+
+    return incomplete.((hawl.gaps + comparison.gaps).uniq) if hawl.gaps.any?
+    # Pending or complete, the result is dated by the anniversary.
+    if anniversary_on.nil?
+      return incomplete.(([ Zakah::Gap.new(reason: :missing_anniversary) ] + comparison.gaps).uniq)
+    end
+    return Result.new(status: :hawl_pending, due: nil, anniversary_on: anniversary_on, gaps: []) unless hawl.complete
+
+    case comparison.status
+    when :incomplete then incomplete.(comparison.gaps)
+    when :below_nisab then Result.new(status: :below_nisab, due: nil, anniversary_on: anniversary_on, gaps: [])
+    when :at_or_above_nisab
+      Result.new(status: :due, due: due_amount(net.amount, rules), anniversary_on: anniversary_on, gaps: [])
+    else raise ArgumentError, "unknown comparison status: #{comparison.status.inspect}"
+    end
+  end
+
+  # The rate applies to the whole net, rounded half up to the currency's minor unit.
+  def self.due_amount(net_amount, rules)
+    currency = net_amount.currency
+    Money.new((net_amount.amount * rules.rate.value).round(currency.default_precision, BigDecimal::ROUND_HALF_UP), currency)
   end
 
   def self.required_amounts(breakdown, method) = breakdown.to_h.slice(*required_fields(method, eligible_debt: breakdown.eligible_debt))
@@ -103,5 +133,5 @@ module Zakah::Calculator
     raise Money::CurrencyMismatchError.new(left_currency: first.currency.iso_code,
                                            right_currency: other.currency.iso_code, operation: operation)
   end
-  private_class_method :required_amounts, :offsets, :figure, :gaps_behind, :missing_amount_gaps, :money_in, :ensure_one_currency!
+  private_class_method :due_amount, :required_amounts, :offsets, :figure, :gaps_behind, :missing_amount_gaps, :money_in, :ensure_one_currency!
 end

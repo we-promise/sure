@@ -15,6 +15,7 @@ en:
     gaps:
       before_history: "%{account}: its balance history starts on %{date}, and not from a recorded zero, so the days before are unknown."
       missing_amount: An amount the estimate needs is missing.
+      missing_anniversary: The date your hawl completes isn't known yet.
       missing_asset_kind: "%{account} needs a kind."
       missing_debt_offset: "%{account}: say whether it meets a personal need or is surplus."
       missing_fx_rate: "%{account}: no exchange rate for %{date}."
@@ -47,7 +48,11 @@ en:
       description: Show a Zakah page in the sidebar, under Portfolio.
       title: Zakah
     result:
+      below_nisab: Below nisab — no zakah is due.
+      hawl_pending: Hawl completes on %{date}.
+      rate_of_net: "%{rate} of the net zakatable wealth held that day."
       title: Zakah due
+      valued_on: Valued on %{date}
     save: Save
     show:
       title: Zakah

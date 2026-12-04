@@ -214,6 +214,101 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     assert_equal [ Zakah::NetWealth::NO_ACCOUNTS_CHOSEN, Zakah::Gap::NOT_BUILT ], comparison.gaps
   end
 
+  test "exactly at nisab with a complete hawl is due at 2.5%" do
+    result = result_for(net: 5_950, nisab: 5_950)
+
+    assert_equal :due, result.status
+    assert_equal usd(BigDecimal("148.75")), result.due
+    assert_equal Date.new(2026, 3, 1), result.anniversary_on
+    assert_empty result.gaps
+  end
+
+  test "the amount due rounds to the cent" do
+    result = result_for(net: BigDecimal("5949.99"), nisab: 5_000)
+
+    assert_equal usd(BigDecimal("148.75")), result.due
+  end
+
+  test "the rate applies to the whole net, not the part above nisab" do
+    assert_equal usd(500), result_for(net: 20_000, nisab: 5_950).due
+  end
+
+  test "below nisab with a complete hawl owes nothing" do
+    result = result_for(net: 100, nisab: 5_950)
+
+    assert_equal :below_nisab, result.status
+    assert_nil result.due
+    assert_empty result.gaps
+  end
+
+  test "a hawl not yet complete is pending, even above nisab" do
+    anniversary = Date.new(2027, 2, 1)
+    result = result_for(net: 20_000, nisab: 5_950, hawl: hawl_status(complete: false, anniversary_on: anniversary))
+
+    assert_equal :hawl_pending, result.status
+    assert_nil result.due
+    assert_equal anniversary, result.anniversary_on
+    assert_empty result.gaps
+  end
+
+  test "hawl gaps make the result incomplete with the reasons from both" do
+    hawl = hawl_status(complete: true, anniversary_on: nil, gaps: [ @gap ])
+    complete = Zakah::Calculator::Comparison.new(status: :at_or_above_nisab, gaps: [])
+    incomplete = Zakah::Calculator::Comparison.new(status: :incomplete, gaps: [ @gap, @other_gap ])
+
+    result = Zakah::Calculator.result(hawl: hawl, comparison: complete, net: Zakah::Figure.known(usd(20_000)), rules: @islamweb)
+    assert_equal :incomplete, result.status
+    assert_nil result.due
+    assert_equal [ @gap ], result.gaps
+
+    merged = Zakah::Calculator.result(hawl: hawl, comparison: incomplete, net: Zakah::Figure.incomplete([ @gap ]), rules: @islamweb)
+    assert_equal [ @gap, @other_gap ], merged.gaps
+  end
+
+  test "an incomplete comparison with a complete hawl is incomplete" do
+    comparison = Zakah::Calculator::Comparison.new(status: :incomplete, gaps: [ @other_gap ])
+    result = Zakah::Calculator.result(hawl: hawl_status(complete: true, anniversary_on: Date.new(2026, 3, 1)),
+                                      comparison: comparison, net: Zakah::Figure.known(usd(100)), rules: @islamweb)
+
+    assert_equal :incomplete, result.status
+    assert_nil result.due
+    assert_equal [ @other_gap ], result.gaps
+  end
+
+  test "a hawl without an anniversary or a reason is incomplete, pending or complete" do
+    [ false, true ].each do |complete|
+      result = result_for(net: 20_000, nisab: 5_950, hawl: hawl_status(complete: complete, anniversary_on: nil))
+
+      assert_equal :incomplete, result.status
+      assert_nil result.due
+      assert_equal [ Zakah::Gap.new(reason: :missing_anniversary) ], result.gaps
+    end
+  end
+
+  test "a missing anniversary preserves comparison gaps" do
+    hawl = hawl_status(complete: true, anniversary_on: nil)
+    net = Zakah::Figure.known(usd(100))
+    comparison = Zakah::Calculator.compare(net: net, nisab: nisab_value(nil))
+
+    result = Zakah::Calculator.result(hawl: hawl, comparison: comparison, net: net, rules: @islamweb)
+
+    assert_equal :incomplete, result.status
+    assert_equal [ Zakah::Gap.new(reason: :missing_anniversary), Zakah::Gap.new(reason: :missing_amount, subject: :nisab_threshold) ], result.gaps
+  end
+
+  test "the stub hawl and nisab with no accounts chosen give an incomplete result" do
+    user = users(:family_admin)
+    net = Zakah::Calculator.net(Zakah::NetWealth.new(user).on(Date.current), rules: @islamweb)
+    comparison = Zakah::Calculator.compare(net: net.net, nisab: Zakah::Nisab.new(user).on(Date.current))
+
+    result = Zakah::Calculator.result(hawl: Zakah::Hawl.new(user).status(Date.current), comparison: comparison,
+                                      net: net.net, rules: @islamweb)
+
+    assert_equal :incomplete, result.status
+    assert_nil result.due
+    assert_equal [ Zakah::Gap::NOT_BUILT, Zakah::NetWealth::NO_ACCOUNTS_CHOSEN ], result.gaps
+  end
+
   private
     def usd(amount) = Money.new(amount, "USD")
 
@@ -229,5 +324,16 @@ class Zakah::CalculatorTest < ActiveSupport::TestCase
     def nisab_value(threshold, gaps: [])
       Zakah::Nisab::Value.new(threshold: threshold, basis: :silver, gold: nil, silver: nil,
                               gold_quote_on: nil, silver_quote_on: nil, gaps: gaps)
+    end
+
+    def hawl_status(complete:, anniversary_on:, gaps: [])
+      Zakah::Hawl::Status.new(found_start_on: nil, confirmed_start_on: nil, anniversary_on: anniversary_on,
+                              complete: complete, gaps: gaps)
+    end
+
+    def result_for(net:, nisab:, hawl: hawl_status(complete: true, anniversary_on: Date.new(2026, 3, 1)))
+      net_figure = Zakah::Figure.known(usd(net))
+      comparison = Zakah::Calculator.compare(net: net_figure, nisab: nisab_value(usd(nisab)))
+      Zakah::Calculator.result(hawl: hawl, comparison: comparison, net: net_figure, rules: @islamweb)
     end
 end

@@ -137,6 +137,36 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-zakah-step=total]", text: /#{Regexp.escape(I18n.t("zakah.gaps.no_accounts_chosen"))}/
   end
 
+  test "a completed hawl values wealth and nisab on its anniversary" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    anniversary = 10.days.ago.to_date
+    Zakah::Hawl.any_instance.stubs(:status).returns(hawl_status(complete: true, anniversary_on: anniversary))
+    Zakah::NetWealth.any_instance.expects(:on).with(anniversary).returns(breakdown(10_000))
+    Zakah::Nisab.any_instance.expects(:on).with(anniversary).returns(nisab(5_000))
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-step=result]", text: /\$250\.00/
+    assert_select "[data-zakah-step=result]",
+                  text: /#{Regexp.escape(I18n.t("zakah.result.valued_on", date: I18n.l(anniversary, format: :long)))}/
+  end
+
+  test "a pending hawl values today and says when the hawl completes" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    anniversary = 20.days.from_now.to_date
+    Zakah::Hawl.any_instance.stubs(:status).returns(hawl_status(complete: false, anniversary_on: anniversary))
+    Zakah::NetWealth.any_instance.expects(:on).with(Date.current).returns(breakdown(10_000))
+    Zakah::Nisab.any_instance.expects(:on).with(Date.current).returns(nisab(5_000))
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-step=result]",
+                  text: /#{Regexp.escape(I18n.t("zakah.result.hawl_pending", date: I18n.l(anniversary, format: :long)))}/
+    assert_select "[data-zakah-step=result]", text: /\$/, count: 0
+  end
+
   test "reading the page creates no zakah setting" do
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
 
@@ -181,5 +211,23 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
   private
     def set_preferences(prefs)
       @user.update!(preferences: (@user.preferences || {}).merge(prefs))
+    end
+
+    def hawl_status(complete:, anniversary_on:)
+      Zakah::Hawl::Status.new(found_start_on: anniversary_on - 354, confirmed_start_on: anniversary_on - 354,
+                              anniversary_on: anniversary_on, complete: complete, gaps: [])
+    end
+
+    def breakdown(zakatable_total)
+      zero = Money.new(0, "USD")
+      Zakah::NetWealth::Breakdown.new(lines: [], zakatable_total: Money.new(zakatable_total, "USD"),
+                                      eligible_debt: zero, surplus_assets: zero,
+                                      earned_interest: zero, interest_owed: zero, gaps: [])
+    end
+
+    def nisab(threshold)
+      Zakah::Nisab::Value.new(threshold: Money.new(threshold, "USD"), basis: :silver,
+                              gold: Money.new(threshold * 2, "USD"), silver: Money.new(threshold, "USD"),
+                              gold_quote_on: Date.current, silver_quote_on: Date.current, gaps: [])
     end
 end
