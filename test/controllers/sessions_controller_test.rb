@@ -1675,4 +1675,41 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_match(%r{^https://idp\.example/logout}, response.location.to_s)
     assert_match(/an-id-token/, response.location.to_s)
   end
+
+  def logout_forms_on(page)
+    get page
+    assert_response :success
+    forms = css_select("form[action='#{session_path(Session.order(:created_at).last)}']")
+    assert forms.any?, "expected a logout form on #{page}"
+    forms
+  end
+
+  # Federated logout redirects to the IdP's end_session_endpoint. A Turbo
+  # fetch() cannot follow that redirect to another origin with the IdP's
+  # cookies, so OIDC sessions must submit the logout form as a full navigation.
+  test "logout forms skip Turbo for a session signed in through OIDC" do
+    oidc_identity = oidc_identities(:bob_google)
+    stub_provider(oidc_identity.provider)
+    setup_omniauth_mock(
+      provider: oidc_identity.provider, uid: oidc_identity.uid,
+      email: @user.email, name: "Bob Dylan", id_token: "an-id-token"
+    )
+    get "/auth/openid_connect/callback"
+
+    [ root_path, settings_profile_path ].each do |page|
+      logout_forms_on(page).each do |form|
+        assert_equal "false", form["data-turbo"], "logout form on #{page} must not use Turbo"
+      end
+    end
+  end
+
+  test "logout forms keep Turbo for a session signed in with a password" do
+    sign_in @user
+
+    [ root_path, settings_profile_path ].each do |page|
+      logout_forms_on(page).each do |form|
+        assert_nil form["data-turbo"], "logout form on #{page} should stay on Turbo"
+      end
+    end
+  end
 end
