@@ -1,0 +1,8 @@
+shared:
+  rate: "0.025"                 # 2.5%, ربع العشر
+  lunar_year_days: 354
+  troy_ounce_grams: "31.1035"   # XAU/XAG are quoted per troy ounce
+  nisab_grams:
+    gold: "85"
+    silver: "595"
+  settings_version: 1
