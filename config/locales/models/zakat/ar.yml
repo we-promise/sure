@@ -1,0 +1,14 @@
+---
+ar:
+  activerecord:
+    attributes:
+      zakat/account_setting:
+        category: التصنيف الزكوي
+        ownership_pct: حصتك
+        metal_weight_grams: الوزن
+        metal_karat: العيار
+        retirement_deduction_pct: غرامة السحب والضريبة
+        zakatable_pct: الحصة الزكوية
+        monthly_installment: القسط الشهري
+        receivable_strength: رجاء السداد
+        exclusion_reason: السبب

@@ -34,6 +34,19 @@ class Zakat::AccountSettingsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @admin.zakat_account_settings.find_by!(account: @account).category
   end
 
+  test "fields hidden for the chosen category save as empty" do
+    sign_in @admin
+
+    patch zakat_account_setting_url(@account), params: { zakat_account_setting: {
+      category: "", receivable_strength: "", excluded: "1", exclusion_reason: ""
+    } }
+
+    assert_redirected_to zakat_path
+    setting = @admin.zakat_account_settings.find_by!(account: @account)
+    assert_nil setting.receivable_strength
+    assert setting.excluded
+  end
+
   test "a user cannot open or change a setting for an account they cannot access" do
     sign_in @member
 

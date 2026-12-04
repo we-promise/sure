@@ -1,0 +1,14 @@
+---
+en:
+  activerecord:
+    attributes:
+      zakat/account_setting:
+        category: Zakat category
+        ownership_pct: Your share
+        metal_weight_grams: Weight
+        metal_karat: Karat
+        retirement_deduction_pct: Withdrawal penalty and tax
+        zakatable_pct: Zakatable share
+        monthly_installment: Monthly instalment
+        receivable_strength: Chance of repayment
+        exclusion_reason: Reason

@@ -10,7 +10,6 @@ class Zakat::AccountSettingsController < ApplicationController
 
   def update
     @setting.assign_attributes(setting_params)
-    @setting.category = @setting.category.presence
 
     if @setting.save
       redirect_to zakat_path, notice: t(".updated")

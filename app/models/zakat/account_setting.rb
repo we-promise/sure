@@ -10,6 +10,9 @@ class Zakat::AccountSetting < ApplicationRecord
   belongs_to :user
   belongs_to :account
 
+  # Fields hidden for the chosen category still submit an empty string.
+  normalizes :category, :receivable_strength, :exclusion_reason, with: ->(value) { value.presence }
+
   validates :account_id, uniqueness: { scope: :user_id }
   validates :category, inclusion: { in: CATEGORIES }, allow_nil: true
   validates :metal_karat, inclusion: { in: KARATS }, allow_nil: true
