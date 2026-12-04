@@ -20,6 +20,14 @@ class SessionsController < ApplicationController
     session.delete(:mobile_sso)
     session.delete(:desktop_sso)
 
+    # A flash means the user just logged out or a sign-in failed. Starting the
+    # flow again would sign them straight back in or loop on the error.
+    if flash.empty? && (provider = AuthConfig.sso_auto_redirect_provider)
+      @provider = provider[:name].to_s
+      render :mobile_sso_start, layout: false
+      return
+    end
+
     begin
       demo = Rails.application.config_for(:demo)
       @prefill_demo_credentials = demo_host_match?(demo)
