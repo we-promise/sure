@@ -86,6 +86,17 @@
     <% end %>
   <% end %>
 
+  <% if @goal_accounts.present? %>
+      <%= render DS::Card.new(id: "zakat_goal") do %>
+        <h2 class="text-sm font-medium text-primary mb-1"><%= t(".goal.title") %></h2>
+        <p class="text-xs text-secondary mb-3"><%= t(".goal.description", amount: @result.remaining.format) %></p>
+        <%= styled_form_with url: zakat_goal_path, method: :post, class: "flex gap-3 items-end" do |form| %>
+          <%= form.select :account_id, @goal_accounts.map { |a| [ a.name, a.id ] }, { label: t(".goal.account") } %>
+          <%= render DS::Button.new(text: t(".goal.create"), type: "submit", variant: :outline) %>
+        <% end %>
+      <% end %>
+  <% end %>
+
   <%= render DS::Card.new(id: "zakat_what_if") do %>
     <h2 class="text-sm font-medium text-primary mb-1"><%= t(".what_if.title") %></h2>
     <p class="text-xs text-secondary mb-3"><%= t(".what_if.description") %></p>

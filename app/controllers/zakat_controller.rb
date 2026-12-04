@@ -10,11 +10,17 @@ class ZakatController < ApplicationController
       Zakat::Snapshot.record!(Current.user, @result)
     end
     @explanation = Zakat::Snapshot.latest_explanation_for(Current.user)
+    @goal_accounts = goal_accounts if @madhab.nil? && @what_if.empty? && @result.remaining.amount.positive?
 
     @breadcrumbs = [ [ t("breadcrumbs.home"), root_path ], [ t(".title"), nil ] ]
   end
 
   private
+    def goal_accounts
+      Account.accessible_by(Current.user).visible
+             .where(accountable_type: Goal::FUNDABLE_ACCOUNT_TYPES).order(:name).to_a
+    end
+
     def what_if_params
       return {} unless params[:what_if].respond_to?(:permit)
 
