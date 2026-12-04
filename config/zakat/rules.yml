@@ -1,0 +1,245 @@
+# Zakat rules registry. Every amount on the Zakat page points at one of these ids.
+# Official bodies come first in `sources`; secondary summaries support them.
+# status: implemented | approximation | user_choice | planned
+# madhab_scope: all | shafii | hanafi
+# Links for each source are kept in the plan document; add `url:` here once verified.
+
+R1:
+  title: Nisab is 85 g of pure gold (or 595 g of silver)
+  text: Wealth is zakatable only when it reaches the value of 85 grams of 24k gold on the day, or 595 grams of silver if the user picks the silver standard.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Palestinian Supreme Fatwa Council
+      ref: Nisab of money set by the value of 85 g of gold
+    - name: Jordanian General Iftaa Department
+      ref: Zakat calculator, nisab by gold
+    - name: AAOIFI Shari'ah Standard No. 35 (Zakah)
+
+R2:
+  title: Rate is 2.5% for a lunar year
+  text: Zakat on money and trade goods is one quarter of one tenth (2.5%) of the zakatable base when a hijri year has passed.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+      ref: Zakat calculator
+    - name: Sahih al-Bukhari, Book of Zakat
+
+R3:
+  title: Rate is 2.577% for a solar year
+  text: When the user counts the year by the gregorian calendar the rate is raised to 2.577% to make up for the eleven extra days.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: AAOIFI Shari'ah Standard No. 35 (Zakah)
+
+R4:
+  title: The hawl is one lunar year (354 days)
+  text: Zakat falls due once a full hijri year has passed over wealth at or above nisab. The app counts 354 days; real month lengths and moon sighting are not modelled.
+  madhab_scope: all
+  status: approximation
+  sources:
+    - name: Sunan Abi Dawud, Book of Zakat (hadith of the passing of the year)
+    - name: Jordanian General Iftaa Department
+
+R5:
+  title: Gold, silver and cash are combined to reach nisab (Hanafi)
+  text: Under the Hanafi preset gold, silver, cash and trade goods are added together and measured against one nisab. Under the Shafi'i preset gold and silver are not combined; silver is tracked in its own chain against the silver nisab.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+    - name: Al-Qaradawi, Fiqh al-Zakah
+
+R6:
+  title: Hanafi hawl looks at the start and end of the year
+  text: Nisab must be held on the first and last day of the hawl. Drops in between are ignored unless the wealth is lost completely, which restarts the year.
+  madhab_scope: hanafi
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+    - name: Al-Mawsu'ah al-Fiqhiyyah al-Kuwaitiyyah, entry "Hawl"
+
+R7:
+  title: Shafi'i hawl needs nisab for the whole year
+  text: Nisab must be held on every day of the hawl. A day below nisab restarts the year. Zakat is due on the lowest balance held through the year; the rest may be paid early as an optional advance.
+  madhab_scope: shafii
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+    - name: Al-Nawawi, Al-Majmu', Book of Zakat
+
+R8:
+  title: Cash and bank deposits are zakatable
+  text: Cash, current and savings accounts and deposits count at their balance.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: International Islamic Fiqh Academy
+    - name: Jordanian General Iftaa Department
+
+R9:
+  title: Gold and silver kept as savings are zakatable by value
+  text: Bullion, coins and gold funds count at their market value.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+
+R10:
+  title: Personal-use jewelry differs by madhab
+  text: Jewelry worn by a woman is zakatable under the Hanafi preset and not zakatable under the Shafi'i preset. Its value is weight x karat / 24 x the gold price.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+      ref: Fatwa 525
+
+R11:
+  title: Crypto counts at market value
+  text: Crypto is treated as a tradeable asset and counted at its market value. Scholars differ on its status.
+  madhab_scope: all
+  status: approximation
+  sources:
+    - name: Jordanian General Iftaa Department
+    - name: Zakat Foundation of America
+
+R12:
+  title: Shares bought to trade count in full
+  text: Shares bought with the intent to sell count at their full market value.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: International Islamic Fiqh Academy
+      ref: Resolution 28 (3/4)
+
+R13:
+  title: Long-term shares count by a zakatable share or by dividends
+  text: Shares held for income count by the company's zakatable assets. The user picks a proxy percentage (default 25%), the full value, or dividends only.
+  madhab_scope: all
+  status: user_choice
+  sources:
+    - name: International Islamic Fiqh Academy
+      ref: Resolution 28 (3/4)
+    - name: Zakat Foundation of America
+
+R14:
+  title: The intent at purchase decides trade or holding
+  text: Land, shares and goods are trade goods only if they were bought with the intent to sell.
+  madhab_scope: all
+  status: user_choice
+  sources:
+    - name: Jordanian General Iftaa Department
+
+R15:
+  title: Funds count by their zakatable content
+  text: The user sets which percentage of a fund is zakatable.
+  madhab_scope: all
+  status: user_choice
+  sources:
+    - name: AAOIFI Shari'ah Standard No. 35 (Zakah)
+
+R16:
+  title: Home, car and personal items are not zakatable
+  text: Things kept for personal use are exempt.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+    - name: Sahih al-Bukhari, Book of Zakat (no zakat on a man's horse or slave)
+
+R17:
+  title: Retirement funds are excluded unless the user includes them
+  text: Money the user cannot withdraw is not fully owned. The user may include a retirement account, minus a deduction for tax and penalties.
+  madhab_scope: all
+  status: user_choice
+  sources:
+    - name: Jordanian General Iftaa Department
+
+R18:
+  title: Rental property is zakatable on the rent only
+  text: Property let out is not zakatable itself; the rent joins the user's cash. Property bought for sale counts at market value.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: International Islamic Fiqh Academy
+      ref: Resolution on zakat of rented property (1985)
+
+R19:
+  title: Money owed to you depends on how likely it is to come back
+  text: A strong receivable counts every year. A weak one counts only when received; under the Shafi'i preset the zakat of past years is then paid too.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+      ref: Fatwa 2898
+
+R20:
+  title: Hanafi deducts current debts and the current instalment of long debts
+  text: Under the Hanafi preset debts due now (such as a credit card) are deducted in full. For long financing only the current instalment is deducted by default, or twelve months if the user picks that. Interest is never deducted.
+  madhab_scope: hanafi
+  status: implemented
+  sources:
+    - name: International Islamic Fiqh Academy
+    - name: Jordanian General Iftaa Department
+
+R21:
+  title: Shafi'i does not deduct debts
+  text: Under the Shafi'i preset debts do not reduce the zakatable base. They are shown for information only.
+  madhab_scope: shafii
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+    - name: Al-Nawawi, Al-Majmu', Book of Zakat
+
+R22:
+  title: The interest part of a loan is never deducted
+  text: The user enters the principal-only instalment; the app does not separate interest automatically.
+  madhab_scope: hanafi
+  status: user_choice
+  sources:
+    - name: International Islamic Fiqh Academy
+
+R23:
+  title: Debts larger than assets mean no zakat
+  text: The zakatable base never goes below zero.
+  madhab_scope: hanafi
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+
+R24:
+  title: A minor's wealth depends on the madhab
+  text: Under the Shafi'i preset a minor's wealth is zakatable and the guardian pays it. Under the Hanafi preset it is not zakatable.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Jordanian General Iftaa Department
+    - name: Al-Nawawi, Al-Majmu', Book of Zakat
+
+R25:
+  title: Zakat may be paid early
+  text: Paying before the hawl ends is allowed and counts toward the year it was meant for.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Sunan Abi Dawud, Book of Zakat (al-Abbas paying early)
+    - name: Jordanian General Iftaa Department
+
+R26:
+  title: Payments already made reduce what remains
+  text: Payments the user records for a hawl are subtracted from what is due for it. Extra paid with that intent counts as an early payment for the next year.
+  madhab_scope: all
+  status: planned
+  sources:
+    - name: Jordanian General Iftaa Department
+
+R27:
+  title: Forgiving a debt is not zakat
+  text: Writing off money someone owes you cannot be counted as zakat. The app does not support recording it as a payment.
+  madhab_scope: all
+  status: implemented
+  sources:
+    - name: Palestinian Supreme Fatwa Council
+      ref: Decision 163/2 (2018)
