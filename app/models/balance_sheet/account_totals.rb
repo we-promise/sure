@@ -124,8 +124,8 @@ class BalanceSheet::AccountTotals
     # 3 197.46 against its own series of 473 197.46, dropping a 350 000 property
     # from `assets.current` and a 120 000 loan from the liabilities.
     def authoritative_balance(account)
-      manager = Account::CurrentBalanceManager.new(account)
-      return manager.current_balance if manager.has_current_anchor?
+      anchor = current_anchors[account.id]
+      return anchor unless anchor.nil?
 
       # A property or a vehicle is worth its latest valuation, not the cache: an
       # import that writes a valuation entry never refreshes `accounts.balance`,
@@ -133,8 +133,8 @@ class BalanceSheet::AccountTotals
       # its own series counted it. A cash or liability account falls through to
       # the cache, because its latest valuation is only an opening anchor.
       if VALUATION_VALUED_ACCOUNTABLES.include?(account.accountable_type)
-        latest = account.entries.where(entryable_type: "Valuation").order(date: :desc, id: :desc).first
-        return latest.amount if latest
+        latest = latest_valuations[account.id]
+        return latest unless latest.nil?
       end
 
       # A liability is its latest valuation when it has one (an anchor says what
@@ -148,21 +148,72 @@ class BalanceSheet::AccountTotals
         # opening anchor is where the history starts, so the entries after it are
         # exactly what it does not contain: a loan imported with 120 000 of
         # opening debt and 5 000 of repayments owes 115 000, not 120 000.
-        latest = account.valuations
-                        .where.not(kind: "opening_anchor")
-                        .includes(:entry)
-                        .max_by { |valuation| [ valuation.entry.date, valuation.entry.created_at, valuation.entry.id ] }
-        return latest.entry.amount if latest
+        anchor = ledger_anchors[account.id]
+        return anchor unless anchor.nil?
+
         # A synced liability keeps the figure its bank reports: its entries are
         # history, and summing them double counts whatever the bank's balance
         # already reflects (a card at 19.66 read as -27.02). Only an account the
         # import created has nothing else to go by, and there the entries are the
         # disbursements a loan's debt consists of.
-        if !account.linked? && account.entries.exists?
-          return account.entries.excluding_split_parents.sum(:amount).to_d
-        end
+        return ledger_sums[account.id].to_d if ledger_sums.key?(account.id)
       end
 
       account.balance
+    end
+
+    # Every valuation of the sheet's accounts, newest first, in one query. Asking
+    # per account — which `Account::CurrentBalanceManager` does, twice when there is
+    # no anchor — cost the portfolio page ten queries, which its budget caught.
+    def valuations_by_account
+      @valuations_by_account ||= begin
+        account_ids = accounts.map(&:id)
+        if account_ids.empty?
+          []
+        else
+          Valuation
+            .joins(:entry)
+            .where(entries: { account_id: account_ids })
+            .order("entries.date DESC, entries.id DESC")
+            .pluck("entries.account_id", "valuations.kind", "entries.amount")
+        end
+      end
+    end
+
+    def current_anchors
+      @current_anchors ||= newest_by_account { |kind| kind == "current_anchor" }
+    end
+
+    # An anchor says what is owed now; an opening anchor is where the history starts.
+    def ledger_anchors
+      @ledger_anchors ||= newest_by_account { |kind| kind != "opening_anchor" }
+    end
+
+    def latest_valuations
+      @latest_valuations ||= newest_by_account { |_kind| true }
+    end
+
+    def newest_by_account
+      valuations_by_account.each_with_object({}) do |(account_id, kind, amount), newest|
+        next unless yield(kind)
+
+        newest[account_id] ||= amount
+      end
+    end
+
+    # The entries of every liability the import created and that has no anchor at
+    # all, summed per account in one grouped query instead of one per account.
+    def ledger_sums
+      @ledger_sums ||= begin
+        account_ids = accounts
+          .select { |account| LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type) && !account.linked? }
+          .map(&:id)
+
+        if account_ids.empty?
+          {}
+        else
+          Entry.where(account_id: account_ids).excluding_split_parents.group(:account_id).sum(:amount)
+        end
+      end
     end
 end
