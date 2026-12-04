@@ -373,8 +373,8 @@ class Family::DataImporter
     end
 
     # A card detail as stored, and as its numericality validation reads it:
-    # through Float rounded to the column's scale, which can carry a string
-    # the decimal cast kept in range up to the bound.
+    # the raw value through Float, rounded to two places. That reading can
+    # carry a string the decimal cast kept in range up to the bound.
     def credit_card_readings(card, attribute)
       return [] if card[attribute].nil?
 
