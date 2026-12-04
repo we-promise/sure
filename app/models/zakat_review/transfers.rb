@@ -1,6 +1,10 @@
 class ZakatReview::Transfers
   attr_reader :adjustments
 
+  def self.reconciled_amounts?(debit, credit, rate)
+    rate&.positive? && (debit.amount * rate + credit.amount).abs <= BigDecimal("0.0001")
+  end
+
   # Only examine transfers between the cash accounts included in this assessment.
   # Reverse the already-posted leg while the other leg is still in transit.
   def initialize(date, accounts, inputs)

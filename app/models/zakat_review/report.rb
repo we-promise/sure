@@ -1,9 +1,9 @@
 class ZakatReview::Report
   class InvalidAmount < ArgumentError; end
 
-  attr_reader :review, :rows, :issues, :calculation, :revision
+  attr_reader :review, :rows, :issues, :calculation, :revision, :hawl
 
-  def initialize(review, viewer)
+  def initialize(review, viewer, preview: false)
     @review = review
     @answers = review.answers
     @issues = []
@@ -14,8 +14,10 @@ class ZakatReview::Report
       .index_by { |row| [ row.account_id, row.currency ] }
     @rates = ExchangeRate.where(from_currency: accounts.map(&:currency), to_currency: review.currency, date: review.assessment_date)
       .pluck(:from_currency, :rate).to_h
-    @transfers = ZakatReview::Transfers.new(review.assessment_date, accounts, @answers.fetch("accounts", {}))
-    issue(:transfer) if @transfers.uncertain?
+    if legacy?
+      @transfers = ZakatReview::Transfers.new(review.assessment_date, accounts, @answers.fetch("accounts", {}))
+      issue(:transfer) if @transfers.uncertain?
+    end
     accounts.each { |account| add_account(account, @answers.fetch("accounts").fetch(account.id)) }
 
     gold_price = number(@answers["gold_price"], positive: true)
@@ -25,15 +27,20 @@ class ZakatReview::Report
     silver_weight = number(@answers["silver_grams"].presence || "0")
     silver_price = silver_weight.positive? ? number(@answers["silver_price"], positive: true) : 0
     add_metal("silver", silver_price)
+    analyze_cash(accounts, gold_price) unless legacy?
     issue(:empty) if accounts.empty? && @values["gold"].first.zero? && silver_weight.zero?
-    issue(:attestation) unless @answers["confirmed"] == "1"
+    issue(:attestation) unless preview || @answers["confirmed"] == "1"
     @calculation = ZakatReview::Calculation.new(values: @values, gold_price: gold_price, silver_weight: silver_weight)
     # Include balance history in the confirmation. Equal closing balances can conceal a past dip.
     history = Balance.where(account_id: accounts.map(&:id), date: (review.assessment_date - 355)..review.assessment_date)
       .order(:account_id, :date, :currency).pluck(:account_id, :date, :currency, :end_balance, :end_cash_balance)
-    @revision = Digest::SHA256.hexdigest([ rows.map { |row| row.except(:name) }, history ].to_json)
+    inputs = [ rows.map { |row| row.except(:name) }, history ]
+    inputs << [ hawl&.revision, canonical_answers ] unless legacy?
+    @revision = Digest::SHA256.hexdigest(inputs.to_json)
   rescue InvalidAmount
     issue(:numbers)
+  rescue ZakatReview::HawlEvidence::Invalid
+    issue(:hawl_evidence)
   end
 
   def complete?
@@ -46,6 +53,36 @@ class ZakatReview::Report
   end
 
   private
+    def canonical_answers
+      inputs = @answers.except("confirmed", "fifo_confirmed", "accounts").sort
+      accounts = @answers.fetch("accounts", {}).sort.map { |id, values| [ id, values.sort ] }
+      [ inputs, accounts ]
+    end
+
+    def legacy?
+      review.method_version == ZakatReview::LEGACY_METHOD
+    end
+
+    def analyze_cash(accounts, gold_price)
+      savings = rows.select { |row| %w[cash rent].include?(row[:kind]) }.index_by { |row| row[:id] }
+      return if savings.empty?
+
+      evidence = ZakatReview::HawlEvidence.new(@answers, review.assessment_date)
+      history = ZakatReview::HawlHistory.new(date: review.assessment_date, currency: review.currency,
+        accounts: accounts.select { |account| savings.key?(account.id) }, shares: savings.transform_values { |row| row[:share] / 100 })
+      @hawl = history.analyze(evidence: evidence, gold_price: gold_price, other_value: @values["gold"].first + @values["trade"].first)
+      history.sync_issues.each { |name| issue(:sync, name) }
+      hawl.issues.each { |key| issue(:"hawl_#{key}") }
+      hawl.rows.each do |id, data|
+        row = savings.fetch(id)
+        row.merge!(data.except(:lots))
+        next unless data[:rate]
+
+        @values[row[:kind]][0] += data[:owned] * data[:rate]
+        @values[row[:kind]][1] += data[:mature] * data[:rate]
+      end
+    end
+
     def issue(key, name = nil)
       @issues |= [ [ key, name ] ]
     end
@@ -77,6 +114,14 @@ class ZakatReview::Report
       @rows << row
       return if %w[home rental].include?(kind)
 
+      share = number(input["share"], positive: true)
+      raise InvalidAmount if share > 100
+      if !legacy? && %w[cash rent].include?(kind)
+        row[:share] = share
+        issue(:hawl_ownership, account.name) if input["ownership_changed"] == "1"
+        return
+      end
+
       latest = account.latest_sync_record
       if latest && (!latest.completed? || latest.error.present? || latest.children.where.not(error: nil).exists?)
         issue(:sync, account.name)
@@ -85,14 +130,12 @@ class ZakatReview::Report
       value = kind == "trade" ? record&.end_balance : record&.end_cash_balance
       row[:balance] = value
       return issue(:balance, account.name) if value.nil?
-      adjustment = @transfers.adjustments[account.id]
+      adjustment = @transfers ? @transfers.adjustments[account.id] : 0
       row[:transfer] = adjustment
       value += adjustment
       return issue(:balance, account.name) if value.negative?
       rate = account.currency == review.currency ? 1 : @rates[account.currency]
       return issue(:exchange, account.name) unless rate&.positive?
-      share = number(input["share"], positive: true)
-      raise InvalidAmount if share > 100
       owned = value * share / 100
       recent = number(input["recent"].presence || "0")
       raise InvalidAmount if recent > owned

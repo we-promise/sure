@@ -1,7 +1,8 @@
 class ZakatReview < ApplicationRecord
   belongs_to :user
 
-  METHOD = "jo-shafii-1"
+  LEGACY_METHOD = "jo-shafii-1"
+  METHOD = "jo-shafii-2"
   SOURCES = {
     cash: "https://aliftaa.jo/fatwa/3092/",
     gold: "https://aliftaa.jo/fatwa/4327/",
