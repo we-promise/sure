@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -727,8 +727,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.index ["account_id", "source", "external_id"], name: "index_entries_on_account_source_and_external_id", unique: true, where: "((external_id IS NOT NULL) AND (source IS NOT NULL))"
     t.index ["currency", "amount", "date", "account_id"], name: "index_entries_on_transfer_match_lookup", where: "(((entryable_type)::text = 'Transaction'::text) AND (excluded = false))"
     t.index ["date"], name: "index_entries_on_date"
-    t.index ["entryable_type"], name: "index_entries_on_entryable_type"
     t.index ["entryable_type", "entryable_id"], name: "index_entries_on_entryable_type_and_entryable_id"
+    t.index ["entryable_type"], name: "index_entries_on_entryable_type"
     t.index ["import_id"], name: "index_entries_on_import_id"
     t.index ["import_locked"], name: "index_entries_on_import_locked_true", where: "(import_locked = true)"
     t.index ["parent_entry_id"], name: "index_entries_on_parent_entry_id"
@@ -2035,7 +2035,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.index ["subscription_type", "subscription_id"], name: "index_push_deliveries_on_subscription"
     t.check_constraint "insight_id IS NULL AND insight_version IS NULL OR insight_id IS NOT NULL AND insight_version IS NOT NULL AND insight_version > 0", name: "chk_push_deliveries_insight_version"
     t.check_constraint "provider_attempts >= 0", name: "chk_push_deliveries_provider_attempts"
-    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying, 'accepted'::character varying, 'skipped'::character varying, 'rejected'::character varying, 'failed'::character varying, 'enqueue_failed'::character varying]::text[])", name: "chk_push_deliveries_status"
+    t.check_constraint "status::text = ANY (ARRAY['pending'::character varying::text, 'accepted'::character varying::text, 'skipped'::character varying::text, 'rejected'::character varying::text, 'failed'::character varying::text, 'enqueue_failed'::character varying::text])", name: "chk_push_deliveries_status"
   end
 
   create_table "push_subscriptions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3172,6 +3172,91 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
     t.index ["status"], name: "index_wise_items_on_status"
   end
 
+  create_table "zakat_account_settings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "account_id", null: false
+    t.string "category"
+    t.decimal "ownership_pct", precision: 5, scale: 2
+    t.boolean "trade_intent_at_acquisition", default: false, null: false
+    t.decimal "metal_weight_grams", precision: 12, scale: 3
+    t.integer "metal_karat"
+    t.decimal "retirement_deduction_pct", precision: 5, scale: 2
+    t.decimal "zakatable_pct", precision: 5, scale: 2
+    t.decimal "monthly_installment", precision: 19, scale: 4
+    t.string "receivable_strength"
+    t.boolean "excluded", default: false, null: false
+    t.text "exclusion_reason"
+    t.boolean "owned_by_minor", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_zakat_account_settings_on_account_id"
+    t.index ["user_id", "account_id"], name: "index_zakat_account_settings_on_user_id_and_account_id", unique: true
+    t.index ["user_id"], name: "index_zakat_account_settings_on_user_id"
+    t.check_constraint "metal_karat IS NULL OR (metal_karat = ANY (ARRAY[18, 21, 22, 24]))", name: "chk_zakat_account_settings_karat"
+    t.check_constraint "metal_weight_grams IS NULL OR metal_weight_grams >= 0::numeric", name: "chk_zakat_account_settings_weight"
+    t.check_constraint "monthly_installment IS NULL OR monthly_installment >= 0::numeric", name: "chk_zakat_account_settings_installment"
+    t.check_constraint "ownership_pct IS NULL OR ownership_pct >= 0::numeric AND ownership_pct <= 100::numeric", name: "chk_zakat_account_settings_ownership_pct"
+    t.check_constraint "receivable_strength IS NULL OR (receivable_strength::text = ANY (ARRAY['strong'::character varying, 'weak'::character varying]::text[]))", name: "chk_zakat_account_settings_receivable"
+    t.check_constraint "retirement_deduction_pct IS NULL OR retirement_deduction_pct >= 0::numeric AND retirement_deduction_pct <= 100::numeric", name: "chk_zakat_account_settings_retirement_pct"
+    t.check_constraint "zakatable_pct IS NULL OR zakatable_pct >= 0::numeric AND zakatable_pct <= 100::numeric", name: "chk_zakat_account_settings_zakatable_pct"
+  end
+
+  create_table "zakat_metal_prices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "family_id"
+    t.string "metal", null: false
+    t.date "date", null: false
+    t.decimal "price_per_gram", precision: 19, scale: 6, null: false
+    t.string "currency", default: "USD", null: false
+    t.string "source", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id", "metal", "date", "currency"], name: "idx_zakat_metal_prices_manual_unique", unique: true, where: "(family_id IS NOT NULL)"
+    t.index ["family_id"], name: "index_zakat_metal_prices_on_family_id"
+    t.index ["metal", "date", "currency", "source"], name: "idx_zakat_metal_prices_provider_unique", unique: true, where: "(family_id IS NULL)"
+    t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying]::text[])", name: "chk_zakat_metal_prices_metal"
+    t.check_constraint "price_per_gram > 0::numeric", name: "chk_zakat_metal_prices_positive"
+  end
+
+  create_table "zakat_payments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "entry_id"
+    t.decimal "amount", precision: 19, scale: 4, null: false
+    t.string "currency", null: false
+    t.date "paid_on", null: false
+    t.date "hawl_end_date"
+    t.string "kind", default: "payment", null: false
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["entry_id"], name: "index_zakat_payments_on_entry_id"
+    t.index ["user_id"], name: "index_zakat_payments_on_user_id"
+    t.check_constraint "amount > 0::numeric", name: "chk_zakat_payments_positive"
+    t.check_constraint "kind::text = ANY (ARRAY['payment'::character varying, 'advance'::character varying]::text[])", name: "chk_zakat_payments_kind"
+  end
+
+  create_table "zakat_profiles", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "madhab", default: "shafii", null: false
+    t.string "nisab_standard", default: "gold", null: false
+    t.string "calendar", default: "hijri", null: false
+    t.date "hawl_anchor_date"
+    t.string "long_debt_policy", default: "current_installment", null: false
+    t.string "stocks_method", default: "proxy", null: false
+    t.decimal "stocks_zakatable_pct", precision: 5, scale: 2, default: "25.0", null: false
+    t.boolean "include_retirement", default: false, null: false
+    t.uuid "interest_category_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["interest_category_id"], name: "index_zakat_profiles_on_interest_category_id"
+    t.index ["user_id"], name: "index_zakat_profiles_on_user_id", unique: true
+    t.check_constraint "calendar::text = ANY (ARRAY['hijri'::character varying, 'gregorian'::character varying]::text[])", name: "chk_zakat_profiles_calendar"
+    t.check_constraint "long_debt_policy::text = ANY (ARRAY['current_installment'::character varying, 'twelve_months'::character varying]::text[])", name: "chk_zakat_profiles_long_debt_policy"
+    t.check_constraint "madhab::text = ANY (ARRAY['shafii'::character varying, 'hanafi'::character varying]::text[])", name: "chk_zakat_profiles_madhab"
+    t.check_constraint "nisab_standard::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying]::text[])", name: "chk_zakat_profiles_nisab_standard"
+    t.check_constraint "stocks_method::text = ANY (ARRAY['proxy'::character varying, 'full'::character varying, 'dividends_only'::character varying]::text[])", name: "chk_zakat_profiles_stocks_method"
+    t.check_constraint "stocks_zakatable_pct >= 0::numeric AND stocks_zakatable_pct <= 100::numeric", name: "chk_zakat_profiles_stocks_pct"
+  end
+
   add_foreign_key "account_providers", "accounts", on_delete: :cascade
   add_foreign_key "account_shares", "accounts"
   add_foreign_key "account_shares", "users"
@@ -3385,4 +3470,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
   add_foreign_key "weekly_cleanup_runs", "users", on_delete: :cascade
   add_foreign_key "wise_accounts", "wise_items", on_delete: :cascade
   add_foreign_key "wise_items", "families"
+  add_foreign_key "zakat_account_settings", "accounts", on_delete: :cascade
+  add_foreign_key "zakat_account_settings", "users", on_delete: :cascade
+  add_foreign_key "zakat_metal_prices", "families", on_delete: :cascade
+  add_foreign_key "zakat_payments", "entries", on_delete: :nullify
+  add_foreign_key "zakat_payments", "users", on_delete: :cascade
+  add_foreign_key "zakat_profiles", "categories", column: "interest_category_id", on_delete: :nullify
+  add_foreign_key "zakat_profiles", "users", on_delete: :cascade
 end
