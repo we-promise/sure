@@ -99,8 +99,6 @@ const WHOLE_NUMBER_INDIAN_GROUPED = /^[1-9]\d?(?:,\d{2})+,\d{3}$/
 // delimiter is a comma, so "165.5*40" stays a decimal there.
 const WHOLE_NUMBER_DECIMAL_FACTOR = /^(?:0[.,](?!0+$)\d+|[1-9]\d*[.,](?!0{1,2}$)\d{1,2})$/
 
-// Reads an unsigned digit string with a dot or comma in it as a grouped
-// whole number, or returns null when it is not exactly that shape.
 // Whether text is a whole number as written: plain digits, thousands grouped
 // with one of "." "," or a space ("1.500.000", "1 234 567"), or Indian
 // comma grouping ("1,00,000"). The one grouping rule a paste checks too.
@@ -108,6 +106,8 @@ export function isGroupedWholeNumberText(text) {
   return /^\d+$/.test(text) || WHOLE_NUMBER_GROUPED.test(text) || WHOLE_NUMBER_INDIAN_GROUPED.test(text)
 }
 
+// Reads an unsigned digit string with a dot or comma in it as a grouped
+// whole number, or returns null when it is not exactly that shape.
 export function parseGroupedWholeNumber(input) {
   let digits = input
   // A zero cents part ("1.500.000,00", "1500.00") is still a whole amount, as
@@ -128,12 +128,6 @@ export function parseGroupedWholeNumber(input) {
   return Number.isFinite(value) && value <= MAX_AMOUNT ? value : null
 }
 
-// True when a number in the text reads as thousands grouping in a
-// whole-number field ("150.000" in "150.000*12"). Such text means something
-// else in a currency with decimals, so a currency switch must not silently
-// take the new reading. Text that is merely invalid ("25.50") has no other
-// reading and is not flagged, nor is a zero cents part alone ("1500,00"),
-// which means 1500 either way.
 function hasBalancedParentheses(text) {
   let depth = 0
   for (const char of text) {
@@ -143,6 +137,12 @@ function hasBalancedParentheses(text) {
   return depth === 0
 }
 
+// True when a number in the text reads as thousands grouping in a
+// whole-number field ("150.000" in "150.000*12"). Such text means something
+// else in a currency with decimals, so a currency switch must not silently
+// take the new reading. Text that is merely invalid ("25.50") has no other
+// reading and is not flagged, nor is a zero cents part alone ("1500,00"),
+// which means 1500 either way.
 export function hasWholeNumberGrouping(value) {
   if (typeof value !== "string") return false
 
@@ -517,10 +517,10 @@ export function formatUnroundedAmount(amount) {
   return fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed
 }
 
-// A single plain number ("0.123456789012345678", "12,5") as dot text, or null
-// for anything else (an expression, grouping).
 const PLAIN_NUMBER = /^([+-]?)(\d+)(?:[.,](\d+))?$/
 
+// A single plain number ("0.123456789012345678", "12,5") as dot text, or null
+// for anything else (an expression, grouping).
 export function plainNumberText(text) {
   const match = typeof text === "string" ? text.trim().match(PLAIN_NUMBER) : null
   if (!match) return null
