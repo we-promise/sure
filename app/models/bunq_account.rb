@@ -144,8 +144,4 @@ class BunqAccount < ApplicationRecord
         account_id: id
       )
     end
-
-    def log_invalid_currency(currency_value)
-      Rails.logger.warn("Invalid currency code '#{currency_value}' for Bunq account #{id}, defaulting to USD")
-    end
 end
