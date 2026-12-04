@@ -1,0 +1,28 @@
+<%# locals: (form:, title:, accounts:, settings:, rules:) %>
+<% if accounts.any? %>
+  <section class="space-y-2">
+    <h3 class="text-sm font-medium text-primary"><%= title %></h3>
+    <%= render DS::Table.new(rows: accounts, inset: true, label: title) do |table| %>
+      <% table.with_column(t("zakah.accounts.table.mine")) do |account| %>
+        <%= render DS::Toggle.new(id: dom_id(account, :zakah_included), name: "accounts[#{account.id}][included]",
+              checked: settings[account.id]&.included || false,
+              aria: { label: t("zakah.accounts.table.mine_label", name: account.name) }) %>
+      <% end %>
+      <% table.with_column(t("zakah.accounts.table.account"), row_header: true) do |account| %>
+        <span class="block text-sm text-primary"><%= account.name %></span>
+        <span class="block text-xs text-secondary"><%= account.short_subtype_label %></span>
+      <% end %>
+      <% table.with_column(t("zakah.accounts.table.kind")) do |account| %>
+        <% if Zakah::Classification.kind_choices(account).any? %>
+          <div class="form-field min-w-44">
+            <%= form.select "accounts[#{account.id}][asset_kind]", zakah_asset_kind_options(account),
+                  { selected: settings[account.id]&.asset_kind, include_blank: t("zakah.accounts.table.choose_kind"), label: false },
+                  { id: dom_id(account, :zakah_asset_kind), aria: { label: t("zakah.accounts.table.kind_label", name: account.name) } } %>
+          </div>
+        <% else %>
+          <span class="text-sm text-secondary"><%= zakah_type_ruling_label(account, rules) %></span>
+        <% end %>
+      <% end %>
+    <% end %>
+  </section>
+<% end %>

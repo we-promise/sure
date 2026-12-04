@@ -11,9 +11,7 @@
   <% if sources.any? %>
     <footer class="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
       <span class="text-secondary"><%= t("zakah.step.sources") %></span>
-      <% sources.each do |source| %>
-        <%= render DS::Link.new(text: source.label, href: source.url, variant: :default, target: "_blank") %>
-      <% end %>
+      <%= render "zakah/sources", sources: sources %>
     </footer>
   <% end %>
 <% end %>

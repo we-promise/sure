@@ -1,11 +1,48 @@
 ---
 en:
   zakah:
+    asset_kinds:
+      for_resale: Land bought to resell
+      long_term_fixed: Long-term shares in a company whose assets are fixed
+      mutual_fund: Mutual fund
+      not_for_resale: My home, or land not bought to resell
+      other: Something else
+      savings_gold: Gold kept as savings
+      trading: Shares held for trading
+      unknown: Mixed, or not sure
+      worn_jewelry: Jewelry that is worn
     estimate_incomplete: Estimate incomplete
     gaps:
+      before_history: "%{account}: its balance history starts on %{date}, and not from a recorded zero, so the days before are unknown."
       missing_amount: An amount the estimate needs is missing.
       missing_anniversary: The date your hawl completes isn't known yet.
+      missing_asset_kind: "%{account} needs a kind."
+      missing_debt_offset: "%{account}: say whether it meets a personal need or is surplus."
+      missing_fx_rate: "%{account}: no exchange rate for %{date}."
+      needs_gold_weight: "%{account} counts by its pure gold weight, which can't be entered yet."
+      needs_review: "%{account} has no settled ruling and needs review."
+      negative_cash: "%{account}: on %{date} its holdings are worth more than the account, so its cash is unknown."
+      no_accounts_chosen: You haven't chosen your accounts yet.
+      no_balance_history: "%{account} has no balance history yet."
       not_built: Not built yet.
+      unclassified_asset: "%{account}'s kind doesn't say how zakah applies to it."
+      unsupported_currency: "%{account}'s currency isn't one the app knows, so it can't be converted."
+    lines:
+      account: Account
+      history_from: History from %{date}
+      ruling: Ruling
+      sources: Sources
+      value: Value
+    needs_answers:
+      choose_kinds: Choose kinds
+      choose_offsets: Answer for your debts
+      kinds:
+        one: 1 account needs a kind
+        other: "%{count} accounts need a kind"
+      offsets:
+        one: 1 asset needs a personal need or surplus answer
+        other: "%{count} assets need a personal need or surplus answer"
+      title: Some answers are missing
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.
     preference:
       description: Show a Zakah page in the sidebar, under Portfolio.
@@ -22,3 +59,14 @@ en:
     step:
       number: Step %{number}
       sources: Sources
+    treatments:
+      cash_only: Cash only
+      debt: Debt
+      exempt: Not zakatable
+      full_balance: Counted in full
+      market_value: Counted at market value
+      overdrawn: Overdrawn
+      pure_gold_weight: By pure gold weight
+      review: Needs review
+      unknown: No ruling yet
+    unknown_amount: Unknown
