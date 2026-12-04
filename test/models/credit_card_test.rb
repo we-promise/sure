@@ -1546,6 +1546,7 @@ class CreditCardTest < ActiveSupport::TestCase
   end
 
   test "a minimum typed by hand on a Plaid-linked card does not override the percentage" do
+    travel_to Date.new(2026, 12, 20)
     statement = Money.new(BigDecimal("2242.12"), "USD")
     typed = statement_card(close_day: 13, due_day: 27, minimum_payment: 120)
     typed.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
@@ -1562,6 +1563,7 @@ class CreditCardTest < ActiveSupport::TestCase
   end
 
   test "a card no longer linked to Plaid uses the percentage" do
+    travel_to Date.new(2026, 12, 20)
     card = statement_card(close_day: 13, due_day: 27, minimum_payment: nil)
     card.update!(minimum_payment_percent: 2, minimum_payment_floor: 20)
     link = AccountProvider.create!(account: card.account, provider: plaid_card_account("acc_card_unlinked"))
