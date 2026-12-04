@@ -1,0 +1,420 @@
+ar:
+  settings:
+    hostings:
+      invite_code_settings:
+        description: التحكم في كيفية تسجيل أشخاص جدد للحصول على مثيل الخاص بك %{product}.
+        email_confirmation_description: عند تمكينه، يجب على المستخدمين تأكيد عنوان بريدهم الإلكتروني عند تغييره.
+        email_confirmation_title: تتطلب تأكيد البريد الإلكتروني
+        default_family_title: العائلة الافتراضية للمستخدمين الجدد
+        default_family_description: ضع مستخدمين جدد في هذه العائلة / المجموعة فقط إذا لم يكن لديهم دعوة.
+        default_family_none: لا شيء (إنشاء عائلة جديدة)
+        generate_tokens: توليد رمز جديد
+        generated_tokens: الرموز المولدة
+        title: أونبوردينج
+        states:
+          open: افتح
+          closed: مغلق
+          invite_only: دعوة فقط
+      demo_refresh_settings:
+        description: تحديث تلقائيا فقط الأسرة التجريبي المحدد. سيتم إزالة جميع البيانات وتسجيلات الدخول. لم يمسها عائلات أخرى. يتطلب عامل تشغيل مع 2 GiB على الأقل RAM. قم أولاً بإنشاء
+          عائلة تجريبية يمكن التخلص منها باستخدام المولد التجريبي ، ثم حدده هنا. لا تختار عائلة المستخدم الحقيقية.
+        none: لم يتم اختيار عائلة تجريبية
+        family_label: الأسرة التجريبي المتاح
+        save_family: احفظ العرض العائلي
+        enabled_label: تمكين تحديث الأسرة التجريبي اليومي
+      show:
+        demo_refresh: تحديث البيانات التجريبية
+        general: الإعدادات العامة
+        ai_assistant: AI المساعد
+        financial_data_providers: مقدمي البيانات المالية
+        property_valuation_providers: مزودي تقييم العقارات
+        sync_settings: إعدادات المزامنة
+        invites: رموز دعوة
+        title: الاستضافة الذاتية
+        danger_zone: منطقة الخطر
+        instance_settings_restricted: بيانات اعتماد مقدم الخدمة ، المشتركة AI تنطبق إعدادات الاتصال والمزامنة على كل عائلة في هذه الحالة ، لذلك لا يمكن تغييرها إلا لمشرف فائق. لا يزال
+          يتم تعيين أي مساعد تستخدمه عائلتك لكل عائلة. يمكن لشخص لديه حق الوصول إلى الخادم الترويج للمستخدم إلى مشرف فائق ؛ يعرض دليل الاستضافة الذاتية Docker الأمر في ملاحظات الترقية
+          الخاصة به.
+        clear_cache: امسح البيانات المخبأة
+        clear_cache_warning: يقوم مسح ذاكرة تخزين البيانات بإعادة حساب أرصدة حسابات عائلتك وممتلكاتك وإعادة تحميل أسعار الصرف وأسعار الأمان التي يستخدمونها. يتم حذف أرصدة وممتلكات عائلتك
+          فقط ؛ يتم مشاركة أسعار الصرف والأسعار الأمنية مع العائلات الأخرى في هذه الحالة ويتم تحديثها لهم أيضًا. هذا لن يحذف الحسابات أو المعاملات أو الفئات أو البيانات الأخرى المملوكة
+          للمستخدم.
+        clear_cache_warning_without_provider: يؤدي مسح ذاكرة التخزين المؤقت للبيانات إلى إعادة حساب أرصدة حسابات عائلتك وممتلكاتك. لا يتم تكوين أي سعر صرف أو مزود أسعار أمان ، وبالتالي
+          يتم الاحتفاظ بأسعار الصرف وأسعار الأمان المخزنة. هذا لن يحذف الحسابات أو المعاملات أو الفئات أو البيانات الأخرى المملوكة للمستخدم.
+        confirm_clear_cache:
+          title: مسح ذاكرة التخزين المؤقت للبيانات؟
+          body: هل أنت متأكد من أنك تريد مسح ذاكرة التخزين المؤقت للبيانات؟ سيتم إعادة حساب أرصدة حسابات عائلتك ومقتنياتها ، وسيتم إعادة تحميل أسعار الصرف وأسعار الأمان التي تستخدمها.
+            يتم حذف أرصدة وممتلكات عائلتك فقط ؛ يتم مشاركة أسعار الصرف والأسعار الأمنية مع العائلات الأخرى في هذه الحالة ويتم تحديثها لهم أيضًا. لا يمكن التراجع عن هذا الإجراء.
+          body_without_provider: هل أنت متأكد من أنك تريد مسح ذاكرة التخزين المؤقت للبيانات؟ سيتم إعادة حساب أرصدة حسابات عائلتك ومقتنياتك. لا يتم تكوين أي سعر صرف أو مزود أسعار أمان
+            ، لذلك يتم الاحتفاظ بأسعار الصرف المخزنة وأسعار الأمان. لا يمكن التراجع عن هذا الإجراء.
+        reset_market_data: إعادة تعيين بيانات السوق لجميع الأسر
+        reset_market_data_warning: يحذف أسعار الصرف وأسعار الأمان التي يمكن لمزودي الخدمة تحميلها مرة أخرى ، وإعادة استيرادها ، ثم مزامنة كل حساب. قد تظهر مجاميع العملات الأجنبية غير
+          محولة حتى انتهاء الاستيراد.
+        confirm_reset_market_data:
+          title: إعادة تعيين بيانات السوق لجميع الأسر؟
+          body: يؤدي هذا إلى حذف أسعار الصرف وأسعار الأمان التي يمكن لموفري الخدمة تحميلها مرة أخرى ، لكل عائلة في هذه الحالة ، وإعادة استيرادها. حتى انتهاء الاستيراد ، قد يتم عرض مبالغ
+            العملات الأجنبية غير المحولة. لا يمكن التراجع عن هذا الإجراء.
+      provider_selection:
+        exchange_rate_title: مزود أسعار الصرف
+        exchange_rate_description: اختيار مزود واحد لجلب أسعار صرف العملات.
+        exchange_rate_provider_label: مزود أسعار الصرف
+        securities_title: مزودي الأوراق المالية
+        securities_description: تمكين واحد أو أكثر من مقدمي الخدمات لجلب الأسهم، ETF، وأسعار صناديق الاستثمار المشترك. عند البحث ، يتم الاستعلام عن جميع مقدمي الخدمات الممكّنين ويتم
+          دمج النتائج.
+        env_configured_message: تم تعطيل اختيار موفر الخدمة لأن متغيرات البيئة محددة. لتمكين التحديد هنا، أزل متغيرات البيئية هذه من التكوين الخاص بك.
+        twelve_data_hint: يتطلب API مفتاح، 800 ساعة معتمدة / يوم
+        yahoo_finance_hint: حر, لا API المفتاح مطلوب
+        requires_api_key: يتطلب API مفتاح
+        requires_api_key_eodhd: يتطلب API 20 مكالمة / حد يومي
+        requires_api_key_alpha_vantage: يتطلب API 25 مكالمة / حد يومي
+        mfapi_hint: حر, لا API الرئيسية - صناديق الاستثمار الهندية فقط
+        binance_public_hint: حر, لا API المفتاح - التشفير فقط (BTC, ETHالخ.)
+        moex_public_hint: حر, لا API الرئيسية - الأسهم والصناديق والسندات الروسية (MOEX)، بما في ذلك. RUB FX
+        tinkoff_invest_hint: رمز للقراءة فقط - الأسهم / الصناديق / السندات الروسية  ⁇  شعارات العلامة التجارية
+        requires_api_key_mansa: يتطلب API مفتاح, 100 المكالمات / يوم الطبقة الحرة - التبادلات الأفريقية (NGX, JSE, NSE, GSE, BRVM وأكثر من ذلك)
+        providers:
+          twelve_data: اثنا عشر البيانات
+          yahoo_finance: ياهو المالية
+          tiingo: تينجو
+          eodhd: EODHD
+          alpha_vantage: ألفا فانتاج
+          mfapi: MFAPI.in
+          binance_public: بينانس
+          moex_public: MOEX
+          tinkoff_invest: T-Invest (T-Bank) (باللغة الإنجليزية).
+          frankfurter: فرانكفورتر
+          mansa: مانسا
+      assistant_settings:
+        title: AI المساعد
+        description: اختر كيف يستجيب مساعد الدردشة. يستخدم Builtin تكوينك LLM مزود مباشرة. المندوبين الخارجيين إلى جهاز التحكم عن بعد AI وكيل التي يمكن الاتصال مرة أخرى إلى الأدوات المالية
+          Sure عن طريق MCP. لا شيء في التطبيق يزيل الدردشة داخل التطبيق ويحافظ MCP متاح لوكلاء الخاصة بك.
+        type_label: نوع المساعد
+        type_builtin: بنيتين (مباشرة) LLM)
+        type_external: خارجي (عامل عن بعد)
+        type_mcp_only: لا شيء في التطبيق (قم بتوصيل وكيلك الخاص عبر MCP)
+        mcp_only_help: المساعد داخل التطبيق متوقف عن العمل لكل فرد في هذه العائلة. الفواتير AI الاختصارات وحفر في مع AI على الأفكار تتوقف أيضا. MCP and background categorization stay
+          available; connect external agents in Settings > MCP.
+        external_status: نقطة نهاية مساعد خارجي
+        external_configured: مُشكّل
+        external_not_configured: لم يتم تكوينه. أدخل URL والرمز أدناه ، أو مجموعة EXTERNAL_ASSISTANT_URL و EXTERNAL_ASSISTANT_TOKEN متغيرات البيئة.
+        env_notice: نوع المساعد مقفل إلى '%{type}عن طريق ASSISTANT_TYPE متغير البيئة.
+        env_configured_external: تكوين بنجاح من خلال متغيرات البيئة.
+        url_label: نقطة النهاية URL
+        url_placeholder: https://your-agent-host/v1/chat
+        url_help: الكامل The Full URL إلى وكيلك API نقطة النهاية، مزود وكيلك سيعطيك هذا
+        token_label: API توكن
+        token_placeholder: أدخل الرمز المميز من مزود وكيلك
+        token_help: رمز المصادقة المقدم من وكيلك الخارجي. يتم إرسال هذا كرمز حامل مع كل طلب.
+        agent_id_label: وكيل (مطلوب)
+        agent_id_placeholder: الرئيسية (الافتراضي)
+        agent_id_help: تأكد من تحميل هذه القائمة من استجابة نقطة النهاية /v1/models. يتحكم الوكيل المحدد في التوجيه ؛ يتم إدارة النموذج الأساسي بواسطة الخدمة الخارجية.
+        agent_discovery_configure_first: احفظ نقطة نهاية صالحة URL و API رمز لتحميل وكلاء المتاحة.
+        external_agent_required: حدد وكيل خارجي قبل الادخار.
+        external_agent_invalid: انتقِ a وكيل أداء نقطة النهاية.
+        external_agent_reselect: تغيرت نقطة النهاية ولم يكن الوكيل المحدد مسبقًا متاحًا هناك. حدد وكيل من نقطة النهاية الجديدة.
+        agent_discovery_error: 'تعذّر تحميل العوامل: %{error}'
+        external_info:
+          title: خارجي AI التكوين
+          items:
+          - أدخل نقطة النهاية الكاملة المتوافقة مع OpenAI URL تنتهي في /v1/chat/completions.
+          - بالتأكيد يكتشف وكلاء المتاحة من /v1/نماذج بعد يتم حفظ نقطة النهاية والرمز المميز.
+          - الخدمة الخارجية تختار النموذج وراء كل وكيل ؛ بالتأكيد يختار فقط طريق الوكيل.
+          - يتم إرجاع أخطاء المصادقة أو نقطة النهاية أو الوكيل بواسطة الخدمة الخارجية. تحقق من سجلاتها عند فشل الطلب.
+        disconnect_title: اتصال خارجي
+        disconnect_description: إزالة اتصال مساعد خارجي والتبديل مرة أخرى إلى مساعد المدمج.
+        disconnect_button: اقطع الاتصال
+        confirm_disconnect:
+          title: مساعد فصل خارجي؟
+          body: سيؤدي هذا إلى إزالة المحفوظة URL، رمز ، ووكيل ID، والتبديل إلى مساعد المدمج. يمكنك إعادة الاتصال لاحقًا عن طريق إدخال بيانات اعتماد جديدة.
+      brand_fetch_settings:
+        description: أدخل العميل ID مقدمة من Brandfetch
+        env_configured_message: لقد قمت بتكوين عميل Brandfetch بنجاح ID عن طريق BRAND_FETCH_CLIENT_ID متغير البيئة.
+        show_details: (عرض التفاصيل)
+        setup_step_1_html: زيارة <a href="https://brandfetch.com/developers" target="_blank" rel="noopener noreferrer" class="underline">brandfetch.com (العربية)</a> قم بإنشاء حساب مطور
+          براند فيتش مجاني.
+        setup_step_2_html: اذهب إلى ال <a href="https://developers.brandfetch.com/dashboard/logo-api" target="_blank" rel="noopener noreferrer" class="underline">الشعار API</a> صفحة.
+        setup_step_3: اضغط على أيقونة العين تحت "عميلك" ID" قسم للكشف عن العميل الخاص بك ID ولصقه أدناه.
+        label: العميل ID
+        placeholder: أدخل عميلك ID هنا
+        title: إعدادات Brandfetch
+        high_res_label: تمكين شعارات عالية الدقة
+        high_res_description: عند تمكينه ، سيتم استرداد الشعارات بدقة 120  ⁇  120 بدلاً من 40  ⁇  40. هذا يوفر صور أكثر وضوحا على ارتفاعDPI يعرض.
+      llm_provider_selector:
+        title: AI مقدم الخدمة
+        description: اختر الذي LLM السلطات AI دردشة, كشف التاجر و PDF معالجة. يتم تكوين تصنيف المعاملات بشكل منفصل أدناه.
+        env_configured_message: تم تكوينه بنجاح من خلال LLM_PROVIDER متغير البيئة.
+        provider_label: نشط LLM مقدم الخدمة
+        provider_openai: أوبيناي
+        provider_anthropic: الإنسان (كلود)
+        provider_help: يسري مفعول موفري التحويل في الدردشة التالية. اضبط بيانات اعتماد المزود النشط أدناه.
+        not_configured_hint: إضافة a %{provider} API المفتاح أدناه لتفعيله.
+        data_retention_heading: معالجة البيانات
+        data_retention: API لا يتم استخدام المدخلات لتدريب النماذج افتراضيًا ؛ استضافة مقدمي الخدمات APIs الاحتفاظ بالبيانات لمدة 30 يومًا للثقة والسلامة. تتبع نقاط النهاية المخصصة أو
+          المستضافة ذاتيًا سياستك الخاصة.
+        max_items_per_call_label: ماكس البنود لكل دفعة (اختياري)
+        max_items_per_call_help: 'الحد الأعلى للتصنيف التلقائي / دفعات الكشف عن التاجر. الافتراضي: 25. مع مقدمي الخدمات المتوافقة مع OpenAI ، يتم تقطيع الدفعات الأكبر تلقائيًا لتناسب
+          نافذة السياق.'
+      anthropic_settings:
+        title: الإنسان (كلود)
+        description: أدخل الأنثروبيك الخاص بك API مفتاح. اختياريا نقطة قاعدة URL في AWS بيدروك أو GCP فيرتكس
+        env_configured_message: تكوين بنجاح من خلال متغيرات البيئة.
+        access_token_label: API مفتاح
+        access_token_placeholder: أدخل الأنثروبيك الخاص بك API مفتاح
+        base_url_label: قاعدة URL (اختياري)
+        base_url_placeholder: https://api.anthropic.com (الافتراضي)
+        model_label: النموذج الافتراضي (اختياري)
+        model_placeholder: كلود-سونيت-4-6 (افتراضي)
+        model_help: تستخدم للدردشة و PDF المعالجة. عمليات الدفعات (تصنيف ، كشف التاجر) الافتراضي إلى Haiku للتكلفة.
+      categorization_provider_selector:
+        title: تصنيف المعاملات التجارية
+        preview_pill: معاينة
+        description: اختر المزود الذي يصنف المعاملات. هذا منفصل عن AI مزود أعلاه، الذي يعالج الدردشة و PDF المعالجة.
+        env_notice: ضبط إلى %{type} من خلال متغيرات البيئة.
+        provider_label: مقدم خدمات التصنيف
+        provider_llm: AI مزود (OpenAI أو الأنثروبولوجية)
+        provider_jev: جيف (TypeSafe)
+        provider_help: الـ AI يقرأ المزود مجموعة من المعاملات ويكتب أسماء الفئات. يختار Jev من قائمة الفئات الخاصة بك ويعيد ثقة محسوبة لكل معاملة.
+        jev_configured: جيف Jev API المفتاح مهيأ.
+        jev_not_configured: تم اختيار Jev ولكن ليس لديه API مفتاح تكوين. تصنيف يحتفظ باستخدام AI مزود حتى تقوم بإضافة واحد أدناه.
+        data_retention_heading: مشاركة البيانات
+        data_retention_direct: يتم إرسال أوصاف المعاملات والمبالغ وأسماء الفئات الخاصة بك إلى TypeSafe ليتم تصنيفها. راجع سياسة الاحتفاظ بها قبل تمكين ذلك على البيانات الحقيقية.
+        data_retention_proxied: يتم إرسال أوصاف المعاملات والمبالغ وأسماء الفئات الخاصة بك إلى %{host}، الذي يعيد توجيهها إلى TypeSafe. راجع سياسات الاحتفاظ الخاصة بموفري الخدمة قبل
+          تمكين ذلك على البيانات الحقيقية.
+        confidence_threshold_label: الحد الأدنى من الثقة (0 ⁇ )
+        confidence_threshold_help: تحت هذه الثقة لا يتم تطبيق الفئة ويتم ترك المعاملة غير مصنفة ، لذلك يمكن تشغيل لاحق المحاولة مرة أخرى. لا يتم تجاهل أي شيء. اضبط على 0 لتطبيق كل إجابة.
+        confidence_threshold_env_notice: مقفل من قبل CATEGORIZATION_CONFIDENCE_THRESHOLD متغير البيئة.
+        shadow_rate_label: معدل مقارنة الظل (0 ⁇ )
+        shadow_rate_help: يدير المزود الذي قمت به NOT حدد جنبا إلى جنب مع واحد فعلت، وتسجيل حيث أنها لا توافق دون تغيير أي فئة. هذا يضاعف API الإنفاق على كل تصنيف تشغيل عينات. تعيين
+          إلى 0 لإيقاف تشغيله.
+        shadow_rate_env_notice: مقفل من قبل CATEGORIZATION_SHADOW_RATE متغير البيئة.
+      categorization_shadow_results:
+        shadow_results_heading: مقارنة الظل
+        shadow_results_empty: لم يتم تسجيل أي مقارنات بعد. قم بتعيين معدل مقارنة الظل فوق 0 وقم بتشغيل التصنيف لجمع بعضها.
+        shadow_results_summary: '%{agreement}النسبة المئوية للاتفاق عبر %{count} المعاملات عينة.'
+        shadow_disagreements_heading: الخلافات الأخيرة
+        shadow_disagreement_row: '%{applied_provider} اختار %{applied_category}; %{shadow_provider} اختار %{shadow_category}.'
+        shadow_disagreement_confidence: (الثقة %{confidence})
+        shadow_no_disagreements: واتفق المزودان على كل معاملة تم أخذ عينات منها.
+        shadow_no_category: لا فئة
+      jev_settings:
+        env_configured_message: تكوين بنجاح من خلال متغيرات البيئة.
+        api_key_label: API مفتاح
+        api_key_placeholder: أدخل النوعSafe API مفتاح
+        endpoint_label: نقطة النهاية (اختياري)
+        endpoint_placeholder: https://api.typesafe.ai/v1/systemone (الافتراضي)
+        model_label: نموذج (اختياري)
+        model_placeholder: jev-latest (افتراضي)
+        model_help: الافتراضيات إلى TypeSafe مباشرة. للوصول إلى Jev من خلال OpenRouter بدلاً من ذلك ، قم بتعيين نقطة النهاية إلى https://openrouter.ai/api/alpha/decisions والنموذج إلى  ⁇
+          typesafe / jev-أحدث.
+      openai_settings:
+        description: أدخل رمز الوصول واضبط اختياريًا مزودًا مخصصًا متوافقًا مع OpenAI
+        env_configured_message: تكوين بنجاح من خلال متغيرات البيئة.
+        access_token_label: رمز الوصول
+        access_token_placeholder: أدخل رمز الوصول الخاص بك هنا
+        uri_base_label: API قاعدة URL (اختياري)
+        uri_base_placeholder: https://api.openai.com/v1 (الافتراضي)
+        uri_base_local_help: للحصول على نموذج على جهازك الخاص ، أدخل نقطة النهاية المتوافقة مع OpenAI ، على سبيل المثال أولاما في http://localhost:11434/v1, أو http://ollama:11434/v1
+          عندما Sure و Ollama تشغيل كما دوكر يؤلف الخدمات.
+        model_label: نموذج (اختياري)
+        model_placeholder: gpt-4.1 (افتراضي)
+        model_function_calling_help: الـ AI يقرأ المساعد بياناتك من خلال مكالمات الوظائف ، لذا اختر نموذجًا مستندات مزود الخدمة كأدوات دعم / استدعاء وظيفة. تفشل النماذج بدونها في الدردشة
+          مع خطأ مزود غير شفاف.
+        model_function_calling_link: تحقق من النموذج الذي تم تكوينه
+        model_required_help: مطلوب عندما تقوم بتعيين API قاعدة URLأدخل اسم النموذج الذي يستخدمه الخادم الخاص بك ، مثل lalama3.1 لـ Ollama.
+        json_mode_label: JSON الوضع
+        json_mode_auto: السيارات (موصى بها)
+        json_mode_strict: صارمة (أفضل لنماذج التفكير)
+        json_mode_none: لا شيء (الأفضل للنماذج القياسية)
+        json_mode_json_object: JSON كائن
+        json_mode_help: الوضع الصارم يعمل بشكل أفضل مع نماذج التفكير (التفكير كوين، deepseek-reasoner). لا شيء وضع يعمل على نحو أفضل مع النماذج القياسية (لاما، mistral، gpt-oss).
+        budget_heading: ميزانية الرمز المميز
+        budget_description: ينطبق على المكالمات المتوافقة مع OpenAI (الدردشة ، التصنيف التلقائي ، كشف التاجر ، و PDF معالجة). الافتراضيات متحفظة للنماذج المحلية ذات السياق الصغير. رفع
+          لنماذج سحابة مع نوافذ سياق أكبر.
+        context_window_label: نافذة السياق (اختياري)
+        context_window_help: 'Total tokens the model ستقبل. الافتراضي: 2048 ⁇  رفع إلى 8192 ⁇  لسحابة OpenAI أو النماذج المحلية ذات السياق الكبير.'
+        max_response_tokens_label: ماكس استجابة الرموز (اختياري)
+        max_response_tokens_help: 'الرموز محفوظة للرد على النموذج. الافتراضي: 512. أقل لتحرير مساحة لتاريخ أطول.'
+        timeout_heading: المهلات
+        timeout_description: يتحكم في المدة التي قد تستغرقها مكالمات الطراز المتوافقة مع OpenAI قبل أن يستسلم Sure. ارفع هذه إذا قمت بتشغيل نموذج محلي على الأجهزة البطيئة.
+        openai_request_timeout_label: طلب مهلة في ثوان (اختياري)
+        openai_request_timeout_help: 'الافتراضي: 60. ينطبق على كل متوافق مع OpenAI HTTP طلب ، بما في ذلك التصنيف التلقائي ، كشف التاجر ، الدردشة ، PDF معالجة, وناقلات مخزن المكالمات.
+          OPENAI_REQUEST_TIMEOUT تجاوز هذا الحقل.'
+        ai_response_timeout_label: مهلة الاستجابة بالثواني (اختياري)
+        ai_response_timeout_help: 'الافتراضي: 90. ينطبق فقط على مراقبة تحويل المحادثة بالكامل ، لذا قم بقياسها كمبلغ: (1  ⁇  ASSISTANT_MAX_TOOL_CALL_ITERATIONS ⁇  طلب مهلة، بالإضافة
+          إلى تنفيذ أداة ووقت الانتظار. AI_RESPONSE_TIMEOUT تجاوز هذا الحقل.'
+        ai_health_probe_timeout_label: موعد الفحص الصحي في ثوان (اختياري)
+        ai_health_probe_timeout_help: 'الافتراضي: 5. ينطبق فقط على العيش AI الشيكات تحت الإعدادات  ⁇  صحة النظام، أبدا إلى الحقيقي AI المكالمات. رفعه إذا كان PDF تحقق من وقت مستقطع مع
+          نموذج سحابة. AI_HEALTH_PROBE_TIMEOUT تجاوز هذا الحقل.'
+        title: أوبيناي
+      yahoo_finance_settings:
+        title: ياهو المالية
+        description: يوفر ياهو المالية حرية الوصول إلى أسعار الأسهم وأسعار الصرف والبيانات المالية دون الحاجة إلى. API المفتاح.
+        status_healthy: ياهو المالية نشطة وتعمل.
+        status_rate_limited: ياهو المالية مؤقتا معدل الحد من الطلبات.
+        rate_limited_title: وصل حد سعر الفائدة ياهو المالية.
+        rate_limited_message: لا يلزم اتخاذ أي إجراء. بالتأكيد سوف تجنب فحوصات طبية إضافية لمدة 30 دقيقة. السعر وسعر الصرف عمليات مستمرة بشكل مستقل.
+        status_unavailable: Yahoo Finance غير متوفر حالياً.
+        unavailable_title: تعذر التحقق من Yahoo Finance.
+        unavailable_message: تعذر الوصول إلى Yahoo Finance أو رد استجابة غير متوقعة. تحقق من اتصال الإنترنت الخاص بك وحاول مرة أخرى في وقت لاحق.
+        status_unknown: يتم التحقق من حالة ياهو المالية.
+      rentcast_settings:
+        title: رينتكاست
+        description: أدخل RentCast الخاص بك API مفتاح للبحث عن US تفاصيل العقار وتقديرات القيمة عند إضافة عقار. الطبقة المجانية محدودة بـ 50 API الطلبات الشهرية ، المشتركة بين عمليات
+          البحث عن العقارات وتحديثات التقييم اليومية. على خطة مدفوعة ، ارفع الحد الأقصى مع RENTCAST_MAX_REQUESTS_PER_MONTH متغير البيئة.
+        env_configured_message: تم تكوينه بنجاح من خلال RENTCAST_API_KEY متغير البيئة.
+        label: API مفتاح
+        placeholder: أدخل RentCast الخاص بك API المفتاح هنا
+        usage: '%{used} بل... %{limit} الطلبات الشهرية المستخدمة'
+      realie_settings:
+        title: ريالي
+        description: أدخل ريالي الخاص بك API مفتاح للبحث عن US تفاصيل العقار وتقديرات القيمة عند إضافة عقار. الطبقة المجانية محدودة بـ 25 API الطلبات الشهرية ، المشتركة بين عمليات البحث
+          عن العقارات وتحديثات التقييم اليومية. على خطة مدفوعة ، ارفع الحد الأقصى مع REALIE_MAX_REQUESTS_PER_MONTH متغير البيئة.
+        env_configured_message: تم تكوينه بنجاح من خلال REALIE_API_KEY متغير البيئة.
+        label: API مفتاح
+        placeholder: أدخل ريالي الخاص بك API المفتاح هنا
+        usage: '%{used} بل... %{limit} الطلبات الشهرية المستخدمة'
+      chimnie_settings:
+        title: تشيمني
+        description: أدخل تشيمني الخاص بك API مفتاح للقيمة UK العقارات السكنية من قبلهم UPRN. قم بإنشاء مفتاح مجاني على dashboard.chimnie.com (يتطلب الاشتراك عنوان بريد إلكتروني لنشاط
+          تجاري أو نطاق مخصص ؛ لا يتم قبول Gmail و Outlook والعناوين المماثلة). UPRN التقييمات مجانية ومنتعشة شهريا؛ بالتأكيد قبعات لهم في 1،000 طلبات شهريا، والتي يمكنك تغييرها مع.
+          CHIMNIE_MAX_REQUESTS_PER_MONTH متغير البيئة.
+        env_configured_message: تم تكوينه بنجاح من خلال CHIMNIE_API_KEY متغير البيئة.
+        label: API مفتاح
+        placeholder: أدخل تشيمني الخاص بك API المفتاح هنا
+      terrascoutx_settings:
+        title: تيراسكوتكس
+        description: أدخل TerraScoutX الخاص بك API مفتاح للبحث عن US تفاصيل الممتلكات والقيم عند إضافة خاصية. القيمة هي قيمة مقيم المقاطعة المقدرة من أحدث لفة ضريبية تحمل TerraScoutX
+          ، وليس تقديرًا آليًا للسوق ، لذلك فهي تتخلف عن السوق ويمكن أن تجلس أقل بكثير منها في الولايات التي تقييمات الحد الأقصى ، مثل كاليفورنيا. تختلف التغطية حسب المقاطعة. المفاتيح
+          مجانية ومحدودة إلى 2000 API طلبات شهريا، وتقاسمها بين عمليات البحث الملكية والتقييم اليومي ينعش. إذا كان مفتاحك يسمح أكثر من ذلك، رفع الحد الأقصى مع TERRASCOUTX_MAX_REQUESTS_PER_MONTH
+          متغير البيئة.
+        env_configured_message: تم تكوينه بنجاح من خلال TERRASCOUTX_API_KEY متغير البيئة.
+        label: API مفتاح
+        placeholder: أدخل TerraScoutX الخاص بك API المفتاح هنا
+        usage: '%{used} بل... %{limit} الطلبات الشهرية المستخدمة'
+      tiingo_settings:
+        title: تينجو
+        description: أدخل ال API الرمز المميز المقدم من Tiingo. يدعم المستوى المجاني 50 رمزًا فريدًا في الساعة مع أكثر من 30 عامًا من البيانات التاريخية.
+        env_configured_message: تم تكوينه بنجاح من خلال TIINGO_API_KEY متغير البيئة.
+        label: API توكن
+        placeholder: أدخل Tiingo الخاص بك API رمز هنا
+        show_details: (عرض التفاصيل)
+        step_1_html: 'زيارة <a href="https://www.tiingo.com" target="_blank" rel="noopener noreferrer" class="underline">البريد الإلكتروني: tiingo.com</a> إنشاء حساب مجاني.'
+        step_2_html: اذهب إلى ال <a href="https://www.tiingo.com/account/api/token" target="_blank" rel="noopener noreferrer" class="underline">API توكن</a> صفحة.
+        step_3: نسخ الخاص بك API الرمز المميز ولصقه أدناه.
+      tinkoff_invest_settings:
+        title: T-Invest (T-Bank) (باللغة الإنجليزية).
+        description: أدخل T-Invest للقراءة فقط API الرمز المميز. تستخدم لجلب شعارات العلامة التجارية للأوراق المالية (بما في ذلك الأموال والسندات ، حتى عندما MOEX أسعارها)، وعند تمكين
+          أعلاه، وأسعار الصكوك الروسية.
+        moex_only_notice: غير ممكّن للأسعار أعلاه - يستخدم T-Invest لجلب شعارات العلامة التجارية لجميع الأوراق المالية الخاصة بك كلما تم تكوين رمز مميز ، بغض النظر عن مربع الاختيار أعلاه.
+        env_configured_message: تم تكوينه بنجاح من خلال TINKOFF_INVEST_API_KEY متغير البيئة.
+        label: API توكن
+        placeholder: أدخل T-Invest الخاص بك API رمز هنا
+        show_details: (عرض التفاصيل)
+        step_1: افتح استثمارات T-Bank ، ثم الإعدادات ، ثم API الرموز (يتطلب فتح حساب وساطة T-Bank).
+        step_2: إنشاء رمز مميز مع الوصول للقراءة فقط.
+        step_3: انسخ الرمز المميز ولصقه أدناه.
+      eodhd_settings:
+        title: EODHD
+        description: أدخل ال API الرمز المميز المقدم من قبل EODHD. يدعم EU ETFs على LSE, XETRAوغيرها من التبادلات الدولية.
+        env_configured_message: تم تكوينه بنجاح من خلال EODHD_API_KEY متغير البيئة.
+        label: API توكن
+        placeholder: أدخل الخاص بك EODHD API رمز هنا
+        show_details: (عرض التفاصيل)
+        step_1_html: 'زيارة <a href="https://eodhd.com/register" target="_blank" rel="noopener noreferrer" class="underline">البريد الإلكتروني: eodhd.com</a> إنشاء حساب مجاني.'
+        step_2_html: اذهب إلى الخاص بك <a href="https://eodhd.com/cp/dashboard" target="_blank" rel="noopener noreferrer" class="underline">لوحة المعلومات</a> للعثور على الخاص بك API
+          رمز.
+        step_3: نسخ الخاص بك API الرمز المميز ولصقه أدناه.
+        rate_limit_warning: 'EODHD الطبقة الحرة تقتصر على 20 API المكالمات في اليوم الواحد وسنة واحدة من التاريخ. خطة مدفوعة فقط: مجموعة EODHD_MAX_REQUESTS_PER_DAY إلى الحد اليومي لخطتك
+          ؛ هذا أيضا يرفع حد التاريخ.'
+      mansa_settings:
+        title: مانسا
+        description: أدخل ال API مفتاح من مانسا APIيدعم 20 بورصة أفريقية ، بما في ذلك NGX (البورصة النيجيرية)، JSE, NSE (كينيا)، GSE (غانا) و BRVM العديد منها لا يغطيها أي مزود آخر هنا.
+        env_configured_message: تم تكوينه بنجاح من خلال MANSA_API_KEY متغير البيئة.
+        label: API مفتاح
+        placeholder: أدخل منسا الخاص بك API المفتاح هنا
+        show_details: (عرض التفاصيل)
+        step_1_html: زيارة <a href="https://mansaapi.com" target="_blank" rel="noopener noreferrer" class="underline">مانسابي.كوم</a> والمطالبة الحرة الخاصة بك API مفتاح - لا بطاقة المطلوبة.
+        step_2: نسخ الخاص بك API المفتاح ولصقه أدناه.
+        rate_limit_warning: الطبقة المجانية في Mansa محدودة بـ 100 API المكالمات في اليوم الواحد، ويكشف فقط يقتبس الحالي - الأسعار التاريخية تتطلب خطة مدفوعة.
+      alpha_vantage_settings:
+        title: ألفا فانتاج
+        description: أدخل ال API مفتاح من ألفا فانتاج. يدعم EU ETFs في بورصة لندن، XETRAوغيرها من التبادلات.
+        env_configured_message: تم تكوينه بنجاح من خلال ALPHA_VANTAGE_API_KEY متغير البيئة.
+        label: API مفتاح
+        placeholder: أدخل ألفا فانتاج API المفتاح هنا
+        show_details: (عرض التفاصيل)
+        step_1_html: 'زيارة <a href="https://www.alphavantage.co/support/#api-key" target="_blank" rel="noopener noreferrer" class="underline">البريد الإلكتروني: info ⁇ alphavantage.co</a>
+          والمطالبة الحرة الخاصة بك API المفتاح.'
+        step_2: انسخ API المفتاح ولصقه أدناه.
+        rate_limit_warning: تقتصر فئة ألفا فانتاج المجانية على 25 API المكالمات في اليوم الواحد. أفضل استخدام كمقدم تكميلي ل EU ETFs غير متوفر من مقدمي الخدمات الآخرين.
+        no_health_check_note: الفحص الصحي غير متوفر لهذا المزود بسبب الحد الأقصى للسعر الصارم.
+      twelve_data_settings:
+        api_calls_used: '%{used} / %{limit} API المكالمات اليومية المستخدمة (%{percentage})'
+        description: أدخل ال API المفتاح الذي توفره البيانات الاثني عشر
+        env_configured_message: تم تكوينه بنجاح من خلال TWELVE_DATA_API_KEY متغير البيئة.
+        label: API مفتاح
+        placeholder: أدخل الخاص بك API المفتاح هنا
+        show_details: (عرض التفاصيل)
+        step_1_html: زيارة <a href="https://twelvedata.com/register" target="_blank" rel="noopener noreferrer" class="underline">12data.com (باللغة الإنجليزية).</a> قم بإنشاء حساب مجاني
+          لمطوري البيانات الاثني عشر.
+        step_2_html: اذهب إلى ال <a href="https://twelvedata.com/account/api-keys" target="_blank" rel="noopener noreferrer" class="underline">API مفاتيح المفاتيح</a> صفحة.
+        step_3: اكشف عن مفتاحك السري ولصقه أدناه.
+        plan: '%{plan} الخطة'
+        plan_upgrade_warning_title: تتطلب بعض المؤشرات خطة مدفوعة
+        plan_upgrade_warning_description: لا يمكن للمؤشرات التالية في محفظتك مزامنة الأسعار مع خطة البيانات الاثني عشر الحالية.
+        requires_plan: يتطلب %{plan} الخطة
+        view_pricing: عرض اثني عشر تسعير البيانات
+        title: اثنا عشر البيانات
+      update:
+        invalid_demo_family: يجب أن تمتلك العائلة المختارة البريد الإلكتروني التجريبي الذي تم تكوينه.
+        select_demo_family: اختر عائلة تجريبية يمكن التخلص منها أولاً.
+        failure: قيمة الإعداد غير صالحة
+        success: تم تحديث الإعدادات
+        invalid_onboarding_state: حالة الصعود غير صالحة
+        invalid_sync_time: تنسيق وقت المزامنة غير صالح. يرجى استخدام HH:MM الشكل (على سبيل المثال، 02:30).
+        invalid_llm_budget: '%{field} يجب أن يكون عدد صحيح  ⁇  %{minimum}.'
+        invalid_page_cache_days: يجب أن تكون أيام الاحتفاظ بالصفحات المخزنة مؤقتًا عددًا كاملًا من %{minimum} إلى أن %{maximum}.
+        invalid_page_cache_max_mb: يجب أن يكون الحد الأقصى لحجم ذاكرة التخزين المؤقت عددًا كاملاً من ميغابايت من %{minimum} إلى أن %{maximum}.
+        invalid_page_cache_cooldown_minutes: يجب أن تكون الدقائق بين عمليات إعادة البناء عددًا كاملًا من %{minimum} إلى أن %{maximum}.
+        invalid_anthropic_base_url: قاعدة أنثروبولك URL يجب أن يكون http (s) URL.
+        anthropic_model_required_for_base_url: مطلوب نموذج أنثروبي عند قاعدة مخصصة URL تم تعيين.
+        invalid_jev_endpoint: يجب أن تكون نقطة نهاية Jev عبارة عن https URL. يتم قبول http العادي فقط للمضيف المحلي.
+        invalid_categorization_rate: '%{field} يجب أن يكون العدد بين 0 و 1.'
+        scheduler_sync_failed: تم حفظ الإعدادات، لكن فشلت في تحديث جدول المزامنة. من فضلك حاول مرة أخرى أو تحقق من سجلات الخادم.
+      disconnect_external_assistant:
+        external_assistant_disconnected: قطع اتصال مساعد خارجي
+      clear_cache:
+        cache_cleared: تم مسح ذاكرة تخزين البيانات. قد يستغرق هذا بضع لحظات لإكماله.
+      reset_market_data:
+        market_data_reset: إعادة تعيين بيانات السوق في قائمة الانتظار. سيتم إعادة استيراد الأسعار والأسعار ، ثم ستتم مزامنة جميع الحسابات.
+        market_data_reset_already_queued: إعادة تعيين بيانات السوق بالفعل في قائمة الانتظار أو قيد التشغيل.
+        market_data_reset_failed: تعذّر وضع إعادة ضبط بيانات السوق في قائمة الانتظار. لم يتم حذف أي شيء؛ يرجى المحاولة مرة أخرى.
+      not_authorized: أنت غير مخول لتنفيذ هذا الإجراء
+      ensure_admin:
+        not_authorized: أنت غير مخول لتنفيذ هذا الإجراء
+      ensure_super_admin_for_onboarding:
+        not_authorized: أنت غير مخول لتنفيذ هذا الإجراء
+      sync_auto_sync_scheduler!:
+        scheduler_sync_failed: تم حفظ الإعدادات، لكن فشلت في تحديث جدول المزامنة. من فضلك حاول مرة أخرى أو تحقق من سجلات الخادم.
+      sync_settings:
+        auto_sync_label: تمكين المزامنة التلقائية
+        auto_sync_description: عند التمكين، ستتم مزامنة جميع الحسابات تلقائياً يومياً في الوقت المحدد.
+        auto_sync_time_label: وقت المزامنة (HH:MM)
+        auto_sync_time_description: حدد الوقت من اليوم الذي يجب أن تحدث فيه المزامنة التلقائية.
+        market_data_sync_label: تمكين استيراد بيانات السوق اليومية
+        market_data_sync_description: عند تمكين، يتم استيراد أسعار الأمن تلقائيا مرة واحدة في اليوم (من الاثنين إلى الجمعة) في الوقت المحدد.
+        market_data_sync_time_label: وقت استيراد بيانات السوق (HH:MM)
+        market_data_sync_time_description: حدد الوقت من اليوم الذي يجب أن يتم فيه استيراد سعر الأمن اليومي - على سبيل المثال بعد وقت قصير من إغلاق التبادل الأساسي.
+        page_cache_days_label: احتفظ بالصفحات المخزنة مؤقتًا (أيام)
+        page_cache_days_description: 'يتم إنشاء التقارير في وقت مبكر بعد كل مزامنة ويتم الاحتفاظ بها لعدة أيام إذا لم يفتحها أحد. الافتراضي: %{default_days}. PAGE_CACHE_DAYS تجاوز هذا
+          الحقل.'
+        page_cache_cooldown_minutes_label: إعادة بناء صفحات التخزين المؤقت على الأكثر كل (دقائق)
+        page_cache_cooldown_minutes_description: 'عندما تتغير البيانات الموجودة خلف الصفحة المخزنة مؤقتًا ، لا يزال يتم عرض الصفحة التي لديك أثناء إنشاء صفحة جديدة في الخلفية ، على الأكثر
+          مرة واحدة في هذه الدقائق العديدة. تحديث على الصفحة يعيد بناءه على الفور. 0 يعيد بناء بعد كل تغيير. الافتراضي: %{default_minutes}. PAGE_CACHE_COOLDOWN_MINUTES تجاوز هذا الحقل.'
+        page_cache_max_mb_label: ماكس حجم ذاكرة التخزين المؤقت (MB)
+        page_cache_max_mb_description: 'الصفحات الأكثر مخبأة قد تأخذ معا. عندما صفحة جديدة سوف تذهب أكثر من ذلك، يتم إسقاط صفحات فتحت منذ أطول أولا؛ صفحة أكبر من الحد الأقصى يظهر ولكن
+          لم يتم الاحتفاظ بها. باستخدام %{used} بل... %{limit}. الافتراضي: %{default_mb}. PAGE_CACHE_MAX_MB تجاوز هذا الحقل.'
+        include_pending_label: تشمل المعاملات المعلقة
+        include_pending_description: عند تمكين المعاملات المعلقة (غير المقاصة) سيتم استيرادها وتسويتها تلقائيًا عند نشرها. تعطيل إذا كان البنك الذي تتعامل معه يوفر بيانات معلقة غير موثوق
+          بها.
+        env_configured_message: هذا الإعداد معطل لأن متغير بيئة المزود (SIMPLEFIN_INCLUDE_PENDING أو PLAID_INCLUDE_PENDING) يتم تعيينها. قم بإزالتها لتمكين هذا الإعداد.

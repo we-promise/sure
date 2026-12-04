@@ -1,0 +1,12 @@
+ar:
+  activemodel:
+    errors:
+      models:
+        trend:
+          attributes:
+            current:
+              must_be_of_the_same_type_as_previous: يجب أن تكون من نفس النوع كما في السابق
+              must_be_of_type_money_numeric_or_nil: يجب أن تكون من نوع المال أو العدد أو لا شيء
+            previous:
+              must_be_of_the_same_type_as_current: يجب أن تكون من نفس نوع التيار
+              must_be_of_type_money_numeric_or_nil: يجب أن تكون من نوع المال أو العدد أو لا شيء

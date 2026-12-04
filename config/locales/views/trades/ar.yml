@@ -1,0 +1,77 @@
+ar:
+  trades:
+    api_errors:
+      activity_label_must_match_type: investment_activity_label يجب أن يكون %{label} عندما يكون النوع %{type}
+      invalid_activity_label: تسمية النشاط الاستثماري غير صالح
+      invalid_type: نوع غير صحيح
+      supported_types: 'يجب أن يكون نوع واحد من: %{types}'
+    form:
+      account: حساب التحويل (اختياري)
+      account_prompt: حساب البحث
+      amount: المبلغ
+      fee: رسوم المعاملة
+      holding: رمز شريط
+      holding_optional: رمز شريط (اختياري)
+      price: سعر السهم الواحد
+      qty: الكمية
+      submit: إضافة معاملة
+      ticker_placeholder: AAPL
+      type: النوع
+      type_buy: شراء
+      type_sell: بيع
+      type_deposit: الإيداع
+      type_withdrawal: الانسحاب
+      type_dividend: توزيعات الأرباح
+      type_interest: الفائدة
+      dividend_requires_security: مطلوب الأمن لتوزيعات الأرباح
+      trade_requires_security: مطلوب الأمن (تيكر) لشراء وبيع الصفقات.
+    trade:
+      scheduled: جدولة
+      scheduled_tooltip: التاريخ في المستقبل - لن يؤثر على رصيدك حتى ذلك الحين
+    header:
+      buy: شراء
+      sell: بيع
+      dividend: توزيعات الأرباح
+      interest: الفائدة
+      contribution: المساهمة
+      exchange: تبادل
+      fee: الرسوم
+      other: نفقات أخرى
+      reinvestment: إعادة الاستثمار
+      sweep_in: اكتساح في
+      sweep_out: اكتساح بها
+      transfer: تحويل
+      withdrawal: الانسحاب
+      current_market_price_label: سعر السوق الحالي
+      overview: نظرة عامة
+      purchase_price_label: سعر الشراء
+      purchase_qty_label: كمية الشراء
+      symbol_label: الرمز
+      total_return_label: المكاسب/الخسائر غير المحققة
+    new:
+      title: معاملة جديدة
+    show:
+      additional: إضافية
+      amount_label: المبلغ
+      buy: شراء
+      category_label: الفئة
+      cost_per_share_label: تكلفة السهم الواحد
+      date_label: التاريخ
+      delete: حذف
+      fee_label: رسوم المعاملة
+      lot_label: تباع من الكثير
+      lot_oldest_first: الأقدم أولاً
+      lot_option: '%{date} · %{qty} في %{price}'
+      delete_subtitle: لا يمكن التراجع عن هذا الإجراء
+      delete_title: حذف التجارة
+      details: التفاصيل
+      provider_disabled_warning: تحديثات الأسعار متوقفة مؤقتا ⁇  %{provider} مزود معطل. أعد تمكينه في الإعدادات أو أعد تعيين عقد لمزود آخر.
+      exclude_subtitle: لن يتم تضمين هذه التجارة في التقارير والحسابات.
+      exclude_title: استثناء من التحليلات
+      no_category: لا فئة
+      note_label: ملاحظة
+      note_placeholder: إضافة أي ملاحظات إضافية هنا...
+      quantity_label: الكمية
+      sell: بيع
+      settings: الإعدادات
+      type_label: النوع

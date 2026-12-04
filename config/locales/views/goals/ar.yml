@@ -1,0 +1,429 @@
+ar:
+  goals:
+    currency_warning:
+      title: لا يتم احتساب بعض الأرصدة
+      body:
+        one: لا %{from} → %{to} سعر الصرف هو متاح حتى الآن، لذلك. %{from} وبقيت هذه الأرصدة خارج هذا المجموع.
+        other: لا أسعار الصرف من. %{from} إلى أن %{to} وهي متاحة حتى الآن، لذلك يتم استبعاد هذه الأرصدة من هذا المجموع.
+        zero: لا أسعار الصرف من. %{from} إلى أن %{to} وهي متاحة حتى الآن، لذلك يتم استبعاد هذه الأرصدة من هذا المجموع.
+        two: لا أسعار الصرف من. %{from} إلى أن %{to} وهي متاحة حتى الآن، لذلك يتم استبعاد هذه الأرصدة من هذا المجموع.
+        few: لا أسعار الصرف من. %{from} إلى أن %{to} وهي متاحة حتى الآن، لذلك يتم استبعاد هذه الأرصدة من هذا المجموع.
+        many: لا أسعار الصرف من. %{from} إلى أن %{to} وهي متاحة حتى الآن، لذلك يتم استبعاد هذه الأرصدة من هذا المجموع.
+      settings_link: إعدادات مزود أسعار الصرف
+    color_picker:
+      trigger_label: اختر اللون والرمز
+      color_heading: اللون
+      icon_heading: الأيقونة
+      poor_contrast: التباين الفقراء ، واختيار لون أغمق أو
+      auto_adjust: ضبط تلقائي.
+    index:
+      title: الأهداف
+      subtitle: حفظ نحو ما يهم.
+      new_goal: هدف جديد
+      empty_filtered: لا أهداف المباراة.
+      pending_pledges_callout: لديك تعهدات معلقة. بالتأكيد سوف نؤكدها في المزامنة التالية.
+      kpi:
+        contributed_label: المساهمة  ⁇  آخر 30 د
+        velocity_delta_up: ↑ %{percent}٪٪ مقابل 30d السابقة
+        velocity_delta_down: ↓ %{percent}٪٪ مقابل 30d السابقة
+        velocity_delta_flat: مقابل 30d السابقة
+        velocity_delta_zero_base: أول 30 د من النشاط
+        needs_this_month_label: احتياجات هذا الشهر
+        needs_this_month_sub:
+          one: 1 هدف وراء الوتيرة
+          other: '%{count} الأهداف وراء الوتيرة'
+          zero: '%{count} الأهداف وراء الوتيرة'
+          two: '%{count} الأهداف وراء الوتيرة'
+          few: '%{count} الأهداف وراء الوتيرة'
+          many: '%{count} الأهداف وراء الوتيرة'
+        needs_this_month_zero_sub: لا أهداف وراء وتيرة
+        on_track_label: الأهداف على المسار الصحيح
+        on_track_value: '%{on_track} بل... %{total}'
+        on_track_sub_parts:
+          reached:
+            one: تم الوصول إلى 1
+            other: '%{count} تم الوصول'
+            zero: '%{count} تم الوصول'
+            two: '%{count} تم الوصول'
+            few: '%{count} تم الوصول'
+            many: '%{count} تم الوصول'
+          behind:
+            one: 1 خلف
+            other: '%{count} خلف'
+            zero: '%{count} خلف'
+            two: '%{count} خلف'
+            few: '%{count} خلف'
+            many: '%{count} خلف'
+          no_date:
+            one: 1 بدون موعد نهائي
+            other: '%{count} بدون موعد نهائي'
+            zero: '%{count} بدون موعد نهائي'
+            two: '%{count} بدون موعد نهائي'
+            few: '%{count} بدون موعد نهائي'
+            many: '%{count} بدون موعد نهائي'
+          paused:
+            one: 1 متوقف مؤقتا
+            other: '%{count} متوقف مؤقتا'
+            zero: '%{count} متوقف مؤقتا'
+            two: '%{count} متوقف مؤقتا'
+            few: '%{count} متوقف مؤقتا'
+            many: '%{count} متوقف مؤقتا'
+          pace_unknown:
+            one: 1 مع سرعة غير معروفة
+            other: '%{count} سرعة غير معروفة'
+            zero: '%{count} سرعة غير معروفة'
+            two: '%{count} سرعة غير معروفة'
+            few: '%{count} سرعة غير معروفة'
+            many: '%{count} سرعة غير معروفة'
+        on_track_sub_all_good: جميع الأهداف النشطة على وتيرة
+        on_track_all_caught_up: كل ما اشتعلت
+      goals_section:
+        heading: الأهداف
+        subtitle: حفظ نحو ما يهم.
+      ongoing_section:
+        heading: الأهداف
+      archived_section:
+        heading: مؤرشف
+      search:
+        placeholder: أهداف البحث...
+        aria_label: أهداف البحث
+        empty: لا أهداف المباراة.
+        empty_with_query: لا أهداف المباراة "%{query}".
+        empty_with_filter: لا توجد أهداف تطابق هذا الفلتر.
+        empty_with_both: لا أهداف المباراة "%{query}مع هذا الفلتر
+        clear_search: امسح البحث
+        show_all: عرض الكل
+      chips_aria: تصفية الأهداف حسب الحالة
+      chips:
+        all: الكل
+        on_track: على المسار الصحيح
+        behind: خلف
+        no_target_date: افتح
+        paused: معطل
+        completed: أُنجز
+    new:
+      heading: هدف جديد
+      subtitle: حفظ نحو شيء محدد.
+    edit:
+      heading: تحرير الهدف
+      save: احفظ التغييرات
+    create:
+      success: الهدف خلق.
+    update:
+      success: تم تحديث الهدف.
+    destroy:
+      success: تم حذف الهدف.
+    pause:
+      success: الهدف توقف.
+      invalid_transition: لا يمكن إيقاف الهدف عن وضعه الحالي.
+    resume:
+      success: الهدف استؤنف
+      invalid_transition: لا يمكن استئناف الهدف من حالته الحالية.
+    complete:
+      success: الهدف تم تحديده بالكامل
+      invalid_transition: لا يمكن تحقيق الهدف من حالته الحالية.
+    archive:
+      success: الهدف المؤرشفة.
+      invalid_transition: لا يمكن أرشفة الهدف من حالته الحالية.
+    unarchive:
+      success: الهدف عاد.
+      invalid_transition: لا يمكن استعادة الهدف من حالته الحالية.
+    reopen:
+      success: الهدف أعيد فتحه
+      invalid_transition: لا يمكن إعادة فتح الهدف من حالته الحالية.
+    consume:
+      title: سجل الإنفاق
+      subtitle: '%{goal}'
+      amount_label: كم إستخدمت؟
+      amount_hint: '%{saved} حاليا يدعم هذا الهدف.'
+      account_label: من أي حساب؟
+      earmark_note: يتوقف المبلغ الذي تسجله عن حجزه لهذا الهدف ، لذا فإن أهدافك الأخرى على هذا الحساب تستعيد حصتها.
+      goal_currency_hint: أدخل المبلغ في %{currency}. لحساب بعملة أخرى، يتم تحويله بسعر اليوم قبل أن يأتي من تخصيص هذا الحساب.
+      cancel: إلغاء
+      submit: سجله
+      success: '%{amount} كما هو مسجل.'
+      errors:
+        missing_exchange_rate: لا يوجد سعر صرف متاح حتى الآن لعملة هذا الحساب، لذلك لا يمكن تسجيل هذا الإنفاق.
+        non_positive: أدخل كمية أكبر من الصفر.
+        maintained: يتم سحب احتياطي وإعادة تعبئته ، وليس إنفاقه - يظهر نقصه بالفعل على الهدف.
+        exceeds_target: وهذا أكثر من الهدف الذي وضع للإنقاذ.
+        account_required: يتم تمويل هذا الهدف من قبل العديد من الحسابات - قل أي واحد جاء المال من.
+        account_not_linked: هذا الحساب لا يمول هذا الهدف.
+        not_active: لم يعد هذا الهدف نشطًا ، لذلك لا يمكن تسجيل أي شيء ضده.
+        exceeds_earmark: وهذا أكثر من الهدف الذي خصص لهذا الحساب.
+        transaction_already_claimed: وقد عُزي هذا التدفق إلى الخارج بالفعل.
+        transaction_not_found: هذا التدفق الخارجي لم يعد متاحًا للعزو.
+        no_linked_account: هذا الهدف لا يوجد لديه حساب التمويل اليسار.
+    unattributed_outflows:
+      heading: المال ترك هذه الحسابات
+      body: إذا تم إنفاق أي من هذا على %{goal}قل ذلك وتوقف عن العد ضد الهدف.
+      attribute: كان هذا هو
+    show:
+      edit: تعديل
+      consume: لقد استخدمت بعض من هذه الأموال.
+      pause: وقفة
+      resume: سيرة ذاتية
+      complete: اكتملت العلامة
+      archive: الأرشيف
+      unarchive: استعادة
+      reopen: إعادة فتح الهدف
+      delete: حذف
+      reserve_shortfall:
+        heading: الاحتياطي دون رصيده المستهدف
+        body: أنت تحمل %{saved} بل... %{target}. إضافة %{missing} لإعادتها إلى توازنها المستهدف.
+      record_pledge_cta: تعهد قيد السجل
+      pledge_just_transferred: تسجيل نقل قمت به
+      pledge_just_saved: تسجيل الأموال التي وضعت جانبا
+      funding_accounts_heading: حسابات التمويل
+      funding_accounts:
+        earmarked_of: '%{earmarked} المخصصة من %{balance}'
+        converted: ≈ %{amount}
+        rate_unavailable: لا يوجد سعر صرف حتى الآن، لذلك لا يتم احتساب هذا الحساب.
+        empty:
+          heading: لا توجد حسابات تمويل مرتبطة حتى الآن
+          body: قم بتحرير الهدف لربط حسابات الإيداع التي تقوم بحفظها فيها.
+      notes: الحواشي
+      funding_last_30d: آخر 30 د
+      funding_last_90d: آخر 90d
+      status_callout:
+        depleted: '%{amount} أقل من التوازن المستهدف - قم بزيادته لإعادة الاحتياطي'
+        behind: احفظ %{amount}/mo أكثر للحاق بالركب
+        behind_covered: وفي انتظار إعلان التبرعات لسد الفجوة
+        on_track: يصل إلى الهدف حول %{date}
+        no_target_date: حدد تاريخًا مستهدفًا لمشروع خط النهاية
+        pace_unknown: لا يمكن قياس وتيرة من هذه الحسابات حتى الآن؛ التي تحتاج إلى تحديث الرصيد في العام الماضي وسنة من تاريخ التوازن.
+      pending_pledge:
+        title:
+          zero: 'لم يبت فيه: %{amount} داخل %{account}  ⁇  تنتهي اليوم'
+          one: 'لم يبت فيه: %{amount} داخل %{account}  ⁇  1 يوم متبقي'
+          other: 'لم يبت فيه: %{amount} داخل %{account} · %{count} أيام متبقية'
+          two: 'لم يبت فيه: %{amount} داخل %{account} · %{count} أيام متبقية'
+          few: 'لم يبت فيه: %{amount} داخل %{account} · %{count} أيام متبقية'
+          many: 'لم يبت فيه: %{amount} داخل %{account} · %{count} أيام متبقية'
+        body_transfer: يؤكد تلقائيًا عندما يضع Sure إيداعًا مطابقًا في المزامنة التالية.
+        body_manual: يؤكد على تحرير الرصيد اليدوي التالي.
+        pledged_at: التبرعات المعلنة %{time_ago} منذ
+        extend: تمديد 7 أيام
+        cancel: إلغاء
+        confirm_cancel_title: إلغاء هذا التعهد؟
+        confirm_cancel_body: الـ %{amount} سيتم إزالة التعهد. يمكنك تسجيل واحد جديد في أي وقت.
+        confirm_cancel_cta: إلغاء التعهد
+      header:
+        target: الهدف %{amount}
+        target_by: الهدف %{amount} عن طريق %{date}
+        target_by_past: الهدف %{amount}  ⁇  كان بسبب %{date}
+      ring:
+        including_used: بما في ذلك %{amount} مستعمل بالفعل
+        saved: محفوظه
+        of: بل... %{target}
+        to_go: '%{amount} للذهاب إلى'
+        of_target: من الهدف
+        market_value: القيمة السوقية %{amount}
+        basis:
+          balance: يحسب ما هي الحسابات التي تستحق اليوم
+          contributions: يحسب فقط ما كنت قد وضعت في
+        basis_at_completion:
+          balance: حسبت ما كانت الحسابات تستحق عند اكتمال الهدف
+          contributions: عد فقط ما كنت قد وضعت في عندما تم الانتهاء من الهدف
+        aria_label: الهدف %{percent}% complete. %{amount} بل... %{target} تم إنقاذه
+        aria_label_with_used: الهدف %{percent}% complete. %{amount} بل... %{target}بما في ذلك %{used} المستخدمة بالفعل.
+      projection:
+        heading: الإسقاط
+        legend_saved: محفوظه
+        legend_projection: الإسقاط
+        legend_required: مطلوب
+        reserve: يحتفظ الاحتياطي برصيد مستهدف ، لذلك لا يوجد خط نهاية للمشروع.
+        reached: لقد أصبت الهدف لا حاجة لإسقاط
+        no_target_date: لا يوجد تاريخ مستهدف. تعيين واحد لإسقاط خط النهاية.
+        no_pace: لا إيداعات حتى الآن. أضف المال إلى حساب مرتبط لبدء الإسقاط.
+        pace_unknown: لا يكفي التاريخ على هذه الحسابات لقياس وتيرة حتى الآن، لذلك ليس هناك إسقاط.
+        behind: تقصر في وتيرة الحالية.
+        on_track_html: في وتيرة الحالية الخاصة بك، عليك أن تصل إلى هذا الهدف حول <strong class="text-primary whitespace-nowrap">%{date}</strong>.
+        aria_label: مخطط إسقاطات للفترة %{name}
+        today_marker: اليوم
+        tooltip_projected: 'المسقطة: %{amount}'
+        tooltip_saved: 'محفوظ: %{amount}'
+        tooltip_target_relation: '%{percent}النسبة المئوية %{target} الهدف'
+      catch_up:
+        title: حفظ %{amount}/mo أكثر للحاق بالركب
+        body: الوتيرة الحالية %{avg}/mo  ⁇  مطلوب %{required}-من أجل ضرب هدفك
+        adjust_target_cta: ضبط الهدف بدلاً من ذلك
+      confirm_complete_title: هل اكتمل تحقيق هذا الهدف؟
+      confirm_complete_body: يتم تحرير الأموال المخصصة له لأهدافك الأخرى على نفس الحساب. يترك القائمة الجارية ، ولا يزال بإمكانك أرشفتها أو استعادتها لاحقًا.
+      confirm_complete_body_short: أنتِ في %{progress}%, %{saved} بل... %{target}. وضع علامة كاملة السجلات هذا الإنجاز الخاص بك بدلا من الهدف الأصلي. الاستمرار، أو إغلاق هذا وضبط الهدف
+        بدلا من ذلك؟
+      confirm_complete_cta: اكتملت العلامة
+      confirm_archive_title: أرشفة هذا الهدف؟
+      confirm_archive_body: الأهداف المحفوظة تختفي من القائمة الرئيسية. يمكنك استعادتها في وقت لاحق. الأرشفة لا تسجل ما وصلت إليه - ضع علامة على الهدف الكامل أولاً إذا كنت تريد الاحتفاظ
+        به.
+      confirm_archive_cta: الأرشيف
+      confirm_delete_title: حذف هذا الهدف؟
+      confirm_delete_body: '%{name} تتم إزالة تاريخ التعهد الخاص به إلى الأبد. لا تتأثر الحسابات والأرصدة والمعاملات المرتبطة بك. للحفاظ عليه كسجل بدلاً من ذلك ، أرشفته.'
+      confirm_delete_cta: احذف الهدف
+      paused_banner:
+        title: تم إيقاف هذا الهدف مؤقتاً
+        body: استمر في متابعة تقدمك.
+        resume_cta: هدف استئناف
+      archived_banner:
+        title: تم أرشفة هذا الهدف
+        body: استعادتها لمواصلة المساهمة ، أو تركها كسجل.
+        restore_cta: هدف الاستعادة
+      celebration:
+        heading_reserve: الاحتياطي سليم
+        body_reserve: الاحتياطي الخاص بك هو في رصيده المستهدف، %{saved} بل... %{target}. لا شيء للقيام به - يبقى مخصص.
+        heading: تم الوصول إلى الهدف عمل جيد
+        body_reached: لقد ضربت هدفك في %{saved} بل... %{target}. لم يتم إغلاقه بعد - لا يزال المال مخصصًا له.
+        close_cta: أغلق هذا الهدف
+        close_hint: الإغلاق يطلق الأموال المخصصة لأهدافك الأخرى على نفس الحساب. افعل ذلك بمجرد إنفاقه بالفعل.
+        frozen: تم الوصول إليها %{date} · %{amount}
+        body: الهدف مغلق في %{saved} بل... %{target}. احتفظ بها كسجل ، أو أرشفتها الآن.
+        archive_cta: هدف الأرشيف
+      inactive:
+        heading_paused: تم إيقاف هذا الهدف مؤقتاً
+        heading_archived: تم أرشفة هذا الهدف
+        body: '%{saved} بل... %{target} تم حفظها حتى الآن.'
+      no_target_date:
+        heading: إضافة تاريخ مستهدف
+        body: حدد موعدًا نهائيًا لإسقاط خط النهاية وتتبع السرعة المطلوبة.
+        cta: حدد التاريخ المستهدف
+      empty:
+        heading: لا إيداعات حتى الآن
+        body: قم بإجراء تحويل إلى حسابك المرتبط. بالتأكيد سوف قبض عليه في المزامنة القادمة. أو تحديث رصيد حسابك اليدوي.
+    errors:
+      not_found: لم يتم العثور على هذا الهدف. ربما تم حذفه.
+    states:
+      active: نشط
+      paused: معطل
+      completed: أُنجز
+      archived: مؤرشف
+    status:
+      funded: الاحتياطي سليم
+      depleted: يحتاج إلى upping
+      on_track: على المسار الصحيح
+      behind: خلف
+      reached: تم الوصول
+      completed: أُنجز
+      no_target_date: افتح
+      pace_unknown: Pace غير معروف
+      paused: معطل
+      archived: مؤرشف
+    empty_state:
+      heading: لا أهداف حتى الآن
+      body: حدد هدفًا ، واربط الحسابات التي تحفظها ، وشاهد تقدمك.
+      subtitle: حدد هدفًا وابدأ في الادخار نحوه.
+      new_goal: أنشئ هدفك الأول
+      no_depository_accounts: تحتاج إلى حساب إيداع واحد على الأقل (الشيكات والادخار، HSA, CDسوق المال) قبل إنشاء هدف.
+      add_account: إضافة حساب جديد
+    goal_card:
+      including_used: بما في ذلك %{amount} مستعمل بالفعل
+      partial_total: لا يتم احتساب بعض الأرصدة (لا يوجد سعر صرف حتى الآن)
+      no_accounts: لا توجد حسابات مرتبطة
+      n_accounts: '%{first} +%{count}'
+      left: يسار
+      aria_progress: '%{percent}النسبة المئوية %{target}'
+      accounts:
+        one: 1 حساب
+        other: '%{count} الحسابات'
+        zero: '%{count} الحسابات'
+        two: '%{count} الحسابات'
+        few: '%{count} الحسابات'
+        many: '%{count} الحسابات'
+      no_target_date: افتح
+      completed: أُنجز
+      past_due: تاريخ الاستحقاق
+      days_left:
+        one: يوم واحد متبقي
+        other: '%{count} أيام متبقية'
+        zero: '%{count} أيام متبقية'
+        two: '%{count} أيام متبقية'
+        few: '%{count} أيام متبقية'
+        many: '%{count} أيام متبقية'
+      pace_with_target: '%{avg}/mo  ⁇  الهدف %{target}/شهر'
+      pace_no_target: '%{avg}/مو avg'
+      pace_unknown_with_target: هدف غير معروف  ⁇  هدف %{target}/شهر
+      pace_unknown: Pace غير معروف
+      footer_paused: معطل
+      footer_archived: مؤرشف
+      footer_reserve_intact: الاحتياطي سليم
+      footer_reserve_short: '%{amount} إلى أعلى أعلى'
+      footer_reached: تم بلوغ الهدف
+      footer_catch_up: حفظ %{amount}/mo إلى اللحاق بالركب
+      footer_no_deadline: افتح
+      pending_pledge: رهن إعلان التبرع
+      pending_count:
+        one: 1 في انتظار
+        other: '%{count} لم يبت فيه'
+        zero: '%{count} لم يبت فيه'
+        two: '%{count} لم يبت فيه'
+        few: '%{count} لم يبت فيه'
+        many: '%{count} لم يبت فيه'
+      footer_no_pledges: لم يتم الوفاء بتعهدات متطابقة حتى الآن
+      footer_last_today: آخر تعهد مطابق اليوم
+      footer_last_days:
+        one: آخر تعهد مطابقة منذ 1 يوم
+        other: آخر تعهد متطابق %{count} منذ أيام
+        zero: آخر تعهد متطابق %{count} منذ أيام
+        two: آخر تعهد متطابق %{count} منذ أيام
+        few: آخر تعهد متطابق %{count} منذ أيام
+        many: آخر تعهد متطابق %{count} منذ أيام
+    form:
+      target_modes:
+        fixed: مبلغ ثابت
+        months_of_expenses: عدة أشهر من النفقات
+      progress_basis_locked: تم تجميد تقدم هذا الهدف عند اكتماله. إعادة فتح أو استعادته لتغيير ما يهم تجاهه.
+      progress_bases:
+        balance:
+          label: الحسابات التي تستحق اليوم
+          hint: القيمة السوقية. الأرباح والخسائر الاستثمارية تحسب نحو الهدف.
+        contributions:
+          label: فقط ما وضعت في
+          hint: المساهمات الصافية - تُستبعد المكاسب والخسائر السوقية.
+      kinds:
+        one_off:
+          hint: حفظ نحو شيء، ثم إغلاقه عند إنفاقه.
+          label: هدف لمرة واحدة
+        maintained:
+          hint: رصيد للحفاظ عليه، مثل صندوق الطوارئ. لم تغلق أبدا.
+          label: الاحتياطي للحفاظ على
+      create: إنشاء هدف
+      save: احفظ التغييرات
+      suggested_with_date: حفظ  ⁇ monthly ⁇  / mo عبر  ⁇ accounts ⁇  لضربه في الوقت المحدد.
+      suggested_no_date: حدد تاريخًا مستهدفًا لعرض خط النهاية.
+      errors:
+        name_required: أعط هدفك اسما.
+        amount_required: حدد هدفاً فوق الصفر
+        accounts_required: اختر حساب تمويل واحد على الأقل.
+      earmark:
+        headroom: ' ⁇ left ⁇  اليسار إلى التخصيص على هذا الحساب.'
+        converted: هذه الخاصية  ⁇   ⁇ amount ⁇ .
+        prorata: أهدافك على هذا الحساب تأتي إلى "المجموع" لتحقيق التوازن بين "التوازن" - فإنها سوف تتقدم بالتناسب.
+        whole_balance: هذا الحساب سيمول كل ما تبقى بعد التخصيصات الأخرى.
+        whole_balance_alone: سيستخدم هذا الهدف الرصيد الكامل لهذا الحساب.
+      fields:
+        target_mode: كيفية ضبط التوازن المستهدف
+        target_months: أشهر من النفقات
+        target_months_hint: تحسب في 1st من كل شهر من متوسط الإنفاق الشهري.
+        name: الاسم
+        name_placeholder: صندوق الطوارئ، منزل دفعة أولى...
+        target_amount: المبلغ المستهدف
+        target_balance: الرصيد المستهدف
+        target_balance_pending: عملت بها عند حفظ
+        target_balance_hint: من متوسط إنفاقك الشهري على مدى الأشهر المذكورة أعلاه. منتعشة كل شهر.
+        target_date: التاريخ المستهدف
+        color: اللون
+        notes: ملاحظات (اختياري)
+        notes_placeholder: تذكير للمستقبل لك ...
+        funding_accounts: حسابات التمويل
+        progress_basis: ما يهم نحو هذا الهدف
+        funding_accounts_hint: رصيد هذا الهدف هو الرصيد (أو الجزء المخصص) من هذه الحسابات.
+        whole_balance: 'فارغ: توازن كامل'
+        earmark_for: المبلغ المخصص لـ %{account}
+        earmark_hint: اترك مبلغًا فارغًا لتخصيص رصيد الحساب بالكامل.
+        currency_conversion_hint: يمكن للحسابات استخدام عملات مختلفة. يتم تحويل المجاميع إلى %{currency}; تبقى مخصصات الحساب بعملة كل حساب.
+      subtypes:
+        checking: الحساب الجاري
+        savings: التوفير
+        hsa: HSA
+        cd: CD
+        money_market: سوق المال
+        other: نفقات أخرى

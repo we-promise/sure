@@ -1,0 +1,11 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        sso_provider:
+          attributes:
+            settings:
+              saml_url_required: البيانات الوصفية IdP URL أو IDP SSO URL مطلوب من أجل SAML مقدمو الخدمات
+              saml_cert_required: إما شهادة IdP أو شهادة بصمة مطلوب عند عدم استخدام البيانات الوصفية URL
+              metadata_url_invalid: IdP البيانات الوصفية URL يجب أن تكون صالحة URL
+              sso_url_invalid: آي دي بي SSO URL يجب أن تكون صالحة URL

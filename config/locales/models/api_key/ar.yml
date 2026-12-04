@@ -1,0 +1,6 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        api_key:
+          cannot_destroy_demo_key: لا يمكن تدمير الرصد التجريبي API مفتاح

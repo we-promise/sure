@@ -1,0 +1,153 @@
+ar:
+  providers:
+    monobank:
+      name: مونوبنك
+      description: ربط بطاقات مونوبنك الأوكرانية والجرار مع شخصية API رمز مميز
+  family:
+    monobank:
+      create_monobank_item:
+        default_name: اتصال مونوبنك
+  monobank_account:
+    jar_fallback: جرة مونوبنك
+    card_types:
+      black: البطاقة السوداء
+      white: البطاقة البيضاء
+      platinum: البطاقة البلاتينية
+      iron: بطاقة الحديد
+      yellow: البطاقة الصفراء
+      eaid: بطاقة eAid
+      fop: حساب الأعمال
+      jar: جرة
+      unknown: بطاقة مونوبنك
+  monobank_item:
+    errors:
+      account_processing_failed: لا يمكن مزامنة حساب Monobank
+      account_sync_schedule_failed: تعذر جدولة مزامنة حساب Monobank
+      transactions_failed: لا يمكن جلب بيان Monobank
+      sync_failed: تعذّر مزامنة اتصال Monobank
+    sync:
+      status:
+        importing: استيراد الحسابات من Monobank ...
+        checking_setup: جاري التحقق من إعدادات الحساب...
+        needs_setup:
+          one: 1 حساب يحتاج الإعداد...
+          other: '%{count} الحسابات تحتاج إلى إعداد...'
+          zero: '%{count} الحسابات تحتاج إلى إعداد...'
+          two: '%{count} الحسابات تحتاج إلى إعداد...'
+          few: '%{count} الحسابات تحتاج إلى إعداد...'
+          many: '%{count} الحسابات تحتاج إلى إعداد...'
+        processing: معالجة المعاملات...
+        calculating: '...حساب الأرصدة'
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      all_synced:
+        one: تمت مزامنة حساب واحد
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      partial: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      one: 1 مؤسسة
+      count:
+        one: 1 مؤسسة
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+  monobank_items:
+    provider_panel:
+      default_connection_name: اتصال مونوبنك
+      add_connection: إضافة اتصال Monobank
+      update_connection: تحديث الاتصال
+      connection_name_label: اسم الاتصال
+      connection_name_placeholder: بلدي مونوبنك
+      access_token_label: البيانات الشخصية API رمز مميز
+      access_token_placeholder: الصق رمزك الشخصي Monobank
+      keep_access_token_placeholder: اتركه فارغاً للاحتفاظ بالرمز الموجود
+      setup_accounts: حسابات الإعداد
+      syncing: مزامنة...
+      sync: مزامنة
+      disconnect: اقطع الاتصال
+      disconnect_confirm: هل أنت متأكد من أنك تريد قطع الاتصال %{name}?
+      rate_limit_notice: يسمح Monobank بطلب واحد في الدقيقة ، لذلك تجلب المزامنة بعض الحسابات في كل مرة ويصل التاريخ القديم عبر عدة مزامنة.
+    create:
+      success: تم حفظ اتصال Monobank.
+    update:
+      success: تم تحديث اتصال Monobank.
+    destroy:
+      success: جدولة اتصال Monobank للحذف.
+      unlink_failed: لا يمكن فصل اتصال Monobank
+    select_accounts:
+      title: حسابات مونوبنك لينك
+      description: اختر بطاقات Monobank أو الجرار لإضافتها.
+      no_accounts_found: لم يتم العثور على حسابات مونوبنك غير مرتبطة.
+      no_credentials_configured: اضبط Monobank في إعدادات المزود أولاً.
+      cancel: إلغاء
+      link_accounts: حسابات الرابط
+    link_accounts:
+      success:
+        one: ربط 1 حساب مونوبنك.
+        other: لينكد %{count} حسابات مونوبنك
+        zero: لينكد %{count} حسابات مونوبنك
+        two: لينكد %{count} حسابات مونوبنك
+        few: لينكد %{count} حسابات مونوبنك
+        many: لينكد %{count} حسابات مونوبنك
+      no_accounts_selected: اختر حساب واحد على الأقل.
+      no_credentials_configured: اضبط Monobank في إعدادات المزود أولاً.
+      unsupported_account_type: لا يدعم Monobank هذا النوع من الحسابات.
+      link_failed: لا توجد حسابات مرتبطة.
+    select_existing_account:
+      title: حساب مونوبنك لينك إلى %{account_name}
+      description: اختر حساب Monobank غير مرتبط للاتصال بهذا الحساب.
+      no_accounts_found: لم يتم العثور على حسابات مونوبنك غير مرتبطة.
+      no_credentials_configured: اضبط Monobank في إعدادات المزود أولاً.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      cancel: إلغاء
+      link_account: حساب الرابط
+    link_existing_account:
+      success: حساب مونوبنك مرتبط إلى %{account_name}.
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة.
+      monobank_account_already_linked: حساب Monobank هذا مرتبط بالفعل.
+      no_account_selected: اختر حساب Monobank للارتباط.
+    setup_accounts:
+      title: حسابات مونوبنك لينك
+      subtitle: اختر كيف يجب أن تظهر كل بطاقة Monobank أو جرة في Sure.
+      no_credentials: اضبط بيانات اعتماد Monobank أولاً.
+      api_error: تعذر تحديث الحسابات من Monobank ، لذلك يتم عرض الحسابات المحفوظة بواسطة المزامنة الأخيرة بدلاً من ذلك.
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      all_accounts_linked: جميع حسابات Monobank مرتبطة بالفعل.
+      choose_account_type: اختر نوع الحساب
+      choose_account_type_description: حسابات Skip التي لا تريد تتبعها.
+      account_type_label: نوع الحساب
+      account_types:
+        skip: تخطي
+        depository: النقد
+      create_accounts: إنشاء حسابات
+      cancel: إلغاء
+    complete_account_setup:
+      success:
+        one: إنشاء 1 حساب مونوبنك.
+        other: تم الإنشاء %{count} حسابات مونوبنك
+        zero: تم الإنشاء %{count} حسابات مونوبنك
+        two: تم الإنشاء %{count} حسابات مونوبنك
+        few: تم الإنشاء %{count} حسابات مونوبنك
+        many: تم الإنشاء %{count} حسابات مونوبنك
+      all_skipped: لم يتم إنشاء حسابات مونوبنك.
+      no_accounts: لم يتم اختيار أي حسابات مونوبنك.
+      creation_failed: لا يمكن إنشاء حسابات Monobank.
+    monobank_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      syncing: المزامنة
+      error: خطأ
+      status_with_summary: مزامن %{timestamp} منذ  ⁇  %{summary}
+      status_never: لم تتم مزامنته أبداً
+      delete: حذف
+      setup_needed: إعداد الحساب مطلوب
+      setup_description: '%{linked} بل... %{total} حسابات مرتبطة.'
+      setup_action: حسابات الإعداد
+      no_accounts_title: لا توجد حسابات مستوردة حتى الآن
+      no_accounts_description: جلب حسابات مونوبنك واختيار تلك التي لربط.

@@ -1,0 +1,8 @@
+ar:
+  email_confirmation_mailer:
+    confirmation_email:
+      body: لقد طلبت مؤخرًا تغيير عنوان بريدك الإلكتروني. انقر فوق الزر أدناه لتأكيد هذا التغيير.
+      cta: تأكيد تغيير البريد الإلكتروني
+      expiry_notice: سينتهي هذا الرابط في %{hours} ساعات.
+      greeting: مرحبا!
+      subject: '%{product_name}: تأكيد تغيير بريدك الإلكتروني'

@@ -1,0 +1,100 @@
+ar:
+  kraken_items:
+    provider_connection:
+      default_name: كراكن
+      default_description: رابط إلى حساب تبادل Kraken
+      name: كراكن - %{name}
+      description: وصلة إلى %{name}
+    create:
+      default_name: كراكن
+      success: تم التواصل بنجاح مع كراكن. تتم مزامنة حساب الصرف الخاص بك.
+    update:
+      success: تحديث بنجاح اتصال كراكن.
+    destroy:
+      success: جدولة اتصال Kraken للحذف.
+    select_accounts:
+      select_connection: اختر اتصال Kraken في إعدادات المزود.
+      no_credentials_configured: إضافة Kraken API بيانات الاعتماد قبل إنشاء الحسابات.
+    link_accounts:
+      select_connection: اختر اتصال Kraken قبل ربط الحسابات.
+    select_existing_account:
+      title: حساب لينك كراكن
+      no_accounts_found: لم يتم العثور على حسابات Kraken.
+      wait_for_sync: انتظر Kraken لإنهاء المزامنة.
+      check_provider_health: تحقق من أن كراكن الخاص بك API أوراق الاعتماد صالحة.
+      link: رابط الرابط
+      cancel: إلغاء
+    link_existing_account:
+      success: ربط بنجاح إلى حساب كراكن
+      select_connection: اختر اتصال Kraken قبل ربط الحسابات.
+      errors:
+        only_manual: يمكن ربط حسابات تبادل Crypto اليدوية فقط دون وجود رابط مزود حالي إلى Kraken
+        invalid_kraken_account: حساب كراكن غير صالح
+        kraken_account_already_linked: هذا الحساب Kraken مرتبط بالفعل
+    setup_accounts:
+      title: استيراد حساب كراكن
+      subtitle: حدد حساب الصرف لتتبع
+      instructions: تستورد Kraken حسابًا واحدًا مشتركًا لتبادل Crypto لهذا الاتصال ، مع حيازات وملء التجارة الفورية فقط.
+      no_accounts: تم استيراد جميع حسابات Kraken.
+      accounts_count:
+        one: '%{count} الحساب متاح'
+        other: '%{count} الحسابات المتاحة'
+        zero: '%{count} الحسابات المتاحة'
+        two: '%{count} الحسابات المتاحة'
+        few: '%{count} الحسابات المتاحة'
+        many: '%{count} الحسابات المتاحة'
+      select_all: اختر الكل
+      import_selected: استيراد محدد
+      cancel: إلغاء
+      creating: استيراد...
+    complete_account_setup:
+      success:
+        one: مستوردة %{count} الحساب
+        other: مستوردة %{count} الحسابات
+        zero: مستوردة %{count} الحسابات
+        two: مستوردة %{count} الحسابات
+        few: مستوردة %{count} الحسابات
+        many: مستوردة %{count} الحسابات
+      none_selected: لا توجد حسابات محددة
+      no_accounts: لا توجد حسابات للاستيراد
+    kraken_item:
+      provider_name: كراكن
+      syncing: مزامنة...
+      reconnect: وثائق التفويض بحاجة إلى تحديث
+      deletion_in_progress: الحذف...
+      sync_status:
+        no_accounts: لم يتم العثور على حسابات
+        all_synced:
+          one: '%{count} تمت مزامنة الحساب'
+          other: '%{count} تمت مزامنة الحسابات'
+          zero: '%{count} تمت مزامنة الحسابات'
+          two: '%{count} تمت مزامنة الحسابات'
+          few: '%{count} تمت مزامنة الحسابات'
+          many: '%{count} تمت مزامنة الحسابات'
+        partial_sync: '%{linked_count} مزامن, %{unlinked_count} تحتاج الإعداد'
+      status: آخر مزامنة %{timestamp} منذ
+      status_with_summary: آخر مزامنة %{timestamp} قبل - %{summary}
+      status_never: لم تتم مزامنته أبداً
+      delete: حذف
+      no_accounts_title: لم يتم العثور على حسابات
+      no_accounts_message: سيظهر حساب تبادل كراكن هنا بعد المزامنة.
+      setup_needed: الحساب جاهز للاستيراد
+      setup_description: استيراد هذا الاتصال Kraken كحساب تبادل تشفير.
+      setup_action: حساب الاستيراد
+      import_accounts_menu: حساب الاستيراد
+      stale_rate_warning: التوازن تقريبي لأن سعر الصرف الدقيق ل. %{date} لم يكن متوفراً. سيتم التحديث في المزامنة التالية.
+  kraken_item:
+    syncer:
+      checking_credentials: التحقق من بيانات الاعتماد...
+      credentials_invalid: كراكن غير صالح API بيانات الاعتماد. يرجى التحقق من API المفتاح والسرية.
+      importing_accounts: استيراد الحسابات من كراكن ...
+      checking_configuration: جاري التحقق من إعدادات الحساب...
+      accounts_need_setup:
+        one: '%{count} حساب يحتاج الإعداد'
+        other: '%{count} الحسابات تحتاج إلى إعداد'
+        zero: '%{count} الحسابات تحتاج إلى إعداد'
+        two: '%{count} الحسابات تحتاج إلى إعداد'
+        few: '%{count} الحسابات تحتاج إلى إعداد'
+        many: '%{count} الحسابات تحتاج إلى إعداد'
+      processing_accounts: معالجة بيانات الحساب...
+      calculating_balances: '...حساب الأرصدة'

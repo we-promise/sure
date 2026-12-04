@@ -1,0 +1,4 @@
+ar:
+  pdf_import_mailer:
+    next_steps:
+      subject: الخاص بك PDF الوثيقة تم تحليلها - %{product_name}

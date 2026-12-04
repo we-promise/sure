@@ -1,0 +1,18 @@
+ar:
+  onchain:
+    chains:
+      arbitrum: أربيتروم
+      base: قاعدة
+      bitcoin: بيتكوين
+      cosmos: كوزموس هب
+      ethereum: إيثريوم
+      gnosis: جنوسيس
+      optimism: التفاؤل.
+      polkadot: بولكادوت
+      polygon: مضلع
+      solana: سولانا
+    institution_name: محافظ الوصاية الذاتية
+  onchain_wallet_item:
+    movement:
+      received: تم الاستلام %{quantity} %{symbol}
+      sent: مرسل %{quantity} %{symbol}

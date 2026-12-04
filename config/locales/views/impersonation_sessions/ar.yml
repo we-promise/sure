@@ -1,0 +1,24 @@
+ar:
+  impersonation_sessions:
+    approve:
+      success: الموافقة على الطلب
+    complete:
+      success: اكتملت الجلسة
+    create:
+      success: تم إرسال الطلب إلى المستخدم. في انتظار الموافقة.
+    join:
+      success: انضم إلى الجلسة
+    leave:
+      success: الجلسة اليسرى
+    reject:
+      success: رفض الطلب
+    super_admin_bar:
+      super_admin: سوبر أدمن
+      jobs: وظائف
+      impersonating: انتحال الشخصية
+      leave: الإجازة
+      terminate: أنهي
+      join_a_session: انضم إلى جلسة
+      join: انضم إلينا
+      uuid_placeholder: UUID
+      request_impersonation: طلب انتحال الشخصية

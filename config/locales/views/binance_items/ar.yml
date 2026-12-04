@@ -1,0 +1,96 @@
+ar:
+  binance_items:
+    create:
+      default_name: بينانس
+      success: تم الاتصال بنجاح بـ Binance! تتم مزامنة حسابك.
+    update:
+      success: تم تحديث تكوين Binance بنجاح.
+    destroy:
+      success: اتصال Binance مجدول للحذف.
+    select_accounts:
+      connection_unavailable: اتصال Binance هذا غير متوفر. اختر واحدًا في إعدادات المزود.
+      no_credentials_configured: قم بتوصيل Binance في إعدادات المزود قبل إضافة حساباته.
+      select_connection: اختر اتصال Binance في إعدادات المزود.
+    setup_accounts:
+      title: حساب استيراد Binance
+      historical_import: استيراد تاريخي
+      subtitle: اختر المحافظ التي تريد تتبعها
+      instructions: اختر محافظ بينانس التي تريد استيرادها. تظهر فقط المحافظ ذات الأرصدة.
+      no_accounts: تم استيراد جميع الحسابات.
+      accounts_count:
+        one: '%{count} الحساب متاح'
+        other: '%{count} الحسابات المتاحة'
+        zero: '%{count} الحسابات المتاحة'
+        two: '%{count} الحسابات المتاحة'
+        few: '%{count} الحسابات المتاحة'
+        many: '%{count} الحسابات المتاحة'
+      select_all: اختر الكل
+      import_selected: استيراد محدد
+      cancel: إلغاء
+      creating: استيراد...
+    complete_account_setup:
+      invalid_sync_start_date: يجب أن يكون تاريخ بدء المزامنة تاريخًا صالحًا في الماضي.
+      success:
+        one: مستوردة %{count} الحساب
+        other: مستوردة %{count} الحسابات
+        zero: مستوردة %{count} الحسابات
+        two: مستوردة %{count} الحسابات
+        few: مستوردة %{count} الحسابات
+        many: مستوردة %{count} الحسابات
+      none_selected: لا توجد حسابات محددة
+      no_accounts: لا توجد حسابات للاستيراد
+    binance_item:
+      provider_name: بينانس
+      syncing: مزامنة...
+      reconnect: وثائق التفويض بحاجة إلى تحديث
+      deletion_in_progress: الحذف...
+      sync_status:
+        no_accounts: لم يتم العثور على حسابات
+        all_synced:
+          one: '%{count} تمت مزامنة الحساب'
+          other: '%{count} تمت مزامنة الحسابات'
+          zero: '%{count} تمت مزامنة الحسابات'
+          two: '%{count} تمت مزامنة الحسابات'
+          few: '%{count} تمت مزامنة الحسابات'
+          many: '%{count} تمت مزامنة الحسابات'
+        partial_sync: '%{linked_count} مزامن, %{unlinked_count} تحتاج الإعداد'
+      status: آخر مزامنة %{timestamp} منذ
+      status_with_summary: آخر مزامنة %{timestamp} قبل - %{summary}
+      status_never: لم تتم مزامنته أبداً
+      update_credentials: تحديث بيانات الاعتماد
+      delete: حذف
+      no_accounts_title: لم يتم العثور على حسابات
+      no_accounts_message: ستظهر محفظة Binance هنا بعد المزامنة.
+      setup_needed: الحساب جاهز للاستيراد
+      setup_description: حدد محافظ Binance التي تريد تتبعها.
+      setup_action: حساب الاستيراد
+      import_accounts_menu: حساب الاستيراد
+      stale_rate_warning: التوازن تقريبي - سعر الصرف الدقيق ل. %{date} لم يكن متوفراً. سيتم التحديث في المزامنة التالية.
+    select_existing_account:
+      title: حساب لينك بينانس
+      no_accounts_found: لم يتم العثور على حسابات Binance.
+      wait_for_sync: انتظر حتى تنتهي Binance من المزامنة
+      check_provider_health: تحقق من أن Binance الخاص بك API بيانات الاعتماد صالحة
+      currently_linked_to: 'حاليا مرتبط بـ: %{account_name}'
+      link: رابط الرابط
+      cancel: إلغاء
+    link_existing_account:
+      success: تم ربطه بنجاح بحساب Binance
+      errors:
+        only_manual: يمكن ربط الحسابات اليدوية فقط ببينانس
+        invalid_binance_account: حساب Binance غير صالح
+  binance_item:
+    syncer:
+      checking_credentials: التحقق من بيانات الاعتماد...
+      credentials_invalid: غير صحيح API بيانات الاعتماد. يرجى التحقق من API المفتاح والسرية.
+      importing_accounts: استيراد الحسابات من Binance...
+      checking_configuration: جاري التحقق من إعدادات الحساب...
+      accounts_need_setup:
+        one: '%{count} حساب يحتاج الإعداد'
+        other: '%{count} الحسابات تحتاج إلى إعداد'
+        zero: '%{count} الحسابات تحتاج إلى إعداد'
+        two: '%{count} الحسابات تحتاج إلى إعداد'
+        few: '%{count} الحسابات تحتاج إلى إعداد'
+        many: '%{count} الحسابات تحتاج إلى إعداد'
+      processing_accounts: معالجة بيانات الحساب...
+      calculating_balances: '...حساب الأرصدة'

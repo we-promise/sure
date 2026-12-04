@@ -1,0 +1,202 @@
+ar:
+  redbark_items:
+    default_name: اتصال Redbark
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      synced:
+        one: '%{count} تمت مزامنة الحساب'
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      synced_with_setup: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      count:
+        one: '%{count} مؤسسة'
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+    errors:
+      provider_not_configured: لم يتم تكوين موفر Redbark
+    sync:
+      status:
+        importing: استيراد الحسابات من Redbark...
+        processing: معالجة المعاملات...
+        calculating: '...حساب الأرصدة'
+        importing_data: استيراد بيانات الحساب...
+        checking_setup: جاري التحقق من إعدادات الحساب...
+        needs_setup: '%{count} الحسابات تحتاج إلى إعداد...'
+      success: بدأ المزامنة
+    panel:
+      step_1: إنشاء a API المفتاح في app.redbark.com ضمن الإعدادات
+      step_2: أدخل الخاص بك API المفتاح أدناه وانقر على زر حفظ
+      step_3: بعد اتصال ناجح، انتقل إلى علامة التبويب الحسابات لإعداد حسابات جديدة
+      optional: (اختياري)
+      optional_with_default: (اختياري، الافتراضيات ل %{default_value})
+      save_button: احفظ التكوين
+      update_button: تكوين التحديث
+      fields:
+        api_key:
+          label: API مفتاح
+          placeholder_new: rbk_live_...
+          placeholder_update: أدخل جديد API مفتاح التحديث
+    create:
+      success: تم إنشاء اتصال Redbark بنجاح
+    update:
+      success: تم تحديث اتصال Redbark
+    destroy:
+      success: تمت إزالة اتصال Redbark
+      unlink_failed:
+        one: لا يمكن فك الارتباط %{count} الحساب. يرجى المحاولة مرة أخرى.
+        other: لا يمكن فك الارتباط %{count} الحسابات. يرجى المحاولة مرة أخرى.
+        zero: لا يمكن فك الارتباط %{count} الحسابات. يرجى المحاولة مرة أخرى.
+        two: لا يمكن فك الارتباط %{count} الحسابات. يرجى المحاولة مرة أخرى.
+        few: لا يمكن فك الارتباط %{count} الحسابات. يرجى المحاولة مرة أخرى.
+        many: لا يمكن فك الارتباط %{count} الحسابات. يرجى المحاولة مرة أخرى.
+    index:
+      title: اتصالات Redbark
+    loading:
+      loading_message: جاري تحميل حسابات Redbark...
+      loading_title: التحميل
+    redbark_item:
+      accounts_need_setup: الحسابات تحتاج إلى إعداد
+      delete: احذف الاتصال
+      deletion_in_progress: جاري الحذف...
+      error: خطأ
+      more_accounts_available:
+        one: '%{count} المزيد من الحسابات المتاحة'
+        other: '%{count} المزيد من الحسابات المتاحة'
+        zero: '%{count} المزيد من الحسابات المتاحة'
+        two: '%{count} المزيد من الحسابات المتاحة'
+        few: '%{count} المزيد من الحسابات المتاحة'
+        many: '%{count} المزيد من الحسابات المتاحة'
+      no_accounts_description: هذا الاتصال لا يوجد لديه حسابات مرتبطة حتى الآن.
+      no_accounts_title: لا توجد حسابات
+      provider_name: ريدبارك
+      requires_update: يحتاج الاتصال التحديث
+      setup_action: إعداد حسابات جديدة
+      setup_description: '%{linked} بل... %{total} الحسابات المرتبطة. اختر أنواع الحسابات لحساباتك المستوردة حديثاً من Redbark.'
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      status: مزامن %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} قبل - %{summary}
+      syncing: مزامنة...
+      total: المجموع
+      unlinked: غير مرتبط
+      update_credentials: تحديث بيانات الاعتماد
+    select_accounts:
+      accounts_selected: الحسابات المختارة
+      api_error: 'API خطأ: %{message}'
+      cancel: إلغاء
+      configure_name_in_provider: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في Redbark
+      description: حدد الحسابات التي تريد ربطها بك %{product_name} الحساب.
+      link_accounts: ربط الحسابات المحددة
+      no_accounts_found: لم يتم العثور على حسابات. يرجى التحقق من حسابك API تهيئة المفتاح.
+      no_api_key: ريدبارك API لم يتم تكوين المفتاح. يرجى تهيئته في الإعدادات.
+      no_credentials_configured: يرجى تكوين بيانات اعتماد Redbark الخاصة بك أولاً في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      title: حدد حسابات Redbark
+    select_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      all_accounts_already_linked: جميع حسابات Redbark مرتبطة بالفعل
+      api_error: 'API خطأ: %{message}'
+      balance_label: 'الرصيد:'
+      cancel: إلغاء
+      cancel_button: إلغاء
+      configure_name_in_provider: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في Redbark
+      connect_hint: قم بتوصيل حساب Redbark لتمكين المزامنة التلقائية.
+      description: حدد حساب Redbark لربطه بهذا الحساب. ستتم مزامنة المعاملات وإزالتها تلقائيًا.
+      header: رابط مع Redbark
+      link_account: حساب الرابط
+      link_button: اربط هذا الحساب
+      linking_to: 'ربط إلى:'
+      no_account_specified: لا يوجد حساب محدد
+      no_accounts: لم يتم العثور على حسابات Redbark غير مرتبطة.
+      no_accounts_found: لم يتم العثور على حسابات Redbark. يرجى التحقق من حسابك API تهيئة المفتاح.
+      no_api_key: ريدبارك API لم يتم تكوين المفتاح. يرجى تهيئته في الإعدادات.
+      no_credentials_configured: يرجى تكوين بيانات اعتماد Redbark الخاصة بك أولاً في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      settings_link: اذهب إلى إعدادات المزود
+      subtitle: اختر حساب Redbark
+      title: رابط الرابط %{account_name} بواسطة Redbark
+    link_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      api_error: 'API خطأ: %{message}'
+      invalid_account_name: لا يمكن ربط الحساب باسم فارغ
+      provider_account_already_linked: حساب Redbark هذا مرتبط بالفعل بحساب آخر
+      provider_account_not_found: لم يتم العثور على حساب Redbark
+      missing_parameters: البارامترات المطلوبة المفقودة
+      no_api_key: ريدبارك API لم يتم العثور على المفتاح. يرجى تكوينه في إعدادات المزود.
+      success: تم الربط بنجاح %{account_name} بواسطة Redbark
+    setup_accounts:
+      account_type_label: 'نوع الحساب:'
+      accounts_count:
+        one: '%{count} الحساب متاح'
+        other: '%{count} الحسابات المتاحة'
+        zero: '%{count} الحسابات المتاحة'
+        two: '%{count} الحسابات المتاحة'
+        few: '%{count} الحسابات المتاحة'
+        many: '%{count} الحسابات المتاحة'
+      all_accounts_linked: جميع حساباتك على Redbark قد تم إعدادها بالفعل.
+      api_error: 'API خطأ: %{message}'
+      creating: إنشاء حسابات...
+      fetch_failed: فشل في جلب الحسابات
+      import_selected: استيراد الحسابات المحددة
+      instructions: حدد الحسابات التي تريد استيرادها من Redbark. يمكنك اختيار حسابات متعددة.
+      no_accounts: لم يتم العثور على حسابات غير مرتبطة من اتصال Redbark هذا.
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      no_api_key: ريدبارك API لم يتم تكوين المفتاح. يرجى التحقق من إعدادات الاتصال.
+      select_all: اختر الكل
+      account_types:
+        skip: تخطي هذا الحساب
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        loan: القرض أو الرهن العقاري
+        other_asset: أصول أخرى
+      subtype_labels:
+        depository: 'نوع الحساب الفرعي:'
+        credit_card: ''
+        loan: 'نوع القرض:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: سيتم إعداد بطاقات الائتمان تلقائيا كحسابات بطاقات الائتمان.
+        other_asset: لا توجد خيارات إضافية مطلوبة للأصول الأخرى.
+      subtypes:
+        depository:
+          checking: الحساب الجاري
+          savings: التوفير
+          hsa: حساب التوفير الصحي
+          cd: شهادة إيداع
+          money_market: سوق المال
+        loan:
+          mortgage: الرهن العقاري
+          student: قرض الطالب
+          auto: قرض السيارات
+          other: قرض آخر
+      balance: الرصيد
+      cancel: إلغاء
+      done: تم ذلك
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب Redbark:'
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      historical_data_range: 'نطاق البيانات التاريخية:'
+      subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      sync_start_date_help: حدد المسافة التي تريد مزامنة سجل المعاملات معها.
+      sync_start_date_label: 'ابدأ مزامنة المعاملات من:'
+      title: قم بإعداد حسابات Redbark الخاصة بك
+    setup_required:
+      title: الاتصال ريدبارك أولا
+      not_configured_title: Redbark غير متصل بعد
+      not_configured_description: أضف Redbark الخاص بك API المفتاح تحت إعدادات المزود ، ثم عد إلى هنا لربط الحسابات.
+      go_to_provider_settings: انتقل إلى إعدادات المزود
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. لم يتم إنشاء أي حسابات.
+      creation_failed: 'فشل في إنشاء حسابات: %{error}'
+      creation_failed_generic: فشل في إنشاء الحسابات.
+      setup_failed: '%{count} تعذّر إنشاء الحساب (الحسابات). لم يتم تغيير أي شيء آخر - أصلح المشكلة وحاول مرة أخرى.'
+      no_accounts: لا توجد حسابات لإعدادها.
+      success: تم إنشاؤها بنجاح %{count} الحساب (الحسابات).

@@ -1,0 +1,55 @@
+ar:
+  recurring_occurrences:
+    history_status:
+      paid: المدفوع
+      skipped: تم تخطيها
+      missed: مفقودة
+      scheduled: افتح
+    show:
+      due_on: مستحقات %{date}
+      paid_of: '%{paid} بل... %{expected} المدفوع'
+      paid_headline: '%{amount} المدفوع'
+      remaining: '%{amount} المتبقي'
+      settled: مدفوع بالكامل
+      overpaid: أكثر من المتوقع
+      skipped: تم تخطيها
+      missed: ملحوظ غاب
+      payments: المدفوعات
+      manual_payment: الدفع اليدوي
+      unlink: فك الارتباط
+      review_heading: دفع مراجعة
+      find_heading: العثور على الدفع
+      add_heading: إضافة دفعة أخرى
+      other_matches: مباريات أخرى محتملة
+      no_ranked_candidates: لا شيء هنا يبدو وكأنه دفعة لهذه الفاتورة حتى الآن.
+      search_all: البحث في جميع المعاملات
+      search_placeholder: معاملات البحث
+      no_candidates: لا توجد معاملات قريبة للربط.
+      no_search_results: لا شيء مطابق %{query}.
+      link_payment: دفع وصلة
+      amount_left: '%{amount} يسار'
+      used_up: مستعمل بالفعل
+      used_up_hint: تستخدم الفواتير الأخرى بالفعل المبلغ الكامل لهذه الصفقة.
+      not_this_one: ليس هذا واحد
+      cant_find: لا يمكن العثور على الصفقة؟
+      manual_explainer: تسجيل دفع كنت تعرف حدث عندما لا صفقة هنا يطابق ذلك.
+      manual_amount_label: المبلغ
+      manual_date_label: التاريخ
+      record_payment: دفع سجل
+      mark_paid: مارك المدفوع
+      mark_paid_hint: يستقر الباقي دون تسجيل معاملة.
+      skip: تخطي
+      snooze_week: غفوة لمدة أسبوع
+      reopen: إعادة فتح
+      view_bill: عرض الفاتورة
+    mark_paid:
+      success: الفاتورة التي تحمل علامة الدفع
+    skip:
+      success: بيل تخطى
+    reopen:
+      success: إعادة فتح مشروع القانون
+    snooze:
+      success: غفوة حتى %{date}
+      invalid_date: لا يمكن قراءة هذا التاريخ
+    override_amount:
+      success: المبلغ المتوقع تحديثه

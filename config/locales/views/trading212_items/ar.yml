@@ -1,0 +1,113 @@
+ar:
+  providers:
+    trading212:
+      name: التداول 212
+      connection_description: ربط حساب استثماري Trading 212 عبر API مفتاح
+      institution_name: التداول 212
+  trading212_items:
+    defaults:
+      name: التداول 212
+    trading212_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      environment_label_live: حساب حقيقي
+      environment_label_demo: حساب تجريبي
+      syncing: المزامنة
+      requires_update: API المفتاح يحتاج إلى عناية
+      error: خطأ
+      synced: مزامن %{time} قبل. %{summary}.
+      never_synced: لم تتم مزامنته
+      setup_accounts: إعداد الحسابات
+      delete: حذف
+      accounts_need_setup: إعداد الحساب يحتاج إلى إعداد
+      accounts_need_setup_description: يجب ربط حساب التداول 212 الخاص بك بحساب Sure.
+      no_accounts_discovered: لم يتم اكتشاف أي حساب تداول 212 حتى الآن.
+      no_accounts_discovered_description: تشغيل مزامنة بعد حفظ الخاص بك API مفتاح لاكتشاف حسابك.
+    setup_accounts:
+      page_title: إعداد حساب التداول 212
+      dialog_title: إعداد حساب التداول 212 الخاص بك
+      subtitle: ربط حساب الاستثمار الخاص بك 212 التداول.
+      info_box:
+        title: التداول 212 API استيراد
+        items:
+          item_1: المراكز الحالية مع الأسعار والكميات
+          item_2: تاريخ الطلب الكامل (يشتري ويبيع)
+          item_3: توزيعات الأرباح والمعاملات النقدية
+      status:
+        fetching_accounts: حساب جلب من تجارة 212 ...
+        no_accounts_found_title: لم يتم العثور على حساب
+        no_accounts_found_description: بالتأكيد لم تتمكن من العثور على حساب التداول 212. تحقق من أن لديك API المفتاح صحيح.
+      available_accounts:
+        title: الحساب المتوفر
+        account_type_investment: الاستثمار
+        account_summary: '%{account_type}  ⁇  التوازن: %{balance}'
+        account_id: 'الحساب ID: %{account_id}'
+      link_existing:
+        description: أو ربط حساب التداول 212 المكتشف بحساب استثمار يدوي موجود.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: اختر حساباً...
+      linked_accounts:
+        title: مرتبطة بالفعل
+        linked_to_html: 'مرتبط بـ: %{account}'
+      buttons:
+        refresh: تحديث
+        cancel: إلغاء
+        back_to_settings: العودة إلى الإعدادات
+        create_selected_accounts: إنشاء حسابات محددة
+        link: رابط الرابط
+        done: تم ذلك
+    sync:
+      status:
+        checking_credentials: التحقق من بيانات اعتماد Trading 212...
+        importing_account: استيراد تجارة 212 حساب...
+        checking_configuration: جاري التحقق من إعدادات الحساب...
+        accounts_need_setup:
+          one: 1 يحتاج حساب التداول 212 الإعداد ...
+          other: '%{count} حسابات التداول 212 تحتاج إلى إعداد ...'
+          zero: '%{count} حسابات التداول 212 تحتاج إلى إعداد ...'
+          two: '%{count} حسابات التداول 212 تحتاج إلى إعداد ...'
+          few: '%{count} حسابات التداول 212 تحتاج إلى إعداد ...'
+          many: '%{count} حسابات التداول 212 تحتاج إلى إعداد ...'
+        processing_activity: معالجة المواقف والنشاط ...
+        calculating_balances: '...حساب الأرصدة'
+    sync_status:
+      no_accounts: لا يوجد حساب تداول 212 تم اكتشافه حتى الآن
+      all_linked:
+        one: 1 حساب مرتبط
+        other: '%{count} حسابات مرتبطة'
+        zero: '%{count} حسابات مرتبطة'
+        two: '%{count} حسابات مرتبطة'
+        few: '%{count} حسابات مرتبطة'
+        many: '%{count} حسابات مرتبطة'
+      partial: '%{linked} مرتبطة، %{unlinked} تحتاج الإعداد'
+    select_existing_account:
+      title: حساب 212 Link Trading
+      no_accounts_available: لا توجد حسابات Trading 212 غير مرتبطة متاحة حتى الآن.
+      run_sync_hint: Run a sync from Settings > Providers after saving your API المفتاح.
+      wait_for_sync: انتظر حتى تنتهي مزامنة اكتشاف الحساب.
+      balance: الرصيد
+      link: رابط الرابط
+      cancel: إلغاء
+    create:
+      success: بنجاح تكوين تجارة 212.
+    update:
+      success: تحديث بنجاح تكوين التداول 212.
+    destroy:
+      success: الاتصال التجاري 212 المجدول للحذف.
+    select_accounts:
+      not_configured: لم يتم تكوين Trading 212.
+    link_existing_account:
+      not_found: لم يتم العثور على حساب أو تكوين التداول 212.
+      only_manual_investment: يمكن ربط حسابات الاستثمار اليدوية فقط إلى 212.
+      already_linked: هذا الحساب التجاري 212 مرتبط بالفعل.
+      success: ربط بنجاح إلى حساب 212.
+      failed: فشل في ربط حساب التداول 212.
+    complete_account_setup:
+      success:
+        one: تم إنشاؤها بنجاح %{count} حساب التداول 212.
+        other: تم إنشاؤها بنجاح %{count} حسابات التداول 212.
+        zero: تم إنشاؤها بنجاح %{count} حسابات التداول 212.
+        two: تم إنشاؤها بنجاح %{count} حسابات التداول 212.
+        few: تم إنشاؤها بنجاح %{count} حسابات التداول 212.
+        many: تم إنشاؤها بنجاح %{count} حسابات التداول 212.
+      none_selected: لم يتم اختيار أي حسابات.
+      none_created: لم يتم إنشاء أي حسابات.

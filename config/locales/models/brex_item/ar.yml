@@ -1,0 +1,13 @@
+ar:
+  activerecord:
+    attributes:
+      brex_item:
+        base_url: قاعدة URL
+        name: اسم الاتصال
+        token: توكن
+    errors:
+      models:
+        brex_item:
+          attributes:
+            base_url:
+              official_hosts_only: يجب أن تكون فارغة، https://api.brex.com, أو https://api-staging.brex.com

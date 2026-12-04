@@ -1,0 +1,46 @@
+ar:
+  auto_matches:
+    title: مباريات السيارات
+    settings:
+      enable_label: تمكين مطابقة تلقائية
+      enable_description: تلقائيا كشف واقتراح مباريات نقل بين الحسابات على كل مزامنة. لا يتم تطبيق الاقتراحات حتى تؤكد لهم أدناه.
+      admin_only: يمكن للمشرفين فقط تغيير هذا الإعداد.
+    update_settings:
+      settings_updated: تم تحديث إعدادات المطابقة التلقائية
+    bulk_update:
+      invalid_selection: حدد اقتراحًا واحدًا على الأقل للتأكيد أو الرفض
+      bulk_confirmed:
+        one: تم تأكيد نقل 1
+        other: تم التأكيد %{count} عمليات النقل
+        zero: تم التأكيد %{count} عمليات النقل
+        two: تم التأكيد %{count} عمليات النقل
+        few: تم التأكيد %{count} عمليات النقل
+        many: تم التأكيد %{count} عمليات النقل
+      bulk_rejected:
+        one: رفض 1 نقل
+        other: مرفوضة %{count} عمليات النقل
+        zero: مرفوضة %{count} عمليات النقل
+        two: مرفوضة %{count} عمليات النقل
+        few: مرفوضة %{count} عمليات النقل
+        many: مرفوضة %{count} عمليات النقل
+    empty:
+      title: لا توجد اقتراحات في انتظار المطابقة التلقائية
+      description: عندما تكتشف مزامنة نقلًا محتملًا بين اثنين من حساباتك ، ستظهر هنا للمراجعة.
+    table:
+      from: من
+      to: إلى
+      date: التاريخ
+      days_apart:
+        one: يوم واحد على حدة
+        other: '%{count} أيام بصرف النظر'
+        zero: '%{count} أيام بصرف النظر'
+        two: '%{count} أيام بصرف النظر'
+        few: '%{count} أيام بصرف النظر'
+        many: '%{count} أيام بصرف النظر'
+      actions: الإجراءات المتخذة
+      separator: ·
+    bulk_actions:
+      selected_label: مختارات
+      confirm_selected: تأكيد مُنتقى
+      reject_selected: رفض مُنتقى
+      select_all: اختر الكل

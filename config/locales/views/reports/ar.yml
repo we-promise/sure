@@ -1,0 +1,347 @@
+ar:
+  reports:
+    index:
+      title: التقارير
+      subtitle: ملخّص وضعك المالي
+      export: تصدير CSV
+      print_report: طباعة التقرير
+      tag_filter:
+        all: كل الوسوم
+        selected:
+          one: عدد الوسوم المحددة %{count}
+          other: عدد الوسوم المحددة %{count}
+          zero: عدد الوسوم المحددة %{count}
+          two: عدد الوسوم المحددة %{count}
+          few: عدد الوسوم المحددة %{count}
+          many: عدد الوسوم المحددة %{count}
+        search: ابحث عن وسم
+        apply: تطبيق
+      section_aria: قسم %{title}. اضغط على مفتاح الإدخال أو المسافة لبدء تغيير الترتيب، ثم استخدم مفاتيح الأسهم لنقله.
+      sections_aria: أقسام التقارير
+      built_at: آخر تحديث منذ %{time}
+      updating: التحديث في الخلفية
+      refresh: تحديث
+      periods:
+        monthly: شهري
+        quarterly: ربع سنوي
+        ytd: من بداية السنة
+        last_6_months: آخر 6 أشهر
+        last_12_months: آخر 12 شهر
+        all_time: كل الفترات
+        custom: نطاق مخصص
+      date_range:
+        from: من
+        to: إلى
+      showing_period: عرض البيانات من %{start} إلى أن %{end}
+      previous_period: الفترة السابقة
+      next_period: الفترة القادمة
+      shortcut_hint: '%{action} (%{key})'
+      today: اليوم
+      period_label:
+        quarterly: كيو%{quarter} %{year}
+        ytd: YTD %{year}
+        past_year: '%{year}'
+        last_6_months: '%{start} – %{end}'
+        last_12_months: '%{start} – %{end}'
+        all_time: '%{start} – %{end}'
+      period_picker:
+        quarter: كيو%{quarter} %{year}
+        ytd: YTD %{year}
+      previous_year: السنة السابقة
+      next_year: السنة القادمة
+      previous_decade: العقد السابق
+      next_decade: العقد القادم
+    invalid_date_range: لا يمكن أن يكون تاريخ الانتهاء قبل تاريخ البدء. تم تبديل التواريخ.
+    summary:
+      total_income: مجموع الإيرادات
+      total_expenses: مجموع المصروفات
+      net_savings: صافي الوفورات
+      budget_performance: أداء الميزانية
+      vs_previous: مقابل الفترة السابقة
+      income_minus_expenses: الإيرادات مطروحا منها المصروفات
+      of_budget_used: من الميزانية المستخدمة
+      no_budget_data: لا توجد بيانات ميزانية لهذه الفترة
+    budget_performance:
+      title: أداء الميزانية
+      spent: أنفق
+      budgeted: مُدرج في الميزانية
+      remaining: متبقية
+      over_by: بواسطة Over
+      shared: مشترك
+      suggested_daily: '%{amount} اقترح يوميا ل %{days} الأيام المتبقية'
+      no_budgets: لا توجد فئات ميزانية لهذا الشهر
+      status:
+        good: على المسار الصحيح
+        warning: الحد الأدنى
+        over: أكثر من الميزانية
+    trends:
+      title: الاتجاهات والرؤى
+      category_trend:
+        title: اتجاهات الفئة
+        subtitle: مجاميع شهرية أو سنوية للفئات المختارة، صافية من المبالغ المستردة.
+        filtered_by_tags: Filtered by العلامات
+        select: اختر فئات
+        selected:
+          one: '%{count} الفئة'
+          other: '%{count} الفئات'
+          zero: '%{count} الفئات'
+          two: '%{count} الفئات'
+          few: '%{count} الفئات'
+          many: '%{count} الفئات'
+        search: فئات البحث
+        apply: تطبيق
+        clear: امسح
+        month: الشهر
+        year: السنة
+        granularity_aria: اتجاه الحبيبية
+        data_table: اعرض جدول البيانات
+        data_table_caption: قيم الاتجاه حسب الفترة
+        data_table_period: الفترة
+        no_data: اختيار فترة أطول لرؤية الاتجاه.
+        prompt: حدد فئات لمعرفة اتجاهها.
+      monthly_breakdown: الانهيار الشهري
+      month: الشهر
+      income: الدخل
+      expenses: المصروفات
+      net: الصافي
+      savings_rate: معدل الادخار
+      current: الحالي
+      avg_monthly_income: متوسط الدخل الشهري.
+      avg_monthly_expenses: متوسط. النفقات الشهرية
+      avg_monthly_savings: متوسط المدخرات الشهرية
+      no_data: لا توجد بيانات الاتجاه المتاحة
+      spending_patterns: أنماط الإنفاق
+      weekday_spending: الإنفاق في أيام الأسبوع
+      weekend_spending: نهاية الأسبوع الإنفاق
+      total: المجموع
+      avg_per_transaction: متوسط لكل معاملة
+      transactions: المعاملات
+      insight_title: انسايت
+      insight_higher_weekend: أنت تنفق %{percent}% more per transaction on weekends than weekdays
+      insight_higher_weekday: أنت تنفق %{percent}% more per transaction on weekdays than weekends
+      insight_similar: الإنفاق الخاص بك لكل معاملة مماثلة في أيام الأسبوع وعطلات نهاية الأسبوع
+      no_spending_data: لا توجد بيانات الإنفاق المتاحة لهذه الفترة
+    empty_state:
+      title: لا توجد بيانات متاحة
+      description: ابدأ في تتبع أموالك عن طريق إضافة معاملات أو ربط حساباتك للاطلاع على تقارير شاملة
+      add_transaction: إضافة معاملة
+      add_account: إضافة حساب
+    biggest_expenses:
+      title: أكبر النفقات
+      one_time: مرة واحدة
+      limit_aria: عدد المصاريف اللازمة للعرض
+      table:
+        name: الاسم
+        category: الفئة
+        amount: المبلغ
+    transactions_breakdown:
+      title: انهيار النشاط
+      no_transactions: لم يتم العثور على أي نشاط للفترة المحددة والفلاتر
+      filters:
+        title: مرشحات
+        category: الفئة
+        account: الحساب
+        tag: الوسم
+        amount_min: الحد الأدنى للمبلغ
+        amount_max: الحد الأقصى للمبلغ
+        date_range: نطاق التاريخ
+        all_categories: جميع الفئات
+        all_accounts: جميع الحسابات
+        all_tags: جميع العلامات
+        apply: استخدم الفلاتر
+        clear: امسح الفلاتر
+      sort:
+        label: فرز حسب
+        date_desc: التاريخ (الأحدث)
+        amount_desc: المبلغ (من الاعلى الى الادنى)
+        amount_asc: المبلغ (منخفض إلى مرتفع)
+      export:
+        label: تصدير
+        csv: CSV
+        excel: إكسل
+        pdf: PDF
+        google_sheets: افتح في جداول بيانات Google
+      table:
+        category: الفئة
+        amount: المبلغ
+        type: النوع
+        expense: المصروفات
+        income: الدخل
+        uncategorized: غير مصنف
+        entries:
+          one: '%{count} إدخال'
+          other: '%{count} إدخالات'
+          zero: '%{count} إدخالات'
+          two: '%{count} إدخالات'
+          few: '%{count} إدخالات'
+          many: '%{count} إدخالات'
+        percentage: النسبة المئوية من المجموع
+      pagination:
+        showing:
+          one: عرض %{count} إدخال
+          other: عرض %{count} إدخالات
+          zero: عرض %{count} إدخالات
+          two: عرض %{count} إدخالات
+          few: عرض %{count} إدخالات
+          many: عرض %{count} إدخالات
+        previous: السابق
+        next: التالي
+    net_worth:
+      title: صافي الثروة
+      current_net_worth: صافي القيمة الحالية
+      period_change: تغيير الفترة
+      assets_vs_liabilities: الأصول مقابل الخصوم
+      total_assets: الأصول
+      total_liabilities: الالتزامات
+      no_assets: لا توجد أصول
+      no_liabilities: لا توجد التزامات
+    spending_vs_normal:
+      title: الإنفاق مقابل الإنفاق العادي
+      summary_html: '%{total} قضى في هذه الفترة. طبيعي لفترة طويلة هذا هو %{normal}، استنادا إلى %{baseline_start} إلى أن %{baseline_end}.'
+      summary_so_far_html: '%{total} صرفت حتى الآن. عادي لهذا العديد من الأيام %{normal}، استنادا إلى %{baseline_start} إلى أن %{baseline_end}.'
+      no_history_html: '%{total} لا يوجد ما يكفي من التاريخ السابق حتى الآن ليقول ما هو طبيعي.'
+      no_history_short: لم يكن التاريخ السابق كافياً للمقارنة حتى الآن.
+      no_spending: لا إنفاق في هذه الفترة.
+      no_changes: الإنفاق العادي في كل فئة.
+      treemap_title: حيث ذهب
+      changes_title: ما الذي تغير
+      direct: '%{category} (لا توجد فئة فرعية)'
+      tooltip:
+        path: '%{parent} › %{category}'
+        total: '%{category}: %{amount}'
+        normal: 'عادي: %{amount}'
+        more: '%{amount} أكثر من المعتاد (%{percent})'
+        less: '%{amount} أقل من المعتاد (%{percent})'
+        more_no_percent: '%{amount} أكثر من المعتاد'
+        less_no_percent: '%{amount} أقل من المعتاد'
+        no_normal: لا تاريخ سابق للمقارنة ضد
+        open: حدد لرؤية هذه المعاملات
+      legend:
+        less: 50  ⁇  100٪ أقل
+        slightly_less: 15–50% less
+        normal: حول العادي
+        slightly_more: 15–50% more
+        more: 50  ⁇  100٪ أكثر
+        much_more: 100٪  ⁇  أكثر
+    investment_performance:
+      title: أداء الاستثمار
+      portfolio_value: قيمة المحفظة
+      total_return: إجمالي العائد
+      period_return: فترة الإرجاع
+      contributions: مساهمات الفترة
+      withdrawals: فترة السحب
+      top_holdings: توب هولدينغز
+      holding: القابضة
+      weight: الوزن
+      value: القيمة
+      return: العودة
+      accounts: حسابات الاستثمار
+      gains_by_tax_treatment: المكاسب من المعاملة الضريبية
+      unrealized_gains: المكاسب غير المحققة
+      realized_gains: المكاسب المحققة
+      total_gains: مجموع المكاسب
+      taxable_realized_note: وقد تخضع هذه المكاسب للضرائب.
+      unconverted_note:
+        one: '%{count} لا يشمل الربح: لا يوجد سعر صرف ل. %{currency}'
+        other: '%{count} لا تشمل المكاسب: لا يوجد سعر صرف ل. %{currency}'
+        zero: '%{count} لا تشمل المكاسب: لا يوجد سعر صرف ل. %{currency}'
+        two: '%{count} لا تشمل المكاسب: لا يوجد سعر صرف ل. %{currency}'
+        few: '%{count} لا تشمل المكاسب: لا يوجد سعر صرف ل. %{currency}'
+        many: '%{count} لا تشمل المكاسب: لا يوجد سعر صرف ل. %{currency}'
+      no_data: '-'
+      view_details: عرض التفاصيل
+      holdings_count:
+        one: '%{count} عقد عقد'
+        other: '%{count} الحيازات'
+        zero: '%{count} الحيازات'
+        two: '%{count} الحيازات'
+        few: '%{count} الحيازات'
+        many: '%{count} الحيازات'
+      sells_count:
+        one: '%{count} بيع'
+        other: '%{count} تبيع'
+        zero: '%{count} تبيع'
+        two: '%{count} تبيع'
+        few: '%{count} تبيع'
+        many: '%{count} تبيع'
+      holdings: المقتنيات
+      sell_trades: بيع الصفقات
+      and_more: +%{count} المزيد
+    investment_flows:
+      title: تدفقات الاستثمار
+      description: تتبع الأموال المتدفقة من وإلى حسابات الاستثمار الخاصة بك من خلال المساهمات والسحوبات.
+      contributions: المساهمات
+      contributions_description: الأموال المضافة إلى الاستثمارات
+      withdrawals: عمليات السحب
+      withdrawals_description: الأموال المسحوبة من الاستثمارات
+      net_flow: صافي التدفق
+      net_flow_description: مجموع صافي التغير
+    google_sheets_instructions:
+      title_no_key: API مفتاح مطلوب
+      need_key: لاستيراد البيانات إلى جداول بيانات Google ، تحتاج إلى API المفتاح.
+      step1: Go to Settings → API مفاتيح المفاتيح
+      step2: إنشاء a جديد API مفتاح مع "قراءة" إذن
+      step3: انسخ API مفتاح
+      step4: 'أضفه إلى هذا URL as: &api_key=YOUR_KEY'
+      example: مثال
+      then_use: ثم استخدام كامل URL مع  ⁇ IMPORTDATA( ⁇ ) في صفحات جوجل.
+      go_to_api_keys: اذهب إلى API مفاتيح المفاتيح
+      close: حصلت عليه
+    print:
+      document_title: التقرير المالي
+      title: التقرير المالي
+      generated_on: مولدة %{date}
+      summary:
+        title: موجز
+        income: الدخل
+        expenses: المصروفات
+        net_savings: صافي الوفورات
+        budget: الميزانية
+        vs_prior: '%{percent}% vs prior'
+        of_income: '%{percent}النسبة المئوية من الدخل'
+        used: مستعمل
+      net_worth:
+        title: صافي الثروة
+        current_balance: الرصيد الحالي
+        this_period: هذه الفترة
+        assets: الأصول
+        liabilities: الالتزامات
+        no_liabilities: لا توجد التزامات
+      trends:
+        title: الاتجاهات الشهرية
+        month: الشهر
+        income: الدخل
+        expenses: المصروفات
+        net: الصافي
+        savings_rate: معدل الادخار
+        average: المتوسط
+        current_month_note: الشهر الحالي (بيانات جزئية)
+      investments:
+        title: الاستثمارات
+        portfolio_value: قيمة المحفظة
+        total_return: إجمالي العائد
+        period_return: فترة الإرجاع
+        contributions: المساهمات
+        withdrawals: عمليات السحب
+        this_period: هذه الفترة
+        top_holdings: توب هولدينغز
+        holding: القابضة
+        weight: الوزن
+        value: القيمة
+        return: العودة
+      spending:
+        title: الإنفاق حسب الفئة
+        income: الدخل
+        expenses: المصروفات
+        category: الفئة
+        amount: المبلغ
+        percent: '%'
+        more_categories: + %{count} المزيد من الفئات
+      biggest_expenses:
+        title: أكبر النفقات
+        date: التاريخ
+        name: الاسم
+        category: الفئة
+        account: الحساب
+        amount: المبلغ
+        one_time: مرة واحدة

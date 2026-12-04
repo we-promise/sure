@@ -1,0 +1,45 @@
+ar:
+  activerecord:
+    attributes:
+      rule:
+        new_rule_group_name: مجموعة جديدة
+        rule_group: المجموعة
+    errors:
+      models:
+        rule:
+          min_actions: يجب أن يكون هناك إجراء واحد على الأقل.
+          duplicate_actions: القاعدة لا يمكن أن يكون لها إجراءات مكررة %{types}
+          nested_conditions: لا يمكن تداخل الظروف المركبة
+          split_not_alone: لا يمكن لقاعدة الانقسام أن يكون لها إجراءات أخرى
+        rule/action:
+          attributes:
+            value:
+              invalid_config: يجب أن يكون تكوين تقسيم صالح
+              invalid_split_count: يجب أن يكون بين %{min} و %{max} انقسامات
+              split_name_required: تقسيم  ⁇ %{index} مفقود a الاسم
+              split_name_too_long: تقسيم  ⁇ %{index} الاسم طويل جدا (بحد أقصى 255 حرفا)
+              split_name_invalid: تقسيم  ⁇ %{index} يحتوي الاسم على أحرف غير صالحة
+              split_type_invalid: تقسيم  ⁇ %{index} يجب أن يكون نوع ثابت أو نسبة مئوية
+              split_share_invalid: تقسيم  ⁇ %{index} يجب أن تكون المشاركة عددًا موجبًا
+              split_category_invalid: تقسيم  ⁇ %{index} الفئة لا تنتمي إلى هذه العائلة
+              split_merchant_invalid: تقسيم  ⁇ %{index} التاجر لا ينتمي إلى هذه العائلة
+              split_tags_invalid: تقسيم  ⁇ %{index} لديه علامة لا تنتمي إلى هذه العائلة
+              percentages_must_total_100: يجب أن تضيف النسب المئوية ما يصل إلى 100 (حصلت على %{total})
+              fixed_requires_exact_amount_condition: تتطلب انقسامات المبلغ الثابت شرط قاعدة يطابق مبلغ المعاملة المحدد (على سبيل المثال المبلغ  ⁇  42.00)، وإلا لا يمكن للأسهم أن تجمع
+                بشكل موثوق إلى إجمالي كل معاملة مطابقة.
+              fixed_shares_must_equal_condition_amount: يجب أن تضيف الأسهم المقسمة إلى %{amount}المبلغ المحدد المطلوب بموجب شرط هذه القاعدة.
+        rule/condition:
+          attributes:
+            value:
+              regex_invalid: ليس تعبيرًا عاديًا صالحًا
+              regex_too_complex: معقدة جدا لتشغيل بأمان
+              regex_too_long: طويلة جدا (الحد الأقصى هو %{count} الشخصيات)
+              regex_backreference: لا يمكن استخدام المراجع الخلفية ( ⁇ 1 إلى  ⁇ 9)
+  rule:
+    actions:
+      set_transaction_merchant:
+        not_accessible: التاجر على حساب لا يمكنك الوصول إليه
+        unassigned: '%{name} (لم تعد مخصصة)'
+        unavailable: لم يعد التاجر متاحًا
+    conditions:
+      unsupported_label: غير مدعوم (%{type})

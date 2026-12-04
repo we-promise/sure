@@ -1,0 +1,294 @@
+ar:
+  account:
+    entries:
+      destroy:
+        success: تم حذف الإدخال بنجاح.
+        part_transferred: يتم ربط جزء من هذا الانقسام كنقل. قم بإزالة هذا النقل قبل حذف المعاملة.
+  accounts:
+    reconciliation_indicator:
+      matched: جميع المعاملات التي تمت تسويتها
+      needs_attention: المعاملات تحتاج إلى تسوية
+    not_authorized: ليس لديك إذن لإدارة هذا الحساب
+    reconcile_all:
+      success:
+        one: '%{count} المعاملات التي تحمل علامة %{status}.'
+        other: '%{count} المعاملات التي تحمل علامة %{status}.'
+        zero: '%{count} المعاملات التي تحمل علامة %{status}.'
+        two: '%{count} المعاملات التي تحمل علامة %{status}.'
+        few: '%{count} المعاملات التي تحمل علامة %{status}.'
+        many: '%{count} المعاملات التي تحمل علامة %{status}.'
+      invalid_status: اختر حالة مصالحة صالحة.
+      not_manual_account: لا تتوفر التسوية الجماعية إلا للحسابات المدخلة يدوياً.
+    scheduled_balance_tooltip:
+      description: رصيدك بمجرد نشر جميع المعاملات المجدولة
+      current: الرصيد الحالي
+      scheduled: جدولة
+      projected: الرصيد المسقط
+    account:
+      complete_setup: الإعداد الكامل
+      edit: تعديل
+      link_lunchflow: وصلة مع تدفق الغداء
+      link_provider: رابط مع المزود
+      unlink_provider: فك الارتباط من المزود
+      change_simplefin_account: تغيير حساب SimpleFIN
+      troubleshoot: استكشاف الأخطاء وإصلاحها
+      enable: مكّن الحساب
+      disable: عطّل الحساب
+      exclude_from_reports: استبعاد من جميع التقارير
+      include_in_reports: تضمينها في التقارير
+      excluded_from_reports_indicator: مستبعدة من التقارير
+      set_default: اضبط كافتراضي
+      remove_default: ألغِ تعيين الافتراضي
+      default_label: افتراضي
+      delete: حذف الحساب
+      sharing: المشاركة
+    chart:
+      data_not_available: البيانات غير متاحة للفترة المحددة
+    create:
+      success: '%{type} تم إنشاء الحساب'
+    logo_caption:
+      appstore: من متجر التطبيقات
+      brandfetch: من براند فيتش
+      duckduckgo: من DuckDuckGo إلى
+      google: من جوجل
+      googleplay: من جوجل بلاي
+      none: لا أيقونة بعد
+      rustore: من روستور
+      uploaded: مرفوع بواسطة أنت
+      yandex: من ياندكس
+    logo_field:
+      current: الحالي
+      domain_needed: أدخل نطاق المؤسسة ، مثل tbank.ru ، لاختيار رمز.
+      empty: لم يتم العثور على أيقونات لهذا النطاق. قم بتحميل الخاص بك أدناه.
+      pick: اختر أيقونة
+      pending: تطبق عند حفظ
+      remove: أزل
+      removal: أُزيلت عند الحفظ؛ ويعود الرمز التلقائي
+      searching: جاري البحث...
+    logo_options:
+      size: '%{size} px عدد'
+      sources:
+        appstore: متجر التطبيقات
+        brandfetch: براندفيتش
+        duckduckgo: داكدوكجو
+        google: جوجل
+        googleplay: جوجل بلاي
+        rustore: روستور
+        yandex: ياندكس
+      stored: أيقونة محفوظة
+    set_default:
+      depository_only: يمكن تعيين حسابات النقد وبطاقات الائتمان فقط كتخلف عن السداد.
+    destroy:
+      success: '%{type} الحساب المجدول للحذف'
+      cannot_delete_linked: لا يمكن حذف حساب مرتبط. من فضلك أزل ارتباطه أولاً.
+      failed: فشل حذف المورد. حاول مرة أخرى لاحقًا.
+    empty:
+      empty_message: إضافة حساب إما عن طريق الاتصال، استيراد أو إدخال يدويا.
+      new_account: حساب جديد
+      no_accounts: لا توجد حسابات حتى الآن
+    form:
+      balance: 'الرصيد في التاريخ:'
+      opening_balance_date_label: تاريخ الرصيد الافتتاحي
+      name_label: اسم الحساب
+      name_placeholder: اسم حساب المثال
+      additional_details: تفاصيل إضافية
+      institution_name_label: اسم المؤسسة
+      institution_name_placeholder: على سبيل المثال، مصرف تشيس
+      institution_domain_label: مجال المؤسسة
+      institution_domain_placeholder: على سبيل المثال ، chase.com
+      institution_domain_hint: تستخدم للعثور على رمز المؤسسة.
+      institution_domain_missing_logo_key_hint: تستخدم للعثور على رمز المؤسسة. شعارات Brandfetch غير متوفرة لأنه لا يوجد عميل Brandfetch ID تم تكوينه.
+      institution_domain_settings_link: إضافة واحد في إعدادات الاستضافة الذاتية
+      logo_label: الأيقونة
+      logo_hint: أو تحميل الخاصة بك PNG, JPEG, GIFأو WebP أو ICO صورة تصل إلى 1 MB. إنه يحل محل شعار Brandfetch.
+      notes_label: الحواشي
+      notes_placeholder: تخزين معلومات إضافية مثل أرقام الحسابات ورموز الفرز IBAN، أرقام التوجيه ، إلخ.
+      exclude_from_reports: استبعاد من جميع التقارير
+      enable_category_matcher_label: مكّن الفئة متطابق
+      enable_category_matcher_hint: عند تمكين، يتم تطبيق الفئة المقترحة من المزود على المعاملات المستوردة. عاجز عن ترك المعاملات الجديدة غير مصنفة.
+      cost_basis_method_label: طريقة أساس التكلفة
+      cost_basis_method_hint: كيف تتم مطابقة عملية البيع للأسهم التي جاءت منها. تغييره يعيد حساب المكاسب المحققة السابقة ومتوسط تكلفة ما تملكه. بيع الأسهم التي تكلفتها غير معروفة يدل
+        على مكاسبها غير معروفة.
+      cost_basis_methods:
+        average: متوسط التكلفة
+        fifo: أولاً ، أولاً (FIFO)
+    index:
+      accounts: الحسابات
+      financekit_accounts:
+        title: محفظة أبل
+        description: إدارة اتصالات Apple Wallet والمزامنة في تطبيق Sure iOS.
+      cancel_sync: إلغاء المزامنة
+      manual_accounts:
+        other_accounts: حسابات أخرى
+      new_account: حساب جديد
+      sync: مزامنة الكل
+    sync_all:
+      syncing: مزامنة الحسابات...
+    new:
+      import_accounts: حسابات الاستيراد
+      container:
+        select: اختر
+        navigate: نافيجيت
+        close: إغلاق
+        next: التالي
+        previous: السابق
+      method_selector:
+        connected_entry: حساب الرابط
+        connected_entry_eu: رابط الرابط EU الحساب
+        link_with_provider: رابط مع %{provider}
+        lunchflow_entry: حساب تدفق الغداء لينك
+        manual_entry: أدخل رصيد الحساب
+        title: ما رأيك في إضافتها؟
+      title: ماذا تريد أن تضيف؟
+    health_status:
+      negative_positions:
+        detail: '%{name} (%{ticker}: تحت الصفر من %{date}، أدنى %{qty}'
+        hint: من المحتمل أن يكون الشراء أو النقل مفقودًا. أضفه ، أو قم بتصحيح الصفقات التي اتخذت الموقف تحت الصفر.
+        link: استعراض الحيازات
+        message: بعض المواقف ذهبت تحت الصفر.
+      sync_failed:
+        message: فشلت آخر مزامنة
+      sync_hint: الأرقام هنا قد تكون قديمة. مزامنة مرة أخرى لإحضارها حتى الآن.
+      sync_stale:
+        message: آخر مزامنة لم تنته
+    show:
+      limited_fx_history_warning: تاريخ سعر الصرف متاح فقط من %{date} المعاملات قبل هذا التاريخ استخدام تحويلات العملة التقريبية - وهذا يمكن أن يحدث عندما FX يوفر مزود فقط نافذة تاريخية
+        محدودة.
+      tabs:
+        activity: النشاط
+        extra_repayments: تسديدات إضافية
+        holdings: المقتنيات
+        overview: نظرة عامة
+        schedule: الجدول الزمني
+        statements: البيانات
+      activity:
+        amount: المبلغ
+        balance: الرصيد
+        date: التاريخ
+        entries: إدخالات
+        entry: إدخال
+        filter: فلتر
+        new: جديد
+        new_activity: نشاط جديد
+        new_balance: الرصيد الجديد
+        new_trade: تجارة جديدة
+        new_transaction: معاملة جديدة
+        new_transfer: نقل جديد
+        no_entries: لم يتم العثور على مدخلات
+        search:
+          placeholder: إدخالات البحث بالاسم
+        search_placeholder: إدخالات البحث بالاسم
+        title: النشاط
+      chart:
+        balance: الرصيد
+        owed: المبلغ المستحق
+      header:
+        complete_setup: الإعداد الكامل
+      menu:
+        confirm_accept: '" حذف "%{name}"'
+        confirm_body_html: <p>عن طريق حذف هذا الحساب، سوف تمحو تاريخ قيمته، مما يؤثر على جوانب مختلفة من حسابك العام. سيكون لهذا الإجراء تأثير مباشر على حسابات القيمة الصافية والرسوم
+          البيانية للحساب.</p><br /> <p>بعد الحذف ، لا توجد طريقة يمكنك من خلالها استعادة معلومات الحساب لأنك ستحتاج إلى إضافتها كحساب جديد.</p>
+        confirm_title: حذف الحساب؟
+        delete_account: حذف الحساب
+        edit: تعديل
+        import: معاملات الاستيراد
+        import_trades: صفقات الاستيراد
+        import_transactions: معاملات الاستيراد
+        manage: إدارة الحسابات
+        reconcile_all:
+          cleared: مارك كل كما تطهيرها
+          confirm_accept: علامة الكل كما %{status}
+          confirm_body: هذا يغير حالة تسوية كل معاملة في هذا الحساب. تبقى البيانات التي تم تحميلها كما هي.
+          confirm_title: ضع علامة على كل معاملة كـ %{status}?
+          reconciled: مارك جميع كما التوفيق
+          unreconciled: علامة الكل as unconciled
+        sharing: المشاركة
+        statements: البيانات
+        exclude_from_reports: استبعاد من جميع التقارير
+        include_in_reports: تضمينها في التقارير
+    update:
+      success: '%{type} تم تحديث الحساب'
+      logo_not_applied: تم حفظ الحساب ، لكن تعذر تنزيل الرمز المختار. حاول مرة أخرى أو تحميل الخاص بك.
+    sidebar:
+      missing_data: البيانات التاريخية المفقودة
+      missing_data_description: '%{product} يستخدم مزودو الطرف الثالث لجلب أسعار الصرف التاريخية وأسعار الأمان والمزيد. هذه البيانات مطلوبة لحساب أرصدة الحسابات التاريخية الدقيقة.'
+      configure_providers: قم بتكوين مقدمي الخدمات هنا.
+      tabs:
+        all: الكل
+        assets: الأصول
+        debts: الديون المستحقة
+      new_asset: الأصول الجديدة
+      new_debt: ديون جديدة
+      new_account: حساب جديد
+      new_account_group: جديد %{account_group}
+      expand_all: وسّع الكل
+      collapse_all: اطوِ الكل
+      reorder_account: نقل %{account}
+      reorder_hint: اسحب لإعادة الطلب. باستخدام لوحة المفاتيح ، اضغط على Enter ، ثم مفاتيح الأسهم.
+      sort_mode:
+        start: فرز الحسابات
+        hint: سحب الحسابات من خلال مقبضها لإعادة ترتيبها.
+        done: تم ذلك
+    types:
+      depository: النقد
+      investment: الاستثمار
+      crypto: تشفير
+      property: عقار
+      vehicle: مركبة
+      other_asset: أصول أخرى
+      credit_card: بطاقة الائتمان
+      loan: قرض القرض
+      other_liability: مسؤولية أخرى
+    types_plural:
+      depository: النقد
+      investment: الاستثمارات
+      crypto: تشفير
+      property: خصائص
+      vehicle: المركبات
+      other_asset: أصول أخرى
+      credit_card: بطاقات الائتمان
+      loan: القروض
+      other_liability: التزامات أخرى
+    tax_treatments:
+      taxable: خاضع للضريبة
+      tax_deferred: الضرائب المؤجلة
+      tax_exempt: الإعفاء الضريبي
+      tax_advantaged: ميزة ضريبية.
+    tax_treatment_descriptions:
+      taxable: الأرباح الخاضعة للضريبة عند تحقيقها
+      tax_deferred: الاشتراكات القابلة للخصم، وتفرض عليها ضريبة عند الانسحاب
+      tax_exempt: المساهمات بعد الضريبة، الأرباح غير الخاضعة للضريبة
+      tax_advantaged: مزايا ضريبية خاصة بشروط
+    subtype_regions:
+      us: الولايات المتحدة
+      uk: المملكة المتحدة
+      ca: كندا
+      au: أستراليا
+      eu: أوروبا
+      in: الهند
+      generic: مسائل عامة
+    confirm_unlink:
+      title: إلغاء ارتباط حساب من مزود؟
+      description_html: أنت على وشك فك الارتباط <strong>%{account_name}</strong> من <strong>%{provider_name}</strong>. سيؤدي ذلك إلى تحويله إلى حساب يدوي.
+      warning_title: ماذا يعني هذا
+      warning_wallet_connection: سيتم إلغاء ربط جميع الحسابات في اتصال Apple Wallet هذا. سيتم الحفاظ على معاملاتهم وأرصدتهم. يمكنك إعادة الاتصال من خلال تطبيق Sure iOS مع إعداد محفظة
+        جديد.
+      warning_no_sync: لن تتم مزامنة الحساب تلقائيًا مع مزود الخدمة الخاص بك
+      warning_manual_updates: سوف تحتاج إلى إضافة المعاملات وتحديث الأرصدة يدويا
+      warning_transactions_kept: سيتم الحفاظ على جميع المعاملات والأرصدة القائمة.
+      warning_can_delete: بعد فك الارتباط ، ستتمكن من حذف الحساب إذا لزم الأمر
+      confirm_button: أكّد وأزل الارتباط
+    unlink:
+      success: الحساب غير مرتبط بنجاح. هو الآن حساب يدوي.
+      not_linked: الحساب غير مرتبط بمزود خدمة
+      error: 'فشل في فك ارتباط الحساب: %{error}'
+      generic_error: حدث خطأ غير متوقع. من فضلك حاول مرة أخرى.
+    select_provider:
+      title: اختر مزودًا للارتباط
+      description: اختر المزود الذي تريد استخدامه للربط %{account_name}
+      already_linked: الحساب مرتبط بالفعل بمزود خدمة
+      no_providers: لم يتم تكوين أي مزود حاليا
+  email_confirmations:
+    new:
+      invalid_token: رابط تأكيد غير صالح أو منتهي الصلاحية.
+      success_login: تم تأكيد بريدك الإلكتروني. يرجى تسجيل الدخول باستخدام عنوان بريدك الإلكتروني الجديد.

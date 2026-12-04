@@ -1,0 +1,28 @@
+ar:
+  depositories:
+    edit:
+      edit: تعديل %{account}
+    form:
+      none: لا يوجد
+      subtype_prompt: اختر نوع الحساب
+    new:
+      title: أدخل رصيد الحساب
+    subtypes:
+      cash:
+        long: النقد
+        short: النقد
+      cd:
+        long: شهادة إيداع
+        short: CD
+      checking:
+        long: الحساب الجاري
+        short: الحساب الجاري
+      hsa:
+        long: حساب التوفير الصحي
+        short: HSA
+      money_market:
+        long: سوق المال
+        short: MM
+      savings:
+        long: التوفير
+        short: التوفير

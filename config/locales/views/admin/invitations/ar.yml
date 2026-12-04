@@ -1,0 +1,7 @@
+ar:
+  admin:
+    invitations:
+      destroy:
+        success: تم حذف الدعوة.
+      destroy_all:
+        success: تم حذف جميع الدعوات لهذه العائلة.

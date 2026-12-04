@@ -1,0 +1,201 @@
+ar:
+  pages:
+    feedback:
+      title: ردود الفعل
+      heading: ترك ردود الفعل
+      description: أخبرنا إذا كان لديك أي ملاحظات محددة. لا تتردد في تضمين روابط لمقاطع الفيديو أو لقطات الشاشة.
+      feature_request: اكتب طلب ميزة
+      bug_report: الإبلاغ عن علة
+      discuss: ناقش %{product} مع الآخرين
+    intro:
+      not_authorized: المقدمة متاحة فقط للمستخدمين الضيوف.
+      welcome: مرحبا بكم!
+      coming_soon: تجربة مقدمة قريبا قريبا
+      description: نحن نبني رحلة أكثر ثراءً على متن الطائرة للتعرف على أهدافك ومعالمك واحتياجاتك اليومية. في الوقت الحالي ، توجه إلى الشريط الجانبي للدردشة لبدء محادثة مع Sure وإعلامنا
+        بمكانك في رحلتك المالية.
+      start_chatting: ابدأ الدردشة
+    redis_configuration_error:
+      page_title: إعادة التكوين مطلوب - بالتأكيد
+      heading: إعادة التهيئة مطلوب
+      subheading: يحتاج تثبيت Sure المستضافة ذاتيًا إلى إعادة تكوين Redis بشكل صحيح.
+      why_required_title: لماذا ريديس مطلوب؟
+      why_required_body: يستخدم Sure Redis لتشغيل وظائف خلفية Sidekiq لمهام مثل مزامنة بيانات الحساب ومعالجة الواردات وعمليات الخلفية الأخرى التي تحافظ على تحديث بياناتك المالية.
+      view_setup_guide: عرض دليل الإعداد
+      setup_guide_hint: اتبع دليل إعداد Docker الكامل لتكوين Redis
+      refresh_hint: بمجرد تكوين Redis ، قم بتحديث هذه الصفحة للمتابعة.
+      refresh_page: تحديث الصفحة
+    changelog:
+      title: ما هو الجديد
+    release_notes_unavailable:
+      name: ملاحظات الإصدار غير متوفرة
+      body_html: <p>غير قادر على جلب أحدث ملاحظات الإصدار في هذا الوقت. يرجى التحقق مرة أخرى في وقت لاحق أو زيارة موقعنا <a href='https://github.com/we-promise/sure/releases' target='_blank'
+        rel='noopener noreferrer'>صفحة إصدارات GitHub</a> مباشرة.</p>
+    privacy:
+      title: سياسة الخصوصية
+      heading: سياسة الخصوصية
+      placeholder: سيتم عرض محتوى سياسة الخصوصية هنا.
+    terms:
+      title: شروط الخدمة
+      heading: شروط الخدمة
+      placeholder: سيتم عرض شروط محتوى الخدمة هنا.
+    dashboard:
+      welcome: مرحباً بعودتك %{name}
+      subtitle: إليك ما يحدث مع أموالك
+      new: جديد
+      sections_aria_label: أقسام لوحة المعلومات
+      toggle_section: تبديل قسم الرؤية
+      customize:
+        start: تخصيص
+        done: تم ذلك
+        hide: إخفاء %{title}
+        hidden_title: الحاجيات المخفية
+        hidden_description: إضافة عنصر واجهة مستخدم إلى لوحة القيادة.
+        none_hidden: يظهر كل القطعة. إخفاء واحد مع زر العين.
+        all_hidden_title: كل قطعة مخفية
+        all_hidden_description: تخصيص لوحة القيادة لإضافة الحاجيات مرة أخرى.
+      widget_size:
+        label: ضبط الحجم
+        width_label: العرض
+        half: نصف
+        full: كامل
+        height_label: الارتفاع
+        compact: المدمجة
+        auto: السيارات
+        tall: طويل القامة
+      net_worth_chart:
+        data_not_available: البيانات غير متاحة للفترة المحددة
+        title: صافي الثروة
+      no_account_empty_state:
+        new_account: حساب جديد
+        no_account_subtitle: نظرًا لعدم إضافة أي حسابات ، لا توجد بيانات لعرضها. أضف حساباتك الأولى لبدء عرض بيانات لوحة المعلومات.
+        no_account_title: لا توجد حسابات حتى الآن
+      balance_sheet:
+        title: الميزانية العمومية
+        no_items: لا %{name} حتى الآن
+        add_accounts: إضافة الخاص بك %{name} حسابات لرؤية انهيار كامل
+        no_asset: لا توجد أصول حتى الآن
+        no_liability: لا توجد التزامات حتى الآن
+        add_asset_accounts: إضافة حسابات الأصول الخاصة بك لرؤية انهيار كامل
+        add_liability_accounts: إضافة حسابات الالتزامات الخاصة بك لرؤية انهيار كامل
+        name: الاسم
+        weight: الوزن
+        value: القيمة
+        expand_all: وسّع الكل
+        collapse_all: اطوِ الكل
+        classifications:
+          asset: الأصول
+          liability: الالتزامات
+      insights_feed:
+        title: البصائر
+      cashflow_preview:
+        opt_in_title: أظهر المخطط الجديد
+        opt_in_description: قارن سانكي التجريبية مع الرسم البياني أعلاه. يمكنك إيقاف هذا في أي وقت.
+        node_labels:
+          cash_flow: التدفق النقدي
+          surplus: الفائض.
+          deficit: العجز المالي
+          invested: المستثمرة
+        title: مخطط سانكي الجديد
+        preview: معاينة
+        preview_tooltip: سيحل هذا محل التصور أعلاه لأنه يستخدم مشاركة جديدة API مع عميل Swift المحمول.
+        group_by_label: عرض التدفقات بواسطة
+        group_by_category: الفئة
+        group_by_account: الحساب
+        feedback_prompt: قارن هذا الرسم البياني مع الأصلي أعلاه واسمحوا لنا أن نعرف إذا كان يبدو مختلفا عن الفرز.
+        positive: يبدو يميناً
+        negative: هناك شيء يبدو خاطئاً
+        feedback_title: ملاحظات الرسم البياني للتدفق النقدي
+        feedback_loading: تحميل نموذج الملاحظات...
+        feedback_unavailable: ردود الفعل غير متوفرة الآن. يرجى المحاولة مرة أخرى في وقت لاحق.
+        feedback_thanks: شكرا للمساعدة في تحسين الرسم البياني!
+        feedback_privacy: يتم إرسال ردك إلى PostHog. صف المشكلة بدون أرقام حساب أو أرصدة أو تفاصيل مالية خاصة أخرى.
+        feedback_submit: أرسل ملاحظاتك
+        sort_label: فرز التدفقات
+        sort_auto: السيارات
+        sort_ascending: الأصغر أولاً
+        sort_descending: الأكبر أولاً
+      cashflow_sankey:
+        loading: جاري تحميل التدفق النقدي...
+        load_error: تعذّر تحميل التدفق النقدي. من فضلك أعد المحاولة.
+        retry: حاول مرة أخرى
+        title: التدفق النقدي
+        zoom_out: العودة إلى التدفق النقدي الكامل
+        no_data_title: لا توجد بيانات التدفقات النقدية لهذه الفترة الزمنية
+        no_data_description: إضافة معاملات لعرض بيانات التدفق النقدي أو توسيع الفترة الزمنية
+        add_transaction: إضافة معاملة
+      no_accounts:
+        title: لا توجد حسابات حتى الآن
+        description: إضافة حسابات لعرض بيانات القيمة الصافية
+        add_account: إضافة حساب
+      outflows_donut:
+        title: التدفقات الخارجة
+        total_outflows: مجموع التدفقات الخارجة
+        categories: الفئات
+        value: القيمة
+        weight: الوزن
+      cashflow_donut:
+        title: خواتم التدفق النقدي
+        date_range: '%{start_date} إلى أن %{end_date}'
+        month_picker_aria_label: اختر الشهر
+        filter_accounts: تصفية الحسابات (%{count})
+        filter_accounts_all: كل الحسابات
+        period_scope_hint: يعرض الشهر الذي تختاره هنا - بغض النظر عن الفترة الزمنية للوحة المعلومات في الأعلى.
+        search_accounts: حسابات البحث
+        apply: تطبيق
+        no_data: لا يوجد تدفق نقدي لهذا الشهر
+        spent: أنفق
+        of_income: بل... %{amount} الإيرادات
+        left_amount: '%{amount} يسار'
+        over_amount: '%{amount} أكثر من'
+        left: اليسار إلى الإنفاق
+        over: زيادة الإيرادات
+        inflows: التدفقات الواردة
+        outflows: التدفقات الخارجة
+        weight: الوزن
+      investment_summary:
+        title: الاستثمارات
+        total_return: إجمالي العائد
+        holding: القابضة
+        weight: الوزن
+        value: القيمة
+        return: العودة
+        period_activity: '%{period} النشاط'
+        contributions: المساهمات
+        withdrawals: عمليات السحب
+        trades: تداولات
+        no_investments: لا يوجد حسابات استثمارية
+        add_investment: إضافة حساب استثماري لتتبع محفظتك
+      money_flow:
+        title: المال في / خارج
+        date_range: '%{start_date} إلى أن %{end_date}'
+        month_picker_aria_label: اختر الشهر
+        filter_accounts: تصفية الحسابات (%{count})
+        filter_accounts_all: كل الحسابات
+        period_scope_hint: يعرض الأشهر التي تختارها هنا - بغض النظر عن الفترة الزمنية للوحة المعلومات في الأعلى.
+        search_accounts: حسابات البحث
+        apply: تطبيق
+        balance: رصيد المعاملات
+        chart_span: آخر مشاركة %{count} أشهر
+        income: الدخل
+        expenses: المصروفات
+      spending_trend:
+        title: الإنفاق
+        date_range: '%{start_date} إلى أن %{end_date}'
+        date_range_short: '%{start_date} - %{end_day}, %{year}'
+        date_range_short_single: '%{date}, %{year}'
+        month_picker_aria_label: اختر الشهر
+        compare_picker_aria_label: اختر أشهر للمقارنة
+        compare_months:
+          one: الشهر الماضي vs
+          other: مقابل الماضي %{count} أشهر
+          zero: مقابل الماضي %{count} أشهر
+          two: مقابل الماضي %{count} أشهر
+          few: مقابل الماضي %{count} أشهر
+          many: مقابل الماضي %{count} أشهر
+        filter_categories: فئات الفلتر (%{count})
+        filter_categories_all: جميع الفئات
+        search_categories: فئات البحث
+        apply: تطبيق
+        period_scope_hint: يعرض الشهر الذي تختاره هنا - بغض النظر عن الفترة الزمنية للوحة المعلومات في الأعلى.
+        no_data: لا توجد بيانات إنفاق لهذا الشهر
+        previous_comparison_days: (1-%{end_day})

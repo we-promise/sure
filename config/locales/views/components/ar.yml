@@ -1,0 +1,230 @@
+ar:
+  UI:
+    period_picker:
+      aria_label: 'الفترة الزمنية: %{period}'
+    account:
+      activity_feed:
+        toggle_selection_checkboxes: تبديل الاختيار
+      balance_reconciliation:
+        labels:
+          adjustments: التعديلات
+          buys: يشترى
+          change_in_brokerage_cash: تغيير في النقد الوساطة
+          change_in_holdings_market: التغير في الحيازات (نشاط سعر السوق)
+          change_in_holdings_trades: التغير في المقتنيات (المشتريات/البيع)
+          charges: 'الرسوم:'
+          end_balance: الرصيد النهائي
+          end_principal: نهاية الرئيسية
+          end_value: القيمة النهائية
+          final_balance: الرصيد النهائي
+          final_principal: الرئيسية Final
+          final_value: القيمة النهائية
+          market_changes: تغيرات السوق
+          net_cash_flow: صافي التدفقات النقدية
+          net_principal_change: صافي التغير الرئيسي
+          net_value_change: صافي تغير القيمة
+          payments: المدفوعات
+          sells: سيلز
+          start_balance: رصيد البداية
+          start_principal: الرئيسية Start
+          start_value: ابدأ القيمة
+        tooltips:
+          adjustments: التسويات اليدوية أو التسويات الأخرى
+          adjustments_asset: التعديلات أو التقييمات اليدوية للقيمة
+          buys: عمليات شراء Crypto خلال اليوم
+          change_in_brokerage_cash: صافي التغير في النقد من الودائع والسحوبات والصفقات
+          change_in_holdings_market: التغير في قيمة الحيازات من تحركات أسعار السوق
+          change_in_holdings_trades: التأثير على الحيازات من شراء وبيع الأوراق المالية
+          charges: رسوم جديدة خلال النهار
+          end_balance: الرصيد المحتسب بعد جميع المعاملات
+          end_balance_investment: الرصيد المحسوب بعد كل نشاط
+          end_principal: رأس المال المحتسب بعد جميع المعاملات
+          end_value: القيمة المحسوبة بعد كل التغييرات
+          final_balance: رصيد الحساب الختامي لهذا اليوم
+          final_balance_credit: الرصيد النهائي المستحق عن اليوم
+          final_balance_crypto: قيمة حيازات التشفير النهائية لهذا اليوم
+          final_balance_investment: قيمة المحفظة النهائية لهذا اليوم
+          final_principal: الرصيد الرئيسي النهائي لهذا اليوم
+          final_value: قيمة الأصول النهائية لهذا اليوم
+          market_changes: التغيرات في القيمة الناتجة عن تحركات أسعار السوق
+          net_cash_flow: صافي التغير في الرصيد من جميع المعاملات خلال اليوم
+          net_principal_change: المدفوعات الرئيسية والاقتراض الجديد خلال اليوم
+          net_value_change: جميع التغييرات في القيمة بما في ذلك التحسينات والاستهلاك
+          payments: الدفعات التي يتم دفعها للبطاقة خلال اليوم
+          sells: مبيعات Crypto خلال النهار
+          start_balance: رصيد الحساب في بداية هذا اليوم
+          start_balance_credit: الرصيد المستحق في بداية هذا اليوم
+          start_balance_crypto: قيمة حيازات التشفير في بداية هذا اليوم
+          start_balance_investment: إجمالي قيمة المحفظة في بداية هذا اليوم.
+          start_principal: الرصيد الرئيسي في بداية هذا اليوم
+          start_value: قيمة الأصول في بداية هذا اليوم
+      chart:
+        loan:
+          actual: الرصيد المسجل
+          scheduled: الجدول الزمني الأصلي
+          projected: المتوقع من اليوم
+          today: اليوم
+          interactive_chart: الرسم البياني التفاعلي
+          no_payoff: ليس على السداد الحالي
+          aria_description: رسم بياني لرصيد القرض. الرصيد المسجل %{current_balance}. الأصلي المجدولة المردود %{scheduled_payoff_date}. العائد المتوقع من رصيد اليوم %{projected_payoff_date}.
+          aria_extra_payoff: العائد المتوقع مع السداد الإضافي %{date}.
+          extra: مع سداد إضافي
+          aria_actual_history_starts: تاريخ الرصيد المسجل يبدأ %{date}.
+          aria_interest_share: وخلال العام الأول من السداد حول %{first}النسبة المئوية للمبلغ المدفوع هي الفائدة ؛ خلال السنة الأخيرة ، حوالي %{last}%.
+          aria_interest_share_overall: في جميع أنحاء جميع المدفوعات حول %{share}% of the amount paid is interest.
+          aria_composition: تلميح الأدوات على كل دفعة مجدولة يقسمها إلى %{principal} و %{interest}.
+          interest_share: حصة الفائدة
+          principal_share: الحصة الرئيسية
+          projected_payoff: المردود المتوقع
+          months_saved:
+            one: '%{count} الشهر في وقت أقرب من الموعد المحدد'
+            other: '%{count} أشهر أقرب من الموعد المحدد'
+            zero: '%{count} أشهر أقرب من الموعد المحدد'
+            two: '%{count} أشهر أقرب من الموعد المحدد'
+            few: '%{count} أشهر أقرب من الموعد المحدد'
+            many: '%{count} أشهر أقرب من الموعد المحدد'
+          on_schedule: في الموعد المحدد
+          interest_saved: الفائدة المحفوظة
+          not_converged: على السداد الحالي لا يتم سداد هذا الرصيد من قبل الاستحقاق الأصلي. %{balloon} سيكون لا يزال مستحقا.
+          projection_basis: يقارن الرصيد المسجل اليوم مع رصيد الجدول الزمني في نفس اليوم. أي دفعة تم نشرها قبل الموعد المحدد لها تقرأ كما في المستقبل حتى ذلك التاريخ ؛ واحد نشر بعد يقرأ
+            كما وراء.
+          legend: سلسلة الرسم البياني
+          since_start: منذ أن بدأ القرض
+        no_data_available: لا توجد بيانات متاحة
+        title:
+          balance: الرصيد
+          cash_value: القيمة النقدية
+          debt_balance: رصيد الديون
+          estimated_property_value: قيمة الممتلكات المقدرة
+          estimated_vehicle_value: القيمة التقديرية للمركبة
+          holdings_value: قيمة الحيازات
+          loan_remaining_balance: الرصيد المتبقي
+          remaining_principal_balance: الرصيد الأصلي المتبقي
+          total_account_value: إجمالي قيمة الحساب
+          total_gains: مجموع المكاسب
+        views:
+          cash: النقد
+          gains: المكاسب / ROI
+          holdings: المقتنيات
+          total_value: القيمة الإجمالية
+        vs_available_history: التاريخ المتوفر vs.
+      activity_date:
+        balance_tooltip: رصيد نهاية اليوم، بعد كل المعاملات والتسويات
+        no_balance_data: لا توجد بيانات الرصيد المتاحة لهذا التاريخ
+        projected: المسقط
+        projected_balance_tooltip: 'تقدير: الرصيد الحالي بالإضافة إلى القيود المجدولة حتى هذا التاريخ'
+  ds:
+    alert:
+      variants:
+        info: معلومات
+        success: النجاح
+        warning: تحذير
+        error: خطأ
+        destructive: خطأ
+    pill:
+      aria_label: '%{label}'
+      default_label: معاينة
+    dialog:
+      close: إغلاق
+    popover:
+      avatar_default_label: افتح القائمة
+    tooltip:
+      trigger_label: المزيد من المعلومات
+    link:
+      opens_in_new_tab: (يفتح في لسان جديد)
+    icon_picker:
+      no_matching_icons: لا رموز مطابقة
+      search_placeholder: أيقونات البحث...
+  provider_sync_summary:
+    title: ملخص المزامنة
+    last_sync: 'آخر مزامنة: %{time_ago} منذ'
+    accounts:
+      title: الحسابات
+      total: 'المجموع: %{count}'
+      linked: 'رابط: %{count}'
+      unlinked: 'غير مرتبط: %{count}'
+      institutions: 'المؤسسات: %{count}'
+    transactions:
+      title: المعاملات
+      seen: 'رأيت: %{count}'
+      imported: 'مستورد: %{count}'
+      updated: 'تحديث: %{count}'
+      skipped: 'تخطيت: %{count}'
+      fetching: الجلب من الوساطة ...
+      protected:
+        one: '%{count} الدخول محمي (غير مكتوب)'
+        other: '%{count} الإدخالات المحمية (غير المكتوبة)'
+        zero: '%{count} الإدخالات المحمية (غير المكتوبة)'
+        two: '%{count} الإدخالات المحمية (غير المكتوبة)'
+        few: '%{count} الإدخالات المحمية (غير المكتوبة)'
+        many: '%{count} الإدخالات المحمية (غير المكتوبة)'
+      view_protected: عرض الإدخالات المحمية
+    skip_reasons:
+      excluded: مستبعدة
+      user_modified: تعديل المستخدم
+      import_locked: CSV استيراد
+      protected: محمي
+    holdings:
+      title: المقتنيات
+      found: 'وجدت: %{count}'
+      processed: 'معالجة: %{count}'
+    trades:
+      title: تداولات
+      imported: 'مستورد: %{count}'
+      skipped: 'تخطيت: %{count}'
+      fetching: أنشطة جلب من الوساطة ...
+    health:
+      title: الصحة
+      view_error_details: عرض تفاصيل الخطأ
+      rate_limited: السعر محدود %{time_ago}
+      recently: مؤخرا
+      errors: 'أخطاء: %{count}'
+      pending_reconciled:
+        one: '%{count} تسوية المعاملات المكررة المعلقة'
+        other: '%{count} تسوية المعاملات المكررة المعلقة'
+        zero: '%{count} تسوية المعاملات المكررة المعلقة'
+        two: '%{count} تسوية المعاملات المكررة المعلقة'
+        few: '%{count} تسوية المعاملات المكررة المعلقة'
+        many: '%{count} تسوية المعاملات المكررة المعلقة'
+      view_reconciled: عرض المعاملات التي تمت تسويتها
+      duplicate_suggestions:
+        one: '%{count} استعراض الاحتياجات المكررة المحتملة'
+        other: '%{count} التكرارات المحتملة تحتاج إلى مراجعة'
+        zero: '%{count} التكرارات المحتملة تحتاج إلى مراجعة'
+        two: '%{count} التكرارات المحتملة تحتاج إلى مراجعة'
+        few: '%{count} التكرارات المحتملة تحتاج إلى مراجعة'
+        many: '%{count} التكرارات المحتملة تحتاج إلى مراجعة'
+      view_duplicate_suggestions: عرض التكرارات المقترحة
+      stale_pending:
+        one: '%{count} المعاملات التي لا تزال قيد الانتظار (مستبعدة من الميزانيات)'
+        other: '%{count} المعاملات المعلقة القديمة (المستبعدة من الميزانيات)'
+        zero: '%{count} المعاملات المعلقة القديمة (المستبعدة من الميزانيات)'
+        two: '%{count} المعاملات المعلقة القديمة (المستبعدة من الميزانيات)'
+        few: '%{count} المعاملات المعلقة القديمة (المستبعدة من الميزانيات)'
+        many: '%{count} المعاملات المعلقة القديمة (المستبعدة من الميزانيات)'
+      view_stale_pending: عرض الحسابات المتأثرة
+      stale_pending_count:
+        one: '%{count} المعاملات'
+        other: '%{count} المعاملات'
+        zero: '%{count} المعاملات'
+        two: '%{count} المعاملات'
+        few: '%{count} المعاملات'
+        many: '%{count} المعاملات'
+      stale_unmatched:
+        one: '%{count} احتياجات المعاملات المعلقة استعراض يدوي'
+        other: '%{count} تحتاج المعاملات المعلقة إلى مراجعة يدوية'
+        zero: '%{count} تحتاج المعاملات المعلقة إلى مراجعة يدوية'
+        two: '%{count} تحتاج المعاملات المعلقة إلى مراجعة يدوية'
+        few: '%{count} تحتاج المعاملات المعلقة إلى مراجعة يدوية'
+        many: '%{count} تحتاج المعاملات المعلقة إلى مراجعة يدوية'
+      view_stale_unmatched: عرض المعاملات التي تحتاج إلى مراجعة
+      stale_unmatched_count:
+        one: '%{count} المعاملات'
+        other: '%{count} المعاملات'
+        zero: '%{count} المعاملات'
+        two: '%{count} المعاملات'
+        few: '%{count} المعاملات'
+        many: '%{count} المعاملات'
+      data_warnings: 'تحذيرات البيانات: %{count}'
+      notices: 'إشعارات: %{count}'
+      view_data_quality: عرض تفاصيل جودة البيانات

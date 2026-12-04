@@ -1,0 +1,30 @@
+ar:
+  helpers:
+    label:
+      user:
+        invite_code: رمز الدعوة
+    submit:
+      user:
+        create: متابعة
+  registrations:
+    closed: تم إغلاق التسجيلات حاليا.
+    create:
+      failure: كانت هناك مشكلة في التوقيع.
+      invalid_invite_code: رمز دعوة غير صالح ، يرجى المحاولة مرة أخرى.
+      success: لقد قمت بالتسجيل بنجاح.
+    new:
+      invitation_message: '%{inviter} وقد دعاك للانضمام ك %{role}'
+      join_family_title: انضم إلينا %{family} %{moniker}
+      role_admin: مدير
+      role_guest: ضيف
+      role_member: عضو
+      submit: إنشاء حساب
+      title: إنشاء حسابك
+      welcome_body: للبدء ، يجب عليك التسجيل للحصول على حساب جديد. ستتمكن بعد ذلك من تكوين إعدادات إضافية داخل التطبيق.
+      welcome_title: مرحبا بكم في الاستضافة الذاتية %{product_name}!
+      password_placeholder: أدخل كلمة المرور الخاصة بك
+      password_requirements:
+        length: الحد الأدنى 8 أحرف
+        case: الحروف الكبيرة والصغيرة
+        number: عدد (0-9)
+        special: حرف خاص (! ،  ⁇  ، $ ،٪ ، إلخ)

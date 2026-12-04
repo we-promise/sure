@@ -1,0 +1,27 @@
+ar:
+  settings:
+    payments:
+      show:
+        page_title: المدفوعات
+        subscription_subtitle: تحديث تفاصيل بطاقتك الائتمانية
+        subscription_title: إدارة المساهمات
+        currently_on_plan: حاليا على ال
+        trialing: حاليا باستخدام العرض التوضيحي المفتوح من %{product_name}
+        trial_days_left:
+          one: سيتم حذف البيانات في %{count} اليوم
+          other: سيتم حذف البيانات في %{count} أيام
+          zero: سيتم حذف البيانات في %{count} أيام
+          two: سيتم حذف البيانات في %{count} أيام
+          few: سيتم حذف البيانات في %{count} أيام
+          many: سيتم حذف البيانات في %{count} أيام
+        not_contributing_prefix: أنت حالياً
+        not_contributing_emphasis: عدم المساهمة
+        contributions_note: المساهمات المقدمة إلى %{product_name} سوف تظهر هنا.
+        manage: إدارة
+        choose_level: اختر المستوى
+        payment_via_stripe: الدفع عن طريق شريط
+  views:
+    settings:
+      payments:
+        renewal: مساهمتك مستمرة على %{date}.
+        cancellation: تنتهي مساهمتك في %{date}.

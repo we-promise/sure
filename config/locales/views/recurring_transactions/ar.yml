@@ -1,0 +1,261 @@
+ar:
+  recurring_transactions:
+    title: المعاملات المتكررة
+    upcoming: المعاملات المتكررة القادمة
+    projected: المسقط
+    recurring: متكرر
+    expected_today: المتوقع اليوم
+    expected_in:
+      one: المتوقع في %{count} اليوم
+      other: المتوقع في %{count} أيام
+      zero: المتوقع في %{count} أيام
+      two: المتوقع في %{count} أيام
+      few: المتوقع في %{count} أيام
+      many: المتوقع في %{count} أيام
+    day_of_month: اليوم %{day} من الشهر
+    frequency_presets:
+      once: مرة واحدة
+      monthly: شهري
+      weekly: أسبوعي
+      biweekly: كل أسبوعين
+      semimonthly: مرتين في الشهر
+      quarterly: ربع سنوي
+      semiannual: كل 6 أشهر
+      annual: سنويًا
+      custom: جدول مخصص
+      interval: فترة مخصصة
+    frequency_interval_units:
+      weekly: أسابيع
+      monthly: أشهر
+      yearly: سنوات
+    frequency:
+      monthly: الشهرية على ال %{day}
+      weekly: أسبوعي على %{weekday}
+      biweekly: كل أسبوعين على %{weekday}
+      semimonthly: مرتين في الشهر، و %{first} و %{second}
+      quarterly: الفصلية على ال %{day}
+      semiannual: كل ستة أشهر على %{day}
+      annual: كل سنة على %{month} %{day}
+      once: مرة واحدة
+      once_on: مرة واحدة على %{date}
+      every_n_weeks: كل واحد %{interval} أسابيع على %{weekday}
+      every_n_months: كل واحد %{interval} أشهر على ال %{day}
+      every_n_years: كل واحد %{interval} سنوات على %{month} %{day}
+      custom: جدول مخصص
+      last_day: اليوم الأخير
+    identify_patterns: تحديد الأنماط
+    cleanup_stale: تنظيف ما يصل قديمة
+    actions:
+      edit_payment_link: تحرير رابط الدفع
+      pause: وقفة
+      resume: سيرة ذاتية
+      delete: أزل
+    pay_action:
+      pay: ادفع
+      pay_aria: ادفع %{name} (يفتح في لسان جديد)
+      add_link: إضافة رابط
+      add_link_aria: إضافة رابط الدفع ل %{name}
+      autopay: الدفع التلقائي
+      autopay_aria: '%{name} يدفع تلقائيا، وفتح البوابة في علامة تبويب جديدة'
+    new:
+      title: فاتورة جديدة
+      income_title: إيرادات جديدة
+      start_from_title: ابدأ من شحنة متكررة رصدناها
+      start_from_income_title: ابدأ من إيداع متكرر اكتشفناه
+      start_from_hint: اختياري. اختيار واحد فقط يملأ النموذج ؛ لا يزال بإمكانك تغيير أي شيء.
+      candidate_meta: '%{count} ⁇   ⁇  الأخير %{date}'
+      search_all_prompt: ألا ترى ما تبحث عنه؟
+      search_all_cta: ابحث في جميع معاملاتك
+      pick_different: ابدأ من معاملة مختلفة
+      smart_fill: ملء الذكية مع AI
+      smart_fill_applied: AI اقترح هذه القيم من تاريخ الشحن. مراجعة قبل الحفظ.
+      covered_title: هذه الصفقة تنتمي بالفعل إلى فاتورة
+      covered_body: '%{name} يتتبع هذا الدفع بالفعل ، لذلك فإن فاتورة جديدة ستحسبها مرتين.'
+      covered_open: افتح الفاتورة
+      covered_suggested_title: بالتأكيد اقترح بالفعل فاتورة لهذا الدفع
+      covered_suggested_body: '%{name} في انتظار اقتراحاتكم. تأكيده لبدء تتبع ذلك، لذلك فاتورة جديدة لا تحسب هذه الدفعة مرتين. يتم ربط المدفوعات المطابقة تلقائيا، ويمكنك ربط هذا واحد
+        من الفاتورة.'
+      covered_confirm: تأكيد الفاتورة
+      covered_create_anyway: إنشاء مشروع قانون منفصل على أي حال
+      covered_income_title: هذا الإيداع ينتمي بالفعل إلى الدخل
+      covered_income_body: '%{name} تتبع بالفعل هذا الإيداع، لذلك إضافته مرة أخرى سوف تعول عليه مرتين.'
+      covered_income_open: الدخل المفتوح
+      covered_income_suggested_title: بالتأكيد اقترح بالفعل هذا الدخل
+      covered_income_suggested_body: '%{name} في انتظار اقتراحاتكم. إضافته لبدء تتبع ذلك، لذلك لا يتم احتساب هذا الإيداع مرتين. يتم ربط الودائع مطابقة تلقائيا، ويمكنك ربط هذا واحد من
+        الدخل.'
+      covered_income_confirm: إضافة إيرادات
+      covered_income_create_anyway: إضافة دخل منفصل على أي حال.
+    smart_fills:
+      create:
+        failed: تعذر تحليل تاريخ الشحنة في الوقت الحالي. الشكل حافظ على قيم المعاملة الخاصة.
+    pick_entry:
+      title: ابحث عن صفقة لتبدأ منها
+      income_title: العثور على وديعة للبدء من
+      hint: اختيار واحد فقط يملأ النموذج ؛ لا يزال بإمكانك تغيير أي شيء.
+      search_placeholder: البحث بالاسم أو الملاحظات أو التاجر
+      back: العودة إلى النموذج
+      showing_recent: إظهار الخاص بك %{count} أحدثها، ابحث لتضييق نطاق البحث
+      no_results: لا شيء يتطابق "%{query}". جرب كلمات أقل ، أو عد للخلف واملأ النموذج بنفسك.
+    picker_row:
+      claimed: جزء من %{name}
+    create:
+      success: وأضاف بيل
+      success_income: الإيرادات المضافة
+      due_date_required: أدخل تاريخ استحقاق الفاتورة التالي
+      amount_invalid: أدخل المبلغ كرقم عادي
+      amount_too_precise: استخدم على الأكثر 4 منازل عشرية
+      account_invalid: اختر حسابًا يمكنك إضافة فواتير إليه ، أو اتركه فارغًا
+      category_invalid: اختر إحدى فئاتك، أو اتركها فارغة
+      already_exists: مشروع القانون هذا موجود بالفعل
+    edit:
+      trigger_label: تحرير فاتورة
+      title: تعديل %{name}
+      income_title: تحرير الدخل  ⁇  %{name}
+    form:
+      payment_url_label: رابط الدفع
+      payment_url_placeholder: bank.example.com/pay (باللغة الإنجليزية).
+      payment_url_hint: أين تذهب لدفع هذه الفاتورة. يفتح في علامة تبويب جديدة من القوائم المتكررة والقادمة.
+      bank_reference_label: مرجع البنك
+      bank_reference_placeholder: العقد أو رقم العميل
+      reference_only_label: المباراة بالرجوع فقط
+      reference_only_hint: تجاهل اسم الفاتورة والمدفوع له ؛ فقط المدفوعات التي تحتوي ملاحظتها على مطابقة المرجع. يحتاج إلى مرجع مصرفي.
+      bank_reference_hint: رمز مميز ثابت من مذكرة الدفع (Verwendungszweck). المدفوعات على هذا الحساب الذي تحتوي مذكرته على تطابق هذه الفاتورة مهما كان المبلغ أو التاريخ ، ما لم يكن الدفع
+        يحمل تاجرًا مختلفًا عن فاتورة التاجر. استخدم شيئًا مميزًا ، على الأقل 3 أحرف.
+      autopay_label: يدفع تلقائيا
+      autopay_hint: احتفظ بها في قائمة فواتيرك ، ولكن توقف عن التعامل معها كشيء تفعله.
+      more_options: المزيد من الخيارات
+      notes_label: الحواشي
+      notes_placeholder: الحساب 4821 ، مشحونة إلى Amex
+      notes_hint: أي شيء تريده أمامك عند الدفع يظهر على الفاتورة
+      apply_to_siblings:
+        one: أيضا استخدام هذا الرابط للآخر. %{name} بيل
+        other: أيضا استخدام هذا الرابط للآخر. %{count} %{name} الفواتير
+        zero: أيضا استخدام هذا الرابط للآخر. %{count} %{name} الفواتير
+        two: أيضا استخدام هذا الرابط للآخر. %{count} %{name} الفواتير
+        few: أيضا استخدام هذا الرابط للآخر. %{count} %{name} الفواتير
+        many: أيضا استخدام هذا الرابط للآخر. %{count} %{name} الفواتير
+      submit: فاتورة حفظ
+      submit_income: توفير الدخل
+      income_name_label: المصدر
+      income_name_placeholder: صاحب العمل، العميل، الجانب أزعج
+      income_amount_label: المبلغ لكل شيك راتب
+      income_due_on_label: يوم الدفع التالي
+      income_account_label: الإيداعات في
+      income_frequency_hint: كم مرة يتم الدفع لك. اختر تفاصيل اليوم لتتناسب مع يوم الدفع الخاص بك.
+      income_frequency_label: كم مرة يتم الدفع لك
+      income_frequency_new_hint: تفاصيل يوم الدفع تأتي من التاريخ أعلاه. يمكنك تحسين الجدول الزمني بعد الحفظ.
+      income_notes_placeholder: الإيداع المباشر، يقسم عبر حسابين
+      income_notes_hint: أي شيء يستحق أن نتذكر حول هذا الدخل.
+      name_label: الاسم
+      name_placeholder: الإيجار، PG&E, نتفليكس
+      amount_label: المبلغ
+      first_due_on_label: موعد التقديم التالي
+      account_label: مدفوع من
+      account_blank: أي حساب
+      bill_type_label: نوع
+      installment_count_label: عدد المدفوعات
+      installment_count_hint: تنتهي الخطة بعد هذه المدفوعات العديدة وتظهر تقدمها حتى ذلك الحين.
+      renews_on_label: يجدد
+      trial_ends_on_label: تنتهي المحاكمة
+      amount_edit_hint: ينطبق على الفواتير المستحقة من الآن فصاعداً أي شيء مستحق بالفعل يبقي المبلغ كما كان
+      income_amount_edit_hint: ينطبق على أيام الدفع من الآن فصاعدا. أي شيء مستحق بالفعل يحافظ على المبلغ الذي كان عليه.
+      cancelled_on_label: ألغي
+      cancelled_on_hint: تسجيل التاريخ هو للرجوع اليها. ايقاف الفاتورة لوقف ظهور المستقبل.
+      category_blank: لا فئة
+      frequency_new_hint: تفاصيل اليوم تأتي من تاريخ الاستحقاق أعلاه. يمكنك صقل الجدول الزمني بعد الحفظ.
+      frequency_label: كم مرة
+      frequency_hint: كم مرة تأتي هذه الفاتورة المستحقة. اختر تفاصيل اليوم لتتناسب مع بيانك.
+      once_on_label: موعد التسليم
+      income_once_on_label: أون
+      once_hint: يستحق مرة واحدة ، في هذا التاريخ. لن يتكرر. ضع علامة على المعاملة لمرة واحدة لإبقائها خارج متوسطاتك.
+      income_once_hint: يصل مرة واحدة ، في هذا التاريخ. لن يتكرر. ضع علامة على المعاملة لمرة واحدة لإبقائها خارج متوسطاتك.
+      once_new_hint: يستحق مرة واحدة ، في التاريخ أعلاه. لن يتكرر. ضع علامة على المعاملة لمرة واحدة لإبقائها خارج متوسطاتك.
+      income_once_new_hint: يصل مرة واحدة ، في التاريخ أعلاه. لن يتكرر. ضع علامة على المعاملة لمرة واحدة لإبقائها خارج متوسطاتك.
+      frequency_day_label: في اليوم
+      frequency_interval_label: يكرر كل
+      frequency_interval_unit_label: الوحدة
+      frequency_second_day_label: واليوم واليوم
+      frequency_weekday_label: أون
+      frequency_month_label: في
+    update:
+      success: بيل تحديثها
+      once_date_locked: تم تسجيل هذا الدفع بالفعل ، لذلك لا يمكن نقل تاريخه.
+      success_with_siblings:
+        one: تم تحديث الفاتورة ، وتم نسخ رابط الدفع إلى فاتورة واحدة أخرى
+        other: تم تحديث الفاتورة ، وتم نسخ رابط الدفع إلى %{count} فواتير أخرى
+        zero: تم تحديث الفاتورة ، وتم نسخ رابط الدفع إلى %{count} فواتير أخرى
+        two: تم تحديث الفاتورة ، وتم نسخ رابط الدفع إلى %{count} فواتير أخرى
+        few: تم تحديث الفاتورة ، وتم نسخ رابط الدفع إلى %{count} فواتير أخرى
+        many: تم تحديث الفاتورة ، وتم نسخ رابط الدفع إلى %{count} فواتير أخرى
+    manage:
+      title: فواتيرك مباشرة على صفحة الفواتير
+      description: أعلن ، حرّر ، أوقف وادفع كل شيء من هناك. هذه الصفحة تتحكم في الكشف.
+      cta: افتح جميع الفواتير
+    settings:
+      enable_label: تمكين المعاملات المتكررة
+      enable_description: الكشف التلقائي عن أنماط المعاملات المتكررة وإظهار المعاملات المتوقعة القادمة.
+    settings_updated: تحديث إعدادات المعاملات المتكررة
+    info:
+      title: الكشف التلقائي نمط
+      manual_description: يمكنك تحديد الأنماط يدويًا أو تنظيف المعاملات المتكررة القديمة باستخدام الأزرار أعلاه.
+      automatic_description: 'يتم أيضًا تشغيل التعرف التلقائي بعد:'
+      triggers:
+      - CSV الواردات كاملة (المعاملات، الصفقات، الحسابات، الخ)
+      - أي مزود متزامنة يكمل (منقوشة، سيمبلفين، الخ)
+    identified: معرفات %{count} أنماط المعاملات المتكررة
+    identify_already_running: الكشف يعمل بالفعل تحقق مرة أخرى في لحظة.
+    cleaned_up: تنظيفها حتى %{count} المعاملات المتكررة التي لا معنى لها
+    marked_inactive: متوقفاً، لن يظهر مجدداً حتى تستأنفه
+    marked_active: استؤنف.
+    deleted: تمت إزالة الفاتورة. لم يتم لمس المعاملات الخاصة بك.
+    deleted_income: تمت إزالة الدخل. لم يتم لمس معاملاتك.
+    confirm_delete: أزل %{name} من فواتيرك؟ تبقى معاملاتك كما هي بالضبط. هذا فقط يزيل الفاتورة وجدول الدفع الخاص بها.
+    confirm_delete_income: أزل %{name} كدخل؟ تبقى معاملاتك كما هي بالضبط. هذا فقط يزيل الدخل وجدوله الزمني.
+    marked_as_recurring: معاملة معلّمة على أنها متكررة
+    already_exists: توجد بالفعل معاملة متكررة يدوية لهذا النمط
+    already_covered: هذه المعاملة تتطابق بالفعل مع معاملة متكررة
+    creation_failed: فشل إنشاء معاملة متكررة. يرجى التحقق من تفاصيل المعاملة والمحاولة مرة أخرى.
+    unexpected_error: حدث خطأ غير متوقع أثناء إنشاء المعاملة المتكررة
+    amount_range: 'المدى: %{min} إلى أن %{max}'
+    empty:
+      title: لم يتم العثور على معاملات متكررة
+      description: انقر فوق "تحديد الأنماط" للكشف تلقائيًا عن المعاملات المتكررة من سجل معاملاتك.
+    table:
+      merchant: الاسم
+      amount: المبلغ
+      frequency: التردد
+      next_date: التاريخ التالي
+      last_occurrence: الحادثة الأخيرة Last Occurrence
+      status: الحالة
+      actions: الإجراءات المتخذة
+    status:
+      active: نشط
+      inactive: معطل
+      suggested: مشروع قانون محتمل
+      paused: معطل
+      ended: انصراف
+    suggested:
+      title: فواتير جديدة محتملة
+      seen_count:
+        one: شوهد مرة واحدة
+        other: شوهدت %{count} مرات
+        zero: شوهدت %{count} مرات
+        two: شوهدت %{count} مرات
+        few: شوهدت %{count} مرات
+        many: شوهدت %{count} مرات
+      collapsed_hint: انقر لمراجعة
+      confirm: إضافة فاتورة
+      dismiss: لا فاتورة
+    suggested_income:
+      title: الدخل الجديد المحتمل
+      confirm: إضافة إيرادات
+      dismiss: لا دخل
+    confirmed: إضافة الفاتورة إلى معاملاتك المتكررة
+    confirmed_income: الدخل المضاف إلى معاملاتك المتكررة
+    dismissed: انصراف، هذا النمط لن يُقترح مجدداً
+    badges:
+      manual: دليل
+    transfer_marked_as_recurring: نقل علامة المتكررة
+    transfer_already_exists: يوجد بالفعل تحويل متكرر لزوج الحساب هذا
+    transfer_creation_failed: فشل إنشاء نقل متكرر. يرجى التحقق من تفاصيل النقل والمحاولة مرة أخرى.
+    transfer_feature_disabled: يتم تعطيل المعاملات المتكررة لهذه العائلة

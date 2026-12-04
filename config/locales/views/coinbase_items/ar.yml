@@ -1,0 +1,101 @@
+ar:
+  coinbase_items:
+    create:
+      default_name: كوين بيز
+      success: تم الاتصال بنجاح بـ Coinbase! تتم مزامنة حساباتك.
+    update:
+      success: تم تحديث تكوين Coinbase بنجاح.
+    destroy:
+      success: اتصال Coinbase المجدول للحذف.
+    select_accounts:
+      connection_unavailable: اتصال Coinbase هذا غير متوفر. اختر واحدًا في إعدادات المزود.
+      no_credentials_configured: قم بتوصيل Coinbase في إعدادات المزود قبل إضافة محافظها.
+      select_connection: اختر اتصال Coinbase في إعدادات المزود.
+    setup_accounts:
+      title: استيراد محافظ Coinbase
+      subtitle: اختر أي محافظ تريد تتبعها
+      instructions: حدد المحافظ التي تريد استيرادها. ستظل المحافظ غير المحددة متاحة إذا كنت ترغب في إضافتها لاحقًا.
+      no_accounts: تم استيراد جميع المحافظ.
+      accounts_count:
+        one: '%{count} المحفظة المتاحة'
+        other: '%{count} المحافظ المتاحة'
+        zero: '%{count} المحافظ المتاحة'
+        two: '%{count} المحافظ المتاحة'
+        few: '%{count} المحافظ المتاحة'
+        many: '%{count} المحافظ المتاحة'
+      select_all: اختر الكل
+      import_selected: استيراد محدد
+      cancel: إلغاء
+      creating: استيراد...
+    complete_account_setup:
+      success:
+        one: مستوردة %{count} المحفظة
+        other: مستوردة %{count} محافظ.
+        zero: مستوردة %{count} محافظ.
+        two: مستوردة %{count} محافظ.
+        few: مستوردة %{count} محافظ.
+        many: مستوردة %{count} محافظ.
+      none_selected: لم يتم اختيار محافظ
+      no_accounts: لا محافظ للاستيراد
+    coinbase_item:
+      provider_name: كوين بيز
+      syncing: مزامنة...
+      reconnect: وثائق التفويض بحاجة إلى تحديث
+      deletion_in_progress: الحذف...
+      sync_status:
+        no_accounts: لم يتم العثور على حسابات
+        all_synced:
+          one: '%{count} تمت مزامنة الحساب'
+          other: '%{count} تمت مزامنة الحسابات'
+          zero: '%{count} تمت مزامنة الحسابات'
+          two: '%{count} تمت مزامنة الحسابات'
+          few: '%{count} تمت مزامنة الحسابات'
+          many: '%{count} تمت مزامنة الحسابات'
+        partial_sync: '%{linked_count} مزامن, %{unlinked_count} تحتاج الإعداد'
+      status: آخر مزامنة %{timestamp} منذ
+      status_with_summary: آخر مزامنة %{timestamp} قبل - %{summary}
+      status_never: لم تتم مزامنته أبداً
+      update_credentials: تحديث بيانات الاعتماد
+      delete: حذف
+      no_accounts_title: لم يتم العثور على حسابات
+      no_accounts_message: ستظهر محافظ Coinbase هنا بعد المزامنة.
+      setup_needed: محافظ جاهزة للاستيراد
+      setup_description: حدد محافظ Coinbase التي تريد تتبعها.
+      setup_action: محافظ الاستيراد
+      import_wallets_menu: محافظ الاستيراد
+      more_wallets_available:
+        one: '%{count} المزيد من المحفظة المتاحة للاستيراد'
+        other: '%{count} المزيد من المحافظ المتاحة للاستيراد'
+        zero: '%{count} المزيد من المحافظ المتاحة للاستيراد'
+        two: '%{count} المزيد من المحافظ المتاحة للاستيراد'
+        few: '%{count} المزيد من المحافظ المتاحة للاستيراد'
+        many: '%{count} المزيد من المحافظ المتاحة للاستيراد'
+    select_existing_account:
+      title: حساب Coinbase
+      no_accounts_found: لا توجد حسابات Coinbase.
+      wait_for_sync: انتظر Coinbase لإنهاء المزامنة
+      check_provider_health: تحقق من أن Coinbase الخاص بك API بيانات الاعتماد صالحة
+      balance: الرصيد
+      currently_linked_to: 'حاليا مرتبط بـ: %{account_name}'
+      link: رابط الرابط
+      cancel: إلغاء
+    link_existing_account:
+      success: تم ربطه بنجاح بحساب Coinbase
+      errors:
+        only_manual: يمكن ربط الحسابات اليدوية فقط بـ Coinbase
+        invalid_coinbase_account: حساب Coinbase غير صالح
+  coinbase_item:
+    syncer:
+      checking_credentials: التحقق من بيانات الاعتماد...
+      credentials_invalid: غير صحيح API بيانات الاعتماد. يرجى التحقق من API المفتاح والسرية.
+      importing_accounts: استيراد الحسابات من Coinbase ...
+      checking_configuration: جاري التحقق من إعدادات الحساب...
+      accounts_need_setup:
+        one: '%{count} حساب يحتاج الإعداد'
+        other: '%{count} الحسابات تحتاج إلى إعداد'
+        zero: '%{count} الحسابات تحتاج إلى إعداد'
+        two: '%{count} الحسابات تحتاج إلى إعداد'
+        few: '%{count} الحسابات تحتاج إلى إعداد'
+        many: '%{count} الحسابات تحتاج إلى إعداد'
+      processing_accounts: معالجة بيانات الحساب...
+      calculating_balances: '...حساب الأرصدة'

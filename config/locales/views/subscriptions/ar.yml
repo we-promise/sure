@@ -1,0 +1,23 @@
+ar:
+  subscriptions:
+    self_hosted_alert: '%{product_name} غير متوفر في وضع الاستضافة الذاتية.'
+    upgrade:
+      already_contributing: أنت تساهم بالفعل. شكرا لك!
+      page_title: ترقية
+      account_settings: إعدادات الحساب
+      sign_out: تسجيل الخروج
+      contribute_and_support_sure: المساهمة والدعم بالتأكيد
+      cta: استمر في دعم تطوير هذا الكود!
+      header:
+        support: الدعم الفني
+        sure: شور
+        today: اليوم
+      redirect_to_stripe: في الخطوة التالية ، ستتم إعادة توجيهك إلى Stripe الذي يتعامل مع بطاقات الائتمان بالنسبة لنا.
+      trialing: سيتم حذف بياناتك في %{days} أيام
+      trial_over: انتهت محاكمتك
+    create:
+      welcome: مرحبا بكم في بالتأكيد!
+      trial_already_used: لقد بدأت أو أكملت تجربة بالفعل. يرجى الترقية للمتابعة.
+    success:
+      welcome_with_contribution: مرحبا بكم في بالتأكيد! مساهمتكم هي موضع تقدير.
+      contribution_failed: حدث خطأ ما في معالجة مساهمتك. يرجى المحاولة مرة أخرى.

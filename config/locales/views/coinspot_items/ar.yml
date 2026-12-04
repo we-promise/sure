@@ -1,0 +1,115 @@
+ar:
+  coinspot_items:
+    provider_connection:
+      default_name: كوينسبوت
+      default_description: رابط إلى حساب تبادل CoinSpot
+      name: كوين سبوت - %{name}
+      description: وصلة إلى %{name}
+    create:
+      default_name: كوينسبوت
+      success: تم الاتصال بنجاح بـ CoinSpot. يتم مزامنة حساب الصرف الخاص بك.
+    update:
+      success: تم تحديث اتصال CoinSpot بنجاح.
+    destroy:
+      success: اتصال CoinSpot المجدول للحذف.
+      unlink_failed: يمكن أن ليس فصل CoinSpot اتصال
+    select_accounts:
+      select_connection: اختر اتصال CoinSpot في إعدادات المزود.
+      no_credentials_configured: إضافة CoinSpot API بيانات الاعتماد قبل إنشاء الحسابات.
+    link_accounts:
+      select_connection: اختر اتصال CoinSpot قبل ربط الحسابات.
+    select_existing_account:
+      title: حساب CoinSpot الرابط
+      no_accounts_found: لم يتم العثور على حسابات CoinSpot
+      wait_for_sync: انتظر CoinSpot لإنهاء المزامنة.
+      check_provider_health: تحقق من أن CoinSpot الخاص بك API أوراق الاعتماد صالحة.
+      link: رابط الرابط
+      cancel: إلغاء
+    link_existing_account:
+      success: تم ربطه بنجاح بحساب CoinSpot
+      select_connection: اختر اتصال CoinSpot قبل ربط الحسابات.
+      errors:
+        only_manual: يمكن ربط حسابات تبادل Crypto اليدوية فقط بدون رابط مزود حالي بـ CoinSpot
+        invalid_coinspot_account: حساب CoinSpot غير صالح
+        coinspot_account_already_linked: حساب CoinSpot هذا مرتبط بالفعل
+    setup_accounts:
+      title: استيراد حساب CoinSpot
+      subtitle: حدد حساب الصرف لتتبع
+      instructions: تستورد CoinSpot حساب تبادل تشفير واحد مشترك لهذا الصدد ، مع أرصدة ، AUD القيم والتحويلات والودائع والسحوبات وتاريخ الطلب.
+      no_accounts: تم استيراد جميع حسابات CoinSpot.
+      accounts_count:
+        one: '%{count} الحساب متاح'
+        other: '%{count} الحسابات المتاحة'
+        zero: '%{count} الحسابات المتاحة'
+        two: '%{count} الحسابات المتاحة'
+        few: '%{count} الحسابات المتاحة'
+        many: '%{count} الحسابات المتاحة'
+      select_all: اختر الكل
+      import_selected: استيراد محدد
+      cancel: إلغاء
+      creating: استيراد...
+    complete_account_setup:
+      success:
+        one: مستوردة %{count} الحساب
+        other: مستوردة %{count} الحسابات
+        zero: مستوردة %{count} الحسابات
+        two: مستوردة %{count} الحسابات
+        few: مستوردة %{count} الحسابات
+        many: مستوردة %{count} الحسابات
+      none_selected: لا توجد حسابات محددة
+      no_accounts: لا توجد حسابات للاستيراد
+      setup_failed:
+        one: فشل في الاستيراد %{count} الحساب
+        other: فشل في الاستيراد %{count} الحسابات
+        zero: فشل في الاستيراد %{count} الحسابات
+        two: فشل في الاستيراد %{count} الحسابات
+        few: فشل في الاستيراد %{count} الحسابات
+        many: فشل في الاستيراد %{count} الحسابات
+    coinspot_item:
+      provider_name: كوينسبوت
+      syncing: مزامنة...
+      reconnect: وثائق التفويض بحاجة إلى تحديث
+      deletion_in_progress: الحذف...
+      sync_status:
+        no_accounts: لم يتم العثور على حسابات
+        all_synced:
+          one: '%{count} تمت مزامنة الحساب'
+          other: '%{count} تمت مزامنة الحسابات'
+          zero: '%{count} تمت مزامنة الحسابات'
+          two: '%{count} تمت مزامنة الحسابات'
+          few: '%{count} تمت مزامنة الحسابات'
+          many: '%{count} تمت مزامنة الحسابات'
+        partial_sync: '%{linked_count} مزامن, %{unlinked_count} تحتاج الإعداد'
+      status: آخر مزامنة %{timestamp} منذ
+      status_with_summary: آخر مزامنة %{timestamp} قبل - %{summary}
+      status_never: لم تتم مزامنته أبداً
+      delete: حذف
+      no_accounts_title: لم يتم العثور على حسابات
+      no_accounts_message: سيظهر حساب تبادل CoinSpot هنا بعد المزامنة.
+      setup_needed: الحساب جاهز للاستيراد
+      setup_description: استورد اتصال CoinSpot هذا كحساب تبادل Crypto.
+      setup_action: حساب الاستيراد
+      import_accounts_menu: حساب الاستيراد
+      stale_rate_warning: التوازن تقريبي لأن سعر الصرف الدقيق ل. %{date} لم يكن متوفراً. سيتم التحديث في المزامنة التالية.
+  coinspot_item:
+    syncer:
+      checking_credentials: التحقق من بيانات الاعتماد...
+      credentials_invalid: CoinSpot غير صالح API بيانات الاعتماد. يرجى التحقق من API المفتاح والسرية.
+      importing_accounts: استيراد حسابات من CoinSpot...
+      checking_configuration: جاري التحقق من إعدادات الحساب...
+      accounts_need_setup:
+        one: '%{count} حساب يحتاج الإعداد'
+        other: '%{count} الحسابات تحتاج إلى إعداد'
+        zero: '%{count} الحسابات تحتاج إلى إعداد'
+        two: '%{count} الحسابات تحتاج إلى إعداد'
+        few: '%{count} الحسابات تحتاج إلى إعداد'
+        many: '%{count} الحسابات تحتاج إلى إعداد'
+      processing_accounts: معالجة بيانات الحساب...
+      processing_failed:
+        one: '%{count} فشل حساب CoinSpot في المعالجة'
+        other: '%{count} فشلت حسابات CoinSpot في المعالجة'
+        zero: '%{count} فشلت حسابات CoinSpot في المعالجة'
+        two: '%{count} فشلت حسابات CoinSpot في المعالجة'
+        few: '%{count} فشلت حسابات CoinSpot في المعالجة'
+        many: '%{count} فشلت حسابات CoinSpot في المعالجة'
+      calculating_balances: '...حساب الأرصدة'

@@ -1,0 +1,38 @@
+ar:
+  sessions:
+    create:
+      invalid_credentials: البريد الإلكتروني أو كلمة المرور غير صالحة.
+      local_login_disabled: تم تعطيل تسجيل الدخول لكلمة المرور المحلية. يرجى استخدام تسجيل دخول واحد.
+      account_deactivated: تم تعطيل هذا الحساب. يرجى الاتصال بمسؤول.
+    destroy:
+      logout_successful: لقد وقعت بنجاح.
+    post_logout:
+      logout_successful: لقد وقعت بنجاح.
+    openid_connect:
+      account_linked: تم ربط الحساب بنجاح %{provider}
+      failed: تعذّر التوثيق عبر OpenID Connect.
+      legacy_issuer_relink_required: هذا أقدم OIDC يحتاج الاتصال إلى التحقق منه مرة أخرى. أدخل كلمة مرور Sure لإعادة توصيلها ؛ إذا لم يكن لديك كلمة مرور محلية ، فاتصل بمسؤول.
+    failure:
+      failed: تعذّر توثيقه.
+      sso_provider_unavailable: الـ SSO المزود غير متوفر حاليا. يرجى المحاولة مرة أخرى في وقت لاحق أو الاتصال بمسؤول.
+      sso_invalid_response: تلقى ردا غير صحيح من SSO المزود. يرجى المحاولة مرة أخرى.
+      sso_failed: فشل تسجيل الدخول لمرة واحدة. من فضلك حاول مرة أخرى.
+    mobile_sso_start:
+      redirecting_html: إعادة التوجيه لتسجيل الدخول... <a href="%{url}">اضغط هنا</a> إذا لم يتم إعادة توجيهها.
+    new:
+      email: عنوان البريد الإلكتروني
+      email_placeholder: you@example.com
+      forgot_password: نسيت كلمة المرور؟
+      password: كلمة المرور
+      submit: تسجيل الدخول
+      title: شور
+      password_placeholder: أدخل كلمة المرور الخاصة بك
+      openid_connect: تسجيل الدخول باستخدام OpenID Connect
+      oidc: تسجيل الدخول باستخدام OpenID Connect
+      google_auth_connect: تسجيل الدخول باستخدام جوجل
+      local_login_admin_only: تسجيل الدخول المحلي يقتصر على الإداريين.
+      passkey_button: تسجيل الدخول باستخدام مفتاح المرور
+      passkey_unsupported: هذا المتصفح لا يدعم مفاتيح المرور.
+      no_auth_methods_enabled: لا توجد طرق مصادقة مفعّلة حالياً. يرجى الاتصال بمسؤول.
+      demo_banner_title: الوضع التجريبي Active
+      demo_banner_message: هذه بيئة عرض توضيحي. تم ملء بيانات اعتماد تسجيل الدخول مسبقًا لراحتك. يرجى عدم إدخال معلومات حقيقية أو حساسة.

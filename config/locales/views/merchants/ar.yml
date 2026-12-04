@@ -1,0 +1,100 @@
+ar:
+  family_merchants:
+    create:
+      error: 'خطأ في إنشاء التاجر: %{error}'
+      success: تم إنشاء تاجر جديد بنجاح
+    destroy:
+      success: تم حذف التاجر بنجاح
+      unlinked_success: تمت إزالة التاجر من معاملاتك
+    edit:
+      title: تحرير التاجر
+    form:
+      name_placeholder: اسم التاجر
+      website_placeholder: الموقع الإلكتروني (على سبيل المثال، starbucks.com)
+      website_hint: أدخل موقع التاجر لعرض شعاره تلقائيا
+      logo_label: الشعار
+      logo_hint: تجاوز شعار موقع الويب. JPEG, PNG أو WebP ، حتى %{max_megabytes}MB.
+      remove_logo_label: إزالة الشعار الذي تم تحميله
+    index:
+      empty: لا يوجد تجار بعد
+      new: تاجر جديد
+      import: تجار الاستيراد
+      merge: دمج التجار
+      title: التجار
+      family_title: '%{moniker} التجار'
+      family_empty: لا %{moniker} التجار حتى الآن
+      provider_title: التجار المزودين
+      provider_empty: لا يوجد تجار مزود مرتبطون بهذا %{moniker} حتى الآن
+      provider_read_only: تتم مزامنة التجار المزودين من المؤسسات المتصلة بك. لا يمكن تحريرها هنا.
+      provider_info: تم اكتشاف هؤلاء التجار تلقائيًا من خلال اتصالاتك المصرفية أو AI. يمكنك تحريرها لإنشاء نسختك الخاصة ، أو إزالتها لإلغاء الارتباط من معاملاتك.
+      enhance_info:
+        one: '%{count} مزود التاجر مفقود معلومات الموقع. تعزيز مع AI للكشف عن مواقع الويب وعرض الشعارات ودمج التجار المكررة.'
+        other: '%{count} مزود التجار مفقود معلومات الموقع. تعزيز مع AI للكشف عن مواقع الويب وعرض الشعارات ودمج التجار المكررة.'
+        zero: '%{count} مزود التجار مفقود معلومات الموقع. تعزيز مع AI للكشف عن مواقع الويب وعرض الشعارات ودمج التجار المكررة.'
+        two: '%{count} مزود التجار مفقود معلومات الموقع. تعزيز مع AI للكشف عن مواقع الويب وعرض الشعارات ودمج التجار المكررة.'
+        few: '%{count} مزود التجار مفقود معلومات الموقع. تعزيز مع AI للكشف عن مواقع الويب وعرض الشعارات ودمج التجار المكررة.'
+        many: '%{count} مزود التجار مفقود معلومات الموقع. تعزيز مع AI للكشف عن مواقع الويب وعرض الشعارات ودمج التجار المكررة.'
+      enhance_button: تعزيز مع AI
+      search_family_merchants: ابحث عن عائلة التجار...
+      search_provider_merchants: مزود البحث التجار...
+      no_family_merchants_found: لم يتم العثور على تجار عائلة مطابقين
+      no_provider_merchants_found: لم يتم العثور على تجار مزودين مطابقين
+      per_page: لكل صفحة
+      unlinked_title: غير مرتبط مؤخرا
+      unlinked_info: تمت إزالة هؤلاء التجار مؤخرًا من معاملاتك. سوف تختفي من هذه القائمة بعد 30 يومًا ما لم يتم إعادة تعيينها إلى معاملة.
+      table:
+        merchant: التاجر
+        actions: الإجراءات المتخذة
+        source: المصدر
+    family_merchant:
+      edit: تعديل
+      delete: حذف
+    merchant:
+      confirm_accept: احذف التاجر
+      confirm_body: هل أنت متأكد أنك تريد حذف هذا التاجر؟ إزالة هذا التاجر سيؤدي إلى إلغاء ربط جميع المعاملات المرتبطة وقد يؤثر على تقاريرك.
+      confirm_title: حذف التاجر؟
+      delete: احذف التاجر
+      edit: تحرير التاجر
+    merge:
+      title: دمج التجار
+      description: حدد التاجر المستهدف والتجار للاندماج فيه. سيتم إعادة تعيين جميع المعاملات من التجار المدمجين إلى الهدف.
+      target_label: دمج في (الهدف)
+      select_target: اختر التاجر المستهدف...
+      sources_label: التجار للاندماج
+      sources_search_placeholder: ابحث عن التجار...
+      no_merchants_found: لم يتم العثور على تجار مطابقين
+      sources_hint: سيتم دمج التجار المحددين في الهدف. سيتم حذف التجار العائليين ، وسيتم إلغاء ربط التجار المزودين.
+      submit: دمج مُنتقى
+    new:
+      title: تاجر جديد
+    perform_merge:
+      success:
+        one: اندمجت بنجاح %{count} تاجر
+        other: اندمجت بنجاح %{count} التجار
+        zero: اندمجت بنجاح %{count} التجار
+        two: اندمجت بنجاح %{count} التجار
+        few: اندمجت بنجاح %{count} التجار
+        many: اندمجت بنجاح %{count} التجار
+      no_merchants_selected: لا يوجد تجار مختارون للدمج
+      target_not_found: لم يتم العثور على التاجر المستهدف
+      invalid_merchants: التجار غير صالحين المحدد
+    provider_merchant:
+      edit: تعديل
+      remove: أزل
+      remove_confirm_title: إزالة التاجر؟
+      remove_confirm_body: هل أنت متأكد من أنك تريد إزالة %{name}? سيؤدي هذا إلى إلغاء ربط جميع المعاملات المرتبطة بهذا التاجر ولكنه لن يحذف التاجر نفسه.
+    enhance:
+      success: بدأ تعزيز مزود التاجر. سيتم تعزيز التجار ودمج التكرارات قريبا.
+      already_running: التحسين قيد التنفيذ بالفعل. يرجى الانتظار حتى الانتهاء.
+    update:
+      success: تم تحديث التاجر بنجاح
+      converted_success: تم تحويل التاجر وتحديثه بنجاح
+  merchants:
+    show:
+      average_transaction: متوسط المعاملة
+      edit: تحرير التاجر
+      first_transaction: المعاملة الأولى
+      last_transaction: آخر معاملة
+      summary: موجز
+      total_spending: مجموع الإنفاق
+      total_transactions: مجموع المعاملات

@@ -1,0 +1,267 @@
+ar:
+  lunchflow_items:
+    default_connection_name: اتصال تدفق الغداء
+    errors:
+      unexpected_error: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.
+    provider_connection:
+      default_description: اتصل بالبنك الذي تتعامل معه عبر تدفق الغداء
+      default_name: تدفق الغداء
+      description: الاتصال باستخدام %{name}
+      name: تدفق الغداء - %{name}
+    syncer:
+      balances_failed: 'الحسابات التي لا يمكن تحديث رصيدها: %{count}'
+      account_processing_failed:
+        one: '%{count} فشل حساب تدفق الغداء أثناء المعالجة.'
+        other: '%{count} فشلت حسابات تدفق الغداء أثناء المعالجة.'
+        zero: '%{count} فشلت حسابات تدفق الغداء أثناء المعالجة.'
+        two: '%{count} فشلت حسابات تدفق الغداء أثناء المعالجة.'
+        few: '%{count} فشلت حسابات تدفق الغداء أثناء المعالجة.'
+        many: '%{count} فشلت حسابات تدفق الغداء أثناء المعالجة.'
+      account_sync_failed:
+        one: '%{count} تعذّر جدولة مزامنة حساب تدفق الغداء.'
+        other: '%{count} تعذّر جدولة مزامنة حساب تدفق الغداء.'
+        zero: '%{count} تعذّر جدولة مزامنة حساب تدفق الغداء.'
+        two: '%{count} تعذّر جدولة مزامنة حساب تدفق الغداء.'
+        few: '%{count} تعذّر جدولة مزامنة حساب تدفق الغداء.'
+        many: '%{count} تعذّر جدولة مزامنة حساب تدفق الغداء.'
+      accounts_need_setup:
+        one: '%{count} الحساب يحتاج إلى إعداد...'
+        other: '%{count} الحسابات تحتاج إلى إعداد...'
+        zero: '%{count} الحسابات تحتاج إلى إعداد...'
+        two: '%{count} الحسابات تحتاج إلى إعداد...'
+        few: '%{count} الحسابات تحتاج إلى إعداد...'
+        many: '%{count} الحسابات تحتاج إلى إعداد...'
+      calculating_balances: '...حساب الأرصدة'
+      checking_account_configuration: جاري التحقق من إعدادات الحساب...
+      credentials_invalid: تدفق الغداء غير صالح API مفتاح أو أذونات الحساب
+      failed: فشل المزامنة. من فضلك حاول مرة أخرى أو اتصل بالدعم.
+      import_failed: فشل استيراد تدفق الغداء.
+      importing_accounts: إستيراد حسابات من Lunchflow...
+      processing_transactions: تجهيز المعاملات والحيازات ...
+      accounts_failed:
+        one: 'استيراد Lunchflow: %{count} فشل تحديث الحساب'
+        other: 'استيراد Lunchflow: %{count} فشل تحديث الحسابات'
+        zero: 'استيراد Lunchflow: %{count} فشل تحديث الحسابات'
+        two: 'استيراد Lunchflow: %{count} فشل تحديث الحسابات'
+        few: 'استيراد Lunchflow: %{count} فشل تحديث الحسابات'
+        many: 'استيراد Lunchflow: %{count} فشل تحديث الحسابات'
+      import_failed_with_error: 'استيراد Lunchflow: %{error}'
+      transactions_failed:
+        one: 'استيراد Lunchflow: فشل جلب المعاملة لـ %{count} الحساب'
+        other: 'استيراد Lunchflow: فشل جلب المعاملة لـ %{count} الحسابات'
+        zero: 'استيراد Lunchflow: فشل جلب المعاملة لـ %{count} الحسابات'
+        two: 'استيراد Lunchflow: فشل جلب المعاملة لـ %{count} الحسابات'
+        few: 'استيراد Lunchflow: فشل جلب المعاملة لـ %{count} الحسابات'
+        many: 'استيراد Lunchflow: فشل جلب المعاملة لـ %{count} الحسابات'
+    api_error:
+      title: خطأ اتصال تدفق الغداء
+      unable_to_connect: غير قادر على الاتصال بتدفق الغداء
+      common_issues: 'القضايا المشتركة:'
+      invalid_api_key_label: غير صحيح API مفتاح
+      invalid_api_key_desc: تحقق من API المفتاح في إعدادات المزود
+      expired_credentials_label: وثائق التفويض المنتهية صلاحيتها
+      expired_credentials_desc: توليد جديد API مفتاح من تدفق الغداء
+      network_issue_label: مشكلة في الشبكة
+      network_issue_desc: تحقق من اتصال الإنترنت الخاص بك
+      service_down_label: خدمة أسفل
+      service_down_desc: تدفق الغداء API قد تكون غير متوفرة مؤقتا
+      check_provider_settings: تحقق من إعدادات المزود
+      unexpected_error: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.
+    setup_required:
+      title: إعداد تدفق الغداء مطلوب
+      api_key_not_configured: API لم يتم تكوين المفتاح
+      api_key_description: قبل أن تتمكن من ربط حسابات تدفق الغداء ، تحتاج إلى تكوين تدفق الغداء الخاص بك API المفتاح.
+      setup_steps_title: 'خطوات الإعداد:'
+      setup_step_1_html: اذهب إلى <strong>الإعدادات  ⁇  مقدمي الخدمات</strong>
+      setup_step_2_html: ابحث عن <strong>تدفق الغداء</strong> الباب
+      setup_step_3: أدخل تدفق الغداء الخاص بك API مفتاح
+      setup_step_4: العودة إلى هنا لربط حساباتك
+      go_to_provider_settings: اذهب إلى إعدادات المزود
+    create:
+      success: تم إنشاء اتصال تدفق الغداء بنجاح
+    destroy:
+      success: تمت إزالة اتصال تدفق الغداء
+    index:
+      title: اتصالات تدفق الغداء
+    loading:
+      loading_message: تحميل حسابات تدفق الغداء...
+      loading_title: التحميل
+    link_accounts:
+      all_already_linked:
+        one: الحساب المختار (%{names}(تم الربط بالفعل)
+        other: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        zero: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        two: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        few: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        many: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+      api_error: 'API خطأ: %{message}'
+      invalid_account_names:
+        one: لا يمكن ربط الحساب باسم فارغ
+        other: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        zero: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        two: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        few: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        many: لا يمكن الربط %{count} حسابات بأسماء فارغة
+      invalid_account_type: نوع حساب تدفق الغداء غير المدعوم
+      link_failed: فشل في ربط الحسابات
+      no_accounts_selected: يرجى اختيار حساب واحد على الأقل
+      no_api_token: تدفق الغداء API لم يتم تكوين المفتاح. يرجى تهيئته في الإعدادات.
+      partial_invalid: تم الربط بنجاح %{created_count} الحساب (الحسابات) ، %{already_linked_count} كانت مرتبطة بالفعل، %{invalid_count} حسابات لها أسماء غير صالحة
+      partial_success: 'تم الربط بنجاح %{created_count} الحساب (الحسابات). %{already_linked_count} تم ربط الحساب (الحسابات) بالفعل: %{already_linked_names}'
+      select_connection: اختر اتصال تدفق الغداء قبل ربط الحسابات.
+      success:
+        one: تم الربط بنجاح %{count} الحساب
+        other: تم الربط بنجاح %{count} الحسابات
+        zero: تم الربط بنجاح %{count} الحسابات
+        two: تم الربط بنجاح %{count} الحسابات
+        few: تم الربط بنجاح %{count} الحسابات
+        many: تم الربط بنجاح %{count} الحسابات
+    lunchflow_item:
+      accounts_need_setup: الحسابات تحتاج إلى إعداد
+      delete: احذف الاتصال
+      deletion_in_progress: جاري الحذف...
+      error: خطأ
+      no_accounts_description: هذا الاتصال لا يوجد لديه حسابات مرتبطة حتى الآن.
+      no_accounts_title: لا توجد حسابات
+      setup_action: إعداد حسابات جديدة
+      setup_description: '%{linked} بل... %{total} الحسابات المرتبطة. اختر أنواع الحسابات لحسابات Lunch Flow المستوردة حديثًا.'
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      status: مزامن %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} منذ  ⁇  %{summary}
+      syncing: مزامنة...
+      sync_status:
+        no_accounts: لم يتم العثور على حسابات
+        synced:
+          one: '%{count} تمت مزامنة الحساب'
+          other: '%{count} تمت مزامنة الحسابات'
+          zero: '%{count} تمت مزامنة الحسابات'
+          two: '%{count} تمت مزامنة الحسابات'
+          few: '%{count} تمت مزامنة الحسابات'
+          many: '%{count} تمت مزامنة الحسابات'
+        partial_setup:
+          one: '%{linked} مزامن, %{unlinked} يحتاج الإعداد'
+          other: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          zero: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          two: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          few: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+          many: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+      total: المجموع
+      unlinked: غير مرتبط
+    subtype_select:
+      placeholder:
+        subtype: اختر النوع الفرعي
+        type: اختر النوع
+    select_accounts:
+      accounts_selected: الحسابات المختارة
+      api_error: 'API خطأ: %{message}'
+      cancel: إلغاء
+      configure_name_in_lunchflow: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في Lunchflow
+      description: حدد الحسابات التي تريد ربطها بك %{product_name} الحساب.
+      link_accounts: ربط الحسابات المحددة
+      no_accounts_found: لم يتم العثور على حسابات. يرجى التحقق من حسابك API تهيئة المفتاح.
+      no_api_token: تدفق الغداء API لم يتم تكوين المفتاح. يرجى تهيئته في الإعدادات.
+      no_credentials_configured: يرجى ضبط تدفق الغداء الخاص بك API المفتاح الأول في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      select_connection: اختر اتصال تدفق الغداء في إعدادات المزود.
+      title: حدد حسابات تدفق الغداء
+      unexpected_error: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.
+    select_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      all_accounts_already_linked: جميع حسابات تدفق الغداء مرتبطة بالفعل
+      api_error: 'API خطأ: %{message}'
+      cancel: إلغاء
+      configure_name_in_lunchflow: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في Lunchflow
+      description: اختر حساب Lunch Flow لربطه بهذا الحساب. ستتم مزامنة المعاملات وإزالتها تلقائيًا.
+      link_account: حساب الرابط
+      no_account_specified: لا يوجد حساب محدد
+      no_api_token: تدفق الغداء API لم يتم تكوين المفتاح. يرجى تهيئته في الإعدادات.
+      no_credentials_configured: يرجى ضبط تدفق الغداء الخاص بك API المفتاح الأول في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      select_connection: اختر اتصال تدفق الغداء في إعدادات المزود.
+      title: رابط الرابط %{account_name} مع تدفق الغداء
+      unexpected_error: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.
+    link_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      api_error: 'API خطأ: %{message}'
+      invalid_account_name: لا يمكن ربط الحساب باسم فارغ
+      missing_parameters: البارامترات المطلوبة المفقودة
+      no_account_specified: لا يوجد حساب محدد
+      no_api_token: تدفق الغداء API لم يتم تكوين المفتاح. يرجى تهيئته في الإعدادات.
+      provider_account_already_linked: حساب تدفق الغداء هذا مرتبط بالفعل بحساب آخر
+      provider_account_not_found: لم يتم العثور على حساب تدفق الغداء
+      select_connection: اختر اتصال تدفق الغداء قبل ربط الحسابات.
+      success: تم الربط بنجاح %{account_name} مع تدفق الغداء
+    setup_accounts:
+      account_type_label: 'نوع الحساب:'
+      all_accounts_linked: لقد تم بالفعل إعداد جميع حسابات Lunch Flow.
+      api_error: 'API خطأ: %{message}'
+      fetch_failed: فشل في جلب الحسابات
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      no_api_token: تدفق الغداء API لم يتم تكوين المفتاح. يرجى التحقق من إعدادات الاتصال.
+      page_title: إعداد حسابات تدفق الغداء
+      account_types:
+        skip: تخطي هذا الحساب
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        investment: حساب الاستثمار
+        loan: القرض أو الرهن العقاري
+        other_asset: أصول أخرى
+      subtype_labels:
+        depository: 'نوع الحساب الفرعي:'
+        credit_card: ''
+        investment: 'نوع الاستثمار:'
+        loan: 'نوع القرض:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: سيتم إعداد بطاقات الائتمان تلقائيا كحسابات بطاقات الائتمان.
+        other_asset: لا توجد خيارات إضافية مطلوبة للأصول الأخرى.
+      subtypes:
+        depository:
+          checking: الحساب الجاري
+          savings: التوفير
+          hsa: حساب التوفير الصحي
+          cd: شهادة إيداع
+          money_market: سوق المال
+        investment:
+          brokerage: الوساطة المالية
+          pension: المعاش التقاعدي
+          retirement: التقاعد
+          401k: 401(ك)
+          roth_401k: روث 401 (ك)
+          403b: 403(ب)
+          tsp: خطة التوفير التوفير
+          529_plan: خطة 529
+          hsa: حساب التوفير الصحي
+          mutual_fund: الصندوق المشترك
+          ira: التقليدية IRA
+          roth_ira: روث IRA
+          angel: ملاك
+        loan:
+          mortgage: الرهن العقاري
+          student: قرض الطالب
+          auto: قرض السيارات
+          other: قرض آخر
+      balance: الرصيد
+      cancel: إلغاء
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب Lunch Flow:'
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      historical_data_range: 'نطاق البيانات التاريخية:'
+      subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      sync_start_date_help: حدد المسافة التي تريد مزامنة سجل المعاملات بها. الحد الأقصى 3 سنوات من التاريخ متاح.
+      sync_start_date_label: 'ابدأ مزامنة المعاملات من:'
+      title: إعداد حسابات تدفق الغداء الخاصة بك
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. لم يتم إنشاء أي حسابات.
+      creation_failed: 'فشل في إنشاء حسابات: %{error}'
+      creation_failed_count: فشل في إنشاء %{count} الحساب (الحسابات).
+      no_accounts: لا توجد حسابات لإعدادها.
+      partial_skipped: تم إنشاؤها بنجاح %{created_count} الحساب (الحسابات)؛ %{skipped_count} تم حذف الحساب (الحسابات).
+      partial_success: تم إنشاؤها بنجاح %{created_count} الحساب (الحسابات) ، ولكن %{failed_count} فشل الحساب (الحسابات).
+      success: تم إنشاؤها بنجاح %{count} الحساب (الحسابات).
+      unexpected_error: حدث خطأ غير متوقع
+    sync:
+      success: بدأ المزامنة
+    update:
+      success: تم تحديث اتصال تدفق الغداء

@@ -1,0 +1,6 @@
+ar:
+  assistant:
+    external:
+      model_catalog:
+        default_agent_label: الوكيل الافتراضي (%{id})
+        named_agent_label: '%{name} (%{id})'

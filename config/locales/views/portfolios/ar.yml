@@ -1,0 +1,35 @@
+ar:
+  portfolios:
+    empty_state:
+      add_account: إضافة حساب استثماري
+      description: حسابات الوساطة والتقاعد والعملات المشفرة التي تدرجها في أموالك وتقاريرك مدرجة هنا مع رصيدها.
+      title: لا توجد حسابات استثمارية لإظهارها
+    holdings:
+      columns:
+        account: الحساب
+        accounts: الحسابات
+        avg_cost: متوسط التكلفة
+        cost_basis_per_share: أساس التكلفة للسهم الواحد
+        day_change: اليوم
+        qty: الكمية Qty
+        security: الأمن
+        unrealized: P & L غير محققة
+        value: القيمة
+        weight: الوزن
+      day_change_partial: '%{covered} بل... %{total} الوظائف المؤقتة'
+      label: المقتنيات
+      missing_cost_basis: عدم وجود أساس التكلفة
+      missing_cost_basis_hint: موقف واحد على الأقل ليس لديه أساس التكلفة المعروفة. متوسط التكلفة والعودة تغطي فقط المواقف التي لديها واحدة.
+      no_cost_basis: عدم وجود أساس التكلفة
+      open_position: افتح
+      position_missing_cost_basis_hint: هذا الموقف ليس له أساس تكلفة معروف، لذلك ليس لديه متوسط التكلفة ويترك من عودة الصف.
+      positions_caption: المناصب في %{ticker} عن طريق الحساب
+      toggle_positions: اعرض المواقف في %{ticker}
+    sections:
+      accounts: الحسابات
+      holdings: المقتنيات
+    show:
+      section_aria: '%{title} القسم. اضغط على Enter أو Space للاستيلاء على إعادة الطلب ، ثم استخدم مفاتيح الأسهم للتحرك.'
+      sections_aria: أقسام المحفظة
+      subtitle: ما تحمله عبر حسابات الاستثمار الخاصة بك، وما يستحق كل حساب.
+      title: محفظة

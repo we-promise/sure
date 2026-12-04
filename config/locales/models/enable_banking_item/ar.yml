@@ -1,0 +1,5 @@
+ar:
+  activerecord:
+    attributes:
+      enable_banking_item:
+        client_certificate: المفتاح الخاص

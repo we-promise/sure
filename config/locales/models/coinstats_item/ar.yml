@@ -1,0 +1,11 @@
+ar:
+  models:
+    coinstats_item:
+      wallet_linker:
+        no_tokens_found: لم يتم العثور على أي توكنات للمحفظة
+      syncer:
+        importing_wallets: استيراد حسابات التشفير من CoinStats ...
+        checking_configuration: جاري التحقق من تكوين حساب CoinStats...
+        wallets_need_setup: '%{count} تحتاج حسابات التشفير إلى إعداد...'
+        processing_holdings: تجهيز المقتنيات...
+        calculating_balances: '...حساب الأرصدة'

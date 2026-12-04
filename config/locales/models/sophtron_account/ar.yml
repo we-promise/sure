@@ -1,0 +1,6 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        sophtron_account:
+          no_balance: يجب أن يحتوي حساب سوفترون على رصيد حالي أو متاح

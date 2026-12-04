@@ -1,0 +1,408 @@
+ar:
+  bills:
+    row_overdue: تأخر موعد تقديمه
+    row_today: اليوم
+    detect:
+      found:
+        one: وجدت 1 مشروع قانون ممكن. مراجعته أدناه.
+        other: وجدت %{count} الفواتير المحتملة. مراجعتها أدناه.
+        zero: وجدت %{count} الفواتير المحتملة. مراجعتها أدناه.
+        two: وجدت %{count} الفواتير المحتملة. مراجعتها أدناه.
+        few: وجدت %{count} الفواتير المحتملة. مراجعتها أدناه.
+        many: وجدت %{count} الفواتير المحتملة. مراجعتها أدناه.
+      none_found: لم يتم العثور على أنماط متكررة جديدة. يمكنك إضافة الفواتير باليد.
+      already_running: الكشف يعمل بالفعل تحقق مرة أخرى في لحظة.
+    feed:
+      calendar_name: فواتير متأكد
+    ai_prompts:
+      due_before_paycheck: ما هو المستحق قبل راتبي القادم؟
+      subscriptions_up: ما هي الاشتراكات التي ارتفعت هذا العام؟
+      monthly_subscriptions: ما الذي أدفعه شهريًا للاشتراكات؟
+      safe_to_spend: كم هو آمن لقضاء هذه الفترة؟
+    smart_configurations:
+      show:
+        trigger: دعونا AI اضبط
+        title: AI اقتراحات لـ %{name}
+        intro: تحقق من التغييرات لتطبيقها. يتم ترك التغييرات غير المحددة بالضبط كما هي.
+        no_changes: هذه الفاتورة تطابق تاريخ الدفع الخاص بها لا شيء يتغير
+        failed: لم أتمكن من تحليل هذه الفاتورة الآن. لم يمس تكوينه.
+        field_name: الاسم
+        field_amount: المبلغ
+        field_schedule: الجدول الزمني
+        field_category: الفئة
+        field_kind: نوع
+        field_autopay: الدفع التلقائي
+        uncategorized: غير مصنف
+        autopay_off: معطلة
+        autopay_on: أون
+        apply: تطبيق مُختار
+    detail:
+      current: الحالي
+      next_payment: الدفعة التالية
+      around: حول %{date}
+      overview: نظرة عامة
+      rules: كيف تتم مطابقة مشروع القانون هذا
+      once_kind_hint: ضع علامة على المعاملة لمرة واحدة لإبقائها خارج متوسطاتك.
+      rule_named: '%{name}'
+      rule_amount_range: من %{min} إلى أن %{max}
+      rule_reference: المدفوعات مع "%{reference}في المذكرة تطابق هذه الفاتورة، مهما كان المبلغ أو التاريخ
+      rule_reference_only: المدفوعات فقط مع "%{reference}في المذكرة تطابق هذه الفاتورة، مهما كان المبلغ أو التاريخ
+      rule_aliases: مباريات أيضا %{names}
+      rule_detected: مطابقة المعاملات المسماة %{name}
+      rule_learned_tolerance: المبالغ الداخلة %{percent} من المبلغ المعتاد تطابق هذه الفاتورة
+      history_title: آخر 12 شهر
+      history_aria: المدفوعات على مدى الاثني عشر شهرا الماضية
+      key_metrics: في السنة
+      year: السنة
+      spent_per_year: أنفق
+      avg_payment: دفع Avg
+      average: متوسط الأجر
+      range: '%{min} إلى أن %{max}'
+      annualized: سنة واحدة
+      ytd: مدفوع هذا العام
+      last_account: آخر حساب مستخدم
+      upcoming: القادمة حتى
+      manual_payment: الدفع اليدوي
+      history: التاريخ
+      payment_count:
+        one: 1 الدفع
+        other: '%{count} المدفوعات'
+        zero: '%{count} المدفوعات'
+        two: '%{count} المدفوعات'
+        few: '%{count} المدفوعات'
+        many: '%{count} المدفوعات'
+      notes: الحواشي
+      trial_chip: تنتهي المحاكمة %{date}
+      renews_chip: يجدد %{date}
+      cancelled_chip: ألغي %{date}
+      price_changes: تغيرات الأسعار
+      price_change_line: '%{from} → %{to}'
+    month_pulse:
+      bill_count:
+        one: 1 فاتورة
+        other: '%{count} الفواتير'
+        zero: '%{count} الفواتير'
+        two: '%{count} الفواتير'
+        few: '%{count} الفواتير'
+        many: '%{count} الفواتير'
+      left_to_pay: تُرك للدفع
+      pulse_paid: المدفوع
+      pulse_overdue: تأخر
+      pulse_next_seven: 7 أيام القادمة
+      pulse_until: حتى %{date}
+      pulse_bar_aria: '%{percent}% of this month''s bills paid'
+      next_up: التالي حتى
+      view_calendar: عرض التقويم
+      date_today: اليوم
+      date_tomorrow: غداً
+      unconvertible:
+        one: لا يتم تضمين فاتورة 1 ، لا يوجد سعر صرف متاح
+        other: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        zero: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        two: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        few: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        many: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+    summary:
+      remaining: '%{amount} المتبقي'
+      paid_headline: '%{amount} المدفوع'
+    add_bill: إضافة فاتورة
+    manage: عرض
+    find_payment: البحث عن الدفع
+    add_payment: إضافة الدفع
+    review_match: مباراة مراجعة
+    resolve: قرار
+    manage_payments: إدارة المدفوعات
+    match:
+      same_merchant: نفس التاجر
+      name_matches: مباريات الاسم
+      same_transfer: التحويل إلى نفس الحساب
+      reference: مذكرة الدفع تحتوي على "%{reference}"
+      exact_amount: المبلغ الدقيق
+      amount_off: '%{amount} قبالة'
+      due_date: مباراة تاريخ الاستحقاق
+      days_before:
+        one: 1 يوم قبل الموعد المحدد
+        other: '%{count} أيام قبل الاستحقاق'
+        zero: '%{count} أيام قبل الاستحقاق'
+        two: '%{count} أيام قبل الاستحقاق'
+        few: '%{count} أيام قبل الاستحقاق'
+        many: '%{count} أيام قبل الاستحقاق'
+      days_after:
+        one: 1 يوم بعد الاستحقاق
+        other: '%{count} أيام بعد الاستحقاق'
+        zero: '%{count} أيام بعد الاستحقاق'
+        two: '%{count} أيام بعد الاستحقاق'
+        few: '%{count} أيام بعد الاستحقاق'
+        many: '%{count} أيام بعد الاستحقاق'
+    attention:
+      paused: معطل
+      needs_review: مراجعة احتياجات المباراة
+      partial: جزئي
+      amount_changed: المبلغ المتغير
+      overdue:
+        one: تأخر 1 يوم
+        other: '%{count} الأيام المتأخرة'
+        zero: '%{count} الأيام المتأخرة'
+        two: '%{count} الأيام المتأخرة'
+        few: '%{count} الأيام المتأخرة'
+        many: '%{count} الأيام المتأخرة'
+    paid_label: المدفوع
+    paid_over_short: مدفوعة، أكثر من
+    installment_progress: الدفع %{done_plus_one} بل... %{total}
+    partial_progress: '%{paid} بل... %{expected} المدفوع'
+    cancelled_still_scheduled: لقد وضعت علامة على هذا الإلغاء في %{date}ولكن لا يزال من المقرر، لذلك فواتير المستقبل سوف تستمر في الظهور.
+    paid_over: المدفوع %{paid}أكثر من المتوقع
+    remaining_label: المتبقي
+    debt_payment: سداد الديون
+    paid_from: من %{account}
+    amount_range: النطاقات %{min} إلى أن %{max}
+    possible_duplicate: تكرار ممكن
+    due_label:
+      overdue:
+        one: تأخر لمدة يوم واحد ، كان من المقرر %{date}
+        other: تأخر تقديمه %{count} أيام, كان من المقرر %{date}
+        zero: تأخر تقديمه %{count} أيام, كان من المقرر %{date}
+        two: تأخر تقديمه %{count} أيام, كان من المقرر %{date}
+        few: تأخر تقديمه %{count} أيام, كان من المقرر %{date}
+        many: تأخر تقديمه %{count} أيام, كان من المقرر %{date}
+      today: موعد التسليم اليوم
+      settled: كان مستحقا %{date}
+      due_since: مستحقات %{date}
+      snoozed: غفوة حتى %{date}
+      upcoming:
+        one: موعد التسليم غداً %{date}
+        other: مستحقات في %{count} أيام, %{date}
+        zero: مستحقات في %{count} أيام, %{date}
+        two: مستحقات في %{count} أيام, %{date}
+        few: مستحقات في %{count} أيام, %{date}
+        many: مستحقات في %{count} أيام, %{date}
+    views:
+      aria_label: وجهات النظر مشاريع القوانين
+      overview: نظرة عامة
+      calendar: التقويم
+      paycheck: خطة الدخل
+      all: جميع الفواتير
+    pay_period:
+      paycheck_on: شيك راتب %{date}
+      before_next_paycheck: قبل راتبك القادم
+      due_before_date: '%{amount} قبل الموعد المحدد %{date}'
+    paycheck:
+      unconvertible:
+        one: لا يتم تضمين التزام واحد ، لا يوجد سعر صرف متاح
+        other: '%{count} لا تشمل الالتزامات، لا يوجد سعر صرف متاح'
+        zero: '%{count} لا تشمل الالتزامات، لا يوجد سعر صرف متاح'
+        two: '%{count} لا تشمل الالتزامات، لا يوجد سعر صرف متاح'
+        few: '%{count} لا تشمل الالتزامات، لا يوجد سعر صرف متاح'
+        many: '%{count} لا تشمل الالتزامات، لا يوجد سعر صرف متاح'
+      income_section_title: جدول الإيرادات
+      manage: إدارة
+      add_income: إضافة إيرادات
+      income_paused: متوقف، غير مخطط له
+      income_detected: كشف تلقائيا ، لا يحدد أيام الدفع
+      income_next_payday: التالي %{date}
+      income_source_count:
+        one: '%{count} مصدر الدخل'
+        other: '%{count} مصادر الدخل'
+        zero: '%{count} مصادر الدخل'
+        two: '%{count} مصادر الدخل'
+        few: '%{count} مصادر الدخل'
+        many: '%{count} مصادر الدخل'
+      next_on: التالي %{date}
+      no_upcoming_income: لا يوجد دخل مجدول من هنا
+      empty:
+        title: أعلن جدول دخلك
+        description: أضف دخلك لمعرفة ما يجب أن يغطيه كل يوم دفع. التدفقات المكتشفة لم تحدد أبداً أيام الدفع الخاصة بك بمفردها - أنت تفعل ذلك.
+        action: إضافة إيرادات
+      all_clear:
+        title: لا شيء لتغطية
+        description: لا توجد فواتير مستحقة بين الآن و %{date}لذلك لا شيء في هذا الامتداد يتم التحدث عنه.
+      safe_after_bills: آمنة بعد الفواتير
+      short_after_bills: قصيرة بعد الفواتير
+      period_source: ' · %{source}'
+      period_source_multiple: ' · %{count} مصادر الدخل'
+      before_next_paycheck: قبل %{date}
+      no_income_arriving: لا دخل يصل
+      income_amount: '%{amount} الإيرادات'
+      due_this_period: مستحقات هذه الفترة
+      reserved_ahead: محجوز مسبقا
+      safe_short: آمنة
+      short_short: قصيرة قصيرة
+      reserved_footer:
+        one: محجوزة مسبقا ل 1 فاتورة لاحقة
+        other: محجوزة مسبقا ل %{count} فواتير لاحقة
+        zero: محجوزة مسبقا ل %{count} فواتير لاحقة
+        two: محجوزة مسبقا ل %{count} فواتير لاحقة
+        few: محجوزة مسبقا ل %{count} فواتير لاحقة
+        many: محجوزة مسبقا ل %{count} فواتير لاحقة
+      bills_this_period:
+        one: فواتير هذه الفترة  ⁇  1
+        other: فواتير هذه الفترة  ⁇  %{count}
+        zero: فواتير هذه الفترة  ⁇  %{count}
+        two: فواتير هذه الفترة  ⁇  %{count}
+        few: فواتير هذه الفترة  ⁇  %{count}
+        many: فواتير هذه الفترة  ⁇  %{count}
+      bills_before_payday:
+        one: الفواتير قبل يوم الدفع التالي  ⁇  1
+        other: الفواتير قبل يوم الدفع التالي الخاص بك %{count}
+        zero: الفواتير قبل يوم الدفع التالي الخاص بك %{count}
+        two: الفواتير قبل يوم الدفع التالي الخاص بك %{count}
+        few: الفواتير قبل يوم الدفع التالي الخاص بك %{count}
+        many: الفواتير قبل يوم الدفع التالي الخاص بك %{count}
+      of_total: بل... %{amount}
+      bridge_label: قبل راتبك القادم
+      bridge_amount: · %{amount} مستحق
+      bridge_split: تاريخ الاستحقاق قبل %{date}التي تغطيها ال %{cash} في حساباتك.
+      bridge_left: '%{amount} ترك بعد الفواتير'
+      bridge_show_more:
+        one: عرض 1 المزيد
+        other: أظهر %{count} المزيد
+        zero: أظهر %{count} المزيد
+        two: أظهر %{count} المزيد
+        few: أظهر %{count} المزيد
+        many: أظهر %{count} المزيد
+      bridge_allocation_aria: من %{cash} في حساباتك، %{due} يستحق قبل راتبك المقبل و %{left} اليسار.
+      item_overdue: تأخر موعد تقديمه
+      shortfall_label: قصيرة قبل يوم الدفع الخاص بك المقبل
+      shortfall_amount: · %{amount}
+      shortfall_split: '%{obligations} قبل الموعد المحدد %{date} وحساباتك تحتفظ %{cash}.'
+      shortfall_largest: 'أكبر التزام قادم:'
+      review_plan: خطة الاستعراض
+      allocation_aria: من %{income} الإيرادات، %{due} حان موعده الآن، %{reserved} وهي محفوظة في وقت لاحق، و %{safe} آمنة للإنفاق.
+      allocation_aria_short: '%{income} الدخل يذهب إلى ما يتم الالتزام به هنا ، و %{short} وهناك حاجة إلى المزيد.'
+    reset_feed_token:
+      done: إعادة تعيين رابط التغذية. ستتوقف تطبيقات التقويم التي تستخدم الرابط القديم عن التحديث ؛ إعادة الاشتراك مع واحد جديد.
+      confirm: إعادة تعيين ارتباط تغذية التقويم؟ كل رابط مشترك سابقًا يتوقف عن العمل.
+    calendar:
+      subscribe_ical: الاشتراك (iCal)
+      reset_feed: إعادة تعيين الارتباط
+      previous_month: الشهر السابق
+      next_month: الشهر القادم
+      today: اليوم
+      month_totals: '%{expected} المتوقع  ⁇  %{paid} المدفوع'
+      empty_month: لا فواتير مستحقة هذا الشهر.
+    all:
+      search_placeholder: البحث عن الفواتير
+      current_bills: الفواتير الجارية
+      dismissed_hidden_description: يتم إخفاء الفواتير المفصولة.
+      status_filters:
+        overdue: تأخر موعد تقديمه
+        due: موعد التسليم قريبًا
+        partial: مدفوع جزئيا
+        paid: المدفوع
+        paused: معطل
+        ended: انصراف
+      subscription_monthly: شهر واحد
+      subscription_annual: سنة واحدة
+      subscription_active: نشط
+      subscription_price_changes: تغيرات الأسعار هذا العام
+      subscription_price_change_line: '%{from} → %{to} (%{percent}%)'
+      any_type: أي نوع
+      sort_due: حسب الموعد التالي
+      sort_name: بالاسم
+      sort_amount: حسب المبلغ
+      no_matches_title: لا شيء يتطابق
+      no_matches_description: حاول مسح فلتر أو البحث.
+      col_name: الاسم
+      col_amount: المبلغ
+      col_next: موعد التقديم التالي
+      col_actions: الإجراءات المتخذة
+      monthly_equivalent: '%{amount}/شهر'
+      types:
+        bill: بيل
+        subscription: الاشتراك
+        installment: خطة القسط
+        income: الدخل
+        transfer: تحويل
+        other: نفقات أخرى
+    show:
+      edit: تحرير فاتورة
+    index:
+      left_to_pay: تُرك للدفع
+      paid_so_far: المدفوع حتى الآن
+      hero_past_due: '%{amount} الماضي بسبب'
+      hero_next_seven: '%{amount} من المقرر في الأيام السبعة المقبلة'
+      add_bill: فاتورة جديدة
+      add_income: إيرادات جديدة
+      review_with_ai: مراجعة مع AI
+      detected_review:
+        one: لقد وجدنا 1 دفعة متكررة في معاملاتك. تحقق من ذلك حتى تتطابق المجاميع هنا مع ما تدفعه بالفعل.
+        other: لقد وجدنا %{count} المدفوعات المتكررة في المعاملات الخاصة بك. تحقق منها حتى تتطابق المجاميع هنا مع ما تدفعه بالفعل.
+        zero: لقد وجدنا %{count} المدفوعات المتكررة في المعاملات الخاصة بك. تحقق منها حتى تتطابق المجاميع هنا مع ما تدفعه بالفعل.
+        two: لقد وجدنا %{count} المدفوعات المتكررة في المعاملات الخاصة بك. تحقق منها حتى تتطابق المجاميع هنا مع ما تدفعه بالفعل.
+        few: لقد وجدنا %{count} المدفوعات المتكررة في المعاملات الخاصة بك. تحقق منها حتى تتطابق المجاميع هنا مع ما تدفعه بالفعل.
+        many: لقد وجدنا %{count} المدفوعات المتكررة في المعاملات الخاصة بك. تحقق منها حتى تتطابق المجاميع هنا مع ما تدفعه بالفعل.
+      detected_review_action: استعراض لهم
+      notices_heading: التغييرات
+      needs_review: استعراض الاحتياجات
+      notice_trial: '%{name}تنتهي محاكمة  ⁇  %{date}'
+      notice_renewal: '%{name} يجدد %{date}'
+      notice_price: '%{name} تغير السعر: %{from} → %{to} (%{percent})'
+      notices_routine:
+        one: 1 تغيير أصغر
+        other: '%{count} تغييرات أصغر'
+        zero: '%{count} تغييرات أصغر'
+        two: '%{count} تغييرات أصغر'
+        few: '%{count} تغييرات أصغر'
+        many: '%{count} تغييرات أصغر'
+      suggestion_line: '%{entry} يبدو وكأنه دفع من %{bill}'
+      suggestion_unknown_entry: صفقة واحدة
+      confidence: '%{percent}% match'
+      accept: تطبيق
+      reject: ليس هذا القانون
+      title: الفواتير
+      summary_label: يحل موعد تقديمه هذا الشهر
+      summary_count:
+        one: 1 فاتورة مستحقة
+        other: '%{count} الفواتير المستحقة'
+        zero: '%{count} الفواتير المستحقة'
+        two: '%{count} الفواتير المستحقة'
+        few: '%{count} الفواتير المستحقة'
+        many: '%{count} الفواتير المستحقة'
+      summary_needs_action:
+        one: 1 يحتاج إليك
+        other: '%{count} أحتاجك'
+        zero: '%{count} أحتاجك'
+        two: '%{count} أحتاجك'
+        few: '%{count} أحتاجك'
+        many: '%{count} أحتاجك'
+      all_automatic: كل شيء على الدفع التلقائي
+      recurring_label: الالتزام المتكرر
+      recurring_monthly: '%{amount} شهرياً'
+      recurring_annual: '%{amount} في السنة'
+      unconvertible:
+        one: لا يتم تضمين فاتورة 1 ، لا يوجد سعر صرف متاح
+        other: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        zero: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        two: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        few: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+        many: '%{count} لا يتم تضمين الفواتير ، لا يوجد سعر صرف متاح'
+      overdue: تأخر موعد تقديمه
+      needs_attention: يحتاج إلى عناية
+      attention_overdue_total: '%{amount} تأخر'
+      this_month: هذا الشهر
+      later: بعد هذا الشهر
+      paid_this_month: مدفوع هذا الشهر
+      dormant: معطل
+      kpi_remaining: متبقي هذا الشهر
+      kpi_paid: مدفوع هذا الشهر
+      kpi_next_seven: موعد التسليم 7 أيام
+      kpi_past_due: تاريخ الاستحقاق
+      paid_count:
+        one: تسوية 1 فاتورة
+        other: '%{count} الفواتير التي تمت تسويتها'
+        zero: '%{count} الفواتير التي تمت تسويتها'
+        two: '%{count} الفواتير التي تمت تسويتها'
+        few: '%{count} الفواتير التي تمت تسويتها'
+        many: '%{count} الفواتير التي تمت تسويتها'
+      needs_action_count:
+        one: 1 يحتاج إليك
+        other: '%{count} أحتاجك'
+        zero: '%{count} أحتاجك'
+        two: '%{count} أحتاجك'
+        few: '%{count} أحتاجك'
+        many: '%{count} أحتاجك'
+      empty:
+        title: لا فواتير حتى الآن
+        description: الفواتير هي النفقات المتكررة الخاصة بك. بالتأكيد يجد لهم تلقائيا من تاريخ المعاملات الخاصة بك، ويمكنك إضافة رابط الدفع لكل واحد حتى تتمكن من دفع مباشرة من هنا.
+        action: البحث عن المعاملات المتكررة
+        no_history_description: لا معاملات حتى الآن. قم بتوصيل حساب أو سجل استيراد وسوف تجد بالتأكيد فواتيرك تلقائيا، أو إضافة واحدة باليد.

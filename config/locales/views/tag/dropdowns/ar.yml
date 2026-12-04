@@ -1,0 +1,8 @@
+ar:
+  tag:
+    dropdowns:
+      show:
+        empty: لا توجد علامات حتى الآن
+        manage: أدِر العلامات
+        no_tags: لا توجد علامات
+        search_placeholder: بحث

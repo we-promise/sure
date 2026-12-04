@@ -1,0 +1,78 @@
+ar:
+  categories:
+    bootstrap:
+      success: الفئات الافتراضية التي تم إنشاؤها بنجاح
+    locked: الفئات مقفلة. افتحها لإضافة فئة جديدة.
+    toggle_lock:
+      locked: الفئات مقفلة
+      unlocked: الفئات مقفلة
+    category:
+      delete: احذف الفئة
+      edit: تحرير الفئة
+    create:
+      success: تم إنشاء الفئة بنجاح
+    destroy:
+      success: تم حذف الفئة بنجاح
+    edit:
+      edit: تحرير الفئة
+    form:
+      placeholder: اسم الفئة
+      name_label: الاسم
+      unassigned: (غير موقعة)
+      parent_category_label: فئة الوالدين (اختياري)
+      trigger_label: اختر اللون والرمز
+      color: اللون
+      icon: الأيقونة
+      auto_adjust: ضبط تلقائي.
+      poor_contrast: التباين الفقراء ، واختيار لون أغمق أو
+    destroy_all:
+      success: حذف جميع الفئات
+    index:
+      bootstrap: استخدام الافتراضيات (موصى به)
+      categories: الفئات
+      categories_expenses: فئات النفقات
+      categories_incomes: فئات الإيرادات
+      delete_all: احذف الكل
+      empty: لم يتم العثور على فئات
+      lock_categories: إنشاء فئة قفل
+      locked_message: إنشاء الفئة مقفل. لا يزال بإمكان الواردات والمزامنة المصرفية إضافة فئات.
+      merge: دمج الفئات
+      new: الفئة الجديدة
+      unlock_categories: فتح إنشاء فئة
+    merge:
+      title: دمج الفئات
+      description: حدد فئة مستهدفة والفئات التي سيتم دمجها فيها. سوف تتحرك مطابقة المعاملات وخطوط الميزانية إلى الهدف.
+      target_label: دمج في (الهدف)
+      select_target: اختر الفئة المستهدفة...
+      sources_label: الفئات للدمج
+      sources_hint: سيتم حذف الفئات المحددة بعد انتقال معاملاتها وخطوط الميزانية إلى الهدف. لا تحدد الهدف كمصدر.
+      submit: دمج مُنتقى
+    new:
+      new_category: الفئة الجديدة
+    perform_merge:
+      success:
+        one: اندمجت بنجاح %{count} الفئة
+        other: اندمجت بنجاح %{count} الفئات
+        zero: اندمجت بنجاح %{count} الفئات
+        two: اندمجت بنجاح %{count} الفئات
+        few: اندمجت بنجاح %{count} الفئات
+        many: اندمجت بنجاح %{count} الفئات
+      no_categories_selected: لم يتم اختيار فئات للدمج
+      target_not_found: لم يتم العثور على الفئة المستهدفة
+      invalid_categories: فئات غير صحيحة مختارة
+      target_selected_as_source: اختر فئات مختلفة للهدف والمصادر.
+    update:
+      success: تم تحديث الفئة بنجاح
+    virtual:
+      transfer: تحويل
+      payment: الدفع
+      trade: صفقة
+  category:
+    dropdowns:
+      show:
+        bootstrap: توليد افتراضي فئات
+        empty: لم يتم العثور على فئات
+        match_transfer: تحويل المباراة / الدفع
+        one_time: مرة واحدة %{type}
+        income: الإيرادات
+        expense: نفقات

@@ -1,0 +1,337 @@
+ar:
+  sophtron_items:
+    defaults:
+      name: اتصال سوفترون
+    new:
+      title: الاتصال سوفترون
+      user_id: المستخدم ID
+      user_id_placeholder: لصق المستخدم سوفترون الخاص بك ID
+      access_key: مفتاح الوصول
+      access_key_placeholder: لصق مفتاح الوصول سوفترون الخاص بك
+      connect: الاتصال
+      cancel: إلغاء
+    create:
+      success: تم إنشاء اتصال سوفترون بنجاح
+    destroy:
+      success: تمت إزالة اتصال Sophtron
+    update:
+      success: تم تحديث اتصال سوفترون بنجاح! يتم إعادة ربط حساباتك.
+      errors:
+        blank_user_id: الرجاء إدخال مستخدم سوفترون ID.
+        invalid_user_id: مستخدم غير صالح ID. يرجى التحقق من أنك نسخت المستخدم الكامل ID من (سوفترون)
+        user_id_compromised: 'المستخدم : ID قد تكون مخترقة أو منتهية الصلاحية أو مستخدمة بالفعل. يرجى إنشاء واحدة جديدة.'
+        blank_access_key: الرجاء إدخال مفتاح الوصول Sophtron.
+        invalid_access_key: مفتاح الوصول غير صالح. يرجى التحقق من أنك نسخت مفتاح الوصول الكامل من سوفترون.
+        access_key_compromised: قد يكون مفتاح الوصول معرّضاً للخطر أو منتهياً الصلاحية أو مستخدماً بالفعل. يرجى إنشاء واحد جديد.
+        update_failed: 'فشل تحديث الاتصال: %{message}'
+        unexpected: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى أو الاتصال بالدعم.
+    edit:
+      user_id:
+        label: 'سوفترون المستخدم ID:'
+        placeholder: لصق المستخدم سوفترون الخاص بك ID هنا...
+        help_text: 'المستخدم : ID يجب أن تكون سلسلة طويلة تبدأ بالأحرف والأرقام.'
+      access_key:
+        label: 'مفتاح الوصول Sophtron:'
+        placeholder: الصق مفتاح الوصول Sophtron الخاص بك هنا ...
+        help_text: يجب أن يكون مفتاح الوصول سلسلة طويلة تبدأ بالأحرف والأرقام
+    index:
+      title: اتصالات سوفترون
+    loading:
+      loading_message: جاري تحميل حسابات Sophtron...
+      loading_title: التحميل
+    link_accounts:
+      all_already_linked:
+        one: الحساب المختار (%{names}(تم الربط بالفعل)
+        other: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        zero: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        two: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        few: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        many: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+      api_error: API خطأ في الاتصال
+      invalid_account_names:
+        one: لا يمكن ربط الحساب باسم فارغ
+        other: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        zero: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        two: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        few: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        many: لا يمكن الربط %{count} حسابات بأسماء فارغة
+      link_failed: فشل في ربط الحسابات
+      no_accounts_selected: يرجى اختيار حساب واحد على الأقل
+      partial_invalid: تم الربط بنجاح %{created_count} الحساب (الحسابات) ، %{already_linked_count} كانت مرتبطة بالفعل، %{invalid_count} حسابات لها أسماء غير صالحة
+      partial_success: 'تم الربط بنجاح %{created_count} الحساب (الحسابات). %{already_linked_count} تم ربط الحساب (الحسابات) بالفعل: %{already_linked_names}'
+      success:
+        one: تم الربط بنجاح %{count} الحساب
+        other: تم الربط بنجاح %{count} الحسابات
+        zero: تم الربط بنجاح %{count} الحسابات
+        two: تم الربط بنجاح %{count} الحسابات
+        few: تم الربط بنجاح %{count} الحسابات
+        many: تم الربط بنجاح %{count} الحسابات
+      no_credentials_configured: يرجى تكوين سوفترون الخاص بك API المستخدم ID الوصول إلى المفتاح أولاً في إعدادات المزود.
+      no_accounts_found: لم يتم العثور على حسابات. يرجى التحقق من حسابك API تهيئة المفتاح.
+      no_access_key: لم يتم تكوين مفتاح Sophtron Access. من فضلك قم بتكوينه في الإعدادات.
+      no_user_id: سوفترون المستخدم ID لم يتم تكوينه. من فضلك قم بتكوينه في الإعدادات.
+      no_institution_connected: يرجى ربط مؤسسة مصرفية مع سوفترون أولا.
+    connect:
+      cancel: إلغاء
+      captcha: كابتشا
+      connect: الاتصال
+      institution_search_label: المؤسسة
+      institution_search_placeholder: البحث عن طريق اسم البنك
+      no_institutions: لا توجد مؤسسات مطابقة.
+      password: كلمة المرور
+      search: بحث
+      search_too_short: أدخل حرفين على الأقل للبحث.
+      title: معهد الاتصال سوفترون
+      username: اسم المستخدم
+    connect_institution:
+      api_error: 'فشل اتصال Sophtron: %{message}'
+      missing_parameters: حدد مؤسسة وأدخل بيانات اعتماد تسجيل الدخول إلى البنك.
+    connection_status:
+      api_error: 'API خطأ اتصال: %{message}'
+      attempt: محاولة %{attempt} بل... %{max}
+      check_again: تحقق مرة أخرى
+      failed: لم يتمكن سوفترون من إكمال اتصال المؤسسة هذا.
+      failed_timeout: انتهى وقت Sophtron بينما كانت المؤسسة تكمل تسجيل الدخول.
+      timeout: لم ينه سوفترون الاتصال في الوقت المتوقع. يمكنك التحقق مرة أخرى، أو محاولة إعادة الاتصال في وقت لاحق.
+      title: ربط سوفترون
+      waiting: (سوفترون) لا يزال يتصل بمؤسستك
+    mfa:
+      captcha: نص Captcha
+      captcha_alt: سوفترون كابتشا
+      phone_confirmed: أكدت بواسطة الهاتف
+      submit: إرسال
+      title: التحقق سوفترون
+      token: رمز التحقق
+    submit_mfa:
+      api_error: 'فشل التحقق: %{message}'
+      invalid_security_answers: الإجابات الأمنية مفقودة أو طويلة جدا.
+      unknown_challenge: خطوة التحقق من Sophtron غير معروفة.
+    sophtron_item:
+      accounts_need_setup: الحسابات تحتاج إلى إعداد
+      automatic_sync: استخدم المزامنة التلقائية
+      delete: احذف الاتصال
+      deletion_in_progress: جاري الحذف...
+      error: خطأ
+      no_accounts_description: هذا الاتصال لا يوجد لديه حسابات مرتبطة حتى الآن.
+      no_accounts_title: لا توجد حسابات
+      manual_sync: مزامنة يدوية
+      manual_sync_action: تتطلب مزامنة يدوية
+      manual_sync_action_for: تتطلب مزامنة يدوية لـ %{institution}
+      automatic_sync_for: استخدم المزامنة التلقائية لـ %{institution}
+      setup_action: إعداد حسابات جديدة
+      setup_description: '%{linked} بل... %{total} الحسابات المرتبطة. اختر أنواع الحسابات لحسابات سوفترون المستوردة حديثا.'
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      status: مزامن %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} منذ  ⁇  %{summary}
+      sync_now: مزامنة الآن
+      syncing: مزامنة...
+      total: المجموع
+      unlinked: غير مرتبط
+    preload_accounts:
+      preload_accounts: حسابات التحميل المسبق
+      api_error: API خطأ في الاتصال
+      unexpected_error: حدث خطأ غير متوقع
+      no_credentials_configured: يرجى تكوين سوفترون الخاص بك API المستخدم ID الوصول إلى المفتاح أولاً في إعدادات المزود.
+      no_accounts_found: لم يتم العثور على حسابات. يرجى التحقق من حسابك API تهيئة المفتاح.
+      no_access_key: لم يتم تكوين مفتاح Sophtron Access. من فضلك قم بتكوينه في الإعدادات.
+      no_user_id: سوفترون المستخدم ID لم يتم تكوينه. من فضلك قم بتكوينه في الإعدادات.
+    select_accounts:
+      accounts_selected: الحسابات المختارة
+      api_error: API خطأ في الاتصال
+      unexpected_error: حدث خطأ غير متوقع
+      cancel: إلغاء
+      configure_name_in_sophtron: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في سوفترون
+      description: حدد الحسابات التي تريد ربطها بك %{product_name} الحساب.
+      link_accounts: ربط الحسابات المحددة
+      no_accounts_found: لم يتم العثور على حسابات. يرجى التحقق من حسابك API تهيئة المفتاح.
+      no_access_key: لم يتم تكوين مفتاح Sophtron Access. من فضلك قم بتكوينه في الإعدادات.
+      no_user_id: سوفترون المستخدم ID لم يتم تكوينه. من فضلك قم بتكوينه في الإعدادات.
+      no_credentials_configured: يرجى تكوين سوفترون الخاص بك API المستخدم ID الوصول إلى المفتاح أولاً في إعدادات المزود.
+      no_institution_connected: يرجى ربط مؤسسة مصرفية مع سوفترون أولا.
+      no_name_placeholder: (بدون اسم)
+      title: اختر حسابات سوفترون
+    select_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      all_accounts_already_linked: جميع حسابات سوفترون مرتبطة بالفعل
+      api_error: API خطأ في الاتصال
+      cancel: إلغاء
+      configure_name_in_sophtron: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في سوفترون
+      description: اختر حساب سوفترون لربطه بهذا الحساب. ستتم مزامنة المعاملات وحذفها تلقائيًا.
+      link_account: حساب الرابط
+      no_account_specified: لا يوجد حساب محدد
+      no_accounts_found: لم يتم العثور على حسابات سوفترون. يرجى التحقق من حسابك API تهيئة المفتاح.
+      no_access_key: لم يتم تكوين مفتاح Sophtron Access. من فضلك قم بتكوينه في الإعدادات.
+      no_user_id: سوفترون المستخدم ID لم يتم تكوينه. من فضلك قم بتكوينه في الإعدادات.
+      no_institution_connected: يرجى ربط مؤسسة مصرفية مع سوفترون أولا.
+      no_name_placeholder: (بدون اسم)
+      title: رابط الرابط %{account_name} بواسطة Sophtron
+      unexpected_error: حدث خطأ غير متوقع
+    link_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      api_error: API خطأ في الاتصال
+      unexpected_error: حدث خطأ غير متوقع
+      invalid_account_name: لا يمكن ربط الحساب باسم فارغ
+      sophtron_account_already_linked: هذا الحساب مرتبط بالفعل بحساب آخر
+      sophtron_account_not_found: لم يتم العثور على حساب Sophtron
+      missing_parameters: البارامترات المطلوبة المفقودة
+      no_institution_connected: يرجى ربط مؤسسة مصرفية مع سوفترون أولا.
+      success: تم الربط بنجاح %{account_name} بواسطة Sophtron
+    setup_accounts:
+      account_type_label: 'نوع الحساب:'
+      all_accounts_linked: جميع حساباتك في سوفترون قد تم إعدادها بالفعل
+      api_error: API خطأ في الاتصال
+      unexpected_error: حدث خطأ غير متوقع
+      fetch_failed: فشل في جلب الحسابات
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      no_access_key: لم يتم تكوين مفتاح Sophtron Access. يرجى التحقق من إعدادات الاتصال.
+      no_user_id: سوفترون المستخدم ID لم يتم تكوينه. يرجى التحقق من إعدادات الاتصال.
+      no_institution_connected: مؤسسة سوفترون ليست متصلة بعد.
+      account_types:
+        skip: تخطي هذا الحساب
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        investment: حساب الاستثمار
+        loan: القرض أو الرهن العقاري
+        other_asset: أصول أخرى
+      subtype_labels:
+        depository: 'نوع الحساب الفرعي:'
+        credit_card: ''
+        investment: 'نوع الاستثمار:'
+        loan: 'نوع القرض:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: سيتم إعداد بطاقات الائتمان تلقائيا كحسابات بطاقات الائتمان.
+        other_asset: لا توجد خيارات إضافية مطلوبة للأصول الأخرى.
+      balance: الرصيد
+      cancel: إلغاء
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب سوفترون:'
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      historical_data_range: 'نطاق البيانات التاريخية:'
+      subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      sync_start_date_help: حدد المسافة التي تريد مزامنة سجل المعاملات بها. الحد الأقصى 3 سنوات من التاريخ متاح.
+      sync_start_date_label: 'ابدأ مزامنة المعاملات من:'
+      title: إعداد حسابات سوفترون الخاصة بك
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. لم يتم إنشاء أي حسابات.
+      creation_failed: فشل في إنشاء حسابات
+      api_error: API خطأ في الاتصال
+      unexpected_error: حدث خطأ غير متوقع
+      no_accounts: لا توجد حسابات لإعدادها.
+      success: تم إنشاؤها بنجاح %{count} الحساب (الحسابات).
+    sync:
+      already_running: المزامنة اليدوية لـ Sophtron قيد التنفيذ بالفعل.
+      api_error: 'فشل المزامنة اليدوية لـ Sophtron: %{message}'
+      failed: فشل المزامنة اليدوية لـ Sophtron
+      no_linked_accounts: هذه المؤسسة سوفترون ليس لديها أي حسابات مرتبطة لمزامنة.
+      processing_failed: المزامنة اليدوية لـ Sophtron لا يمكن معالجة المعاملات المحدثة.
+      success: بدأ المزامنة
+    toggle_manual_sync:
+      success_disabled: سوف تتم مزامنة مؤسسة سوفترون تلقائيا.
+      success_enabled: مؤسسة سوفترون تتطلب الآن مزامنة يدوية.
+    manual_sync_complete:
+      close: إغلاق
+      description: سيتم الانتهاء من تحديث أرصدة الحسابات في الخلفية.
+      message: تم تنزيل المعاملات بعد التحقق من Sophtron.
+      title: Sophtron مزامنة بدأت
+    sophtron_setup_required:
+      title: إعداد Sophtron مطلوب
+      message: 'لإكمال إعداد اتصال Sophtron الخاص بك ، يرجى الانتقال إلى صفحة إعدادات المزود واتباع التعليمات لتفويض وتكوين اتصال Softron الخاص.
+
+        '
+      go_to_provider_settings: اذهب إلى إعدادات المزود
+      heading: المستخدم ID مفتاح الوصول غير مُهيّأ
+      description: قبل أن تتمكن من ربط حسابات سوفترون، تحتاج إلى تكوين المستخدم سوفترون الخاص بك ID ومفتاح الوصول.
+      setup_steps_title: 'خطوات الإعداد:'
+      step_1_html: اذهب إلى <strong>الإعدادات  ⁇  مزودي مزامنة البنك</strong>
+      step_2_html: ابحث عن <strong>سوفترون</strong> الباب
+      step_3_html: أدخل مستخدم سوفترون الخاص بك ID ومفتاح الوصول
+      step_4: العودة إلى هنا لربط حساباتك
+    api_error:
+      title: خطأ اتصال Sophtron
+      unable_to_connect: غير قادر على الاتصال بـ Sophtron
+      institution_unable_to_connect: غير قادر على الاتصال بالمؤسسة
+      common_issues_title: 'القضايا المشتركة:'
+      incorrect_user_id: 'المستخدم غير صحيح ID: تحقق من المستخدم الخاص بك ID في إعدادات المزود'
+      invalid_access_key: 'مفتاح الوصول غير الصحيح: تحقق من مفتاح الوصول في إعدادات المزود'
+      expired_credentials: 'وثائق التفويض المنتهية الصلاحية: توليد مستخدم جديد ID مفتاح الوصول من Sophtron'
+      network_issue: 'مشكلة الشبكة: تحقق من اتصال الإنترنت الخاص بك'
+      service_down: 'الخدمات المقدمة: سوفترون API قد تكون غير متوفرة مؤقتا'
+      bad_credentials: 'بيانات اعتماد البنك: تحقق من صحة اسم المستخدم وكلمة المرور'
+      verification_code: 'رمز التحقق: تأكد من إدخال أحدث رمز قبل انتهاء صلاحيته'
+      institution_timeout: 'مهلة المؤسسة: لم تنته صفحة تسجيل دخول البنك في الوقت المناسب'
+      unsupported_mfa: 'MFA الدعم: قد لا يدعم سوفترون تدفق التحقق الحالي لهذه المؤسسة'
+      check_provider_settings: تحقق من إعدادات المزود
+      try_again: حاول الاتصال مرة أخرى
+    select_option: اختر %{type}
+    subtype: نوع فرعي
+    type: نوع
+    sophtron_panel:
+      setup_instructions_title: 'تعليمات الإعداد:'
+      setup_instructions:
+        step_1_html: زيارة <a href="%{url}" target="_blank" rel="noopener noreferrer" class="link">سوفترون</a> للحصول على الخاص بك API وثائق التفويض
+        step_2: نسخ المستخدم الخاص بك ID ومفتاح الوصول من إعدادات حساب سوفترون الخاص بك
+        step_3: الصق بيانات الاعتماد أدناه وانقر فوق حفظ؛ بالتأكيد سوف إنشاء أو إعادة استخدام عميل سوفترون الخاص بك ID تلقائيا
+      field_descriptions_title: 'الأوصاف الميدانية:'
+      field_descriptions:
+        user_id_html: <strong>المستخدم ID:</strong> مستخدم سوفترون الخاص بك ID اعتماد الاعتماد
+        access_key_html: <strong>مفتاح الوصول:</strong> Sophtron الوصول إلى مفتاح الاعتماد
+        base_url_html: <strong>قاعدة URL:</strong> ذا سوفترون API نقطة النهاية URLعادة، https://api.sophtron.com/api
+      fields:
+        user_id:
+          label: المستخدم ID
+          placeholder_new: لصق المستخدم سوفترون الخاص بك ID
+          placeholder_edit: ••••••••
+        access_key:
+          label: مفتاح الوصول
+          placeholder_new: لصق مفتاح الوصول سوفترون الخاص بك
+          placeholder_edit: ••••••••
+        base_url:
+          label: قاعدة URL
+          placeholder: https://api.sophtron.com/api
+      save: احفظ التكوين
+      update: تكوين التحديث
+    syncer:
+      manual_sync_required: مطلوب مزامنة Sophtron اليدوية لهذه المؤسسة ؛ تخطي تلك الحسابات أثناء المزامنة الآلية.
+      importing_accounts: استيراد الحسابات من Sophtron ...
+      checking_account_configuration: جاري التحقق من إعدادات الحساب...
+      accounts_need_setup: '%{count} الحساب (الحسابات) بحاجة إلى إعداد'
+      processing_transactions: معالجة المعاملات للحسابات المرتبطة ...
+      calculating_balances: حساب أرصدة الحسابات المرتبطة...
+    sophtron_entry:
+      processor:
+        unknown_transaction: معاملة غير معروفة
+    render_connection_timeout:
+      timeout: انتهى وقت الاتصال. من فضلك حاول مرة أخرى.
+    redirect_after_account_link:
+      invalid_account_names:
+        one: لا يمكن الربط %{count} حساب مع اسم فارغ
+        other: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        zero: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        two: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        few: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        many: لا يمكن الربط %{count} حسابات بأسماء فارغة
+      partial_invalid: لينكد %{created_count} الحساب (الحسابات). %{already_linked_count} مرتبطة بالفعل، %{invalid_count} أسماء غير صالحة.
+      partial_success: لينكد %{created_count} الحساب (الحسابات). %{already_linked_count} تم ربط الحسابات بالفعل.
+      success:
+        one: تم الربط بنجاح %{count} الحساب.
+        other: تم الربط بنجاح %{count} الحسابات.
+        zero: تم الربط بنجاح %{count} الحسابات.
+        two: تم الربط بنجاح %{count} الحسابات.
+        few: تم الربط بنجاح %{count} الحسابات.
+        many: تم الربط بنجاح %{count} الحسابات.
+      all_already_linked:
+        one: الحساب المحدد مرتبط بالفعل
+        other: الكل %{count} الحسابات المحددة مرتبطة بالفعل
+        zero: الكل %{count} الحسابات المحددة مرتبطة بالفعل
+        two: الكل %{count} الحسابات المحددة مرتبطة بالفعل
+        few: الكل %{count} الحسابات المحددة مرتبطة بالفعل
+        many: الكل %{count} الحسابات المحددة مرتبطة بالفعل
+      link_failed: فشل في ربط الحسابات
+    start_manual_sync:
+      already_running: المزامنة قيد التنفيذ بالفعل.
+      no_linked_accounts: لا توجد حسابات مرتبطة متاحة للمزامنة.
+      api_error: 'API خطأ: %{message}'
+    start_manual_sync_for_account:
+      failed: فشل مزامنة الحساب

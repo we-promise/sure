@@ -1,0 +1,255 @@
+ar:
+  indexa_capital_items:
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      synced:
+        one: '%{count} تمت مزامنة الحساب'
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      synced_with_setup: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      count:
+        one: '%{count} مؤسسة'
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+    errors:
+      provider_not_configured: لم يتم تكوين مزود IndexaCapital
+    sync:
+      status:
+        importing: استيراد الحسابات من IndexaCapital...
+        processing: تجهيز المقتنيات والأنشطة...
+        calculating: '...حساب الأرصدة'
+        importing_data: استيراد بيانات الحساب...
+        checking_setup: جاري التحقق من إعدادات الحساب...
+        needs_setup: '%{count} الحسابات تحتاج إلى إعداد...'
+      success: بدأ المزامنة
+    panel:
+      setup_instructions: 'تعليمات الإعداد:'
+      step_1: تفضل بزيارة لوحة معلومات Indexa Capital لإنشاء قراءة للقراءة فقط API رمز مميز
+      step_2: لصق الخاص بك API الرمز المميز أدناه وانقر فوق حفظ
+      step_3: بعد اتصال ناجح، انتقل إلى علامة التبويب الحسابات لإعداد حسابات جديدة
+      field_descriptions: 'الأوصاف الميدانية:'
+      optional: (اختياري)
+      required: (مطلوب)
+      optional_with_default: (اختياري، الافتراضيات ل %{default_value})
+      alternative_auth: أو استخدم مصادقة اسم المستخدم / كلمة المرور بدلاً من ذلك ...
+      save_button: احفظ التكوين
+      update_button: تكوين التحديث
+      fields:
+        api_token:
+          label: API توكن
+          description: للقراءة فقط. API رمز مميز من لوحة معلومات Indexa Capital
+          placeholder_new: لصق الخاص بك API رمز هنا
+          placeholder_update: أدخل جديد API رمز مميز للتحديث
+        username:
+          label: اسم المستخدم
+          description: اسم المستخدم الخاص بك Indexa Capital / البريد الإلكتروني
+          placeholder_new: ألصق اسم المستخدم هنا
+          placeholder_update: أدخل اسم مستخدم جديد للتحديث
+        document:
+          label: الوثيقة ID
+          description: وثيقة Indexa Capital/ID
+          placeholder_new: ألصق المستند ID هنا
+          placeholder_update: أدخل مستند جديد ID للتحديث
+        password:
+          label: كلمة المرور
+          description: كلمة مرور Indexa Capital الخاصة بك
+          placeholder_new: ألصق كلمة المرور هنا
+          placeholder_update: أدخل كلمة مرور جديدة للتحديث
+    create:
+      success: تم إنشاء اتصال IndexaCapital بنجاح
+    update:
+      success: تم تحديث اتصال IndexaCapital
+    destroy:
+      success: تمت إزالة اتصال IndexaCapital
+    index:
+      title: IndexaCapital اتصالات
+    loading:
+      loading_message: تحميل حسابات IndexaCapital...
+      loading_title: التحميل
+    link_accounts:
+      all_already_linked:
+        one: الحساب المختار (%{names}(تم الربط بالفعل)
+        other: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        zero: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        two: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        few: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        many: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+      api_error: 'API خطأ: %{message}'
+      invalid_account_names:
+        one: لا يمكن ربط الحساب باسم فارغ
+        other: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        zero: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        two: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        few: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        many: لا يمكن الربط %{count} حسابات بأسماء فارغة
+      link_failed: فشل في ربط الحسابات
+      no_accounts_selected: يرجى اختيار حساب واحد على الأقل
+      no_api_key: لم يتم العثور على بيانات اعتماد IndexaCapital. يرجى تكوينها في إعدادات المزود.
+      partial_invalid: تم الربط بنجاح %{created_count} الحساب (الحسابات) ، %{already_linked_count} كانت مرتبطة بالفعل، %{invalid_count} حسابات لها أسماء غير صالحة
+      partial_success: 'تم الربط بنجاح %{created_count} الحساب (الحسابات). %{already_linked_count} تم ربط الحساب (الحسابات) بالفعل: %{already_linked_names}'
+      success:
+        one: تم الربط بنجاح %{count} الحساب
+        other: تم الربط بنجاح %{count} الحسابات
+        zero: تم الربط بنجاح %{count} الحسابات
+        two: تم الربط بنجاح %{count} الحسابات
+        few: تم الربط بنجاح %{count} الحسابات
+        many: تم الربط بنجاح %{count} الحسابات
+    indexa_capital_item:
+      accounts_need_setup: الحسابات تحتاج إلى إعداد
+      delete: احذف الاتصال
+      deletion_in_progress: جاري الحذف...
+      error: خطأ
+      more_accounts_available:
+        one: '%{count} المزيد من الحسابات المتاحة'
+        other: '%{count} المزيد من الحسابات المتاحة'
+        zero: '%{count} المزيد من الحسابات المتاحة'
+        two: '%{count} المزيد من الحسابات المتاحة'
+        few: '%{count} المزيد من الحسابات المتاحة'
+        many: '%{count} المزيد من الحسابات المتاحة'
+      no_accounts_description: هذا الاتصال لا يوجد لديه حسابات مرتبطة حتى الآن.
+      no_accounts_title: لا توجد حسابات
+      provider_name: IndexaCapital مؤشر رأس المال
+      requires_update: يحتاج الاتصال التحديث
+      setup_action: إعداد حسابات جديدة
+      setup_description: '%{linked} بل... %{total} الحسابات المرتبطة. اختر أنواع الحسابات لحساباتك في IndexaCapital المستوردة حديثاً.'
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      status: مزامن %{timestamp} قبل ⁇  %{summary}
+      status_never: لم تتم مزامنته أبداً
+      syncing: مزامنة...
+      total: المجموع
+      unlinked: غير مرتبط
+      update_credentials: تحديث بيانات الاعتماد
+    select_accounts:
+      accounts_selected: الحسابات المختارة
+      api_error: 'API خطأ: %{message}'
+      cancel: إلغاء
+      configure_name_in_provider: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في IndexaCapital
+      description: حدد الحسابات التي تريد ربطها بك %{product_name} الحساب.
+      link_accounts: ربط الحسابات المحددة
+      no_accounts_found: لا توجد حسابات. يرجى التحقق من بيانات اعتماد Indexacapital الخاصة بك.
+      no_api_key: لم يتم تكوين بيانات اعتماد IndexaCapital. من فضلك قم بتكوينها في الإعدادات.
+      no_credentials_configured: يرجى تكوين بيانات اعتماد IndexaCapital الخاصة بك أولاً في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      title: اختر IndexaCapital الحسابات
+    select_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      all_accounts_already_linked: جميع حسابات IndexaCapital مرتبطة بالفعل
+      api_error: 'API خطأ: %{message}'
+      balance_label: 'الرصيد:'
+      cancel: إلغاء
+      cancel_button: إلغاء
+      configure_name_in_provider: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في IndexaCapital
+      connect_hint: قم بتوصيل حساب IndexaCapital لتمكين المزامنة التلقائية.
+      description: اختر حساب IndexaCapital لربطه بهذا الحساب. ستتم مزامنة المعاملات وحذفها تلقائيًا.
+      header: رابط مع IndexaCapital
+      link_account: حساب الرابط
+      link_button: اربط هذا الحساب
+      linking_to: 'ربط إلى:'
+      no_account_specified: لا يوجد حساب محدد
+      no_accounts: لم يتم العثور على حسابات IndexaCapital غير مرتبطة.
+      no_accounts_found: لم يتم العثور على حسابات IndexaCapital. يرجى التحقق من بيانات الاعتماد الخاصة بك.
+      no_api_key: لم يتم تكوين بيانات اعتماد IndexaCapital. من فضلك قم بتكوينها في الإعدادات.
+      no_credentials_configured: يرجى تكوين بيانات اعتماد IndexaCapital الخاصة بك أولاً في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      settings_link: اذهب إلى إعدادات المزود
+      subtitle: اختر حساب IndexaCapital
+      title: رابط الرابط %{account_name} باستخدام IndexaCapital
+    link_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      api_error: 'API خطأ: %{message}'
+      invalid_account_name: لا يمكن ربط الحساب باسم فارغ
+      provider_account_already_linked: هذا الحساب مرتبط بالفعل بحساب آخر.
+      provider_account_not_found: لم يتم العثور على حساب IndexaCapital
+      missing_parameters: البارامترات المطلوبة المفقودة
+      no_api_key: لم يتم العثور على بيانات اعتماد IndexaCapital. يرجى تكوينها في إعدادات المزود.
+      success: تم الربط بنجاح %{account_name} باستخدام IndexaCapital
+    setup_accounts:
+      account_type_label: 'نوع الحساب:'
+      accounts_count:
+        one: '%{count} الحساب متاح'
+        other: '%{count} الحسابات المتاحة'
+        zero: '%{count} الحسابات المتاحة'
+        two: '%{count} الحسابات المتاحة'
+        few: '%{count} الحسابات المتاحة'
+        many: '%{count} الحسابات المتاحة'
+      all_accounts_linked: لقد تم بالفعل إعداد جميع حسابات Indexacapital الخاصة بك.
+      api_error: 'API خطأ: %{message}'
+      creating: إنشاء حسابات...
+      fetch_failed: فشل في جلب الحسابات
+      import_selected: استيراد الحسابات المحددة
+      instructions: حدد الحسابات التي تريد استيرادها من IndexaCapital. يمكنك اختيار حسابات متعددة.
+      skip_notice: 'يتم تخطي الحسابات غير المحددة: بالتأكيد يتوقف عن جلبها حتى تقوم بربطها بحساب.'
+      no_accounts: لم يتم العثور على حسابات غير مرتبطة من هذا الاتصال IndexaCapital.
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      no_api_key: لم يتم تكوين بيانات اعتماد IndexaCapital. يرجى التحقق من إعدادات الاتصال الخاصة بك.
+      select_all: اختر الكل
+      account_types:
+        skip: تخطي هذا الحساب
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        investment: حساب الاستثمار
+        crypto: حساب كريبتوكيرنسي
+        loan: القرض أو الرهن العقاري
+        other_asset: أصول أخرى
+      subtype_labels:
+        depository: 'نوع الحساب الفرعي:'
+        credit_card: ''
+        investment: 'نوع الاستثمار:'
+        crypto: ''
+        loan: 'نوع القرض:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: سيتم إعداد بطاقات الائتمان تلقائيا كحسابات بطاقات الائتمان.
+        other_asset: لا توجد خيارات إضافية مطلوبة للأصول الأخرى.
+        crypto: سيتم إنشاء حسابات Cryptocurrency لتتبع الحيازات والمعاملات.
+      subtypes:
+        depository:
+          checking: الحساب الجاري
+          savings: التوفير
+          hsa: حساب التوفير الصحي
+          cd: شهادة إيداع
+          money_market: سوق المال
+        investment:
+          brokerage: الوساطة المالية
+          pension: المعاش التقاعدي
+          retirement: التقاعد
+          401k: 401(ك)
+          roth_401k: روث 401 (ك)
+          403b: 403(ب)
+          tsp: خطة التوفير التوفير
+          529_plan: خطة 529
+          hsa: حساب التوفير الصحي
+          mutual_fund: الصندوق المشترك
+          ira: التقليدية IRA
+          roth_ira: روث IRA
+          angel: ملاك
+        loan:
+          mortgage: الرهن العقاري
+          student: قرض الطالب
+          auto: قرض السيارات
+          other: قرض آخر
+      balance: الرصيد
+      cancel: إلغاء
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب IndexaCapital:'
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      historical_data_range: 'نطاق البيانات التاريخية:'
+      subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      sync_start_date_help: حدد المسافة التي تريد مزامنة سجل المعاملات معها.
+      sync_start_date_label: 'ابدأ مزامنة المعاملات من:'
+      title: قم بإعداد حسابات IndexaCapital الخاصة بك
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. لم يتم إنشاء أي حسابات.
+      creation_failed: 'فشل في إنشاء حسابات: %{error}'
+      no_accounts: لا توجد حسابات لإعدادها.
+      success: تم إنشاؤها بنجاح %{count} الحساب (الحسابات).
+    preload_accounts:
+      no_credentials_configured: يرجى تكوين بيانات اعتماد IndexaCapital الخاصة بك أولاً في إعدادات المزود.

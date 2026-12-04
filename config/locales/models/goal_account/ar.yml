@@ -1,0 +1,8 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        goal_account:
+          attributes:
+            base:
+              account_already_fully_earmarked: تم بالفعل تخصيص هذا الحساب بالكامل لـ "%{goal_name}". أدخل مبلغًا لتقسيمه.

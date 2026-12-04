@@ -1,0 +1,28 @@
+ar:
+  users:
+    destroy:
+      success: تم حذف حسابك.
+    update:
+      email_change_failed: فشل في تغيير عنوان البريد الإلكتروني.
+      email_change_initiated: يرجى التحقق من عنوان بريدك الإلكتروني الجديد للحصول على تعليمات التأكيد.
+      success: تم تحديث ملفك الشخصي.
+    resend_confirmation_email:
+      success: يتم وضع رسالة تأكيد إلكترونية جديدة في قائمة الانتظار ليتم إرسالها.
+      no_pending_change: لا يوجد تغيير البريد الإلكتروني حاليا في انتظار!
+    reset:
+      success: تم إعادة تعيين حسابك. سيتم حذف البيانات في الخلفية في وقت ما.
+      unauthorized: أنت غير مخول لتنفيذ هذا الإجراء
+    reset_with_sample_data:
+      success: تم إعادة تعيين حسابك ويجري إعداد بيانات العينة. سترى البيانات التجريبية قريبا.
+    roles:
+      admin: المشرف
+      member: عضو
+      super_admin: سوبر المشرف
+    user_menu:
+      aria_label: قائمة فتح حساب
+      version: النسخة
+      settings: الإعدادات
+      changelog: سجل التغيير
+      feedback: ردود الفعل
+      contact: الاتصال
+      log_out: تسجيل الخروج

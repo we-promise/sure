@@ -1,0 +1,6 @@
+ar:
+  settings:
+    sso_identities:
+      destroy:
+        cannot_unlink_last: لا يمكن فك ارتباط الهوية الأخيرة
+        success: النجاح

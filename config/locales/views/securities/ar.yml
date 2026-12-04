@@ -1,0 +1,15 @@
+ar:
+  securities:
+    combobox:
+      display: '%{symbol} - %{name} (%{exchange})'
+      exchange_label: '%{symbol} (%{exchange})'
+    providers:
+      twelve_data: اثنا عشر البيانات
+      yahoo_finance: ياهو المالية
+      tiingo: تينجو
+      eodhd: EODHD
+      alpha_vantage: ألفا فانتاج
+      mfapi: MFAPI.in
+      binance_public: بينانس
+      moex_public: MOEX
+      mansa: مانسا

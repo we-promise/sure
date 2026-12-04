@@ -1,0 +1,146 @@
+ar:
+  activerecord:
+    attributes:
+      doorkeeper/application:
+        name: الاسم
+        redirect_uri: إعادة التوجيه URI
+    errors:
+      models:
+        doorkeeper/application:
+          attributes:
+            redirect_uri:
+              fragment_present: لا يمكن أن تحتوي على جزء.
+              invalid_uri: يجب أن تكون صالحة URI.
+              unspecified_scheme: يجب تحديد مخطط.
+              relative_uri: يجب أن تكون مطلقة URI.
+              secured_uri: يجب أن يكون a HTTPS/SSL URI.
+              forbidden_uri: ممنوع من قبل الخادم.
+            scopes:
+              not_match_configured: لا يتطابق مع تكوين على الخادم.
+  doorkeeper:
+    applications:
+      confirmations:
+        destroy: هل أنت متأكد؟
+      buttons:
+        edit: تعديل
+        destroy: تدمير
+        submit: إرسال
+        cancel: إلغاء
+        authorize: الإذن
+      form:
+        error: Whoops! تحقق من النموذج الخاص بك بحثًا عن الأخطاء المحتملة
+      help:
+        confidential: سيتم استخدام التطبيق حيث يمكن الحفاظ على سرية العميل. تعتبر تطبيقات الجوال الأصلية وتطبيقات الصفحة الواحدة غير سرية.
+        redirect_uri: استخدم سطر واحد لكل URI
+        blank_redirect_uri: اتركه فارغًا إذا قمت بتكوين مزود الخدمة الخاص بك لاستخدام بيانات اعتماد العميل أو بيانات اعتماد كلمة مرور مالك الموارد أو أي نوع آخر من المنح لا يتطلب إعادة
+          توجيه URI.
+        scopes: نطاقات منفصلة مع مسافات. اترك الفراغ لاستخدام النطاقات الافتراضية.
+      edit:
+        title: تحرير التطبيق
+      index:
+        title: تطبيقاتك
+        new: تطبيق جديد
+        name: الاسم
+        callback_url: رد الاتصال URL
+        confidential: سرية؟
+        actions: الإجراءات المتخذة
+        confidentiality:
+          'yes': أجل
+          'no': لا
+      new:
+        title: تطبيق جديد
+      show:
+        title: 'التطبيق: %{name}'
+        application_id: UID
+        secret: سر
+        secret_hashed: تجزئة سرية
+        scopes: نطاقات
+        confidential: سرية
+        callback_urls: عناوين URL لرد الاتصال
+        actions: الإجراءات المتخذة
+        not_defined: غير معرّف
+    authorizations:
+      buttons:
+        authorize: الإذن
+        deny: رفض الرفض
+      error:
+        title: حدث خطأ ما
+        go_back: عودوا
+      new:
+        title: التفويض مطلوب
+        prompt: الإذن %{client_name} لاستخدام حسابك؟
+        able_to: هذا التطبيق سوف تكون قادرة على
+      show:
+        title: رمز التفويض
+        authorization_code_label: 'رمز التفويض:'
+        copy_instructions: انسخ هذا الكود ولصقه في التطبيق.
+      form_post:
+        title: إرسال هذا النموذج
+    authorized_applications:
+      confirmations:
+        revoke: هل أنت متأكد؟
+      buttons:
+        revoke: ريفوكي
+      index:
+        title: تطبيقاتك المعتمدة
+        application: التطبيق
+        created_at: تم إنشاؤها في
+        date_format: '%Y-%m-%d %H:%M:%S'
+    pre_authorization:
+      status: الإذن المسبق
+    errors:
+      messages:
+        invalid_request:
+          unknown: الطلب ينقصه معلمة مطلوبة، أو يتضمن قيمة معلمة غير مدعومة، أو يكون مشوها بطريقة أخرى.
+          missing_param: 'مفقود مطلوب معلمة: %{value}.'
+          request_not_authorized: يجب الموافقة على الطلب. المعلمة المطلوبة للموافقة على الطلب مفقودة أو غير صالحة.
+          invalid_code_challenge: مطلوب قانون التحدي.
+        invalid_redirect_uri: إعادة التوجيه المطلوبة أوري هو مشوه أو لا تتطابق مع إعادة توجيه العميل URI.
+        unauthorized_client: العميل غير مخول لتنفيذ هذا الطلب باستخدام هذه الطريقة.
+        access_denied: رفض مالك المورد أو خادم الترخيص الطلب.
+        invalid_scope: النطاق المطلوب غير صالح أو غير معروف أو مشوه.
+        invalid_code_challenge_method:
+          zero: خادم التخويل لا يدعم PKCE كما لا يوجد قبول code_challenge_method القيم.
+          one: الـ code_challenge_method يجب أن يكون %{challenge_methods}.
+          other: الـ code_challenge_method يجب أن تكون واحدة من %{challenge_methods}.
+          two: الـ code_challenge_method يجب أن تكون واحدة من %{challenge_methods}.
+          few: الـ code_challenge_method يجب أن تكون واحدة من %{challenge_methods}.
+          many: الـ code_challenge_method يجب أن تكون واحدة من %{challenge_methods}.
+        server_error: واجه خادم التفويض حالة غير متوقعة منعته من تلبية الطلب.
+        temporarily_unavailable: خادم التخويل غير قادر حاليًا على التعامل مع الطلب بسبب التحميل الزائد المؤقت أو صيانة الخادم.
+        credential_flow_not_configured: فشل تدفق بيانات اعتماد كلمة مرور مالك المورد بسبب Doorkeeper.configure.resource_owner_from_credentials يجري غير مهيأ.
+        resource_owner_authenticator_not_configured: فشل العثور على مالك الموارد بسبب Doorkeeper.configure.resource_owner_authenticator يجري غير مهيأ.
+        admin_authenticator_not_configured: يحظر الوصول إلى لوحة المشرف بسبب Doorkeeper.configure.admin_authenticator يجري غير مهيأ.
+        unsupported_response_type: خادم التخويل لا يدعم هذا النوع من الاستجابة.
+        unsupported_response_mode: لا يدعم خادم التخويل وضع الاستجابة هذا.
+        invalid_client: فشلت مصادقة العميل بسبب عميل غير معروف، أو لم يتم تضمين مصادقات العميل، أو طريقة مصادقية غير مدعومة.
+        invalid_grant: منحة التفويض المقدمة غير صالحة ، منتهية الصلاحية ، ملغاة ، لا تتطابق مع إعادة التوجيه URI المستخدمة في طلب التفويض، أو تم إصدارها إلى عميل آخر.
+        unsupported_grant_type: نوع منح الإذن غير مدعوم من قبل خادم التفويض.
+        invalid_token:
+          revoked: تم إلغاء رمز الوصول
+          expired: انتهت صلاحية رمز الوصول
+          unknown: رمز الوصول غير صالح
+        revoke:
+          unauthorized: أنت غير مخول لإلغاء هذا الرمز المميز
+        forbidden_token:
+          missing_scope: الوصول إلى هذا المورد يتطلب نطاق "%{oauth_scopes}".
+    flash:
+      applications:
+        create:
+          notice: تم إنشاء التطبيق.
+        destroy:
+          notice: تم حذف التطبيق.
+        update:
+          notice: تم تحديث التطبيق.
+      authorized_applications:
+        destroy:
+          notice: تم إلغاء الطلب.
+    layouts:
+      admin:
+        title: البواب
+        nav:
+          oauth2_provider: OAuth2 مقدم الخدمة
+          applications: التطبيقات
+          home: الرئيسية
+      application:
+        title: OAuth مطلوب إذن

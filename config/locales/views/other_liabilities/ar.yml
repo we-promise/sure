@@ -1,0 +1,6 @@
+ar:
+  other_liabilities:
+    edit:
+      edit: تعديل %{account}
+    new:
+      title: أدخل تفاصيل المسؤولية

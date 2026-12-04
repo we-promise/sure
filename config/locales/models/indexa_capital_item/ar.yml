@@ -1,0 +1,6 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        indexa_capital_item:
+          credentials_required: إما INDEXA_API_TOKEN مطلوب env var أو اسم المستخدم / الوثيقة / كلمة المرور بيانات الاعتماد

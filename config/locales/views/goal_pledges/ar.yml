@@ -1,0 +1,19 @@
+ar:
+  goal_pledges:
+    new:
+      helper_transfer: سيبحث Sure عن وديعة مطابقة في حسابك المرتبط. يبقى التعهد معلقًا لمدة 7 أيام ، ثم يؤكد تلقائيًا بمجرد أن يحدده Sure.
+      helper_manual: بالتأكيد سوف تسجل هذا على الخاص بك المقبل دليل تعديل الرصيد وتأكيد المساهمة.
+      amount_label: المبلغ
+      account_label: إلى الحساب
+      submit: تعهد قيد السجل
+      preview_zero: حاليا  ⁇ current ⁇  من  ⁇ target ⁇  حفظ.
+      preview_nonzero: يصل إلى  ⁇ percent ⁇ ٪ ،  ⁇ newTotal ⁇  من  ⁇ target ⁇ .
+      preview_reached: يضرب  ⁇ الهدف ⁇  الخاص بك الهدف. وصلت إلى الهدف.
+    create:
+      success: تم تسجيل التعهد. بالتأكيد سوف يؤكد ذلك في المزامنة القادمة.
+    renew:
+      success: تم تمديد نافذة التعهد لمدة 7 أيام.
+      not_open: يمكن تمديد التعهدات المفتوحة فقط.
+    destroy:
+      success: تم إلغاء التعهد.
+      not_open: يمكن إلغاء التعهدات المفتوحة فقط.

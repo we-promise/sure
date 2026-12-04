@@ -1,0 +1,29 @@
+ar:
+  activerecord:
+    attributes:
+      account_statement:
+        account: الحساب
+        account_last4_hint: الحساب الأخير 4
+        account_name_hint: اسم الحساب تلميح
+        closing_balance: الرصيد الختامي
+        content_sha256: خلاصة المحتوى
+        currency: العملة
+        filename: اسم الملف
+        institution_name_hint: تلميح المؤسسة
+        opening_balance: الرصيد الافتتاحي
+        original_file: ملف بيان
+        period_end_on: نهاية الفترة
+        period_start_on: بداية الفترة
+    errors:
+      models:
+        account_statement:
+          attributes:
+            checksum:
+              duplicate_statement_file: تم تحميلها بالفعل لهذه العائلة
+            content_sha256:
+              duplicate_statement_file: تم تحميلها بالفعل لهذه العائلة
+            original_file:
+              invalid_format: يجب أن يكون أ PDF, CSVأو، أو XLSX ملف
+              too_large: كبيرة جدا. الحد الأقصى لحجم هو %{max_mb}MB
+            period_end_on:
+              on_or_after_start: يجب أن يكون في أو بعد بدء الفترة

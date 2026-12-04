@@ -1,0 +1,7 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        category_import:
+          own_parent: الفئة "%{name}لا يمكن أن يكون أبوها
+          missing_columns: 'الأعمدة المطلوبة المفقودة: %{columns}'

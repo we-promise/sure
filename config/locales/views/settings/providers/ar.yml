@@ -1,0 +1,456 @@
+ar:
+  settings:
+    providers:
+      update:
+        updated_successfully: تم تحديث إعدادات المزود بنجاح
+        no_changes: لم تُدخل أي تغييرات
+      not_authorized: غير مأذون به
+      bank_sync:
+        page_title: مزامنة البنك
+        lede: قم بتوصيل الحسابات الخارجية بحيث تتدفق المعاملات والأرصدة والمقتنيات إلى Sure تلقائيًا.
+      status:
+        ok: متصل
+        warn: الإجراءات اللازمة
+        err: خطأ
+        'off': لم يتم تكوينه
+      maturity:
+        beta: بيتا بيتا
+        alpha: ألفا
+      drawer_trust_statement: الوصول للقراءة فقط. بالتأكيد لا يمكن أبدا نقل الأموال، ويتم تخزين بيانات الاعتماد الخاصة بك مشفرة.
+      drawer_trust_statement_encryption_unconfigured: الوصول للقراءة فقط. بالتأكيد لا يمكن أبدا نقل المال. تكوين مفاتيح التشفير صريحة قبل تخزين بيانات اعتماد مزود في الإنتاج.
+      provider_setup_encryption_warning:
+        title: مفاتيح التشفير مفقودة
+        message: لم يضبط هذا التثبيت ذاتي الاستضافة مفاتيح تشفير Active Record الصريحة. اضبط primary_key, deterministic_key و key_derivation_salt قبل توفير أوراق اعتماد مزود في الإنتاج.
+      setup_steps:
+        eyebrow: إعداد الإعداد
+        need_help: أتحتاج مساعدة؟
+      connect: الاتصال
+      financekit:
+        app_store: متجر التطبيقات
+        coming_soon: قريبا!
+        description: إدارة اتصالات Apple Wallet في تطبيق Sure iOS. تتم مزامنة بيانات المحفظة أثناء فتح التطبيق ؛ مزامنة الخلفية غير المراقبة غير متوفرة بعد.
+        summary: مزامنة المحفظة
+        accounts: الحسابات المرتبطة
+        linked_accounts:
+          one: 1 حساب مرتبط
+          other: '%{count} الحسابات المرتبطة'
+          zero: '%{count} الحسابات المرتبطة'
+          two: '%{count} الحسابات المرتبطة'
+          few: '%{count} الحسابات المرتبطة'
+          many: '%{count} الحسابات المرتبطة'
+        status:
+          active: مزامنة نشط
+          repair_required: الإصلاح مطلوب - افتح تطبيق Sure iOS
+        last_accepted_at: آخر قبول من قبل Sure
+        last_imported_at: آخر استيراد في عائلتك
+        not_yet: ليس بعد
+      groups:
+        your_connections: اتصالاتك
+        available: متاح
+        empty_available: جميع مقدمي الخدمات المتاحة متصلة.
+      health_strip:
+        connected: متصل
+        needs_attention: يحتاج إلى عناية
+        accounts_syncing: مزامنة الحسابات
+        last_synced: آخر مزامنة %{time} منذ
+      meta:
+        sync_error: خطأ في المزامنة
+        no_recent_sync: تأخر المزامنة
+        reconsent_required: إعادة الموافقة مطلوبة
+        login_required: تسجيل الدخول مطلوب
+        login_expires_soon: تنتهي صلاحية تسجيل الدخول في %{time} (%{at})
+        reconsent_needed:
+          one: إعادة الموافقة المطلوبة في يوم واحد
+          other: إعادة الموافقة المطلوبة في %{count} أيام
+          zero: إعادة الموافقة المطلوبة في %{count} أيام
+          two: إعادة الموافقة المطلوبة في %{count} أيام
+          few: إعادة الموافقة المطلوبة في %{count} أيام
+          many: إعادة الموافقة المطلوبة في %{count} أيام
+        last_synced: مزامن %{time} منذ
+      sync_all: مزامنة الكل
+      sync_all_in_progress: مزامنة جميع مقدمي الخدمات المتصلة...
+      sync_all_recently: المزامنة قيد التقدم. حاول مرة أخرى في لحظة.
+      sync_provider: مزامنة الآن
+      sync_provider_in_progress: بدأ المزامنة.
+      recently_synced: تمت المزامنة مؤخرًا. حاول مرة أخرى في لحظة.
+      taglines:
+        financekit: مزامنة (بعض) حسابات FinanceKit من خلال تطبيق Sure iOS.
+        akahu: مزامنة المؤسسات المالية النيوزيلندية عبر أكاهو.
+        simplefin: الاتصال US الحسابات المصرفية عبر بروتوكول SimpleFIN المفتوح.
+        lunchflow: ربط 20k ⁇  البنوك من 40 ⁇  البلدان (UK, EU, USA وأكثر!)
+        redbark: مزامنة الحسابات المصرفية الأسترالية عبر ريدبارك فتح المصرفية.
+        up: مزامنة الحسابات المصرفية الأسترالية مع رمز وصول شخصي.
+        monobank: مزامنة بطاقات Monobank الأوكرانية والجرار مع شخصية API رمز.
+        fio: مزامنة حساب فيو بنكا مع قراءة فقط API رمز.
+        enable_banking: مزامنة الحسابات المصرفية الأوروبية عبر PSD2 الخدمات المصرفية المفتوحة.
+        truelayer: مزامنة UK الحسابات المصرفية وبطاقات الائتمان عبر TrueLayer الخدمات المصرفية المفتوحة.
+        coinstats: تتبع محفظة التشفير بأكملها عبر المحافظ والتبادلات.
+        wise: مزامنة أرصدةك الحكيمة متعددة العملات والتحويلات الدولية تلقائيا.
+        mercury: مزامنة حساباتك المصرفية التجارية ميركوري تلقائيا.
+        brex: مزامنة بريكس النقدية ونشاط بطاقة الشركات مع الوصول للقراءة فقط.
+        coinbase: قم باستيراد مقتنياتك من العملات المشفرة Coinbase وتتبع الأداء.
+        binance: مزامنة أرصدة Binance الفورية باستخدام قراءة فقط API المفتاح.
+        kraken: أرصدة Sync Kraken وملء التجارة الفورية باستخدام القراءة فقط API المفتاح.
+        coinspot: مزامنة أرصدة CoinSpot, AUD القيم والتحويلات والودائع والسحوبات وتاريخ الطلب باستخدام قراءة للقراءة فقط API المفتاح.
+        onchain_wallet: تتبع بيتكوين ذاتية الحيازة ، EVMسولانا، كوزموس و بولكادوت محافظ من عناوينهم العامة.
+        snaptrade: قم بتوصيل حسابات الوساطة عبر شبكة تجميع SnapTrade.
+        trading212: مزامنة محفظة Trading 212 الاستثمارية الخاصة بك باستخدام القراءة فقط API المفتاح.
+        sharesight: مزامنة المحافظ التي تتبع في Sharesight باستخدام لها API.
+        trade_republic: مزامنة حساب الاستثمار الخاص بك جمهورية التجارة عبر آمنة للقراءة فقط تسجيل الدخول على شبكة الإنترنت.
+        ibkr: مزامنة حسابات الاستثمار وسطاء التفاعلية عبر واردات الاستعلام فليكس.
+        questrade: مزامنة حسابات الاستثمار Questrade الخاص بك مباشرة عن طريق Questrade API.
+        indexa_capital: تتبع محفظة الاستثمار الآلي الخاص بك Indexa كابيتال.
+        sophtron: الاتصال US البنوك والمرافق الكندية.
+        plaid: ربط الآلاف من US المؤسسات المالية عبر Plaid.
+        plaid_eu: ربط المؤسسات المالية الأوروبية عبر Plaid (PSD2 (المصرفية المفتوحة).
+      search_filters:
+        aria_label: البحث عن مقدمي الخدمات
+        placeholder: البحث عن مقدمي الخدمات
+        chips:
+          all: الكل
+          bank: البنوك والبنوك
+          crypto: تشفير
+          investment: الاستثمارات
+      empty_filter: لا يوجد مزودون يطابقون الفلتر الخاص بك.
+      clear_filter: امسح المرشحات
+      encryption_error:
+        title: مفاتيح التشفير مفقودة
+        message: يحتاج مزامنة البنك إلى تكوين تشفير Active Record. تعيين primary_key, deterministic_key و key_derivation_salt في أوراق اعتماد Rails أو متغيرات البيئة.
+      provider_form:
+        save_and_connect: حفظ والاتصال
+      coinbase_panel:
+        setup_instructions: 'للاتصال Coinbase:'
+        step1_html: اذهب إلى <a href="https://portal.cdp.coinbase.com/projects/api-keys" target="_blank" rel="noopener noreferrer" class="text-primary underline">كوين بيز API الإعدادات</a>
+        step2: إنشاء a جديد API مفتاح مع أذونات للقراءة فقط (عرض الحسابات ، عرض المعاملات)
+        step3: نسخ الخاص بك API مفتاح و API سر ولصقها أدناه
+        api_key_label: API مفتاح
+        api_key_placeholder: أدخل Coinbase الخاص بك API مفتاح
+        api_secret_label: API سر
+        api_secret_placeholder: أدخل Coinbase الخاص بك API سر
+        connect_button: اتصال Coinbase
+        syncing: مزامنة...
+        sync: مزامنة
+        disconnect: اقطع الاتصال
+        disconnect_confirm: هل أنت متأكد من أنك تريد قطع اتصال Coinbase هذا؟ ستصبح حساباتك المتزامنة حسابات يدوية.
+      binance_panel:
+        setup_instructions: 'للاتصال Binance، إنشاء للقراءة فقط API المفتاح:'
+        step1_html: اذهب إلى <a href="https://www.binance.com/en/my/settings/api-management" target="_blank" rel="noopener noreferrer" class="underline">بينانس API الإدارة</a>
+        step2: إنشاء a جديد API المفتاح مع تمكين إذن القراءة فقط
+        step3: لصق الخاص بك API المفتاح والسر أدناه
+        no_withdraw_title: مفتاح القراءة فقط
+        no_withdraw_body: لا تقم بتمكين أذونات السحب عند إنشاء Binance API المفتاح. بالتأكيد يحتاج فقط إلى قراءة الوصول.
+        ip_hint_title: IP القائمة البيضاء المطلوبة
+        ip_hint_body: 'أضف خروج خادم التطبيق IP إلى Binance API القائمة البيضاء الرئيسية:'
+        ip_hint_contact_admin: اتصل بالمسؤول للحصول على خروج خادم التطبيق IP العنوان.
+        api_key_label: API مفتاح
+        api_key_placeholder: لصق بينانس الخاص بك API مفتاح
+        api_secret_label: API سر
+        api_secret_placeholder: لصق بينانس الخاص بك API سر
+        connect_button: ربط Binance
+        syncing: مزامنة...
+        sync: مزامنة
+        historical_import: إعدادات الاستيراد التاريخية
+        sync_start_date_label: استيراد البيانات من
+        sync_start_date_help: حدد كم مرة أخرى لجلب الصفقات التاريخية.
+        disconnect: اقطع الاتصال
+        disconnect_confirm: هل أنت متأكد من أنك تريد فصل Binance؟
+      kraken_panel:
+        step1_html: اذهب إلى <a href="https://pro.kraken.com/app/settings/api" target="_blank" rel="noopener noreferrer" class="underline">كراكن API إعدادات الإعدادات</a>
+        step2: إنشاء a API المفتاح مع صناديق الاستعلام والاستعلام أوامر مغلقة والصفقات فقط.
+        step3: لصق ال API المفتاح والمفتاح الخاص أدناه.
+        read_only_title: مزامنة التبادل للقراءة فقط فقط
+        read_only_body: لا تمنح أذونات التداول أو الإلغاء أو السحب أو التصدير أو دفتر الأستاذ أو الربح أو التحديق أو التحويل. تأكد فقط من استيراد الأرصدة والحيازات وتعبئة التجارة الفورية.
+        default_connection_name: كراكن
+        add_connection: إضافة اتصال Kraken
+        update_connection: تحديث الاتصال
+        connection_name_label: اسم الاتصال
+        connection_name_placeholder: كراكن الرئيسية
+        api_key_label: API مفتاح
+        api_key_placeholder: لصق كراكن الخاص بك API مفتاح
+        keep_api_key_placeholder: ترك فارغة للحفاظ على القائمة API مفتاح
+        api_secret_label: المفتاح الخاص
+        api_secret_placeholder: الصق المفتاح الخاص بك كراكن
+        keep_api_secret_placeholder: اتركه فارغًا للاحتفاظ بالمفتاح الخاص الموجود
+        setup_accounts: حساب الإعداد
+        syncing: مزامنة...
+        sync: مزامنة
+        disconnect: اقطع الاتصال
+        disconnect_confirm: هل أنت متأكد من أنك تريد قطع الاتصال %{name}?
+      coinspot_panel:
+        step1_html: اذهب إلى <a href="https://www.coinspot.com.au/my/api" target="_blank" rel="noopener noreferrer" class="underline">كوينسبوت API إعدادات الإعدادات</a>
+        step2: إنشاء a API مفتاح مع الوصول للقراءة فقط إلى الأرصدة والتاريخ.
+        step3: لصق ال API المفتاح والسرية أدناه.
+        read_only_title: مزامنة التبادل للقراءة فقط فقط
+        read_only_body: لا تمنح أذونات الإرسال أو الانسحاب أو التداول أو النقل. بالتأكيد فقط واردات الأرصدة ، AUD القيم والتحويلات والودائع والسحوبات وتاريخ الطلب المكتمل.
+        default_connection_name: كوينسبوت
+        add_connection: إضافة اتصال CoinSpot
+        update_connection: تحديث الاتصال
+        connection_name_label: اسم الاتصال
+        connection_name_placeholder: الرئيسية CoinSpot
+        api_key_label: API مفتاح
+        api_key_placeholder: لصق CoinSpot الخاص بك API مفتاح
+        keep_api_key_placeholder: ترك فارغة للحفاظ على القائمة API مفتاح
+        api_secret_label: API سر
+        api_secret_placeholder: لصق CoinSpot الخاص بك API سر
+        keep_api_secret_placeholder: ترك فارغة للحفاظ على القائمة API سر
+        setup_accounts: حساب الإعداد
+        syncing: مزامنة...
+        sync: مزامنة
+        disconnect: اقطع الاتصال
+        disconnect_confirm: هل أنت متأكد من أنك تريد قطع الاتصال %{name}?
+      onchain_wallet_panel:
+        add_wallet: إضافة محفظة
+        advanced: متقدم
+        disconnect_all: افصل جميع المحافظ
+        disconnect_all_confirm: هذا يزيل كل عنوان تعقب وحساباته. متابعة؟
+        etherscan_api_key_label: إيثرسكان API مفتاح (اختياري)
+        etherscan_api_key_placeholder: لصق Etherscan API مفتاح
+        etherscan_hint: Ethereum يقرأ العمل دون مفتاح. إضافة مفتاح Etherscan يرفع فقط الحد الأقصى لمعدل الاثيريوم.
+        keep_etherscan_api_key: اتركه فارغًا للاحتفاظ بالمفتاح الموجود
+        manage_wallets: إدارة المحافظ
+        keyless_body: من المؤكد أن يقرأ فقط بيانات السلسلة العامة. لا توجد مفاتيح أو عبارات أو توقيعات ، ولا يمكن إنفاق أي شيء.
+        keyless_title: للقراءة فقط، لا مفاتيح المطلوبة
+        save: حفظ
+        sync_start_date_hint: يتم تجاهل عمليات النقل قبل هذا التاريخ. اترك فارغًا لاستيراد كل ما يبلغ عنه المستكشف.
+        sync_start_date_label: تجاهل التحويلات قبل
+      enable_banking_panel:
+        callback_url_instruction: من أجل الاستدعاء URL، استخدام %{callback_url}.
+        connection_error: خطأ اتصال
+        step_1_html: اذهب إلى %{link} والاستيلاء على بيانات اعتماد المطور الخاص بك.
+        step_2: اختر بلدك ولصق التطبيق ID  ⁇  المفتاح الخاص أدناه.
+        step_3: حفظ، ثم استخدام إضافة اتصال لربط البنك الخاص بك.
+        config_locked_title: التكوين مقفل
+        config_locked_message: افصل جميع البنوك المرتبطة قبل تغيير بيانات الاعتماد هذه.
+        application_id_label: التطبيق ID
+        application_id_placeholder_new: أدخل التطبيق ID
+        application_id_placeholder_update: أدخل جديد ID للتحديث
+        client_certificate_label: المفتاح الخاص (.pem)
+        keep_client_certificate_hint: اتركه فارغًا للاحتفاظ بالمفتاح الخاص الحالي
+        save_and_connect: حفظ والاتصال
+        update_connection: تحديث الاتصال
+        connected_bank: البنك المتصل
+        session_expires: 'تنتهي الدورة: %{date}'
+        unknown: مجهول
+        connection: اتصال
+        session_expired_reconnect: انتهت صلاحية الجلسة - إعادة الاتصال
+        configured: مُشكّل
+        ready_to_link: جاهز لربط الحسابات
+        sync: مزامنة
+        reconnect: أعد الاتصال
+        connect_bank: بنك الاتصال
+        remove: أزل
+        remove_confirm: هل أنت متأكد من أنك تريد إزالة هذا الاتصال؟
+        add_connection: إضافة اتصال
+        syncing: المزامنة
+        select_country: اختر البلد...
+        country_label: البلد
+      lunchflow_panel:
+        step_1_html: اذهب إلى %{link} و إنشاء an API المفتاح.
+        step_2: لصق المفتاح الخاص بك أدناه والاتصال.
+        step_3: ثم توجه إلى الحسابات لربط حساباتك المتزامنة.
+        api_key_label: API مفتاح
+        api_key_placeholder_new: ألصق API المفتاح هنا
+        api_key_placeholder_update: أدخل جديد API مفتاح التحديث
+        sync_start_date_label: معاملات الاستيراد من
+        sync_start_date_help: اتركه فارغًا لاستيراد كل ما يحتويه Lunch Flow. نقل التاريخ السابق يستورد الفترة المفقودة في المزامنة التالية. نقله لاحقًا لن يؤثر على المعاملات المستوردة
+          بالفعل.
+        save_and_connect: حفظ والاتصال
+        update_connection: تحديث الاتصال
+      akahu_panel:
+        step_1_html: اذهب إلى %{link} قم بإنشاء تطبيق شخصي.
+        step_2: انسخ رمز التطبيق ورمز المستخدم.
+        step_3: الصق الرموز أدناه ، حفظ ، ثم ربط حساباتك المتزامنة.
+      up_panel:
+        step_1_html: اذهب إلى %{link} وإنشاء رمز وصول شخصي.
+        step_2: انسخ رمز الوصول الشخصي الخاص بك.
+        step_3: الصق الرمز المميز أدناه ، وحفظ ، ثم ربط حساباتك المتزامنة.
+      monobank_panel:
+        step_1_html: اذهب إلى %{link}، تسجيل الدخول باستخدام التطبيق Monobank وتوليد رمز شخصي.
+        step_2: انسخ الرمز المميز - يتم عرضه مرة واحدة فقط.
+        step_3: الصق الرمز المميز أدناه ، احفظ ، ثم اربط البطاقات والجرار التي تريد تتبعها.
+      fio_panel:
+        step_1_html: تسجيل الدخول إلى %{link} الخدمات المصرفية عبر الإنترنت والإعدادات المفتوحة  ⁇  API.
+        step_2: قم بإنشاء رمز مميز مع الوصول للقراءة فقط ("Sledov ⁇ n ⁇   ⁇ tu"). يحتاج إلى إذن قوي وهو صالح لمدة تصل إلى 180 يومًا.
+        step_3: الصق الرمز المميز أدناه واحفظه. يصل رمز مميز واحد إلى حساب واحد ، لذلك أضف اتصالًا لكل حساب Fio.
+      simplefin_panel:
+        step_1_html: اذهب إلى %{link} لرمز الإعداد لمرة واحدة.
+        step_2: الصق الرمز المميز أدناه والاتصال.
+        step_3: ثم توجه إلى الحسابات لربط حساباتك المتزامنة.
+        setup_token_label: إعداد رمز مميز
+        setup_token_placeholder: لصق SimpleFIN رمز الإعداد
+        save_and_connect: حفظ والاتصال
+      plaid_panel:
+        step_1_html: افتح ال %{link} ونسخ العميل الخاص بك ID المفتاح السري.
+        step_2: اختيار بيئة. استخدام رمل للاختبار والإنتاج لحسابات حقيقية.
+        step_3: لصق بيانات الاعتماد الخاصة بك أدناه والاتصال.
+      plaid_eu_panel:
+        step_1_html: افتح ال %{link} ونسخ الخاص بك EU العميل ID المفتاح السري.
+      not_found: لم يتم العثور على مقدم الخدمة.
+      sync_provider_no_items: لا توجد اتصالات متاحة للمزامنة.
+      ibkr_panel:
+        add_connection: إضافة اتصال وسطاء التفاعلية
+        connection_name_label: اسم الاتصال
+        connection_name_placeholder: على سبيل المثال. IBKR أيرلندا، IBKR US
+        disconnect: اقطع الاتصال
+        disconnect_confirm_named: اقطع الاتصال %{name}?
+        setup_accounts: إعداد الحسابات
+        steps:
+          step_1: في الخاص بك IBKR Client Portal, navigate to "Performance & Reports" > "Flex Queries".
+          step_2: انقر فوق الرمز " ⁇ " في قسم "استعلام النشاط المرن" لإنشاء استعلام جديد.
+          step_3: قم بتسمية استفسارك (على سبيل المثال، "Sure Sync")، ثم راجع تفاصيل الاستعلام المرن أدناه وقم بتمكين الأقسام والحقول وخيارات التكوين المدرجة.
+          step_4: احفظ الاستعلام، لاحظ "Query" ID"، ثم استخدم رمز الترس في قسم "تكوين خدمة ويب فليكس" لإنشاء رمز وصول.
+          step_5: الصق استفسارك ID والرمز أدناه ، احفظ التكوين ، ثم توجه إلى الحسابات للربط المكتشفة IBKR الحسابات.
+        flex_query_details:
+          eyebrow: الاستعلام المرن
+          title: الأقسام والحقول والتكوين
+          summary: توسيع لرؤية المقاطع والحقول والإعدادات الدقيقة الخاصة بك IBKR يجب أن يتضمن النشاط Flex Query.
+          sections_heading: مكّن هذه الأقسام والحقول
+          configuration_heading: اضبط خيارات الاستعلام هذه
+        sections:
+          account_information: 'معلومات الحساب: الحساب ID, العملة'
+          cash_report: 'تقرير نقدي:'
+          cash_report_options: 'خيارات: لا شيء'
+          cash_report_fields: 'المجالات: العملة، إنهاء النقدية'
+          cash_transactions: 'المعاملات النقدية:'
+          cash_transactions_options: 'خيارات: الودائع والسحوبات، أرباح الأسهم، الدفع في ليو من الأرباح، حجب الضرائب، وسيط الفائدة المدفوعة، وسيط الفوائد المستلمة، السندات الفائدة المدفوعة
+            ، السندات الفائدة المستلمة ، رسوم أخرى ، تعديلات العمولة ، التفاصيل'
+          cash_transactions_fields: 'الحقول: المبلغ ، Conid ، العملة ، FX المعدل إلى القاعدة ، تاريخ التقرير ، المعاملة ID، نوع'
+          change_in_position_value_summary: 'التغير في قيمة المركز ملخص: العملة، نهاية الفترة القيمة'
+          net_asset_value: 'صافي قيمة الأصول (NAVفي القاعدة:'
+          net_asset_value_options: 'خيارات: لا شيء'
+          net_asset_value_fields: 'الحقول: العملة ، تاريخ التقرير ، المجموع'
+          open_positions: 'المراكز المفتوحة:'
+          open_positions_options: 'خيارات: ملخص'
+          open_positions_fields: 'المجالات: فئة الأصول ، Conid ، سعر أساس التكلفة ، العملة ، FX معدل إلى قاعدة، مارك السعر والكمية وتاريخ التقرير والأمن ID, الأمن ID النوع ، الجانب ،
+            الرمز'
+          trades: 'الصفقات:'
+          trades_options: 'خيارات: التنفيذ'
+          trades_fields: 'الحقول: فئة الأصول ، شراء / بيع ، Conid ، العملة ، FX معدل إلى قاعدة، IB اللجنة، IB العمولة العملة، الكمية، الرمز، تاريخ التجارة، التجارة ID, TradePrice, المعاملات
+            ID'
+        configuration:
+          models: 'نماذج: اختياري'
+          format: 'شكل: XML'
+          period: 'الفترة: آخر 365 يوم تقويمي'
+          date_format: 'تنسيق التاريخ: yyyy-MM-dd'
+          time_format: 'تنسيق الوقت: HH: مم: ss'
+          date_time_separator: 'فاصل التاريخ/الوقت: ; (شبه-colon)'
+          profit_and_loss: 'الربح والخسارة: الافتراضي'
+          all_other_options: 'جميع خيارات التكوين الأخرى: "لا"'
+        report_window_note: IBKR تقتصر تقارير Flex على نافذة الاستعلام التي قمت بتكوينها في IBKR. بالتأكيد سوف تستورد الحيازات الحالية الكاملة بالإضافة إلى ما يصل إلى آخر 365 يوما من
+          النشاط من هذا التقرير.
+        sync: مزامنة
+        query_id_label: استعلام ID
+        query_id_placeholder_new: أدخل الخاص بك IBKR الاستعلام المرن ID
+        query_id_placeholder_existing: اترك فارغاً للاحتفاظ بالاستعلام الحالي ID
+        token_label: توكن
+        token_placeholder_new: أدخل الخاص بك IBKR Flex Web Service رمز الخدمة
+        token_placeholder_existing: اتركه فارغًا للحفاظ على الرمز الحالي
+        update_configuration: تكوين التحديث
+        not_configured: لم يُضبط.
+      trade_republic_panel:
+        encryption_warning:
+          title: لم يتم تكوين التشفير
+          message: لا يمكن تخزين بيانات اعتماد جمهورية التجارة وبيانات الجلسة بشكل آمن حتى يتم تكوين تشفير السجل النشط.
+        steps:
+          step_1: أدخل رقم الهاتف و PIN أو كلمة المرور التي تستخدمها لتطبيق Trade Republic ، ثم حفظها.
+          step_2: أدخل الرمز من تطبيق المصادقة عند الطلب.
+          step_3: الموافقة على تسجيل الدخول في تطبيق Trade Republic الخاص بك عند المطالبة بذلك.
+        phone_number_label: رقم الهاتف
+        phone_number_placeholder_new: +49 170 1234567
+        phone_number_placeholder_existing: اتركه فارغًا للاحتفاظ برقم الهاتف الحالي
+        pin_label: PIN أو كلمة المرور
+        pin_placeholder_new: جمهورية التجارة الخاصة بك PIN أو كلمة المرور
+        pin_placeholder_existing: اترك الفراغ للحفاظ على الحالي PIN أو كلمة المرور
+        currency_label: عملة الحساب
+        connect: تسجيل الدخول
+        confirm_login: تحقق من الدخول
+        complete_login: متابعة
+        authenticator_code_label: رمز المصادقة (إذا طلب منه ذلك)
+        authenticator_code_placeholder: رمز مكون من 6 أرقام
+        push_login_notice: قم بالموافقة على تسجيل الدخول في تطبيق Trade Republic الخاص بك الآن. تأكد من التحقق تلقائيًا في الخلفية. يمكنك أيضًا التحقق من الحالة بنفسك.
+        check_login_status: تحقق من الحالة الآن
+        authenticator_code_notice: أدخل الرمز من تطبيق المصادقة.
+        approval_pending: بدأ تسجيل الدخول. قم بالموافقة عليه في تطبيق Trade Republic ؛ بالتأكيد يتم التحقق تلقائيا.
+        awaiting_confirmation: الموافقة في تطبيق Trade Republic معلّقة.
+        awaiting_authenticator_code: رمز المصادقة المطلوبة.
+        login_expired: وقد انتهى أجل طلب الموافقة.
+        restart_login: ابدأ تسجيل الدخول مرة أخرى
+        connection_success:
+          title: جمهورية التجارة متصلة بنجاح
+          message: اتصال جمهورية التجارة الخاص بك جاهز.
+          description: بالتأكيد هو الآن مزامنة البيانات الخاصة بك جمهورية التجارة في الخلفية.
+          close: تم ذلك
+        qr_login: تسجيل الدخول مع QR الكود
+        qr_cancel: إلغاء QR تسجيل الدخول
+        qr_back_to_credentials: العودة إلى رقم الهاتف و PIN أو كلمة المرور
+        qr_loading: التحضير QR رمز...
+        qr_instruction: مسح المسح الضوئي QR رمز مع كاميرا الهاتف الخاص بك، ثم الموافقة على تسجيل الدخول في التطبيق جمهورية التجارة.
+        qr_success: تمت الموافقة على تسجيل الدخول. بالتأكيد هو تحديث صفحة المزود.
+        qr_error: QR تعذّر بدء تسجيل الدخول. من فضلك أعد المحاولة.
+        requires_update: تسجيل الدخول مرة أخرى لاستئناف المزامنة.
+        session_expires_in: تنتهي صلاحية تسجيل الدخول في %{time} (%{at}).
+        add_account: إضافة اتصال آخر
+        save_configuration: احفظ وابدأ تسجيل الدخول
+        update_configuration: تكوين التحديث
+        sync: مزامنة
+        syncing: مزامنة...
+        disconnect: افصل جمهورية التجارة
+        disconnect_confirm: هل تريد قطع الاتصال مع Trade Republic؟ ستصبح حساباتك المتزامنة حسابات يدوية.
+        disconnect_confirm_with_identifier: قطع اتصال جمهورية التجارة تنتهي في %{last4}? ستصبح حساباتك المتزامنة حسابات يدوية.
+        identifier_phone: الهاتف
+        identifier_account: الحساب
+        status_configured_prefix: متصل. زيارة
+        accounts_tab: الحسابات
+        setup_accounts: إعداد الحسابات
+        accounts_discovered:
+          one: 1 اكتشف حساب الجمهورية التجارية.
+          other: '%{count} تم اكتشاف حسابات جمهورية التجارة.'
+          zero: '%{count} تم اكتشاف حسابات جمهورية التجارة.'
+          two: '%{count} تم اكتشاف حسابات جمهورية التجارة.'
+          few: '%{count} تم اكتشاف حسابات جمهورية التجارة.'
+          many: '%{count} تم اكتشاف حسابات جمهورية التجارة.'
+        status_configured_suffix: علامة التبويب لإدارة الحسابات المكتشفة.
+        not_configured: لم يُضبط.
+      sharesight_panel:
+        steps:
+          step_1: اطلب دعم Sharesight لتمكين API الوصول. وهي متاحة على خطط مدفوعة الأجر.
+          step_2: في إعدادات حساب Sharesight الخاص بك ، افتح API صفحة ونسخ العميل ID وسر العميل.
+          step_3: الصق كل من أدناه وحفظ. بالتأكيد ثم يجد المحافظ الخاصة بك حتى تتمكن من ربطها.
+        client_id_label: العميل ID
+        client_id_placeholder_new: الصق عميل Sharesight الخاص بك ID
+        client_id_placeholder_existing: ترك فارغة للحفاظ على العميل الحالي ID
+        client_secret_label: سر العميل
+        client_secret_placeholder_new: الصق سر عميل Sharesight الخاص بك
+        client_secret_placeholder_existing: اتركه فارغًا للحفاظ على سرية العميل الحالي
+        save_configuration: احفظ التكوين
+        update_configuration: تكوين التحديث
+        status_configured_prefix: تكوين. زيارة ال
+        accounts_tab: الحسابات
+        status_configured_suffix: قم بربط محافظك.
+      trading212_panel:
+        steps:
+          step_1: انتقل إلى التداول 212  ⁇  الإعدادات  ⁇  API (الإنترنت أو التطبيق المحمول).
+          step_2: توليد جديد API مفتاح التداول 212 سوف تظهر لك API ID ومفتاح سري.
+          step_3: الصق كل من أدناه، حدد البيئة الخاصة بك والعملة الحساب، ثم حفظ.
+        api_key_label: API ID
+        api_key_placeholder_new: لصق التداول الخاص بك 212 API ID
+        api_key_placeholder_existing: اترك الفراغ للحفاظ على الحالي API ID
+        api_secret_label: المفتاح السري
+        api_secret_placeholder_new: الصق مفتاحك السري 212 للتداول
+        api_secret_placeholder_existing: اتركه فارغاً للاحتفاظ بالمفتاح السري الحالي
+        environment_label: البيئة
+        environment_live: حساب حقيقي
+        environment_demo: حساب تجريبي
+        currency_label: عملة الحساب
+        save_configuration: احفظ التكوين
+        update_configuration: تكوين التحديث
+        sync: مزامنة
+        syncing: مزامنة...
+        disconnect: حساب التداول 212 Disconnect
+        disconnect_confirm: قطع الاتصال 212؟
+        default_account_name: حساب التداول 212
+        add_account: إضافة حساب آخر
+        status_configured_prefix: تكوين. زيارة ال
+        accounts_tab: الحسابات
+        status_configured_suffix: علامة التبويب لإدارة الحسابات المكتشفة.
+        not_configured: لم يُضبط.

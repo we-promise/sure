@@ -1,0 +1,12 @@
+ar:
+  category:
+    deletions:
+      create:
+        success: تم حذف فئة المعاملة بنجاح
+      new:
+        category: الفئة
+        delete_and_leave_uncategorized: '" حذف "%{category_name}" وترك غير مصنف'
+        delete_and_recategorize: '" حذف "%{category_name}" وتعيين فئة جديدة'
+        delete_category: احذف الفئة؟
+        explanation: عن طريق حذف هذه الفئة ، كل معاملة لديها "%{category_name}" الفئة غير مصنفة، وبدلا من تركها غير مصنفة يمكنك أيضا تعيين فئة جديدة أدناه.
+        replacement_category_prompt: اختر الفئة

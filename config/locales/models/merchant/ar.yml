@@ -1,0 +1,12 @@
+ar:
+  models:
+    merchant:
+      no_merchant: لا تاجر
+  activerecord:
+    errors:
+      models:
+        family_merchant:
+          attributes:
+            logo:
+              invalid_content_type: يجب أن يكون أ JPEG, PNG أو صورة WebP
+              invalid_file_size: يجب أن يكون حجم الملف أقل من %{max_megabytes}MB

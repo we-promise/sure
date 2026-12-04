@@ -1,0 +1,42 @@
+ar:
+  oidc_accounts:
+    link:
+      no_pending_oidc: لا يوجد معلق OIDC مصادقة وجدت
+      title_link: رابط الرابط OIDC الحساب
+      title_create: إنشاء حساب
+      verify_heading: تحقق من هويتك
+      verify_description_html: لربط الخاص بك %{provider} الحساب%{email_suffix}يرجى التحقق من هويتك عن طريق إدخال كلمة المرور الخاصة بك.
+      email_suffix_html: ' (<strong>%{email}</strong>)'
+      email_label: البريد الإلكتروني
+      email_placeholder: أدخل بريدك الإلكتروني
+      password_label: كلمة المرور
+      password_placeholder: أدخل كلمة المرور الخاصة بك
+      verify_hint: وهذا يساعد على ضمان أنه يمكنك فقط ربط الحسابات الخارجية بملف التعريف الخاص بك.
+      submit_link: حساب الرابط
+      create_heading: إنشاء حساب جديد
+      create_description_html: لم يتم العثور على حساب مع البريد الإلكتروني <strong>%{email}</strong>. انقر أدناه لإنشاء حساب جديد باستخدام حسابك %{provider} الهوية.
+      info_email: 'البريد الإلكتروني:'
+      info_name: 'الاسم:'
+      submit_create: إنشاء حساب
+      submit_accept_invitation: قبول الدعوة
+      account_creation_disabled: تم تعطيل إنشاء حساب جديد عبر تسجيل دخول واحد. يرجى الاتصال بمسؤول لإنشاء حسابك.
+      cancel: إلغاء
+    create_link:
+      no_pending_oidc: لا يوجد معلق OIDC مصادقة وجدت
+    new_user:
+      no_pending_oidc: لا يوجد معلق OIDC مصادقة وجدت
+      title: أكمل حسابك
+      heading: إنشاء حسابك
+      description: يرجى تأكيد التفاصيل الخاصة بك لإكمال إنشاء الحساب الخاص بك مع %{provider} الهوية.
+      email_label: البريد الإلكتروني (من SSO مقدم الخدمة)
+      first_name_label: الاسم الأول
+      first_name_placeholder: أدخل اسمك الأول
+      last_name_label: اسم العائلة
+      last_name_placeholder: أدخل اسمك الأخير
+      submit: إنشاء حساب
+      cancel: إلغاء
+    create_user:
+      no_pending_oidc: لا يوجد معلق OIDC مصادقة وجدت
+      account_creation_disabled: SSO تم تعطيل إنشاء الحساب. يرجى الاتصال بمسؤول.
+      account_created: مرحبا! تم إنشاء حسابك.
+      duplicate_account: يوجد بالفعل حساب أو هوية تسجيل الدخول مع هذه التفاصيل

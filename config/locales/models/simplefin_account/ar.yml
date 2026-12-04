@@ -1,0 +1,6 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        simplefin_account:
+          no_balance: يجب أن يكون حساب SimpleFin إما رصيد حالي أو متاح

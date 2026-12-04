@@ -1,0 +1,34 @@
+ar:
+  ai:
+    availability:
+      capability_missing:
+        admin: '%{feature} غير متوفر: لا شيء من تكوين AI يمكن للنماذج القيام بذلك. تحقق من النماذج في الإعدادات  ⁇  الاستضافة الذاتية.'
+        member: '%{feature} غير متوفر: لا شيء من تكوين AI النماذج يمكن أن تفعل ذلك.'
+      no_family_consent:
+        member: '%{feature} يحتاج إلى مشرف الأسرة لتحويل AI على. يمكنهم تشغيله من AI مساعد.'
+      not_configured:
+        admin: '%{feature} غير متوفر: لا AI تم إعداد نموذج لذلك. أضف واحدًا في الإعدادات  ⁇  الاستضافة الذاتية.'
+        member: '%{feature} غير متوفر: AI لم يتم إعداده لذلك في هذه الحالة.'
+      user_disabled:
+        member: '%{feature} الاحتياجات AI تشغيل. يمكنك تشغيله من AI مساعد.'
+    consent_rows:
+      bill_setup: الفواتير
+      categorize: الفئات
+      chat: دردشة
+      detect_merchants: التجار
+      embed: الوثائق
+      extract_pdf: PDF استيراد
+    sends:
+      bill_configuration: الإعدادات الحالية لمشروع القانون
+      category_names: أسماء الفئات الخاصة بك
+      chat_messages: رسائل الدردشة الخاصة بك
+      depends_on_vector_store: المستندات التي تم تحميلها ، كملفات كاملة إلى مخزن متجه أو كقطع نصية إلى نموذج تضمين
+      looked_up_financial_data: البيانات المالية التي يبحث عنها المساعد للإجابة عليها
+      merchant_names: أسماء التجار
+      provider_category_hints: التصنيفات التي يقترحها البنك الخاص بك
+      search_query: نص البحث الخاص بك
+      stored_document_text: نص البيانات المخزنة في قبوك
+      transaction_amounts: مبالغ المعاملات
+      transaction_dates: تواريخ المعاملات
+      transaction_names: أسماء المعاملات
+      uploaded_document: المستند الذي قمت بتحميله

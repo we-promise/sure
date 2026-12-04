@@ -1,0 +1,159 @@
+ar:
+  providers:
+    sharesight:
+      name: شيرسايت
+      connection_description: قم بتوصيل محافظ Sharesight الخاصة بك عبر Sharesit API
+      institution_name: شيرسايت
+  sharesight_accounts:
+    settings_fields:
+      title: الأسهم النقدية والأرباح
+      description: اختر أين يعيش النقد وتوزيعات الأرباح في هذه المحفظة، لذلك بالتأكيد لا تحسب لهم مرتين.
+      cash_mode: النقد
+      cash_modes:
+        broker: التي يحملها الوسيط
+        settlement: تسوية من خلال حساب آخر
+        untracked: غير متتبعة (السهم فقط)
+      cash_mode_help: مع حساب آخر أو أي نقد تتبع، يظهر هذا الحساب أسهم فقط. يتم تعويض النقدية كل التجارة مع تحويل، مرتبطة إلى الحساب الذي تسوية من خلال.
+      settlement_account: حساب التسوية
+      settlement_starts_on: يستقر هناك من
+      settlement_window_days: أيام يمكن للبنك أن يأخذ لإظهار ذلك.
+      settlement_help: كل عملية شراء وبيع، وكل توزيعات أرباح تدفع هناك، يقابلها مبلغ إلى معاملة في هذا الحساب وترتبط كتحويل. حساب يدوي يحصل على الصفقة المحجوزة لذلك. قبل تاريخ البدء،
+        عقد الوسيط النقدية.
+      choose_account: اختر حساب
+      no_account: لا يوجد
+      funding_account: حساب التمويل
+      funding_match_terms: نص معاملة التمويل
+      funding_match_terms_placeholder: CMC نقل حصة, CMC الأسواق
+      funding_help: يتم عكس عمليات السحب والسحب في حساب التمويل الذي يحتوي اسمه أو ملاحظاته على أي من هذه (الفاصلة المنفصلة) هنا وربطها كتحويلات.
+      cash_anchor_amount: النقدية في الوسيط
+      cash_anchor_on: أون
+      cash_anchor_help: 'للحصول على النقد Sharesight لا يمكن أن نرى: الرصيد في ذلك التاريخ، توالت إلى الأمام من خلال كل ما حجزت هنا منذ. تحديثه كلما تحقق وسيط.'
+      dividend_mode: توزيعات الأرباح والتوزيعات
+      dividend_modes:
+        with_cash: أينما كان النقد
+        other_account: الدفع إلى حساب آخر
+        skip: لا تستورد (يوضح لهم اتصال آخر)
+      dividend_mode_help: لا يزال يتم احتساب تلك المدفوعة كدخل هنا، ثم ترتبط إلى الودائع في الحساب الذي دفعت ل.
+      dividend_account: مدفوعة إلى
+      sync_start_date: نشاط الاستيراد من
+      sync_start_date_help: يتم استبعاد الصفقات القديمة والأرباح، ويتم إزالة أي المستوردة بالفعل.
+    errors:
+      settlement_account_missing: اختر الحساب الذي تستقر المحفظة من خلاله.
+      dividend_account_missing: اختر الحساب الذي يتم دفع أرباح الحساب إليه.
+      cash_anchor_incomplete: إعطاء كل من النقد في الوسيط والتاريخ الذي رأيته.
+      invalid_date:
+        settlement_starts_on: التاريخ الذي يستقر فيه هناك ليس تاريخًا صالحًا.
+        cash_anchor_on: التاريخ الذي رأيت فيه النقد في الوسيط ليس تاريخا صالحا.
+        sync_start_date: تاريخ استيراد النشاط من ليس تاريخا صالحا.
+      account_not_in_family: '%{name} ليس أحد حساباتك.'
+      account_is_portfolio: '%{name} هو حساب هذه المحفظة الخاصة.'
+    notices:
+      unsettled_debit: لا %{amount} الخصم في %{account} من أجل %{description} على %{date} حتى الآن.
+      unsettled_credit: لا %{amount} الائتمان في %{account} من أجل %{description} على %{date} حتى الآن.
+      units_drift: '%{account}: يحمل Sharesight %{held} %{ticker}ولكن الصفقات تضيف ما يصل إلى. %{traded}.'
+  sharesight_items:
+    defaults:
+      name: شيرسايت
+      portfolio_name: محفظة Sharesight %{id}
+    sharesight_item:
+      deletion_in_progress: الحذف قيد التنفيذ
+      syncing: المزامنة
+      requires_update: API العميل يحتاج إلى الاهتمام
+      error: خطأ
+      synced: مزامن %{time} قبل. %{summary}.
+      never_synced: لم تتم مزامنته
+      setup_accounts: إعداد المحافظ
+      delete: حذف
+      accounts_need_setup: المحافظ تحتاج إلى إعداد
+      accounts_need_setup_description: يجب ربط محافظ Sharesight الخاصة بك بحسابات Sure.
+      no_accounts_discovered: لم يتم اكتشاف أي محافظ Sharesight حتى الآن.
+      no_accounts_discovered_description: تشغيل مزامنة بعد حفظ الخاص بك API العميل لاكتشاف محافظك.
+    setup_accounts:
+      page_title: إعداد محافظ الأسهم.
+      dialog_title: قم بإعداد محافظ الأسهم الخاصة بك
+      subtitle: ربط محافظ Sharesight الخاصة بك بحسابات الاستثمار.
+      info_box:
+        title: شيرسايت API استيراد
+        items:
+          item_1: الحيازات الحالية مع الأسعار والكميات، وقيمة المحفظة
+          item_2: شراء وبيع وفتح الأرصدة وعوائد رأس المال وأرباح الأسهم، بما في ذلك تلك المعاد استثمارها.
+          item_3: الودائع والسحوبات والفوائد والرسوم من أي حساب نقدي في Sharesight
+      status:
+        fetching_accounts: جلب المحافظ من Sharesight ...
+        no_accounts_found_title: لم يتم العثور على محافظ.
+        no_accounts_found_description: بالتأكيد لم أتمكن من العثور على أي محافظ Sharesight. تحقق من أن لديك API العميل صالح.
+      available_accounts:
+        title: المحافظ المتاحة
+        account_type_investment: الاستثمار
+        account_summary: '%{account_type}  ⁇  التوازن: %{balance}'
+        account_id: 'محفظة ID: %{account_id}'
+      link_existing:
+        description: أو ربط محفظة المكتشفة إلى حساب الاستثمار اليدوي القائمة.
+        manual_account_option: '%{name} (%{balance})'
+        select_prompt: اختر حساباً...
+      linked_accounts:
+        title: مرتبطة بالفعل
+        linked_to_html: 'مرتبط بـ: %{account}'
+      buttons:
+        refresh: تحديث
+        cancel: إلغاء
+        back_to_settings: العودة إلى الإعدادات
+        create_selected_accounts: إنشاء حسابات محددة
+        link: رابط الرابط
+        done: تم ذلك
+    sync:
+      status:
+        checking_credentials: جاري التحقق من بيانات اعتماد Sharesight...
+        importing_portfolios: استيراد حافظات Sharesight...
+        checking_configuration: جاري التحقق من تهيئة الحافظة...
+        accounts_need_setup:
+          one: 1 محفظة Sharesight يحتاج الإعداد ...
+          other: '%{count} محافظ Sharesight تحتاج إلى إعداد ...'
+          zero: '%{count} محافظ Sharesight تحتاج إلى إعداد ...'
+          two: '%{count} محافظ Sharesight تحتاج إلى إعداد ...'
+          few: '%{count} محافظ Sharesight تحتاج إلى إعداد ...'
+          many: '%{count} محافظ Sharesight تحتاج إلى إعداد ...'
+        processing_activity: تجهيز المقتنيات والنشاط ...
+        calculating_balances: '...حساب الأرصدة'
+    sync_status:
+      no_accounts: لم يتم اكتشاف محافظ Sharesight حتى الآن
+      all_linked:
+        one: 1 محفظة مرتبطة
+        other: '%{count} المحافظ المرتبطة'
+        zero: '%{count} المحافظ المرتبطة'
+        two: '%{count} المحافظ المرتبطة'
+        few: '%{count} المحافظ المرتبطة'
+        many: '%{count} المحافظ المرتبطة'
+      partial: '%{linked} مرتبطة، %{unlinked} تحتاج الإعداد'
+    select_existing_account:
+      title: محفظة لينك شيرسايت
+      no_accounts_available: لا توجد محافظ غير مرتبطة Sharesight متاحة حتى الآن.
+      run_sync_hint: Run a sync from Settings > Providers after saving your API عميل.
+      wait_for_sync: انتظر حتى تنتهي مزامنة اكتشاف المحفظة.
+      balance: الرصيد
+      link: رابط الرابط
+      cancel: إلغاء
+    create:
+      success: تم تكوين Sharesight بنجاح.
+    update:
+      success: تم تحديث تكوين Sharesight بنجاح.
+    destroy:
+      success: اتصال Sharesight مجدول للحذف.
+    select_accounts:
+      not_configured: لم يتم تكوين Sharesight.
+    link_existing_account:
+      not_found: لم يتم العثور على حساب أو محفظة Sharesight.
+      only_manual_investment: يمكن ربط حسابات الاستثمار اليدوية فقط بـ Sharesight.
+      already_linked: محفظة Sharesight هذه مرتبطة بالفعل.
+      success: ربط بنجاح إلى محفظة Sharesight.
+      failed: فشل في ربط محفظة الأسهم.
+    complete_account_setup:
+      success:
+        one: تم إنشاؤها بنجاح %{count} حساب Sharesight.
+        other: تم إنشاؤها بنجاح %{count} حسابات Sharesight.
+        zero: تم إنشاؤها بنجاح %{count} حسابات Sharesight.
+        two: تم إنشاؤها بنجاح %{count} حسابات Sharesight.
+        few: تم إنشاؤها بنجاح %{count} حسابات Sharesight.
+        many: تم إنشاؤها بنجاح %{count} حسابات Sharesight.
+      none_selected: لم يتم اختيار أي محفظة.
+      none_created: لم يتم إنشاء أي حسابات.

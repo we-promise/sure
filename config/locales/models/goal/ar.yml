@@ -1,0 +1,37 @@
+ar:
+  activerecord:
+    attributes:
+      goal:
+        name: الاسم
+        target_amount: المبلغ المستهدف
+        currency: العملة
+        target_date: التاريخ المستهدف
+        color: اللون
+        notes: الحواشي
+        state: الدولة
+        linked_accounts: الحسابات المرتبطة
+    errors:
+      models:
+        goal:
+          attributes:
+            base:
+              missing_exchange_rate: لا يوجد سعر صرف متاح حتى الآن لأحد حسابات هذا الهدف، لذلك لا يمكن إكماله.
+              at_least_one_linked_account_required: اختيار حساب واحد على الأقل لتمويل هذا الهدف.
+              whole_account_conflict_on_restore: 'لا يمكن استعادة هذا الهدف: "%{account_name}"هو الآن مخصص بالكامل ل"%{goal_name}". أدخل مبلغًا على واحد منهم أولاً.'
+            target_mode:
+              months_requires_maintained: فقط الاحتياطي الذي تحتفظ به يمكن أن يكون له هدف محدد في أشهر النفقات.
+            target_months:
+              blank: قل كم شهر من النفقات التي يجب أن يغطيها هذا الاحتياطي.
+              only_with_months_mode: لا تنطبق أشهر النفقات إلا عندما يتم تعيين الهدف بهذه الطريقة.
+            linked_accounts:
+              must_be_fundable: يجب أن تكون جميع الحسابات المرتبطة حسابات نقدية أو استثمارية أو مشفرة.
+              must_belong_to_family: يجب أن تنتمي الحسابات المرتبطة إلى نفس العائلة التي ينتمي إليها الهدف.
+            kind:
+              locked_while_released: إعادة فتح هذا الهدف قبل تحويله إلى احتياطي.
+              locked_once_consumed: وقد سجل هذا الهدف بالفعل الأموال التي أنفقت، لذلك لا يمكن أن تصبح احتياطيا.
+            progress_basis:
+              locked_once_completed: إعادة فتح أو استعادة هذا الهدف قبل تغيير ما يهم نحو ذلك.
+            target_amount:
+              below_consumed: لا يمكن تعيين هدف أقل من ما سجله هذا الهدف بالفعل على أنه تم إنفاقه.
+            currency:
+              locked_after_linked: لا يمكن تغيير العملة بعد ربط الهدف بالحسابات.

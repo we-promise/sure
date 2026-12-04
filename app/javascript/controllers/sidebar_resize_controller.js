@@ -127,6 +127,10 @@ export default class extends Controller {
     return id === undefined || event.pointerId === id;
   }
 
+  #onLeft(side) {
+    return (side === "left") !== (document.documentElement.dir === "rtl");
+  }
+
   #resize(event) {
     if (!this.#drag) return;
     if (!this.#drag.moved && event.clientX === this.#drag.startX) return;
@@ -136,7 +140,7 @@ export default class extends Controller {
     const rect = sidebar.getBoundingClientRect();
     // Left handle sits on the sidebar's right edge; right handle on its left.
     const raw =
-      side === "left" ? event.clientX - rect.left : rect.right - event.clientX;
+      this.#onLeft(side) ? event.clientX - rect.left : rect.right - event.clientX;
 
     this.#setWidth(side, this.#clamp(side, raw));
   }
@@ -163,7 +167,7 @@ export default class extends Controller {
     // A left sidebar grows as its right edge moves right; a right sidebar grows
     // as its left edge moves left. Mirror the arrow direction per side so the
     // key matches the visual edge movement.
-    const dir = side === "left" ? 1 : -1;
+    const dir = this.#onLeft(side) ? 1 : -1;
     const step = this.constructor.KEY_STEP;
     let next;
     if (event.key === "ArrowRight") {

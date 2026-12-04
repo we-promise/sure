@@ -1,0 +1,19 @@
+ar:
+  activerecord:
+    attributes:
+      goal_pledge:
+        amount: المبلغ
+        currency: العملة
+        account: الحساب
+        kind: نوع
+        status: الحالة
+        expires_at: تنتهي صلاحيتها في
+    errors:
+      models:
+        goal_pledge:
+          attributes:
+            account:
+              must_be_linked_to_goal: اختر أحد حسابات الهدف المرتبطة.
+            currency:
+              must_match_goal: يجب أن تتطابق عملة التعهد مع عملة الهدف.
+          duplicate_open_pledge: لديك بالفعل تعهد مفتوح لهذا المبلغ على هذا الحساب. قم بإلغاء أو تمديد التعهد الحالي قبل تسجيل آخر.

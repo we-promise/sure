@@ -1,0 +1,315 @@
+ar:
+  brex_items:
+    default_connection_name: اتصال بريكس
+    account_metadata:
+      provider: بريكس
+      separator: ' • '
+    kinds:
+      cash: النقد
+      card: البطاقة
+    statuses:
+      ACTIVE: نشط
+      active: نشط
+      CLOSED: مغلق
+      closed: مغلق
+      frozen: المجمدة
+      FROZEN: المجمدة
+    create:
+      success: تم إنشاء اتصال Brex بنجاح
+    default_card_name: بطاقة بريكس
+    default_cash_name: بريكس كاش %{id}
+    destroy:
+      success: تمت إزالة اتصال Brex
+    index:
+      title: اتصالات بريكس
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      one: '%{name}'
+      count:
+        one: '%{count} مؤسسة'
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      all_synced:
+        one: '%{count} تمت مزامنة الحساب'
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      partial_setup: '%{synced} مزامن, %{pending} تحتاج الإعداد'
+    api_error:
+      common_issues: 'القضايا المشتركة:'
+      expired_credentials: توليد جديد API الرمز المميز من بريكس.
+      expired_credentials_label: 'وثائق التفويض المنتهية:'
+      heading: غير قادر على الاتصال بـ Brex
+      invalid_token: تحقق من API الرمز المميز في إعدادات المزود.
+      invalid_token_label: 'غير صحيح API رمز مميز:'
+      network: تحقق من اتصال الإنترنت الخاص بك.
+      network_label: 'مشكلة الشبكة:'
+      permissions: تأكد من أن الرمز المميز الخاص بك يحتوي على نطاقات الحساب والمعاملات المطلوبة للقراءة فقط.
+      permissions_label: 'الأذونات غير كافية:'
+      service: بريكس API قد تكون غير متوفرة مؤقتا.
+      service_label: 'خدمة أسفل:'
+      settings_link: تحقق من إعدادات المزود
+      title: خطأ اتصال بريكس
+    errors:
+      unexpected_error: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.
+    entries:
+      default_name: معاملة بريكس
+    loading:
+      loading_message: جاري تحميل حسابات بريكس...
+      loading_title: التحميل
+    link_accounts:
+      all_already_linked:
+        one: الحساب المختار (%{names}(تم الربط بالفعل)
+        other: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        zero: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        two: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        few: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+        many: 'الكل %{count} الحسابات المحددة مرتبطة بالفعل: %{names}'
+      api_error: 'API خطأ: %{message}'
+      invalid_account_names:
+        one: لا يمكن ربط الحساب باسم فارغ
+        other: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        zero: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        two: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        few: لا يمكن الربط %{count} حسابات بأسماء فارغة
+        many: لا يمكن الربط %{count} حسابات بأسماء فارغة
+      invalid_account_type: نوع حساب بريكس غير مدعوم
+      link_failed: فشل في ربط الحسابات
+      no_accounts_selected: يرجى اختيار حساب واحد على الأقل
+      no_api_token: بريكس API لم يتم العثور على الرمز المميز. من فضلك قم بتكوينه في إعدادات المزود.
+      partial_invalid: تم الربط بنجاح %{created_count} الحساب (الحسابات) ، %{already_linked_count} تم ربط حسابات (حسابات) بالفعل ، %{invalid_count} حسابات لها أسماء غير صالحة
+      partial_success: 'تم الربط بنجاح %{created_count} الحساب (الحسابات). %{already_linked_count} تم ربط الحساب (الحسابات) بالفعل: %{already_linked_names}'
+      select_connection: اختر اتصال بريكس قبل ربط الحسابات.
+      success:
+        one: تم الربط بنجاح %{count} الحساب
+        other: تم الربط بنجاح %{count} الحسابات
+        zero: تم الربط بنجاح %{count} الحسابات
+        two: تم الربط بنجاح %{count} الحسابات
+        few: تم الربط بنجاح %{count} الحسابات
+        many: تم الربط بنجاح %{count} الحسابات
+    brex_item:
+      accounts_need_setup: الحسابات تحتاج إلى إعداد
+      delete: احذف الاتصال
+      deletion_in_progress: جاري الحذف...
+      error: خطأ
+      no_accounts_description: هذا الاتصال لا يوجد لديه حسابات مرتبطة حتى الآن.
+      no_accounts_title: لا توجد حسابات
+      setup_action: إعداد حسابات جديدة
+      setup_description: '%{linked} بل... %{total} الحسابات المرتبطة. اختر أنواع الحسابات لحسابات بريكس المستوردة حديثا.'
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      status: مزامن %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} قبل - %{summary}
+      syncing: مزامنة...
+      total: المجموع
+      unlinked: غير مرتبط
+    provider_panel:
+      add_connection: إضافة اتصال بريكس
+      base_url_label: قاعدة URL (اختياري)
+      base_url_placeholder: https://api.brex.com
+      connection_name_label: اسم الاتصال
+      connection_name_placeholder: التحقق من الأعمال
+      default_connection_name: اتصال بريكس
+      disconnect: اقطع الاتصال
+      disconnect_label: اقطع الاتصال %{name}
+      disconnect_confirm: اقطع الاتصال %{name}?
+      encryption_warning:
+        title: لم يتم تكوين تشفير قاعدة البيانات
+        message: تكوين مفاتيح تشفير السجل النشط قبل إضافة رموز بريكس في الإنتاج. بدون مفاتيح التشفير ، يقوم Sure بتخزين بيانات اعتماد مقدم بريكس ولقطات في نص عادي مثل سجلات المزود الأخرى.
+      instructions:
+        copy_token_html: انسخ الرمز المميز وأضفه كاتصال مسمى أدناه. تأكد من تخزين الرمز المميز فقط لمزامنة هذه العائلة.
+        create_token: 'إنشاء a API رمز مع هذه النطاقات للقراءة فقط: accounts.cash.readonly، accorses.card.readalonly، المعاملات. cash.readonly، interactions.chat.readonly'
+        open_tokens: انتقل إلى مطور بريكس /API إعدادات الرمز المميز للشركة التي تريد الاتصال
+        sign_in_html: زيارة %{link} وقم بتسجيل الدخول إلى الحساب الذي تريد الاتصال به
+      keep_token_placeholder: اتركه فارغًا للحفاظ على الرمز الحالي
+      sandbox_note_html: استخدم اتصالًا منفصلًا محددًا لكل شركة / شركة BrexAPI رمز مميز تريد مزامنته. اترك قاعدة URL فارغة للإنتاج. يقتصر التدريج على الاختبار المعتمد من بريكس ولا يعمل
+        مع رموز العملاء.
+      setup_accounts: إعداد الحسابات
+      sync: مزامنة
+      token_label: توكن
+      token_placeholder: ألصق الرمز المميز هنا
+      update_connection: تحديث الاتصال
+    provider_connection:
+      default_description: اتصل بحساب Brex الخاص بك
+      default_name: بريكس
+      description: الاتصال باستخدام %{name}
+      name: بريكس - %{name}
+    select_accounts:
+      accounts_selected: الحسابات المختارة
+      api_error: 'API خطأ: %{message}'
+      cancel: إلغاء
+      configure_name_in_brex: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في بريكس
+      description: حدد الحسابات التي تريد ربطها بك %{product_name} الحساب.
+      link_accounts: ربط الحسابات المحددة
+      no_accounts_found: لم يتم العثور على حسابات. يرجى التحقق من حسابك API تهيئة الرمز المميز.
+      no_api_token: بريكس API لم يتم العثور على الرمز المميز. من فضلك قم بتكوينه في إعدادات المزود.
+      no_credentials_configured: يرجى تكوين بريكس الخاص بك API الرمز المميز أولاً في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      select_connection: اختر اتصال بريكس في إعدادات المزود.
+      title: اختر حسابات بريكس
+      unexpected_error: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.
+    select_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      all_accounts_already_linked: جميع حسابات Brex مرتبطة بالفعل
+      api_error: 'API خطأ: %{message}'
+      cancel: إلغاء
+      configure_name_in_brex: لا يمكن الاستيراد - يرجى تكوين اسم الحساب في بريكس
+      description: اختر حساب بريكس للربط بهذا الحساب. ستتم مزامنة المعاملات وحذفها تلقائيًا.
+      link_account: حساب الرابط
+      no_account_specified: لا يوجد حساب محدد
+      no_accounts_found: لم يتم العثور على حسابات Brex. يرجى التحقق من حسابك API تهيئة الرمز المميز.
+      no_api_token: بريكس API لم يتم العثور على الرمز المميز. من فضلك قم بتكوينه في إعدادات المزود.
+      no_credentials_configured: يرجى تكوين بريكس الخاص بك API الرمز المميز أولاً في إعدادات المزود.
+      no_name_placeholder: (بدون اسم)
+      select_connection: اختر اتصال بريكس في إعدادات المزود.
+      title: رابط الرابط %{account_name} بواسطة Brex
+      unexpected_error: حدث خطأ غير متوقع. يرجى المحاولة مرة أخرى لاحقاً.
+    setup_required:
+      description: قبل أن تتمكن من ربط حسابات Brex ، تحتاج إلى تكوين Brex الخاص بك API رمز.
+      heading: API لم يتم تكوين الرمز المميز
+      settings_link: اذهب إلى إعدادات المزود
+      setup_steps: 'خطوات الإعداد:'
+      steps:
+        enter_token: أدخل بريكس الخاص بك API رمز مميز
+        find_section_html: ابحث عن <strong>بريكس</strong> الباب
+        open_settings_html: اذهب إلى <strong>Settings > Providers</strong>
+        return_to_link: العودة إلى هنا لربط حساباتك
+      title: إعداد بريكس مطلوب
+    subtype_select:
+      placeholder:
+        subtype: اختر النوع الفرعي
+        type: اختر النوع
+    link_existing_account:
+      account_already_linked: هذا الحساب مرتبط بالفعل بمزود خدمة
+      api_error: 'API خطأ: %{message}'
+      invalid_account_name: لا يمكن ربط الحساب باسم فارغ
+      missing_parameters: البارامترات المطلوبة المفقودة
+      no_account_specified: لا يوجد حساب محدد
+      no_api_token: بريكس API لم يتم العثور على الرمز المميز. من فضلك قم بتكوينه في إعدادات المزود.
+      provider_account_already_linked: حساب بريكس هذا مرتبط بالفعل بحساب آخر
+      provider_account_not_found: لم يتم العثور على حساب Brex
+      select_connection: اختر اتصال بريكس قبل ربط الحسابات.
+      success: تم الربط بنجاح %{account_name} بواسطة Brex
+    setup_accounts:
+      account_type_label: 'نوع الحساب:'
+      all_accounts_linked: لقد تم بالفعل إنشاء جميع حسابات Brex الخاصة بك.
+      api_error: 'API خطأ: %{message}'
+      fetch_failed: فشل في جلب الحسابات
+      no_accounts_to_setup: لا توجد حسابات لإعدادها
+      no_api_token: بريكس API لم يتم العثور على الرمز المميز. من فضلك قم بتكوينه في إعدادات المزود.
+      account_types:
+        skip: تخطي هذا الحساب
+        depository: الحساب الجاري أو حساب التوفير
+        credit_card: بطاقة الائتمان
+        investment: حساب الاستثمار
+        loan: القرض أو الرهن العقاري
+        other_asset: أصول أخرى
+      subtype_labels:
+        depository: 'نوع الحساب الفرعي:'
+        credit_card: ''
+        investment: 'نوع الاستثمار:'
+        loan: 'نوع القرض:'
+        other_asset: ''
+      subtype_messages:
+        credit_card: سيتم إعداد بطاقات الائتمان تلقائيا كحسابات بطاقات الائتمان.
+        other_asset: لا توجد خيارات إضافية مطلوبة للأصول الأخرى.
+      subtypes:
+        depository:
+          checking: الحساب الجاري
+          savings: التوفير
+          hsa: حساب التوفير الصحي
+          cd: شهادة إيداع
+          money_market: سوق المال
+        investment:
+          brokerage: الوساطة المالية
+          pension: المعاش التقاعدي
+          retirement: التقاعد
+          401k: 401(ك)
+          roth_401k: روث 401 (ك)
+          403b: 403(ب)
+          tsp: خطة التوفير التوفير
+          529_plan: خطة 529
+          hsa: حساب التوفير الصحي
+          mutual_fund: الصندوق المشترك
+          ira: التقليدية IRA
+          roth_ira: روث IRA
+          angel: ملاك
+        loan:
+          mortgage: الرهن العقاري
+          student: قرض الطالب
+          auto: قرض السيارات
+          other: قرض آخر
+      balance: الرصيد
+      cancel: إلغاء
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب بريكس:'
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      historical_data_range: 'نطاق البيانات التاريخية:'
+      subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      sync_start_date_help: حدد المسافة التي تريد مزامنة سجل المعاملات بها. الحد الأقصى 3 سنوات من التاريخ متاح.
+      sync_start_date_label: 'ابدأ مزامنة المعاملات من:'
+      title: قم بإعداد حسابات Brex الخاصة بك
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. لم يتم إنشاء أي حسابات.
+      creation_failed: 'فشل في إنشاء حسابات: %{error}'
+      creation_failed_count: فشل في إنشاء %{count} الحساب (الحسابات).
+      no_accounts: لا توجد حسابات لإعدادها.
+      partial_skipped: تم إنشاؤها بنجاح %{created_count} الحساب (الحسابات)؛ %{skipped_count} تم حذف الحساب (الحسابات).
+      partial_success: تم إنشاؤها بنجاح %{created_count} الحساب (الحسابات) ، ولكن %{failed_count} فشل الحساب (الحسابات).
+      success: تم إنشاؤها بنجاح %{count} الحساب (الحسابات).
+      unexpected_error: حدث خطأ غير متوقع.
+    sync:
+      success: بدأ المزامنة
+    syncer:
+      account_processing_failed:
+        one: '%{count} فشل حساب بريكس أثناء المعالجة.'
+        other: '%{count} فشلت حسابات Brex أثناء المعالجة.'
+        zero: '%{count} فشلت حسابات Brex أثناء المعالجة.'
+        two: '%{count} فشلت حسابات Brex أثناء المعالجة.'
+        few: '%{count} فشلت حسابات Brex أثناء المعالجة.'
+        many: '%{count} فشلت حسابات Brex أثناء المعالجة.'
+      account_sync_failed:
+        one: '%{count} تعذّر جدولة مزامنة حساب بريكس.'
+        other: '%{count} تعذّر جدولة مزامنة حساب بريكس.'
+        zero: '%{count} تعذّر جدولة مزامنة حساب بريكس.'
+        two: '%{count} تعذّر جدولة مزامنة حساب بريكس.'
+        few: '%{count} تعذّر جدولة مزامنة حساب بريكس.'
+        many: '%{count} تعذّر جدولة مزامنة حساب بريكس.'
+      accounts_need_setup:
+        one: '%{count} الحساب يحتاج إلى إعداد...'
+        other: '%{count} الحسابات تحتاج إلى إعداد...'
+        zero: '%{count} الحسابات تحتاج إلى إعداد...'
+        two: '%{count} الحسابات تحتاج إلى إعداد...'
+        few: '%{count} الحسابات تحتاج إلى إعداد...'
+        many: '%{count} الحسابات تحتاج إلى إعداد...'
+      accounts_failed:
+        one: '%{count} فشل حساب بريكس في الاستيراد.'
+        other: '%{count} فشلت حسابات Brex في الاستيراد.'
+        zero: '%{count} فشلت حسابات Brex في الاستيراد.'
+        two: '%{count} فشلت حسابات Brex في الاستيراد.'
+        few: '%{count} فشلت حسابات Brex في الاستيراد.'
+        many: '%{count} فشلت حسابات Brex في الاستيراد.'
+      calculating_balances: '...حساب الأرصدة'
+      checking_account_configuration: جاري التحقق من إعدادات الحساب...
+      credentials_invalid: بريكس غير صالح API أذونات الرمز المميز أو الحساب
+      failed: فشل المزامنة. من فضلك حاول مرة أخرى أو اتصل بالدعم.
+      import_failed: فشل استيراد Brex.
+      import_failed_with_error: 'فشل استيراد Brex: %{error}'
+      importing_accounts: إستيراد الحسابات من بريكس...
+      processing_transactions: معالجة المعاملات...
+      transactions_failed:
+        one: '%{count} كان حساب بريكس فشل استيراد المعاملات.'
+        other: '%{count} حسابات بريكس لديها فشل استيراد المعاملات.'
+        zero: '%{count} حسابات بريكس لديها فشل استيراد المعاملات.'
+        two: '%{count} حسابات بريكس لديها فشل استيراد المعاملات.'
+        few: '%{count} حسابات بريكس لديها فشل استيراد المعاملات.'
+        many: '%{count} حسابات بريكس لديها فشل استيراد المعاملات.'
+    update:
+      success: تم تحديث اتصال Brex

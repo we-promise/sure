@@ -1,0 +1,4 @@
+ar:
+  coinbase:
+    processor:
+      paid_via: المدفوع عن طريق %{method}

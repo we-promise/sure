@@ -1,0 +1,42 @@
+ar:
+  settings:
+    ai_prompts:
+      prompt_field:
+        provider_label: مقدم الخدمة
+        prompt_label: موجه موجه
+        provider_openai: أوبيناي
+        provider_anthropic: الأنثروبي
+        reset: إعادة تعيين إلى افتراضي
+        reset_confirm_title: إعادة تعيين إلى موجه افتراضي?
+        reset_confirm_body: سيؤدي هذا إلى التخلص من موجهك المخصص واستعادة الإرشادات الافتراضية المضمنة.
+        status_custom: باستخدام موجه مخصص الخاص بك
+        status_default: استخدام الافتراضي المدمج في
+        format_risk: 'الخاص بك %{provider} "المستعجل أسقط الـ  ⁇ "%{key}": ...  ⁇  مثال. لا يزال كل طلب يسأل عن هذا الشكل ، لذا فإن التحليل يحمل عادةً ، لكن التجاوز الذي يطلب تنسيق إخراج
+          مختلف سيكسره.'
+      show:
+        page_title: AI المُطالبات
+        disable_ai: عطّل AI المساعد
+        save: احفظ المطالبات
+        save_confirm:
+          title: حفظ مخصص AI مطالبات؟
+          body: استبدال تعليمات النظام المدمج في والدرابزين السلامة (مثل قيود المشورة المالية) لعائلتك.
+          dont_show_again: لا تظهر هذا التحذير مرة أخرى
+          cancel: إلغاء
+          confirm: أكّد
+        main_system_prompt:
+          title: موجه النظام الرئيسي
+          subtitle: التعليمات الأساسية التي تحدد كيفية AI يتصرف المساعد في جميع محادثات الدردشة
+          label: موجه نظام الدردشة
+        transaction_categorizer:
+          title: أداة تصنيف المعاملات
+          subtitle: AI يصنف معاملاتك تلقائيًا استنادًا إلى الفئات المحددة
+        merchant_detector:
+          title: كاشف التاجر
+          subtitle: AI يحدد ويثري بيانات المعاملات مع معلومات التاجر
+        insight_dig_in:
+          title: Insight حفر في
+          subtitle: أول رسالة دردشة عند حفر في نظرة ثاقبة مع AI
+          label: حفر في رسالة
+      update:
+        success: AI تم تحديث المطالبات
+        multiple_errors: مطالبات متعددة طويلة جدا (الحد الأقصى هو %{count} الشخصيات)

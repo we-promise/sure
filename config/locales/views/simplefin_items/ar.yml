@@ -1,0 +1,223 @@
+ar:
+  simplefin_items:
+    new:
+      title: اتصال SimpleFIN
+      setup_token: رمز الإعداد
+      setup_token_placeholder: لصق رمز الإعداد SimpleFIN الخاص بك
+      connect: الاتصال
+      cancel: إلغاء
+    create:
+      success: تمت إضافة اتصال SimpleFIN بنجاح! ستظهر حساباتك قريبًا عند مزامنة الخلفية.
+      errors:
+        blank_token: يرجى إدخال رمز إعداد SimpleFIN.
+        invalid_token: رمز الإعداد غير صالح. يرجى التحقق من أنك نسخت الرمز المميز الكامل من جسر SimpleFIN.
+        token_compromised: قد يكون رمز الإعداد معرضًا للخطر أو منتهي الصلاحية أو مستخدم بالفعل. يرجى إنشاء واحدة جديدة.
+        create_failed: 'فشل الاتصال: %{message}'
+        unexpected: حدث خطأ غير متوقع. من فضلك حاول مرة أخرى.
+    destroy:
+      success: سيتم إزالة اتصال SimpleFIN
+    update:
+      success: تم تحديث اتصال SimpleFIN بنجاح! يتم إعادة توصيل حساباتك.
+      errors:
+        blank_token: يرجى إدخال رمز إعداد SimpleFIN.
+        invalid_token: رمز الإعداد غير صالح. يرجى التحقق من أنك نسخت الرمز المميز الكامل من جسر SimpleFIN.
+        token_compromised: قد يكون رمز الإعداد معرضًا للخطر أو منتهي الصلاحية أو مستخدم بالفعل. يرجى إنشاء واحدة جديدة.
+        update_failed: 'فشل تحديث الاتصال: %{message}'
+        unexpected: حدث خطأ غير متوقع. من فضلك حاول مرة أخرى.
+    edit:
+      setup_token:
+        label: 'رمز إعداد SimpleFIN:'
+        placeholder: الصق رمز إعداد SimpleFIN هنا...
+        help_text: يجب أن يكون التوكن عبارة عن سلسلة طويلة تبدأ بالأحرف والأرقام
+      title: تحديث اتصال SimpleFIN
+      header_subtitle: احصل على رمز إعداد جديد لإعادة الاتصال بحساب SimpleFIN الخاص بك
+      connection_needs_update: 'يحتاج اتصال SimpleFIN الخاص بك إلى تحديث:'
+      step_1_html: زيارة <a href="https://bridge.simplefin.org/simplefin/create" target="_blank" rel="noopener noreferrer" class="text-link hover:text-link underline">جسر سيمبلفين</a>
+        لإنشاء رمز إعداد جديد
+      step_2: انسخ الرمز المميز ولصقه أدناه
+      step_3: انقر فوق "تحديث" لاستعادة الوصول
+      update: تحديث
+      cancel: إلغاء
+    setup_accounts:
+      title: قم بإعداد حسابات SimpleFIN الخاصة بك
+      header_subtitle: اختر أنواع الحسابات الصحيحة لحساباتك المستوردة
+      choose_account_type: 'اختر نوع الحساب الصحيح لكل حساب SimpleFIN:'
+      account_type_checking_savings: التحقق أو الادخار
+      account_type_checking_savings_desc: الحسابات المصرفية العادية
+      account_type_credit_card: بطاقة الائتمان
+      account_type_credit_card_desc: حسابات بطاقات الائتمان
+      account_type_investment: الاستثمار
+      account_type_investment_desc: السمسرة, 401 (ك), IRA الحسابات
+      account_type_loan: القرض أو الرهن العقاري
+      account_type_loan_desc: حسابات الديون
+      account_type_other_asset: أصول أخرى
+      account_type_other_asset_desc: كل شيء آخر
+      transaction_history_title: 'تاريخ المعاملات:'
+      transaction_history_description_html: SimpleFIN يوفر عادة <strong>60-90 يوما</strong> من تاريخ المعاملات، اعتمادا على البنك الذي تتعامل معه. بعد الإعداد الأولي، سيتم مزامنة المعاملات
+        الجديدة تلقائيا في المستقبل. يختلف توافر البيانات التاريخية حسب المؤسسة ونوع الحساب.
+      account_type_label: 'نوع الحساب:'
+      create_accounts: إنشاء حسابات
+      creating_accounts: إنشاء حسابات...
+      cancel: إلغاء
+      account_card:
+        balance: الرصيد
+      activity:
+        recent:
+          one: 1 معاملة  ⁇  آخر %{when}
+          other: '%{count} أحدث المعاملات ⁇  أحدث المعاملات %{when}'
+          zero: '%{count} أحدث المعاملات ⁇  أحدث المعاملات %{when}'
+          two: '%{count} أحدث المعاملات ⁇  أحدث المعاملات %{when}'
+          few: '%{count} أحدث المعاملات ⁇  أحدث المعاملات %{when}'
+          many: '%{count} أحدث المعاملات ⁇  أحدث المعاملات %{when}'
+        dormant: لا يوجد نشاط في %{days} أيام
+        empty: لم يتم استيراد أي معاملات حتى الآن
+        likely_closed: لا يوجد نشاط حديث ورصيد صفري - قد يكون هذا بطاقة مغلقة أو بديلة
+        today: اليوم
+        yesterday: أمس
+        days_ago:
+          one: منذ 1 يوم
+          other: '%{count} منذ أيام'
+          zero: '%{count} منذ أيام'
+          two: '%{count} منذ أيام'
+          few: '%{count} منذ أيام'
+          many: '%{count} منذ أيام'
+      stale_accounts:
+        title: الحسابات لم تعد في SimpleFIN
+        description: توجد هذه الحسابات في قاعدة البيانات الخاصة بك ولكن لم تعد توفرها SimpleFIN. يمكن أن يحدث هذا عندما تتغير تكوينات الحساب في المنبع.
+        action_prompt: ماذا تريد أن تفعل؟
+        action_delete: حذف الحساب وجميع المعاملات
+        action_move: 'نقل المعاملات إلى:'
+        action_skip: تخطي في الوقت الراهن
+        transaction_count:
+          one: '%{count} المعاملات'
+          other: '%{count} المعاملات'
+          zero: '%{count} المعاملات'
+          two: '%{count} المعاملات'
+          few: '%{count} المعاملات'
+          many: '%{count} المعاملات'
+    complete_account_setup:
+      all_skipped: تم تخطي جميع الحسابات. لم يتم إنشاء أي حسابات.
+      no_accounts: لا توجد حسابات لإعدادها.
+      success:
+        one: تم إنشاؤها بنجاح %{count} حساب SimpleFIN! يتم استيراد معاملاتك وممتلكاتك في الخلفية.
+        other: تم إنشاؤها بنجاح %{count} حسابات SimpleFIN! يتم استيراد معاملاتك وممتلكاتك في الخلفية.
+        zero: تم إنشاؤها بنجاح %{count} حسابات SimpleFIN! يتم استيراد معاملاتك وممتلكاتك في الخلفية.
+        two: تم إنشاؤها بنجاح %{count} حسابات SimpleFIN! يتم استيراد معاملاتك وممتلكاتك في الخلفية.
+        few: تم إنشاؤها بنجاح %{count} حسابات SimpleFIN! يتم استيراد معاملاتك وممتلكاتك في الخلفية.
+        many: تم إنشاؤها بنجاح %{count} حسابات SimpleFIN! يتم استيراد معاملاتك وممتلكاتك في الخلفية.
+      stale_accounts_processed: 'الحسابات القديمة: %{deleted} حذفت، %{moved} تحركوا'
+      stale_accounts_errors:
+        one: '%{count} فشل إجراء الحساب القديم. تحقق من السجلات للحصول على التفاصيل.'
+        other: '%{count} فشلت إجراءات الحساب القديمة. تحقق من السجلات للحصول على التفاصيل.'
+        zero: '%{count} فشلت إجراءات الحساب القديمة. تحقق من السجلات للحصول على التفاصيل.'
+        two: '%{count} فشلت إجراءات الحساب القديمة. تحقق من السجلات للحصول على التفاصيل.'
+        few: '%{count} فشلت إجراءات الحساب القديمة. تحقق من السجلات للحصول على التفاصيل.'
+        many: '%{count} فشلت إجراءات الحساب القديمة. تحقق من السجلات للحصول على التفاصيل.'
+    sync_status:
+      no_accounts: لم يتم العثور على حسابات
+      synced:
+        one: '%{count} تمت مزامنة الحساب'
+        other: '%{count} تمت مزامنة الحسابات'
+        zero: '%{count} تمت مزامنة الحسابات'
+        two: '%{count} تمت مزامنة الحسابات'
+        few: '%{count} تمت مزامنة الحسابات'
+        many: '%{count} تمت مزامنة الحسابات'
+      partial_setup:
+        one: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+        other: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+        zero: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+        two: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+        few: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+        many: '%{linked} مزامن, %{unlinked} تحتاج الإعداد'
+    institution_summary:
+      none: لا توجد مؤسسات متصلة
+      count:
+        one: '%{count} مؤسسة'
+        other: '%{count} المؤسسات'
+        zero: '%{count} المؤسسات'
+        two: '%{count} المؤسسات'
+        few: '%{count} المؤسسات'
+        many: '%{count} المؤسسات'
+    rate_limited:
+      daily_refresh: لقد وصلت إلى حد التحديث اليومي لـ SimpleFIN. يرجى المحاولة مرة أخرى بعد تحديث الجسر (حتى 24 ساعة).
+    stale_sync:
+      last_successful: آخر مزامنة ناجحة كانت %{count} قبل أيام. قد يحتاج اتصال SimpleFIN الخاص بك إلى الاهتمام.
+      no_transactions: لا توجد معاملات جديدة في %{count} أيام. تحقق من لوحة تحكم SimpleFIN للتأكد من أن اتصالاتك المصرفية نشطة.
+    simplefin_item:
+      add_new: إضافة اتصال جديد
+      confirm_accept: احذف الاتصال
+      confirm_body: سيؤدي ذلك إلى حذف جميع الحسابات في هذه المجموعة وجميع البيانات المرتبطة بها بشكل دائم.
+      confirm_title: حذف اتصال SimpleFIN؟
+      delete: حذف
+      deletion_in_progress: (الحذف قيد التقدم...)
+      error: حدث خطأ أثناء مزامنة البيانات
+      no_accounts_description: هذا الاتصال ليس لديه أي حسابات متزامنة حتى الآن.
+      no_accounts_title: لم يتم العثور على حسابات
+      requires_update: أعد الاتصال
+      setup_needed: حسابات جديدة جاهزة للانشاء
+      setup_description: اختر أنواع الحسابات لحسابات SimpleFIN المستوردة حديثا.
+      setup_action: إعداد حسابات جديدة
+      setup_accounts_menu: إعداد الحسابات
+      more_accounts_available:
+        one: '%{count} المزيد من الحسابات المتاحة للإعداد'
+        other: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        zero: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        two: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        few: '%{count} المزيد من الحسابات المتاحة لإعداد'
+        many: '%{count} المزيد من الحسابات المتاحة لإعداد'
+      accounts_skipped_tooltip: تم تخطي بعض الحسابات بسبب أخطاء أثناء المزامنة
+      accounts_skipped_label: 'تخطيت: %{count}'
+      rate_limited_ago: السعر محدود (%{time} منذ)
+      rate_limited_recently: معدل محدود مؤخرا
+      status: آخر مزامنة %{timestamp} منذ
+      status_never: لم تتم مزامنته أبداً
+      status_with_summary: آخر مزامنة %{timestamp} منذ  ⁇  %{summary}
+      syncing: مزامنة...
+      update: تحديث
+      stale_pending_note: (مستثناة من الميزانيات)
+      stale_pending_accounts: 'في: %{accounts}'
+      reconciled_details_note: (انظر ملخص المزامنة لمزيد من التفاصيل)
+      duplicate_accounts_skipped: تم تخطي بعض الحسابات كنسخ مكررة - استخدم "ربط الحسابات الحالية" للدمج.
+    select_existing_account:
+      title: رابط الرابط %{account_name} إلى SimpleFIN
+      description: حدد حساب SimpleFIN لربط حسابك الحالي
+      cancel: إلغاء
+      link_account: حساب الرابط
+      no_accounts_found: لم يتم العثور على حسابات SimpleFIN لهذا الغرض %{moniker}.
+      wait_for_sync: إذا كنت متصلاً أو تمت مزامنتك فقط، فحاول مرة أخرى بعد اكتمال المزامنة.
+      check_provider_health: تحقق من أن اتصال SimpleFIN الخاص بك صحي ضمن الإعدادات  ⁇  مقدمي الخدمات.
+      unlink_to_move: لتحريك رابط، قم أولاً بفك ارتباطه من قائمة إجراءات الحساب.
+      all_accounts_already_linked: يبدو أن جميع حسابات SimpleFIN مرتبطة بالفعل.
+      currently_linked_to: 'حاليا مرتبط بـ: %{account_name}'
+    link_existing_account:
+      success: تم ربط الحساب بنجاح بـ SimpleFIN
+      errors:
+        only_manual: يمكن ربط الحسابات اليدوية فقط
+        different_provider: يرتبط هذا الحساب بمزود مختلف. قم بإلغاء ربطه من هذا المزود أولاً ، ثم اربط بـ SimpleFIN.
+        invalid_simplefin_account: تم اختيار حساب SimpleFIN غير صالح
+    dismiss_replacement_suggestion:
+      dismissed: اقتراح استبدال رفض
+    replacement_prompt:
+      title: الخاص بك %{institution} يمكن استبدال البطاقة
+      description: “%{account_name}"مرتبط بـ "%{old_name}"، التي لم يكن لها نشاط مؤخرا ورصيد الصفر. بطاقة جديدة، "%{new_name}"، هو الآن نشط في نفس المؤسسة. إعادة ربط للحفاظ على التاريخ
+        الخاص بك سليمة.
+      relink: إعادة الربط إلى بطاقة جديدة
+      confirm_title: إعادة ربط إلى البطاقة الجديدة؟
+      confirm_body: “%{account_name}سيتم ربطها بـ "%{new_name}"سجل معاملاتك يبقى؛ المعاملات المستقبلية تأتي من البطاقة الجديدة.
+      dismiss_aria: رفض اقتراح الاستبدال
+    reconciled_status:
+      message:
+        one: '%{count} تسوية المعاملات المكررة المعلقة'
+        other: '%{count} تسوية المعاملات المكررة المعلقة'
+        zero: '%{count} تسوية المعاملات المكررة المعلقة'
+        two: '%{count} تسوية المعاملات المكررة المعلقة'
+        few: '%{count} تسوية المعاملات المكررة المعلقة'
+        many: '%{count} تسوية المعاملات المكررة المعلقة'
+    stale_pending_status:
+      message:
+        one: '%{count} المعاملات المعلقة الأقدم من %{days} أيام'
+        other: '%{count} المعاملات المعلقة الأقدم من %{days} أيام'
+        zero: '%{count} المعاملات المعلقة الأقدم من %{days} أيام'
+        two: '%{count} المعاملات المعلقة الأقدم من %{days} أيام'
+        few: '%{count} المعاملات المعلقة الأقدم من %{days} أيام'
+        many: '%{count} المعاملات المعلقة الأقدم من %{days} أيام'

@@ -1,0 +1,55 @@
+ar:
+  settings:
+    profiles:
+      destroy:
+        cannot_remove_self: لا يمكنك إزالة نفسك من الحساب.
+        member_owns_other_family_data: لا يزال هذا العضو يمتلك حسابات في أسرة أخرى ولا يمكن إزالته. نقل أو إزالة هذه الحسابات أولا.
+        member_removal_failed: كانت هناك مشكلة في إزالة العضو.
+        member_removed: تمت إزالة العضو بنجاح.
+        not_authorized: أنت غير مخول لإزالة الأعضاء.
+      show:
+        confirm_delete:
+          body: هل أنت متأكد من أنك تريد حذف حسابك بشكل دائم؟ هذا الإجراء لا رجعة فيه.
+          title: حذف الحساب؟
+        confirm_reset:
+          body: هل أنت متأكد من أنك تريد إعادة تعيين حسابك؟ سيؤدي هذا إلى حذف جميع حساباتك وفئاتك وتجارك وعلاماتك وبياناتك الأخرى. لا يمكن التراجع عن هذا الإجراء.
+          title: إعادة تعيين الحساب؟
+        confirm_reset_with_sample_data:
+          body: هل أنت متأكد من أنك تريد إعادة تعيين حسابك وتحميل بيانات العينة؟ سيؤدي ذلك إلى حذف بياناتك الحالية واستبدالها ببيانات تجريبية حتى تتمكن من استكشاف Sure بأمان.
+          title: إعادة تعيين الحساب وتحميل بيانات العينة؟
+        confirm_remove_invitation:
+          body: هل أنت متأكد من أنك تريد إزالة الدعوة ل %{email}?
+          title: إزالة الدعوة
+        confirm_remove_member:
+          body: هل أنت متأكد من أنك تريد إزالة %{name} من حسابك؟
+          title: حذف العضو
+        danger_zone_title: منطقة الخطر
+        delete_account: حذف الحساب
+        delete_account_warning: سيؤدي حذف حسابك إلى إزالة جميع بياناتك بشكل دائم ولا يمكن التراجع عنها.
+        reset_account: إعادة تعيين الحساب
+        reset_account_warning: سيؤدي إعادة تعيين حسابك إلى حذف جميع حساباتك وفئاتك وتجارك وعلاماتك وبياناتك الأخرى ، ولكن مع الحفاظ على حساب المستخدم الخاص بك سليمًا.
+        reset_account_with_sample_data: إعادة تعيين وتحميل مسبق
+        reset_account_with_sample_data_warning: احذف جميع البيانات الموجودة لديك ثم قم بتحميل بيانات عينة جديدة حتى تتمكن من استكشاف بيئة مملوءة مسبقًا.
+        email: البريد الإلكتروني
+        first_name: الاسم الأول
+        group_form_input_placeholder: أدخل اسم المجموعة
+        group_form_label: اسم المجموعة
+        group_title: أعضاء المجموعة
+        household_form_input_placeholder: أدخل اسم العائلة
+        household_form_label: اسم العائلة
+        household_subtitle: يمكن للمدعوين تسجيل الدخول إلى حسابك %{moniker} حساب والوصول إلى الموارد المشتركة.
+        household_title: الأسرة المعيشية
+        invitation_link: رابط الدعوة
+        invite_member: إضافة عضو
+        invite_multiple: إضافة أعضاء متعددين
+        last_name: اسم العائلة
+        page_title: معلومات الملف الشخصي
+        pending: معلق
+        profile_subtitle: تخصيص كيف تظهر على %{product_name}
+        profile_title: البيانات الشخصية
+        remove_invitation: إزالة الدعوة
+        remove_member: حذف العضو
+        resend_confirmation_link: طلب رسالة تأكيد بريد إلكتروني جديدة
+        save: حفظ
+        unconfirmed_email_notice_html: لقد طلبت تغيير بريدك الإلكتروني إلى %{email}. يرجى الذهاب إلى البريد الإلكتروني الخاص بك وتأكيد التغيير ليصبح ساري المفعول. إذا لم تكن قد تلقيت
+          البريد الإلكتروني ، فيرجى التحقق من مجلد الرسائل غير المرغوب فيها ، أو %{resend_link}.

@@ -1,0 +1,8 @@
+ar:
+  activerecord:
+    errors:
+      models:
+        recurring_allocation:
+          attributes:
+            currency:
+              must_match_occurrence: يجب أن تتطابق مع عملة الحدث
