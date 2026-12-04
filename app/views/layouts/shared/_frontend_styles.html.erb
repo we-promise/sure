@@ -1,0 +1,6 @@
+<% if Rails.env.development? && request.local? && request.headers["X-Sure-Vite"] == "1" %>
+  <%= tag.script type: "module", src: "/__sure_vite/@vite/client", async: true, nonce: content_security_policy_nonce %>
+  <%= stylesheet_link_tag "/__sure_vite/assets/tailwind/application.css", "data-turbo-track": "reload" %>
+<% else %>
+  <%= stylesheet_link_tag "tailwind", "data-turbo-track": "reload" %>
+<% end %>

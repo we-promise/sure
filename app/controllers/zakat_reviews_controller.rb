@@ -15,10 +15,18 @@ class ZakatReviewsController < ApplicationController
     if params[:from].present?
       prior = ZakatReview.where(user: Current.user).find(params[:from])
       prior.authorized_accounts(Current.user)
-      @answers = prior.answers.except("confirmed")
+      @answers = prior.answers.except("confirmed", "metal_quote")
+      prior.answers.dig("metal_quote", "metals")&.each do |metal|
+        @answers.delete("#{metal}_price")
+      end
       @answers = @answers.except("gold_price", "silver_price", "quote_source") if prior.currency != Current.family.currency
       @date = prior.assessment_date
     end
+  end
+
+  def metal_quotes
+    @quote = ZakatReview::MetalQuote.current(currency: Current.family.currency)
+    render layout: false
   end
 
   def create
@@ -31,16 +39,18 @@ class ZakatReviewsController < ApplicationController
       [ id, fields.permit(:kind, :share, :recent).to_h ]
     end.to_h
 
-    review = ZakatReview.new(user: Current.user, assessment_date: @date, currency: Current.family.currency,
-      method_version: ZakatReview::METHOD, answers: @answers)
     raise Date::Error if @date.future?
+    currency = Current.family.currency
+    answers = ZakatReview::MetalQuote.apply(@answers, token: params.dig(:review, :metal_quote), currency: currency, date: @date)
+    review = ZakatReview.new(user: Current.user, assessment_date: @date, currency: currency,
+      method_version: ZakatReview::METHOD, answers: answers)
     options = ZakatReview.connection.transaction_open? ? {} : { isolation: :repeatable_read }
     ZakatReview.transaction(**options) do
       @report = ZakatReview::Report.new(review, Current.user)
       review.update!(snapshot: @report.snapshot) if @report.complete?
     end
     if review.persisted?
-      redirect_to review, status: :see_other
+      redirect_to zakat_review_path(review, locale: locale_from_param), status: :see_other
     else
       render :new, status: :unprocessable_entity
     end

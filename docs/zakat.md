@@ -4,7 +4,11 @@ Enable **Settings → Preferences → Preview features**, then open **Reports �
 
 ## What the report calculates
 
-Choose an assessment date, enter the dealer's buying price for one gram of 24k gold on that date in the report currency, and identify the quote. For each included account, give its purpose on that date, ownership percentage, and how much of that share had not completed a lunar year. Enter fine metal weights separately. Both the amounts and the final estimate can be inspected in the report.
+Choose an assessment date. For each included account, give its purpose on that date, ownership percentage, and how much of that share had not completed a lunar year. Enter fine metal weights separately. Both the amounts and the final estimate can be inspected in the report.
+
+For today's assessment, the form automatically shows indicative wholesale dealer buying prices for 24k gold and fine silver. [Standard Bullion](https://standardbullion.com/market-data) publishes bids in USD per troy ounce. Sure divides each bid by 31.1034768 and displays the price per gram in the family currency. When conversion is needed, Sure uses a recent stored USD rate or [Frankfurter](https://frankfurter.dev/), up to five calendar days back. Open **Quote details** in the saved report to see the quote time and any currency conversion details. The calculation and saved report retain the precision of the submitted quote.
+
+Local dealer prices can differ from the wholesale benchmark. Use the manual fields for a local quote, an earlier assessment date, or when a live quote or currency rate is unavailable. Record the dated dealer buying price and its source. Live metal quotes older than 24 hours are unavailable through the automatic lookup.
 
 | Section | Treatment and source |
 | --- | --- |
@@ -25,7 +29,7 @@ Each saved estimate includes its inputs, rule version, original balances and tot
 
 ## Limits for this version
 
-This version covers bank accounts, fine metal weights and the three property purposes above. Investment funds, individual equities, crypto, livestock, crops, receivables, business inventory beyond classified trade property, disputed jewellery and past underpayments require a separate calculation. Metal prices, acquisition history and share of ownership are user-supplied. Use pre-payment balances where payment and assessment fall on the same date. A monthly estimate and a payment ledger are outside this version.
+This version covers bank accounts, fine metal weights and the three property purposes above. Investment funds, individual equities, crypto, livestock, crops, receivables, business inventory beyond classified trade property, disputed jewellery and past underpayments require a separate calculation. Acquisition history, historical metal prices and share of ownership are user-supplied. Use pre-payment balances where payment and assessment fall on the same date. A monthly estimate and a payment ledger are outside this version.
 
 ## Five-minute demo
 
