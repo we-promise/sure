@@ -33,7 +33,11 @@ module MoneyMoneyImport::RuleParser
 
   FIELD_TO_CONDITION = {
     "name" => "transaction_name",
-    "purpose" => "transaction_notes",
+    # The converter keeps the purpose inside the entry name (`Shop - Weekly
+    # shop`) and only repeats it in the notes when the name had to cut it, so a
+    # purpose rule has to look at the name. Sending it to the notes missed every
+    # booking whose purpose fitted the name.
+    "purpose" => "transaction_name",
     "comment" => "transaction_notes"
   }.freeze
 
@@ -127,8 +131,8 @@ module MoneyMoneyImport::RuleParser
   end
 
   # Turns an AST into Sure condition attributes. A term becomes one condition on
-  # the field the source named — `transaction_name` for a bare word, `notes` for
-  # purpose:/comment:. A compound becomes Sure's one-level compound.
+  # the field the source named — `transaction_name` for a bare word or a
+  # purpose:, `notes` for comment:. A compound becomes Sure's one-level compound.
   def compile(node)
     case node
     when nil then nil
