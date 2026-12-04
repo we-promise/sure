@@ -1,10 +1,16 @@
 ---
 en:
   coverflex_items:
+    history:
+      code_sent: Enter the additional Coverflex SMS code to authorize older history.
+      sync_started: The older-history sync has been scheduled. If Coverflex asks for verification again, return here to enter the SMS code.
+      invalid_code: The history code is invalid or expired. Try again, or request a new code.
+      connection_failed: Could not authorize older history. Check the Coverflex connection or wait before requesting another code.
+      sync_in_progress: Wait for the current sync to finish before authorizing older history.
     create:
       success: Coverflex connection saved.
       credentials_required: Enter your Coverflex email and password.
-      otp_required: Coverflex sent a verification code. Enter the code and your email and password, then connect again.
+      otp_required: Coverflex sent a verification code. Enter it and connect again. If your password was cleared, enter it again.
       authentication_failed: Coverflex sign-in failed. Check your credentials and try again.
       connection_failed: Could not connect to Coverflex. Try again later.
     update:

@@ -3,7 +3,11 @@
 require "test_helper"
 
 class Provider::CoverflexTest < ActiveSupport::TestCase
-  Response = Struct.new(:code, :body)
+  Response = Struct.new(:code, :body, :headers) do
+    def [](name)
+      (headers || {})[name]
+    end
+  end
 
   class StubProvider < Provider::Coverflex
     attr_reader :requests
@@ -16,8 +20,8 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
 
     private
 
-      def request(method, path, body: nil, params: {}, token: nil)
-        @requests << { method: method, path: path, body: body, params: params, token: token }
+      def request(method, path, body: nil, params: {}, token: nil, sca_token: nil)
+        @requests << { method: method, path: path, body: body, params: params, token: token, sca_token: sca_token }
         @responses.shift
       end
   end
@@ -62,7 +66,7 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     provider = StubProvider.new(
       [
         Response.new("201", { token: "access-token" }.to_json),
-        Response.new("201", { refresh_token: "refresh-token" }.to_json)
+        Response.new("201", { refresh_token: "refresh-token", user_agent_token: "trusted-device" }.to_json)
       ],
       session_blob: { token: "old-access", refresh_token: "old-refresh", user_agent_token: "trusted-device" }.to_json
     )
@@ -76,7 +80,7 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     provider = StubProvider.new(
       [
         Response.new("201", { token: "access-token" }.to_json),
-        Response.new("201", { refresh_token: "refresh-token" }.to_json)
+        Response.new("201", { refresh_token: "refresh-token", user_agent_token: "new-trusted-device" }.to_json)
       ],
       session_blob: { refresh_token: "old-refresh", user_agent_token: "trusted-device" }.to_json
     )
@@ -104,6 +108,20 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     assert_equal "new-access", provider.requests.second[:token]
   end
 
+  test "requests movements starting from the supplied date" do
+    provider = StubProvider.new(
+      [ Response.new("200", { movements: { list: [] } }.to_json) ],
+      session_blob: { token: "access" }.to_json
+    )
+
+    provider.get_movements(pocket_id: "meal-pocket", start_date: Date.new(2026, 11, 27))
+
+    assert_equal(
+      { pocket_id: "meal-pocket", pagination: "no", "filters[movement_from]" => "2026-11-27" },
+      provider.requests.first[:params]
+    )
+  end
+
   test "does not classify a temporary renewal failure as expired credentials" do
     provider = StubProvider.new(
       [ Response.new("503", "{}") ],
@@ -112,5 +130,146 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
 
     error = assert_raises(Provider::Coverflex::Error) { provider.refresh_session! }
     assert_not_kind_of Provider::Coverflex::AuthenticationError, error
+  end
+
+  test "stores a history challenge separately from an expired session and does not resend it" do
+    response = Response.new(
+      "401", { operation_id: "operation-1", otp_channel: "sms", send_to: "private-number" }.to_json,
+      { "WWW-Authenticate" => 'SCA claim="movement_history"' }
+    )
+    provider = StubProvider.new([ response ], session_blob: { token: "access", history_token: "expired-sca" }.to_json)
+
+    error = assert_raises(Provider::Coverflex::HistoryVerificationRequiredError) do
+      provider.get_history_movements(pocket_id: "meal-pocket")
+    end
+
+    assert_not_kind_of Provider::Coverflex::AuthenticationError, error
+    assert provider.history_verification_pending?
+    assert_not provider.history_authorized?
+    assert_equal "operation-1", JSON.parse(provider.session_blob).dig("history_challenge", "operation_id")
+    refute_includes provider.session_blob, "private-number"
+    provider.request_history_authorization!(pocket_id: "meal-pocket")
+    assert_equal 1, provider.requests.size
+  end
+
+  test "verifies the history code and requests historical movements with the SCA token" do
+    provider = StubProvider.new(
+      [
+        Response.new("200", { token: "history-access" }.to_json),
+        Response.new("200", { movements: { list: [ { id: "old-movement" } ] } }.to_json)
+      ],
+      session_blob: {
+        token: "access",
+        history_challenge: { action: "movement_history", operation_id: "operation-1", expires_at: 10.minutes.from_now.to_i }
+      }.to_json
+    )
+
+    provider.verify_history_otp!(otp: "123456")
+    movements = provider.get_history_movements(pocket_id: "meal-pocket")
+
+    assert_equal "/sca/authenticate", provider.requests.first[:path]
+    assert_equal({ action: "movement_history", operation_id: "operation-1", otp: "123456" }, provider.requests.first[:body])
+    assert_equal "/movements/history", provider.requests.second[:path]
+    assert_equal "history-access", provider.requests.second[:sca_token]
+    assert_equal "old-movement", movements.sole["id"]
+    assert provider.history_backfill_pending?
+    assert_not provider.history_verification_pending?
+    refute_includes provider.session_blob, "123456"
+  end
+
+  test "does not send an expired history challenge or a blank code" do
+    provider = StubProvider.new([], session_blob: {
+      token: "access", history_challenge: { action: "movement_history", operation_id: "operation-1", expires_at: 1.minute.ago.to_i }
+    }.to_json)
+
+    assert_raises(Provider::Coverflex::HistoryVerificationError) { provider.verify_history_otp!(otp: "123456") }
+    assert_empty provider.requests
+  end
+
+  test "a rejected history code preserves the challenge and keeps the regular session" do
+    provider = StubProvider.new([ Response.new("401", "{}") ], session_blob: {
+      token: "access", history_challenge: { action: "movement_history", operation_id: "operation-1", expires_at: 10.minutes.from_now.to_i }
+    }.to_json)
+
+    assert_raises(Provider::Coverflex::HistoryVerificationError) { provider.verify_history_otp!(otp: "wrong-code") }
+
+    assert provider.history_verification_pending?
+    assert_equal "access", JSON.parse(provider.session_blob)["token"]
+    refute_includes provider.session_blob, "wrong-code"
+  end
+
+  test "history requests support the same movement date filter" do
+    provider = StubProvider.new([ Response.new("200", { movements: { list: [] } }.to_json) ], session_blob: { token: "access", history_token: "sca" }.to_json)
+
+    provider.get_history_movements(pocket_id: "meal-pocket", start_date: Date.new(2026, 11, 27))
+
+    assert_equal({ pocket_id: "meal-pocket", pagination: "no", "filters[movement_from]" => "2026-11-27" }, provider.requests.sole[:params])
+  end
+
+  test "trusting a device retains the refresh token returned by login when trust omits it" do
+    provider = StubProvider.new([
+      Response.new("201", { data: { access_token: "login-access" }, refresh_token: "login-refresh" }.to_json),
+      Response.new("201", { user_agent_token: "new-device" }.to_json)
+    ])
+
+    blob = provider.authenticate(email: "person@example.com", password: "secret", otp: "123456")
+
+    assert_equal({ "token" => "login-access", "refresh_token" => "login-refresh", "user_agent_token" => "new-device" }, JSON.parse(blob))
+  end
+
+  test "does not claim the device is trusted if the token is missing" do
+    provider = StubProvider.new([
+      Response.new("201", { token: "access", refresh_token: "refresh" }.to_json),
+      Response.new("201", { token: "access", refresh_token: "refresh" }.to_json)
+    ])
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      provider.authenticate(email: "person@example.com", password: "secret")
+    end
+  end
+
+  test "rejects non-string session tokens" do
+    provider = StubProvider.new([ Response.new("201", { token: { secret: "bad" } }.to_json) ])
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      provider.authenticate(email: "person@example.com", password: "secret")
+    end
+  end
+
+  test "recovers an ordinary GET once and persists rotated tokens before retrying" do
+    persisted = []
+    provider = StubProvider.new([
+      Response.new("401", "{}"),
+      Response.new("200", { data: { access_token: "new-access", refresh_token: "new-refresh" } }.to_json),
+      Response.new("200", { pockets: [] }.to_json)
+    ], session_blob: { token: "old-access", refresh_token: "old-refresh" }.to_json) { |blob| persisted << JSON.parse(blob) }
+
+    assert_empty provider.get_pockets
+
+    assert_equal [ "/pockets", "/sessions/renew", "/pockets" ], provider.requests.map { |request| request[:path] }
+    assert_equal "new-access", provider.requests.last[:token]
+    assert_equal "new-refresh", persisted.sole["refresh_token"]
+  end
+
+  test "does not repeatedly renew a rejected session" do
+    provider = StubProvider.new([
+      Response.new("401", "{}"),
+      Response.new("200", { token: "new-access", refresh_token: "new-refresh" }.to_json),
+      Response.new("401", "{}")
+    ], session_blob: { token: "old-access", refresh_token: "old-refresh" }.to_json) { |_| }
+
+    assert_raises(Provider::Coverflex::AuthenticationError) { provider.get_pockets }
+
+    assert_equal 3, provider.requests.size
+  end
+
+  test "does not renew the login session in response to a history SCA challenge" do
+    provider = StubProvider.new([
+      Response.new("401", { operation_id: "operation-1" }.to_json, { "WWW-Authenticate" => "SCA claim=movement_history" })
+    ], session_blob: { token: "access", refresh_token: "refresh" }.to_json) { |_| flunk "SCA should not renew the session" }
+
+    assert_raises(Provider::Coverflex::HistoryVerificationRequiredError) { provider.get_history_movements(pocket_id: "meal-pocket") }
+
+    assert_equal 1, provider.requests.size
   end
 end

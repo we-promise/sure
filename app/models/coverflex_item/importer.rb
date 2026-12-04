@@ -7,23 +7,43 @@ class CoverflexItem::Importer
     MEAL_POCKET_TYPES.include?(pocket.to_h.with_indifferent_access[:type].to_s.downcase)
   end
 
-  attr_reader :coverflex_item, :provider
+  attr_reader :coverflex_item, :provider, :sync_start_date
 
-  def initialize(coverflex_item, provider:)
+  def initialize(coverflex_item, provider:, sync_start_date: nil)
     @coverflex_item = coverflex_item
     @provider = provider
+    @sync_start_date = sync_start_date
   end
 
   def import
     coverflex_item.update!(session_blob: provider.refresh_session!)
     pockets = provider.get_pockets
     meal_pockets = pockets.select { |pocket| self.class.meal_pocket?(pocket) }
+    history_imported = provider.history_authorized?
     snapshots = meal_pockets.map do |pocket|
       data = pocket.to_h.with_indifferent_access
       id = data[:id].presence
       raise Provider::Coverflex::MalformedResponseError, "Coverflex meal pocket did not contain an ID" if id.blank?
 
-      [ data, provider.get_movements(pocket_id: id) ]
+      account = coverflex_item.coverflex_accounts.find_by(account_id: id.to_s)
+      start_date = movement_start_date(account)
+      movements = provider.get_movements(pocket_id: id, start_date: start_date)
+      if provider.history_authorized?
+        begin
+          history = provider.get_history_movements(pocket_id: id, start_date: provider.history_backfill_pending? ? nil : start_date)
+          movements = merge_movements(history, movements)
+        rescue Provider::Coverflex::HistoryVerificationRequiredError => e
+          history_imported = false
+          coverflex_item.update!(session_blob: provider.session_blob)
+          DebugLogEntry.capture(
+            category: "provider_sync_error", level: "warn",
+            message: "Coverflex older history needs SMS verification",
+            source: self.class.name, provider_key: "coverflex", family: coverflex_item.family,
+            metadata: { coverflex_item_id: coverflex_item.id, error_class: e.class.name }
+          )
+        end
+      end
+      [ data, movements ]
     end
 
     created_account_ids = []
@@ -34,7 +54,8 @@ class CoverflexItem::Importer
         account.upsert_coverflex_snapshot!(pocket)
         account.upsert_coverflex_transactions_snapshot!(merge_movements(account.raw_transactions_payload, movements))
       end
-      coverflex_item.update!(status: :good)
+      provider.complete_history_backfill! if history_imported && snapshots.any?
+      coverflex_item.update!(status: :good, session_blob: provider.session_blob)
     end
 
     {
@@ -51,6 +72,14 @@ class CoverflexItem::Importer
   end
 
   private
+
+    def movement_start_date(account)
+      return sync_start_date.to_date if sync_start_date.present?
+      return if account&.raw_transactions_payload.blank?
+
+      last_synced_at = coverflex_item.last_synced_at
+      last_synced_at.to_date - 7 if last_synced_at.present?
+    end
 
     def merge_movements(existing, fresh)
       by_id = {}

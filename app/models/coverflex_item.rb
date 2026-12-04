@@ -3,7 +3,7 @@
 class CoverflexItem < ProviderItem
   include Encryptable, DestroyableLater
 
-  attr_accessor :password, :otp
+  attr_accessor :password, :otp, :history_otp
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
@@ -29,7 +29,50 @@ class CoverflexItem < ProviderItem
   end
 
   def import_latest_coverflex_data(sync_start_date: nil)
-    CoverflexItem::Importer.new(self, provider: coverflex_provider).import
+    CoverflexItem::Importer.new(self, provider: coverflex_provider, sync_start_date: sync_start_date).import
+  end
+
+  def history_verification_pending?
+    coverflex_provider.history_verification_pending?
+  end
+
+  def history_authorized?
+    coverflex_provider.history_authorized?
+  end
+
+  def request_history_authorization!
+    failure = nil
+    with_lock do
+      raise Provider::Coverflex::Error, "Wait for the Coverflex sync to finish before authorizing history" if syncing?
+
+      provider = coverflex_provider
+      return if provider.history_verification_pending?
+
+      begin
+        update!(session_blob: provider.refresh_session!)
+        pocket_id = coverflex_accounts.first&.account_id
+        raise Provider::Coverflex::Error, "Sync the Coverflex meal wallet before requesting history" if pocket_id.blank?
+
+        provider.request_history_authorization!(pocket_id: pocket_id)
+      rescue Provider::Coverflex::HistoryVerificationRequiredError
+        # Persist the pending challenge without rolling back rotated session tokens.
+      rescue Provider::Coverflex::Error => e
+        failure = e
+      ensure
+        update!(session_blob: provider.session_blob)
+      end
+    end
+    raise failure if failure
+  end
+
+  def verify_history_otp!(code)
+    with_lock do
+      raise Provider::Coverflex::Error, "Wait for the Coverflex sync to finish before authorizing history" if syncing?
+
+      provider = coverflex_provider
+      provider.verify_history_otp!(otp: code)
+      update!(session_blob: provider.session_blob)
+    end
   end
 
   def process_accounts
@@ -126,12 +169,13 @@ class CoverflexItem < ProviderItem
     super.tap do
       @password = nil
       @otp = nil
+      @history_otp = nil
     end
   end
 
   private
 
     def coverflex_provider
-      Provider::Coverflex.new(session_blob: session_blob)
+      Provider::Coverflex.new(session_blob: session_blob) { |updated_blob| update!(session_blob: updated_blob) }
     end
 end

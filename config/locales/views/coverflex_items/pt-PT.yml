@@ -1,10 +1,16 @@
 ---
 pt-PT:
   coverflex_items:
+    history:
+      code_sent: Indique o código SMS adicional da Coverflex para autorizar o histórico antigo.
+      sync_started: A sincronização do histórico antigo foi agendada. Se a Coverflex solicitar uma nova verificação, regresse aqui para indicar o código SMS.
+      invalid_code: O código do histórico é inválido ou expirou. Tente novamente ou solicite um novo código.
+      connection_failed: Não foi possível autorizar o histórico antigo. Verifique a ligação Coverflex ou aguarde antes de solicitar outro código.
+      sync_in_progress: Aguarde que a sincronização atual termine antes de autorizar o histórico antigo.
     create:
       success: Ligação à Coverflex guardada.
       credentials_required: Indique o seu email e palavra-passe Coverflex.
-      otp_required: A Coverflex enviou um código de verificação. Indique o código, o email e a palavra-passe e tente novamente.
+      otp_required: A Coverflex enviou um código de verificação. Indique-o e tente novamente. Se a palavra-passe tiver sido apagada, volte a indicá-la.
       authentication_failed: Não foi possível iniciar sessão na Coverflex. Verifique os dados e tente novamente.
       connection_failed: Não foi possível ligar à Coverflex. Tente novamente mais tarde.
     update:

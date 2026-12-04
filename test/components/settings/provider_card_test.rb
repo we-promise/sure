@@ -40,6 +40,16 @@ class Settings::ProviderCardTest < ViewComponent::TestCase
     assert_equal "US · Bank / Investment · Paid", card.meta_line
   end
 
+  test "Coverflex card displays and indexes its region and kinds" do
+    metadata = Provider::Metadata.for(:coverflex)
+    render_inline(Settings::ProviderCard.new(
+      provider_key: "coverflex", name: metadata[:name], region: metadata[:region], kinds: metadata[:kinds]
+    ))
+
+    assert_selector "p", text: "EU · Meals / Compensation"
+    assert_selector "[data-provider-region='eu'][data-provider-kind='meals compensation']"
+  end
+
   test "filter data includes all kinds as searchable tokens" do
     card = Settings::ProviderCard.new(
       provider_key: "example",

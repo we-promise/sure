@@ -6,7 +6,7 @@ class Provider::CoverflexAdapter < Provider::Base
 
   Provider::Factory.register("CoverflexAccount", self)
   declares_connection key: "coverflex", name: "Coverflex", panel: true,
-                      metadata: { region: "PT", kinds: %w[Bank], maturity: :alpha, logo_text: "CF", logo_color: "#312e81", domain: "coverflex.com" },
+                      metadata: { region: "EU", kinds: %w[Meals Compensation], maturity: :alpha, logo_text: "CF", logo_color: "#312e81", domain: "coverflex.com" },
                       lists: {
                         settings_page: %i[active ordered],
                         settings_panel: ->(items) { items.active.ordered.includes(:syncs, :coverflex_accounts) },
