@@ -10,6 +10,16 @@ module ZakahHelper
 
   def zakah_treatment_label(treatment) = t("zakah.treatments.#{treatment || :unknown}")
 
+  def zakah_asset_kind_options(account)
+    Zakah::Classification.kind_choices(account).map { |kind| [ t("zakah.asset_kinds.#{kind}"), kind ] }
+  end
+
+  # How an account's type alone decides its ruling, where the form asks no kind.
+  def zakah_type_ruling_label(account, rules)
+    treatment = Zakah::Classification.treatment(account, nil, rules)
+    zakah_treatment_label(treatment) if treatment
+  end
+
   # The fatwas behind a line's ruling. A debt has none of its own: the debts
   # step cites the madhab's debt ruling.
   def zakah_line_sources(line, rules) = line.ruling_key ? rules.assets.fetch(line.ruling_key).sources : []

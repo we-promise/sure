@@ -70,6 +70,17 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-zakah-step=assets]", text: /#{Regexp.escape(I18n.t("zakah.assets.interest_note"))}/
   end
 
+  test "step 1 asks for missing kinds" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    ZakahAccountSetting.create!(user: @user, account: accounts(:investment), included: true)
+    create_balance(account: accounts(:investment), date: Date.current, balance: 10000, cash_balance: 5000)
+
+    get zakah_path
+
+    assert_select "[data-zakah-step=assets]", text: /#{Regexp.escape(I18n.t("zakah.needs_answers.kinds", count: 1))}/
+    assert_select "[data-zakah-step=assets] a[href=?][data-turbo-frame=modal]", edit_zakah_accounts_path, minimum: 2
+  end
+
   test "with no accounts chosen the total says so" do
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
 

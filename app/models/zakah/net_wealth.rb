@@ -78,36 +78,61 @@ class Zakah::NetWealth
       account = setting.account
       key = Zakah::Classification.ruling_key(account, setting.asset_kind)
       treatment = key && rules.assets.fetch(key).value
-      value, gaps = value_on(date, account, history)
+      value, gaps = value_on(date, account, history, cash_only: treatment == :cash_only)
       Line.new(account: account, value: value, ruling_key: key, treatment: treatment,
                debt_offset: setting.debt_offset, history_starts_on: history.first_row(account)&.date,
                gaps: gaps + ruling_gaps(account, setting, treatment))
     end
 
-    # Reasons the ruling itself leaves the line unknown.
-    def ruling_gaps(account, _setting, treatment)
-      case treatment
-      when nil then [ Zakah::Gap.new(reason: :not_built, subject: account) ]
-      when *COUNTED, :exempt then []
-      else raise ArgumentError, "unknown asset treatment: #{treatment.inspect}"
-      end
+    # Reasons the ruling itself leaves the line unknown. The value is still
+    # shown, so the user sees what is at stake.
+    def ruling_gaps(account, setting, treatment)
+      reason =
+        case treatment
+        when nil then setting.asset_kind.nil? ? :missing_asset_kind : :unclassified_asset
+        when :review then :needs_review
+        when :pure_gold_weight then :needs_gold_weight
+        when *COUNTED, :exempt then nil
+        else raise ArgumentError, "unknown asset treatment: #{treatment.inspect}"
+        end
+      reason ? [ Zakah::Gap.new(reason: reason, subject: account) ] : []
     end
 
     # The account's value on the date in the family currency, and the reasons
-    # it can't be known.
-    def value_on(date, account, history)
+    # it can't be known. Under :cash_only that is the cash part alone.
+    def value_on(date, account, history, cash_only: false)
       source = Family.normalize_currency_code(account.currency)
       return [ nil, [ Zakah::Gap.new(reason: :unsupported_currency, subject: account) ] ] if source.nil?
 
       row = history.row_on(account, date)
       return before_history(account, history) if row.nil?
 
-      gaps = unconverted_record_gaps(account, date, history)
-      return [ nil, gaps ] if gaps.any?
+      gaps = unconverted_record_gaps(account, date, history) + unconverted_holding_gaps(account, source, row, history)
+      gaps << Zakah::Gap.new(reason: :negative_cash, subject: account, on: row.date) if cash_only && row.cash.negative?
+      return [ nil, gaps.uniq ] if gaps.any?
 
-      [ history.rates.exchange(Money.new(row.total, source), to: currency, date: date), [] ]
+      parts = cash_only ? [ Money.new(row.cash, source), *cash_holdings(account, row, history) ] : [ Money.new(row.total, source) ]
+      [ parts.sum(zero) { |part| history.rates.exchange(part, to: currency, date: date) }, [] ]
     rescue Money::ConversionError
       [ nil, [ Zakah::Gap.new(reason: :missing_fx_rate, subject: account, on: date) ] ]
+    end
+
+    # Cash an investment account keeps as holdings of a cash security, such as
+    # a foreign currency. The balance row counts it with the holdings, not the
+    # cash, so adding it here counts it once.
+    def cash_holdings(account, row, history)
+      history.positions_on(account, row.date).select(&:cash).map { |position| Money.new(position.amount, position.currency) }
+    end
+
+    # Balance::SyncCache values a holding it has no rate for at 1:1 inside the
+    # balance row. A holding in another currency (or one the app doesn't know)
+    # with no stored rate on the row's date means the row can't be trusted.
+    def unconverted_holding_gaps(account, source, row, history)
+      unconverted = history.positions_on(account, row.date).any? do |position|
+        position.currency.nil? ||
+          (position.currency != source && history.rates.find_or_fetch_rate(from: position.currency, to: source, date: row.date).nil?)
+      end
+      unconverted ? [ Zakah::Gap.new(reason: :missing_fx_rate, subject: account, on: row.date) ] : []
     end
 
     # Sync left out a record it couldn't convert, so from that record's date

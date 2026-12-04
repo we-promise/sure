@@ -11,6 +11,9 @@ en:
         title: Your accounts
       table:
         account: Account
+        choose_kind: Choose a kind
+        kind: Kind
+        kind_label: Kind of %{name}
         mine: Mine
         mine_label: "%{name} is mine"
       update:

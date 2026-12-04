@@ -104,6 +104,50 @@ class Zakah::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, row.reload.included
   end
 
+  test "edit offers kinds only where they apply" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    get edit_zakah_accounts_path
+
+    %i[investment property other_asset].each do |name|
+      assert_select "select[name=?]", "accounts[#{accounts(name).id}][asset_kind]"
+    end
+    %i[depository vehicle crypto credit_card].each do |name|
+      assert_select "select[name=?]", "accounts[#{accounts(name).id}][asset_kind]", count: 0
+    end
+
+    accounts(:investment).accountable.update!(subtype: "401k")
+    get edit_zakah_accounts_path
+
+    assert_select "select[name=?]", "accounts[#{accounts(:investment).id}][asset_kind]", count: 0
+    assert_select "span", text: I18n.t("zakah.treatments.review")
+  end
+
+  test "update saves a kind and drops one that doesn't apply" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    patch zakah_accounts_path, params: { accounts: {
+      accounts(:investment).id => { included: "1", asset_kind: "trading" },
+      accounts(:depository).id => { included: "1", asset_kind: "trading" } } }
+
+    assert_equal "trading", ZakahAccountSetting.find_by!(account: accounts(:investment)).asset_kind
+    assert_nil ZakahAccountSetting.find_by!(account: accounts(:depository)).asset_kind
+  end
+
+  test "an invalid kind saves nothing" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    assert_no_difference("ZakahAccountSetting.count") do
+      patch zakah_accounts_path, params: { accounts: {
+        accounts(:depository).id => { included: "1" },
+        accounts(:property).id => { included: "1", asset_kind: "trading" } } }
+    end
+
+    assert_response :unprocessable_entity
+    message = I18n.t("activerecord.errors.models.zakah_account_setting.attributes.asset_kind.wrong_account_type")
+    assert_includes response.body, ERB::Util.html_escape(message)
+  end
+
   test "update rejects an account the user can't open and saves nothing" do
     member = users(:family_member)
     sign_in member

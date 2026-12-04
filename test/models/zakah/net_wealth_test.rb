@@ -270,14 +270,225 @@ class Zakah::NetWealthTest < ActiveSupport::TestCase
     assert_empty @subject.on(@day).lines
   end
 
-  test "an asset type not built yet makes the total unknown" do
+  test "the car is exempt" do
     tick(accounts(:vehicle))
     create_balance(account: accounts(:vehicle), date: @day, balance: 18000)
 
+    line = @subject.on(@day).lines.sole
+
+    assert_equal :vehicle, line.ruling_key
+    assert_equal :exempt, line.treatment
+  end
+
+  test "trading counts the whole account once, not the imported cash on top" do
+    inv = investment_with_holdings(kind: "trading")
+    inv.update!(balance: 1000, cash_balance: 1000)
+
     result = @subject.on(@day)
 
-    assert_equal [ Zakah::Gap.new(reason: :not_built, subject: accounts(:vehicle)) ], result.total_gaps
+    assert_equal usd(1000), result.lines.sole.value
+    assert_equal usd(1000), result.zakatable_total
+  end
+
+  test "long-term shares count only their cash" do
+    inv = investment_with_holdings(kind: "long_term_fixed")
+    inv.update!(balance: 1000, cash_balance: 1000)
+
+    line = @subject.on(@day).lines.sole
+
+    assert_equal usd(400), line.value
+    assert_equal :cash_only, line.treatment
+  end
+
+  test "foreign cash held as a holding is cash, counted once" do
+    inv = investment_with_holdings(kind: "trading", eur_cash: 100)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day, rate: 1.2)
+
+    assert_equal usd(1000), @subject.on(@day).lines.sole.value
+
+    ZakahAccountSetting.find_by!(account: inv).update!(asset_kind: "long_term_fixed")
+
+    assert_equal usd(520), @subject.on(@day).lines.sole.value
+  end
+
+  test "a holding the sync valued one to one makes the account unknown" do
+    inv = investment_with_holdings(kind: "trading", eur_cash: 100)
+
+    %w[trading long_term_fixed].each do |kind|
+      ZakahAccountSetting.find_by!(account: inv).update!(asset_kind: kind)
+      result = @subject.on(@day)
+
+      assert_nil result.lines.sole.value
+      assert_equal [ Zakah::Gap.new(reason: :missing_fx_rate, subject: inv, on: @day) ], result.lines.sole.gaps
+      assert_nil result.zakatable_total
+    end
+  end
+
+  test "a foreign security price with no rate makes the account unknown, though its holding looks domestic" do
+    inv = investment_with_holdings(kind: "trading", earlier_row: true)
+    Security::Price.create!(security: securities(:aapl), date: @day - 1, price: 200, currency: "EUR")
+    gap = Zakah::Gap.new(reason: :missing_fx_rate, subject: inv, on: @day - 1)
+
+    assert_equal usd(1000), @subject.on(@day - 2).lines.sole.value
+    assert_empty @subject.on(@day - 2).lines.sole.gaps
+
+    %w[trading long_term_fixed].each do |kind|
+      ZakahAccountSetting.find_by!(account: inv).update!(asset_kind: kind)
+      result = @subject.on(@day)
+
+      assert_nil result.lines.sole.value
+      assert_equal [ gap ], result.lines.sole.gaps
+      assert_nil result.zakatable_total
+    end
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day - 3, rate: 1.1)
+    assert_empty @subject.on(@day).lines.sole.gaps
+  end
+
+  test "a foreign price dated before the first row is no gap" do
+    investment_with_holdings(kind: "trading", earlier_row: true)
+    Security::Price.create!(security: securities(:aapl), date: @day - 3, price: 200, currency: "EUR")
+
+    assert_empty @subject.on(@day).lines.sole.gaps
+  end
+
+  test "a trade is the only record in another currency" do
+    inv = investment_with_holdings(kind: "trading", earlier_row: true)
+    entry = create_trade(securities(:aapl), account: inv, qty: 3, date: @day - 1, price: 200, currency: "EUR")
+    gap = Zakah::Gap.new(reason: :missing_fx_rate, subject: inv, on: @day - 1)
+
+    %w[trading long_term_fixed].each do |kind|
+      ZakahAccountSetting.find_by!(account: inv).update!(asset_kind: kind)
+
+      assert_equal [ gap ], @subject.on(@day).lines.sole.gaps
+    end
+
+    entry.update_column(:currency, "USD")
+    assert_equal [ gap ], @subject.on(@day).lines.sole.gaps
+
+    entry.entryable.update_column(:qty, 0)
+    assert_empty @subject.on(@day).lines.sole.gaps
+  end
+
+  test "between matches on for an investment whose row predates the range" do
+    inv = investment_with_holdings(kind: "long_term_fixed", eur_cash: 100, date: @day - 2)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day - 2, rate: 1.1)
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day, rate: 1.2)
+
+    results = @subject.between(@day, @day + 6)
+
+    (0..5).each do |offset|
+      line = results.fetch(@day + offset).lines.sole
+      assert_equal usd(520), line.value
+      assert_empty line.gaps
+    end
+    last = results.fetch(@day + 6).lines.sole
+    assert_nil last.value
+    assert_equal [ Zakah::Gap.new(reason: :missing_fx_rate, subject: inv, on: @day + 6) ], last.gaps
+    results.each { |day, breakdown| assert_equal @subject.on(day), breakdown }
+  end
+
+  test "negative cash leaves long-term shares unknown" do
+    inv = investment_with_holdings(kind: "long_term_fixed", balance: 500, cash: -100)
+
+    assert_equal [ Zakah::Gap.new(reason: :negative_cash, subject: inv, on: @day) ], @subject.on(@day).lines.sole.gaps
+
+    ZakahAccountSetting.find_by!(account: inv).update!(asset_kind: "trading")
+    line = @subject.on(@day).lines.sole
+
+    assert_equal usd(500), line.value
+    assert_empty line.gaps
+  end
+
+  test "a mutual fund counts its market value" do
+    investment_with_holdings(kind: "mutual_fund")
+
+    assert_equal usd(1000), @subject.on(@day).lines.sole.value
+  end
+
+  test "a retirement plan needs review even if tagged trading" do
+    inv = investment_with_holdings(kind: "trading")
+    inv.accountable.update!(subtype: "401k")
+
+    result = @subject.on(@day)
+    line = result.lines.sole
+
+    assert_equal :pension, line.ruling_key
+    assert_equal :review, line.treatment
+    assert_equal usd(1000), line.value
+    assert_equal [ Zakah::Gap.new(reason: :needs_review, subject: inv) ], line.gaps
     assert_nil result.zakatable_total
+    assert_equal 0, result.lines_missing(:missing_asset_kind)
+  end
+
+  test "crypto needs review" do
+    crypto = accounts(:crypto)
+    tick(crypto)
+    create_balance(account: crypto, date: @day, balance: 10000)
+
+    line = @subject.on(@day).lines.sole
+
+    assert_equal :crypto, line.ruling_key
+    assert_equal [ Zakah::Gap.new(reason: :needs_review, subject: crypto) ], line.gaps
+  end
+
+  test "an investment with no kind waits for one, an unknown kind can't be counted" do
+    inv = investment_with_holdings(kind: nil)
+    result = @subject.on(@day)
+
+    assert_equal [ Zakah::Gap.new(reason: :missing_asset_kind, subject: inv) ], result.lines.sole.gaps
+    assert_equal 1, result.lines_missing(:missing_asset_kind)
+
+    ZakahAccountSetting.find_by!(account: inv).update!(asset_kind: "unknown")
+    result = @subject.on(@day)
+
+    assert_equal [ Zakah::Gap.new(reason: :unclassified_asset, subject: inv) ], result.lines.sole.gaps
+    assert_equal 0, result.lines_missing(:missing_asset_kind)
+  end
+
+  test "land for resale counts, the home doesn't" do
+    property = accounts(:property)
+    setting = tick(property, asset_kind: "for_resale")
+    create_balance(account: property, date: @day, balance: 550000)
+
+    assert_equal :market_value, @subject.on(@day).lines.sole.treatment
+    assert_equal usd(550000), @subject.on(@day).zakatable_total
+
+    setting.update!(asset_kind: "not_for_resale")
+    result = @subject.on(@day)
+
+    assert_equal :exempt, result.lines.sole.treatment
+    assert_equal usd(550000), result.lines.sole.value
+    assert_equal usd(0), result.zakatable_total
+    assert_empty result.total_gaps
+  end
+
+  test "an exempt asset's missing rate doesn't hide the total" do
+    account = @user.family.accounts.create!(owner: @user, name: "Euro home", currency: "EUR", balance: 0, accountable: Property.new)
+    tick(account, asset_kind: "not_for_resale")
+    create_balance(account: account, date: @day, balance: 1000)
+
+    result = @subject.on(@day)
+
+    assert_equal [ Zakah::Gap.new(reason: :missing_fx_rate, subject: account, on: @day) ], result.lines.sole.gaps
+    assert_empty result.total_gaps
+    assert_equal usd(0), result.zakatable_total
+  end
+
+  test "savings gold waits for its weight, worn jewelry is exempt, other can't be counted" do
+    other = accounts(:other_asset)
+    setting = tick(other, asset_kind: "savings_gold")
+    create_balance(account: other, date: @day, balance: 550)
+
+    assert_equal [ Zakah::Gap.new(reason: :needs_gold_weight, subject: other) ], @subject.on(@day).lines.sole.gaps
+
+    setting.update!(asset_kind: "worn_jewelry")
+    line = @subject.on(@day).lines.sole
+    assert_equal :exempt, line.treatment
+    assert_empty line.gaps
+
+    setting.update!(asset_kind: "other")
+    assert_equal [ Zakah::Gap.new(reason: :unclassified_asset, subject: other) ], @subject.on(@day).lines.sole.gaps
   end
 
   test "a ticked liability isn't read yet" do
@@ -322,6 +533,9 @@ class Zakah::NetWealthTest < ActiveSupport::TestCase
     create_balance(account: account, date: @day - 5, balance: 1000)
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @day - 5, rate: 1.1)
     create_transaction(account: @depository, date: @day - 4, amount: 10, currency: "EUR")
+    inv = investment_with_holdings(kind: "trading", earlier_row: true)
+    create_trade(securities(:aapl), account: inv, qty: 1, date: @day - 3, price: 100, currency: "EUR")
+    Security::Price.create!(security: securities(:aapl), date: @day - 1, price: 200, currency: "EUR")
     @subject.between(@day, @day)
     ExchangeRate.expects(:find_or_fetch_rate).never
 
@@ -349,6 +563,22 @@ class Zakah::NetWealthTest < ActiveSupport::TestCase
   end
 
   private
+    # A ticked investment (USD, no subtype) with a row of 1000 / 400 cash on
+    # the date and an `aapl` holding worth 600 USD (480 with eur_cash).
+    def investment_with_holdings(kind:, eur_cash: nil, earlier_row: false, date: @day, balance: 1000, cash: 400)
+      inv = accounts(:investment)
+      tick(inv, asset_kind: kind)
+      create_balance(account: inv, date: date - 2, balance: balance, cash_balance: cash) if earlier_row
+      create_balance(account: inv, date: date, balance: balance, cash_balance: cash)
+      aapl = eur_cash ? 480 : 600
+      Holding.create!(account: inv, security: securities(:aapl), date: date, qty: 1, price: aapl, amount: aapl, currency: "USD")
+      if eur_cash
+        Holding.create!(account: inv, security: Security.cash_for(inv, currency: "EUR"), date: date, qty: eur_cash,
+                        price: 1, amount: eur_cash, currency: "EUR")
+      end
+      inv
+    end
+
     def usd(amount) = Money.new(amount, "USD")
 
     def tick(account, user: @user, **attrs)

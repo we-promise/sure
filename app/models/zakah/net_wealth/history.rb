@@ -1,10 +1,15 @@
-# The balance rows, stored rates and unconverted records a walk over from..to
+# The balance rows, holdings, stored rates and unconverted records a walk over
+# from..to
 # reads, each kind loaded in one query.
 class Zakah::NetWealth::History
   # In the account currency: the day's end balance, its cash part, and the
   # balance the day started from (nil on a first row whose start the
   # calculator assumed).
   Row = Data.define(:date, :total, :cash, :start_total)
+
+  # A holding on a row's date, its currency normalised (nil when unknown);
+  # cash: it is of a cash security (Security.cash_for).
+  Position = Data.define(:currency, :amount, :cash)
 
   attr_reader :rates
 
@@ -13,6 +18,7 @@ class Zakah::NetWealth::History
     @rows = load_rows(ids, from, to)
     @first_rows = load_first_rows(ids)
     @unconverted_since = Zakah::NetWealth::MissingRates.since(accounts, through: [ to, Date.current ].min)
+    @positions = load_positions(accounts.select { |account| account.balance_type == :investment }.map(&:id))
     @rates = load_rates(accounts, from, to, currency)
   end
 
@@ -28,6 +34,8 @@ class Zakah::NetWealth::History
   # The date of the earliest record sync couldn't convert into the account's
   # currency, or nil.
   def unconverted_since(account) = @unconverted_since[account.id]
+
+  def positions_on(account, date) = @positions.fetch([ account.id, date ], [])
 
   private
     # Rows in the account's own currency, as Balance::ChartSeriesBuilder reads them.
@@ -73,8 +81,26 @@ class Zakah::NetWealth::History
       end
     end
 
+    # The holdings behind the rows that were read. Only investment-type
+    # accounts build their balance rows from holdings.
+    def load_positions(ids)
+      dates = @rows.values.flatten.map(&:date).uniq
+      return {} if ids.empty? || dates.empty?
+
+      Holding.joins(:security).where(account_id: ids, date: dates)
+        .pluck(:account_id, :date, :currency, :amount, "securities.kind")
+        .group_by { |account_id, date, *| [ account_id, date ] }
+        .transform_values do |list|
+          list.map { |*, currency, amount, kind| Position.new(Family.normalize_currency_code(currency), amount, kind == "cash") }
+        end
+    end
+
+    # Accounts and holdings into the family currency, and holdings into their
+    # account's currency (to spot a row the sync valued at 1:1).
     def load_rates(accounts, from, to, currency)
+      account_currencies = accounts.map(&:currency)
       earliest = [ from, *@rows.values.flatten.map(&:date) ].min
-      Zakah::Rates.load(from: accounts.map(&:currency), to: [ currency ], dates: earliest..to)
+      Zakah::Rates.load(from: account_currencies + @positions.values.flatten.filter_map(&:currency),
+                        to: account_currencies + [ currency ], dates: earliest..to)
     end
 end

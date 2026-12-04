@@ -48,6 +48,9 @@ class Zakah::AccountsController < ApplicationController
       accounts.permit(accounts.keys.index_with { %i[included asset_kind] }).to_h
     end
 
-    # Of those, the ones that apply to this account.
-    def answerable_fields(_account) = %w[included]
+    # Of those, the ones that apply to this account: a kind only where the
+    # form offers one.
+    def answerable_fields(account)
+      Zakah::Classification.kind_choices(account).any? ? %w[included asset_kind] : %w[included]
+    end
 end

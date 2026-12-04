@@ -1,14 +1,29 @@
 ---
 en:
   zakah:
+    asset_kinds:
+      for_resale: Land bought to resell
+      long_term_fixed: Long-term shares in a company whose assets are fixed
+      mutual_fund: Mutual fund
+      not_for_resale: My home, or land not bought to resell
+      other: Something else
+      savings_gold: Gold kept as savings
+      trading: Shares held for trading
+      unknown: Mixed, or not sure
+      worn_jewelry: Jewelry that is worn
     estimate_incomplete: Estimate incomplete
     gaps:
       before_history: "%{account}: its balance history starts on %{date}, and not from a recorded zero, so the days before are unknown."
       missing_amount: An amount the estimate needs is missing.
+      missing_asset_kind: "%{account} needs a kind."
       missing_fx_rate: "%{account}: no exchange rate for %{date}."
+      needs_gold_weight: "%{account} counts by its pure gold weight, which can't be entered yet."
+      needs_review: "%{account} has no settled ruling and needs review."
+      negative_cash: "%{account}: on %{date} its holdings are worth more than the account, so its cash is unknown."
       no_accounts_chosen: You haven't chosen your accounts yet.
       no_balance_history: "%{account} has no balance history yet."
       not_built: Not built yet.
+      unclassified_asset: "%{account}'s kind doesn't say how zakah applies to it."
       unsupported_currency: "%{account}'s currency isn't one the app knows, so it can't be converted."
     lines:
       account: Account

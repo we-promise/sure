@@ -3,6 +3,11 @@
 # account's rows read as if it never happened. Each kind of record is read in
 # one query, by the lookup's own rule: a usable explicit rate on the record,
 # or a stored rate at most LOOKBACK_DAYS old.
+#
+# Holding::PortfolioCache does the opposite with a price: one it can't convert
+# keeps its number under the account's currency, so the calculated holding
+# looks domestic. Trades and security prices in another currency are checked
+# for investment-type accounts.
 module Zakah::NetWealth::MissingRates
   LOOKBACK_DAYS = Zakah::Rates::LOOKBACK_DAYS
 
@@ -11,7 +16,10 @@ module Zakah::NetWealth::MissingRates
     ids = accounts.map(&:id)
     return {} if ids.empty?
 
-    entries_since(ids, through)
+    investment_ids = accounts.select { |account| account.balance_type == :investment }.map(&:id)
+    found = [ entries_since(ids, through) ]
+    found += [ trades_since(investment_ids, through), prices_since(investment_ids, through) ] if investment_ids.any?
+    found.reduce { |all, more| all.merge(more) { |_, date, other| [ date, other ].min } }
   end
 
   # Entries as Balance::SyncCache#entries_scope selects them, in another
@@ -28,6 +36,38 @@ module Zakah::NetWealth::MissingRates
       .where("NOT #{positive_number(explicit_rate)} AND " \
              "(NULLIF(BTRIM(#{explicit_rate}), '') IS NOT NULL OR #{no_stored_rate("entries.currency", "entries.date")})")
       .group(:account_id).minimum(:date)
+  end
+
+  # Trades whose price is in another currency. PortfolioCache converts a
+  # trade's price without the trade's explicit rate, so only a stored rate
+  # helps. A trade with no units sets no price.
+  def self.trades_since(ids, through)
+    Entry.joins(:account)
+      .joins("INNER JOIN trades ON entries.entryable_type = 'Trade' AND trades.id = entries.entryable_id")
+      .where(account_id: ids, date: ..through)
+      .where("trades.qty <> 0 AND UPPER(trades.currency) <> UPPER(accounts.currency)")
+      .where(no_stored_rate("trades.currency", "entries.date"))
+      .group(:account_id).minimum(:date)
+  end
+
+  # Security prices in another currency, for a security the account trades
+  # or holds, from its first balance row on: an older price can't reach a row.
+  def self.prices_since(ids, through)
+    held = Security::Price.sanitize_sql_array([ <<~SQL.squish, { ids: ids } ])
+      SELECT entries.account_id, trades.security_id FROM entries
+        INNER JOIN trades ON entries.entryable_type = 'Trade' AND trades.id = entries.entryable_id
+        WHERE entries.account_id IN (:ids)
+      UNION
+      SELECT holdings.account_id, holdings.security_id FROM holdings WHERE holdings.account_id IN (:ids)
+    SQL
+
+    Security::Price.joins("INNER JOIN (#{held}) held ON held.security_id = security_prices.security_id")
+      .joins("INNER JOIN accounts ON accounts.id = held.account_id")
+      .where(date: ..through)
+      .where("security_prices.date >= (SELECT MIN(balances.date) FROM balances WHERE balances.account_id = held.account_id)")
+      .where("UPPER(security_prices.currency) <> UPPER(accounts.currency)")
+      .where(no_stored_rate("security_prices.currency", "security_prices.date"))
+      .group("held.account_id").minimum(:date)
   end
 
   # SQL: the text is a plain decimal above zero. Regex only: a cast inside
@@ -49,5 +89,5 @@ module Zakah::NetWealth::MissingRates
       )
     SQL
   end
-  private_class_method :entries_since, :positive_number, :no_stored_rate
+  private_class_method :entries_since, :trades_since, :prices_since, :positive_number, :no_stored_rate
 end
