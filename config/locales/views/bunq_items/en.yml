@@ -214,6 +214,7 @@ en:
 
     # Setup accounts wizard
     setup_accounts:
+      importing: "Still importing your Bunq accounts. This page refreshes when the first sync finishes."
       account_type_label: "Account Type:"
       accounts_count:
         one: "%{count} account available"

@@ -205,14 +205,27 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
-  test "preload_accounts starts a sync and reports the imported accounts" do
-    SyncJob.expects(:perform_later).with { |sync| sync.syncable.is_a?(BunqItem) }.once
+  # Discovery is only needed while nothing is stored; the wizard reads the imported
+  # rows otherwise, and every reopen used to queue another sync.
+  test "preload_accounts does not queue a sync when the accounts are stored" do
+    SyncJob.expects(:perform_later).never
 
     get preload_accounts_bunq_items_url(accountable_type: "Depository")
 
     assert_response :success
     assert_equal true, response.parsed_body["success"]
     assert_equal true, response.parsed_body["has_accounts"]
+  end
+
+  test "preload_accounts starts a sync when nothing is stored yet" do
+    @bunq_item.bunq_accounts.destroy_all
+    SyncJob.expects(:perform_later).with { |sync| sync.syncable.is_a?(BunqItem) }.once
+
+    get preload_accounts_bunq_items_url(accountable_type: "Depository")
+
+    assert_response :success
+    assert_equal true, response.parsed_body["success"]
+    assert_equal false, response.parsed_body["has_accounts"]
   end
 
   private
