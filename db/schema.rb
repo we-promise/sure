@@ -1684,6 +1684,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_01_120000) do
   end
 
   create_table "merchants", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.string "account_identifier"
+    t.string "account_identifier_issuer"
+    t.string "account_identifier_scheme"
+    t.string "bank_bic"
+    t.string "bank_clearing_member_id"
+    t.string "bank_clearing_system"
     t.string "color"
     t.datetime "created_at", null: false
     t.uuid "family_id"

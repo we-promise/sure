@@ -20,6 +20,7 @@ tr:
       name_placeholder: Satıcı adı
       website_hint: Logosunun otomatik olarak görüntülenmesi için satıcının web sitesini
         girin
+      iban_hint: "Enable Banking üzerinden bu hesap numarasından senkronize edilen işlemler bu satıcıya atanır. Numara birden fazla satıcıda kayıtlıysa ad belirleyicidir"
       website_placeholder: Web sitesi (örn. starbucks.com)
     index:
       empty: Henüz satıcı yok

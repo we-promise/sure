@@ -13,6 +13,7 @@ vi:
       name_placeholder: Tên nhà cung cấp
       website_placeholder: "Trang web (ví dụ: starbucks.com)"
       website_hint: Nhập trang web của nhà cung cấp để tự động hiển thị logo của họ
+      iban_hint: "Giao dịch được đồng bộ qua Enable Banking từ số tài khoản này sẽ được gán cho nhà cung cấp này. Nếu nhiều nhà cung cấp dùng chung số này, tên sẽ quyết định"
     index:
       empty: Chưa có nhà cung cấp nào
       new: Nhà cung cấp mới

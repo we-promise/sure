@@ -13,6 +13,7 @@ es:
       name_placeholder: Nombre del comercio
       website_placeholder: Sitio web (ej. starbucks.com)
       website_hint: Introduce el sitio web del comercio para mostrar automáticamente su logotipo
+      iban_hint: "Las transacciones sincronizadas mediante Enable Banking desde este número de cuenta se asignan a este comercio. Si varios comercios comparten el número, decide el nombre"
       logo_label: Logotipo
       logo_hint: Sustituye al logotipo del sitio web. JPEG, PNG o WebP, hasta %{max_megabytes} MB.
       remove_logo_label: Quitar logotipo subido
