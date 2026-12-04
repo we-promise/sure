@@ -24,6 +24,16 @@ bin/rails runner script/coverflex_api_check.rb
 Run it from an interactive terminal. In Docker, allocate a TTY so the prompts
 appear and the password is hidden, for example
 `docker compose exec -it web bin/rails runner script/coverflex_api_check.rb`.
+Without a running Sure stack, Podman (or Docker) can run it from a checkout
+using the dev container image; no database is needed:
+
+```sh
+podman build -t sure-dev -f .devcontainer/Dockerfile .devcontainer
+podman run --rm -it -v "$PWD:/workspace" -v sure-bundle:/bundle \
+  -e BUNDLE_PATH=/bundle -e SECRET_KEY_BASE=probe -w /workspace sure-dev \
+  bash -c "bundle install --quiet && bin/rails runner script/coverflex_api_check.rb"
+```
+
 Each step is logged with a `[coverflex]` prefix, and failures end with the
 error class and message.
 
