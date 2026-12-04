@@ -138,9 +138,10 @@ class CreditCard < ApplicationRecord
 
   # Whether the stored minimum is the bank's for the statement closed by
   # `as_of`: the figure Plaid last wrote, on a card still linked to Plaid, for
-  # a statement Plaid dates from that close up to the next one, give or take
-  # the close tolerance. A negative minimum, one typed by hand, or one from an
-  # earlier or a later statement, is not. Worked out once per date per load.
+  # a statement Plaid dates from that cycle's fixed close up to the next one,
+  # each less the close tolerance. A negative minimum, one typed by hand, or
+  # one from an earlier or a later statement, is not. Worked out once per date
+  # per load.
   def provider_reported_minimum?(as_of: Date.current)
     @provider_reported_minimum ||= {}
     return @provider_reported_minimum[as_of] if @provider_reported_minimum.key?(as_of)
@@ -355,7 +356,7 @@ class CreditCard < ApplicationRecord
       last_close = last_statement_close_date(as_of: as_of)
       return true if last_close.nil?
 
-      issued >= last_close - STATEMENT_CLOSE_TOLERANCE_DAYS &&
+      issued >= cycle_fixed_close(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS &&
         issued < close_after(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS
     rescue Date::Error
       false
