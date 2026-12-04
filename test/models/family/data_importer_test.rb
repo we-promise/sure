@@ -1385,6 +1385,34 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_not_includes candidates, owned
   end
 
+  # Two matching imports can each look up the same booking before the other
+  # commits, and neither the entries nor the import's own lock reject the second
+  # insert. The account row is what serializes them.
+  test "a matching import locks the account before matching its bookings" do
+    account = @family.accounts.create!(
+      name: "Checking", currency: "USD", balance: 0, accountable: Depository.new
+    )
+    importer = Family::DataImporter.new(@family, build_ndjson([]), match_existing: true)
+    importer.instance_variable_get(:@id_mappings)[:accounts]["source-checking"] = account.id
+
+    statements = []
+    subscriber = ->(_name, _start, _finish, _id, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+      importer.send(:import_transactions, [
+        {
+          "data" => {
+            "id" => "transaction-1", "account_id" => "source-checking",
+            "date" => "2024-01-15", "amount" => "10.00", "currency" => "USD",
+            "name" => "Shop"
+          }
+        }
+      ])
+    end
+
+    assert(statements.any? { |sql| sql.include?("accounts") && sql.include?("FOR UPDATE") },
+      "the account row must be locked for the import's transaction")
+  end
+
   # The claimed-entry filter ran after LIMIT 21, so a page of already-matched
   # bookings ended the search: an adoptable candidate behind them was never seen
   # and the booking was imported a second time.

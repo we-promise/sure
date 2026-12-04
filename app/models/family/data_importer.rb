@@ -1075,6 +1075,14 @@ class Family::DataImporter
 
         account = @family.accounts.find(new_account_id)
 
+        # A matching import looks a booking up and then inserts it; two imports
+        # can both miss the same booking before the other commits, and nothing
+        # the insert carries (no external id, no idempotency key) rejects the
+        # second row. The import's own row lock covers only itself, so the
+        # account row is taken for the rest of the transaction: the lookups and
+        # the insert for one account then run one import at a time.
+        account.lock! if @match_existing
+
         # Map category ID (optional)
         new_category_id = nil
         if data["category_id"].present?
