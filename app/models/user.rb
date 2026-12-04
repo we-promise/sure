@@ -211,6 +211,10 @@ class User < ApplicationRecord
     impersonator_support_sessions.create!(impersonated: impersonated)
   end
 
+  def zakat_result(as_of: Date.current, madhab: nil)
+    Zakat::Calculator.new(self, as_of: as_of, madhab: madhab).result
+  end
+
   def admin?
     super_admin? || role == "admin"
   end
