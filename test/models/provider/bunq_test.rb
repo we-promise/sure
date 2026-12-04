@@ -300,6 +300,15 @@ class Provider::BunqTest < ActiveSupport::TestCase
       FakeResponse.new(code: 200, headers: {}, body: { "Response" => objects }.to_json)
     end
 
+    # The shape bunq actually sends: Pagination beside Response, not inside it.
+    def paginated_response(objects, pagination)
+      items = objects.is_a?(Array) ? objects : [ objects ]
+      FakeResponse.new(
+        code: 200, headers: {},
+        body: { "Response" => items, "Pagination" => pagination }.to_json
+      )
+    end
+
     def error_response(description, code:, headers: {})
       FakeResponse.new(
         code: code,
@@ -311,6 +320,44 @@ class Provider::BunqTest < ActiveSupport::TestCase
           } ]
         }.to_json
       )
+    end
+
+    # bunq sends `Pagination` beside `Response`; reading only the array lost the
+    # cursor, so the last monetary account of a large user never arrived.
+    test "lists monetary accounts across pages" do
+      @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+      stub_bunq(
+        "user/18221791/monetary-account" => [
+          paginated_response(
+            { "MonetaryAccountBank" => { "id" => 1, "description" => "Main" } },
+            { "older_id" => 11, "older_url" => "#{BASE}/user/18221791/monetary-account?count=200&older_id=11" }
+          ),
+          paginated_response({ "MonetaryAccountSavings" => { "id" => 2, "description" => "Savings" } }, { "older_id" => nil })
+        ]
+      ) do
+        accounts = Provider::Bunq.new(@item).list_monetary_accounts
+
+        assert_equal [ 1, 2 ], accounts.map { |account| account["id"] }
+      end
+
+      assert_equal 2, @calls.size
+      assert_equal 11, @calls.last[:query][:older_id]
+    end
+
+    # Same shape for payments: the cursor arrives at the top level, and dropping it
+    # capped a sync at the first 200 payments even inside its window.
+    test "reads the second page of payments from the top-level Pagination" do
+      @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+      stub_bunq(
+        "user/18221791/monetary-account/2428053/payment" => [
+          paginated_response(payment(id: 1, created: "2026-11-20 09:16:50.008916"), { "older_id" => 1 }),
+          response(payment(id: 2, created: "2026-11-19 09:16:50.008916"))
+        ]
+      ) do
+        payments = Provider::Bunq.new(@item).list_payments("2428053", since: Date.new(2026, 11, 1))
+
+        assert_equal [ 1, 2 ], payments.map { |row| row["id"] }
+      end
     end
 
     def payment(id:, created:)
