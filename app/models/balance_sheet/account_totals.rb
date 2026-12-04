@@ -144,12 +144,19 @@ class BalanceSheet::AccountTotals
       # liability that *does* have an anchor adds the bookings on top of a figure
       # that already contains them: a credit card at 19.66 read as -27.02.
       if LEDGER_VALUED_ACCOUNTABLES.include?(account.accountable_type)
-        # Only an anchor that states what is owed *now* supersedes the ledger. An
+        # An anchor states what was owed *on its date*, not what is owed now. An
         # opening anchor is where the history starts, so the entries after it are
         # exactly what it does not contain: a loan imported with 120 000 of
-        # opening debt and 5 000 of repayments owes 115 000, not 120 000.
+        # opening debt and 5 000 of repayments owes 115 000, not 120 000. A
+        # reconciliation is a point in time as well — returning it alone would
+        # hide every repayment booked since the day it was taken.
         anchor = ledger_anchors[account.id]
-        return anchor unless anchor.nil?
+        if anchor
+          amount, date = anchor
+          return amount + ledger_movements_after_anchors.fetch(account.id, 0).to_d if date.present?
+        end
+
+        return anchor.first.to_d unless anchor.nil?
 
         # A synced liability keeps the figure its bank reports: its entries are
         # history, and summing them double counts whatever the bank's balance
@@ -175,34 +182,42 @@ class BalanceSheet::AccountTotals
             .joins(:entry)
             .where(entries: { account_id: account_ids })
             .order("entries.date DESC, entries.id DESC")
-            .pluck("entries.account_id", "valuations.kind", "entries.amount")
+            .pluck("entries.account_id", "valuations.kind", "entries.amount", "entries.date")
         end
       end
     end
 
+    # { account_id => amount }, the anchor that states what is owed now.
     def current_anchors
-      @current_anchors ||= newest_by_account { |kind| kind == "current_anchor" }
+      @current_anchors ||= newest_valuations { |kind| kind == "current_anchor" }
+        .transform_values(&:first)
     end
 
-    # An anchor says what is owed now; an opening anchor is where the history starts.
+    # { account_id => [amount, date] } of the newest anchor that is not an
+    # opening balance; an opening balance is where the history starts.
     def ledger_anchors
-      @ledger_anchors ||= newest_by_account { |kind| kind != "opening_anchor" }
+      @ledger_anchors ||= newest_valuations { |kind| kind != "opening_anchor" }
     end
 
+    # { account_id => amount }, the newest valuation of any kind.
     def latest_valuations
-      @latest_valuations ||= newest_by_account { |_kind| true }
+      @latest_valuations ||= newest_valuations { |_kind| true }
+        .transform_values(&:first)
     end
 
-    def newest_by_account
-      valuations_by_account.each_with_object({}) do |(account_id, kind, amount), newest|
+    # The newest valuation of each account the block accepts, as
+    # { account_id => [amount, date] }.
+    def newest_valuations
+      valuations_by_account.each_with_object({}) do |(account_id, kind, amount, date), newest|
+        next if newest.key?(account_id)
         next unless yield(kind)
 
-        newest[account_id] ||= amount
+        newest[account_id] = [ amount.to_d, date ]
       end
     end
 
     # The entries of every liability the import created and that has no anchor at
-    # all, summed per account in one grouped query instead of one per account.
+    # all, summed per account in one query.
     def ledger_sums
       @ledger_sums ||= begin
         account_ids = accounts
@@ -214,6 +229,27 @@ class BalanceSheet::AccountTotals
         else
           Entry.where(account_id: account_ids).excluding_split_parents.group(:account_id).sum(:amount)
         end
+      end
+    end
+
+    # The bookings that came after each liability's newest anchor: what the anchor
+    # does not contain, so the anchor plus these is the balance now.
+    def ledger_movements_after_anchors
+      @ledger_movements_after_anchors ||= begin
+        anchors = ledger_anchors.select { |_account_id, (_amount, date)| date.present? }
+        sums = Hash.new { |hash, key| hash[key] = BigDecimal(0) }
+
+        Entry.where(account_id: anchors.keys)
+          .excluding_split_parents
+          .pluck(:account_id, :date, :amount)
+          .each do |account_id, date, amount|
+            anchor_date = anchors.dig(account_id, 1)
+            next unless date > anchor_date
+
+            sums[account_id] += amount.to_d
+          end
+
+        sums
       end
     end
 end

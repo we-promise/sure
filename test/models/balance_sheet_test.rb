@@ -375,6 +375,23 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal BigDecimal("115000"), sheet.liabilities.total.to_d
   end
 
+  # A reconciliation states what was owed on its own day, not today: returning
+  # it alone hid every repayment booked after it (a 120 000 loan reconciled last
+  # month still read as 120 000 after 5 000 had been paid back).
+  test "a reconciliation is the balance on its date, not after later repayments" do
+    loan = create_account(name: "Baudarlehen", balance: 120_000, accountable: Loan.new)
+    loan.entries.create!(
+      name: "Saldo", date: 1.month.ago.to_date, amount: 120_000, currency: loan.currency,
+      entryable: Valuation.new(kind: "reconciliation")
+    )
+    loan.entries.create!(entryable: Transaction.new, date: 1.week.ago.to_date,
+                         amount: -5_000, currency: loan.currency, name: "Repayment")
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("115000"), sheet.liabilities.total.to_d
+  end
+
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
     user = users(:empty)
     user.update!(default_account_order: "manual")
