@@ -1,0 +1,10 @@
+---
+en:
+  zakah:
+    not_enabled: Turn on Zakah in Settings → Preferences to see this page.
+    preference:
+      description: Show a Zakah page in the sidebar, under Portfolio.
+      title: Zakah
+    show:
+      placeholder: Your zakah overview will appear here.
+      title: Zakah

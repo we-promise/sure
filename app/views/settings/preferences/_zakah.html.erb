@@ -1,0 +1,18 @@
+<%= settings_section do %>
+  <%= form_with url: settings_preferences_path, method: :patch,
+        data: { controller: "auto-submit-form" } do %>
+    <div class="flex items-center justify-between gap-4">
+      <div class="text-sm space-y-1">
+        <p class="flex items-center gap-1.5 font-medium text-primary" id="zakah_enabled_label">
+          <%= t("zakah.preference.title") %>
+          <%= render DS::Pill.new(label: t("shared.preview"), size: :sm) %>
+        </p>
+        <p class="text-secondary" id="zakah_enabled_hint"><%= t("zakah.preference.description") %></p>
+      </div>
+      <%= render DS::Toggle.new(id: "user_zakah_enabled",
+            name: "user[zakah_enabled]", checked: @user.zakah_enabled?,
+            "aria-labelledby": "zakah_enabled_label", "aria-describedby": "zakah_enabled_hint",
+            data: { auto_submit_form_target: "auto" }) %>
+    </div>
+  <% end %>
+<% end %>

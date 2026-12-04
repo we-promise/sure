@@ -176,6 +176,25 @@ module ApplicationHelper
     )
   end
 
+  # The Zakah page, under Portfolio. Only for users who turned it on in
+  # Preferences, and preview-gated on top: hidden without the flag,
+  # violet-dotted with it. Desktop-only like Portfolio, since the bottom bar
+  # is full.
+  def zakah_nav_item
+    return nil unless Current.user&.zakah_enabled?
+
+    preview_gated_nav_item(
+      {
+        name: t("layouts.application.nav.zakah"),
+        path: zakah_path,
+        icon: "hand-coins",
+        icon_custom: false,
+        active: page_active?(zakah_path),
+        desktop_only: true
+      }
+    )
+  end
+
   # Wrapper around I18n.l to support custom date formats
   def format_date(object, format = :default, options = {})
     date = object.to_date

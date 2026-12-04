@@ -1039,6 +1039,10 @@ class User < ApplicationRecord
     preferences&.dig("push_budget_warnings_enabled") == true
   end
 
+  def zakah_enabled?
+    preferences&.dig("zakah_enabled") == true
+  end
+
   def preview_features_enabled?
     preferences&.dig("preview_features_enabled") == true
   end

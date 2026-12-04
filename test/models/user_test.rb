@@ -1530,6 +1530,22 @@ class UserTest < ActiveSupport::TestCase
     assert_not @user.preview_features_enabled?, "truthy non-boolean should not enable"
   end
 
+  test "zakah_enabled? defaults to false" do
+    @user.update!(preferences: {})
+    assert_not @user.zakah_enabled?
+  end
+
+  test "zakah_enabled? true only when explicitly true" do
+    @user.update!(preferences: { "zakah_enabled" => true })
+    assert @user.zakah_enabled?
+
+    @user.update!(preferences: { "zakah_enabled" => false })
+    assert_not @user.zakah_enabled?
+
+    @user.update!(preferences: { "zakah_enabled" => "yes" })
+    assert_not @user.zakah_enabled?, "truthy non-boolean should not enable"
+  end
+
   # ActiveStorage attachment cleanup tests
   test "purging a user removes attached profile image" do
     user = users(:family_admin)
