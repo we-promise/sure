@@ -9,6 +9,8 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     sign_in @user
     ensure_tailwind_build
+    # The page reads stored rates only; Zakah::PriceHistoryImportJob downloads what is missing.
+    ExchangeRate.expects(:find_or_fetch_rate).never
   end
 
   test "redirects users without preview access, even with zakah on" do
@@ -47,13 +49,78 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: I18n.t("zakah.show.title")
     assert_select "header span[title=?]", I18n.t("shared.preview")
     assert_equal %w[assets total debts nisab hawl result], css_select("[data-zakah-step]").map { |step| step["data-zakah-step"] }
-    assert_select "[data-zakah-step]", text: /#{Regexp.escape(I18n.t("zakah.gaps.not_built"))}/, count: 3
+    assert_select "[data-zakah-step]", text: /#{Regexp.escape(I18n.t("zakah.gaps.not_built"))}/, count: 2 # hawl and result: no start date yet
     assert_select ".translation_missing", count: 0
     [ edit_zakah_accounts_path, edit_zakah_debts_path, edit_zakah_hawl_path ].each do |path|
       assert_select "a[href=?][data-turbo-frame=modal]", path
     end
     assert_select "[data-zakah-step=debts] a[href=?][target=_blank]", "https://www.islamweb.net/ar/fatwa/119873/"
     assert_select "[data-zakah-step=total] a[href=?]", "https://www.islamweb.net/en/fatwa/401332/"
+  end
+
+  test "step 4 lists each metal's price per gram and its quote date, or that it is missing" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    currency = @user.family.primary_currency_code
+    quoted_on = Date.current - 2
+    ExchangeRate.create!(from_currency: "XAU", to_currency: currency, date: quoted_on, rate: 3110.34768)
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-step=nisab]", text: /#{Regexp.escape(I18n.t("zakah.nisab.explanation"))}/
+    assert_select "[data-zakah-metal=gold]", text: /#{Regexp.escape(Money.new(100, currency).format)} per gram/
+    date_format = @user.family.date_format
+    shown_on = date_format.present? ? quoted_on.strftime(date_format) : I18n.l(quoted_on)
+    assert_select "[data-zakah-metal=gold]", text: /#{Regexp.escape(shown_on)}/
+    assert_select "[data-zakah-metal=silver]", text: /#{Regexp.escape(I18n.t("zakah.nisab.no_price"))}/
+  end
+
+  test "step 4 shows both cached nisab values and the lower threshold without reloading quotes" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    Zakah::PriceHistory.any_instance.stubs(:import_if_missing).returns(false)
+    currency = @user.family.primary_currency_code
+    { "XAU" => 100, "XAG" => 1 }.each do |code, per_gram|
+      ExchangeRate.create!(from_currency: code, to_currency: currency, date: Date.current,
+                           rate: Zakah::MetalPrice::TROY_OUNCE_GRAMS * per_gram)
+    end
+
+    get zakah_path
+    assert_response :success
+    Zakah::MetalPrice.any_instance.expects(:all_between).never
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-metal=gold] dt", text: I18n.t("zakah.metals.gold")
+    assert_select "dd [data-zakah-nisab-value=gold]", text: /85 g: #{Regexp.escape(Money.new(8_500, currency).format)}/
+    assert_select "dd [data-zakah-nisab-value=silver]", text: /595 g: #{Regexp.escape(Money.new(595, currency).format)}/
+    assert_select "[data-zakah-nisab=threshold]",
+                  text: I18n.t("zakah.nisab.threshold.lower", amount: Money.new(595, currency).format, metal: "silver")
+    assert_select "[data-zakah-step=nisab] a[href=?]", "https://www.islamweb.net/en/fatwa/470932/"
+  end
+
+  test "a page with missing price history queues its import without waiting" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+
+    assert_enqueued_with(job: Zakah::PriceHistoryImportJob) { get zakah_path }
+
+    assert_response :success
+  end
+
+  test "while price history downloads, step 4 says so instead of listing missing prices" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    Zakah::PriceHistory.any_instance.stubs(:import_if_missing).returns(true)
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-nisab=preparing]", text: /#{Regexp.escape(I18n.t("zakah.nisab.preparing.title"))}/
+    assert_select "[data-zakah-nisab=preparing] a[href=?]", zakah_path
+    %i[gold silver].each do |metal|
+      message = I18n.t("zakah.gaps.missing_metal_quote", metal: I18n.t("zakah.metals.#{metal}"))
+      assert_select "[data-zakah-step=nisab] li", text: message, count: 0
+    end
   end
 
   test "steps 1 and 2 show the ticked accounts and their total" do
@@ -141,6 +208,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
     anniversary = 10.days.ago.to_date
     Zakah::Hawl.any_instance.stubs(:status).returns(hawl_status(complete: true, anniversary_on: anniversary))
+    Zakah::NetWealth.any_instance.stubs(:on).returns(breakdown(0)) # the hawl start date
     Zakah::NetWealth.any_instance.expects(:on).with(anniversary).returns(breakdown(10_000))
     Zakah::Nisab.any_instance.expects(:on).with(anniversary).returns(nisab(5_000))
 
@@ -156,6 +224,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
     anniversary = 20.days.from_now.to_date
     Zakah::Hawl.any_instance.stubs(:status).returns(hawl_status(complete: false, anniversary_on: anniversary))
+    Zakah::NetWealth.any_instance.stubs(:on).returns(breakdown(0)) # the hawl start date
     Zakah::NetWealth.any_instance.expects(:on).with(Date.current).returns(breakdown(10_000))
     Zakah::Nisab.any_instance.expects(:on).with(Date.current).returns(nisab(5_000))
 
@@ -165,6 +234,55 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-zakah-step=result]",
                   text: /#{Regexp.escape(I18n.t("zakah.result.hawl_pending", date: I18n.l(anniversary, format: :long)))}/
     assert_select "[data-zakah-step=result]", text: /\$/, count: 0
+  end
+
+  test "step 5 warns when the start date is before an account's history" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    start_on = Date.current - 100
+    @user.create_zakah_setting!.confirm_hawl_start(start_on)
+    account = accounts(:depository)
+    line = Zakah::NetWealth::Line.new(account: account, value: nil, ruling_key: nil, treatment: nil, debt_offset: nil,
+                                      history_starts_on: start_on + 30,
+                                      gaps: [ Zakah::Gap.new(reason: :before_history, subject: account, on: start_on) ])
+    Zakah::NetWealth.any_instance.stubs(:on).returns(breakdown(0))
+    Zakah::NetWealth.any_instance.stubs(:on).with(start_on).returns(breakdown(0).with(lines: [ line ]))
+
+    get zakah_path
+
+    assert_response :success
+    assert_select "[data-zakah-hawl=history] li", text: /#{Regexp.escape(account.name)}/
+    assert_select "[data-zakah-step=hawl]", text: /#{Regexp.escape(account.name)}: its balance history starts on/
+    assert_select "[data-zakah-hawl=enter_yourself]"
+  end
+
+  test "step 5 warns about an included account with no balance rows" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    @user.create_zakah_setting!.confirm_hawl_start(Date.current - 1)
+    account = accounts(:depository)
+    ZakahAccountSetting.create!(user: @user, account: account, included: true)
+
+    carry_forward_queries = 0
+    count_carry_forward = ->(*, payload) do
+      carry_forward_queries += 1 if payload[:sql].match?(/JOIN LATERAL .*ORDER BY "balances"\."date" DESC/m)
+    end
+    ActiveSupport::Notifications.subscribed(count_carry_forward, "sql.active_record") { get zakah_path }
+
+    assert_response :success
+    assert_equal 2, carry_forward_queries
+    assert_select "[data-zakah-hawl=history]", count: 0
+    assert_select "[data-zakah-step=hawl] li", text: I18n.t("zakah.gaps.no_balance_history", account: account.name)
+    assert_select "[data-zakah-hawl=enter_yourself]", text: I18n.t("zakah.hawl.history.enter_yourself")
+  end
+
+  test "starting the hawl on the valuation date only calculates net wealth once" do
+    set_preferences("preview_features_enabled" => true, "zakah_enabled" => true)
+    today = Date.current
+    @user.create_zakah_setting!.confirm_hawl_start(today)
+    Zakah::NetWealth.any_instance.expects(:on).with(today).once.returns(breakdown(0))
+
+    get zakah_path
+
+    assert_response :success
   end
 
   test "reading the page creates no zakah setting" do

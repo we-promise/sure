@@ -62,24 +62,36 @@ class Zakah::NetWealth
   def initialize(user, rules: nil)
     @user = user
     @rules = rules || Zakah::Madhab.for(user.zakah_setting&.madhab || ZakahSetting.column_defaults.fetch("madhab"))
+    @prepared_histories = {}
   end
 
   def on(date) = between(date, date).fetch(date)
 
+  def rate_windows_on(date)
+    _, history = (@prepared_histories[[ date, date ]] ||= build_history(date, date))
+    history.rate_windows
+  end
+
   # One Breakdown per day, days with no data included, for walks over the hawl.
   def between(from, to)
-    settings = ZakahAccountSetting.accessible_for(user).visible.merge(Account.alphabetically)
-                                  .preload(account: :accountable).to_a
-    assets = rules.assets
+    # Reuse what the import check prepared while keeping later valuations fresh.
+    base_lines, history, chosen = @prepared_histories.delete([ from, to ]) || build_history(from, to)
     method = rules.debts.value.fetch(:method)
-    base_lines = settings.select(&:included).map { |setting| build_line(setting, assets) }
-    cash_only_ids = base_lines.filter_map { |line| line.account.id if line.treatment == :cash_only }.to_set
-    history = Zakah::NetWealth::History.new(base_lines.map(&:account), from: from, to: to,
-                                           currency: currency, cash_only_ids: cash_only_ids)
-    (from..to).index_with { |date| breakdown_on(date, base_lines, history, method, chosen: settings.any?) }
+    (from..to).index_with { |date| breakdown_on(date, base_lines, history, method, chosen: chosen) }
   end
 
   private
+    def build_history(from, to)
+      settings = ZakahAccountSetting.accessible_for(user).visible.merge(Account.alphabetically)
+                                    .preload(account: :accountable).to_a
+      assets = rules.assets
+      base_lines = settings.select(&:included).map { |setting| build_line(setting, assets) }
+      cash_only_ids = base_lines.filter_map { |line| line.account.id if line.treatment == :cash_only }.to_set
+      history = Zakah::NetWealth::History.new(base_lines.map(&:account), from: from, to: to,
+                                             currency: currency, cash_only_ids: cash_only_ids)
+      [ base_lines, history, settings.any? ]
+    end
+
     # A family saved before currencies were required has none: Family's own
     # fallback applies.
     def currency = user.family.primary_currency_code

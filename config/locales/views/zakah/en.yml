@@ -11,6 +11,22 @@ en:
       trading: Shares held for trading
       unknown: Mixed, or not sure
       worn_jewelry: Jewelry that is worn
+    dates:
+      both: "%{gregorian} (%{hijri})"
+      hijri: "%{day} %{month} %{year} AH"
+      hijri_months:
+      - Muharram
+      - Safar
+      - Rabi al-Awwal
+      - Rabi al-Thani
+      - Jumada al-Ula
+      - Jumada al-Akhirah
+      - Rajab
+      - Shaban
+      - Ramadan
+      - Shawwal
+      - Dhu al-Qadah
+      - Dhu al-Hijjah
     estimate_incomplete: Estimate incomplete
     gaps:
       before_history: "%{account}: its balance history starts on %{date}, and not from a recorded zero, so the days before are unknown."
@@ -19,12 +35,14 @@ en:
       missing_asset_kind: "%{account} needs a kind."
       missing_debt_offset: "%{account}: say whether it meets a personal need or is surplus."
       missing_fx_rate: "%{account}: no exchange rate for %{date}."
+      missing_metal_quote: "%{metal} price unavailable for this date."
       needs_gold_weight: "%{account} counts by its pure gold weight, which can't be entered yet."
       needs_review: "%{account} has no settled ruling and needs review."
       negative_cash: "%{account}: on %{date} its holdings are worth more than the account, so its cash is unknown."
       no_accounts_chosen: You haven't chosen your accounts yet.
       no_balance_history: "%{account} has no balance history yet."
       not_built: Not built yet.
+      outside_calendar_range: A date is outside the range of the Hijri calendar the app knows.
       unclassified_asset: "%{account}'s kind doesn't say how zakah applies to it."
       unsupported_currency: "%{account}'s currency isn't one the app knows, so it can't be converted."
     lines:

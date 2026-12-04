@@ -21,6 +21,7 @@ class Zakah::RatesTest < ActiveSupport::TestCase
 
     assert_equal 1.2, rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day).rate
     assert_equal 1.1, rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day - 3).rate
+    assert_equal @day - 1, rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day).date
     assert_nil rates.find_or_fetch_rate(from: "EUR", to: "USD", date: @day - 6)
   end
 

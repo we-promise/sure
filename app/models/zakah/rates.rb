@@ -3,7 +3,8 @@
 # walk can report missing rates without calling the provider.
 class Zakah::Rates
   LOOKBACK_DAYS = ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS
-  Rate = Data.define(:rate)
+  # date is the stored rate's own date, on or before the date asked for.
+  Rate = Data.define(:rate, :date)
   # One row per window: the pair and the dates whose rates are loaded.
   WINDOWS_JOIN = <<~SQL.squish
     JOIN unnest(ARRAY[:from]::text[], ARRAY[:to]::text[], ARRAY[:first]::date[], ARRAY[:last]::date[])
@@ -65,7 +66,7 @@ class Zakah::Rates
     return if index.zero?
 
     rate_date, rate = list[index - 1]
-    Rate.new(rate: rate) if rate_date >= date - LOOKBACK_DAYS
+    Rate.new(rate: rate, date: rate_date) if rate_date >= date - LOOKBACK_DAYS
   end
 
   # Raises Money::ConversionError when there is no rate.

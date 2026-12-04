@@ -15,6 +15,13 @@ class ZakahHelperTest < ActionView::TestCase
     assert_equal I18n.t("zakah.gaps.missing_amount"), zakah_gap_message(gap)
   end
 
+  test "missing metal quotes name each metal" do
+    assert_equal "Gold price unavailable for this date.",
+                 zakah_gap_message(Zakah::Gap.new(reason: :missing_metal_quote, subject: :gold))
+    assert_equal "Silver price unavailable for this date.",
+                 zakah_gap_message(Zakah::Gap.new(reason: :missing_metal_quote, subject: :silver))
+  end
+
   test "an unknown amount reads Unknown" do
     assert_equal I18n.t("zakah.unknown_amount"), zakah_amount(nil)
   end

@@ -1,4 +1,40 @@
-<%# locals: (nisab:, comparison:, rules:) %>
+<%# locals: (nisab:, comparison:, rules:, preparing_prices: false) %>
 <%= render "zakah/step", key: "nisab", number: 4, title: t("zakah.nisab.title"), sources: rules.nisab.sources do %>
-  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + comparison.gaps).uniq %>
+  <p class="text-sm text-secondary"><%= t("zakah.nisab.explanation") %></p>
+
+  <dl class="space-y-1">
+    <% nisab.metal_values.each do |value| %>
+      <%= render DS::DetailRow.new(label: t("zakah.metals.#{value.metal}"), data: { zakah_metal: value.metal }) do |row| %>
+        <% row.with_value do %>
+          <% if value.per_gram %>
+            <span class="tabular-nums"><%= t("zakah.nisab.per_gram", price: format_money(value.per_gram)) %></span>
+            <span class="text-secondary"><%= t("zakah.nisab.quoted_on", date: format_date(value.quoted_on)) %></span>
+            <% if value.amount %>
+              <span class="tabular-nums" data-zakah-nisab-value="<%= value.metal %>">
+                <%= t("zakah.nisab.grams_value", grams: value.grams, amount: format_money(value.amount)) %>
+              </span>
+            <% end %>
+          <% else %>
+            <span class="text-secondary"><%= t("zakah.nisab.no_price") %></span>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </dl>
+
+  <% if nisab.threshold %>
+    <p class="text-sm font-medium text-primary" data-zakah-nisab="threshold">
+      <%= t("zakah.nisab.threshold.#{rules.nisab.value.fetch(:basis)}",
+            amount: format_money(nisab.threshold), metal: t("zakah.nisab.basis.#{nisab.basis}")) %>
+    </p>
+  <% end %>
+
+  <% if preparing_prices %>
+    <div data-zakah-nisab="preparing" class="space-y-2">
+      <%= render DS::Alert.new(title: t("zakah.nisab.preparing.title"), message: t("zakah.nisab.preparing.message"), variant: :info) %>
+      <%= render DS::Link.new(text: t("zakah.nisab.preparing.reload"), href: zakah_path, variant: :secondary, icon: "refresh-cw") %>
+    </div>
+  <% end %>
+
+  <%= render "zakah/gaps", gaps: zakah_gaps_to_show((nisab.gaps + comparison.gaps).uniq, preparing_prices: preparing_prices) %>
 <% end %>

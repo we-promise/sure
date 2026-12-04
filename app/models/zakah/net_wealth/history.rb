@@ -8,16 +8,20 @@ class Zakah::NetWealth::History
   # cash: it is of a cash security (Security.cash_for).
   Position = Data.define(:currency, :amount, :cash)
 
-  attr_reader :rates
+  attr_reader :rate_windows
 
   def initialize(accounts, from:, to:, currency:, cash_only_ids:)
+    @accounts = accounts
+    @through = [ to, Date.current ].min
     ids = accounts.map(&:id)
     @rows = load_rows(ids, from, to)
     @first_rows = load_first_rows(ids)
-    @unconverted_since = Zakah::NetWealth::MissingRates.since(accounts, through: [ to, Date.current ].min)
     @positions = load_positions(accounts.select { |account| account.balance_type == :investment }.map(&:id))
-    @rates = load_rates(accounts, from, to, currency, cash_only_ids)
+    @rate_windows = build_rate_windows(accounts, from, to, currency, cash_only_ids)
   end
+
+  # The import check can use the windows before valuation reads stored rates.
+  def rates = @rates ||= load_rates
 
   # The latest row on or before the date: a balance holds until the next row.
   def row_on(account, date)
@@ -30,7 +34,10 @@ class Zakah::NetWealth::History
 
   # The date of the earliest record sync couldn't convert into the account's
   # currency, or nil.
-  def unconverted_since(account) = @unconverted_since[account.id]
+  def unconverted_since(account)
+    @unconverted_since ||= Zakah::NetWealth::MissingRates.since(@accounts, through: @through)
+    @unconverted_since[account.id]
+  end
 
   def positions_on(account, date) = @positions.fetch([ account.id, date ], [])
 
@@ -93,7 +100,7 @@ class Zakah::NetWealth::History
         end
     end
 
-    def load_rates(accounts, from, to, currency, cash_only_ids)
+    def build_rate_windows(accounts, from, to, currency, cash_only_ids)
       windows = Hash.new { |pairs, pair| pairs[pair] = [] }
       accounts.each do |account|
         rows = @rows[account.id]
@@ -122,6 +129,8 @@ class Zakah::NetWealth::History
           end
         end
       end
-      Zakah::Rates.load(windows)
+      windows
     end
+
+    def load_rates = Zakah::Rates.load(rate_windows)
 end

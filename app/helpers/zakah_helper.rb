@@ -1,9 +1,10 @@
 # Presentation for the Zakah page and its forms.
 module ZakahHelper
-  # A gap's reason as a sentence, naming the account and date it is about.
+  # A gap's reason as a sentence, naming its subject and date when known.
   def zakah_gap_message(gap)
     account = gap.subject if gap.subject.is_a?(Account)
-    t("zakah.gaps.#{gap.reason}", account: account&.name, date: gap.on && l(gap.on, format: :long))
+    metal = t("zakah.metals.#{gap.subject}") if gap.reason == :missing_metal_quote
+    t("zakah.gaps.#{gap.reason}", account: account&.name, metal: metal, date: gap.on && l(gap.on, format: :long))
   end
 
   def zakah_amount(money) = money ? format_money(money) : t("zakah.unknown_amount")
@@ -28,5 +29,23 @@ module ZakahHelper
 
   def zakah_debt_offset_options
     ZakahAccountSetting::DEBT_OFFSETS.map { |offset| [ t("zakah.debt_offsets.#{offset}"), offset ] }
+  end
+
+  # A Gregorian date in the family's date format, with its Hijri date when known.
+  def zakah_date(date, hijri)
+    gregorian = format_date(date)
+    return gregorian if hijri.nil?
+
+    t("zakah.dates.both", gregorian: gregorian, hijri: zakah_hijri_date(hijri))
+  end
+
+  def zakah_hijri_date(hijri)
+    t("zakah.dates.hijri", day: hijri.day, month: t("zakah.dates.hijri_months").fetch(hijri.month - 1), year: hijri.year)
+  end
+
+  # While price history downloads, one "preparing" notice stands in for the
+  # missing-price gaps it will fill.
+  def zakah_gaps_to_show(gaps, preparing_prices:)
+    preparing_prices ? gaps.reject { |gap| gap.reason == :missing_metal_quote } : gaps
   end
 end
