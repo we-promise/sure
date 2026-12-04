@@ -4,13 +4,18 @@ en:
     estimate_incomplete: Estimate incomplete
     gaps:
       missing_amount: An amount the estimate needs is missing.
+      missing_anniversary: The date your hawl completes isn't known yet.
       not_built: Not built yet.
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.
     preference:
       description: Show a Zakah page in the sidebar, under Portfolio.
       title: Zakah
     result:
+      below_nisab: Below nisab — no zakah is due.
+      hawl_pending: Hawl completes on %{date}.
+      rate_of_net: "%{rate} of the net zakatable wealth held that day."
       title: Zakah due
+      valued_on: Valued on %{date}
     save: Save
     show:
       title: Zakah

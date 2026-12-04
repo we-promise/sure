@@ -1,4 +1,16 @@
-<%# locals: (comparison:, rules:) %>
+<%# locals: (result:, rules:) %>
 <%= render "zakah/step", key: "result", number: 6, title: t("zakah.result.title"), sources: rules.rate.sources do %>
-  <%= render "zakah/gaps", gaps: ([ Zakah::Gap::NOT_BUILT ] + comparison.gaps).uniq %>
+  <% if result.status == :due %>
+    <div class="space-y-1">
+      <p class="text-2xl font-semibold text-primary tabular-nums privacy-sensitive"><%= format_money(result.due) %></p>
+      <p class="text-sm text-secondary"><%= t("zakah.result.valued_on", date: l(result.anniversary_on, format: :long)) %></p>
+      <p class="text-sm text-secondary"><%= t("zakah.result.rate_of_net", rate: number_to_percentage(rules.rate.value * 100, precision: 2, strip_insignificant_zeros: true)) %></p>
+    </div>
+  <% elsif result.status == :below_nisab %>
+    <p class="text-sm text-primary"><%= t("zakah.result.below_nisab") %></p>
+  <% elsif result.status == :hawl_pending %>
+    <p class="text-sm text-secondary"><%= t("zakah.result.hawl_pending", date: l(result.anniversary_on, format: :long)) %></p>
+  <% else %>
+    <%= render "zakah/gaps", gaps: result.gaps %>
+  <% end %>
 <% end %>
