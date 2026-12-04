@@ -137,13 +137,39 @@ class BunqItem::SelfTransferLinkerTest < ActiveSupport::TestCase
     assert BunqItem::SelfTransferLinker.relinks?(transfer)
   end
 
-  test "does not claim a link a person annotated" do
+  # A note or a fee on the transfer does not stop the next sync from pairing the
+  # same two legs again, so removing such a transfer has to reject the pair.
+  test "still recognises its own link after a person annotated it" do
+    outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
+    incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
+    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
+    transfer.update!(notes: "our own move")
+
+    assert BunqItem::SelfTransferLinker.relinks?(transfer),
+      "an annotated link must be rejected, not deleted and recreated"
+  end
+
+  # Without an IBAN an account cannot identify a counterparty; keying both under
+  # nil would pair two unrelated payments that mirror each other on the same day.
+  test "never pairs two accounts that carry no IBAN" do
+    @main_bunq.update!(account_number: nil)
+    @savings_bunq.update!(account_number: nil)
+    leg(account: @main, amount: 25, counterparty_iban: nil)
+    leg(account: @savings, amount: -25, counterparty_iban: nil)
+
+    assert_equal 0, BunqItem::SelfTransferLinker.new(@item).link!
+    assert_empty family_transfers
+  end
+
+  # A note on the transfer does not stop the next sync from pairing the same legs,
+  # so the pair must be rejected on removal rather than deleted and recreated.
+  test "recognises a link it made even when a person annotated it" do
     outgoing = leg(account: @main, amount: 25, counterparty_iban: @savings_bunq.account_number)
     incoming = leg(account: @savings, amount: -25, counterparty_iban: @main_bunq.account_number)
     transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
     transfer.update!(notes: "moved for rent")
 
-    refute BunqItem::SelfTransferLinker.relinks?(transfer)
+    assert BunqItem::SelfTransferLinker.relinks?(transfer)
   end
 
   test "does not claim a transfer whose legs are not bunq payments" do

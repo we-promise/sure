@@ -46,10 +46,13 @@ class BunqItem::SelfTransferLinker
     # Whether this transfer is one the linker made: both legs are bunq payments of the
     # same connection, each naming the other's account as its counterparty, with nothing
     # a person added to it.
+    # The two legs of one move between this connection's own accounts: each one's
+    # counterparty IBAN is the other's account number. Notes or a fee on the
+    # transfer do not change that — the next sync pairs the same legs again, so a
+    # removal has to reject the pair instead of deleting and recreating it.
     def system_link?(transfer, account_numbers_by_account_id)
       outflow, inflow = legs(transfer)
       return false unless outflow && inflow && outflow.account_id != inflow.account_id
-      return false if transfer.notes.present? || transfer.fee_transactions.exists?
 
       outflow_iban = account_numbers_by_account_id[outflow.account_id]
       inflow_iban = account_numbers_by_account_id[inflow.account_id]
@@ -121,8 +124,13 @@ class BunqItem::SelfTransferLinker
 
     # The IBAN a payment's counterparty is reachable at, when that IBAN is one of this
     # connection's own accounts. Anything else is an ordinary payee.
+    # A bunq account without an IBAN cannot identify a counterparty, and keying it
+    # under nil would let two of them pair unrelated payments that happen to mirror
+    # each other on the same day.
     def account_by_iban
-      @account_by_iban ||= linked_accounts.index_by(&:account_number)
+      @account_by_iban ||= linked_accounts
+        .select { |bunq_account| bunq_account.account_number.present? }
+        .index_by(&:account_number)
     end
 
     def each_unlinked_self_transfer(bunq_account)
