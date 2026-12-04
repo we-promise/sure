@@ -102,15 +102,21 @@ class TransfersController < ApplicationController
     # Confirming or rejecting rewrites the kind of both legs
     return unless require_account_permission!(inflow_account, redirect_path: transactions_url)
 
-    amounts_changed = Transfer.transaction do
+    begin
       # The transfer row before any leg, the order unlinking, confirm! and
       # Entry#unsplit! take them in, so an edit racing an unlink cannot deadlock.
-      Transfer.lock.find(@transfer.id)
-      update_transfer_status
-      changed = update_transfer_fees_and_amount
-      update_transfer_details
-      update_investment_contribution
-      changed
+      amounts_changed = @transfer.with_edit_lock do
+        update_transfer_status
+        changed = update_transfer_fees_and_amount
+        update_transfer_details
+        update_investment_contribution
+        changed
+      end
+    rescue Transfer::Removed
+      return redirect_after_unsaved_update(t(".removed"))
+    rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
+      Rails.logger.error("Failed to update transfer #{@transfer.id}: #{e.message}")
+      return redirect_after_unsaved_update(t(".busy"))
     end
     # Rewriting the legs and fees changes the balances of every account involved.
     [ outflow_account, inflow_account ].uniq.each(&:sync_later) if amounts_changed
@@ -261,10 +267,17 @@ class TransfersController < ApplicationController
       @view_ctx = view_ctx_from_referer
       # Locked, so a confirmation landing meanwhile cannot change what the
       # rejection undoes after the response was chosen.
-      in_place = @transfer.with_lock do
-        next :denied unless unlink_permitted?
+      begin
+        in_place = @transfer.with_edit_lock do
+          next :denied unless unlink_permitted?
 
-        rejection_redraws_in_place?.tap { @transfer.reject! }
+          rejection_redraws_in_place?.tap { @transfer.reject! }
+        end
+      rescue Transfer::Removed
+        return redirect_after_unsaved_update(t(".removed"))
+      rescue ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked => e
+        Rails.logger.error("Failed to reject transfer #{@transfer.id}: #{e.message}")
+        return redirect_after_unsaved_update(t(".busy"))
       end
       return render_account_not_authorized(transactions_url) if in_place == :denied
 
@@ -399,6 +412,13 @@ class TransfersController < ApplicationController
 
     def transfer_update_params
       params.require(:transfer).permit(:notes, :status, :category_id, :amount, :source_fee_amount, :destination_fee_amount, :investment_contribution)
+    end
+
+    def redirect_after_unsaved_update(alert)
+      respond_to do |format|
+        format.html { redirect_back_or_to transactions_url, alert: alert }
+        format.turbo_stream { stream_redirect_back_or_to transactions_url, alert: alert }
+      end
     end
 
     def update_transfer_status
