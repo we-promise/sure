@@ -22,6 +22,10 @@ module Zakat
         return result(:needs_review, reason: :incomplete_daily_history)
       end
 
+      if history.any? { |row| row.acquisition == :uncertain_transfer }
+        return result(:needs_review, reason: :transfer_requires_review)
+      end
+
       start_date = nil
       crossing_known = history_starts_at_crossing == true
       acquisition_review = false

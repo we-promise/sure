@@ -37,6 +37,7 @@ module Zakat
       result.merge!(nisab: amount, nisab_evidence: evidence, nisab_met: total >= amount)
       raw = total >= amount ? total * @rules.rate : BigDecimal("0")
       result[:estimated_zakat] = rounded(raw, currency)
+      return review(result, "transfer_requires_review") if history.any? { |day| day.acquisition == :uncertain_transfer }
       if total < amount
         return finish(result, "below_nisab", BigDecimal("0"))
       end

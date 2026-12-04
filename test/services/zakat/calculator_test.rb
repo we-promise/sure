@@ -56,6 +56,15 @@ class ZakatCalculatorTest < Minitest::Test
     assert_equal 0, result[:zakat_due]
   end
 
+  def test_uncertain_transfer_cannot_silently_reset_hawl
+    result = evaluate do |days|
+      days[3].wealth = 20_000
+      days[3].acquisition = :uncertain_transfer
+    end
+    assert_nil result[:zakat_due]
+    assert_equal [ "transfer_requires_review" ], result[:reasons]
+  end
+
   def test_missing_history_or_changed_balance
     assert_nil evaluate { |days| days.clear }[:zakat_due]
     assert_nil evaluate { |days| days.delete_at(2) }[:zakat_due]
