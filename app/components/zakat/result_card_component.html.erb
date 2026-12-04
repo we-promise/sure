@@ -33,7 +33,7 @@
         <span class="text-secondary" data-controller="zakat-hijri-date" data-zakat-hijri-date-date-value="<%= result.hawl_end.iso8601 %>"></span>
       </p>
       <% if result.days_remaining %>
-        <p class="text-secondary"><%= t("zakat.show.days_remaining", count: result.days_remaining) %></p>
+        <p class="text-secondary"><%= t(result.status.in?(%i[due paid]) ? "zakat.show.next_year_days" : "zakat.show.days_remaining", count: result.days_remaining) %></p>
       <% end %>
     </div>
   <% end %>

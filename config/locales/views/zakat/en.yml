@@ -138,6 +138,9 @@ en:
         your_base: Your zakatable wealth today
         above: Your wealth is above nisab.
         below: Your wealth is below nisab.
+        metals:
+          gold: gold
+          silver: silver
       rule:
         open: 'Rule %{id}: show text and sources'
         sources: Sources
@@ -189,6 +192,9 @@ en:
         above: Above
         below: Below
         zakat: Estimated zakat
+      next_year_days:
+        one: The next zakat year ends tomorrow.
+        other: The next zakat year ends in %{count} days.
     profiles:
       edit:
         title: Zakat settings

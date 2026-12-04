@@ -3,7 +3,11 @@
 # such an account is left out of the total and flagged, never guessed.
 module Zakat::Classifier
   GOLD_SUBTYPES = %w[gold gold_etf gold_mf sgb].freeze
-  RETIREMENT_SUBTYPES = %w[pension retirement nps apy epf ppf super smsf].freeze
+  RETIREMENT_SUBTYPES = %w[
+    pension retirement nps apy epf ppf super smsf
+    401k roth_401k 403b 457b tsp ira roth_ira sep_ira simple_ira sipp workplace_pension_uk
+    rrsp lira rrif lif lrif prif rlif dpsp prpp pillar_3a riester
+  ].freeze
   RESIDENCE_SUBTYPES = %w[single_family_home apartment condominium townhouse second_home].freeze
   LAND_SUBTYPES = %w[plot commercial agri_land multi_family_home].freeze
 

@@ -16,8 +16,8 @@
     <%= render DS::Alert.new(message: t(".what_if.active"), variant: :info) %>
   <% end %>
 
-  <div class="grid gap-4 lg:grid-cols-3">
-    <div class="lg:col-span-2">
+  <div class="grid gap-4 xl:grid-cols-3">
+    <div class="xl:col-span-2">
       <%= render Zakat::ResultCardComponent.new(result: @result, profile: @profile) %>
     </div>
     <%= render Zakat::NisabPanelComponent.new(nisab: @result.nisab, base: @result.base) %>
@@ -29,7 +29,7 @@
   <%= render Zakat::BreakdownComponent.new(result: @result) %>
   <%= render Zakat::MonthlyComponent.new(result: @result) %>
 
-  <div class="grid gap-4 lg:grid-cols-2">
+  <div class="grid gap-4 xl:grid-cols-2">
     <%= render DS::Card.new(id: "zakat_what_if") do %>
       <div class="flex items-center gap-2">
         <%= icon("flask-conical", size: "sm") %>
