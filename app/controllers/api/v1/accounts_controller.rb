@@ -4,10 +4,11 @@ class Api::V1::AccountsController < Api::V1::BaseController
   include Pagy::Backend
 
   # Ensure proper scope authorization for read access
-  before_action :ensure_read_scope
+  before_action :ensure_read_scope, only: %i[index show]
+  before_action -> { authorize_scope!(:write) }, only: :update
   # The typed readers raise a 422 that the catch-all rescues below would turn
   # into a 500, so they run here.
-  before_action :set_search
+  before_action :set_search, only: %i[index show]
 
   def index
     @per_page = safe_per_page_param
@@ -56,7 +57,63 @@ class Api::V1::AccountsController < Api::V1::BaseController
     }, status: :internal_server_error
   end
 
+  # Updates the details the account form edits: name, institution and icon.
+  # Balance, currency and type are left to the app, where changing them
+  # restates the account's history.
+  def update
+    @account = accessible_accounts.find_by(id: params[:id]) if valid_uuid?(params[:id])
+    return render_account_not_found unless @account
+    return unless require_api_account_permission!(@account)
+
+    logo = account_update_params[:logo]
+    if logo.present? && !logo.is_a?(ActionDispatch::Http::UploadedFile)
+      return render_validation_error("logo must be a file uploaded as multipart/form-data")
+    end
+
+    @account.assign_attributes(account_update_params.except(:logo))
+    if logo.present?
+      # Assigned rather than attached, so it is stored only if the save passes.
+      @account.logo = logo
+      # An uploaded logo is meant to be seen, so it takes over from Brandfetch,
+      # and the fetch a new domain would queue must not replace it.
+      @account.logo_selection = :automatic
+      @account.logo_chosen = true
+    end
+
+    saved = Account.transaction do
+      next false unless @account.save
+
+      # Locks what the save changed, as the account form does, so a provider
+      # sync does not overwrite it.
+      @account.lock_saved_attributes!
+      true
+    end
+
+    if saved
+      render :show
+    else
+      render_validation_error(@account.errors.full_messages.to_sentence, @account.errors.full_messages)
+    end
+  end
+
   private
+
+    def account_update_params
+      @account_update_params ||= params.require(:account).permit(
+        :name, :institution_name, :institution_domain, :exclude_from_reports, :logo
+      )
+    end
+
+    def accessible_accounts
+      current_resource_owner.family.accounts.accessible_by(current_resource_owner)
+    end
+
+    def render_account_not_found
+      render json: {
+        error: "not_found",
+        message: "Account not found"
+      }, status: :not_found
+    end
 
     def set_search
       @search = Account::Search.new(
