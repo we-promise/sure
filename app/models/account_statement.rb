@@ -436,7 +436,7 @@ class AccountStatement < ApplicationRecord
   end
 
   def latest_reusable_pdf_import
-    pdf_imports.where.not(status: :failed).order(created_at: :desc).first
+    pdf_imports.where.not(status: %i[failed cancelled]).order(created_at: :desc).first
   end
 
   # Whether `amount` is the figure the statement text already gave for this

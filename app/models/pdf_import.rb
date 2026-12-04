@@ -119,6 +119,34 @@ class PdfImport < Import
     end
   end
 
+  # The cancellation check passed through the reading and extraction calls. It asks the database,
+  # not this object, so a request already sent sees a Stop made while it was running.
+  def ai_cancelled? = self.class.cancelled.exists?(id)
+
+  # Stop is a write under the same row lock as the job's status writes: a job finishing between
+  # the page render and the click either owns the claim and completes, or leaves it to be stopped.
+  def cancel_ai_processing!
+    with_lock { reading? && update!(status: :cancelled, error: nil, reread_token: nil) }
+  end
+
+  # Only an AI reading can be stopped. A publish that is committing rows runs to its end.
+  def reading? = importing? && claim == "read"
+
+  def stoppable_by?(user) = reading? && stop_permitted_for?(user)
+
+  # Stopping is a write. A legacy import has no statement to ask: its account decides, as for the
+  # other import actions, and with neither, the baseline statement-manager permission (guests
+  # don't have it even when they can view the import).
+  def stop_permitted_for?(user)
+    if account_statement.present?
+      account_statement.manageable_by?(user)
+    elsif account_id.present?
+      accounts_writable_by?(user)
+    else
+      AccountStatement.statement_manager?(user)
+    end
+  end
+
   # A PdfImport's importing status is a processing claim (AI extraction or
   # publish). Release a lost claim (release_lost_claim!) so the user can re-trigger
   # processing, mirroring ProcessPdfJob's own reclaim; lost reverts keep the
@@ -269,7 +297,7 @@ class PdfImport < Import
   def process_with_ai_later
     # Clearing the token is part of taking the claim: a reread job delayed in
     # the queue must not find its old attempt still owning this processing run.
-    return false unless with_lock { pending? && !ai_processed? && rows_count.zero? && pdf_uploaded? && update!(status: :importing, reread_token: nil) }
+    return false unless with_lock { pending? && !ai_processed? && rows_count.zero? && pdf_uploaded? && update!(status: :importing, reread_token: nil, claim: "read") }
 
     queued = begin
       ProcessPdfJob.perform_later(self)
@@ -286,8 +314,8 @@ class PdfImport < Import
   end
 
   # What the document is (Ai::Generations::ReadPdf), read the way the upload asked for.
-  def process_with_ai(reread_token: nil)
-    outcome = pdf_reading.read(read_as: requested_way)
+  def process_with_ai(reread_token: nil, cancelled: nil)
+    outcome = pdf_reading.read(read_as: requested_way, cancelled:)
     analysis = Analysis.new(summary: outcome.value[:summary], document_type: outcome.value[:document_type] || "other",
                             extracted_data: outcome.value[:extracted_data])
     return unless with_claim(reread_token) { update!(ai_summary: analysis.summary, document_type: analysis.document_type) }
@@ -299,11 +327,11 @@ class PdfImport < Import
   # The statement's rows (Ai::Generations::ExtractBankStatement), read the way the upload asked
   # for, or by Auto starting from the way that last passed for this account and model. A failing
   # extraction is kept and flagged for review, never dropped.
-  def extract_transactions(reread_token: nil)
+  def extract_transactions(reread_token: nil, cancelled: nil)
     return unless statement_with_transactions?
 
     reading = pdf_reading
-    outcome = reading.extract(read_as: requested_way, start: self.class.last_passing_way(account:, model: reading.model&.name))
+    outcome = reading.extract(read_as: requested_way, start: self.class.last_passing_way(account:, model: reading.model&.name), cancelled:)
     # String keys: every reader here digs with strings, and jsonb keeps the hash as assigned
     # until the record is reloaded.
     data = Ai::Generations::ExtractBankStatement.statement(outcome.value).deep_stringify_keys
@@ -329,7 +357,7 @@ class PdfImport < Import
   # "Read again as…" is offered before anything is published: while the rows wait for review,
   # after a failure, or when a flagged reading finished without rows.
   def rereadable?
-    !entries.exists? && (pending? || failed? || (complete? && extraction_flagged?))
+    !entries.exists? && (pending? || failed? || cancelled? || (complete? && extraction_flagged?))
   end
 
   # "Read again as…": a badly read statement, read another way without changing the config. The
@@ -352,7 +380,7 @@ class PdfImport < Import
 
       previous = { status:, read_as: self.read_as }
       attempt = SecureRandom.uuid
-      update!(read_as:, status: :importing, reread_token: attempt)
+      update!(read_as:, status: :importing, reread_token: attempt, claim: "read")
       attempt
     end
     return false unless token
@@ -375,9 +403,11 @@ class PdfImport < Import
 
   # Runs a write only while this attempt still owns the import. A long OCR read can outlive the
   # claim's recovery window; once another reread takes over, the stale job must leave the new
-  # attempt's data and token alone. A blank token is a direct read/publish on an unclaimed import.
+  # attempt's data and token alone. Stop clears the token as well as the status, so cancellation
+  # needs its own check: a late model result must not overwrite a stopped import.
   def with_claim(token)
     with_lock do
+      next false if cancelled?
       next false if token.blank? && reread_token.present?
       next false if token.present? && !(importing? && reread_token == token)
 

@@ -321,6 +321,17 @@ class AiTransportGenerateTest < ActiveSupport::TestCase
     assert_raises(Ai::Error::Upstream) { generate(json_mode: :none, endpoint: { max_retries: 0 }) }
   end
 
+  test "a Stop during a retry's backoff sends no further request" do
+    requests = stub_chat([ 503, { error: { message: "Service unavailable" } } ], answer(FULL))
+    stopped = false
+    Ai::Transport::Base.any_instance.stubs(:sleep).with { stopped = true }
+
+    Ai::Sequencer.cancellable(-> { stopped }) do
+      assert_raises(Ai::Error::Cancelled) { generate(json_mode: :none, endpoint: { max_retries: 2 }) }
+    end
+    assert_equal 1, requests.size
+  end
+
   private
     def generate(json_mode:, reasoning_effort: nil, failed_ratio: nil, endpoint: {}, endpoint_value: nil, max_output_tokens: nil, schema: SCHEMA)
       endpoint_value ||= ai_endpoint(name: "llm", base_url: "https://llm.example.test/v1", **endpoint)

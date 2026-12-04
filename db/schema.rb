@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1411,6 +1411,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_000000) do
     t.string "amount_type_strategy", default: "signed_amount"
     t.string "category_col_label"
     t.string "checksum", limit: 64
+    t.string "claim"
     t.string "client_chunk_id", limit: 255
     t.string "col_sep", default: ","
     t.jsonb "column_mappings"
