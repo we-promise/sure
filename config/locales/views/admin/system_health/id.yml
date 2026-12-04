@@ -404,6 +404,9 @@ id:
             timeout: Layanan tidak merespons sebelum batas waktu pemeriksaan
             request_failed: Permintaan layanan gagal
             unsupported_provider: Penyedia tidak mendukung pemeriksaan ini
+            no_credit: "Layanan menolak permintaan karena saldo kunci sudah habis"
+            unauthorized: "Layanan menolak kunci API"
+            unreachable: "Layanan tidak dapat dijangkau"
           worker:
             title: Verifikasi worker
             description: Pemeriksaan di atas berjalan dari proses web ini. Sebagian besar pekerjaan AI -- respons asisten, pemrosesan PDF, embedding, kategorisasi otomatis, dan deteksi merchant -- sebenarnya berjalan di proses worker Sidekiq, yang dapat berbeda dalam akses jaringan, DNS, aturan proxy, atau bahkan kredensial yang dimuat. Antrekan pemeriksaan untuk memverifikasi konfigurasi dan konektivitas worker sendiri.
