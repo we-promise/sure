@@ -4,6 +4,7 @@ require "turbo/broadcastable/test_helper"
 class Ai::ProbeJobTest < ActiveSupport::TestCase
   # turbo-rails adds this only once Action Cable has loaded, which a test run alone may not do.
   include Turbo::Broadcastable::TestHelper
+  include ActiveJob::TestHelper
 
   AI_ENVIRONMENT = %w[
     OPENAI_ACCESS_TOKEN OPENAI_URI_BASE OPENAI_MODEL ANTHROPIC_ACCESS_TOKEN ANTHROPIC_API_KEY VECTOR_STORE_PROVIDER
@@ -40,6 +41,16 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     assert_equal :failing, page.llm_status
     assert_equal :no_credit, page.llm_probe.failure_code
     assert_includes WorkerAiHealth.recent.sole.failure_codes, :no_credit
+  end
+
+  test "a busy local model host isn't a failing check: the job runs again in a few seconds" do
+    Ai::Transport::Compatible.any_instance.stubs(:probe).raises(Ai::Error::Busy, "full")
+
+    freeze_time do
+      assert_enqueued_jobs(1, only: Ai::ProbeJob) { with_openai_token { Ai::ProbeJob.perform_now } }
+      assert_includes 5..15, Time.iso8601(enqueued_jobs.sole["scheduled_at"]) - Time.current
+    end
+    assert_empty WorkerAiHealth.recent, "nothing stored until the checks run"
   end
 
   test "a stored result doesn't stop the job probing again" do
@@ -103,6 +114,23 @@ class Ai::ProbeJobTest < ActiveSupport::TestCase
     assert_equal Ai::Routes.ai_queues.map { [ _1, true ] } + [ [ "high_priority", false ], [ "default", false ] ], seen
     assert_raises(Ai::Capsule::Violation) { Ai::Capsule.check! }
     assert_nil Ai::Capsule.outside { Ai::Capsule.check! }
+  end
+
+  test "a model call in a job outside the AI queues raises in development and test, and is logged in production" do
+    transport = Ai::Transport::Compatible.new(ai_endpoint)
+    job = Class.new(ApplicationJob) do
+      define_method(:perform) { |outside = false| outside ? Ai::Capsule.outside { transport.send(:attempt) { :sent } } : transport.send(:attempt) { :sent } }
+    end
+
+    error = assert_raises(Ai::Capsule::Violation) { job.set(queue: "default").perform_now }
+    assert_includes error.message, "Ai::Routes.queue_for"
+    assert_equal :sent, job.set(queue: Ai::Routes::QUEUES.fetch(:prompt)).perform_now
+    assert_equal :sent, job.set(queue: "default").perform_now(true), "evals and the console opt out"
+    assert_equal :sent, transport.send(:attempt) { :sent }, "a call outside any job waits for PR 3d's check"
+
+    Rails.env.stubs(:local?).returns(false)
+    Rails.logger.expects(:warn).with(includes("outside the AI queues"))
+    assert_equal :sent, job.set(queue: "default").perform_now
   end
 
   test "threads a job starts are inside too, and the mark is restored after a raise" do

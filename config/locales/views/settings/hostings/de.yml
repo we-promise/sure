@@ -77,10 +77,10 @@ de:
         requires_api_key_mansa: braucht API-Key, kostenlos 100 Abrufe/Tag – afrikanische Börsen (NGX, JSE, NSE, GSE, BRVM und weitere)
         twelve_data_hint: braucht API-Key, 800 Credits/Tag
         yahoo_finance_hint: kostenlos, ohne API-Key
-      ai_queue_settings:
-        title: Dokumente vor KI-Hintergrundarbeit
-        description: Liest hochgeladene PDFs und indexiert Dokumente, bevor Transaktionen kategorisiert oder Händler erkannt werden. Für einen Haushalt mit einem lokalen Modell auf eigener Hardware einschalten. Ausgeschaltet lassen, wenn viele Familien oder Nutzer die KI teilen, damit die Hintergrundarbeit weiterläuft.
-        env_configured_message: Durch die Umgebungsvariable AI_PROMPT_BEFORE_BACKGROUND festgelegt.
+      ai_local_chat_first_settings:
+        title: Lokales Modell, ein Haushalt
+        description: Für einen Haushalt mit einem lokalen Modell auf eigener Hardware und einem Worker-Prozess. Liest hochgeladene PDFs und indexiert Dokumente, bevor Transaktionen kategorisiert oder Händler erkannt werden, und lässt eine wartende Anfrage wie einen Rechnungsvorschlag diese Arbeit am lokalen Modell unterbrechen. Ausgeschaltet lassen, wenn viele Familien oder Nutzer die KI teilen, damit die Hintergrundarbeit weiterläuft.
+        env_configured_message: Durch die Umgebungsvariable AI_LOCAL_CHAT_FIRST festgelegt.
       brand_fetch_settings:
         description: Gib die von Brandfetch bereitgestellte Client-ID ein.
         label: Client-ID

@@ -349,13 +349,13 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
 
     with_self_hosting do
       get settings_hosting_url
-      assert_select "input[type=checkbox][name='setting[ai_prompt_before_background]']"
+      assert_select "input[type=checkbox][name='setting[ai_local_chat_first]']"
 
-      patch settings_hosting_url, params: { setting: { ai_prompt_before_background: "1" } }
-      assert Setting.ai_prompt_before_background
+      patch settings_hosting_url, params: { setting: { ai_local_chat_first: "1" } }
+      assert Setting.ai_local_chat_first
 
-      patch settings_hosting_url, params: { setting: { ai_prompt_before_background: "0" } }
-      assert_not Setting.ai_prompt_before_background
+      patch settings_hosting_url, params: { setting: { ai_local_chat_first: "0" } }
+      assert_not Setting.ai_local_chat_first
     end
   end
 

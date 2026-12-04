@@ -52,11 +52,11 @@ class Setting < RailsSettings::Base
   # can't finish inside the 5s default. Read via `AiHealth::Probe.timeout`,
   # which applies ENV > Setting > default precedence.
   field :ai_health_probe_timeout, type: :integer, default: integer_from_env("AI_HEALTH_PROBE_TIMEOUT")
-  # Off: the worker's AI thread takes prompt work (PDFs, indexing) and background work
-  # (categorization, merchants) in turns. On: prompt work first, for an install with few families
-  # and a local model, where a document someone uploaded shouldn't wait for an import's
-  # categorization. Read by Ai::LaneFetch on every fetch.
-  field :ai_prompt_before_background, type: :boolean, default: ENV["AI_PROMPT_BEFORE_BACKGROUND"] == "true"
+  # On, for one household on a local model with one worker process: the AI queues are taken in
+  # lane order (Ai::LaneFetch), and each local model host has a gate where waiting requests go
+  # first and interrupt background work (Ai::Sequencer.gate_for). Off, the default: prompt and
+  # background work take turns, and a local server queues requests itself.
+  field :ai_local_chat_first, type: :boolean, default: ENV["AI_LOCAL_CHAT_FIRST"] == "true"
   field :external_assistant_url, type: :string
   field :external_assistant_token, type: :string
   field :external_assistant_model, type: :string

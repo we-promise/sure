@@ -221,7 +221,7 @@ flowchart LR
   prompt and background to `ai_interactive`, `ai_prompt` and `ai_background`; a job picks its
   queue with `queue_as { Ai::Routes.queue_for(:feature) }`, never a name (`ai_lane_test`).
   Interactive work runs in the worker's `ai_chat` capsule, the rest in `ai`, whose queues weigh
-  the same so prompt and background take turns; `Setting.ai_prompt_before_background` (off by
+  the same so prompt and background take turns; `Setting.ai_local_chat_first` (off by
   default, for one household on a local model) puts them in lane order (`Ai::LaneFetch`). `ai`
   drains the old `ai_high_priority` and `ai_low_priority` (`Ai::Routes::LEGACY_QUEUES`) for
   one release. `ApplicationJob` runs each job in its queue's lane (`Ai::Sequencer.lane`, fiber
@@ -231,6 +231,28 @@ flowchart LR
   the interactive lane, where someone waits, tries the routes anyway; prompt and background jobs
   fail at once with `Ai::Error::MarkedDown`, which `Ai::GenerationJob` waits out without spending
   a try. Marks are written in every lane, and a marked route is skipped while another is up.
+- **With `Setting.ai_local_chat_first`, each local model host has a gate.** Off (the default),
+  `Ai::Sequencer.gate_for` returns nil and a local server queues requests itself. On, every
+  request to a local endpoint holds a place at its host's `Ai::Gate` while it runs
+  (`Ai::Transport::Instrumenter`). There's one gate per host in each process, shared by the
+  servers on its ports, with as many places as the smallest of them has slots: llama.cpp's
+  `total_slots` (`GET /props`), else `parallel_requests`, else 1. Interactive requests wait first
+  and interrupt the lowest running lane by shutting its socket (`ProxyNetHttp` reports each
+  request's connection); prompt requests wait; background requests raise `Ai::Error::Busy` (a
+  local Jev batch only before its first answer, then it waits), and `ApplicationJob` runs the job
+  again in 5 to 15 seconds (`retry_on`, uncapped; a generation step stays in `next_job`). The
+  interrupted request raises `Ai::Gate::Interrupted` (its usage row is `cancelled`) and the
+  transport's `attempt` sends it again as `Ai::Error::Preempted`: not a try, a down mark or a
+  failover. After `Ai::Gate::MAX_INTERRUPTS` (2) it's sent `Ai::Gate.uninterruptible`, so it
+  ends. Only a connection error after its socket was shut is the interrupt (`Holder#cut?`).
+  Joining the gate runs under `Thread.handle_interrupt`, so a Timeout or kill can't strand a
+  place. A job outside the AI queues that calls a model raises `Ai::Capsule::Violation` in
+  development and test; in production it's logged and calls in the prompt lane. Local
+  generations stream so the server stops when the socket closes, and check the call's budget on
+  each chunk. Time waiting at the gate, and an interrupted request's run, are added to the call's
+  deadline. Cloud endpoints have no gate. Gates are per process, so the setting is for one
+  household with one worker process. Tests: `ai_gate_test`,
+  `gate_interrupt_test` (real sockets, direct and through a proxy), `ai_transport_local_stream_test`.
 - **No prompt heredocs.** `Sure/NoPromptHeredoc` flags heredocs over ten lines in
   `app/models/ai/**` and controllers.
 - **Prompts change only with evals.** `test/architecture/ai_prompts_test.rb` renders each prompt
