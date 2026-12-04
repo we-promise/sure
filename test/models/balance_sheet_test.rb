@@ -361,6 +361,20 @@ class BalanceSheetTest < ActiveSupport::TestCase
     assert_equal BigDecimal("19.66"), sheet.liabilities.total.to_d
   end
 
+  # An opening anchor is where a liability's history starts, so the entries after
+  # it are exactly what it does not contain: a loan imported at 120 000 with
+  # 5 000 of repayments owes 115 000, not 120 000.
+  test "a liability is reported at its ledger, not at its opening anchor" do
+    loan = create_account(name: "Baudarlehen", balance: 120_000, accountable: Loan.new)
+    Account::OpeningBalanceManager.new(loan).set_opening_balance(balance: 120_000, date: 1.year.ago.to_date)
+    loan.entries.create!(entryable: Transaction.new, date: 2.months.ago.to_date,
+                         amount: -5_000, currency: "USD", name: "Repayment")
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("115000"), sheet.liabilities.total.to_d
+  end
+
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
     user = users(:empty)
     user.update!(default_account_order: "manual")
