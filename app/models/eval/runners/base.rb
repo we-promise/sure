@@ -55,7 +55,8 @@ class Eval::Runners::Base
         log_progress("Processing batch #{index + 1}/#{batches.size}")
         errors_before = error_count
         yield batch
-        unusable_in_a_row = error_count - errors_before == batch.size ? unusable_in_a_row + 1 : 0
+        none_usable = error_count - errors_before == batch.size
+        unusable_in_a_row = none_usable ? unusable_in_a_row + 1 : 0
         next unless fail_fast? && unusable_in_a_row >= FAIL_FAST_BATCHES
 
         rest = batches.drop(index + 1).flatten
