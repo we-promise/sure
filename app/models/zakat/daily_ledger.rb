@@ -43,7 +43,8 @@ class Zakat::DailyLedger
 
       @warnings << :approx_fx if @fx.approximate?
       @warnings << :missing_fx if @fx.missing.any?
-      @warnings << :missing_history if @first_dates.values.compact.any? { |d| d > @start_date }
+      earliest = @first_dates.values.compact.min
+      @warnings << :missing_history if earliest && earliest > @start_date
       @warnings.uniq!
       result
     end

@@ -80,6 +80,7 @@ en:
         needs_price: There is no gold price for today. Enter one to work out the nisab.
         stale_metal_price: The latest gold price is more than a week old.
         missing_history: Your records start inside the zakat year, so earlier balances are unknown.
+        hawl_start_estimated: The start of your zakat year was estimated from your balances. Set the date you usually pay zakat in settings to make it exact.
         approx_fx: Some days use the nearest earlier exchange rate.
         missing_fx: An exchange rate is missing, so an account in another currency may be left out.
         syncing: Your accounts are still updating; the estimate may change.
