@@ -1360,6 +1360,28 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal 1, result[:summary].dig("transactions", "skipped")
   end
 
+  # The claimed-entry filter ran after LIMIT 21, so a page of already-matched
+  # bookings ended the search: an adoptable candidate behind them was never seen
+  # and the booking was imported a second time.
+  test "the candidate lookup pages past entries another row already claimed" do
+    account = @family.accounts.create!(
+      name: "Checking", currency: "USD", balance: 0, accountable: Depository.new
+    )
+    existing = 22.times.map do |index|
+      account.entries.create!(
+        entryable: Transaction.new, date: Date.new(2024, 1, 15), amount: 10,
+        currency: "USD", name: "Shop #{index}"
+      )
+    end
+    importer = Family::DataImporter.new(@family, build_ndjson([]))
+    importer.instance_variable_set(:@claimed_entry_ids, existing.first(21).map(&:id).to_set)
+
+    candidates = importer.send(:unmatched_candidates, account,
+      { "date" => "2024-01-15", "amount" => "10", "currency" => "USD" })
+
+    assert_equal [ existing.last.id ], candidates.map(&:id)
+  end
+
   test "imports split lines without adding omitted parent taxonomy to explicit empty values" do
     ndjson = build_ndjson([
       {

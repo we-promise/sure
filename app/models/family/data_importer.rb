@@ -1278,21 +1278,35 @@ class Family::DataImporter
     #
     # The claimed ids are filtered here rather than in SQL: this runs once per
     # imported booking, and a NOT IN list that grows to thousands of ids would
-    # dominate the import's runtime.
+    # dominate the import's runtime. The page limit is therefore applied per
+    # batch and not to the answer: a page of already-claimed bookings used to end
+    # the search, so an adoptable candidate behind them became a duplicate.
     def unmatched_candidates(account, data)
       return [] if importable_split_rows(data).any?
       return [] if data["date"].blank? || data["amount"].blank?
 
-      account.entries
+      candidates = account.entries
         .where(entryable_type: "Transaction", parent_entry_id: nil)
         .excluding_split_parents
         .where(date: Date.parse(data["date"].to_s),
                amount: data["amount"].to_d,
                currency: data["currency"].presence || account.currency)
         .order(:id)
-        .limit(CANDIDATE_SCAN_LIMIT)
-        .reject { |entry| @claimed_entry_ids.include?(entry.id) }
-        .first(2)
+
+      found = []
+      offset = 0
+
+      while found.size < 2
+        page = candidates.offset(offset).limit(CANDIDATE_SCAN_LIMIT).to_a
+        break if page.empty?
+
+        found.concat(page.reject { |entry| @claimed_entry_ids.include?(entry.id) })
+        break if page.size < CANDIDATE_SCAN_LIMIT
+
+        offset += CANDIDATE_SCAN_LIMIT
+      end
+
+      found.first(2)
     end
 
     def merge_notes(existing, imported)
