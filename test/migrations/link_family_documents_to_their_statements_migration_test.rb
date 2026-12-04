@@ -109,6 +109,26 @@ class LinkFamilyDocumentsToTheirStatementsMigrationTest < ActiveSupport::TestCas
     assert_equal({ "type" => "account_statement", "account_statement_id" => statement.id }, document.reload.metadata)
   end
 
+  test "rolling back puts each statement link back in the column" do
+    statement = create_statement("march.pdf", "%PDF-1.4 March")
+    document = processed_document("march.pdf", statement.original_file.byte_size)
+    run_migration
+
+    migrate(MoveFamilyDocumentStatementLinksIntoMetadata, :down)
+
+    assert_equal statement.id, statement_column(document)
+  end
+
+  test "rolling back leaves the column empty when the linked statement is gone" do
+    document = @family.family_documents.create!(filename: "march.pdf", file_size: 1, provider_file_id: "file-gone", status: "ready",
+                                                metadata: { "type" => "account_statement", "account_statement_id" => SecureRandom.uuid })
+    run_migration
+
+    migrate(MoveFamilyDocumentStatementLinksIntoMetadata, :down)
+
+    assert_nil statement_column(document)
+  end
+
   private
     def run_migration
       migrate(LinkFamilyDocumentsToTheirStatements, :up)
@@ -121,6 +141,10 @@ class LinkFamilyDocumentsToTheirStatementsMigrationTest < ActiveSupport::TestCas
       ActiveRecord::Migration.suppress_messages { migration.new.public_send(direction) }
       FamilyDocument.reset_column_information
       ActiveRecord::Base.connection.clear_cache!
+    end
+
+    def statement_column(document)
+      FamilyDocument.where(id: document.id).pick(:account_statement_id)
     end
 
     def assert_linked(statement, document)
