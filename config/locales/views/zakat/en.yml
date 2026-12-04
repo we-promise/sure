@@ -73,6 +73,12 @@ en:
         high: High confidence
         medium: Medium confidence
         low: Low confidence
+      changes:
+        title: "Your zakat changed from %{from} to %{to} since %{since}"
+        account: "%{name}: zakatable amount went from %{from} to %{to}"
+        nisab: "Nisab moved from %{from} to %{to} with the gold price"
+        madhab: Your madhab setting changed
+        status: The state of your zakat year changed
       warnings:
         unclassified_asset: An account has no zakat category and is left out until you choose one.
         unclassified_receivable: Say whether money owed to you is likely to be repaid.
