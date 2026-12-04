@@ -79,6 +79,23 @@ class AiBatchSplitTest < ActiveSupport::TestCase
                  requests.map { [ _1.model.name, ids_in(_1).size ] }
   end
 
+  test "a piece answered in prose doesn't stop the halving of a piece answered in the wrong shape" do
+    requests = stub_ai do |request|
+      ids = ids_in(request)
+      raise Ai::Error::ContextTooLong, "too long" if ids.size == 4
+      raise Ai::Error::NotJson, "the answer has no JSON object or list (none)" if ids.size > 1 && ids.include?("t0")
+      raise Ai::Error::InvalidOutput, "no merchants in the answer" if ids.size > 1
+
+      AiTestGeneration.answer(request)
+    end
+
+    result = AiTestGeneration.new(transactions: transactions(4), family: @family).call
+
+    assert_equal %w[t2 t3], result.value[:merchants].map { _1[:transaction_id] }
+    assert_equal %w[t0 t1], DebugLogEntry.find_by!(category: "ai_generation", family: @family).metadata["item_ids"]
+    assert_includes requests.map { ids_in(_1) }, %w[t2]
+  end
+
   test "a configuration error isn't bisected" do
     requests = stub_ai(raises: Ai::Error::Unauthorized.new("bad key"))
 

@@ -479,7 +479,7 @@ class Ai::Generation
         left.concat(rest)
       rescue Ai::Error::InvalidOutput, Ai::Error::UnsupportedInput => error
         left.concat(piece)
-        unusable ||= error
+        unusable = worse_unusable(unusable, error)
       rescue Interrupted => partial
         unless partial.error.is_a?(Ai::Error::InvalidOutput) || partial.error.is_a?(Ai::Error::UnsupportedInput)
           raise Interrupted.new(values + partial.values, left + partial.pending + pieces.drop(i + 1).flatten(1), partial.error)
@@ -487,7 +487,7 @@ class Ai::Generation
 
         values.concat(partial.values)
         left.concat(partial.pending)
-        unusable ||= partial.error
+        unusable = worse_unusable(unusable, partial.error)
       rescue *Ai::DownMarks::FAILOVER => error
         raise if values.empty?
 
@@ -497,6 +497,14 @@ class Ai::Generation
       raise Interrupted.new(values, left, unusable) if unusable
 
       [ values, left ]
+    end
+
+    # Which unusable answer a split slice reports: the first, except that a wrong-shape answer
+    # replaces a NotJson one, so a piece that could still be halved keeps the route eligible for it.
+    def worse_unusable(current, error)
+      return error if current.nil? || (current.is_a?(Ai::Error::NotJson) && !error.is_a?(Ai::Error::NotJson))
+
+      current
     end
 
     def run(route, slice)
