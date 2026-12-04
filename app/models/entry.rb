@@ -863,14 +863,26 @@ class Entry < ApplicationRecord
     # groups must lock the full selection here first: per-group locks use
     # different orders across concurrent requests.
     #
+    # A new date moves a selected split part's whole split, so its parent and
+    # siblings are locked too, parent transactions first: the split lifecycle
+    # (with_split_lock) takes the parent transaction before the parts. Every
+    # caller locks the same set in the same order, and only the selected
+    # entries are returned.
+    #
     # The ids must already be authorized by the caller.
     def lock_for_bulk_update!(entry_ids)
       ids = Array.wrap(entry_ids).compact.uniq
       return [] if ids.empty?
 
-      transaction_ids = unscoped.where(id: ids, entryable_type: "Transaction").distinct.pluck(:entryable_id)
-      Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
-      unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
+      parent_ids = unscoped.where(id: ids).where.not(parent_entry_id: nil).distinct.pluck(:parent_entry_id)
+      split_ids = parent_ids.any? ? parent_ids + unscoped.where(parent_entry_id: parent_ids).pluck(:id) : []
+      all_ids = (ids + split_ids).uniq
+
+      parent_transaction_ids = unscoped.where(id: parent_ids, entryable_type: "Transaction").pluck(:entryable_id)
+      Transaction.where(id: parent_transaction_ids).order(:id).lock.pluck(:id) if parent_transaction_ids.any?
+      transaction_ids = unscoped.where(id: all_ids, entryable_type: "Transaction").distinct.pluck(:entryable_id)
+      Transaction.where(id: transaction_ids - parent_transaction_ids).order(:id).lock.pluck(:id)
+      unscoped.where(id: all_ids).reorder(:id).lock("FOR UPDATE OF entries").to_a.select { |entry| ids.include?(entry.id) }
     end
 
     # Sets the manual reconciliation status for every transaction on the
@@ -944,15 +956,7 @@ class Entry < ApplicationRecord
         # Lock before reading membership. A concurrent match cannot then turn a
         # selected entry into a matched leg between the read and the update.
         selected_entry_ids = all.except(:includes).pluck(:id)
-        # A new date moves whole splits (see below), so lock each selected
-        # part's parent and siblings in the same ordered lock.
-        split_ids = []
-        if bulk_attributes[:date].present?
-          parent_ids = unscoped.where(id: selected_entry_ids).where.not(parent_entry_id: nil).distinct.pluck(:parent_entry_id)
-          split_ids = parent_ids + unscoped.where(parent_entry_id: parent_ids).pluck(:id) if parent_ids.any?
-        end
-        locked_entries = lock_for_bulk_update!(selected_entry_ids + split_ids)
-        locked_entries.select! { |e| selected_entry_ids.include?(e.id) } if split_ids.any?
+        locked_entries = lock_for_bulk_update!(selected_entry_ids)
         ActiveRecord::Associations::Preloader.new(
           records: locked_entries,
           associations: [ :account, :entryable ]
