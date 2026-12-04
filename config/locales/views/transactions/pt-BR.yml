@@ -82,6 +82,9 @@ pt-BR:
       keep_both: Não, manter ambas
       loan_payment: Pagamento de empréstimo
       account_label: Conta
+      counterparty_account_label: "Conta da contraparte"
+      counterparty_iban_label: "IBAN da contraparte"
+      counterparty_own_account_label: "Conta própria"
       amount: Valor
       category_label: Categoria
       date_label: Data
