@@ -88,9 +88,19 @@ class BunqItem::SelfTransferLinker
         next if counterpart.nil?
 
         begin
-          Transfer::Matcher.new(entry.transaction).match_with!(counterpart.transaction)
+          proposal = shared_pending_transfer(entry.transaction, counterpart.transaction)
+          if proposal
+            # The family's own matcher proposed this pair as a pending transfer while
+            # the legs were being imported, before this linker ran. bunq proves the
+            # pairing with the counterparty IBAN, so that proposal is the same
+            # decision — confirming it is what stops the family confirming every move
+            # between its own accounts by hand.
+            proposal.confirm!
+          else
+            Transfer::Matcher.new(entry.transaction).match_with!(counterpart.transaction)
+          end
           linked += 1
-        rescue Transfer::Matcher::Error => e
+        rescue Transfer::Matcher::Error, ActiveRecord::RecordInvalid => e
           # Another pair claimed one of the two transactions first, or the amounts moved.
           # Neither is worth failing a sync over; the next sync retries.
           problems << "#{entry.id}: #{e.message}"
@@ -122,7 +132,12 @@ class BunqItem::SelfTransferLinker
         .find_each do |entry|
           peer = account_by_iban[counterparty_iban(entry)]
           next if peer.nil? || peer.account.id == entry.account_id
-          next if entry.transaction.nil? || entry.transaction.transfer.present?
+          next if entry.transaction.nil?
+
+          # A confirmed pair is done; a pending one is a proposal this linker may
+          # confirm, which link! decides once it has found the counterpart.
+          existing = entry.transaction.transfer
+          next if existing.present? && !existing.pending?
 
           yield entry
         end
@@ -149,11 +164,26 @@ class BunqItem::SelfTransferLinker
           next false if candidate.id == entry.id
 
           transaction = candidate.transaction
-          next false if transaction.nil? || transaction.transfer.present?
+          next false if transaction.nil?
+
+          # The counterpart may already belong to the pending proposal these two legs
+          # share; anything else carrying a transfer is not this linker's to touch.
+          existing = transaction.transfer
+          next false if existing.present? && !(existing.pending? && existing == entry.transaction.transfer)
+
           next false unless counterparty_iban(candidate) == bunq_account.account_number
 
           !rejected_pair?(entry.transaction, transaction)
         end
+    end
+
+    # The pending proposal that already joins exactly these two legs, if there is one.
+    def shared_pending_transfer(one, other)
+      transfer = one.transfer || other.transfer
+      return nil if transfer.nil? || !transfer.pending?
+      return nil unless [ transfer.inflow_transaction_id, transfer.outflow_transaction_id ].sort == [ one.id, other.id ].sort
+
+      transfer
     end
 
     def counterparty_iban(entry)
