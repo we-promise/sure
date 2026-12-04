@@ -92,9 +92,24 @@ class Provider::Bunq
 
   # Every monetary account of the user, as MonetaryAccountBank,
   # MonetaryAccountSavings and MonetaryAccountJoint objects.
-  def list_monetary_accounts
+  def list_monetary_accounts(max_pages: MAX_PAGES)
     with_session do
-      get_page("user/#{user_id}/monetary-account").fetch("items", [])
+      path = "user/#{user_id}/monetary-account"
+      accounts = []
+      older_id = nil
+
+      max_pages.times do
+        collection = get_page(path, older_id: older_id)
+        page = collection.fetch("items", [])
+        break if page.empty?
+
+        accounts.concat(page)
+        older_id = collection.dig("pagination", "older_id") ||
+          older_id_from(collection.dig("pagination", "older_url"))
+        break if older_id.blank?
+      end
+
+      accounts
     end
   end
 
@@ -221,13 +236,15 @@ class Provider::Bunq
         # MonetaryAccountBank (whose wrapper name *is* its type) stays readable.
         body.merge("object_type" => type).tap { |object| object["type"] ||= type }
       end
-      pagination = payload.filter_map { |element| element["Pagination"] if element.is_a?(Hash) }.first || {}
+      pagination = payload.filter_map { |element| element["Pagination"] if element.is_a?(Hash) }.first ||
+                   @last_pagination || {}
 
       { "items" => items, "pagination" => pagination }
     end
 
     def api_request(method, path, query: nil, body: nil, auth: :session, signed: false, attempt: 0)
       throttle!
+      @last_pagination = nil
       body_json = body ? JSON.generate(body) : nil
       response = self.class.public_send(
         method,
@@ -275,7 +292,14 @@ class Provider::Bunq
 
     def response_payload(response, path:)
       parsed = response.body.present? ? JSON.parse(response.body) : {}
-      return Array(parsed["Response"]) if response.success?
+      if response.success?
+        # bunq returns `Pagination` beside `Response`, not as one of its elements, so
+        # a caller that only keeps the array loses the cursor and stops after one page.
+        @last_pagination = parsed["Pagination"] || {} if parsed.is_a?(Hash)
+        return Array(parsed["Response"]) if parsed.is_a?(Hash)
+
+        return Array(parsed)
+      end
 
       raise_for_status(response, parsed, path: path)
     rescue JSON::ParserError
