@@ -400,6 +400,9 @@ id:
             timeout: Layanan tidak merespons sebelum batas waktu pemeriksaan
             request_failed: Permintaan layanan gagal
             unsupported_provider: Penyedia tidak mendukung pemeriksaan ini
+            no_credit: "Layanan menolak permintaan karena saldo kunci sudah habis"
+            unauthorized: "Layanan menolak kunci API"
+            unreachable: "Layanan tidak dapat dijangkau"
           worker:
             run_coverage_notice: "Setiap pemeriksaan memverifikasi tepat satu proses worker -- mana saja yang mengambilnya dari antrean. Dengan lebih dari satu replika worker, hasil lulus tidak memastikan setiap worker sehat; jalankan pemeriksaan lagi untuk mengambil sampel lain."
             empty:
