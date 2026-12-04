@@ -1629,6 +1629,54 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a deferred-debit purchase settles in place when its statement books it under the same entry_reference" do
+    purchase = {
+      entry_reference: "20261130-00000000001",
+      transaction_id: nil,
+      transaction_date: Date.current.to_s,
+      value_date: Date.current.to_s,
+      transaction_amount: { amount: "4.50", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      remittance_information: [ "CB BOULANGERIE" ],
+      status: "OTHR",
+      _pending: true
+    }
+    EnableBankingEntry::Processor.new(purchase, enable_banking_account: @enable_banking_account).process
+
+    assert_no_difference "@account.entries.count" do
+      booked = purchase.except(:_pending).merge(status: "BOOK", booking_date: Date.current.to_s)
+      EnableBankingEntry::Processor.new(booked, enable_banking_account: @enable_banking_account).process
+    end
+
+    entry = @account.entries.find_by!(external_id: "enable_banking_20261130-00000000001")
+    assert_not entry.transaction.pending?
+  end
+
+  test "a booking of the same amount does not claim a deferred-debit purchase" do
+    purchase = @account.entries.create!(
+      name: "CB BOULANGERIE", date: 3.days.ago.to_date, amount: 4.5, currency: "EUR",
+      external_id: "enable_banking_20261102-00000000001", source: "enable_banking",
+      entryable: Transaction.new(extra: { "enable_banking" => { "pending" => true, "deferred_debit" => true } })
+    )
+    fee = {
+      entry_reference: "20261105-00000000002",
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "4.50", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      remittance_information: [ "COTISATION CARTE" ],
+      status: "BOOK"
+    }
+
+    assert_difference "@account.entries.count", 1 do
+      EnableBankingEntry::Processor.new(fee, enable_banking_account: @enable_banking_account).process
+    end
+
+    purchase.reload
+    assert_equal "enable_banking_20261102-00000000001", purchase.external_id
+    assert purchase.transaction.pending?
+  end
+
   test "marks a pending OTHR purchase as deferred debit, and a PDNG row not" do
     %w[OTHR PDNG].each do |status|
       tx = {
