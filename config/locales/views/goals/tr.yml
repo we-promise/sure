@@ -297,6 +297,8 @@ tr:
           whitespace-nowrap">%{date}</strong> tarihinde ulaşacaksınız.
         reached: Hedefe ulaştınız. Öngörüye gerek yok.
         today_marker: Bugün
+        target_label: "Hedef · %{amount}"
+        shortfall_label: "%{amount} eksik"
         tooltip_projected: 'Öngörülen: %{amount}'
         tooltip_saved: 'Biriktirilen: %{amount}'
         tooltip_target_relation: "%{target} hedefinin %{percent}%'i"

@@ -348,6 +348,8 @@ pl:
         reached: Osiągnąłeś cel. Prognoza nie jest potrzebna.
         reserve: Rezerwa utrzymuje saldo docelowe, więc nie ma mety do prognozowania.
         today_marker: Dzisiaj
+        target_label: "Cel · %{amount}"
+        shortfall_label: "Brakuje %{amount}"
         tooltip_projected: 'Prognoza: %{amount}'
         tooltip_saved: 'Zaoszczędzono: %{amount}'
         tooltip_target_relation: "%{percent}% z celu %{target}"

@@ -211,6 +211,8 @@ zh-CN:
         on_track_html: 按当前进度，你大约会在 <strong class="text-primary whitespace-nowrap">%{date}</strong> 达成此目标。
         aria_label: "%{name} 的预测图表"
         today_marker: 今天
+        target_label: "目标 · %{amount}"
+        shortfall_label: "还差 %{amount}"
         tooltip_projected: 预计：%{amount}
         tooltip_saved: 已存：%{amount}
         tooltip_target_relation: 目标 %{target} 的 %{percent}%

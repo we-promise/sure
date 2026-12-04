@@ -204,6 +204,8 @@ nb:
         on_track_html: I nåværende tempo når du dette målet rundt <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: Prognosediagram for %{name}
         today_marker: I dag
+        target_label: "Mål · %{amount}"
+        shortfall_label: "Mangler %{amount}"
         tooltip_projected: 'Beregnet: %{amount}'
         tooltip_saved: 'Spart: %{amount}'
         tooltip_target_relation: '%{percent}% av målet på %{target}'
