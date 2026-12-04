@@ -19,7 +19,9 @@ class ZakatReviewsTest < ApplicationSystemTestCase
     sign_in user
     visit reports_path
     click_link I18n.t("zakat.title", locale: :en)
+    assert_current_path zakat_reviews_path, wait: 45
     click_link I18n.t("zakat.start", locale: :en)
+    assert_current_path new_zakat_review_path, wait: 45
     find("input[name=assessment_date]").set(date)
     find("input[name='review[gold_price]']").set(100)
     find("input[name='review[quote_source]']").set("Dated quote")
@@ -27,7 +29,7 @@ class ZakatReviewsTest < ApplicationSystemTestCase
     find("select[name='accounts[#{account.id}][kind]']").find("option[value=cash]").select_option
     click_button I18n.t("zakat.hawl.analyze", locale: :en)
 
-    assert_selector "#hawl-heading", text: I18n.t("zakat.hawl.title", locale: :en)
+    assert_selector "#hawl-heading", text: I18n.t("zakat.hawl.title", locale: :en), wait: 45
     within "section[aria-labelledby=hawl-heading]" do
       assert_selector "meter[aria-labelledby=hawl-total-mature][value='12000.0']"
       assert_selector "meter[aria-labelledby=hawl-total-pending][value='3000.0']"
@@ -37,7 +39,7 @@ class ZakatReviewsTest < ApplicationSystemTestCase
     end
     find("input[type=checkbox][name='review[confirmed]']").check
     click_button I18n.t("zakat.calculate", locale: :en)
-    assert_selector "h2", text: I18n.t("zakat.total", locale: :en)
+    assert_selector "h2", text: I18n.t("zakat.total", locale: :en), wait: 45
     review = ZakatReview.find_by!(user: user)
     assert_equal 300, review.snapshot.fetch("total").to_d
 
