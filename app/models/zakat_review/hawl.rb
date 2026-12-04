@@ -22,11 +22,14 @@ class ZakatReview::Hawl
       opening = [ account.opening_on, account.balances.keys.min ].compact.min
       Wallet.new(start_on: opening, raw: ZERO, owned: ZERO, lots: [])
     end
-    @pairs = index_transfers(pairs)
+    posted = events.filter_map { |event| event.transaction_id if event.date <= @date }.to_set
+    relevant_pairs = pairs.select { |_, incoming, outgoing| posted.include?(incoming) || posted.include?(outgoing) }
+    @pairs = index_transfers(relevant_pairs)
     read_corrections
     replay
     build_rows
-    @revision = Digest::SHA256.hexdigest([ events.map { |event| event.to_h.except(:name) }, pairs,
+    evidence_events = events.select { |event| event.date <= @date || @pairs.key?(event.id) }
+    @revision = Digest::SHA256.hexdigest([ evidence_events.map { |event| event.to_h.except(:name) }, relevant_pairs,
       accounts.transform_values(&:balances), rates, rows.transform_values { |row| row.except(:lots) }, nisab_status ].to_json)
   end
 
@@ -308,8 +311,9 @@ class ZakatReview::Hawl
         end
         fx = rate(account.currency, @currency, @date)
         @issues |= [ :exchange ] if total.positive? && !fx
+        adjustment = (total - wallet.owned) / account.share - @early_credits.fetch(id, ZERO)
         [ id, { balance: closing ? wallet.raw : nil, balance_date: balance_date, opening_on: wallet.start_on,
-                opening_balance: opening_amount(account, wallet), owned: total, mature: mature,
+                opening_balance: opening_amount(account, wallet), transfer: adjustment, owned: total, mature: mature,
                 pending: pending, unknown: unknown, lots: lots, rate: fx } ]
       end
       @issues |= [ :fifo ] if fifo_used && !@evidence.fifo_confirmed && @nisab_status != :below

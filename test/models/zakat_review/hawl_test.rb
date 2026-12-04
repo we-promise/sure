@@ -138,6 +138,14 @@ class ZakatReview::HawlTest < ActiveSupport::TestCase
     missing = analyze(events: events, pairs: [ pair(debit, credit) ], wallets: wallets)
     assert_includes missing.issues, :transfer
     assert_includes missing.issues, :exchange
+
+    debit.date = REVIEW + 1
+    wallets[:checking] = account(12_000)
+    rates[[ "USD", "EUR", REVIEW + 1 ]] = BigDecimal("0.5")
+    early_credit = analyze(events: events, pairs: [ pair(debit, credit) ], wallets: wallets, extra_rates: rates)
+    assert_equal(-2_000, early_credit.rows[:saving][:transfer])
+    assert_equal 12_000, early_credit.rows[:checking][:mature]
+    assert_empty early_credit.issues
   end
 
   test "splits confirmed opening dates, retaining unknown portions and validating the allocation" do
@@ -186,6 +194,16 @@ class ZakatReview::HawlTest < ActiveSupport::TestCase
     backdated = analyze(events: events + [ added, spent ], wallets: wallets)
     assert_not_equal original.revision, backdated.revision
     assert_not_equal original.revision, analyze(events: events.drop(1), wallets: wallets).revision
+  end
+
+  test "keeps historical estimates stable after unrelated later postings" do
+    wallets = { checking: account(15_000), saving: account(0) }
+    original = analyze(events: savings, wallets: wallets)
+    later = entry(4, :checking, REVIEW + 1, -1_000)
+    debit = entry(5, :checking, REVIEW + 2, 100, kind: :transfer)
+    credit = entry(6, :saving, REVIEW + 3, -100, kind: :transfer)
+    updated = analyze(events: savings + [ later, debit, credit ], wallets: wallets, pairs: [ pair(debit, credit) ])
+    assert_equal original.revision, updated.revision
   end
 
   private

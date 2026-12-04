@@ -35,11 +35,17 @@ class ZakatReview::HawlHistory
       [ account.id, ZakatReview::Hawl::Account.new(currency: account.currency, share: @shares.fetch(account.id),
         balances: snapshots, opening_on: opening_on, opening_amount: opening_amount, coverage_on: observed, linked: linked.include?(account.id)) ]
     end
-    ids = ledger.select { |entry| entry.entryable_type == "Transaction" }.map(&:entryable_id)
-    pairs = Transfer.where(inflow_transaction_id: ids).or(Transfer.where(outflow_transaction_id: ids))
+    transactions = ledger.select { |entry| entry.entryable_type == "Transaction" }.index_by(&:entryable_id)
+    pairs = Transfer.where(inflow_transaction_id: transactions.keys).or(Transfer.where(outflow_transaction_id: transactions.keys))
       .order(:id).pluck(:status, :inflow_transaction_id, :outflow_transaction_id)
+    future_rates = pairs.filter_map do |status, incoming, outgoing|
+      credit, debit = transactions.values_at(incoming, outgoing)
+      if status == "confirmed" && credit && debit && credit.date <= @date && debit.date > @date && debit.currency != credit.currency
+        [ debit.currency, credit.currency, debit.date ]
+      end
+    end.to_set
     ZakatReview::Hawl.new(date: @date, currency: @currency, accounts: accounts, events: ledger.map { |entry| event_for(entry) },
-      pairs: pairs, rates: exchange_rates(accounts), evidence: evidence, gold_price: gold_price, other_value: other_value)
+      pairs: pairs, rates: exchange_rates(accounts, future_rates), evidence: evidence, gold_price: gold_price, other_value: other_value)
   end
 
   private
@@ -49,12 +55,16 @@ class ZakatReview::HawlHistory
       end
     end
 
-    def exchange_rates(accounts)
+    def exchange_rates(accounts, future_rates)
       currencies = @accounts.map(&:currency).uniq
       first = accounts.values.flat_map { |account| [ account.opening_on, account.balances.keys.min ] }.compact.min || @date
-      ExchangeRate.where(from_currency: currencies + [ "XAU" ], to_currency: currencies + [ @currency ], date: first..@date)
+      last = future_rates.map(&:last).max || @date
+      rates = ExchangeRate.where(from_currency: currencies + [ "XAU" ], to_currency: currencies + [ @currency ], date: first..last)
         .order(:from_currency, :to_currency, :date).pluck(:from_currency, :to_currency, :date, :rate)
-        .to_h { |from, to, date, rate| [ [ from, to, date ], rate ] }
+      rates.filter_map do |from, to, date, rate|
+        key = [ from, to, date ]
+        [ key, rate ] if date <= @date || future_rates.include?(key)
+      end.to_h
     end
 
     def event_for(entry)
