@@ -47,3 +47,58 @@ These sit in `CreditCard`, `Loan` and `OtherLiability` accounts.
 |---|---|---|
 | Debts you owe, due or deferred | Deducted, but first set against surplus non-zakatable assets; only the uncovered part reduces your wealth (the Maliki view Islamweb adopts) | [en/298531](https://www.islamweb.net/en/fatwa/298531/), [en/116828](https://www.islamweb.net/en/fatwa/116828/), [en/350707](https://www.islamweb.net/en/fatwa/350707/) |
 | Interest you owe | Not deducted (the safer course) | [[AR] 137557](https://www.islamweb.net/ar/fatwa/137557/) |
+
+## Decisions
+
+Decided on 2026-12-04.
+
+### Hawl
+
+- The user isn't asked for a Hijri date. The app finds the first date the user's net zakatable wealth reached nisab, using the dates it already has for each account.
+- Balance history can't be trusted on its own. An account counts as 0 before its first balance row, opening balances default to two years back, and the history can use a future exchange rate (see "Hawl from balance history is unreliable" in [MERGED_FINDINGS.md](MERGED_FINDINGS.md)). The app therefore shows the date it found, and the user confirms or changes it.
+- The app converts that date to Hijri on its own and counts to the Hijri anniversary. A solar year shortchanges the poor ([en/49483](https://www.islamweb.net/en/fatwa/49483/)).
+- If net wealth drops below nisab during the year, the hawl breaks and starts again once nisab is reached ([en/151353](https://www.islamweb.net/en/fatwa/151353/), [[AR] 364963](https://www.islamweb.net/ar/fatwa/364963/)).
+- Money gained during the year is paid with the rest on the anniversary: the user pays on everything held that day ([en/49483](https://www.islamweb.net/en/fatwa/49483/), [[AR] 140040](https://www.islamweb.net/ar/fatwa/140040/)).
+
+### Rulings profiles
+
+- The rules come from a profile. The default profile is **Islamweb**, not "Maliki". Islamweb names Imam Malik's view only for debts ([en/298531](https://www.islamweb.net/en/fatwa/298531/)). For combining cash, gold and silver it follows the majority view ([en/401332](https://www.islamweb.net/en/fatwa/401332/)), and it makes its own choice on the nisab ([en/470932](https://www.islamweb.net/en/fatwa/470932/)).
+- A new profile, such as one for a madhab, sets its own values for:
+  - nisab: gold and silver grams, and which one to use (Islamweb: the lower of 85 g gold and 595 g silver)
+  - which assets are zakatable (Islamweb: the tables above)
+  - whether worn jewelry is zakatable
+  - whether gold, silver, cash and trade goods are combined to reach nisab
+  - the debt rule
+  - whether the hawl breaks when wealth drops below nisab
+- Every ruling in a profile links its source.
+
+### Calculation
+
+- Only zakatable assets are added up (see the tables above). The user's home, the car they need, the market value of long-term shares in companies with fixed assets, and earned interest stay out.
+- Debts follow the Maliki rule Islamweb adopts ([en/298531](https://www.islamweb.net/en/fatwa/298531/), [en/116828](https://www.islamweb.net/en/fatwa/116828/)):
+  - Debt is first set against surplus assets that aren't zakatable. Only the part they don't cover is deducted.
+  - Debt is never set against the user's home or the car they need ([en/87557](https://www.islamweb.net/en/fatwa/87557/)).
+  - Due and deferred debts are deducted alike ([en/350707](https://www.islamweb.net/en/fatwa/350707/)).
+  - Interest owed is not deducted ([[AR] 137557](https://www.islamweb.net/ar/fatwa/137557/)).
+- The net amount after debts decides both whether nisab is reached and when the hawl starts.
+
+```
+deductible = max(eligible_debt - surplus_assets, 0)
+net        = max(zakatable_total - deductible, 0)
+zakah      = net × 2.5%   if the hawl is complete and net >= nisab
+```
+
+Otherwise the page shows "below nisab" or "estimate incomplete".
+
+### Report
+
+The page shows a step-by-step report of how the zakah was worked out:
+
+1. Each zakatable asset and its value.
+2. The total.
+3. The debts, the surplus assets set against them, and the amount deducted.
+4. The net amount, compared with the nisab.
+5. The hawl start date and its Hijri anniversary.
+6. The zakah due.
+
+Each step links the fatwa behind it. Earned interest is shown as a separate amount to be given away, never as zakah ([en/89755](https://www.islamweb.net/en/fatwa/89755/)).
