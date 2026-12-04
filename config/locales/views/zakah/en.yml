@@ -1,11 +1,28 @@
 ---
 en:
   zakah:
+    dates:
+      both: "%{gregorian} (%{hijri})"
+      hijri: "%{day} %{month} %{year} AH"
+      hijri_months:
+      - Muharram
+      - Safar
+      - Rabi al-Awwal
+      - Rabi al-Thani
+      - Jumada al-Ula
+      - Jumada al-Akhirah
+      - Rajab
+      - Shaban
+      - Ramadan
+      - Shawwal
+      - Dhu al-Qadah
+      - Dhu al-Hijjah
     estimate_incomplete: Estimate incomplete
     gaps:
       missing_amount: An amount the estimate needs is missing.
       missing_anniversary: The date your hawl completes isn't known yet.
       not_built: Not built yet.
+      outside_calendar_range: A date is outside the range of the Hijri calendar the app knows.
     not_enabled: Turn on Zakah in Settings → Preferences to see this page.
     preference:
       description: Show a Zakah page in the sidebar, under Portfolio.

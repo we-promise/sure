@@ -10,7 +10,8 @@ class Zakah::Madhabs::IslamwebTest < ActiveSupport::TestCase
     assert_equal({ gold_grams: 85, silver_grams: 595, basis: :lower }, @islamweb.nisab.value)
     assert_equal %i[cash gold silver trade_goods], @islamweb.combine_for_nisab.value
     assert_equal({ method: :surplus_first, deferred: :deducted, interest_owed: :not_deducted }, @islamweb.debts.value)
-    assert_equal({ calendar: :hijri, break_below_nisab: :any_day, gains: :join_hawl }, @islamweb.hawl.value)
+    assert_equal({ calendar: :umm_al_qura, break_below_nisab: :any_day, gains: :join_hawl,
+                   missing_day: :last_day_of_month, anniversary_check: :on_anniversary }, @islamweb.hawl.value)
     assert_equal :give_away, @islamweb.earned_interest.value
     assert_equal(
       { depository: :full_balance, savings_gold: :pure_gold_weight, trading: :market_value,
@@ -54,7 +55,8 @@ class Zakah::Madhabs::IslamwebTest < ActiveSupport::TestCase
       ],
       "hawl" => [
         "https://www.islamweb.net/en/fatwa/49483/", "https://www.islamweb.net/en/fatwa/151353/",
-        "https://www.islamweb.net/ar/fatwa/364963/", "https://www.islamweb.net/ar/fatwa/140040/"
+        "https://www.islamweb.net/ar/fatwa/364963/", "https://www.islamweb.net/ar/fatwa/140040/",
+        "https://www.islamweb.net/ar/fatwa/140241/", "https://www.islamweb.net/ar/fatwa/288091/"
       ]
     }
 

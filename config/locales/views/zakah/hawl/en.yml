@@ -2,8 +2,13 @@
 en:
   zakah:
     hawl:
+      completed_on: Hawl completed on %{date}.
+      completes_on: Hawl completes on %{date}.
       edit:
         description: Confirming your hawl start date isn't built yet. Saving changes nothing.
         title: Your hawl
+      explanation: 'Hawl: one full Hijri year your wealth must stay above the nisab.'
+      no_start_on: No start date yet.
       open_form: Confirm your hawl start date
+      start_on: Start date
       title: Hawl

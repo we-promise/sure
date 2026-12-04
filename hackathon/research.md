@@ -57,6 +57,7 @@ Decided on 2026-12-04.
 - The user isn't asked for a Hijri date. The app finds the first date the user's net zakatable wealth reached nisab, using the dates it already has for each account.
 - Balance history can't be trusted on its own. An account counts as 0 before its first balance row, opening balances default to two years back, and the history can use a future exchange rate (see "Hawl from balance history is unreliable" in [MERGED_FINDINGS.md](MERGED_FINDINGS.md)). The app therefore shows the date it found, and the user confirms or changes it.
 - The app converts that date to Hijri on its own and counts to the Hijri anniversary. A solar year shortchanges the poor ([en/49483](https://www.islamweb.net/en/fatwa/49483/)).
+- When the anniversary month has no day 30, the hawl ends on that month's last day, the 29th. This is an app convention, not a fiqh ruling, and it still needs a scholar's confirmation.
 - If net wealth drops below nisab during the year, the hawl breaks and starts again once nisab is reached ([en/151353](https://www.islamweb.net/en/fatwa/151353/), [[AR] 364963](https://www.islamweb.net/ar/fatwa/364963/)).
 - Money gained during the year is paid with the rest on the anniversary: the user pays on everything held that day ([en/49483](https://www.islamweb.net/en/fatwa/49483/), [[AR] 140040](https://www.islamweb.net/ar/fatwa/140040/)).
 

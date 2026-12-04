@@ -43,10 +43,18 @@ class Zakah::Madhabs::Islamweb
            "en/298531", "en/116828", "ar/119873", "ar/158371", "en/350707", "en/87557", "ar/137557")
   end
 
-  # A Hijri year; it breaks on any day below nisab; gains join the running hawl.
+  # A Hijri year in the Umm al-Qura calendar; it breaks on any day below nisab;
+  # gains join the running hawl. Zakah is checked on the anniversary itself,
+  # not the day it is paid: once due it is a debt (ar/140241, ar/288091).
+  #
+  # missing_day is an app convention, not a fiqh ruling, so it cites no fatwa:
+  # when the anniversary month has no day 30, the hawl ends on its last day.
+  # That never delays the zakah, moves the date by one day at most, and the
+  # user can always override the date.
   def hawl
-    ruling({ calendar: :hijri, break_below_nisab: :any_day, gains: :join_hawl },
-           "en/49483", "en/151353", "ar/364963", "ar/140040")
+    ruling({ calendar: :umm_al_qura, break_below_nisab: :any_day, gains: :join_hawl,
+             missing_day: :last_day_of_month, anniversary_check: :on_anniversary },
+           "en/49483", "en/151353", "ar/364963", "ar/140040", "ar/140241", "ar/288091")
   end
 
   private
