@@ -1,0 +1,185 @@
+# Madhab profiles: one option per topic in config/zakat/rules.yml plus the
+# numeric parameters the engine needs. A user picks a profile and may override
+# any topic or parameter; overrides are shown as "custom" on receipts.
+#
+# Gram figures: 85 g gold / 595 g silver follow the dinar (4.25 g) and dirham
+# (2.975 g); the Hanafi tola-based figures are 87.48 g / 612.36 g.
+
+hanafi:
+  label: { en: "Hanafi", ar: "الحنفي" }
+  settings:
+    nisab_basis: lower
+    hawl_method: start_end
+    calendar: lunar
+    wealth_acquired_mid_year: joined
+    debts: deduct_all
+    jewelry: zakatable
+    shares_long_term: zakatable_assets_proxy
+    shares_trading: market_value
+    retirement: full
+    crypto: cash_equivalent
+    cash: full
+    investment_gold: full
+    property: by_use
+    personal_use: exempt
+    receivables: collectible_yearly
+    ownership: by_share
+    crops_scope: all_produce
+    olives: zakatable
+    crops_nisab: none
+    crops_rate: by_irrigation
+    crops_costs: not_deducted
+    livestock_grazing: required
+    livestock_schedule: prophetic
+    pay_value: allowed
+    advance_payment: allowed
+    missed_years: each_year
+  params:
+    gold_grams: 87.48
+    silver_grams: 612.36
+    long_term_equity_percent: 30
+    retirement_accessible_percent: 70
+
+maliki:
+  label: { en: "Maliki", ar: "المالكي" }
+  settings:
+    nisab_basis: gold
+    hawl_method: full_year_reset
+    calendar: lunar
+    wealth_acquired_mid_year: joined
+    debts: deduct_cash_only
+    jewelry: exempt
+    shares_long_term: zakatable_assets_proxy
+    shares_trading: market_value
+    retirement: accessible_net
+    crypto: cash_equivalent
+    cash: full
+    investment_gold: full
+    property: by_use
+    personal_use: exempt
+    receivables: collectible_yearly
+    ownership: by_share
+    crops_scope: staple_plus_oils
+    olives: zakatable
+    crops_nisab: awsuq_653
+    crops_rate: by_irrigation
+    crops_costs: not_deducted
+    livestock_grazing: not_required
+    livestock_schedule: prophetic
+    pay_value: not_allowed
+    advance_payment: limited
+    missed_years: each_year
+  params:
+    gold_grams: 85
+    silver_grams: 595
+    long_term_equity_percent: 30
+    retirement_accessible_percent: 70
+  needs_verification: [nisab_basis]
+
+shafii:
+  label: { en: "Shafi'i", ar: "الشافعي" }
+  settings:
+    nisab_basis: silver
+    hawl_method: full_year_reset
+    calendar: lunar
+    wealth_acquired_mid_year: joined
+    debts: none
+    jewelry: exempt
+    shares_long_term: zakatable_assets_proxy
+    shares_trading: market_value
+    retirement: accessible_net
+    crypto: cash_equivalent
+    cash: full
+    investment_gold: full
+    property: by_use
+    personal_use: exempt
+    receivables: collectible_yearly
+    ownership: by_share
+    crops_scope: staple_storable
+    olives: not_zakatable
+    crops_nisab: awsuq_653
+    crops_rate: by_irrigation
+    crops_costs: not_deducted
+    livestock_grazing: required
+    livestock_schedule: prophetic
+    pay_value: not_allowed
+    advance_payment: allowed
+    missed_years: each_year
+  params:
+    gold_grams: 85
+    silver_grams: 595
+    long_term_equity_percent: 30
+    retirement_accessible_percent: 70
+  needs_verification: [nisab_basis]
+
+hanbali:
+  label: { en: "Hanbali", ar: "الحنبلي" }
+  settings:
+    nisab_basis: lower
+    hawl_method: full_year_reset
+    calendar: lunar
+    wealth_acquired_mid_year: joined
+    debts: deduct_all
+    jewelry: exempt
+    shares_long_term: zakatable_assets_proxy
+    shares_trading: market_value
+    retirement: accessible_net
+    crypto: cash_equivalent
+    cash: full
+    investment_gold: full
+    property: by_use
+    personal_use: exempt
+    receivables: collectible_yearly
+    ownership: by_share
+    crops_scope: measured_stored
+    olives: not_zakatable
+    crops_nisab: awsuq_612
+    crops_rate: by_irrigation
+    crops_costs: not_deducted
+    livestock_grazing: required
+    livestock_schedule: prophetic
+    pay_value: not_allowed
+    advance_payment: allowed
+    missed_years: each_year
+  params:
+    gold_grams: 85
+    silver_grams: 595
+    long_term_equity_percent: 30
+    retirement_accessible_percent: 70
+  needs_verification: [debts]
+
+contemporary:
+  label: { en: "Contemporary (IIFA / AAOIFI)", ar: "المعاصر (مجمع الفقه / أيوفي)" }
+  settings:
+    nisab_basis: gold
+    hawl_method: full_year_reset
+    calendar: lunar
+    wealth_acquired_mid_year: joined
+    debts: due_12_months
+    jewelry: exempt
+    shares_long_term: zakatable_assets_proxy
+    shares_trading: market_value
+    retirement: accessible_net
+    crypto: cash_equivalent
+    cash: full
+    investment_gold: full
+    property: by_use
+    personal_use: exempt
+    receivables: collectible_yearly
+    ownership: by_share
+    crops_scope: grown_for_yield
+    olives: zakatable
+    crops_nisab: awsuq_653
+    crops_rate: by_irrigation
+    crops_costs: deducted
+    livestock_grazing: required
+    livestock_schedule: prophetic
+    pay_value: allowed
+    advance_payment: allowed
+    missed_years: each_year
+  params:
+    gold_grams: 85
+    silver_grams: 595
+    long_term_equity_percent: 30
+    retirement_accessible_percent: 70
+  needs_verification: [jewelry, debts]

@@ -1,0 +1,88 @@
+<%# Zakat paid in kind: harvests (tithe) and grazing livestock. %>
+<section class="bg-container rounded-xl shadow-border-xs p-5 space-y-4">
+  <div>
+    <h2 class="text-base font-semibold text-primary"><%= t("zakat.in_kind.title") %></h2>
+    <p class="text-xs text-secondary"><%= t("zakat.in_kind.subtitle") %></p>
+  </div>
+
+  <div class="space-y-2">
+    <h3 class="text-sm font-medium text-primary"><%= t("zakat.in_kind.harvests") %></h3>
+    <% if in_kind.harvests.any? %>
+      <ul class="space-y-2">
+        <% in_kind.harvests.each do |harvest| %>
+          <li class="bg-surface-inset rounded-lg p-3 text-sm space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-primary"><%= t("zakat.crops.#{harvest.crop}") %> · <%= number_with_delimiter(harvest.owned_kg.round(1)) %> <%= t("zakat.units.kg") %></span>
+              <%= render DS::Pill.new(label: t("zakat.in_kind.reasons.#{harvest.reason}"), tone: (harvest.zakatable ? :warning : :neutral), marker: false, size: :sm) %>
+            </div>
+            <% if harvest.zakatable %>
+              <p class="text-secondary">
+                <%= t("zakat.in_kind.harvest_due", kg: number_with_delimiter(harvest.due_kg.round(1)), rate: zakat_percent(harvest.rate)) %>
+                <% if harvest.due_oil_kg %> · <%= t("zakat.in_kind.oil_due", kg: number_with_delimiter(harvest.due_oil_kg.round(1))) %><% end %>
+                <% if harvest.cash_value %> · <%= zakat_money(harvest.cash_value, harvest.currency || currency) %><% end %>
+              </p>
+            <% end %>
+            <div class="flex flex-wrap items-center gap-1">
+              <% harvest.rule_ids.each do |rule_id| %><%= zakat_rule_link(rule_id) %><% end %>
+              <%= render DS::Button.new(variant: :icon, icon: "trash-2", size: :sm, href: zakat_harvest_path(harvest.harvest_id), method: :delete,
+                    confirm: CustomConfirm.for_resource_deletion(t("zakat.in_kind.harvest")), "aria-label": t("zakat.in_kind.delete"), class: "ms-auto") %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+    <%= render DS::Disclosure.new(title: t("zakat.in_kind.add_harvest")) do %>
+      <%= styled_form_with model: ZakatHarvest.new(harvested_on: Date.current, irrigation: "rain", ownership_percent: 100), url: zakat_harvests_path, class: "space-y-2 mt-2" do |f| %>
+        <%= f.select :crop, ZakatHarvest::CROPS.map { |c| [ t("zakat.crops.#{c}"), c ] }, { label: t("zakat.in_kind.form.crop") } %>
+        <%= f.date_field :harvested_on, label: t("zakat.in_kind.form.harvested_on"), required: true, max: Date.current %>
+        <%= f.number_field :quantity_kg, label: t("zakat.in_kind.form.quantity_kg"), required: true, min: 0.01, step: "0.01" %>
+        <%= f.select :irrigation, ZakatHarvest::IRRIGATIONS.map { |i| [ t("zakat.in_kind.irrigation.#{i}"), i ] }, { label: t("zakat.in_kind.form.irrigation") } %>
+        <%= f.number_field :output_kg, label: t("zakat.in_kind.form.output_kg"), min: 0, step: "0.01", help_text: t("zakat.in_kind.form.output_help") %>
+        <%= f.number_field :price_per_kg, label: t("zakat.in_kind.form.price_per_kg", currency: currency), min: 0, step: "0.01" %>
+        <%= f.number_field :costs_amount, label: t("zakat.in_kind.form.costs", currency: currency), min: 0, step: "0.01" %>
+        <%= f.number_field :ownership_percent, label: t("zakat.in_kind.form.ownership_percent"), min: 0, max: 100, step: "0.01" %>
+        <%= f.submit t("zakat.in_kind.form.save") %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <div class="space-y-2">
+    <h3 class="text-sm font-medium text-primary"><%= t("zakat.in_kind.herds") %></h3>
+    <% if in_kind.herds.any? %>
+      <ul class="space-y-2">
+        <% in_kind.herds.each do |herd| %>
+          <li class="bg-surface-inset rounded-lg p-3 text-sm space-y-1">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-medium text-primary"><%= t("zakat.species.#{herd.species}") %> · <%= t("zakat.in_kind.heads", count: herd.owned_heads.to_i) %></span>
+              <%= render DS::Pill.new(label: t("zakat.in_kind.reasons.#{herd.reason}"), tone: (herd.reason == "due" ? :warning : :neutral), marker: false, size: :sm) %>
+            </div>
+            <% if herd.due.any? %>
+              <p class="text-secondary">
+                <%= herd.due.map { |animal, count| t("zakat.animals.#{animal}", count: count) }.to_sentence %>
+                <% if herd.cash_value %> · <%= t("zakat.in_kind.or_value", value: zakat_money(herd.cash_value, herd.currency || currency)) %><% end %>
+              </p>
+            <% elsif herd.reason == "trade_goods" && herd.cash_value %>
+              <p class="text-secondary"><%= zakat_money(herd.cash_value, herd.currency || currency) %></p>
+            <% end %>
+            <div class="flex flex-wrap items-center gap-1">
+              <% herd.rule_ids.each do |rule_id| %><%= zakat_rule_link(rule_id) %><% end %>
+              <%= render DS::Button.new(variant: :icon, icon: "trash-2", size: :sm, href: zakat_herd_path(herd.herd_id), method: :delete,
+                    confirm: CustomConfirm.for_resource_deletion(t("zakat.in_kind.herd")), "aria-label": t("zakat.in_kind.delete"), class: "ms-auto") %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+    <%= render DS::Disclosure.new(title: t("zakat.in_kind.add_herd")) do %>
+      <%= styled_form_with model: ZakatLivestockHerd.new(held_since: 1.year.ago.to_date, purpose: "grazing", ownership_percent: 100), url: zakat_herds_path, class: "space-y-2 mt-2" do |f| %>
+        <%= f.select :species, ZakatLivestockHerd::SPECIES.map { |s| [ t("zakat.species.#{s}"), s ] }, { label: t("zakat.in_kind.form.species") } %>
+        <%= f.number_field :head_count, label: t("zakat.in_kind.form.head_count"), required: true, min: 0, step: 1 %>
+        <%= f.select :purpose, ZakatLivestockHerd::PURPOSES.map { |p| [ t("zakat.in_kind.purposes.#{p}"), p ] }, { label: t("zakat.in_kind.form.purpose") } %>
+        <%= f.date_field :held_since, label: t("zakat.in_kind.form.held_since"), required: true, max: Date.current %>
+        <%= f.number_field :price_per_head, label: t("zakat.in_kind.form.price_per_head", currency: currency), min: 0, step: "0.01" %>
+        <%= f.number_field :ownership_percent, label: t("zakat.in_kind.form.ownership_percent"), min: 0, max: 100, step: "0.01" %>
+        <%= f.submit t("zakat.in_kind.form.save") %>
+      <% end %>
+    <% end %>
+  </div>
+</section>

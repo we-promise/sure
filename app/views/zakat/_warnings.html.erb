@@ -1,0 +1,17 @@
+<% messages = result.warnings.map do |warning|
+     warning = warning.symbolize_keys
+     t("zakat.warnings.#{warning[:code]}", **warning.except(:code).transform_values { |v| v.is_a?(Date) ? format_date(v, :long) : v }, default: warning[:code].to_s.humanize)
+   end.uniq %>
+<% if messages.any? %>
+  <section class="bg-container rounded-xl shadow-border-xs p-5 py-4" aria-live="polite">
+    <h2 class="sr-only"><%= t("zakat.warnings.title") %></h2>
+    <ul class="space-y-2">
+      <% messages.each do |message| %>
+        <li class="flex items-start gap-2 text-sm text-primary">
+          <%= icon("triangle-alert", size: "sm", color: "warning", class: "mt-0.5") %>
+          <span><%= message %></span>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>

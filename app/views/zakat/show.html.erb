@@ -1,0 +1,28 @@
+<%= render layout: "zakat/frame", locals: { title: t(".title") } do %>
+  <% if @result.status == :no_accounts %>
+    <%= render DS::Card.new(class: "items-center text-center gap-3 py-12") do %>
+      <%= icon("hand-coins", size: "lg") %>
+      <h2 class="text-lg font-medium text-primary"><%= t(".empty.title") %></h2>
+      <p class="text-sm text-secondary max-w-md"><%= t(".empty.body") %></p>
+      <%= render DS::Link.new(text: t(".empty.cta"), href: new_account_path, variant: :primary) %>
+    <% end %>
+  <% else %>
+    <%= render "zakat/hero", result: @result, profile: @profile %>
+    <%= render "zakat/warnings", result: @result %>
+    <%= render "zakat/change", change: @change, result: @result if @change %>
+
+    <div class="grid grid-cols-1 @5xl:grid-cols-3 gap-4 items-start">
+      <div class="@5xl:col-span-2 space-y-4">
+        <%= render "zakat/hawl_chart", result: @result %>
+        <%= render "zakat/receipt", result: @result, dataset: @dataset %>
+        <%= render "zakat/monthly", result: @result %>
+        <%= render "zakat/missed_years", result: @result if @result.missed_years.any? %>
+      </div>
+      <div class="space-y-4">
+        <%= render "zakat/payments", result: @result, dataset: @dataset %>
+        <%= render "zakat/prices", result: @result, profile: @profile %>
+        <%= render "zakat/in_kind", in_kind: @in_kind, currency: @result.currency %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

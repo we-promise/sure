@@ -1,0 +1,77 @@
+<%# The answer first: what is owed (or will be), why, and when. Every amount
+    here is read from the backend result; nothing is calculated in the view
+    beyond formatting and the progress ratio. %>
+<% hawl = result.last_completed_hawl || result.current_hawl %>
+<% nisab_value = result.nisab&.value.to_d %>
+<% percent = nisab_value.positive? ? (result.zakatable_wealth.to_d / nisab_value * 100).round : 0 %>
+<%= render DS::Card.new(class: "gap-5") do %>
+  <div class="flex flex-col @3xl:flex-row gap-6 @3xl:items-center">
+    <div class="flex-1 min-w-0 space-y-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <%= render DS::Pill.new(label: t("zakat.status.#{result.status}"), tone: zakat_status_tone(result.status), size: :md) %>
+        <%= render DS::Link.new(text: profile.label, href: zakat_settings_path, variant: :ghost, size: :sm, icon: "book-open") %>
+        <% if zakat_default_profile_notice? %>
+          <span class="text-xs text-secondary"><%= t("zakat.hero.default_profile") %></span>
+        <% end %>
+        <% if result.syncing %>
+          <%= render DS::Pill.new(label: t("zakat.hero.syncing"), tone: :info) %>
+        <% end %>
+      </div>
+
+      <div>
+        <p class="text-sm text-secondary"><%= t("zakat.hero.label.#{result.status}") %></p>
+        <p class="text-3xl font-semibold text-primary tabular-nums privacy-sensitive mt-1"><%= zakat_money(result.headline_amount, result.currency) %></p>
+        <p class="text-sm text-secondary mt-2 max-w-xl">
+          <%= t("zakat.hero.explain.#{result.status}",
+                rate: number_to_percentage(result.rate * 100, precision: 3, strip_insignificant_zeros: true),
+                wealth: zakat_money(result.zakatable_wealth, result.currency),
+                nisab: zakat_money(result.nisab&.value, result.currency),
+                due: zakat_money(result.zakat_due, result.currency),
+                paid: zakat_money(result.paid_toward_due, result.currency),
+                gap: zakat_money([ nisab_value - result.zakatable_wealth.to_d, 0 ].max, result.currency),
+                date: hawl ? format_date(hawl.due_on, :long) : "—") %>
+        </p>
+        <% unless result.due? %>
+          <p class="text-xs text-secondary mt-1"><%= t("zakat.hero.estimate_note") %></p>
+        <% end %>
+      </div>
+    </div>
+
+    <div class="shrink-0 flex flex-col items-center gap-1">
+      <%= render DS::ProgressRing.new(percent: percent, size: 96, stroke_width: 8,
+                                      tone: (percent >= 100 ? :success : :neutral),
+                                      label: t("zakat.hero.meter_text", percent: percent)) %>
+      <span class="text-xs text-secondary"><%= t("zakat.hero.of_nisab_short") %></span>
+    </div>
+  </div>
+
+  <dl class="grid grid-cols-2 @xl:grid-cols-4 gap-3">
+    <div class="bg-surface-inset rounded-lg p-3">
+      <dt class="text-xs text-secondary"><%= t("zakat.hero.wealth") %></dt>
+      <dd class="font-medium text-primary tabular-nums privacy-sensitive mt-1"><%= zakat_money(result.zakatable_wealth, result.currency) %></dd>
+    </div>
+    <div class="bg-surface-inset rounded-lg p-3">
+      <dt class="text-xs text-secondary"><%= t("zakat.hero.nisab", metal: result.nisab ? t("zakat.metals.#{result.nisab.metal}") : "—") %></dt>
+      <dd class="font-medium text-primary tabular-nums mt-1"><%= zakat_money(result.nisab&.value, result.currency) %></dd>
+      <% if result.nisab %>
+        <dd class="text-xs text-secondary"><%= t("zakat.hero.priced_on", date: format_date(result.nisab.priced_on)) %></dd>
+      <% end %>
+    </div>
+    <div class="bg-surface-inset rounded-lg p-3">
+      <dt class="text-xs text-secondary"><%= t("zakat.hero.hawl_started") %></dt>
+      <dd class="font-medium text-primary mt-1"><%= hawl ? format_date(hawl.started_on, :long) : "—" %></dd>
+      <dd class="text-xs text-secondary"><%= zakat_hijri(hawl&.started_on) %></dd>
+    </div>
+    <div class="bg-surface-inset rounded-lg p-3">
+      <dt class="text-xs text-secondary"><%= t("zakat.hero.due_on") %></dt>
+      <dd class="font-medium text-primary mt-1"><%= hawl ? format_date(hawl.due_on, :long) : "—" %></dd>
+      <dd class="text-xs text-secondary">
+        <%= zakat_hijri(hawl&.due_on) %>
+        <% if result.days_until_due&.positive? %>
+          · <%= t("zakat.hero.days_left", count: result.days_until_due) %>
+        <% end %>
+      </dd>
+    </div>
+  </dl>
+  <p class="text-xs text-secondary"><%= t("zakat.hero.as_of", date: format_date(result.as_of, :long)) %></p>
+<% end %>

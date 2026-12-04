@@ -1,0 +1,18 @@
+<%# Optional madhab choice shown during sign-up (onboarding preferences).
+    It is a separate top-level param (zakat_madhab), saved only to
+    zakat_profiles; it changes no user setting and does not turn on preview
+    features. Blank means "decide later": the first visit to Zakat asks. %>
+<% rulebook = Zakat::Rulebook.instance %>
+<% saved = ZakatProfile.for_user(user) %>
+<div class="mb-4">
+  <div class="form-field">
+    <div class="form-field__body">
+      <%= label_tag :zakat_madhab, t("zakat.signup.label"), class: "form-field__label" %>
+      <%= select_tag :zakat_madhab,
+            options_for_select(rulebook.madhabs.map { |m| [ rulebook.madhab_label(m), m ] }, saved&.explicit_choice? ? saved.madhab : nil),
+            include_blank: t("zakat.signup.later"),
+            class: "form-field__input" %>
+    </div>
+  </div>
+  <p class="text-xs text-secondary mt-1"><%= t("zakat.signup.help") %></p>
+</div>

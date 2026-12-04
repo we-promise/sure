@@ -1,0 +1,101 @@
+<%# The receipt: every account, how it was counted and the rule behind it. %>
+<section class="bg-container rounded-xl shadow-border-xs p-5 space-y-4" id="zakat-receipt">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div>
+      <h2 class="text-base font-semibold text-primary"><%= t("zakat.receipt.title") %></h2>
+      <p class="text-xs text-secondary">
+        <%= t("zakat.receipt.subtitle", date: result.assessment_date ? format_date(result.assessment_date, :long) : "—", hijri: zakat_hijri(result.assessment_date)) %>
+      </p>
+    </div>
+    <span class="text-xs text-secondary"><%= t("zakat.receipt.rate", rate: number_to_percentage(result.rate * 100, precision: 3, strip_insignificant_zeros: true)) %></span>
+  </div>
+
+  <div class="bg-surface-inset rounded-lg overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="text-xs text-secondary">
+        <tr class="text-start">
+          <th scope="col" class="text-start font-medium px-3 py-2"><%= t("zakat.receipt.account") %></th>
+          <th scope="col" class="text-start font-medium px-3 py-2"><%= t("zakat.receipt.treatment") %></th>
+          <th scope="col" class="text-end font-medium px-3 py-2"><%= t("zakat.receipt.value") %></th>
+          <th scope="col" class="text-end font-medium px-3 py-2"><%= t("zakat.receipt.counted") %></th>
+          <th scope="col" class="text-end font-medium px-3 py-2"><%= t("zakat.receipt.zakatable") %></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-subdued">
+        <% result.line_items.sort_by { |item| [ item.debt? ? 1 : 0, -item.zakatable.abs ] }.each do |item| %>
+          <tr class="<%= "opacity-60" unless item.counted? %>">
+            <td class="px-3 py-2.5 align-top">
+              <div class="font-medium text-primary truncate max-w-56"><%= item.account_name %></div>
+              <% if item.native_currency != result.currency && item.native_amount %>
+                <div class="text-xs text-secondary tabular-nums privacy-sensitive"><%= zakat_money(item.native_amount, item.native_currency) %> × <%= item.fx_rate&.round(4) %></div>
+              <% end %>
+              <% if item.warnings.any? %>
+                <div class="flex flex-wrap gap-1 mt-1">
+                  <% item.warnings.each do |code| %>
+                    <%= render DS::Pill.new(label: t("zakat.line_warnings.#{code}"), tone: (code == "no_balance" ? :neutral : :warning), marker: false, size: :sm) %>
+                  <% end %>
+                </div>
+              <% end %>
+            </td>
+            <td class="px-3 py-2.5 align-top">
+              <div class="text-primary"><%= t("zakat.treatments.#{item.treatment}") %></div>
+              <div class="mt-1"><%= zakat_rule_link(item.rule.id) %></div>
+            </td>
+            <td class="px-3 py-2.5 text-end align-top tabular-nums privacy-sensitive"><%= zakat_money(item.value, result.currency) %></td>
+            <td class="px-3 py-2.5 text-end align-top text-secondary tabular-nums privacy-sensitive">
+              <%= zakat_percent(item.weight) %>
+              <% if item.ownership.to_d != 1 %>
+                <div class="text-xs"><%= t("zakat.receipt.share", percent: zakat_percent(item.ownership)) %></div>
+              <% end %>
+            </td>
+            <td class="px-3 py-2.5 text-end align-top font-medium tabular-nums privacy-sensitive <%= "text-destructive" if item.debt? && item.counted? %>">
+              <%= item.debt? && item.counted? ? "−" : "" %><%= zakat_money(item.zakatable.abs, result.currency) %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+      <tfoot class="text-sm">
+        <tr class="border-t border-subdued">
+          <th scope="row" colspan="4" class="text-start font-medium px-3 py-2 text-secondary"><%= t("zakat.receipt.gross") %></th>
+          <td class="text-end px-3 py-2 tabular-nums privacy-sensitive"><%= zakat_money(result.gross_assets, result.currency) %></td>
+        </tr>
+        <tr>
+          <th scope="row" colspan="4" class="text-start font-medium px-3 py-2 text-secondary"><%= t("zakat.receipt.deductions", rule: result.profile.rule_for(:debts).title) %></th>
+          <td class="text-end px-3 py-2 tabular-nums privacy-sensitive">−<%= zakat_money(result.deductions, result.currency) %></td>
+        </tr>
+        <tr>
+          <th scope="row" colspan="4" class="text-start font-semibold px-3 py-2 text-primary"><%= t("zakat.receipt.total") %></th>
+          <td class="text-end px-3 py-2 font-semibold text-primary tabular-nums privacy-sensitive"><%= zakat_money(result.zakatable_wealth, result.currency) %></td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <%= render DS::Disclosure.new(title: t("zakat.receipt.adjust")) do %>
+    <div class="space-y-3 mt-2">
+      <p class="text-xs text-secondary"><%= t("zakat.receipt.adjust_help") %></p>
+      <% dataset.accounts.each do |account| %>
+        <% treatment = dataset.treatment_for(account) %>
+        <% setting = dataset.settings[account.id] %>
+        <%= styled_form_with model: (setting || ZakatAccountSetting.new), scope: :zakat_account_setting,
+              url: zakat_account_setting_path(account.id), method: :patch,
+              class: "bg-surface-inset rounded-lg p-3 grid grid-cols-1 @xl:grid-cols-5 gap-2 items-end" do |f| %>
+          <div class="@xl:col-span-5 text-sm font-medium text-primary"><%= account.name %></div>
+          <%= f.select :treatment,
+                Zakat::AccountTreatment::TREATMENTS.map { |key| [ t("zakat.treatments.#{key}"), key ] },
+                { label: t("zakat.receipt.form.treatment"), include_blank: t("zakat.receipt.form.automatic"), container_class: "@xl:col-span-2" } %>
+          <%= f.number_field :zakatable_percent, label: t("zakat.receipt.form.zakatable_percent"), min: 0, max: 100, step: "0.01" %>
+          <%= f.number_field :ownership_percent, label: t("zakat.receipt.form.ownership_percent"), min: 0, max: 100, step: "0.01" %>
+          <% if treatment.debt? %>
+            <%= f.number_field :annual_due_amount, label: t("zakat.receipt.form.annual_due", currency: account.currency), min: 0, step: "0.01" %>
+          <% else %>
+            <div></div>
+          <% end %>
+          <div class="@xl:col-span-5 flex justify-end">
+            <%= render DS::Button.new(text: t("zakat.receipt.form.save"), type: "submit", variant: :secondary, size: :sm) %>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  <% end %>
+</section>

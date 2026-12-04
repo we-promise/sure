@@ -1,0 +1,391 @@
+---
+en:
+  zakat:
+    show:
+      title: Zakat
+      empty:
+        title: Add an account to see your zakat
+        body: Zakat is worked out from your account balances, so it needs at least one account that counts in your finances.
+        cta: Add an account
+    lens:
+      title: Madhab lens
+      intro: The same records under each school's rulings. Schools differ on the nisab, the hawl, debts, jewelry, shares and more; the table below shows exactly where.
+      spread: "The highest and lowest amounts are %{amount} apart."
+      yours: Yours
+      wealth: Zakatable wealth
+      nisab: Nisab
+      due_on: Due
+      adopt: Use this madhab
+      differences: Where the schools differ
+      differences_help: Highlighted cells differ from the most common answer. Each cell links to its rule and sources.
+      topic: Question
+    rules:
+      title: Rules and sources
+      intro: Every ruling the calculation can apply, the schools that hold it and where it comes from. The rule applied to you is marked; change it in Settings.
+      count: "%{rules} rulings on %{topics} questions, citing %{sources} sources."
+      topics: Questions
+      contested: Schools differ
+      applied: Applied to you
+      unverified: Needs verification
+      held_by: "Held by:"
+    settings:
+      title: Zakat settings
+      show:
+        title: Zakat settings
+        welcome:
+          title: Set up your zakat
+          body: Pick the madhab you follow. Every amount on the zakat page is then worked out from your balances under its rulings, and you can override any single ruling below.
+        madhab:
+          title: Madhab
+          help: The school whose rulings are applied by default. You can compare all of them on the Madhab lens.
+          descriptions:
+            hanafi: Nisab on the lower of gold and silver; only the start and end of the hawl count; debts are deducted; jewelry is zakatable.
+            maliki: Gold nisab; a dip below the nisab restarts the hawl; debts reduce only cash; olives and oil are zakatable.
+            shafii: Silver nisab; a dip below the nisab restarts the hawl; debts are not deducted; worn jewelry is exempt.
+            hanbali: Nisab on the lower of gold and silver; debts are deducted; worn jewelry is exempt.
+            contemporary: Gold nisab, with modern fiqh council rulings on shares, pensions and debts due within the year.
+        overrides:
+          title: Rulings to override
+          help: Only questions on which the schools differ are listed. Leave one on the default to follow your madhab.
+          follow: "Follow my madhab (%{value})"
+        params:
+          title: Numbers
+          help: Leave blank to use your madhab's value, shown in grey.
+          labels:
+            gold_grams: Gold nisab (grams)
+            silver_grams: Silver nisab (grams)
+            long_term_equity_percent: Zakatable share of long-term holdings (%)
+            retirement_accessible_percent: Accessible share of retirement savings (%)
+        tracking:
+          title: Payments and the hawl
+          help: Transactions with this category or tag count as zakat paid. Override the hawl start if you already know your zakat date.
+          category: Zakat category
+          tag: Zakat tag
+          none: None
+          hawl_start: Hawl started on
+          hawl_start_help: Leave blank to detect it from your balances.
+        save: Save settings
+        skip: Skip for now (use Contemporary)
+        skip_help: You can change your madhab at any time in Zakat settings.
+        reset_overrides: Clear all rule overrides
+        reset_overrides_confirm: This removes every rule override and number you changed, and your madhab's defaults apply again. Your madhab stays the same. Continue?
+        madhab_change_note: Changing your madhab keeps any rule you overrode below. Use “Clear all rule overrides” to go back to the madhab's defaults.
+      update:
+        saved: Zakat settings saved
+        skipped: Using the Contemporary profile for now. You can change it here at any time.
+        overrides_reset: Rule overrides cleared. Your madhab's defaults now apply.
+    account_settings:
+      update:
+        saved: Account treatment saved
+        reset: Account back to the automatic treatment
+    metal_prices:
+      create:
+        saved: Price saved
+      destroy:
+        deleted: Price removed
+    payments:
+      create:
+        saved: Payment recorded
+      destroy:
+        deleted: Payment removed
+      title: Paid this hawl
+      progress: "%{paid} of %{due} paid"
+      progress_label: Paid
+      empty: No zakat payments recorded in this hawl yet.
+      tracking_hint: Payments in your accounts are not tracked yet.
+      tracking_link: Choose a zakat category or tag
+      record: Record a payment
+      payment: payment
+      delete: Remove payment
+      sources:
+        transaction: Transaction
+        manual: Recorded payment
+      form:
+        paid_on: Paid on
+        amount: "Amount (%{currency})"
+        recipient: Recipient
+        unspecified: Not specified
+        note: Note
+        save: Record payment
+    harvests:
+      create:
+        saved: Harvest added
+      destroy:
+        deleted: Harvest removed
+    herds:
+      create:
+        saved: Herd added
+      destroy:
+        deleted: Herd removed
+    frame:
+      today: "Today is %{gregorian} · %{hijri} AH"
+      sections: Zakat sections
+      nav:
+        overview: Overview
+        lens: Madhab lens
+        rules: Rules
+        settings: Settings
+      disclaimer: These figures are calculated from your records to help you; they are not a fatwa. Rulings marked as needing verification, and any case you are unsure of, are best taken to a scholar you trust.
+    status:
+      due: Due
+      paid: Paid
+      hawl_in_progress: Hawl in progress
+      below_nisab: Below nisab
+      no_prices: Waiting for prices
+      no_accounts: No accounts
+    hero:
+      syncing: Updating balances
+      label:
+        due: Zakat due now
+        paid: Zakat for this year is paid
+        hawl_in_progress: Zakat at the end of this hawl, if your wealth stays at this level
+        below_nisab: No zakat due
+        no_prices: Gold and silver prices are being fetched
+        no_accounts: No zakat to calculate yet
+      explain:
+        due: "%{rate} of %{wealth} zakatable wealth comes to %{due}; %{paid} is already paid."
+        paid: "Your zakat of %{due} for the year ending %{date} is paid in full."
+        hawl_in_progress: "Your wealth is above the nisab of %{nisab}. If it stays there until %{date}, %{rate} of it becomes due."
+        below_nisab: "Your zakatable wealth of %{wealth} is %{gap} below the nisab of %{nisab}."
+        no_prices: The nisab needs gold and silver prices. They are being fetched now; you can also enter a price by hand below.
+        no_accounts: Add an account to begin.
+      wealth: Zakatable wealth
+      nisab: "Nisab (%{metal})"
+      hawl_started: Hawl started
+      due_on: Due on
+      days_left:
+        one: 1 day left
+        other: "%{count} days left"
+      meter_label: Zakatable wealth against the nisab
+      meter_text: "%{percent}% of the nisab"
+      of_nisab: "%{percent}% of nisab"
+      of_nisab_short: of the nisab
+      default_profile: "Default profile — choose your madhab in Settings"
+      estimate_note: This is an estimate. It becomes due only when a full hawl completes above the nisab.
+      priced_on: "Price from %{date}"
+      as_of: "Calculated on %{date} from your current records"
+    chart:
+      title: Wealth and the nisab
+      subtitle: "Shaded: the hawl, from the day wealth reached the nisab to its Hijri anniversary. Method: %{method}."
+      wealth: Wealth
+      nisab: Nisab
+      start: Start
+      due: Due
+      empty: Not enough history to draw yet.
+      summary: "Zakatable wealth from %{start} to %{finish}, ending at %{wealth}."
+    events:
+      nisab_reached: Reached the nisab
+      dipped_below: Dipped below the nisab
+      recovered: Back above the nisab
+      hawl_broken: Hawl restarted
+      hawl_completed: Hawl completed
+      hawl_lapsed: Hawl ended below the nisab
+      wealth_lost: Wealth fell to zero
+    warnings:
+      title: Things to check
+      missing_rate: "No exchange rate for %{currency} on %{date}; that account is left out."
+      no_metal_price: No gold or silver price is available yet, so the nisab cannot be set.
+      stale_metal_price: "The latest %{metal} price is from %{priced_on}; the nisab may be out of date."
+      history_shorter_than_hawl: "Your balance history starts on %{since}, so an earlier hawl cannot be seen. Set the hawl start in Settings if you know it."
+      unconverted_payments:
+        one: 1 zakat payment has no exchange rate and is not counted.
+        other: "%{count} zakat payments have no exchange rate and are not counted."
+      payments_not_tracked: Choose a zakat category or tag in Settings so payments from your accounts are counted.
+      syncing: Some accounts are still syncing; the figures may change.
+      unpaid_past_years:
+        one: Zakat from 1 past year is still unpaid. See Past years below.
+        other: Zakat from %{count} past years is still unpaid. See Past years below.
+    line_warnings:
+      no_balance: No balance
+      missing_rate: No exchange rate
+      needs_review: Check treatment
+      negative_balance: Negative balance
+      loan_due_unknown: Amount due this year unknown
+      shared_account: Shared, not counted
+    treatments:
+      cash: Cash and savings
+      investment_gold: Gold and silver held as savings
+      long_term_equity: Long-term shares and funds
+      trading_equity: Shares held for trading
+      retirement: Retirement savings
+      crypto: Crypto
+      receivable: Money owed to you
+      property_for_sale: Property held for sale
+      jewelry: Jewelry in personal use
+      exempt: Not zakatable
+      debt: Debt you owe
+    receipt:
+      title: How it was counted
+      subtitle: "Balances on %{date} (%{hijri} AH)"
+      rate: "Rate %{rate}"
+      account: Account
+      treatment: Counted as
+      value: Value
+      counted: Counted
+      zakatable: Zakatable
+      share: "your share %{percent}"
+      gross: Zakatable assets
+      deductions: "Debts deducted (%{rule})"
+      total: Zakatable wealth
+      adjust: Adjust how accounts count
+      adjust_help: Change an account's treatment, count only part of it, or set your share of a shared account. Leave every field empty to go back to the automatic treatment.
+      form:
+        treatment: Counted as
+        automatic: Automatic
+        zakatable_percent: Zakatable %
+        ownership_percent: Your share %
+        annual_due: "Due in the next 12 months (%{currency})"
+        save: Save
+    monthly:
+      title: Month by month
+      subtitle: Your zakatable wealth at the end of each month, the nisab that day, and the zakat it would carry.
+      month: Month
+      wealth: Wealth
+      nisab: Nisab
+      zakat_if_due: Zakat if due
+      paid: Paid
+    missed:
+      title: Past years
+      subtitle: Zakat from a past year stays owed until paid. Payments settle the oldest year first, and an unpaid amount counts as a debt against the next year.
+      hawl: Year due
+      zakat: Zakat
+      paid: Paid
+      outstanding: Still owed
+    prices:
+      title: Nisab and prices
+      basis: Basis
+      weight: Weight
+      grams: "%{grams} g of %{metal}"
+      per_gram: Price per gram
+      source: Source
+      missing: No price yet. Prices are fetched daily; you can add one by hand.
+      manual: Enter a price by hand
+      manual_help: "In %{currency}. A price you enter wins over the fetched price for that day."
+      sources:
+        frankfurter: Frankfurter (daily reference)
+        gold_api: gold-api.com (live)
+        manual: Entered by you
+      form:
+        metal: Metal
+        date: Date
+        price: "Price (%{currency})"
+        unit: Per
+        gram: Gram
+        ounce: Troy ounce
+        karat: Purity
+        karat_value: "%{karat}K"
+        save: Save price
+    metals:
+      gold: gold
+      silver: silver
+    in_kind:
+      title: Crops and livestock
+      subtitle: Zakat paid from the harvest or the herd itself.
+      harvests: Harvests
+      herds: Livestock
+      harvest: harvest
+      herd: herd
+      delete: Remove
+      add_harvest: Add a harvest
+      add_herd: Add a herd
+      harvest_due: "%{kg} kg due (%{rate})"
+      oil_due: "or %{kg} kg of oil"
+      or_value: "or %{value} in value"
+      heads:
+        one: 1 head
+        other: "%{count} head"
+      reasons:
+        due: Due
+        below_nisab: Below nisab
+        not_zakatable_in_madhab: Not zakatable in your madhab
+        trade_goods: Counted as trade goods
+        not_grazing: Not grazing, exempt
+        hawl_in_progress: Hawl in progress
+      irrigation:
+        rain: Rain-fed (10%)
+        irrigated: Irrigated at cost (5%)
+        mixed: Mixed (7.5%)
+      purposes:
+        grazing: Grazing freely
+        fed: Fed most of the year
+        working: Working animals
+        trade: Kept for sale
+      form:
+        crop: Crop
+        harvested_on: Harvested on
+        quantity_kg: Quantity (kg)
+        irrigation: Watering
+        output_kg: Oil pressed (kg)
+        output_help: For olives, the oil it gave, if you know it.
+        price_per_kg: "Price per kg (%{currency})"
+        costs: "Costs (%{currency})"
+        ownership_percent: Your share %
+        species: Animal
+        head_count: Number of animals
+        purpose: Kept for
+        held_since: Held since
+        price_per_head: "Price per head (%{currency})"
+        save: Add
+    crops:
+      olives: Olives
+      wheat: Wheat
+      barley: Barley
+      dates: Dates
+      raisins: Raisins
+      rice: Rice
+      corn: Corn
+      lentils: Lentils
+      chickpeas: Chickpeas
+      sesame: Sesame
+      almonds: Almonds
+      vegetables: Vegetables
+      fruit: Fruit
+      other: Other
+    species:
+      sheep_goat: Sheep and goats
+      cattle: Cattle
+      camel: Camels
+    animals:
+      sheep:
+        one: 1 sheep
+        other: "%{count} sheep"
+      tabi:
+        one: 1 one-year calf (tabi')
+        other: "%{count} one-year calves (tabi')"
+      musinna:
+        one: 1 two-year cow (musinna)
+        other: "%{count} two-year cows (musinna)"
+      bint_makhad:
+        one: 1 one-year she-camel (bint makhad)
+        other: "%{count} one-year she-camels (bint makhad)"
+      bint_labun:
+        one: 1 two-year she-camel (bint labun)
+        other: "%{count} two-year she-camels (bint labun)"
+      hiqqa:
+        one: 1 three-year she-camel (hiqqa)
+        other: "%{count} three-year she-camels (hiqqa)"
+      jadhaa:
+        one: 1 four-year she-camel (jadha'a)
+        other: "%{count} four-year she-camels (jadha'a)"
+    recipients:
+      poor: The poor
+      needy: The needy
+      collectors: Zakat workers
+      reconciliation: Those whose hearts are to be won
+      captives: Freeing captives
+      debtors: Those in debt
+      cause_of_allah: In the cause of Allah
+      wayfarer: The stranded traveller
+    units:
+      kg: kg
+    change:
+      title: What changed
+      since: "since your last visit %{time} ago"
+      up: "Your zakat went from %{before} to %{after} (+%{delta})."
+      down: "Your zakat went from %{before} to %{after} (−%{delta})."
+      removed_account: A removed account
+      cause_import: "%{label} completed %{time} ago"
+      cause_entries:
+        one: "1 entry changed, back to %{date}"
+        other: "%{count} entries changed, back to %{date}"
+      hawl_changed: The hawl start date moved because past balances changed.

@@ -1,0 +1,53 @@
+<%= render layout: "zakat/frame", locals: { title: t(".title") } do %>
+  <% profile = ZakatProfile.find_by(user: Current.user)&.to_profile || Zakat::Profile.new(madhab: Zakat::Profile::DEFAULT_MADHAB) %>
+  <% locale = "en" %>
+  <section class="bg-container rounded-xl shadow-border-xs p-5 space-y-2">
+    <p class="text-sm text-primary max-w-3xl"><%= t(".intro") %></p>
+    <p class="text-xs text-secondary"><%= t(".count", rules: @rulebook.rules.size, topics: @rulebook.topic_keys.size, sources: @rulebook.sources.size) %></p>
+  </section>
+
+  <nav class="flex flex-wrap gap-2" aria-label="<%= t(".topics") %>">
+    <% @rulebook.topic_keys.each do |topic| %>
+      <%= link_to @rulebook.topic_label(topic, locale), "#topic-#{topic}", class: "inline-flex items-center gap-1 rounded-full border border-secondary px-2.5 py-1 text-secondary hover:text-primary text-xs" %>
+    <% end %>
+  </nav>
+
+  <div class="space-y-5">
+    <% @rulebook.topic_keys.each do |topic| %>
+      <section id="topic-<%= topic %>" class="bg-container rounded-xl shadow-border-xs p-5 space-y-3 scroll-mt-6">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base font-semibold text-primary"><%= @rulebook.topic_label(topic, locale) %></h2>
+          <% if @rulebook.contested_topics.include?(topic) %>
+            <%= render DS::Pill.new(label: t(".contested"), tone: :warning, marker: false, size: :sm) %>
+          <% end %>
+        </div>
+        <div class="grid grid-cols-1 @3xl:grid-cols-2 gap-3">
+          <% @rulebook.options_for(topic).each do |option| %>
+            <% rule = @rulebook.rule_for(topic, option) %>
+            <% chosen = profile.setting(topic) == option %>
+            <article id="rule-<%= rule.id %>" class="bg-surface-inset rounded-lg p-4 space-y-2 scroll-mt-6 <%= "ring-2 ring-warning/50" if chosen %>">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-xs text-secondary"><%= rule.id %></span>
+                <% if chosen %><%= render DS::Pill.new(label: t(".applied"), tone: :warning, marker: false, size: :sm) %><% end %>
+                <% unless rule.verified? %><%= render DS::Pill.new(label: t(".unverified"), tone: :neutral, marker: false, size: :sm) %><% end %>
+              </div>
+              <h3 class="font-medium text-primary"><%= rule.title(locale) %></h3>
+              <p class="text-sm text-secondary"><%= rule.ruling(locale) %></p>
+              <% if rule.held_by.any? %>
+                <p class="text-xs text-secondary">
+                  <span class="font-medium"><%= t(".held_by") %></span>
+                  <%= rule.held_by.map { |holder| @rulebook.profiles.key?(holder) ? @rulebook.madhab_label(holder, locale) : holder }.to_sentence %>
+                </p>
+              <% end %>
+              <ul class="text-xs space-y-0.5">
+                <% rule.sources.each do |source| %>
+                  <li><%= link_to source.title, source.url, target: "_blank", rel: "noopener noreferrer", class: "underline text-secondary hover:text-primary" %></li>
+                <% end %>
+              </ul>
+            </article>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+  </div>
+<% end %>

@@ -1,0 +1,559 @@
+# Zakat rule catalog: the single source of truth for every ruling the engine
+# applies. A topic is a question the madhabs answer differently; each option is
+# one answer, carries the rule id printed on receipts, the schools that hold it
+# and the sources it rests on. Profiles (config/zakat/profiles.yml) pick one
+# option per topic. `verified: false` marks rulings whose primary text we could
+# not read; the UI shows them with a "verify" badge.
+#
+# Ids are stable: receipts, snapshots and the assistant quote them.
+
+topics:
+  nisab_basis:
+    label: { en: "Nisab basis", ar: "أساس النصاب" }
+    options:
+      gold:
+        id: NISAB-GOLD
+        title: { en: "Nisab measured in gold (85 g)", ar: "النصاب بالذهب (85 غرام)" }
+        ruling:
+          en: "Monetary wealth is zakatable once it reaches the value of 20 mithqal of gold, about 85 g of pure gold."
+          ar: "تجب الزكاة في المال النقدي إذا بلغ قيمة عشرين مثقالاً من الذهب، أي نحو 85 غراماً من الذهب الخالص."
+        held_by: [contemporary, maliki]
+        sources: [dorar_2153, dar_alifta_16827, dar_alifta_21692, qaradawi_nisab]
+      silver:
+        id: NISAB-SILVER
+        title: { en: "Nisab measured in silver (595 g)", ar: "النصاب بالفضة (595 غرام)" }
+        ruling:
+          en: "Monetary wealth is zakatable once it reaches the value of 200 dirhams of silver, about 595 g of pure silver."
+          ar: "تجب الزكاة في المال النقدي إذا بلغ قيمة مئتي درهم من الفضة، أي نحو 595 غراماً من الفضة الخالصة."
+        held_by: [shafii]
+        verified: false
+        sources: [dorar_2153, seekers_nisab]
+      lower:
+        id: NISAB-LOWER
+        title: { en: "Lower of gold and silver (best for the poor)", ar: "الأقل من الذهب والفضة (الأنفع للفقير)" }
+        ruling:
+          en: "Paper money is measured by whichever metal gives the lower threshold, because that benefits the poor more. In practice this is silver."
+          ar: "تقدَّر العملة الورقية بأي المعدنين كان أنفع للفقراء، أي الأقل نصاباً، وهو الفضة غالباً."
+        held_by: [hanafi, hanbali]
+        sources: [dorar_2153, seekers_nisab]
+
+  hawl_method:
+    label: { en: "When wealth dips below nisab mid-year", ar: "نزول المال عن النصاب أثناء الحول" }
+    options:
+      start_end:
+        id: HAWL-HNF
+        title: { en: "Only the start and end of the year count", ar: "العبرة بطرفي الحول" }
+        ruling:
+          en: "Nisab must exist at the start and at the end of the lunar year. A dip in between does not break the year; only losing all of the wealth does."
+          ar: "يشترط كمال النصاب في أول الحول وآخره، ولا يضر نقصانه في أثنائه، وينقطع الحول بهلاك المال كله."
+        held_by: [hanafi]
+        sources: [islamonline_hawl_dip, islamqa_99381, islamqa_hanafi_175831]
+      full_year_reset:
+        id: HAWL-MAJ
+        title: { en: "Nisab must hold the whole year", ar: "استمرار النصاب طوال الحول" }
+        ruling:
+          en: "If wealth falls below nisab at any point, the year is broken and a new one starts when nisab is reached again."
+          ar: "إذا نقص المال عن النصاب في أي وقت من الحول انقطع الحول، ويبدأ حول جديد من حين يكمل النصاب."
+        held_by: [maliki, shafii, hanbali, contemporary]
+        sources: [islamonline_hawl_dip, islamqa_99381, islamic_relief_hawl]
+
+  calendar:
+    label: { en: "Zakat year", ar: "سنة الزكاة" }
+    options:
+      lunar:
+        id: RATE-LUNAR
+        title: { en: "Lunar year at 2.5%", ar: "السنة القمرية بنسبة 2.5%" }
+        ruling:
+          en: "The zakat year is the Hijri lunar year (354 days) and the rate on money is a quarter of a tenth (2.5%)."
+          ar: "الحول سنة هجرية قمرية (354 يوماً)، والواجب في النقود ربع العشر (2.5%)."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [dorar_2153, bukhari_1454]
+      solar:
+        id: RATE-SOLAR
+        title: { en: "Solar year at 2.5775%", ar: "السنة الشمسية بنسبة 2.5775%" }
+        ruling:
+          en: "When a solar year is used for convenience, the rate is raised to 2.5775% to make up the 11 extra days."
+          ar: "إذا اعتُمدت السنة الشمسية للتيسير رُفعت النسبة إلى 2.5775% تعويضاً عن فرق الأيام."
+        held_by: [contemporary]
+        verified: false
+        sources: [aaoifi_35]
+
+  wealth_acquired_mid_year:
+    label: { en: "Money acquired during the year", ar: "المال المستفاد أثناء الحول" }
+    options:
+      joined:
+        id: MUSTAFAD-JOIN
+        title: { en: "Joined to the existing year", ar: "يضم إلى حول النصاب" }
+        ruling:
+          en: "New money (salary, gifts, profit) is added to the nisab already held and zakat is paid on all of it at the year's end. Schools that give new money its own year accept this as paying early (ta'jil)."
+          ar: "يضم المال المستفاد إلى النصاب الموجود ويزكى الجميع عند تمام الحول. ومن يرى لكل مال حولاً مستقلاً يجيز ذلك تعجيلاً للزكاة."
+        held_by: [hanafi, contemporary]
+        sources: [shamela_mustafad, alukah_58117, dorar_2180]
+
+  debts:
+    label: { en: "Debts you owe", ar: "الديون التي عليك" }
+    options:
+      deduct_all:
+        id: DEBT-DEDUCT
+        title: { en: "Debts reduce zakatable wealth", ar: "الدين يُخصم من المال الزكوي" }
+        ruling:
+          en: "A debt owed to people is deducted from zakatable wealth before nisab and zakat are assessed."
+          ar: "يخصم الدين الذي للعباد من المال الزكوي قبل اعتبار النصاب وحساب الزكاة."
+        held_by: [hanafi, hanbali]
+        sources: [dar_alifta_15928, islamonline_debt]
+      deduct_cash_only:
+        id: DEBT-MALIKI
+        title: { en: "Debts reduce monetary wealth only", ar: "الدين يُخصم من النقود فقط" }
+        ruling:
+          en: "Debt is deducted from gold, silver and cash, after first being set against non-zakatable assets beyond one's needs."
+          ar: "يخصم الدين من الذهب والفضة والنقود، بعد مقابلته بما يملك من عروض القنية الزائدة عن حاجته."
+        held_by: [maliki]
+        sources: [islamonline_debt]
+      none:
+        id: DEBT-NONE
+        title: { en: "Debts are not deducted", ar: "الدين لا يمنع الزكاة" }
+        ruling:
+          en: "In the later (jadid) view of al-Shafi'i, debt does not reduce the zakat due on wealth one owns."
+          ar: "في المذهب الجديد للشافعي: الدين لا يمنع وجوب الزكاة في المال المملوك."
+        held_by: [shafii]
+        sources: [islamonline_debt]
+      due_12_months:
+        id: DEBT-12M
+        title: { en: "Deduct only what falls due within 12 months", ar: "يُخصم المستحق خلال 12 شهراً فقط" }
+        ruling:
+          en: "Only debt payable in the coming year is deducted. For long loans such as a mortgage, deduct the next 12 instalments, not the whole principal."
+          ar: "يخصم من الدين ما يستحق سداده خلال السنة القادمة فقط، وفي القروض الطويلة كالرهن العقاري تخصم أقساط 12 شهراً لا أصل الدين كله."
+        held_by: [contemporary]
+        verified: false
+        sources: [aaoifi_35, islamic_relief_calc, kuwait_zakat_house]
+
+  jewelry:
+    label: { en: "Personal jewelry in use", ar: "الحلي المستعمل" }
+    options:
+      zakatable:
+        id: JWL-ZAKAT
+        title: { en: "Worn jewelry is zakatable", ar: "في الحلي المستعمل زكاة" }
+        ruling:
+          en: "Gold and silver jewelry is zakatable even when worn, at its metal value."
+          ar: "تجب الزكاة في حلي الذهب والفضة ولو كان مستعملاً، بقيمة معدنه."
+        held_by: [hanafi]
+        sources: [dorar_2134, islamqa_59866]
+      exempt:
+        id: JWL-EXEMPT
+        title: { en: "Worn jewelry is exempt", ar: "لا زكاة في الحلي المستعمل" }
+        ruling:
+          en: "Permissible jewelry kept for normal use is exempt, unless it is excessive or held as savings."
+          ar: "لا زكاة في الحلي المباح المعد للاستعمال المعتاد، إلا إذا كان للادخار أو جاوز العادة."
+        held_by: [maliki, shafii, hanbali, contemporary]
+        sources: [dorar_2134, islamqa_59866]
+
+  shares_long_term:
+    label: { en: "Shares held long-term", ar: "الأسهم المقتناة للاستثمار" }
+    options:
+      zakatable_assets_proxy:
+        id: STK-LT-IIFA121
+        title: { en: "Your share of the company's zakatable assets", ar: "حصتك من الموجودات الزكوية للشركة" }
+        ruling:
+          en: "For shares held for dividends, pay 2.5% on your portion of the company's zakatable assets. When those figures are unknown, an estimated percentage of market value is used (adjustable)."
+          ar: "في الأسهم المقتناة للريع يزكي المساهم حصته من الموجودات الزكوية للشركة، فإن لم تعرف قدّرت بنسبة من القيمة السوقية قابلة للتعديل."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [iifa_121, iifa_28, zoya_method]
+      market_value:
+        id: STK-MV
+        title: { en: "Full market value", ar: "القيمة السوقية كاملة" }
+        ruling:
+          en: "Shares are treated like trade goods: 2.5% of their full market value."
+          ar: "تعامل الأسهم معاملة عروض التجارة: 2.5% من كامل قيمتها السوقية."
+        held_by: []
+        sources: [iifa_28, dorar_2208]
+
+  shares_trading:
+    label: { en: "Shares held for trading", ar: "الأسهم المقتناة للمتاجرة" }
+    options:
+      market_value:
+        id: STK-TRADE
+        title: { en: "Trading shares at market value", ar: "أسهم المتاجرة بقيمتها السوقية" }
+        ruling:
+          en: "Shares bought to resell are trade goods: 2.5% of market value on the due date."
+          ar: "الأسهم المشتراة بقصد البيع عروض تجارة: 2.5% من قيمتها السوقية يوم وجوب الزكاة."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [iifa_28, dorar_2208]
+
+  retirement:
+    label: { en: "Retirement and pension accounts", ar: "حسابات التقاعد" }
+    options:
+      full:
+        id: RET-FULL
+        title: { en: "Zakatable every year in full", ar: "يزكى كل سنة كاملاً" }
+        ruling:
+          en: "The balance is owned wealth and is zakatable every year."
+          ar: "الرصيد مال مملوك فتجب زكاته كل سنة."
+        held_by: [hanafi]
+        sources: [seekers_401k]
+      accessible_net:
+        id: RET-IIFA143
+        title: { en: "What you could withdraw, net of penalty and tax", ar: "ما يمكن سحبه بعد الغرامة والضريبة" }
+        ruling:
+          en: "Funds you control are zakatable yearly on what you would receive if you withdrew today, after penalties and taxes. Locked funds owe one year's zakat when received."
+          ar: "الأموال التي يملك التصرف فيها تزكى كل سنة بقدر ما يحصل عليه لو سحبها اليوم بعد الغرامة والضريبة، والمحجوزة تزكى لسنة واحدة عند قبضها."
+        held_by: [maliki, shafii, hanbali, contemporary]
+        verified: false
+        sources: [iifa_143, amja_retirement, zfa_401k, fcna_retirement]
+      exempt_until_received:
+        id: RET-DEFER
+        title: { en: "Nothing until received", ar: "لا زكاة حتى القبض" }
+        ruling:
+          en: "No zakat while the money cannot be withdrawn; once received it is treated as newly acquired wealth."
+          ar: "لا زكاة فيه ما دام لا يمكن سحبه، فإذا قبضه صار مالاً مستفاداً."
+        held_by: []
+        sources: [islamqa_252545]
+
+  crypto:
+    label: { en: "Cryptocurrency", ar: "العملات الرقمية" }
+    options:
+      cash_equivalent:
+        id: CRYPTO-CASH
+        title: { en: "Like cash, at market value", ar: "كالنقد بقيمتها السوقية" }
+        ruling:
+          en: "Crypto held as property is zakatable like cash or trade goods: 2.5% of market value, combined with other money for nisab."
+          ar: "العملات الرقمية المملوكة تزكى كالنقود أو عروض التجارة: 2.5% من قيمتها السوقية وتضم لبقية النقود في النصاب."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        verified: false
+        sources: [islamqa_505892, ifg_crypto]
+
+  cash:
+    label: { en: "Cash and deposits", ar: "النقد والودائع" }
+    options:
+      full:
+        id: CASH-01
+        title: { en: "Cash is zakatable in full", ar: "النقد يزكى كاملاً" }
+        ruling:
+          en: "Cash, bank balances and deposits are monetary wealth: 2.5% of the balance on the due date."
+          ar: "النقود وأرصدة البنوك والودائع مال نقدي: 2.5% من الرصيد يوم وجوب الزكاة."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [dorar_2153]
+
+  investment_gold:
+    label: { en: "Gold and silver held as savings", ar: "الذهب والفضة المدخران" }
+    options:
+      full:
+        id: GOLD-SAVE
+        title: { en: "Bullion and gold funds are zakatable in full", ar: "سبائك الذهب وصناديقه تزكى كاملة" }
+        ruling:
+          en: "Gold and silver kept as savings or investment are zakatable at their full value, whatever their form."
+          ar: "الذهب والفضة المدخران للادخار أو الاستثمار تجب فيهما الزكاة بكامل قيمتهما أياً كان شكلهما."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [dorar_2134]
+
+  property:
+    label: { en: "Real estate", ar: "العقار" }
+    options:
+      by_use:
+        id: PROP-USE
+        title: { en: "Depends on what the property is for", ar: "بحسب الغرض من العقار" }
+        ruling:
+          en: "A home you live in is exempt. A rented property is exempt itself; the rent joins your cash. Property held to resell is trade goods at market value."
+          ar: "السكن الشخصي معفى، والعقار المؤجر لا زكاة في أصله وتضم أجرته إلى النقد، والعقار المعد للبيع عروض تجارة بقيمته السوقية."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [dorar_2208, iifa_rental]
+
+  personal_use:
+    label: { en: "Personal-use assets", ar: "عروض القنية" }
+    options:
+      exempt:
+        id: EXEMPT-USE
+        title: { en: "Personal-use assets are exempt", ar: "لا زكاة في عروض القنية" }
+        ruling:
+          en: "There is no zakat on things kept for personal use, such as a home or a car."
+          ar: "لا زكاة فيما يقتنى للاستعمال الشخصي كالبيت والسيارة."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [bukhari_1464]
+
+  receivables:
+    label: { en: "Money owed to you", ar: "الديون التي لك" }
+    options:
+      collectible_yearly:
+        id: RECV-IIFA1
+        title: { en: "Collectible debts are zakatable yearly", ar: "الدين المرجو يزكى كل سنة" }
+        ruling:
+          en: "A debt owed by a solvent, willing debtor is zakatable every year. A doubtful debt owes one year's zakat once collected."
+          ar: "الدين على مليء باذل يزكى كل سنة، والدين المشكوك فيه يزكى لسنة واحدة بعد قبضه."
+        held_by: [shafii, hanbali, contemporary]
+        sources: [iifa_1, islamonline_receivables]
+
+  ownership:
+    label: { en: "Shared accounts", ar: "الحسابات المشتركة" }
+    options:
+      by_share:
+        id: OWN-SHARE
+        title: { en: "Only your share is counted", ar: "تحسب حصتك فقط" }
+        ruling:
+          en: "Each owner pays zakat on his own share of jointly held money, so the same wealth is never counted twice."
+          ar: "يزكي كل شريك حصته من المال المشترك، فلا يحسب المال الواحد مرتين."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [islamqa_joint_account]
+
+  crops_scope:
+    label: { en: "Which crops are zakatable", ar: "ما تجب فيه زكاة الزروع" }
+    options:
+      all_produce:
+        id: CROP-ALL
+        title: { en: "Everything the land produces", ar: "كل ما تخرجه الأرض" }
+        ruling:
+          en: "Abu Hanifa: zakat is due on all produce of the land, including fruit and vegetables, except firewood, grass and reeds."
+          ar: "عند أبي حنيفة: تجب في كل ما تخرجه الأرض من الثمار والخضروات، إلا الحطب والحشيش والقصب."
+        held_by: [hanafi]
+        sources: [dorar_2332, alukah_68826]
+      staple_plus_oils:
+        id: CROP-MALIKI
+        title: { en: "Stored staples, plus olives and three other oil crops", ar: "القوت المدخر وأربعة من ذوات الزيوت" }
+        ruling:
+          en: "Zakat is due on storable staple food and on olives, sesame, safflower and radish seed."
+          ar: "تجب في القوت المدخر، وفي الزيتون والسمسم والقرطم وحب الفجل."
+        held_by: [maliki]
+        sources: [dorar_2332]
+      staple_storable:
+        id: CROP-SHAFII
+        title: { en: "Stored staple food, dates and raisins", ar: "القوت المدخر والتمر والزبيب" }
+        ruling:
+          en: "Zakat is due on storable staple food; among fruit, only dates and raisins."
+          ar: "تجب في القوت المدخر، ومن الثمار التمر والزبيب فقط."
+        held_by: [shafii]
+        sources: [dorar_2332]
+      measured_stored:
+        id: CROP-HANBALI
+        title: { en: "Anything dried and measured", ar: "كل ما يكال ويدخر" }
+        ruling:
+          en: "Zakat is due on whatever is dried, measured by volume and stored: grains, pulses, seeds, dates, raisins, almonds."
+          ar: "تجب في كل ما يكال ويدخر من الحبوب والقطاني والبذور والتمر والزبيب واللوز."
+        held_by: [hanbali]
+        sources: [dorar_2332, binbaz_8129]
+      grown_for_yield:
+        id: CROP-QARADAWI
+        title: { en: "Anything grown for its yield", ar: "كل ما يقصد بزراعته النماء" }
+        ruling:
+          en: "Contemporary view: zakat is due on anything cultivated for its yield."
+          ar: "الرأي المعاصر: تجب في كل ما يزرع بقصد الاستنماء."
+        held_by: [contemporary]
+        sources: [alukah_68826]
+
+  olives:
+    label: { en: "Olives", ar: "الزيتون" }
+    options:
+      zakatable:
+        id: OLIVE-ZAKAT
+        title: { en: "Olives are zakatable; may be paid in oil", ar: "في الزيتون زكاة وتخرج من الزيت" }
+        ruling:
+          en: "Olives are zakatable once the harvest reaches nisab in olives; the due tenth or half-tenth may be paid from the pressed oil."
+          ar: "تجب الزكاة في الزيتون إذا بلغ النصاب زيتوناً، ويجوز إخراج العشر أو نصفه من الزيت."
+        held_by: [hanafi, maliki, contemporary]
+        sources: [islamqa_170374, islamqa_302801]
+      not_zakatable:
+        id: OLIVE-NONE
+        title: { en: "No zakat on olives", ar: "لا زكاة في الزيتون" }
+        ruling:
+          en: "Olives are not a stored staple, so they are not zakatable (official position)."
+          ar: "الزيتون ليس قوتاً مدخراً فلا زكاة فيه (المعتمد في المذهب)."
+        held_by: [shafii, hanbali]
+        sources: [islamqa_170374]
+
+  crops_nisab:
+    label: { en: "Crop nisab", ar: "نصاب الزروع" }
+    options:
+      awsuq_653:
+        id: CROP-NISAB-653
+        title: { en: "Five awsuq, about 653 kg", ar: "خمسة أوسق، نحو 653 كغ" }
+        ruling:
+          en: "Nothing is due on less than five awsuq, estimated at about 653 kg."
+          ar: "ليس فيما دون خمسة أوسق صدقة، وتقدر بنحو 653 كغ."
+        held_by: [maliki, shafii, contemporary]
+        sources: [bukhari_1447, dorar_2337, emarat_crops]
+      awsuq_612:
+        id: CROP-NISAB-612
+        title: { en: "Five awsuq, about 612 kg", ar: "خمسة أوسق، نحو 612 كغ" }
+        ruling:
+          en: "Nothing is due on less than five awsuq, estimated at about 612 kg."
+          ar: "ليس فيما دون خمسة أوسق صدقة، وتقدر بنحو 612 كغ."
+        held_by: [hanbali]
+        sources: [bukhari_1447, binbaz_8129]
+      none:
+        id: CROP-NISAB-NONE
+        title: { en: "No nisab for crops", ar: "لا نصاب للزروع" }
+        ruling:
+          en: "Abu Hanifa: zakat is due on any quantity of produce, however small."
+          ar: "عند أبي حنيفة: تجب الزكاة في قليل الخارج وكثيره."
+        held_by: [hanafi]
+        verified: false
+        sources: [dorar_2337]
+
+  crops_rate:
+    label: { en: "Crop rate", ar: "مقدار زكاة الزروع" }
+    options:
+      by_irrigation:
+        id: CROP-RATE
+        title: { en: "10% rain-fed, 5% irrigated at cost, 7.5% mixed", ar: "العشر بماء المطر ونصفه بكلفة و3/4 العشر للمختلط" }
+        ruling:
+          en: "A tenth is due on what is watered by rain or rivers, half a tenth on what is irrigated at cost, and three quarters of a tenth when both are used equally. Due at harvest, with no year required."
+          ar: "فيما سقت السماء العشر، وفيما سقي بكلفة نصف العشر، وفيما سقي بهما مناصفة ثلاثة أرباع العشر. تجب يوم الحصاد بلا حول."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [bukhari_1483, islamqa_149115]
+
+  crops_costs:
+    label: { en: "Farming costs", ar: "تكاليف الزراعة" }
+    options:
+      not_deducted:
+        id: CROP-COST-NONE
+        title: { en: "Costs are not deducted", ar: "لا تخصم التكاليف" }
+        ruling:
+          en: "Production costs are not deducted; the lower rate already accounts for the cost of irrigation."
+          ar: "لا تخصم تكاليف الإنتاج، فتخفيض النسبة يراعي كلفة السقي."
+        held_by: [hanafi, maliki, shafii, hanbali]
+        sources: [islamqa_302801]
+      deducted:
+        id: CROP-COST-QARADAWI
+        title: { en: "Costs other than irrigation are deducted", ar: "تخصم التكاليف غير السقي" }
+        ruling:
+          en: "Seed, fertiliser, labour and crop loans are deducted before zakat; irrigation is reflected in the rate."
+          ar: "تخصم نفقات البذر والسماد والعمالة وديون الزرع قبل الزكاة، أما السقي فيراعى في النسبة."
+        held_by: [contemporary]
+        sources: [islamqa_302801]
+
+  livestock_grazing:
+    label: { en: "Free-grazing condition", ar: "شرط السوم" }
+    options:
+      required:
+        id: LIVE-SAIMAH
+        title: { en: "Only free-grazing animals", ar: "تجب في السائمة فقط" }
+        ruling:
+          en: "Zakat on livestock is due only on animals that graze freely for most of the year; fed animals are exempt unless held for trade."
+          ar: "تجب زكاة الأنعام في السائمة التي ترعى أكثر الحول، ولا زكاة في المعلوفة إلا إذا كانت للتجارة."
+        held_by: [hanafi, shafii, hanbali, contemporary]
+        sources: [dorar_2244, bukhari_1454]
+      not_required:
+        id: LIVE-MALIKI
+        title: { en: "Grazing not required", ar: "لا يشترط السوم" }
+        ruling:
+          en: "Fed animals and working animals are zakatable too."
+          ar: "تجب الزكاة في المعلوفة والعوامل أيضاً."
+        held_by: [maliki]
+        sources: [dorar_2244]
+
+  livestock_schedule:
+    label: { en: "Livestock schedule", ar: "أنصبة الأنعام" }
+    options:
+      prophetic:
+        id: LIVE-TABLE
+        title: { en: "The schedule in Abu Bakr's letter", ar: "جدول كتاب أبي بكر في الصدقة" }
+        ruling:
+          en: "Sheep: 1 per 40-120, 2 per 121-200, 3 per 201-399, then 1 per hundred. Cattle: a one-year calf per 30, a two-year cow per 40. Camels: by the brackets in the letter."
+          ar: "الغنم: من 40 إلى 120 شاة، ومن 121 إلى 200 شاتان، ومن 201 إلى 399 ثلاث، ثم في كل مئة شاة. البقر: في كل ثلاثين تبيع، وفي كل أربعين مسنة. الإبل: بحسب شرائح الكتاب."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [bukhari_1454, tirmidhi_623]
+
+  pay_value:
+    label: { en: "Paying cash instead of kind", ar: "إخراج القيمة" }
+    options:
+      allowed:
+        id: VALUE-OK
+        title: { en: "Cash value may be paid", ar: "يجوز إخراج القيمة" }
+        ruling:
+          en: "Zakat due in kind (a sheep, crops) may be paid as its cash value."
+          ar: "يجوز إخراج قيمة الواجب نقداً بدل العين."
+        held_by: [hanafi, contemporary]
+        sources: [dorar_2244]
+      not_allowed:
+        id: VALUE-NO
+        title: { en: "Must be paid in kind", ar: "يخرج من العين" }
+        ruling:
+          en: "Zakat due in kind must be paid from the same kind; cash value is not accepted (except for genuine need in one Hanbali narration)."
+          ar: "يخرج الواجب من جنس المال ولا تجزئ القيمة (إلا لحاجة في رواية عند الحنابلة)."
+        held_by: [maliki, shafii, hanbali]
+        verified: false
+        sources: [dorar_2244]
+
+  advance_payment:
+    label: { en: "Paying in advance", ar: "تعجيل الزكاة" }
+    options:
+      allowed:
+        id: TAJIL-OK
+        title: { en: "Advance and monthly instalments allowed", ar: "يجوز التعجيل والتقسيط الشهري" }
+        ruling:
+          en: "Once nisab is owned, zakat may be paid ahead of its date, including in monthly instalments; these count toward the year's zakat."
+          ar: "إذا ملك النصاب جاز تعجيل الزكاة قبل حولها ولو بأقساط شهرية، وتحسب من زكاة السنة."
+        held_by: [hanafi, shafii, hanbali, contemporary]
+        sources: [dorar_2432, dar_alifta_18351]
+      limited:
+        id: TAJIL-MALIKI
+        title: { en: "Only shortly before the due date", ar: "قبيل الحول بيسير فقط" }
+        ruling:
+          en: "Paying early is allowed only a short time before the due date (about a month)."
+          ar: "لا يجوز التعجيل إلا قبيل الحول بزمن يسير (نحو شهر)."
+        held_by: [maliki]
+        verified: false
+        sources: [dorar_2432]
+
+  missed_years:
+    label: { en: "Missed years", ar: "السنوات الفائتة" }
+    options:
+      each_year:
+        id: QADA-EACH
+        title: { en: "Pay for every missed year", ar: "تقضى عن كل سنة فائتة" }
+        ruling:
+          en: "Zakat missed in past years remains owed for each year; each year's unpaid zakat counts as a debt that lowers the next year's base."
+          ar: "الزكاة الفائتة دين تقضى عن كل سنة، وتعد زكاة كل سنة غير مدفوعة ديناً ينقص وعاء السنة التالية."
+        held_by: [hanafi, maliki, shafii, hanbali, contemporary]
+        sources: [nzf_missed]
+
+sources:
+  dorar_2153:            { title: "الموسوعة الفقهية - الدرر السنية: نصاب الذهب والفضة", url: "https://dorar.net/feqhia/2153" }
+  dorar_2134:            { title: "الموسوعة الفقهية - الدرر السنية: زكاة الحلي", url: "https://dorar.net/feqhia/2134" }
+  dorar_2180:            { title: "الموسوعة الفقهية - الدرر السنية: المال المستفاد", url: "https://dorar.net/feqhia/2180" }
+  dorar_2208:            { title: "الموسوعة الفقهية - الدرر السنية: زكاة عروض التجارة", url: "https://dorar.net/feqhia/2208" }
+  dorar_2244:            { title: "الموسوعة الفقهية - الدرر السنية: شروط زكاة الأنعام", url: "https://dorar.net/feqhia/2244" }
+  dorar_2332:            { title: "الموسوعة الفقهية - الدرر السنية: ما تجب فيه زكاة الزروع", url: "https://dorar.net/feqhia/2332" }
+  dorar_2337:            { title: "الموسوعة الفقهية - الدرر السنية: نصاب الزروع والثمار", url: "https://dorar.net/feqhia/2337" }
+  dorar_2432:            { title: "الموسوعة الفقهية - الدرر السنية: تعجيل الزكاة", url: "https://dorar.net/feqhia/2432" }
+  dar_alifta_15928:      { title: "دار الإفتاء المصرية: خصم الديون من الزكاة", url: "https://www.dar-alifta.org/ar/fatwa/details/15928" }
+  dar_alifta_16827:      { title: "دار الإفتاء المصرية: نصاب زكاة المال", url: "https://www.dar-alifta.org/ar/fatwa/details/16827" }
+  dar_alifta_21692:      { title: "دار الإفتاء المصرية: النصاب بالذهب عيار 21", url: "https://www.dar-alifta.org/ar/fatwa/details/21692" }
+  dar_alifta_18351:      { title: "دار الإفتاء المصرية: إخراج الزكاة على أقساط", url: "https://www.dar-alifta.org/ar/fatwa/details/18351" }
+  qaradawi_nisab:        { title: "Islamonline: بماذا يقدر نصاب النقود", url: "https://fiqh.islamonline.net" }
+  seekers_nisab:         { title: "SeekersGuidance: Which nisab value, gold vs silver", url: "https://seekersguidance.org/answers/hanafi-fiqh/which-nisab-value-gold-vs-silver-does-one-use-for-zakat/" }
+  islamonline_hawl_dip:  { title: "Islamonline: نقص النصاب أثناء الحول", url: "https://fiqh.islamonline.net/النصاب-أثناء-الحول/" }
+  islamqa_99381:         { title: "IslamQA: نقص المال عن النصاب أثناء الحول", url: "https://islamqa.info/ar/answers/99381" }
+  islamqa_hanafi_175831: { title: "IslamQA (Hanafi): fluctuating wealth during the year", url: "https://islamqa.org/hanafi/islamicportal/175831" }
+  islamic_relief_hawl:   { title: "Islamic Relief Canada: Hawl", url: "https://islamicreliefcanada.org/our-work/zakat/hawl" }
+  islamic_relief_calc:   { title: "Islamic Relief: how to calculate zakat", url: "https://islamic-relief.org/news/how-to-calculate-and-pay-zakat/" }
+  kuwait_zakat_house:    { title: "بيت الزكاة الكويتي: أحكام وفتاوى الزكاة", url: "https://e.gov.kw/sites/kgoenglish/Pages/eServices/ZAKAT/forzakat.aspx" }
+  aaoifi_35:             { title: "AAOIFI Shari'ah Standard No. 35: Zakah (paywalled; not read directly)", url: "https://aaoifi.com/shariaa-standards/" }
+  shamela_mustafad:      { title: "المكتبة الشاملة: المال المستفاد", url: "https://shamela.ws/book/9849/552" }
+  alukah_58117:          { title: "الألوكة: زكاة المال المستفاد", url: "https://www.alukah.net/sharia/0/58117" }
+  alukah_68826:          { title: "الألوكة: ما تجب فيه زكاة الزروع", url: "https://www.alukah.net/sharia/0/68826" }
+  islamonline_debt:      { title: "Islamonline: زكاة الدين في الفقه الإسلامي", url: "https://fiqh.islamonline.net" }
+  islamonline_receivables: { title: "Islamonline: الزكاة في الدين", url: "https://fiqh.islamonline.net/الزكاة-في-الدين/" }
+  islamqa_59866:         { title: "IslamQA: زكاة الحلي", url: "https://islamqa.info/ar/answers/59866" }
+  iifa_1:                { title: "IIFA Resolution 1 (1/2): Zakah on debts", url: "https://iifa-aifi.org/en/32192.html" }
+  iifa_28:               { title: "IIFA Resolution 28 (3/4): Zakah on company shares", url: "https://iifa-aifi.org/en/" }
+  iifa_121:              { title: "IIFA Resolution 121 (3/13): Zakah on shares held for income", url: "https://iifa-aifi.org/en/32840.html" }
+  iifa_143:              { title: "IIFA Resolution 143 (1/16): end-of-service, retirement and savings funds", url: "https://iifa-aifi.org/en/" }
+  iifa_rental:           { title: "IIFA Resolution 2 (2/2): Zakah on rented buildings", url: "https://iifa-aifi.org/en/" }
+  zoya_method:           { title: "Zoya: zakat methodology for stocks", url: "https://help.zoya.finance/en/articles/7244507-which-zakat-calculation-methodology-do-you-use" }
+  seekers_401k:          { title: "SeekersGuidance: Zakat on 401k/retirement plans", url: "https://seekersguidance.org/answers/hanafi-fiqh/zakat-on-401kretirement-plans" }
+  amja_retirement:       { title: "AMJA: Zakah on retirement accounts", url: "https://www.amjaonline.org/fatwa/en/21964" }
+  zfa_401k:              { title: "Zakat Foundation of America: 401k and IRA", url: "https://www.zakat.org/is-zakat-owed-on-401k-plans-and-individual-retirement-accounts-ira" }
+  fcna_retirement:       { title: "Fiqh Council of North America: Zakah on retirement funds", url: "https://fiqhcouncil.org/zakah-on-retirement-funds/" }
+  islamqa_252545:        { title: "IslamQA: زكاة صندوق التقاعد", url: "https://islamqa.info/ar/answers/252545" }
+  islamqa_505892:        { title: "IslamQA: زكاة العملات الرقمية", url: "https://islamqa.info/ar/answers/505892" }
+  ifg_crypto:            { title: "Islamic Finance Guru: zakat on crypto", url: "https://www.islamicfinanceguru.com/articles/calculate-zakat-on-crypto-bitcoin-cryptocurrency" }
+  islamqa_joint_account: { title: "IslamQA (Mathabah): Zakah on a joint account", url: "https://islamqa.org/hanafi/mathabah/134008/zakah-on-a-joint-account/" }
+  islamqa_170374:        { title: "IslamQA: زكاة الزيتون", url: "https://islamqa.info/ar/170374" }
+  islamqa_302801:        { title: "IslamQA: زكاة الزيتون وتكاليف العصر", url: "https://islamqa.info/ar/answers/302801" }
+  islamqa_149115:        { title: "IslamQA: مقدار زكاة الزروع", url: "https://islamqa.info/ar/answers/149115" }
+  binbaz_8129:           { title: "ابن باز: نصاب الحبوب والثمار", url: "https://binbaz.org.sa/fatwas/8129" }
+  emarat_crops:          { title: "الإمارات اليوم: نصاب الزروع 653 كغ", url: "https://www.emaratalyoum.com" }
+  bukhari_1447:          { title: "صحيح البخاري 1447: ليس فيما دون خمسة أوسق صدقة", url: "https://sunnah.com/bukhari:1447" }
+  bukhari_1454:          { title: "صحيح البخاري 1454: كتاب أبي بكر في الصدقة", url: "https://sunnah.com/bukhari:1454" }
+  bukhari_1464:          { title: "صحيح البخاري 1464: ليس على المسلم في فرسه وغلامه صدقة", url: "https://sunnah.com/bukhari:1464" }
+  bukhari_1483:          { title: "صحيح البخاري 1483: فيما سقت السماء العشر", url: "https://sunnah.com/bukhari:1483" }
+  tirmidhi_623:          { title: "سنن الترمذي 623: زكاة البقر", url: "https://sunnah.com/tirmidhi:623" }
+  nzf_missed:            { title: "NZF: What if I missed a number of years of zakat?", url: "https://nzf.org.uk/knowledge/what-if-i-missed-a-number-of-years-of-zakat" }

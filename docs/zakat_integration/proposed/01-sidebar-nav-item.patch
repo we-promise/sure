@@ -1,0 +1,58 @@
+diff --git a/app/helpers/application_helper.rb b/app/helpers/application_helper.rb
+index a193199..4f2b1dc 100644
+--- a/app/helpers/application_helper.rb
++++ b/app/helpers/application_helper.rb
+@@ -176,6 +176,20 @@ module ApplicationHelper
+     )
+   end
+ 
++  # Zakat is preview-gated and desktop-only for now; the bottom bar has no room.
++  def zakat_nav_item
++    preview_gated_nav_item(
++      {
++        name: t("layouts.application.nav.zakat"),
++        path: zakat_path,
++        icon: "hand-coins",
++        icon_custom: false,
++        active: page_active?(zakat_path),
++        desktop_only: true
++      }
++    )
++  end
++
+   # Wrapper around I18n.l to support custom date formats
+   def format_date(object, format = :default, options = {})
+     date = object.to_date
+diff --git a/app/views/layouts/application.html.erb b/app/views/layouts/application.html.erb
+index a110f2e..9199ed4 100644
+--- a/app/views/layouts/application.html.erb
++++ b/app/views/layouts/application.html.erb
+@@ -15,6 +15,7 @@ else
+     { name: t(".nav.reports"), path: reports_path, icon: "chart-bar", icon_custom: false, active: page_active?(reports_path) },
+     plan_nav_item,
+     portfolio_nav_item,
++    zakat_nav_item,
+     ({ name: t(".nav.assistant"), path: chats_path, icon: "icon-assistant", icon_custom: true, active: page_active?(chats_path), mobile_only: true } if assistant_enabled)
+   ].compact
+ end %>
+diff --git a/config/locales/breadcrumbs/en.yml b/config/locales/breadcrumbs/en.yml
+index 71254d5..31011de 100644
+--- a/config/locales/breadcrumbs/en.yml
++++ b/config/locales/breadcrumbs/en.yml
+@@ -94,3 +94,4 @@ en:
+     users: Users
+     valuations: Valuations
+     vehicles: Vehicles
++    zakat: Zakat
+diff --git a/config/locales/views/layout/en.yml b/config/locales/views/layout/en.yml
+index cc826ba..8b20693 100644
+--- a/config/locales/views/layout/en.yml
++++ b/config/locales/views/layout/en.yml
+@@ -20,6 +20,7 @@ en:
+         reports: Reports
+         goals: Goals
+         transactions: Transactions
++        zakat: Zakat
+     auth:
+       existing_account: Already have an account?
+       no_account: New to %{product_name}?

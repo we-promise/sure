@@ -1,0 +1,65 @@
+<%# Payments toward zakat: transactions marked with the chosen category or
+    tag, plus payments recorded here (cash handed over, paid abroad...). %>
+<% hawl = result.last_completed_hawl || result.current_hawl %>
+<% payments = hawl ? dataset.payment_ledger.between(hawl.started_on, result.as_of) : dataset.payment_ledger.payments.last(5) %>
+<section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3">
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="text-base font-semibold text-primary"><%= t("zakat.payments.title") %></h2>
+    <span class="text-sm font-semibold tabular-nums privacy-sensitive"><%= zakat_money(payments.sum { |p| p.amount || 0 }, result.currency) %></span>
+  </div>
+
+  <% if result.status == :due %>
+    <div class="bg-surface-inset rounded-lg p-3 space-y-2">
+      <div class="flex justify-between text-xs text-secondary">
+        <span><%= t("zakat.payments.progress", paid: zakat_money(result.paid_toward_due, result.currency), due: zakat_money(result.zakat_due, result.currency)) %></span>
+      </div>
+      <% percent = result.zakat_due.positive? ? [ (result.paid_toward_due / result.zakat_due * 100).round, 100 ].min : 0 %>
+      <%= render DS::ProgressRing.new(percent: percent, size: 56, tone: (percent >= 100 ? :success : :warning), label: t("zakat.payments.progress_label")) %>
+    </div>
+  <% end %>
+
+  <% if payments.any? %>
+    <ul class="divide-y divide-subdued text-sm">
+      <% payments.reverse.first(8).each do |payment| %>
+        <li class="flex items-center justify-between gap-3 py-2">
+          <div class="min-w-0">
+            <div class="truncate text-primary"><%= payment.name.presence || t("zakat.payments.sources.#{payment.source}") %></div>
+            <div class="text-xs text-secondary">
+              <%= format_date(payment.date, :long) %>
+              <% if payment.recipient_category %> · <%= t("zakat.recipients.#{payment.recipient_category}") %><% end %>
+            </div>
+          </div>
+          <div class="flex items-center gap-1">
+            <span class="tabular-nums privacy-sensitive"><%= zakat_money(payment.amount, result.currency) %></span>
+            <% if payment.source == "manual" %>
+              <%= render DS::Button.new(variant: :icon, icon: "trash-2", size: :sm, href: zakat_payment_path(payment.id), method: :delete,
+                    confirm: CustomConfirm.for_resource_deletion(t("zakat.payments.payment")), "aria-label": t("zakat.payments.delete")) %>
+            <% end %>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("zakat.payments.empty") %></p>
+  <% end %>
+
+  <% unless dataset.payment_ledger.tracking_transactions? %>
+    <p class="text-xs text-secondary">
+      <%= t("zakat.payments.tracking_hint") %>
+      <%= link_to t("zakat.payments.tracking_link"), zakat_settings_path(anchor: "payments"), class: "underline" %>
+    </p>
+  <% end %>
+
+  <%= render DS::Disclosure.new(title: t("zakat.payments.record")) do %>
+    <%= styled_form_with model: ZakatPayment.new(paid_on: Date.current, currency: result.currency), url: zakat_payments_path, class: "space-y-2 mt-2" do |f| %>
+      <%= f.date_field :paid_on, label: t("zakat.payments.form.paid_on"), required: true, max: Date.current %>
+      <%= f.number_field :amount, label: t("zakat.payments.form.amount", currency: result.currency), required: true, min: 0.01, step: "0.01" %>
+      <%= f.hidden_field :currency %>
+      <%= f.select :recipient_category,
+            ZakatPayment::RECIPIENT_CATEGORIES.map { |key| [ t("zakat.recipients.#{key}"), key ] },
+            { label: t("zakat.payments.form.recipient"), include_blank: t("zakat.payments.form.unspecified") } %>
+      <%= f.text_field :note, label: t("zakat.payments.form.note") %>
+      <%= f.submit t("zakat.payments.form.save") %>
+    <% end %>
+  <% end %>
+</section>

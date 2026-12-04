@@ -1,0 +1,41 @@
+<%# Why the number moved since the user's last visit. %>
+<section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h2 class="text-base font-semibold text-primary"><%= t("zakat.change.title") %></h2>
+    <span class="text-xs text-secondary"><%= t("zakat.change.since", time: time_ago_in_words(change.since)) %></span>
+  </div>
+  <p class="text-sm text-primary">
+    <%= t(change.delta.negative? ? "zakat.change.down" : "zakat.change.up",
+          before: zakat_money(change.previous_total, result.currency),
+          after: zakat_money(change.current_total, result.currency),
+          delta: zakat_money(change.delta.abs, result.currency)) %>
+  </p>
+  <% if change.accounts.any? %>
+    <ul class="divide-y divide-subdued text-sm">
+      <% change.accounts.first(6).each do |moved| %>
+        <li class="flex items-center justify-between gap-3 py-2">
+          <span class="truncate text-primary"><%= moved[:name] || t("zakat.change.removed_account") %></span>
+          <span class="tabular-nums privacy-sensitive <%= moved[:delta].negative? ? "text-destructive" : "text-success" %>">
+            <%= moved[:delta].negative? ? "−" : "+" %><%= zakat_money(moved[:delta].abs, result.currency) %>
+          </span>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+  <% if change.causes.any? %>
+    <ul class="flex flex-wrap gap-2 text-xs text-secondary">
+      <% change.causes.each do |cause| %>
+        <li class="bg-surface-inset rounded-lg px-3 py-1.5">
+          <% if cause[:kind] == "import" %>
+            <%= t("zakat.change.cause_import", label: cause[:label], time: time_ago_in_words(cause[:at])) %>
+          <% else %>
+            <%= t("zakat.change.cause_entries", count: cause[:count], date: cause[:earliest_date] && format_date(cause[:earliest_date], :long)) %>
+          <% end %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+  <% if change.hawl_changed %>
+    <p class="text-xs text-warning"><%= t("zakat.change.hawl_changed") %></p>
+  <% end %>
+</section>

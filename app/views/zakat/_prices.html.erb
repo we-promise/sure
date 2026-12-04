@@ -1,0 +1,41 @@
+<%# Where the nisab comes from: metal, grams, price per gram and its age. %>
+<% nisab = result.nisab %>
+<section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3">
+  <h2 class="text-base font-semibold text-primary"><%= t("zakat.prices.title") %></h2>
+  <% if nisab %>
+    <dl class="grid grid-cols-2 gap-2 text-sm">
+      <div class="bg-surface-inset rounded-lg p-3">
+        <dt class="text-xs text-secondary"><%= t("zakat.prices.basis") %></dt>
+        <dd class="text-primary"><%= profile.rule_for(:nisab_basis).title %></dd>
+        <dd class="mt-1"><%= zakat_rule_link(profile.rule_for(:nisab_basis).id) %></dd>
+      </div>
+      <div class="bg-surface-inset rounded-lg p-3">
+        <dt class="text-xs text-secondary"><%= t("zakat.prices.weight") %></dt>
+        <dd class="text-primary tabular-nums privacy-sensitive"><%= t("zakat.prices.grams", grams: number_with_precision(nisab.grams, precision: 2, strip_insignificant_zeros: true), metal: t("zakat.metals.#{nisab.metal}")) %></dd>
+      </div>
+      <div class="bg-surface-inset rounded-lg p-3">
+        <dt class="text-xs text-secondary"><%= t("zakat.prices.per_gram") %></dt>
+        <dd class="text-primary tabular-nums privacy-sensitive"><%= zakat_money(nisab.price_per_gram.round(4), result.currency) %></dd>
+      </div>
+      <div class="bg-surface-inset rounded-lg p-3">
+        <dt class="text-xs text-secondary"><%= t("zakat.prices.source") %></dt>
+        <dd class="text-primary"><%= t("zakat.prices.sources.#{nisab.source}", default: nisab.source.to_s.titleize) %></dd>
+        <dd class="text-xs <%= nisab.stale? ? "text-warning" : "text-secondary" %>"><%= format_date(nisab.priced_on, :long) %></dd>
+      </div>
+    </dl>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("zakat.prices.missing") %></p>
+  <% end %>
+
+  <%= render DS::Disclosure.new(title: t("zakat.prices.manual")) do %>
+    <p class="text-xs text-secondary mt-2"><%= t("zakat.prices.manual_help", currency: result.currency) %></p>
+    <%= styled_form_with model: ZakatMetalPrice.new(date: Date.current), scope: :zakat_metal_price, url: zakat_metal_prices_path, class: "space-y-2 mt-2" do |f| %>
+      <%= f.select :metal, ZakatMetalPrice::METALS.map { |m| [ t("zakat.metals.#{m}"), m ] }, { label: t("zakat.prices.form.metal") } %>
+      <%= f.date_field :date, label: t("zakat.prices.form.date"), required: true, max: Date.current %>
+      <%= f.number_field :price, label: t("zakat.prices.form.price", currency: result.currency), required: true, min: 0.0001, step: "0.0001" %>
+      <%= f.select :unit, [ [ t("zakat.prices.form.gram"), "gram" ], [ t("zakat.prices.form.ounce"), "ounce" ] ], { label: t("zakat.prices.form.unit") } %>
+      <%= f.select :karat, [ 24, 22, 21, 18 ].map { |k| [ t("zakat.prices.form.karat_value", karat: k), k ] }, { label: t("zakat.prices.form.karat") } %>
+      <%= f.submit t("zakat.prices.form.save") %>
+    <% end %>
+  <% end %>
+</section>

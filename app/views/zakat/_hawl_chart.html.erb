@@ -1,0 +1,36 @@
+<% series = zakat_chart_series(result) %>
+<% markers = zakat_hawl_markers(result) %>
+<%= render DS::Card.new(class: "gap-3") do %>
+  <div class="flex flex-wrap items-start justify-between gap-3">
+    <div>
+      <h2 class="text-base font-medium text-primary"><%= t("zakat.chart.title") %></h2>
+      <p class="text-xs text-secondary"><%= t("zakat.chart.subtitle", method: result.profile.rule_for(:hawl_method).title) %></p>
+    </div>
+    <div class="flex items-center gap-3 text-xs text-secondary">
+      <span class="flex items-center gap-1"><span class="inline-block w-4 border-t-2 border-current text-success"></span><%= t("zakat.chart.wealth") %></span>
+      <span class="flex items-center gap-1"><span class="inline-block w-4 border-t border-dashed border-secondary"></span><%= t("zakat.chart.nisab") %></span>
+    </div>
+  </div>
+  <% if series.size > 1 %>
+    <div data-controller="zakat-hawl-chart"
+         data-zakat-hawl-chart-series-value="<%= series.to_json %>"
+         data-zakat-hawl-chart-hawl-start-value="<%= markers[:start] %>"
+         data-zakat-hawl-chart-hawl-due-value="<%= markers[:due] %>"
+         data-zakat-hawl-chart-start-label-value="<%= t("zakat.chart.start") %>"
+         data-zakat-hawl-chart-due-label-value="<%= t("zakat.chart.due") %>"></div>
+    <p class="sr-only"><%= t("zakat.chart.summary", start: series.first[:date], finish: series.last[:date], wealth: zakat_money(series.last[:wealth], result.currency)) %></p>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("zakat.chart.empty") %></p>
+  <% end %>
+
+  <% if result.events.any? %>
+    <ol class="flex flex-wrap gap-2 text-xs">
+      <% result.events.last(6).each do |event| %>
+        <li class="bg-surface-inset rounded-lg px-3 py-1.5">
+          <span class="font-medium text-primary"><%= t("zakat.events.#{event.kind}") %></span>
+          <span class="text-secondary">· <%= format_date(event.date) %></span>
+        </li>
+      <% end %>
+    </ol>
+  <% end %>
+<% end %>

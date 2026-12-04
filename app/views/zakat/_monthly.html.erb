@@ -1,0 +1,39 @@
+<%# Month by month: wealth against the nisab and what zakat would be if due. %>
+<section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3">
+  <div>
+    <h2 class="text-base font-semibold text-primary"><%= t("zakat.monthly.title") %></h2>
+    <p class="text-xs text-secondary"><%= t("zakat.monthly.subtitle") %></p>
+  </div>
+  <div class="bg-surface-inset rounded-lg overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead class="text-xs text-secondary">
+        <tr>
+          <th scope="col" class="text-start font-medium px-3 py-2"><%= t("zakat.monthly.month") %></th>
+          <th scope="col" class="text-end font-medium px-3 py-2"><%= t("zakat.monthly.wealth") %></th>
+          <th scope="col" class="text-end font-medium px-3 py-2"><%= t("zakat.monthly.nisab") %></th>
+          <th scope="col" class="text-end font-medium px-3 py-2"><%= t("zakat.monthly.zakat_if_due") %></th>
+          <th scope="col" class="text-end font-medium px-3 py-2"><%= t("zakat.monthly.paid") %></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-subdued">
+        <% result.monthly.reverse_each do |month| %>
+          <tr>
+            <th scope="row" class="text-start font-normal px-3 py-2">
+              <span class="text-primary"><%= month[:month].strftime("%B %Y") %></span>
+              <span class="block text-xs text-secondary"><%= zakat_hijri(month[:date]) %></span>
+            </th>
+            <td class="text-end px-3 py-2 tabular-nums privacy-sensitive"><%= zakat_money(month[:wealth], result.currency) %></td>
+            <td class="text-end px-3 py-2 tabular-nums privacy-sensitive text-secondary">
+              <%= zakat_money(month[:nisab], result.currency) %>
+              <% unless month[:above_nisab].nil? %>
+                <%= icon(month[:above_nisab] ? "circle-check" : "circle-minus", size: "xs", color: (month[:above_nisab] ? "success" : "default"), class: "inline ms-1") %>
+              <% end %>
+            </td>
+            <td class="text-end px-3 py-2 tabular-nums privacy-sensitive"><%= zakat_money(month[:zakat_if_due], result.currency) %></td>
+            <td class="text-end px-3 py-2 tabular-nums privacy-sensitive text-secondary"><%= zakat_money(month[:paid], result.currency) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</section>
