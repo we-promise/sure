@@ -33,8 +33,7 @@ module Zakah::NetWealth::MissingRates
       .where(account_id: ids, date: ..through)
       .excluding_pending.excluding_split_parents
       .where("UPPER(entries.currency) <> UPPER(accounts.currency)")
-      .where("NOT #{positive_number(explicit_rate)} AND " \
-             "(NULLIF(BTRIM(#{explicit_rate}), '') IS NOT NULL OR #{no_stored_rate("entries.currency", "entries.date")})")
+      .where(no_usable_rate(explicit_rate, "entries.currency", "entries.date"))
       .group(:account_id).minimum(:date)
   end
 
@@ -76,6 +75,13 @@ module Zakah::NetWealth::MissingRates
     "COALESCE((#{text}) ~ '^ *[0-9]*\\.?[0-9]+ *$' AND (#{text}) !~ '^ *0*\\.?0* *$', FALSE)"
   end
 
+  # SQL: the explicit rate isn't a positive number, and it is set, so it is
+  # used and fails, or it is blank and no stored rate is found either.
+  def self.no_usable_rate(explicit_rate, currency, date)
+    "NOT #{positive_number(explicit_rate)} AND " \
+      "(NULLIF(BTRIM(#{explicit_rate}), '') IS NOT NULL OR #{no_stored_rate(currency, date)})"
+  end
+
   # SQL: no rate is stored from the record's currency into its account's on
   # its date or up to LOOKBACK_DAYS before.
   def self.no_stored_rate(currency, date)
@@ -89,5 +95,5 @@ module Zakah::NetWealth::MissingRates
       )
     SQL
   end
-  private_class_method :entries_since, :trades_since, :prices_since, :positive_number, :no_stored_rate
+  private_class_method :entries_since, :trades_since, :prices_since, :no_usable_rate, :positive_number, :no_stored_rate
 end

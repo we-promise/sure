@@ -4,22 +4,24 @@
 class Zakah::Rates
   LOOKBACK_DAYS = ExchangeRate::NEAREST_RATE_LOOKBACK_DAYS
   Rate = Data.define(:rate)
+  # One row per window: the pair and the dates whose rates are loaded.
+  WINDOWS_JOIN = <<~SQL.squish
+    JOIN unnest(ARRAY[:from]::text[], ARRAY[:to]::text[], ARRAY[:first]::date[], ARRAY[:last]::date[])
+      rate_windows (from_currency, to_currency, first_date, last_date)
+      ON exchange_rates.from_currency = rate_windows.from_currency
+      AND exchange_rates.to_currency = rate_windows.to_currency
+      AND exchange_rates.date BETWEEN rate_windows.first_date AND rate_windows.last_date
+  SQL
 
   # windows: currency pair => date ranges in which the pair is looked up.
   def self.load(windows)
-    values = normalized_windows(windows).flat_map do |(from, to), dates|
-      merge_windows(dates).map do |window|
-        ExchangeRate.sanitize_sql_array([ "(?, ?, ?::date, ?::date)", from, to, window.begin, window.end ])
-      end
+    bounds = normalized_windows(windows).flat_map do |(from, to), dates|
+      merge_windows(dates).map { |window| [ from, to, window.begin, window.end ] }
     end
-    return new([]) if values.empty?
+    return new([]) if bounds.empty?
 
-    join = <<~SQL.squish
-      JOIN (VALUES #{values.join(", ")}) rate_windows (from_currency, to_currency, first_date, last_date)
-        ON exchange_rates.from_currency = rate_windows.from_currency
-        AND exchange_rates.to_currency = rate_windows.to_currency
-        AND exchange_rates.date BETWEEN rate_windows.first_date AND rate_windows.last_date
-    SQL
+    from, to, first, last = bounds.transpose
+    join = ExchangeRate.sanitize_sql_array([ WINDOWS_JOIN, { from: from, to: to, first: first, last: last } ])
     rows = ExchangeRate.joins(join).where("exchange_rates.rate > 0")
       .order(:date)
       .pluck(:from_currency, :to_currency, :date, :rate)
