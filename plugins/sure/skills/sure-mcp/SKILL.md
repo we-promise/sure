@@ -20,9 +20,14 @@ For first-time setup, use the shared starting-point instructions in
 (see the `sure-get-started` skill); they cover connecting over MCP or
 `sure-cli`, the permission limits and a first read-only check.
 
-Endpoint: `POST /mcp` on the Sure host. This plugin's `.mcp.json` defaults
-to `http://localhost:3000/mcp`; set `SURE_URL` (no trailing slash) to point
-at a remote instance (Claude Code expands `${SURE_URL:-http://localhost:3000}/mcp`).
+The plugin defaults to `http://localhost:3000/mcp`. For a custom instance:
+
+- **Codex:** run `codex mcp add sure --url https://sure.example.com/mcp`
+  with the full MCP endpoint. Codex uses this server entry in place of
+  the bundled default. If Codex does not start OAuth automatically, run
+  `codex mcp login sure`.
+- **Claude Code:** set `SURE_URL` to the instance URL without a trailing
+  slash before starting Claude Code. The plugin appends `/mcp`.
 
 - **OAuth (recommended):** clients discover
   `/.well-known/oauth-protected-resource`, register with `POST /register`,

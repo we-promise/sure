@@ -8,9 +8,14 @@ It is plain text with one placeholder, `{{base_url}}`, so the same wording serve
 
 | Consumer | How it uses the file |
 |----------|----------------------|
-| Plugin skills (`plugins/sure`) | A copy ships at `plugins/sure/skills/sure-get-started/starting-point.md`. The `sure-get-started` skill, and pointers in `sure-mcp`, `sure-api` and `sure-self-host`, tell the agent to read that bundled file and replace `{{base_url}}` with the user's instance URL (`http://localhost:3000` by default, or `SURE_URL` when set for the plugin MCP config). |
+| Plugin skills (`plugins/sure`) | A copy ships at `plugins/sure/skills/sure-get-started/starting-point.md`. The skills tell the agent to replace `{{base_url}}` with the user's instance URL (`http://localhost:3000` for a default local install). See [Agent skills](../../README.md#agent-skills) for the MCP URL settings in each client. |
 | Onboarding Tools/AI step ("Bring your own AI agent" textarea) | Read the file and substitute `base_url`; see below. |
 | End-to-end tests | Render the file for the test instance and assert on the result, for example that `{{base_url}}` is gone and `/mcp` answers. |
+
+Sure's built-in Assistant also offers the Codex plugin's three example questions in an empty chat. Selecting one fills
+the composer with an editable prompt. The Docker prompt asks for steps from the official hosting guide, the grocery
+prompt includes the previous calendar month's dates, and the Uber prompt asks for a rule preview before any changes.
+The English wording lives in `config/locales/views/chats/en.yml`.
 
 ## Rendering it in Rails
 

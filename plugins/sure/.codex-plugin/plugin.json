@@ -19,7 +19,7 @@
     "agent-skills"
   ],
   "skills": "./skills/",
-  "mcpServers": "./.mcp.json",
+  "mcpServers": "./.mcp.codex.json",
   "interface": {
     "displayName": "Sure",
     "shortDescription": "Personal finance, self-hosted",
