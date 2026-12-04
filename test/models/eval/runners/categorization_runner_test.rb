@@ -209,4 +209,61 @@ class Eval::Runners::CategorizationRunnerTest < ActiveSupport::TestCase
     assert_not error_result.correct
     assert_includes error_result.actual_output["error"], "API Error"
   end
+
+  test "partial failure during batch recording does not double-record samples" do
+    dataset = Eval::Dataset.create!(
+      name: "test_cat_partial_#{SecureRandom.hex(4)}",
+      eval_type: "categorization",
+      version: "1.0"
+    )
+
+    samples = (1..3).map do |i|
+      dataset.samples.create!(
+        input_data: { "id" => "txn_#{i}", "amount" => 10, "classification" => "expense", "description" => "Store #{i}" },
+        expected_output: { "category_name" => "Food & Drink" },
+        context_data: { "categories" => @categories },
+        difficulty: "easy"
+      )
+    end
+
+    eval_run = Eval::Run.create!(
+      dataset: dataset,
+      provider: "openai",
+      model: "gpt-4.1",
+      name: "test_partial",
+      provider_config: { "access_token" => "test-token", "json_mode" => "strict" },
+      status: "pending"
+    )
+
+    mock_response = provider_success_response(
+      samples.map { |s| Provider::LlmConcept::AutoCategorization.new(transaction_id: s.id, category_name: "Food & Drink") }
+    )
+    Provider::Openai.any_instance.stubs(:auto_categorize).returns(mock_response)
+
+    # Make persisting the second sample's real result raise, as a DB error would.
+    runner = Eval::Runners::CategorizationRunner.new(eval_run)
+    original_record_result = runner.method(:record_result)
+    calls = 0
+    runner.define_singleton_method(:record_result) do |**kwargs|
+      calls += 1
+      raise StandardError, "simulated DB failure" if calls == 2
+      original_record_result.call(**kwargs)
+    end
+
+    result = runner.run
+
+    # The first sample keeps exactly one real result; it must NOT also gain an
+    # error row. Samples 2 and 3 each get exactly one error result.
+    s1_rows = result.results.where(eval_sample_id: samples[0].id)
+    assert_equal 1, s1_rows.count
+    assert s1_rows.first.correct
+
+    [samples[1], samples[2]].each do |sample|
+      rows = result.results.where(eval_sample_id: sample.id)
+      assert_equal 1, rows.count
+      assert_not rows.first.correct
+      assert_includes rows.first.actual_output["error"], "simulated DB failure"
+    end
+  end
+
 end
