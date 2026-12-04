@@ -7,6 +7,8 @@ vi:
       advanced_section_title: Nâng cao
       ai_prompts_label: Câu lệnh AI
       auto_matches_label: Tự động khớp lệnh chuyển khoản
+      classifier_label: Bộ phân loại
+      background_jobs_label: Tác vụ nền
       api_key_label: Khóa API
       payment_label: Thanh toán
       categories_label: Danh mục
@@ -24,10 +26,12 @@ vi:
       profile_label: Thông tin hồ sơ
       recurring_transactions_label: Định kỳ
       rules_label: Quy tắc
+      mcp_label: MCP
       security_label: Bảo mật
       self_hosting_label: Tự lưu trữ
       sso_providers_label: Nhà cung cấp SSO
       statement_vault_label: Kho sao kê
+      system_health_label: Sức khỏe hệ thống
       tags_label: Nhãn
       transactions_section_title: Giao dịch
       users_label: Người dùng
@@ -36,6 +40,11 @@ vi:
       appearance_label: Giao diện
       bank_sync_label: Đồng bộ ngân hàng
       debug_label: Gỡ lỗi
+    settings_search:
+      aria_label: Tìm cài đặt
+      no_results: Không có cài đặt nào khớp tìm kiếm của bạn.
+      placeholder: Tìm cài đặt
+      results_label: Cài đặt khớp
     settings_nav_link_large:
       next: Tiếp theo
       previous: Quay lại

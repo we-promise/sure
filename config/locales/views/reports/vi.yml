@@ -6,11 +6,25 @@ vi:
       subtitle: Thông tin chi tiết toàn diện về sức khỏe tài chính của bạn
       export: Xuất CSV
       print_report: In báo cáo
+      tag_filter:
+        all: Tất cả nhãn
+        selected:
+          one: "%{count} nhãn"
+          other: "%{count} nhãn"
+        search: Tìm nhãn
+        apply: Áp dụng
+      section_aria: "Mục %{title}. Nhấn Enter hoặc Space để nắm để sắp xếp lại, rồi dùng phím mũi tên để di chuyển."
+      sections_aria: Các mục báo cáo
+      built_at: Cập nhật %{time} trước
+      updating: đang cập nhật trong nền
+      refresh: Làm mới
       periods:
         monthly: Hàng tháng
         quarterly: Hàng quý
         ytd: Từ đầu năm
         last_6_months: 6 Tháng Qua
+        last_12_months: 12 tháng qua
+        all_time: Mọi thời gian
         custom: Khoảng tùy chỉnh
       date_range:
         from: Từ
@@ -18,12 +32,15 @@ vi:
       showing_period: "Hiển thị dữ liệu từ %{start} đến %{end}"
       previous_period: "Kỳ trước"
       next_period: "Kỳ tiếp"
+      shortcut_hint: "%{action} (%{key})"
       today: "Hôm nay"
       period_label:
         quarterly: "Q%{quarter} %{year}"
         ytd: "Từ đầu năm %{year}"
         past_year: "%{year}"
         last_6_months: "%{start} – %{end}"
+        last_12_months: "%{start} – %{end}"
+        all_time: "%{start} – %{end}"
       period_picker:
         quarter: "Q%{quarter} %{year}"
         ytd: "Từ đầu năm %{year}"
@@ -56,6 +73,25 @@ vi:
         over: Vượt ngân sách
     trends:
       title: Xu hướng & Thông tin
+      category_trend:
+        title: Xu hướng danh mục
+        subtitle: Tổng hàng tháng hoặc hàng năm cho các danh mục đã chọn, ròng hoàn tiền.
+        filtered_by_tags: Lọc theo nhãn
+        select: Chọn danh mục
+        selected:
+          one: "%{count} danh mục"
+          other: "%{count} danh mục"
+        search: Tìm danh mục
+        apply: Áp dụng
+        clear: Xóa
+        month: Tháng
+        year: Năm
+        granularity_aria: Độ chi tiết xu hướng
+        data_table: Hiện bảng dữ liệu
+        data_table_caption: Giá trị xu hướng theo kỳ
+        data_table_period: Kỳ
+        no_data: Chọn kỳ dài hơn để xem xu hướng.
+        prompt: Chọn danh mục để xem xu hướng của chúng.
       monthly_breakdown: Phân tích hàng tháng
       month: Tháng
       income: Thu nhập
@@ -83,6 +119,14 @@ vi:
       description: Bắt đầu theo dõi tài chính bằng cách thêm giao dịch hoặc kết nối tài khoản để xem báo cáo toàn diện
       add_transaction: Thêm giao dịch
       add_account: Thêm tài khoản
+    biggest_expenses:
+      title: Chi tiêu lớn nhất
+      one_time: Một lần
+      limit_aria: Số chi tiêu để hiển thị
+      table:
+        name: Tên
+        category: Danh mục
+        amount: Số tiền
     transactions_breakdown:
       title: Phân tích hoạt động
       no_transactions: Không tìm thấy hoạt động cho kỳ và bộ lọc đã chọn
@@ -136,10 +180,39 @@ vi:
       total_liabilities: Nợ
       no_assets: Không có tài sản
       no_liabilities: Không có nợ
+    spending_vs_normal:
+      title: Chi tiêu so với bình thường
+      summary_html: "Đã chi %{total} trong kỳ này. Bình thường cho một kỳ dài thế này là %{normal}, dựa trên %{baseline_start} tới %{baseline_end}."
+      summary_so_far_html: "Đã chi %{total} tới nay. Bình thường cho chừng này ngày là %{normal}, dựa trên %{baseline_start} tới %{baseline_end}."
+      no_history_html: "Đã chi %{total} trong kỳ này. Chưa có đủ lịch sử trước đó để nói cái gì là bình thường."
+      no_history_short: Chưa có đủ lịch sử trước đó để so sánh.
+      no_spending: Không có chi tiêu trong kỳ này.
+      no_changes: Chi tiêu khớp bình thường trong mọi danh mục.
+      treemap_title: Nó đi đâu
+      changes_title: Cái gì thay đổi
+      direct: "%{category} (không có danh mục con)"
+      tooltip:
+        path: "%{parent} › %{category}"
+        total: "%{category}: %{amount}"
+        normal: "Bình thường: %{amount}"
+        more: "Nhiều hơn bình thường %{amount} (%{percent})"
+        less: "Ít hơn bình thường %{amount} (%{percent})"
+        more_no_percent: "Nhiều hơn bình thường %{amount}"
+        less_no_percent: "Ít hơn bình thường %{amount}"
+        no_normal: Không có lịch sử trước đó để so sánh
+        open: Chọn để xem các giao dịch này
+      legend:
+        less: Ít hơn 50–100%
+        slightly_less: Ít hơn 15–50%
+        normal: Khoảng bình thường
+        slightly_more: Nhiều hơn 15–50%
+        more: Nhiều hơn 50–100%
+        much_more: Nhiều hơn 100%+
     investment_performance:
       title: Hiệu suất đầu tư
       portfolio_value: Giá trị danh mục
       total_return: Tổng lợi nhuận
+      period_return: Lợi nhuận kỳ
       contributions: Đóng góp trong kỳ
       withdrawals: Rút tiền trong kỳ
       top_holdings: Danh mục nắm giữ hàng đầu
@@ -153,6 +226,9 @@ vi:
       realized_gains: Lợi nhuận đã thực hiện
       total_gains: Tổng lợi nhuận
       taxable_realized_note: Các khoản lợi nhuận này có thể phải chịu thuế
+      unconverted_note:
+        one: "%{count} lãi không được bao gồm: không có tỷ giá sang %{currency}"
+        other: "%{count} lãi không được bao gồm: không có tỷ giá sang %{currency}"
       no_data: "-"
       view_details: Xem chi tiết
       holdings_count:
@@ -217,6 +293,7 @@ vi:
         title: Đầu tư
         portfolio_value: Giá trị danh mục
         total_return: Tổng lợi nhuận
+        period_return: Lợi nhuận kỳ
         contributions: Đóng góp
         withdrawals: Rút tiền
         this_period: kỳ này
@@ -233,3 +310,11 @@ vi:
         amount: Số tiền
         percent: "%"
         more_categories: "+ %{count} danh mục khác"
+      biggest_expenses:
+        title: Chi tiêu lớn nhất
+        date: Ngày
+        name: Tên
+        category: Danh mục
+        account: Tài khoản
+        amount: Số tiền
+        one_time: Một lần

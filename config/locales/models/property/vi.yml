@@ -1,0 +1,12 @@
+---
+vi:
+  activerecord:
+    attributes:
+      property:
+        cost_tag: Nhãn chi phí
+    errors:
+      models:
+        property:
+          attributes:
+            cost_tag:
+              other_family: phải là một trong các nhãn của chính bạn

@@ -1,0 +1,9 @@
+---
+vi:
+  activerecord:
+    errors:
+      models:
+        invitation:
+          attributes:
+            email:
+              own_email: "không thể là địa chỉ email của chính bạn"

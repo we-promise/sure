@@ -1,0 +1,36 @@
+vi:
+  web_push:
+    title: Thông báo trình duyệt
+    description: Nhận thông tin ưu tiên cao mới trên trình duyệt hoặc ứng dụng đã cài này. Thông báo ẩn chi tiết tài chính trên màn hình khóa của bạn.
+    enable: Bật thiết bị này
+    disable: Tắt thiết bị này
+    test: Kiểm tra thiết bị này
+    preview: Xem trước
+    session_notice: Thông báo dừng khi bạn đăng xuất hoặc phiên hết hạn sau 30 ngày không hoạt động. Mở Sure thường xuyên để giữ phiên hoạt động.
+    ios_guidance: Trên iPhone hoặc iPad, mở Sure trong Safari, chọn Chia sẻ → Thêm vào Màn hình chính, rồi bật thông báo từ ứng dụng đã cài. Yêu cầu iOS hoặc iPadOS 16.4 trở lên.
+    notification:
+      body: Một cảnh báo tài chính mới khả dụng. Mở Sure để xem lại.
+      test_body: Thông báo kiểm tra của bạn đã đến. Mở Sure để tiếp tục.
+    status:
+      checking: Đang kiểm tra thiết bị này…
+      enabled: Thông báo đã bật cho thiết bị và phiên này.
+      disabled: Thông báo đã tắt cho thiết bị này.
+      denied: Thông báo bị chặn trong cài đặt trình duyệt. Cho phép chúng ở đó, rồi bật lại thiết bị này.
+      unsupported: Trình duyệt này không hỗ trợ thông báo. Dùng trình duyệt tương thích hoặc ứng dụng đã cài qua HTTPS.
+      unconfigured: Thông báo trình duyệt chưa được cấu hình trên máy chủ này.
+      queued: Đã xếp hàng kiểm tra. Đang đợi dịch vụ đẩy chấp nhận nó.
+      accepted: Dịch vụ đẩy đã chấp nhận. Kiểm tra thiết bị này để thấy thông báo; chấp nhận không xác nhận nó đã hiển thị.
+      skipped: Kiểm tra bị bỏ qua vì phiên hoặc quyền xem trước này đã thay đổi, hoặc kiểm tra hết hạn. Bật thiết bị này và thử lại.
+      rejected: Dịch vụ đẩy từ chối kiểm tra này. Tắt thiết bị này, rồi bật lại.
+      failed: Không thể gửi kiểm tra. Thử lại sau.
+      enqueue_failed: Không thể xếp hàng kiểm tra. Thử lại sau.
+      pending: Kiểm tra đang xếp hàng hoặc thử lại. Việc gửi có thể mất một lúc.
+      expired: Kiểm tra vẫn đang xếp hàng. Kiểm tra worker nền hoặc thử kiểm tra khác sau.
+    errors:
+      registration: Không thể đăng ký thiết bị này. Thử tắt nó, rồi bật lại.
+      preview: Bật tính năng xem trước trước khi dùng thông báo trình duyệt.
+      unconfigured: Thông báo trình duyệt chưa được cấu hình trên máy chủ này.
+      rate_limited: Quá nhiều yêu cầu thông báo. Đợi một phút, rồi thử lại.
+      enqueue: Không thể xếp hàng thông báo kiểm tra. Thử lại sau.
+      request: Không thể cập nhật thông báo trình duyệt. Kiểm tra kết nối và thử lại.
+      permission: Quyền thông báo chưa được cấp.

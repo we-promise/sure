@@ -15,6 +15,9 @@ vi:
       brokerage:
         short: Brokerage
         long: Brokerage
+      cash_management:
+        short: CMA
+        long: Tài khoản quản lý tiền mặt
       401k:
         short: 401(k)
         long: 401(k)
@@ -119,6 +122,9 @@ vi:
       life_insurance:
         short: Bảo hiểm nhân thọ
         long: Bảo hiểm nhân thọ
+      epf:
+        short: EPF
+        long: Quỹ dự phòng nhân viên
       ppf:
         short: PPF
         long: Quỹ tiết kiệm công cộng
@@ -192,5 +198,7 @@ vi:
     value_tooltip:
       cash: Tiền mặt
       holdings: Danh mục nắm giữ
+      projected: Số dư dự phóng
+      scheduled: Đã lên lịch
       total: Số dư danh mục
       total_value_tooltip: Tổng số dư danh mục là tổng tiền mặt tại sàn giao dịch (có sẵn để giao dịch) và giá trị thị trường hiện tại của các tài sản nắm giữ.

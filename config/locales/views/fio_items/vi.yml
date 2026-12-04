@@ -1,0 +1,141 @@
+---
+vi:
+  providers:
+    fio:
+      name: Fio banka
+      description: Đồng bộ tài khoản Fio banka bằng token API chỉ đọc
+  family:
+    fio:
+      create_fio_item:
+        default_name: Kết nối Fio banka
+  fio_item:
+    errors:
+      account_processing_failed: Không thể đồng bộ tài khoản Fio
+      account_mismatch: Token này thuộc về tài khoản Fio khác với tài khoản kết nối này đang đồng bộ. Thêm nó thành kết nối riêng thay thế.
+      account_sync_schedule_failed: Không thể lên lịch đồng bộ tài khoản Fio
+      statement_too_large: Sao kê có nhiều giao dịch hơn Fio phục vụ trong một yêu cầu. Dời ngày bắt đầu đồng bộ về sau và đồng bộ lại.
+      statement_fetch_failed: Không thể lấy sao kê từ Fio
+      history_locked: Fio từ chối kỳ sao kê này. Mở khóa toàn bộ lịch sử của tài khoản trong ngân hàng trực tuyến tại Cài đặt → API, rồi đồng bộ lại trong vòng 10 phút.
+      sync_failed: Không thể đồng bộ kết nối Fio
+    sync:
+      status:
+        importing: Đang nhập sao kê từ Fio...
+        checking_setup: Đang kiểm tra cấu hình tài khoản...
+        needs_setup:
+          one: 1 tài khoản cần thiết lập...
+          other: "%{count} tài khoản cần thiết lập..."
+        processing: Đang xử lý giao dịch...
+        calculating: Đang tính số dư...
+    sync_status:
+      no_accounts: Chưa tìm thấy tài khoản nào
+      all_synced:
+        one: Đã đồng bộ 1 tài khoản
+        other: "Đã đồng bộ %{count} tài khoản"
+      partial: "Đã đồng bộ %{linked}, %{unlinked} cần thiết lập"
+  fio_items:
+    account_types:
+      depository: Tài khoản hiện tại hoặc tiết kiệm
+      loan: Khoản vay, thế chấp hoặc thấu chi
+    provider_panel:
+      default_connection_name: Kết nối Fio banka
+      add_connection: Thêm kết nối Fio banka
+      update_connection: Cập nhật kết nối
+      connection_name_label: Tên kết nối
+      connection_name_placeholder: Tài khoản Fio của tôi
+      token_label: Token API (chỉ đọc)
+      token_placeholder: Dán token 64 ký tự
+      keep_token_placeholder: Để trống để giữ token hiện tại
+      sync_start_date_label: Nhập giao dịch từ
+      sync_start_date_hint: Fio phục vụ 90 ngày qua mà không cần ủy quyền thêm. Với dữ liệu cũ hơn, mở khóa toàn bộ lịch sử của tài khoản trong ngân hàng trực tuyến tại Cài đặt → API (biểu tượng ổ khóa) — điều đó mở một cửa sổ 10 phút — và đồng bộ trong cửa sổ đó.
+      one_account_notice: Một token tới được một tài khoản Fio, nên thêm một kết nối cho mỗi tài khoản bạn muốn theo dõi. Một token có thể được dùng mỗi 30 giây một lần; lần đồng bộ đến sớm hơn sẽ được lần tiếp theo lấy.
+      connected_account: Tài khoản đã kết nối
+      no_account_yet: Chưa có tài khoản — lần đồng bộ đầu tiên phát hiện tài khoản token này tới được.
+      account_needs_setup: Chưa liên kết tới tài khoản Sure.
+      requires_update: Cần token mới
+      requires_update_notice: Fio đã từ chối token này. Token có hiệu lực tối đa 180 ngày trừ khi chúng được tự gia hạn mỗi lần đăng nhập ngân hàng, nên tạo token chỉ đọc mới tại Cài đặt → API và dán vào bên dưới.
+      last_synced: Đã đồng bộ %{timestamp} trước
+      never_synced: Chưa đồng bộ bao giờ
+      syncing: Đang đồng bộ...
+      sync: Đồng bộ
+      setup_accounts: Thiết lập tài khoản
+      disconnect: Ngắt kết nối
+      disconnect_confirm: "Bạn có chắc muốn ngắt kết nối %{name}?"
+    create:
+      success: Đã lưu kết nối Fio banka.
+      token_required: Dán token API từ ngân hàng trực tuyến Fio.
+    update:
+      success: Đã cập nhật kết nối Fio banka.
+    destroy:
+      success: Đã lên lịch xóa kết nối Fio banka.
+      unlink_failed: Không thể ngắt kết nối Fio banka
+    select_accounts:
+      title: Liên kết tài khoản Fio của bạn
+      description: Token này tới được một tài khoản. Chọn cách nó được theo dõi trong Sure.
+      account_type_label: Loại tài khoản
+      awaiting_first_sync: Fio chưa báo cáo tài khoản cho token này. Chạy đồng bộ và quay lại.
+      already_linked: Tài khoản của kết nối này đã liên kết tới tài khoản Sure.
+      sync_now: Đồng bộ ngay
+      no_credentials_configured: Hãy cấu hình Fio banka trong cài đặt nhà cung cấp trước.
+      cancel: Hủy
+      link_account: Liên kết tài khoản
+    link_accounts:
+      success: "Đã liên kết tài khoản Fio của bạn với %{account_name}."
+      no_account_found: Không tìm thấy tài khoản Fio chưa liên kết cho kết nối này.
+      no_credentials_configured: Hãy cấu hình Fio banka trong cài đặt nhà cung cấp trước.
+      unsupported_account_type: Fio không hỗ trợ loại tài khoản đó.
+      link_failed: Không thể liên kết tài khoản.
+    select_existing_account:
+      title: "Liên kết tài khoản Fio với %{account_name}"
+      description: Kết nối tài khoản token này tới được với tài khoản bạn đã chọn.
+      awaiting_first_sync: Fio chưa báo cáo tài khoản cho token này. Chạy đồng bộ và quay lại.
+      already_linked: Tài khoản của kết nối này đã liên kết tới tài khoản Sure.
+      sync_now: Đồng bộ ngay
+      no_credentials_configured: Hãy cấu hình Fio banka trong cài đặt nhà cung cấp trước.
+      account_already_linked: Tài khoản này đã liên kết với một nhà cung cấp.
+      cancel: Hủy
+      link_account: Liên kết tài khoản
+    link_existing_account:
+      success: "Đã liên kết tài khoản Fio của bạn với %{account_name}."
+      account_already_linked: Tài khoản này đã liên kết với một nhà cung cấp.
+      fio_account_already_linked: Tài khoản Fio này đã được liên kết.
+      no_account_selected: Không có tài khoản Fio nào khả dụng để liên kết.
+      unsupported_account_type: Fio chỉ đồng bộ được tài khoản tiền mặt và khoản vay.
+    setup_accounts:
+      title: Liên kết tài khoản Fio của bạn
+      subtitle: Chọn cách tài khoản token này tới được xuất hiện trong Sure.
+      choose_account_type: Chọn loại tài khoản
+      choose_account_type_description: Bỏ qua nó nếu bạn không muốn theo dõi tài khoản này.
+      account_type_label: Loại tài khoản
+      account_types:
+        skip: Bỏ qua
+      create_account: Tạo tài khoản
+      awaiting_first_sync: Chưa tìm thấy tài khoản nào
+      awaiting_first_sync_description: Fio chỉ báo cáo tài khoản trong sao kê, nên nó xuất hiện sau lần đồng bộ thành công đầu tiên.
+      sync_now: Đồng bộ ngay
+      nothing_to_setup: Không có gì để thiết lập
+      account_already_handled: Tài khoản của kết nối này đã được liên kết hoặc bỏ qua.
+      close: Đóng
+      cancel: Hủy
+    complete_account_setup:
+      success: "Đã tạo %{account_name}."
+      skipped: Tài khoản Fio đã bị bỏ qua.
+      no_account: Không có tài khoản Fio nào cần thiết lập.
+      unsupported_account_type: Fio không hỗ trợ loại tài khoản đó.
+      creation_failed: Không thể tạo tài khoản Sure.
+    fio_item:
+      deletion_in_progress: Đang xóa
+      syncing: Đang đồng bộ
+      requires_update: Cần token mới
+      error: Lỗi
+      status_with_summary: "Đã đồng bộ %{timestamp} trước · %{summary}"
+      status_never: Chưa đồng bộ bao giờ
+      delete: Xóa
+      requires_update_title: Cần token mới
+      requires_update_description: Fio đã từ chối token cho kết nối này. Tạo token chỉ đọc mới tại Cài đặt → API trong ngân hàng trực tuyến.
+      update_token: Cập nhật token
+      setup_needed: Cần thiết lập tài khoản
+      setup_description: Tài khoản token này tới được chưa liên kết tới tài khoản Sure.
+      setup_action: Thiết lập tài khoản
+      no_accounts_title: Chưa nhập tài khoản nào
+      no_accounts_description: Fio chỉ báo cáo tài khoản trong sao kê, nên nó xuất hiện sau lần đồng bộ thành công đầu tiên.
+      sync_now: Đồng bộ ngay

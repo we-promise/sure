@@ -11,8 +11,12 @@ vi:
       mileage_unit: Đơn vị
       model: Mẫu xe
       model_placeholder: Camry
+      purchase_date: Ngày mua
+      purchase_price: Giá mua
       year: Năm sản xuất
       year_placeholder: '2023'
+      mileage_unit_kilometers: Kilômét
+      mileage_unit_miles: Dặm
     new:
       title: Nhập thông tin xe
     overview:

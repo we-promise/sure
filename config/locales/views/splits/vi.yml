@@ -15,6 +15,9 @@ vi:
       amount_label: Số tiền
       category_label: Danh mục
       uncategorized: "(chưa phân loại)"
+      merchant_label: Nhà cung cấp
+      no_merchant: "(nhà cung cấp của giao dịch)"
+      tags_label: Nhãn
       original_name: "Tên:"
       original_date: "Ngày:"
       original_amount: "Số tiền"
@@ -38,6 +41,7 @@ vi:
       description: Chỉnh sửa các mục đã chia cho giao dịch này.
       submit: Cập nhật phần chia
       not_split: Giao dịch này chưa được chia nhỏ.
+      part_transferred: Một phần của khoản chia này được liên kết dạng chuyển khoản. Xóa chuyển khoản đó trước khi bạn sửa hoặc hủy chia khoản chia.
     update:
       success: Phần chia đã được cập nhật thành công
     child:

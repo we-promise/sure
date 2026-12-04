@@ -7,8 +7,33 @@ vi:
       joined_household: Bạn đã tham gia hộ gia đình.
       message: "%{inviter} đã mời bạn tham gia với tư cách %{role}."
       title: Tham gia %{family}
+    bulk_create:
+      download: Tải báo cáo
+      errors:
+        email_not_queued: Lời mời đã lưu, nhưng email không xếp hàng được. Xóa nó và thử lại.
+        processing_failed: Lời mời không xử lý được. Kiểm tra lời mời đang chờ hiện có trước khi thử lại.
+      invalid_role: Lời mời hàng loạt chỉ gửi được cho thành viên và khách.
+      invite_more: Mời thêm
+      no_emails: Nhập ít nhất một địa chỉ email.
+      status:
+        invalid: Không mời được
+        link_only: Sẵn sàng chia sẻ
+        sent: Đã gửi lời mời
+      summary: "%{sent} đã gửi, %{link_only} sẵn sàng chia sẻ, %{invalid} thất bại."
+      title: Kết quả lời mời
+      too_many: Bạn có thể mời tối đa %{max} người một lúc. Vui lòng gửi ít hơn.
+    bulk_new:
+      emails_label: Địa chỉ email
+      emails_placeholder: Nhập địa chỉ email phân tách bằng dấu phẩy hoặc dòng mới
+      role_guest: Khách
+      role_label: Vai trò
+      role_member: Thành viên
+      submit: Gửi lời mời
+      subtitle: Mời nhiều người tham gia tài khoản %{moniker} của bạn trên %{product_name}
+      title: Mời nhiều người
     create:
       failure: Không thể gửi lời mời
+      own_email: "Bạn không thể mời chính mình."
       success: Lời mời đã được gửi thành công
     destroy:
       failure: Đã xảy ra sự cố khi xóa lời mời.

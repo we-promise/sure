@@ -1,0 +1,15 @@
+---
+vi:
+  activerecord:
+    attributes:
+      # How the account form names the vehicle's field in its error messages.
+      account/accountable:
+        purchase_date: Ngày mua
+      vehicle:
+        purchase_date: Ngày mua
+    errors:
+      models:
+        vehicle:
+          attributes:
+            purchase_date:
+              must_precede_entries: phải trước giao dịch sớm nhất của tài khoản

@@ -16,7 +16,9 @@ vi:
     budgets: Ngân sách
     categories: Danh mục
     categorize: Phân loại
+    changelog: Có gì mới
     chats: Trò chuyện
+    classifier: Bộ phân loại
     coinbase_items: Coinbase
     coinstats_items: CoinStats
     credit_cards: Thẻ tín dụng
@@ -29,6 +31,7 @@ vi:
     exports: Xuất dữ liệu
     family_exports: Xuất dữ liệu
     family_merchants: Nhà cung cấp
+    feedback: Phản hồi
     guides: Hướng dẫn
     holdings: Danh mục nắm giữ
     home: Trang chủ
@@ -46,10 +49,12 @@ vi:
     llm_usages: Sử dụng LLM
     loans: Khoản vay
     lunchflow_items: Lunch Flow
+    mcp: Máy chủ MCP
     merchants: Nhà cung cấp
     mercury_items: Mercury
     messages: Tin nhắn
     mfa: Xác thực hai yếu tố
+    monobank_items: Monobank
     oidc_accounts: Tài khoản SSO
     onboardings: Khởi đầu
     other_assets: Tài sản khác
@@ -57,12 +62,15 @@ vi:
     payments: Thanh toán
     pending_duplicate_merges: Xem xét trùng lặp
     plaid_items: Plaid
+    plan: Gói
+    portfolio: Danh mục đầu tư
     preferences: Tùy chọn
     profile: Thông tin hồ sơ
     profiles: Thông tin hồ sơ
     properties: Bất động sản
     providers: Nhà cung cấp dịch vụ
     recurring_transactions: Định kỳ
+    redbark_items: Redbark
     registrations: Đăng ký
     reports: Báo cáo
     rules: Quy tắc
@@ -77,6 +85,7 @@ vi:
     sso_identities: Kết nối SSO
     sso_providers: Nhà cung cấp SSO
     subscriptions: Gói đăng ký
+    system_health: Sức khỏe hệ thống
     tags: Nhãn
     trades: Giao dịch chứng khoán
     transactions: Giao dịch

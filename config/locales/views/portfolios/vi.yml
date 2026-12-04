@@ -1,0 +1,36 @@
+---
+vi:
+  portfolios:
+    empty_state:
+      add_account: Thêm tài khoản đầu tư
+      description: Tài khoản môi giới, hưu trí và tiền mã hóa bạn đưa vào tài chính và báo cáo của mình được liệt kê ở đây kèm số dư.
+      title: Không có tài khoản đầu tư nào để hiển thị
+    holdings:
+      columns:
+        account: Tài khoản
+        accounts: Tài khoản
+        avg_cost: Chi phí TB
+        cost_basis_per_share: Giá vốn mỗi cổ phiếu
+        day_change: Ngày
+        qty: SL
+        security: Chứng khoán
+        unrealized: P&L chưa thực hiện
+        value: Giá trị
+        weight: Tỷ trọng
+      day_change_partial: "%{covered} trong %{total} vị thế"
+      label: Khoản nắm giữ
+      missing_cost_basis: Không có giá vốn
+      missing_cost_basis_hint: Ít nhất một vị thế không có giá vốn đã biết. Chi phí trung bình và lợi nhuận chỉ bao phủ các vị thế có giá vốn.
+      no_cost_basis: không có giá vốn
+      open_position: Mở
+      position_missing_cost_basis_hint: Vị thế này không có giá vốn đã biết, nên nó không có chi phí trung bình và bị loại khỏi lợi nhuận của dòng.
+      positions_caption: Các vị thế trong %{ticker} theo tài khoản
+      toggle_positions: Hiện các vị thế trong %{ticker}
+    sections:
+      accounts: Tài khoản
+      holdings: Khoản nắm giữ
+    show:
+      section_aria: "Phần %{title}. Nhấn Enter hoặc Space để nắm và sắp xếp lại, rồi dùng phím mũi tên để di chuyển."
+      sections_aria: Các phần danh mục
+      subtitle: Những gì bạn nắm trên các tài khoản đầu tư, và mỗi tài khoản đáng giá bao nhiêu.
+      title: Danh mục

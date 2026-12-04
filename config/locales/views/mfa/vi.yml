@@ -1,6 +1,8 @@
 ---
 vi:
   mfa:
+    demo_family_restricted: Đăng ký MFA bị tắt cho hộ gia đình demo dùng chung để giữ quyền truy cập demo khả dụng cho mọi người.
+    local_password_required: Xác thực hai yếu tố cần một mật khẩu cục bộ.
     backup_codes:
       backup_codes_description: Mỗi mã chỉ có thể được sử dụng một lần. Hãy giữ các mã này an toàn và bảo mật.
       backup_codes_title: Mã dự phòng của bạn
@@ -12,14 +14,18 @@ vi:
       code_already_used: Mã này đã được sử dụng. Vui lòng nhập mã tiếp theo từ ứng dụng xác thực của bạn.
       invalid_code: Mã xác minh không hợp lệ. Vui lòng thử lại.
       setup_failed: Đã xảy ra lỗi khi bật xác thực hai yếu tố. Vui lòng thử lại.
+      invalid_password: Mật khẩu không đúng. Vui lòng thử lại.
     disable:
       failure: Đã xảy ra lỗi khi tắt xác thực hai yếu tố. Vui lòng thử lại.
+      invalid_password: Mật khẩu không đúng. Vui lòng thử lại.
       success: Xác thực hai yếu tố đã bị tắt
     new:
       code_label: Mã xác minh
       code_placeholder: Nhập mã 6 chữ số
       description: Tăng cường bảo mật tài khoản của bạn bằng cách thiết lập xác thực hai yếu tố
       page_title: Thiết lập xác thực hai yếu tố
+      password_label: Xác nhận bằng mật khẩu của bạn
+      password_placeholder: Nhập mật khẩu của bạn
       scan_description: Sử dụng ứng dụng xác thực như Google Authenticator hoặc 1Password để quét mã QR này
       scan_title: 1. Quét mã QR
       secret_description: Nếu bạn không thể quét mã QR, hãy nhập mã bí mật này theo cách thủ công vào ứng dụng xác thực của bạn
@@ -34,6 +40,7 @@ vi:
       page_title: Xác minh xác thực hai yếu tố
       title: Xác thực hai yếu tố
       verify_button: Xác minh
+      verifying: Đang xác minh...
       webauthn_button: Sử dụng khóa passkey hoặc khóa bảo mật
       webauthn_unsupported: Trình duyệt này không hỗ trợ passkey hoặc khóa bảo mật.
     verify_code:

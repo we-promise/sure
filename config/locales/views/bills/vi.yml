@@ -1,0 +1,335 @@
+---
+vi:
+  bills:
+    row_overdue: Quá hạn
+    row_today: Hôm nay
+    detect:
+      found:
+        one: Tìm thấy 1 hóa đơn có thể. Xem lại bên dưới.
+        other: Tìm thấy %{count} hóa đơn có thể. Xem lại bên dưới.
+      none_found: Không tìm thấy mẫu lặp mới nào. Bạn có thể thêm hóa đơn thủ công.
+      already_running: Việc phát hiện đang chạy. Quay lại sau ít phút.
+    feed:
+      calendar_name: Sure Bills
+    ai_prompts:
+      due_before_paycheck: Cái gì đến hạn trước kỳ lương tiếp theo của tôi?
+      subscriptions_up: Đăng ký nào đã tăng giá năm nay?
+      monthly_subscriptions: Tôi đang trả bao nhiêu mỗi tháng cho các đăng ký?
+      safe_to_spend: Kỳ này chi bao nhiêu là an toàn?
+    smart_configurations:
+      show:
+        trigger: Để AI cấu hình
+        title: "Gợi ý AI cho %{name}"
+        intro: Kiểm tra các thay đổi để áp dụng. Những mục không chọn sẽ giữ nguyên chính xác như hiện tại.
+        no_changes: Hóa đơn này đã khớp với lịch sử thanh toán của nó. Không có gì để thay đổi.
+        failed: Không thể phân tích hóa đơn này lúc này. Cấu hình của nó không bị đụng tới.
+        field_name: Tên
+        field_amount: Số tiền
+        field_schedule: Lịch
+        field_category: Danh mục
+        field_kind: Loại
+        field_autopay: Tự động trả
+        uncategorized: Chưa phân loại
+        autopay_off: "Tắt"
+        autopay_on: "Bật"
+        apply: Áp dụng mục đã chọn
+    detail:
+      current: Hiện tại
+      next_payment: Khoản trả tiếp theo
+      around: "khoảng %{date}"
+      overview: Tổng quan
+      rules: Cách hóa đơn này được khớp
+      once_kind_hint: Đánh dấu giao dịch là một lần để giữ nó ngoài các mức trung bình của bạn.
+      rule_named: "%{name}"
+      rule_amount_range: "từ %{min} đến %{max}"
+      rule_reference: "Các khoản trả có \"%{reference}\" trong ghi chú khớp với hóa đơn này, bất kể số tiền hay ngày"
+      rule_reference_only: "Chỉ các khoản trả có \"%{reference}\" trong ghi chú mới khớp với hóa đơn này, bất kể số tiền hay ngày"
+      rule_aliases: "Cũng khớp %{names}"
+      rule_detected: "Khớp các giao dịch có tên %{name}"
+      rule_learned_tolerance: "Số tiền trong vòng %{percent} của số tiền thường lệ khớp với hóa đơn này"
+      history_title: 12 tháng qua
+      history_aria: Các khoản trả trong mười hai tháng qua
+      key_metrics: Mỗi năm
+      year: Năm
+      spent_per_year: Đã chi
+      avg_payment: Khoản trả TB
+      average: Đã trả trung bình
+      range: "%{min} đến %{max}"
+      annualized: Một năm
+      ytd: Đã trả năm nay
+      last_account: Tài khoản dùng lần cuối
+      upcoming: Sắp tới
+      manual_payment: Thanh toán thủ công
+      history: Lịch sử
+      payment_count:
+        one: "1 khoản trả"
+        other: "%{count} khoản trả"
+      notes: Ghi chú
+      trial_chip: "Dùng thử kết thúc %{date}"
+      renews_chip: "Gia hạn %{date}"
+      cancelled_chip: "Đã hủy %{date}"
+      price_changes: Thay đổi giá
+      price_change_line: "%{from} → %{to}"
+    month_pulse:
+      bill_count:
+        one: 1 hóa đơn
+        other: "%{count} hóa đơn"
+      left_to_pay: còn phải trả
+      pulse_paid: đã trả
+      pulse_overdue: quá hạn
+      pulse_next_seven: 7 ngày tới
+      pulse_until: đến %{date}
+      pulse_bar_aria: "%{percent}% hóa đơn tháng này đã trả"
+      next_up: Tiếp theo
+      view_calendar: Xem lịch
+      # The strip has a column to itself, so the date stands alone rather than
+      # reading as a sentence the way the row sublines do.
+      date_today: Hôm nay
+      date_tomorrow: Ngày mai
+      unconvertible:
+        one: "1 hóa đơn không được tính, không có tỷ giá"
+        other: "%{count} hóa đơn không được tính, không có tỷ giá"
+    summary:
+      remaining: "Còn %{amount}"
+      paid_headline: "Đã trả %{amount}"
+    add_bill: Thêm hóa đơn
+    manage: Xem
+    find_payment: Tìm khoản trả
+    add_payment: Thêm khoản trả
+    review_match: Xem lại khớp
+    resolve: Giải quyết
+    manage_payments: Quản lý khoản trả
+    match:
+      same_merchant: Cùng nhà cung cấp
+      name_matches: Tên khớp
+      same_transfer: Chuyển khoản tới cùng tài khoản
+      reference: Ghi chú thanh toán chứa "%{reference}"
+      exact_amount: Số tiền chính xác
+      amount_off: "Lệch %{amount}"
+      due_date: Khớp ngày đến hạn
+      days_before:
+        one: 1 ngày trước hạn
+        other: "%{count} ngày trước hạn"
+      days_after:
+        one: 1 ngày sau hạn
+        other: "%{count} ngày sau hạn"
+    attention:
+      paused: Đã tạm dừng
+      needs_review: Khớp cần xem lại
+      partial: Một phần
+      amount_changed: Số tiền thay đổi
+      overdue:
+        one: Quá hạn 1 ngày
+        other: "Quá hạn %{count} ngày"
+    paid_label: Đã trả
+    paid_over_short: Đã trả, thừa
+    installment_progress: "Khoản trả %{done_plus_one} trong %{total}"
+    partial_progress: "Đã trả %{paid} trong %{expected}"
+    cancelled_still_scheduled: "Bạn đã đánh dấu hủy vào %{date}, nhưng nó vẫn được lên lịch, nên các hóa đơn tương lai sẽ tiếp tục xuất hiện."
+    paid_over: "Đã trả %{paid}, nhiều hơn dự kiến"
+    remaining_label: còn lại
+    debt_payment: Trả nợ
+    paid_from: "từ %{account}"
+    amount_range: "dao động %{min} đến %{max}"
+    possible_duplicate: Có thể trùng lặp
+    due_label:
+      overdue:
+        one: "Quá hạn 1 ngày, đến hạn %{date}"
+        other: "Quá hạn %{count} ngày, đến hạn %{date}"
+      today: "Đến hạn hôm nay"
+      settled: "Đã đến hạn %{date}"
+      due_since: "Đến hạn %{date}"
+      snoozed: "Đã hoãn đến %{date}"
+      upcoming:
+        one: "Đến hạn ngày mai, %{date}"
+        other: "Đến hạn trong %{count} ngày, %{date}"
+    views:
+      aria_label: Chế độ xem hóa đơn
+      overview: Tổng quan
+      calendar: Lịch
+      # Named for income rather than for a paycheck: a declared income series
+      # can be a pension, an invoice or a benefit, and this is the only place
+      # in the app where income is added or managed. "Plan" keeps it from
+      # promising the earnings reporting that Reports already owns.
+      paycheck: Kế hoạch thu nhập
+      all: Tất cả hóa đơn
+    pay_period:
+      paycheck_on: "Kỳ lương %{date}"
+      before_next_paycheck: Trước kỳ lương tiếp theo của bạn
+      due_before_date: "%{amount} đến hạn trước %{date}"
+    paycheck:
+      unconvertible:
+        one: "1 nghĩa vụ không được tính, không có tỷ giá"
+        other: "%{count} nghĩa vụ không được tính, không có tỷ giá"
+      income_section_title: Lịch thu nhập
+      manage: Quản lý
+      add_income: Thêm thu nhập
+      income_paused: Đã tạm dừng, không lên kế hoạch
+      income_detected: Tự động phát hiện, không đặt ngày lương
+      income_next_payday: "tiếp theo %{date}"
+      income_source_count:
+        one: "%{count} nguồn thu nhập"
+        other: "%{count} nguồn thu nhập"
+      next_on: "Tiếp theo %{date}"
+      no_upcoming_income: Không có thu nhập nào được lên lịch từ đây.
+      empty:
+        title: Khai báo lịch thu nhập của bạn
+        description: Thêm thu nhập để thấy mỗi ngày lương phải bao phủ những gì. Dòng tiền vào được phát hiện không bao giờ tự đặt ngày lương của bạn -- bạn làm điều đó.
+        action: Thêm thu nhập
+      all_clear:
+        title: Không có gì phải bao phủ
+        description: "Không có hóa đơn nào đến hạn từ nay đến %{date}, nên không có gì trong khoảng đó bị chiếm."
+      # The three words the page is built on: due now, reserved for later,
+      # safe after bills. Anything that adds two of them together needs a very
+      # good reason, because the whole job here is keeping them apart.
+      safe_after_bills: An toàn sau hóa đơn
+      short_after_bills: Thiếu sau hóa đơn
+      period_source: " · %{source}"
+      period_source_multiple: " · %{count} nguồn thu nhập"
+      before_next_paycheck: "Trước %{date}"
+      no_income_arriving: Không có thu nhập đến
+      income_amount: "Thu nhập %{amount}"
+      due_this_period: Đến hạn kỳ này
+      reserved_ahead: Đã dành trước
+      # The bar's key uses the short forms so three columns fit a phone; the
+      # header carries the full phrase.
+      safe_short: An toàn
+      short_short: Thiếu
+      reserved_footer:
+        one: Đã dành trước cho 1 hóa đơn sau
+        other: "Đã dành trước cho %{count} hóa đơn sau"
+      bills_this_period:
+        one: Hóa đơn kỳ này · 1
+        other: "Hóa đơn kỳ này · %{count}"
+      bills_before_payday:
+        one: Hóa đơn trước ngày lương tiếp theo của bạn · 1
+        other: "Hóa đơn trước ngày lương tiếp theo của bạn · %{count}"
+      of_total: "trong %{amount}"
+      # The gap before the next payday, said as news rather than drawn as a
+      # pay period. Compact on purpose: it has to be noticeable without
+      # becoming the identity of the page.
+      bridge_label: Trước kỳ lương tiếp theo của bạn
+      bridge_amount: "· %{amount} đến hạn"
+      bridge_split: "Đến hạn trước %{date}, được bao phủ bởi %{cash} trong tài khoản của bạn."
+      bridge_left: "Còn %{amount} sau hóa đơn"
+      bridge_show_more:
+        one: Hiện thêm 1
+        other: "Hiện thêm %{count}"
+      bridge_allocation_aria: "Trong %{cash} trong tài khoản của bạn, %{due} đến hạn trước kỳ lương tiếp theo và %{left} còn lại."
+      item_overdue: Quá hạn
+      shortfall_label: Thiếu trước ngày lương tiếp theo
+      shortfall_amount: "· %{amount}"
+      shortfall_split: "%{obligations} đến hạn trước %{date} và tài khoản của bạn nắm %{cash}."
+      shortfall_largest: "Nghĩa vụ sắp tới lớn nhất:"
+      review_plan: Xem lại kế hoạch
+      allocation_aria: "Trong thu nhập %{income}, %{due} đến hạn bây giờ, %{reserved} được dành cho sau, và %{safe} an toàn để chi."
+      allocation_aria_short: "%{income} thu nhập đi vào những gì đã cam kết ở đây, và cần thêm %{short}."
+    reset_feed_token:
+      done: Đã đặt lại liên kết feed. Ứng dụng lịch dùng liên kết cũ sẽ ngừng cập nhật; đăng ký lại bằng liên kết mới.
+      confirm: Đặt lại liên kết feed lịch? Mọi liên kết đã chia sẻ trước đây sẽ ngừng hoạt động.
+    calendar:
+      subscribe_ical: Đăng ký (iCal)
+      reset_feed: Đặt lại liên kết
+      previous_month: Tháng trước
+      next_month: Tháng sau
+      today: Hôm nay
+      month_totals: "%{expected} dự kiến · %{paid} đã trả"
+      empty_month: Không có hóa đơn nào đến hạn tháng này.
+    all:
+      search_placeholder: Tìm hóa đơn
+      current_bills: Hóa đơn hiện tại
+      dismissed_hidden_description: Hóa đơn đã bỏ qua bị ẩn.
+      status_filters:
+        overdue: Quá hạn
+        due: Sắp đến hạn
+        partial: Trả một phần
+        paid: Đã trả
+        paused: Đã tạm dừng
+        ended: Đã bỏ qua
+      subscription_monthly: Một tháng
+      subscription_annual: Một năm
+      subscription_active: Đang hoạt động
+      subscription_price_changes: Thay đổi giá năm nay
+      subscription_price_change_line: "%{from} → %{to} (%{percent}%)"
+      any_type: Mọi loại
+      sort_due: Theo hạn tiếp theo
+      sort_name: Theo tên
+      sort_amount: Theo số tiền
+      no_matches_title: Không có gì khớp
+      no_matches_description: Thử xóa bộ lọc hoặc tìm kiếm.
+      col_name: Tên
+      col_amount: Số tiền
+      col_next: Hạn tiếp theo
+      col_actions: Thao tác
+      monthly_equivalent: "%{amount}/tháng"
+      types:
+        bill: Hóa đơn
+        subscription: Đăng ký
+        installment: Kế hoạch trả góp
+        income: Thu nhập
+        transfer: Chuyển khoản
+        other: Khác
+    show:
+      edit: Sửa hóa đơn
+    index:
+      left_to_pay: còn phải trả
+      paid_so_far: Đã trả tới nay
+      hero_past_due: "%{amount} quá hạn"
+      hero_next_seven: "%{amount} đến hạn trong 7 ngày tới"
+      add_bill: Hóa đơn mới
+      add_income: Thu nhập mới
+      review_with_ai: Xem lại bằng AI
+      detected_review:
+        one: Chúng tôi tìm thấy 1 khoản trả lặp lại trong giao dịch của bạn. Kiểm tra nó để tổng ở đây khớp với những gì bạn thực trả.
+        other: Chúng tôi tìm thấy %{count} khoản trả lặp lại trong giao dịch của bạn. Kiểm tra chúng để tổng ở đây khớp với những gì bạn thực trả.
+      detected_review_action: Xem lại chúng
+      notices_heading: Thay đổi
+      needs_review: Cần xem lại
+      notice_trial: "Bản dùng thử của %{name} kết thúc %{date}"
+      notice_renewal: "%{name} gia hạn %{date}"
+      notice_price: "%{name} đã đổi giá: %{from} → %{to} (%{percent})"
+      notices_routine:
+        one: "1 thay đổi nhỏ hơn"
+        other: "%{count} thay đổi nhỏ hơn"
+      suggestion_line: "%{entry} trông giống khoản trả của %{bill}"
+      suggestion_unknown_entry: Một giao dịch
+      confidence: "Khớp %{percent}%"
+      accept: Áp dụng
+      reject: Không phải hóa đơn này
+      title: Hóa đơn
+      summary_label: Đến hạn tháng này
+      summary_count:
+        one: "1 hóa đơn đến hạn"
+        other: "%{count} hóa đơn đến hạn"
+      summary_needs_action:
+        one: "1 cần bạn"
+        other: "%{count} cần bạn"
+      all_automatic: "tất cả tự động trả"
+      recurring_label: Cam kết lặp lại
+      recurring_monthly: "%{amount} một tháng"
+      recurring_annual: "%{amount} một năm"
+      unconvertible:
+        one: "1 hóa đơn không được tính, không có tỷ giá"
+        other: "%{count} hóa đơn không được tính, không có tỷ giá"
+      overdue: Quá hạn
+      needs_attention: Cần chú ý
+      attention_overdue_total: "%{amount} quá hạn"
+      this_month: Tháng này
+      later: Sau tháng này
+      paid_this_month: Đã trả tháng này
+      dormant: Đã tạm dừng
+      kpi_remaining: Còn lại tháng này
+      kpi_paid: Đã trả tháng này
+      kpi_next_seven: Đến hạn 7 ngày tới
+      kpi_past_due: Quá hạn
+      paid_count:
+        one: "1 hóa đơn đã tất toán"
+        other: "%{count} hóa đơn đã tất toán"
+      needs_action_count:
+        one: "1 cần bạn"
+        other: "%{count} cần bạn"
+      empty:
+        title: Chưa có hóa đơn nào
+        description: Hóa đơn là các chi phí lặp lại của bạn. Sure tự động tìm chúng từ lịch sử giao dịch của bạn, và bạn có thể thêm liên kết thanh toán vào mỗi hóa đơn để trả thẳng từ đây.
+        action: Tìm giao dịch lặp lại
+        no_history_description: Chưa có giao dịch nào. Kết nối tài khoản hoặc nhập lịch sử và Sure sẽ tự động tìm hóa đơn của bạn, hoặc thêm thủ công.

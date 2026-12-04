@@ -1,9 +1,46 @@
 ---
 vi:
   activerecord:
+    attributes:
+      rule:
+        new_rule_group_name: "Nhóm mới"
+        rule_group: "Nhóm"
     errors:
       models:
         rule:
           min_actions: "phải có ít nhất một hành động"
           duplicate_actions: "Quy tắc không được có các hành động trùng lặp %{types}"
           nested_conditions: "Điều kiện phức hợp không thể lồng nhau"
+          split_not_alone: "Quy tắc chia không thể có hành động khác"
+        rule/action:
+          attributes:
+            value:
+              invalid_config: "phải là cấu hình chia hợp lệ"
+              invalid_split_count: "phải có từ %{min} tới %{max} khoản chia"
+              split_name_required: "khoản chia #%{index} thiếu tên"
+              split_name_too_long: "tên khoản chia #%{index} quá dài (tối đa 255 ký tự)"
+              split_name_invalid: "tên khoản chia #%{index} chứa ký tự không hợp lệ"
+              split_type_invalid: "loại khoản chia #%{index} phải là cố định hoặc phần trăm"
+              split_share_invalid: "phần khoản chia #%{index} phải là số dương"
+              split_category_invalid: "danh mục khoản chia #%{index} không thuộc hộ gia đình này"
+              split_merchant_invalid: "nhà cung cấp khoản chia #%{index} không thuộc hộ gia đình này"
+              split_tags_invalid: "khoản chia #%{index} có một nhãn không thuộc hộ gia đình này"
+              percentages_must_total_100: "phần trăm phải cộng lại thành 100 (được %{total})"
+              fixed_requires_exact_amount_condition: "khoản chia số tiền cố định cần một điều kiện quy tắc khớp số tiền giao dịch chính xác (vd. Số tiền = 42.00), nếu không các phần không cộng đáng tin cậy thành tổng của mọi giao dịch khớp"
+              fixed_shares_must_equal_condition_amount: "các phần khoản chia phải cộng lại thành %{amount}, số tiền chính xác điều kiện của quy tắc này yêu cầu"
+
+        rule/condition:
+          attributes:
+            value:
+              regex_invalid: "không phải biểu thức chính quy hợp lệ"
+              regex_too_complex: "quá phức tạp để chạy an toàn"
+              regex_too_long: "quá dài (tối đa %{count} ký tự)"
+              regex_backreference: "không thể dùng tham chiếu ngược (\\1 tới \\9)"
+  rule:
+    actions:
+      set_transaction_merchant:
+        not_accessible: "Nhà cung cấp trên tài khoản bạn không truy cập được"
+        unassigned: "%{name} (không còn được gán)"
+        unavailable: "Nhà cung cấp không còn khả dụng"
+    conditions:
+      unsupported_label: "Không hỗ trợ (%{type})"

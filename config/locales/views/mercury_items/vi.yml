@@ -1,6 +1,7 @@
 ---
 vi:
   mercury_items:
+    default_connection_name: Kết nối Mercury
     api_error:
       title: Lỗi kết nối Mercury
       unable_to_connect: Không thể kết nối với Mercury
@@ -40,6 +41,7 @@ vi:
         one: "Tài khoản đã chọn (%{names}) đã được liên kết"
         other: "Tất cả %{count} tài khoản đã chọn đã được liên kết: %{names}"
       api_error: "Lỗi API: %{message}"
+      invalid_account_type: Loại tài khoản Mercury không được hỗ trợ
       invalid_account_names:
         one: "Không thể liên kết tài khoản không có tên"
         other: "Không thể liên kết %{count} tài khoản không có tên"
@@ -109,6 +111,7 @@ vi:
       no_name_placeholder: "(Không có tên)"
       select_connection: Chọn kết nối Mercury trong Cài đặt nhà cung cấp.
       title: Chọn tài khoản Mercury
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
     select_existing_account:
       account_already_linked: Tài khoản này đã được liên kết với nhà cung cấp
       all_accounts_already_linked: Tất cả tài khoản Mercury đã được liên kết
@@ -123,11 +126,13 @@ vi:
       no_name_placeholder: "(Không có tên)"
       select_connection: Chọn kết nối Mercury trong Cài đặt nhà cung cấp.
       title: "Liên kết %{account_name} với Mercury"
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
     link_existing_account:
       account_already_linked: Tài khoản này đã được liên kết với nhà cung cấp
       api_error: "Lỗi API: %{message}"
       invalid_account_name: Không thể liên kết tài khoản không có tên
       missing_parameters: Thiếu tham số bắt buộc
+      no_account_specified: Chưa chỉ định tài khoản
       no_api_token: Không tìm thấy mã thông báo API Mercury. Vui lòng cấu hình trong Cài đặt nhà cung cấp.
       provider_account_already_linked: Tài khoản Mercury này đã được liên kết với tài khoản khác
       provider_account_not_found: Không tìm thấy tài khoản Mercury
@@ -195,9 +200,43 @@ vi:
     complete_account_setup:
       all_skipped: "Tất cả tài khoản đã bị bỏ qua. Không có tài khoản nào được tạo."
       creation_failed: "Tạo tài khoản thất bại: %{error}"
+      creation_failed_count: Tạo %{count} tài khoản thất bại.
       no_accounts: "Không có tài khoản nào để thiết lập."
+      partial_skipped: Đã tạo thành công %{created_count} tài khoản; %{skipped_count} tài khoản đã bị bỏ qua.
+      partial_success: Đã tạo thành công %{created_count} tài khoản, nhưng %{failed_count} tài khoản thất bại.
       success: "Đã tạo thành công %{count} tài khoản."
+      unexpected_error: Đã xảy ra lỗi không mong muốn
     sync:
       success: Đã bắt đầu đồng bộ
     update:
       success: Kết nối Mercury đã được cập nhật
+    errors:
+      unexpected_error: Đã xảy ra lỗi không mong muốn. Vui lòng thử lại sau.
+    subtype_select:
+      placeholder:
+        subtype: Chọn loại phụ
+        type: Chọn loại
+    syncer:
+      calculating_balances: Đang tính số dư...
+      checking_account_configuration: Đang kiểm tra cấu hình tài khoản...
+      credentials_invalid: Token API Mercury hoặc quyền tài khoản không hợp lệ
+      failed: Đồng bộ thất bại. Vui lòng thử lại hoặc liên hệ bộ phận hỗ trợ.
+      import_failed: Nhập Mercury thất bại.
+      import_failed_with_error: "Nhập Mercury thất bại: %{error}"
+      importing_accounts: Đang nhập tài khoản từ Mercury...
+      processing_transactions: Đang xử lý giao dịch...
+      account_processing_failed:
+        one: "%{count} tài khoản Mercury xử lý thất bại."
+        other: "%{count} tài khoản Mercury thất bại khi xử lý."
+      account_sync_failed:
+        one: Không thể lên lịch đồng bộ cho %{count} tài khoản Mercury.
+        other: Không thể lên lịch đồng bộ cho %{count} tài khoản Mercury.
+      accounts_failed:
+        one: "%{count} tài khoản Mercury nhập thất bại."
+        other: "%{count} tài khoản Mercury nhập thất bại."
+      accounts_need_setup:
+        one: "%{count} tài khoản cần thiết lập..."
+        other: "%{count} tài khoản cần thiết lập..."
+      transactions_failed:
+        one: "%{count} tài khoản Mercury nhập giao dịch thất bại."
+        other: "%{count} tài khoản Mercury nhập giao dịch thất bại."

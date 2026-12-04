@@ -40,3 +40,4 @@ vi:
       no_pending_oidc: Không tìm thấy xác thực OIDC đang chờ xử lý
       account_creation_disabled: Tạo tài khoản SSO đã bị tắt. Vui lòng liên hệ với quản trị viên.
       account_created: "Chào mừng! Tài khoản của bạn đã được tạo."
+      duplicate_account: Một tài khoản hoặc danh tính đăng nhập với các chi tiết này đã tồn tại

@@ -22,6 +22,35 @@ vi:
       not_configured: "SnapTrade chưa được cấu hình."
     select_accounts:
       not_configured: "SnapTrade chưa được cấu hình."
+    oauth_authorize:
+      not_configured: "Ủy quyền trình duyệt SnapTrade cần SNAPTRADE_OAUTH_CLIENT_SECRET cũng như SNAPTRADE_OAUTH_CLIENT_ID. Đặt nó và khởi động lại, hoặc ủy quyền bằng mã thiết bị thay vào đó."
+    oauth_callback:
+      success: "Ủy quyền SnapTrade hoàn tất."
+      access_denied: "Ủy quyền SnapTrade đã bị hủy."
+      state_mismatch: "Ủy quyền SnapTrade thất bại một kiểm tra bảo mật. Vui lòng thử lại."
+      failed: "Không hoàn tất được ủy quyền SnapTrade. Vui lòng thử lại."
+    oauth_device_flow:
+      title: "Kết nối SnapTrade"
+      subtitle: "Ủy quyền Sure cho SnapTrade bằng mã thiết bị."
+      instructions: "Mở SnapTrade, xác nhận mã thiết bị này, rồi quay lại đây để hoàn tất."
+      code_label: "Mã thiết bị"
+      open_snaptrade: "Mở SnapTrade"
+      start_button: "Bắt đầu ủy quyền"
+      complete_button: "Tôi đã ủy quyền SnapTrade"
+      cancel_button: "Hủy"
+      missing_client_id: "SnapTrade OAuth chưa được cấu hình. Thêm SNAPTRADE_OAUTH_CLIENT_ID vào .env.local, khởi động lại ứng dụng, rồi thử lại."
+    start_oauth_device_flow:
+      failed: "Không bắt đầu được ủy quyền thiết bị SnapTrade. Vui lòng thử lại."
+    personal_key:
+      success: "Đã lưu khóa API Personal SnapTrade. Đang đồng bộ tài khoản của bạn..."
+      missing_fields: "Nhập cả client ID và consumer key SnapTrade."
+    complete_oauth_device_flow:
+      success: "Ủy quyền SnapTrade hoàn tất."
+      device_code_required: "Không có ủy quyền thiết bị SnapTrade nào đang tiến hành cho kết nối này. Bắt đầu lại để lấy mã mới."
+      authorization_pending: "SnapTrade chưa thấy xác nhận của bạn. Phê duyệt mã trong SnapTrade, rồi thử lại."
+      expired: "Mã thiết bị này đã hết hạn. Bắt đầu ủy quyền lại."
+      access_denied: "Ủy quyền SnapTrade đã bị từ chối."
+      failed: "Không hoàn tất được ủy quyền thiết bị SnapTrade. Vui lòng thử lại."
     select_existing_account:
       not_found: "Không tìm thấy tài khoản hoặc cấu hình SnapTrade."
       title: "Liên kết với tài khoản SnapTrade"
@@ -66,6 +95,14 @@ vi:
       available_accounts: "Tài khoản có sẵn"
       balance_label: "Số dư:"
       account_number: "Tài khoản:"
+      account_type_label: "Loại tài khoản"
+      account_types:
+        depository: "Tài khoản thanh toán hoặc tiết kiệm"
+        credit_card: "Thẻ tín dụng"
+        investment: "Tài khoản đầu tư"
+        crypto: "Tài khoản crypto"
+        loan: "Khoản vay hoặc hạn mức tín dụng"
+        other_asset: "Tài sản khác"
       sync_start_date_label: "Nhập giao dịch từ:"
       sync_start_date_help: "Để trống để lấy toàn bộ lịch sử có sẵn"
       create_button: "Tạo tài khoản đã chọn"
@@ -107,7 +144,24 @@ vi:
       name: "SnapTrade"
       connection_description: "Kết nối với brokerage qua SnapTrade (hỗ trợ 25+ sàn)"
       description: "SnapTrade kết nối với 25+ brokerage lớn (Fidelity, Vanguard, Schwab, Robinhood, v.v.) và cung cấp lịch sử giao dịch đầy đủ với nhãn hoạt động và cơ sở chi phí."
+      oauth_setup_step_1_html: 'Đăng ký ứng dụng OAuth tại <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener noreferrer" class="underline">dashboard.snaptrade.com</a>'
+      oauth_setup_step_2_html: 'Chỉ cho luồng trình duyệt: thêm URL callback của ứng dụng này (<code>%{callback_url}</code>) làm redirect URI đã đăng ký'
+      oauth_setup_step_3: "Đặt SNAPTRADE_OAUTH_CLIENT_ID trong môi trường của bạn và khởi động lại. Chỉ điều đó thôi cũng bật luồng mã thiết bị; thêm SNAPTRADE_OAUTH_CLIENT_SECRET cho luồng trình duyệt nữa"
       free_tier_warning: "Gói miễn phí SnapTrade hỗ trợ 5 kết nối brokerage. Nâng cấp trên SnapTrade để có thêm."
+      personal_key_title: "Khóa API Personal SnapTrade"
+      personal_key_description_html: 'Dùng khóa Personal miễn phí cho tài khoản môi giới của chính bạn. Tạo nó tại <a href="https://dashboard.snaptrade.com" target="_blank" rel="noopener noreferrer" class="underline">dashboard.snaptrade.com</a> và dán client ID và consumer key vào đây.'
+      personal_key_client_id_label: "Client ID"
+      personal_key_consumer_key_label: "Consumer key"
+      personal_key_save_button: "Lưu khóa"
+      oauth_alternative: "Chạy Sure cho người khác? Thay vào đó đăng ký ứng dụng SnapTrade OAuth:"
+      oauth_title: "SnapTrade OAuth"
+      oauth_status_ready: "Ủy quyền Sure đọc dữ liệu tài khoản SnapTrade của bạn."
+      oauth_status_ready_device: "Ủy quyền Sure bằng mã thiết bị để đọc dữ liệu tài khoản SnapTrade của bạn."
+      oauth_status_authorized: "Đã ủy quyền với SnapTrade."
+      oauth_status_personal_key: "Đang đồng bộ bằng khóa API Personal SnapTrade của bạn. Ủy quyền bằng OAuth chuyển kết nối này sang OAuth."
+      oauth_connect_button: "Kết nối với SnapTrade"
+      oauth_device_button: "Dùng mã thiết bị"
+      oauth_reauthorize_button: "Ủy quyền lại"
       status_connected:
         one: "%{count} tài khoản từ SnapTrade"
         other: "%{count} tài khoản từ SnapTrade"
@@ -131,6 +185,7 @@ vi:
       delete_connection_title: "Xóa kết nối Brokerage?"
       delete_connection_body: "Thao tác này sẽ xóa vĩnh viễn kết nối %{brokerage} khỏi SnapTrade. Tất cả tài khoản từ brokerage này sẽ bị hủy liên kết. Bạn cần kết nối lại để đồng bộ các tài khoản này."
       delete_connection_confirm: "Xóa kết nối"
+      manage_at_snaptrade: "Quản lý kết nối tại SnapTrade"
 
   snaptrade_item:
     sync_status:

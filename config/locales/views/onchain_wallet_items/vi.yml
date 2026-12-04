@@ -1,0 +1,111 @@
+---
+vi:
+  onchain_wallet_items:
+    choose_chain:
+      activity_found: Đã tìm thấy hoạt động
+      explanation: Định dạng địa chỉ này được dùng bởi nhiều mạng, và số dư trên mỗi mạng khác nhau. Chọn mạng bạn muốn theo dõi.
+      no_activity_found: Không tìm thấy gì
+      subtitle: "%{address}"
+      title: Mạng nào?
+    destroy:
+      success: Đã lên lịch xóa kết nối tự quản lý.
+    disconnect_asset:
+      success: "Đã ngừng theo dõi %{symbol}. Tài khoản và lịch sử của nó được giữ lại."
+    disconnect_wallet:
+      success:
+        one: Đã ngừng theo dõi 1 tài sản tại địa chỉ đó.
+        other: "Đã ngừng theo dõi %{count} tài sản tại địa chỉ đó."
+    enable_crypto_prices:
+      not_self_hosted: Nhà cung cấp dữ liệu thị trường do nhà vận hành phiên bản cấu hình trên bản triển khai này.
+      success: Đã bật giá tiền mã hóa. Giá trị ví xuất hiện sau lần đồng bộ tiếp theo.
+    errors:
+      address_required: Nhập địa chỉ ví.
+      already_linked: Địa chỉ đó đã được theo dõi trên mạng này. Dùng Xem lại token để thay đổi tài sản được theo dõi.
+      chain_unreachable: Không thể kết nối tới trình khám phá công khai của mạng này. Thử lại sau ít phút.
+      rate_limited: Trình khám phá công khai đang giới hạn yêu cầu lúc này. Thử lại sau vài phút.
+      unexpected: Đã xảy ra lỗi khi đọc ví này. Chi tiết đã được ghi lại để hỗ trợ.
+      unrecognized_address: Đó không giống địa chỉ trên bất kỳ mạng được hỗ trợ nào.
+      wallet_not_found: Ví đó không được kết nối này theo dõi.
+    link_wallet:
+      errors:
+        none_tracked: "Không theo dõi được gì: không thể thêm %{assets}. Thử lại sau ít phút."
+        nothing_selected: Chọn ít nhất một tài sản để theo dõi.
+        some_failed: "Không thể theo dõi %{assets} và đã bỏ qua."
+      success:
+        one: Đang theo dõi 1 tài sản từ ví này.
+        other: "Đang theo dõi %{count} tài sản từ ví này."
+    manage:
+      assets_truncated: "Địa chỉ này nắm nhiều token hơn một lần đọc hiển thị, nên chỉ %{count} token đáng tin nhất được liệt kê. Mọi thứ đã theo dõi vẫn tiếp tục đồng bộ."
+      disconnect_asset: Ngừng theo dõi
+      disconnect_asset_confirm: "Ngừng theo dõi %{symbol}? Tài khoản và lịch sử của nó được giữ lại và ngừng cập nhật."
+      disconnect_wallet: Ngắt kết nối ví
+      disconnect_wallet_confirm: Ngừng theo dõi mọi tài sản tại địa chỉ này?
+      history_note: Ngắt kết nối giữ lại các tài khoản và lịch sử của chúng; chúng chỉ ngừng cập nhật.
+      history_truncated: Không đọc được mọi chuyển khoản của địa chỉ này — có nhiều lịch sử hơn một lần đồng bộ bao phủ, hoặc trình khám phá từ chối. Số dư đầy đủ; một số chuyển khoản bị thiếu.
+      native: Gốc
+      no_wallets: Chưa có ví nào được theo dõi.
+      review_tokens: Xem lại token
+      subtitle: Mọi địa chỉ kết nối này đọc, và những gì nó theo dõi tại mỗi địa chỉ.
+      title: Quản lý ví tự quản lý
+    new_wallet:
+      address_label: Địa chỉ ví
+      address_placeholder: bc1..., 0x..., hoặc địa chỉ Solana
+      bitcoin_single_address_note: Bitcoin được theo dõi từng địa chỉ một. Khóa mở rộng (xpub/ypub/zpub) không được hỗ trợ, nên ví phân tán tiền qua các địa chỉ dẫn xuất sẽ chỉ hiển thị số dư của địa chỉ bạn nhập.
+      chain_auto_detect: Tự động phát hiện
+      chain_label: Mạng
+      continue: Tiếp tục
+      read_only_note: Chỉ dữ liệu chuỗi công khai được đọc. Không bao giờ nhập cụm từ hạt giống hoặc khóa riêng.
+      subtitle: Theo dõi ví bạn nắm khóa, từ địa chỉ công khai của nó.
+      title: Thêm ví tự quản lý
+    onchain_wallet_item:
+      assets_tracked:
+        one: Đã theo dõi 1 tài sản
+        other: "Đã theo dõi %{count} tài sản"
+      sync: Đồng bộ ngay
+      syncing: Đang đồng bộ...
+    wallet_card:
+      addresses_tracked:
+        one: Đã theo dõi 1 địa chỉ
+        other: "Đã theo dõi %{count} địa chỉ"
+      deletion_in_progress: Đang xóa...
+      delete: Xóa kết nối
+      needs_attention: Cần chú ý
+      no_wallets_message: Liên kết một địa chỉ từ cài đặt nhà cung cấp để thấy nó ở đây.
+      no_wallets_title: Chưa liên kết ví nào
+      status: Đã đồng bộ %{timestamp} trước
+      sync: Đồng bộ ngay
+      status_never: Chưa đồng bộ
+      syncing: Đang đồng bộ...
+    price_provider_warning:
+      body: Không nhà cung cấp dữ liệu thị trường nào đang bật có thể định giá tiền mã hóa, nên các ví này theo dõi số lượng nhưng hiển thị giá trị bằng không.
+      enable: Bật giá tiền mã hóa
+      exchange_rate_body: "Tiền mã hóa được định giá bằng USD, và chưa cấu hình nhà cung cấp tỷ giá để chuyển nó sang %{currency}, nên các ví này theo dõi số lượng nhưng hiển thị giá trị bằng không. Đặt EXCHANGE_RATE_PROVIDER — Frankfurter không cần khóa API."
+      exchange_rate_title: Chưa cấu hình nhà cung cấp tỷ giá
+      link: Mở cài đặt dữ liệu thị trường
+      title: Giá tiền mã hóa chưa được cấu hình
+    provider_connection:
+      description: Theo dõi ví bạn nắm khóa, từ địa chỉ công khai của nó.
+      name: Ví tự quản lý
+    review_tokens:
+      save: Lưu tài sản được theo dõi
+      subtitle: "%{chain} · %{address}"
+      title: Xem lại tài sản được theo dõi
+    token_review:
+      import_selected: Theo dõi tài sản đã chọn
+      subtitle: "%{chain} · %{address}"
+      title: Chọn những gì để theo dõi
+    token_review_form:
+      assets_truncated: "Địa chỉ này nắm nhiều token hơn một lần đọc hiển thị, nên chỉ %{count} token đáng tin nhất được liệt kê."
+      cancel: Hủy
+      explanation: Tài sản có giá đã biết được đánh dấu. Mọi thứ khác để không đánh dấu — ví thu thập airdrop rác, và theo dõi chúng không có giá trị gì.
+      native: Gốc
+      no_price: Không có giá; chỉ theo dõi theo số lượng
+      nothing_found: Địa chỉ này không nắm gì chúng tôi thấy được trên mạng này.
+    update:
+      success: Đã cập nhật kết nối tự quản lý.
+    update_tokens:
+      errors:
+        no_changes: Không có gì thay đổi; các tài sản tương tự vẫn được đánh dấu.
+        none_tracked: "Không có gì thay đổi: không thể thêm %{assets}. Thử lại sau ít phút."
+        some_failed: "Không thể theo dõi %{assets} và đã bỏ qua."
+      success: "Đã cập nhật tài sản được theo dõi (thêm %{created}, xóa %{removed})."

@@ -4,8 +4,23 @@ vi:
     entries:
       destroy:
         success: "Mục nhập đã được xóa thành công."
+        part_transferred: "Một phần của khoản chia này được liên kết dạng chuyển khoản. Xóa chuyển khoản đó trước khi bạn xóa giao dịch."
   accounts:
+    reconciliation_indicator:
+      matched: Mọi giao dịch đã đối soát
+      needs_attention: Giao dịch cần đối soát
     not_authorized: "Bạn không có quyền quản lý tài khoản này"
+    reconcile_all:
+      success:
+        one: "%{count} giao dịch được đánh dấu là %{status}."
+        other: "%{count} giao dịch được đánh dấu là %{status}."
+      invalid_status: "Chọn trạng thái đối soát hợp lệ."
+      not_manual_account: "Đối soát hàng loạt chỉ khả dụng cho tài khoản nhập thủ công."
+    scheduled_balance_tooltip:
+      description: Số dư của bạn khi mọi giao dịch đã lên lịch đã đăng
+      current: Số dư hiện tại
+      scheduled: Đã lên lịch
+      projected: Số dư dự phóng
     account:
       complete_setup: Hoàn thành thiết lập
       edit: Chỉnh sửa
@@ -16,6 +31,9 @@ vi:
       troubleshoot: Khắc phục sự cố
       enable: Bật tài khoản
       disable: Tắt tài khoản
+      exclude_from_reports: Loại khỏi mọi báo cáo
+      include_in_reports: Bao gồm trong báo cáo
+      excluded_from_reports_indicator: Đã loại khỏi báo cáo
       set_default: Đặt làm mặc định
       remove_default: Bỏ mặc định
       default_label: Mặc định
@@ -25,6 +43,36 @@ vi:
       data_not_available: Dữ liệu không khả dụng cho khoảng thời gian đã chọn
     create:
       success: "Đã tạo tài khoản %{type}"
+    logo_caption:
+      appstore: Từ App Store
+      brandfetch: Từ Brandfetch
+      duckduckgo: Từ DuckDuckGo
+      google: Từ Google
+      googleplay: Từ Google Play
+      none: Chưa có biểu tượng
+      rustore: Từ RuStore
+      uploaded: Bạn tải lên
+      yandex: Từ Yandex
+    logo_field:
+      current: hiện tại
+      domain_needed: Nhập tên miền tổ chức, như tbank.ru, để chọn biểu tượng.
+      empty: Không tìm thấy biểu tượng cho tên miền này. Tải của bạn lên bên dưới.
+      pick: Chọn biểu tượng
+      pending: Áp dụng khi bạn lưu
+      remove: Xóa
+      removal: Xóa khi bạn lưu; biểu tượng tự động quay lại
+      searching: Đang tìm…
+    logo_options:
+      size: "%{size} px"
+      sources:
+        appstore: App Store
+        brandfetch: Brandfetch
+        duckduckgo: DuckDuckGo
+        google: Google
+        googleplay: Google Play
+        rustore: RuStore
+        yandex: Yandex
+      stored: Biểu tượng đã lưu
     set_default:
       depository_only: "Chỉ tài khoản tiền mặt và thẻ tín dụng mới có thể đặt làm mặc định."
     destroy:
@@ -45,10 +93,27 @@ vi:
       institution_name_placeholder: "ví dụ: Ngân hàng Vietcombank"
       institution_domain_label: Tên miền tổ chức
       institution_domain_placeholder: "ví dụ: vietcombank.com.vn"
+      institution_domain_hint: Dùng để tìm biểu tượng của tổ chức.
+      institution_domain_missing_logo_key_hint: Dùng để tìm biểu tượng của tổ chức. Logo Brandfetch không khả dụng vì chưa có client ID Brandfetch nào được cấu hình.
+      institution_domain_settings_link: Thêm một cái trong cài đặt Tự lưu trữ
+      logo_label: Biểu tượng
+      logo_hint: Hoặc tải lên hình PNG, JPEG, GIF, WebP hoặc ICO của bạn tối đa 1 MB. Nó thay thế logo Brandfetch.
       notes_label: Ghi chú
       notes_placeholder: Lưu thêm thông tin như số tài khoản, mã định tuyến, IBAN, v.v.
+      exclude_from_reports: Loại khỏi mọi báo cáo
+      enable_category_matcher_label: Bật bộ khớp danh mục
+      enable_category_matcher_hint: Khi bật, danh mục nhà cung cấp gợi ý được áp dụng cho giao dịch đã nhập. Tắt để để giao dịch mới chưa phân loại.
+      cost_basis_method_label: Phương pháp cơ sở chi phí
+      cost_basis_method_hint: Cách một lần bán được khớp với cổ phần nó xuất phát. Đổi nó tính lại lãi đã thực hiện trong quá khứ và chi phí trung bình của cái bạn giữ. Một lần bán cổ phần mà chi phí không rõ hiển thị lãi của nó là không rõ.
+      cost_basis_methods:
+        average: Chi phí trung bình
+        fifo: Vào trước, ra trước (FIFO)
     index:
       accounts: Tài khoản
+      financekit_accounts:
+        title: Apple Wallet
+        description: Quản lý kết nối Apple Wallet và đồng bộ trong ứng dụng Sure iOS.
+      cancel_sync: Hủy đồng bộ
       manual_accounts:
         other_accounts: Tài khoản khác
       new_account: Tài khoản mới
@@ -61,6 +126,8 @@ vi:
         select: Chọn
         navigate: Điều hướng
         close: Đóng
+        next: Tiếp
+        previous: Trước
       method_selector:
         connected_entry: Liên kết tài khoản
         connected_entry_eu: Liên kết tài khoản EU
@@ -84,13 +151,14 @@ vi:
       limited_fx_history_warning: "Lịch sử tỷ giá hối đoái chỉ khả dụng từ %{date} trở đi. Các giao dịch trước ngày này sử dụng chuyển đổi tiền tệ xấp xỉ."
       tabs:
         activity: Hoạt động
+        extra_repayments: Khoản trả thêm
         holdings: Danh mục nắm giữ
         overview: Tổng quan
+        schedule: Lịch
         statements: Sao kê
       activity:
         amount: Số tiền
         balance: Số dư
-        confirmed: Đã xác nhận
         date: Ngày
         entries: mục nhập
         entry: mục nhập
@@ -102,11 +170,9 @@ vi:
         new_transaction: Giao dịch mới
         new_transfer: Chuyển khoản mới
         no_entries: Không tìm thấy mục nhập
-        pending: Đang chờ
         search:
           placeholder: Tìm kiếm mục nhập theo tên
         search_placeholder: Tìm kiếm mục nhập theo tên
-        status: Trạng thái
         title: Hoạt động
       chart:
         balance: Số dư
@@ -123,10 +189,20 @@ vi:
         import_trades: Nhập giao dịch chứng khoán
         import_transactions: Nhập giao dịch
         manage: Quản lý tài khoản
+        reconcile_all:
+          cleared: Đánh dấu tất cả đã đối chiếu
+          confirm_accept: Đánh dấu tất cả là %{status}
+          confirm_body: Điều này đổi trạng thái đối soát của mọi giao dịch trong tài khoản này. Sao kê đã tải lên giữ nguyên.
+          confirm_title: Đánh dấu mọi giao dịch là %{status}?
+          reconciled: Đánh dấu tất cả đã đối soát
+          unreconciled: Đánh dấu tất cả chưa đối soát
         sharing: Chia sẻ
         statements: Sao kê
+        exclude_from_reports: Loại khỏi mọi báo cáo
+        include_in_reports: Bao gồm trong báo cáo
     update:
       success: "Đã cập nhật tài khoản %{type}"
+      logo_not_applied: Tài khoản đã lưu, nhưng biểu tượng đã chọn không tải xuống được. Thử lại hoặc tải của bạn lên.
     sidebar:
       missing_data: Thiếu dữ liệu lịch sử
       missing_data_description: "%{product} sử dụng nhà cung cấp bên thứ ba để lấy tỷ giá hối đoái lịch sử, giá chứng khoán và nhiều hơn nữa. Dữ liệu này cần thiết để tính số dư tài khoản lịch sử chính xác."
@@ -139,6 +215,14 @@ vi:
       new_debt: Nợ mới
       new_account: Tài khoản mới
       new_account_group: "Nhóm %{account_group} mới"
+      expand_all: Mở rộng tất cả
+      collapse_all: Thu gọn tất cả
+      reorder_account: "Di chuyển %{account}"
+      reorder_hint: Kéo để sắp xếp lại. Với bàn phím, nhấn Enter, rồi các phím mũi tên.
+      sort_mode:
+        start: Sắp xếp tài khoản
+        hint: Kéo tài khoản bằng tay cầm của chúng để sắp xếp lại.
+        done: Xong
     types:
       depository: Tiền mặt
       investment: Đầu tư
@@ -181,6 +265,7 @@ vi:
       title: Hủy liên kết tài khoản với nhà cung cấp?
       description_html: "Bạn đang hủy liên kết <strong>%{account_name}</strong> khỏi <strong>%{provider_name}</strong>. Tài khoản này sẽ được chuyển thành tài khoản thủ công."
       warning_title: Điều này có nghĩa là gì
+      warning_wallet_connection: Mọi tài khoản trong kết nối Apple Wallet này sẽ bị hủy liên kết. Giao dịch và số dư của chúng được giữ. Bạn có thể kết nối lại qua ứng dụng Sure iOS với thiết lập Wallet mới.
       warning_no_sync: Tài khoản sẽ không còn tự động đồng bộ với nhà cung cấp
       warning_manual_updates: Bạn cần thêm giao dịch và cập nhật số dư thủ công
       warning_transactions_kept: Tất cả giao dịch và số dư hiện có sẽ được giữ nguyên

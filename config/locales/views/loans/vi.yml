@@ -3,34 +3,147 @@ vi:
   loans:
     edit:
       edit: Chỉnh sửa %{account}
+      stale_rate_schedule: Form này đã lỗi thời. Tải lại khoản vay và áp dụng lại thay đổi của bạn. Chưa có gì được lưu.
     form:
       interest_rate: Lãi suất
       interest_rate_placeholder: '5.25'
       initial_balance: Số dư khoản vay ban đầu
+      day_count_convention: Cơ sở lãi
+      day_count_convention_actual_365: Thực/365
+      day_count_convention_actual_actual: Thực/thực
+      day_count_convention_hint: Cách bên cho vay đo mỗi kỳ so với một năm.
+      day_count_convention_thirty_360: 30/360 (một phần mười hai phẳng)
       rate_type: Loại lãi suất
       term_months: Kỳ hạn (tháng)
       term_months_placeholder: '360'
       none: Không có
       subtype_prompt: Chọn loại khoản vay
       subtype_none: Không có
+      rate_type_adjustable: Điều chỉnh được
+      rate_type_fixed: Cố định
+      rate_type_variable: Thả nổi
+      rate_changes: Thay đổi lãi suất
+      rate_changes_hint: Mỗi dòng đặt lãi suất áp dụng từ ngày hiệu lực của nó tới dòng tiếp theo. Nhập lại một ngày thay thế dòng đó thay vì thêm dòng thứ hai.
+      rate_changes_empty: Chưa ghi thay đổi lãi suất nào. Khoản vay chạy ở lãi suất của nó ở trên.
+      rate_change_effective_date: Ngày hiệu lực
+      rate_change_rate: Lãi suất
+      rate_change_add: Thêm thay đổi lãi suất
+      rate_change_remove: Xóa
+      start_date: Ngày khởi tạo
+      start_date_hint: Khi khoản vay được giải ngân. Lịch sử số dư của khoản vay mới bắt đầu vào ngày này, không phải ngày số dư mở đầu. Để trống để dùng ngày số dư mở đầu.
+      down_payment: Tiền đặt cọc
+      insurance_rate: Tỷ lệ bảo hiểm
+      insurance_rate_placeholder: '0.36'
+      insurance_rate_hint: Một tỷ lệ hàng năm, thu hàng tháng cùng khoản trả. Kỳ hạn phẳng thu trên số dư gốc; giảm dần trên cái còn nợ.
+      insurance_rate_type: Loại bảo hiểm
+      insurance_rate_type_decreasing_life: Giảm dần
+      insurance_rate_type_level_term: Kỳ hạn phẳng
+      principal_only_transfers: Chuyển khoản liên kết chỉ là gốc
+      principal_only_transfers_hint: Bật cái này khi bạn chỉ chuyển gốc và ghi lãi riêng. Để tắt khi chuyển khoản liên kết là khoản thanh toán đầy đủ.
     new:
       title: Nhập thông tin khoản vay
     overview:
       interest_rate: Lãi suất
       monthly_payment: Thanh toán hàng tháng
       not_applicable: N/A
+      original_payoff_date: Ngày trả hết ban đầu
       original_principal: Vốn gốc ban đầu
       remaining_principal: Vốn gốc còn lại
       term: Kỳ hạn
       type: Loại
       unknown: Không xác định
+    subtypes:
+      auto:
+        long: Vay mua xe
+        short: Vay mua xe
+      business:
+        long: Vay kinh doanh
+        short: Vay kinh doanh
+      home_equity:
+        long: Vay vốn nhà
+        short: Vốn nhà
+      line_of_credit:
+        long: Hạn mức tín dụng
+        short: Hạn mức tín dụng
+      mortgage:
+        long: Thế chấp
+        short: Thế chấp
+      other:
+        long: Khoản vay khác
+        short: Khoản vay khác
+      student:
+        long: Vay sinh viên
+        short: Vay sinh viên
     tabs:
+      extra_repayments:
+        amount_label: Khoản trả thêm
+        amount_placeholder: "0.00"
+        apply: Áp dụng
+        baseline_not_cleared: Với khoản trả hiện tại khoản vay này không trả hết trước hạn gốc, và %{balloon} vẫn còn nợ, nên không có ngày sớm hơn hoặc tiết kiệm lãi để so sánh. Với khoản thêm này nó trả hết vào ngày ở trên.
+        clear: Xóa
+        comparison_basis: So sánh với việc trả khoản trả hiện tại và không thêm gì, từ số dư hôm nay.
+        dated_note: Khoản thêm hàng tuần và hai tuần được đếm ở khoản trả tiếp theo sau khi mỗi khoản được trả, nên lãi tiết kiệm được, nếu có, bị đánh giá thấp.
+        extra_not_cleared: Ngay cả với khoản thêm này, khoản vay không trả hết trước hạn gốc. Thử số tiền lớn hơn.
+        frequencies:
+          fortnightly: Hai tuần
+          monthly: Hàng tháng
+          weekly: Hàng tuần
+        frequency_label: Bao lâu một lần
+        interest_saved: Lãi tiết kiệm được
+        intro: Xem khoản vay trả hết sớm hơn bao nhiêu, và bạn tiết kiệm bao nhiêu lãi, nếu bạn trả thêm một khoản mỗi tuần, hai tuần hoặc tháng trên các khoản trả của bạn.
+        invalid_amount: Nhập số tiền bằng không hoặc hơn, bằng chữ số.
+        invalid_frequency: Chọn hàng tuần, hai tuần hoặc hàng tháng.
+        months_sooner:
+          zero: Trả hết trong cùng tháng
+          one: "Sớm hơn %{count} tháng"
+          other: "Sớm hơn %{count} tháng"
+        no_scheduled_repayments: Không còn khoản trả theo lịch nào trên khoản vay này, nhưng số dư vẫn còn nợ, nên không có khoản trả để thêm vào.
+        not_applicable: Không còn gì để trả trên khoản vay này, nên không có khoản trả thêm để mô hình.
+        payoff_with_extra: Trả hết với khoản thêm
+        total_cost: Tổng chi phí từ hôm nay
+        total_cost_not_cleared: Không trả hết trước hạn gốc
+        total_cost_saved: "Ít hơn %{amount} so với không có khoản thêm"
+        variable_rate_notice: Lãi suất của khoản vay này thay đổi theo thời gian. Các con số này áp dụng các thay đổi lãi suất đã ghi; một thay đổi chưa được ghi sẽ dịch chuyển chúng.
+      repayment_progress:
+        instalment: Khoản trả %{number} · %{date}
+        insurance: Bảo hiểm
+        interest: Lãi
+        of_original: trong %{amount}
+        principal: Gốc
+        repaid: Đã trả
+        total: Tổng
+      schedule:
+        date: Ngày
+        description: Dự phóng từ số dư, lãi suất và kỳ hạn gốc, bắt đầu %{start_date}. Khoản trả thêm không được phản ánh.
+        variable_rate_notice: Lãi suất của khoản vay này thay đổi theo thời gian. Lịch trình tái phân bổ ở mỗi thay đổi đã ghi, giữ ngày trả hết gốc và điều chỉnh kích thước khoản trả; một thay đổi chưa được ghi sẽ dịch chuyển các con số này.
+        opening_payment: Khoản trả mở đầu
+        forecasted_payoff_date: Ngày trả hết dự báo
+        forecasted_payoff_not_converged: Không trả hết với khoản trả hiện tại
+        interest: Lãi
+        monthly_payment: Khoản trả hàng tháng
+        not_applicable: N/A
+        number: "#"
+        payment: Khoản trả
+        principal: Gốc
+        remaining_balance: Số dư còn lại
+        total_cost: Tổng chi phí
+        total_interest: Tổng lãi
       overview:
+        insurance_rate_only: "%{rate} một năm"
         interest_rate: Lãi suất
+        leverage: Đòn bẩy
+        leverage_band_conservative: Thận trọng
+        leverage_band_high: Cao
+        leverage_band_moderate: Trung bình
+        leverage_multiple: "%{ratio}x"
         monthly_payment: Thanh toán hàng tháng
         not_applicable: N/A
+        original_payoff_date: Ngày trả hết ban đầu
         original_principal: Vốn gốc ban đầu
         remaining_principal: Vốn gốc còn lại
+        total_cost: Tổng chi phí
+        total_cost_with_insurance: Tổng chi phí gồm bảo hiểm
+        total_insurance: Bảo hiểm
         term: Kỳ hạn
         type: Loại
         unknown: Không xác định

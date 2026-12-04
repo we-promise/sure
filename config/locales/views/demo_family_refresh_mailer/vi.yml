@@ -1,0 +1,15 @@
+---
+vi:
+  demo_family_refresh_mailer:
+    completed:
+      subject: Làm mới gia đình demo hoàn tất
+      activity_heading: Hoạt động trong giai đoạn này
+      sessions_label: Phiên đăng nhập duy nhất của gia đình demo trước
+      families_label: Tài khoản gia đình mới đã tạo
+      period_heading: Kỳ báo cáo (UTC)
+      from_label: "Từ:"
+      to_label: "Đến:"
+      time_format: "%b %-d, %Y at %H:%M:%S UTC"
+      family_heading: Gia đình demo trước
+      family_not_found: Không tìm thấy
+      id_label: "ID:"

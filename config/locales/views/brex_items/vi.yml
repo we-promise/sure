@@ -265,6 +265,7 @@ vi:
       credentials_invalid: Mã thông báo API Brex hoặc quyền tài khoản không hợp lệ
       failed: Đồng bộ thất bại. Vui lòng thử lại hoặc liên hệ hỗ trợ.
       import_failed: Nhập Brex thất bại.
+      import_failed_with_error: "Nhập Brex thất bại: %{error}"
       importing_accounts: Đang nhập tài khoản từ Brex...
       processing_transactions: Đang xử lý giao dịch...
       transactions_failed:

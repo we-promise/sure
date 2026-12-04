@@ -1,0 +1,9 @@
+---
+vi:
+  sure_import:
+    preflight:
+      missing_reference: "Dòng %{line} %{type} tham chiếu tới %{field} %{value} bị thiếu."
+      skipped_missing_reference: "Dòng %{line} %{type} tham chiếu tới %{field} %{value} bị thiếu. Nó sẽ bị bỏ qua khi nhập."
+      skipped_missing_merchant_reference: "Dòng %{line} %{type} tham chiếu tới một nhà cung cấp (%{value}) không có trong tệp xuất này. Điều này có thể xảy ra với tệp xuất được tạo trước khi các nhà cung cấp do nhà cung cấp dịch vụ gán được thêm vào tệp xuất của Sure. Dữ liệu sẽ được nhập mà không kèm nhà cung cấp đó."
+      skipped_unnamed_recurring: "Dòng %{line} %{type} không có tên và tham chiếu tới một nhà cung cấp (%{value}) không có trong tệp xuất này. Nó sẽ bị bỏ qua khi nhập."
+      provider_merchant_diff: "Dòng %{line} ProviderMerchant %{name} đã tồn tại với %{fields} khác. Nhà cung cấp hiện tại sẽ được giữ nguyên."

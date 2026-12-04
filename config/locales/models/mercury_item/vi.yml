@@ -1,0 +1,9 @@
+---
+vi:
+  activerecord:
+    errors:
+      models:
+        mercury_item:
+          attributes:
+            base_url:
+              official_hosts_only: phải để trống, https://api.mercury.com/api/v1, hoặc https://api-sandbox.mercury.com/api/v1

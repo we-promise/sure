@@ -1,0 +1,19 @@
+---
+vi:
+  sync_schedules:
+    menu_item: Tần suất đồng bộ
+    intervals:
+      minutes: Mỗi %{count} phút
+      hours:
+        one: Mỗi giờ
+        other: Mỗi %{count} giờ
+    edit:
+      title: Tần suất đồng bộ
+      description: Mọi kết nối đều đồng bộ cùng lần đồng bộ của gia đình, mỗi ngày một lần với hầu hết nhà cung cấp. Chọn một khoảng lặp để %{name} cũng tự đồng bộ trong ngày.
+      interval_label: Đồng bộ
+      no_schedule: Chỉ đồng bộ thông thường
+      hint: Đồng bộ thường xuyên sẽ tính vào giới hạn tần suất của nhà cung cấp, và một số nhà cung cấp tính phí theo yêu cầu.
+      save: Lưu
+    update:
+      updated: Đã lưu tần suất đồng bộ.
+      cleared: Đã xóa tần suất đồng bộ. Kết nối trở lại đồng bộ thông thường.

@@ -4,14 +4,37 @@ vi:
     self_hostable:
       redis_configured: "Redis đã được cấu hình đúng! Bây giờ bạn có thể thiết lập ứng dụng Sure của mình."
   shared:
+    preview: Xem trước
+    exchange_rate_notes:
+      missing:
+        one: "Chưa lưu tỷ giá nào từ %{currencies} sang %{currency}, nên một số tổng có thể bỏ sót số tiền bằng %{currencies}."
+        other: "Chưa lưu tỷ giá nào từ %{currencies} sang %{currency}, nên một số tổng có thể bỏ sót số tiền bằng các loại tiền đó."
+      stale:
+        one: "Tỷ giá mới nhất sang %{currency} đã lỗi thời: %{rates}. Tổng hôm nay dùng nó."
+        other: "Các tỷ giá mới nhất sang %{currency} đã lỗi thời: %{rates}. Tổng hôm nay dùng chúng."
+      stale_rate: "%{from} từ %{date}"
     dot_separator: "·"
+    sync_toast:
+      message: "Dữ liệu mới khả dụng"
+      refresh: "Làm mới"
     confirm_modal:
       accept: Xác nhận
       body_html: "<p>Bạn sẽ không thể hoàn tác quyết định này</p>"
       cancel: Hủy
       title: Bạn có chắc không?
     money_field:
+      above_max: Nhập số tiền tối đa %{max}.
+      below_min: Nhập số tiền tối thiểu %{min}.
+      invalid_amount: Nhập số tiền hoặc biểu thức hợp lệ.
       label: Số tiền
+      operator_add: Cộng
+      operator_subtract: Trừ
+      operator_multiply: Nhân
+      operator_divide: Chia
+      operator_equals: Tính
+      calculator_show: Hiện máy tính
+      calculator_hide: Ẩn máy tính
+      expression_placeholder: "vd: %{example}"
     exchange_rate_tabs:
       calculate_rate_tab: Tính tỷ giá ngoại tệ
       convert_tab: Chuyển đổi với tỷ giá
@@ -21,6 +44,8 @@ vi:
     syncing_notice:
       syncing: Đang đồng bộ dữ liệu tài khoản...
     require_admin: "Chỉ quản trị viên mới có thể thực hiện hành động này"
+    require_non_guest: "Khách không thể thực hiện hành động này"
+    require_connector_owner: "Bạn chỉ quản lý được các kết nối bạn đã thêm"
     custom_confirm:
       default_title: "Bạn có chắc không?"
       default_body: "Thao tác này không thể hoàn tác."
@@ -40,3 +65,13 @@ vi:
       expense: Chi tiêu
       income: Thu nhập
       transfer: Chuyển khoản
+    sidekiq_health_banner:
+      title: Một số dữ liệu có thể lỗi thời
+      body: "Tác vụ nền không được xử lý, nên số dư, giá trị ròng, và đồng bộ tài khoản có thể cũ hoặc thiếu."
+      cta: Xem sức khỏe hệ thống
+      reasons:
+        redis_unreachable: "Ứng dụng không tới được Redis. Kiểm tra REDIS_URL của bạn và Redis đang chạy."
+        no_worker_processes: "Không có tiến trình worker Sidekiq nào kết nối. Khởi động container worker hoặc unit systemd."
+        stale_heartbeat: "Worker Sidekiq chưa báo nhịp tim gần đây. Nó có thể bị kẹt hoặc sập."
+        ai_queues_not_polled: "Không có worker nào xử lý các hàng đợi AI (chat, phát hiện nhà cung cấp, phân loại). Kiểm tra worker tải config/sidekiq.yml."
+        queue_backed_up: "Job xếp hàng cũ nhất đã chờ vượt ngân sách độ trễ. Worker còn sống nhưng đang tụt lại."

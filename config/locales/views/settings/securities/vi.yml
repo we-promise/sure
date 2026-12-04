@@ -27,6 +27,17 @@ vi:
         webauthn_title: Passkey và khóa bảo mật
         webauthn_unsupported: Trình duyệt này không hỗ trợ passkey hoặc khóa bảo mật.
         page_title: Bảo mật
+        encryption_warning:
+          title: Thiếu khóa mã hóa
+          intro: 'Dữ liệu nhạy cảm (khóa API, token nhà cung cấp, bí mật MFA, và PII) đang được lưu không mã hóa khi nghỉ. Để bật mã hóa, đặt các khóa sau trong biến môi trường hoặc Rails credentials:'
+          keys:
+            - ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY
+            - ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY
+            - ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT
+          generate: 'Tạo một bộ bằng: bin/rails db:encryption:init'
+        disable_mfa_password_label: Xác nhận bằng mật khẩu của bạn
+        disable_mfa_password_placeholder: Nhập mật khẩu của bạn
+        mfa_sso_only: Xác thực hai yếu tố được quản lý qua nhà cung cấp danh tính của bạn.
         sso_title: Tài khoản đã kết nối
         sso_subtitle: Quản lý các kết nối tài khoản đăng nhập một lần
         sso_disconnect: Ngắt kết nối
@@ -39,6 +50,11 @@ vi:
         sso_confirm_body: Bạn có chắc muốn ngắt kết nối tài khoản %{provider}? Bạn có thể kết nối lại sau bằng cách đăng nhập với nhà cung cấp đó.
         sso_confirm_button: Ngắt kết nối
         sso_warning_message: Đây là phương thức đăng nhập duy nhất của bạn. Hãy đặt mật khẩu trong cài đặt bảo mật trước khi ngắt kết nối, nếu không bạn có thể bị khóa khỏi tài khoản.
+        compromised_secret_warning:
+          title: Khóa mã hóa thực ra không bí mật
+          intro: Khóa mã hóa của bản cài này được suy tự động từ một giá trị SECRET_KEY_BASE công khai (mặc định hoặc placeholder từ các file ví dụ hoặc hướng dẫn hosting của dự án này). Bất kỳ ai biết giá trị đó đều tính được cùng khóa mã hóa, nên dữ liệu này thực ra không được bảo vệ.
+          generate: "KHÔNG chỉ đặt SECRET_KEY_BASE mới và chạy tác vụ backfill: nếu dữ liệu nào đã được mã hóa dưới khóa bị lộ, backfill không phân biệt được bản mã đó với văn bản thuần túy thật và sẽ mã hóa chồng lên nó, khiến nó không khôi phục được. Thay vào đó xoay vòng an toàn, với ứng dụng đã dừng: tạo khóa mới bằng bin/rails db:encryption:init và đặt chúng làm các biến ACTIVE_RECORD_ENCRYPTION_*, rồi chạy bin/rails \"security:backfill_encryption[100,0]\" với SECRET_KEY_BASE này trong biến môi trường ACTIVE_RECORD_ENCRYPTION_PREVIOUS_SECRET_KEY_BASE chỉ cho lệnh đó, để dữ liệu hiện có vẫn giải mã được và chuyển sang khóa mới. Xem hướng dẫn hosting Docker."
+          settings_secrets: "Khóa API và token lưu trong cài đặt được mã hóa bằng một khóa suy từ chính SECRET_KEY_BASE, mà scheme trước không bao phủ. Sau khi đổi SECRET_KEY_BASE, mã hóa lại chúng bằng bin/rails \"security:rotate_setting_secrets[0]\", truyền giá trị cũ trong biến môi trường OLD_SECRET_KEY_BASE (xem hướng dẫn hosting Docker). Nhập lại bất kỳ khóa nào nó báo không giải mã được."
   webauthn_credentials:
     code_already_used: Mã này đã được sử dụng. Hãy chờ mã tiếp theo từ ứng dụng xác thực của bạn.
     invalid_code: Mã này không hợp lệ. Hãy nhập mã hiện tại từ ứng dụng xác thực hoặc một mã dự phòng chưa dùng.

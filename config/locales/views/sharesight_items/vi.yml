@@ -1,0 +1,158 @@
+---
+vi:
+  providers:
+    sharesight:
+      name: Sharesight
+      connection_description: Kết nối các danh mục Sharesight của bạn qua API Sharesight
+      institution_name: Sharesight
+  sharesight_accounts:
+    settings_fields:
+      title: Tiền mặt và cổ tức Sharesight
+      description: Chọn nơi tiền mặt và cổ tức của danh mục này nằm, để Sure không tính chúng hai lần.
+      cash_mode: Tiền mặt
+      cash_modes:
+        broker: Do nhà môi giới giữ
+        settlement: Thanh toán qua tài khoản khác
+        untracked: Không theo dõi (chỉ cổ phiếu)
+      cash_mode_help: >-
+        Với tài khoản khác hoặc không theo dõi tiền mặt, tài khoản này chỉ hiển thị cổ phiếu. Tiền mặt của mỗi
+        giao dịch mua bán được đối trừ bằng một chuyển khoản, liên kết tới tài khoản nó thanh toán qua.
+      settlement_account: Tài khoản thanh toán
+      settlement_starts_on: Thanh toán ở đó từ
+      settlement_window_days: Số ngày ngân hàng có thể cần để hiển thị
+      settlement_help: >-
+        Mỗi giao dịch mua và bán, và mỗi cổ tức trả ở đó, được khớp theo số tiền với một giao dịch trong tài khoản
+        đó và liên kết thành chuyển khoản. Tài khoản thủ công sẽ được ghi giao dịch cho nó. Trước ngày bắt đầu,
+        nhà môi giới giữ tiền mặt.
+      choose_account: Chọn một tài khoản
+      no_account: Không
+      funding_account: Tài khoản cấp tiền
+      funding_match_terms: Nội dung giao dịch cấp tiền
+      funding_match_terms_placeholder: CMC Share Transfer, CMC Markets
+      funding_help: >-
+        Các khoản nạp và rút trong tài khoản cấp tiền mà tên hoặc ghi chú chứa bất kỳ nội dung nào trong số này
+        (phân tách bằng dấu phẩy) sẽ được phản chiếu tại đây và liên kết thành chuyển khoản.
+      cash_anchor_amount: Tiền mặt tại nhà môi giới
+      cash_anchor_on: "Vào"
+      cash_anchor_help: >-
+        Đối với tiền mặt Sharesight không thấy được: số dư vào ngày đó, cuộn tiếp qua mọi thứ đã ghi tại đây
+        kể từ đó. Cập nhật nó mỗi khi bạn kiểm tra nhà môi giới.
+      dividend_mode: Cổ tức và phân phối
+      dividend_modes:
+        with_cash: Theo nơi tiền mặt ở
+        other_account: Trả vào tài khoản khác
+        skip: Không nhập (kết nối khác hiển thị chúng)
+      dividend_mode_help: >-
+        Các khoản đã trả ra vẫn được tính là thu nhập tại đây, rồi liên kết tới khoản gửi trong tài khoản
+        chúng được trả vào.
+      dividend_account: Trả vào
+      sync_start_date: Nhập hoạt động từ
+      sync_start_date_help: Các giao dịch mua bán và cổ tức cũ hơn sẽ bị loại, và những gì đã nhập sẽ bị xóa.
+    errors:
+      settlement_account_missing: Chọn tài khoản mà danh mục thanh toán qua.
+      dividend_account_missing: Chọn tài khoản cổ tức được trả vào.
+      cash_anchor_incomplete: Cung cấp cả tiền mặt tại nhà môi giới và ngày bạn thấy nó.
+      invalid_date:
+        settlement_starts_on: Ngày bắt đầu thanh toán ở đó không phải là ngày hợp lệ.
+        cash_anchor_on: Ngày bạn thấy tiền mặt tại nhà môi giới không phải là ngày hợp lệ.
+        sync_start_date: Ngày bắt đầu nhập hoạt động không phải là ngày hợp lệ.
+      account_not_in_family: "%{name} không phải là một trong các tài khoản của bạn."
+      account_is_portfolio: "%{name} là tài khoản của chính danh mục này."
+    notices:
+      unsettled_debit: "Chưa có ghi nợ %{amount} trong %{account} cho %{description} vào %{date}."
+      unsettled_credit: "Chưa có ghi có %{amount} trong %{account} cho %{description} vào %{date}."
+      units_drift: "%{account}: Sharesight nắm %{held} %{ticker}, nhưng các giao dịch mua bán cộng lại thành %{traded}."
+  sharesight_items:
+    defaults:
+      name: Sharesight
+      portfolio_name: Danh mục Sharesight %{id}
+    sharesight_item:
+      deletion_in_progress: Đang xóa
+      syncing: Đang đồng bộ
+      requires_update: Client API cần chú ý
+      error: Lỗi
+      synced: Đã đồng bộ %{time} trước. %{summary}.
+      never_synced: Chưa đồng bộ bao giờ.
+      setup_accounts: Thiết lập danh mục
+      delete: Xóa
+      accounts_need_setup: Danh mục cần thiết lập
+      accounts_need_setup_description: Các danh mục Sharesight của bạn cần được liên kết tới tài khoản Sure.
+      no_accounts_discovered: Chưa phát hiện danh mục Sharesight nào.
+      no_accounts_discovered_description: Chạy đồng bộ sau khi lưu client API để phát hiện các danh mục của bạn.
+    setup_accounts:
+      page_title: Thiết lập danh mục Sharesight
+      dialog_title: Thiết lập các danh mục Sharesight của bạn
+      subtitle: Liên kết các danh mục Sharesight của bạn tới tài khoản đầu tư.
+      info_box:
+        title: Nhập API Sharesight
+        items:
+          item_1: Khoản nắm giữ hiện tại kèm giá và số lượng, và giá trị của danh mục
+          item_2: Mua, bán, số dư đầu kỳ, hoàn vốn và cổ tức, kể cả cổ tức tái đầu tư
+          item_3: Gửi, rút, lãi và phí từ bất kỳ tài khoản tiền mặt Sharesight nào
+      status:
+        fetching_accounts: Đang lấy danh mục từ Sharesight...
+        no_accounts_found_title: Không tìm thấy danh mục nào.
+        no_accounts_found_description: Sure không tìm thấy danh mục Sharesight nào. Kiểm tra xem client API của bạn có hợp lệ không.
+      available_accounts:
+        title: Danh mục khả dụng
+        account_type_investment: Đầu tư
+        account_summary: "%{account_type} • Số dư: %{balance}"
+        account_id: "ID danh mục: %{account_id}"
+      link_existing:
+        description: Hoặc liên kết một danh mục đã phát hiện tới tài khoản đầu tư thủ công hiện có.
+        manual_account_option: "%{name} (%{balance})"
+        select_prompt: Chọn một tài khoản...
+      linked_accounts:
+        title: Đã liên kết
+        linked_to_html: "Đã liên kết tới: %{account}"
+      buttons:
+        refresh: Làm mới
+        cancel: Hủy
+        back_to_settings: Quay lại Cài đặt
+        create_selected_accounts: Tạo các tài khoản đã chọn
+        link: Liên kết
+        done: Xong
+    sync:
+      status:
+        checking_credentials: Đang kiểm tra thông tin Sharesight...
+        importing_portfolios: Đang nhập danh mục Sharesight...
+        checking_configuration: Đang kiểm tra cấu hình danh mục...
+        accounts_need_setup:
+          one: 1 danh mục Sharesight cần thiết lập...
+          other: "%{count} danh mục Sharesight cần thiết lập..."
+        processing_activity: Đang xử lý khoản nắm giữ và hoạt động...
+        calculating_balances: Đang tính số dư...
+    sync_status:
+      no_accounts: Chưa phát hiện danh mục Sharesight nào
+      all_linked:
+        one: Đã liên kết 1 danh mục
+        other: "Đã liên kết %{count} danh mục"
+      partial: "Đã liên kết %{linked}, %{unlinked} cần thiết lập"
+    select_existing_account:
+      title: Liên kết danh mục Sharesight
+      no_accounts_available: Chưa có danh mục Sharesight chưa liên kết nào khả dụng.
+      run_sync_hint: "Chạy đồng bộ từ Cài đặt > Nhà cung cấp sau khi lưu client API."
+      wait_for_sync: Đợi đồng bộ phát hiện danh mục hoàn tất.
+      balance: Số dư
+      link: Liên kết
+      cancel: Hủy
+    create:
+      success: Đã cấu hình Sharesight thành công.
+    update:
+      success: Đã cập nhật cấu hình Sharesight thành công.
+    destroy:
+      success: Đã lên lịch xóa kết nối Sharesight.
+    select_accounts:
+      not_configured: Sharesight chưa được cấu hình.
+    link_existing_account:
+      not_found: Không tìm thấy tài khoản hoặc danh mục Sharesight.
+      only_manual_investment: Chỉ tài khoản đầu tư thủ công mới liên kết được với Sharesight.
+      already_linked: Danh mục Sharesight này đã được liên kết.
+      success: Đã liên kết tới danh mục Sharesight thành công.
+      failed: Liên kết danh mục Sharesight thất bại.
+    complete_account_setup:
+      success:
+        one: Đã tạo thành công %{count} tài khoản Sharesight.
+        other: Đã tạo thành công %{count} tài khoản Sharesight.
+      none_selected: Không có danh mục nào được chọn.
+      none_created: Không có tài khoản nào được tạo.

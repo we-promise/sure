@@ -2,6 +2,8 @@
 vi:
   models:
     coinstats_item:
+      wallet_linker:
+        no_tokens_found: Không tìm thấy token nào cho ví
       syncer:
         importing_wallets: Đang nhập tài khoản tiền mã hóa từ CoinStats...
         checking_configuration: Đang kiểm tra cấu hình tài khoản CoinStats...

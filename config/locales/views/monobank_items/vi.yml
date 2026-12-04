@@ -1,0 +1,134 @@
+---
+vi:
+  providers:
+    monobank:
+      name: Monobank
+      description: Kết nối thẻ và hũ Monobank của Ukraine bằng token API cá nhân
+  family:
+    monobank:
+      create_monobank_item:
+        default_name: Kết nối Monobank
+  monobank_account:
+    jar_fallback: Hũ Monobank
+    card_types:
+      black: Thẻ đen
+      white: Thẻ trắng
+      platinum: Thẻ Platinum
+      iron: Thẻ Iron
+      yellow: Thẻ vàng
+      eaid: Thẻ eAid
+      fop: Tài khoản doanh nghiệp
+      jar: Hũ
+      unknown: Thẻ Monobank
+  monobank_item:
+    errors:
+      account_processing_failed: Không thể đồng bộ tài khoản Monobank
+      account_sync_schedule_failed: Không thể lên lịch đồng bộ tài khoản Monobank
+      transactions_failed: Không thể lấy sao kê Monobank
+      sync_failed: Không thể đồng bộ kết nối Monobank
+    sync:
+      status:
+        importing: Đang nhập tài khoản từ Monobank...
+        checking_setup: Đang kiểm tra cấu hình tài khoản...
+        needs_setup:
+          one: 1 tài khoản cần thiết lập...
+          other: "%{count} tài khoản cần thiết lập..."
+        processing: Đang xử lý giao dịch...
+        calculating: Đang tính số dư...
+    sync_status:
+      no_accounts: Không tìm thấy tài khoản nào
+      all_synced:
+        one: Đã đồng bộ 1 tài khoản
+        other: "Đã đồng bộ %{count} tài khoản"
+      partial: "Đã đồng bộ %{linked}, %{unlinked} cần thiết lập"
+    institution_summary:
+      none: Chưa kết nối tổ chức nào
+      one: 1 tổ chức
+      count:
+        one: 1 tổ chức
+        other: "%{count} tổ chức"
+  monobank_items:
+    provider_panel:
+      default_connection_name: Kết nối Monobank
+      add_connection: Thêm kết nối Monobank
+      update_connection: Cập nhật kết nối
+      connection_name_label: Tên kết nối
+      connection_name_placeholder: Monobank của tôi
+      access_token_label: Token API cá nhân
+      access_token_placeholder: Dán token cá nhân Monobank của bạn
+      keep_access_token_placeholder: Để trống để giữ token hiện tại
+      setup_accounts: Thiết lập tài khoản
+      syncing: Đang đồng bộ...
+      sync: Đồng bộ
+      disconnect: Ngắt kết nối
+      disconnect_confirm: "Bạn có chắc muốn ngắt kết nối %{name}?"
+      rate_limit_notice: Monobank cho phép một yêu cầu mỗi phút, nên mỗi lần đồng bộ chỉ lấy vài tài khoản và lịch sử cũ hơn sẽ đến qua nhiều lần đồng bộ.
+    create:
+      success: Đã lưu kết nối Monobank.
+    update:
+      success: Đã cập nhật kết nối Monobank.
+    destroy:
+      success: Đã lên lịch xóa kết nối Monobank.
+      unlink_failed: Không thể ngắt kết nối Monobank
+    select_accounts:
+      title: Liên kết tài khoản Monobank
+      description: Chọn thẻ hoặc hũ Monobank để thêm.
+      no_accounts_found: Không tìm thấy tài khoản Monobank chưa liên kết nào.
+      no_credentials_configured: Hãy cấu hình Monobank trong cài đặt nhà cung cấp trước.
+      cancel: Hủy
+      link_accounts: Liên kết tài khoản
+    link_accounts:
+      success:
+        one: Đã liên kết 1 tài khoản Monobank.
+        other: "Đã liên kết %{count} tài khoản Monobank."
+      no_accounts_selected: Chọn ít nhất một tài khoản.
+      no_credentials_configured: Hãy cấu hình Monobank trong cài đặt nhà cung cấp trước.
+      unsupported_account_type: Monobank không hỗ trợ loại tài khoản đó.
+      link_failed: Không có tài khoản nào được liên kết.
+    select_existing_account:
+      title: "Liên kết tài khoản Monobank với %{account_name}"
+      description: Chọn một tài khoản Monobank chưa liên kết để kết nối với tài khoản này.
+      no_accounts_found: Không tìm thấy tài khoản Monobank chưa liên kết nào.
+      no_credentials_configured: Hãy cấu hình Monobank trong cài đặt nhà cung cấp trước.
+      account_already_linked: Tài khoản này đã liên kết với một nhà cung cấp.
+      cancel: Hủy
+      link_account: Liên kết tài khoản
+    link_existing_account:
+      success: "Đã liên kết tài khoản Monobank với %{account_name}."
+      account_already_linked: Tài khoản này đã liên kết với một nhà cung cấp.
+      monobank_account_already_linked: Tài khoản Monobank này đã được liên kết.
+      no_account_selected: Chọn một tài khoản Monobank để liên kết.
+    setup_accounts:
+      title: Liên kết tài khoản Monobank
+      subtitle: Chọn cách mỗi thẻ hoặc hũ Monobank xuất hiện trong Sure.
+      no_credentials: Hãy cấu hình thông tin Monobank trước.
+      api_error: Không thể làm mới tài khoản từ Monobank, nên các tài khoản đã lưu từ lần đồng bộ trước được hiển thị thay thế.
+      no_accounts_to_setup: Không có tài khoản nào để thiết lập
+      all_accounts_linked: Tất cả tài khoản Monobank đã được liên kết.
+      choose_account_type: Chọn loại tài khoản
+      choose_account_type_description: Bỏ qua các tài khoản bạn không muốn theo dõi.
+      account_type_label: Loại tài khoản
+      account_types:
+        skip: Bỏ qua
+        depository: Tiền mặt
+      create_accounts: Tạo tài khoản
+      cancel: Hủy
+    complete_account_setup:
+      success:
+        one: Đã tạo 1 tài khoản Monobank.
+        other: "Đã tạo %{count} tài khoản Monobank."
+      all_skipped: Không có tài khoản Monobank nào được tạo.
+      no_accounts: Không có tài khoản Monobank nào được chọn.
+      creation_failed: Không thể tạo tài khoản Monobank.
+    monobank_item:
+      deletion_in_progress: Đang xóa
+      syncing: Đang đồng bộ
+      error: Lỗi
+      status_with_summary: "Đã đồng bộ %{timestamp} trước · %{summary}"
+      status_never: Chưa đồng bộ bao giờ
+      delete: Xóa
+      setup_needed: Cần thiết lập tài khoản
+      setup_description: "Đã liên kết %{linked} trong %{total} tài khoản."
+      setup_action: Thiết lập tài khoản
+      no_accounts_title: Chưa nhập tài khoản nào
+      no_accounts_description: Lấy các tài khoản Monobank và chọn tài khoản để liên kết.

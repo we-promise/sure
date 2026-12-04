@@ -1,0 +1,435 @@
+---
+vi:
+  admin:
+    system_health:
+      hosted_usage:
+        loading: "Đang tải mức dùng hosted…"
+        title: "Mức dùng hosted"
+        snapshot: "Ảnh chụp cơ sở dữ liệu chỉ đọc tính đến %{time}"
+        summary:
+          trial_households_count: "Hộ gia đình dùng thử (30 ngày qua)"
+          trial_members_count: "Tài khoản thành viên dùng thử hiện tại"
+          trials_expiring_soon_count: "Dùng thử hết hạn trong 7 ngày tới"
+          cleanup_eligible_count: "Hộ gia đình đủ điều kiện dọn dẹp"
+          active_supporter_households_count: "Hộ gia đình ủng hộ đang hoạt động (cục bộ)"
+          supporter_subscription_count: "Dòng đăng ký liên kết Stripe"
+        summary_help: "Tổng dùng thử bao phủ các đăng ký ghi trong 30 ngày qua. Tổng dùng thử sắp hết hạn, dọn dẹp và ủng hộ bao phủ mọi dòng hiện tại khớp, không có giới hạn bảng."
+        limitations_title: "Các con số này cho ta biết gì"
+        limitations: "Các bảng hiện tại không giữ toàn bộ lịch sử dùng thử, thanh toán hoặc hoạt động phiên. Việc tạo đăng ký có thể phản ánh nhập dữ liệu. Tài khoản thành viên không phải người duy nhất đã xác minh. View này không đổi dữ liệu hộ gia đình hay đăng ký nào. Đặt lại demo dùng chung xóa hộ gia đình và phiên cũ, nên lịch sử khách thăm không tái dựng được."
+        trials:
+          title: "Hộ gia đình dùng thử gần đây"
+          description: "Các đăng ký ghi từ %{date} mà giữ ngày kết thúc dùng thử, bao gồm dùng thử đã chuyển đổi. Hiển thị tối đa %{limit} hộ gia đình."
+          sessions_help: "Phiên là bản ghi đăng nhập được giữ cho người dùng đã bật, không phải người dùng đang trực tuyến hay lượt thăm. Đăng xuất xóa một bản ghi. Thời gian tạo mới nhất không phải thời gian thấy lần cuối."
+          empty: "Không có hộ gia đình dùng thử nào ghi trong cửa sổ này"
+        cleanup:
+          title: "Đủ điều kiện dọn dẹp"
+          description: "Khớp phạm vi dọn dẹp hiện có: một đăng ký đã tạm dừng hoặc đang dùng thử kết thúc hơn 14 ngày trước, hoặc không có đăng ký và một hộ gia đình cũ hơn 45 + 14 ngày. Hiển thị tối đa %{limit} hộ gia đình."
+          eligibility_help: "Đăng nhập gần đây không ngăn một khớp. Đủ điều kiện không xác nhận xóa; 90 ngày là lưu giữ lưu trữ, không phải ngưỡng dọn dẹp dùng thử."
+          disabled: "Dọn dẹp dùng thử theo lịch bị tắt ngoài chế độ managed. Đây chỉ là khớp phạm vi."
+          empty: "Không có hộ gia đình nào khớp phạm vi dọn dẹp"
+          reasons:
+            expired_trial_grace_elapsed: "Dùng thử đã kết thúc; ân hạn 14 ngày đã qua"
+            no_subscription_grace_elapsed: "Không có đăng ký; 45 + 14 ngày đã qua"
+        supporters:
+          title: "Trạng thái ủng hộ cục bộ"
+          description: "Các dòng đăng ký cục bộ hiện tại với ID khách hàng và đăng ký dạng Stripe; đăng ký demo tổng hợp bị loại. Trạng thái không xác minh thanh toán đã nhận hay ngày thanh toán đầu tiên. Không có yêu cầu Stripe nào được thực hiện."
+          empty: "Không có dòng đăng ký liên kết Stripe"
+        columns:
+          household: "ID hộ gia đình"
+          recorded_at: "Đăng ký đã ghi"
+          trial_ends_at: "Dùng thử kết thúc"
+          status: "Trạng thái hiện tại"
+          members: "Tài khoản thành viên"
+          retained_sessions: "Phiên đăng nhập được giữ"
+          recent_sessions: "Phiên được giữ tạo trong 30 ngày qua"
+          latest_session: "Đăng nhập được giữ mới nhất"
+          cleanup_eligible: "Đủ điều kiện dọn dẹp"
+          cleanup_reason: "Lý do"
+          subscription_rows: "Dòng đăng ký"
+        statuses:
+          unknown: "Không rõ"
+          incomplete: "Chưa hoàn chỉnh"
+          incomplete_expired: "Chưa hoàn chỉnh, đã hết hạn"
+          trialing: "Đang dùng thử"
+          active: "Đang hoạt động"
+          past_due: "Quá hạn"
+          canceled: "Đã hủy"
+          unpaid: "Chưa trả"
+          paused: "Đã tạm dừng"
+          no_subscription: "Không có đăng ký"
+        not_recorded: "Chưa ghi"
+        eligible: "Đủ điều kiện"
+        not_eligible: "Không đủ điều kiện"
+        synthetic_demo: "Demo tổng hợp"
+      push_notifications:
+        send_test: "Gửi thông báo đẩy kiểm tra"
+        queueing: "Đang xếp hàng…"
+        title: "Thông báo đẩy"
+        requested_at: "Kiểm tra mới nhất yêu cầu lúc %{time}"
+        result_help: "APNs chấp nhận không xác nhận đã giao tới thiết bị của bạn. Làm mới để xem kết quả worker. Kết quả được giữ 24 giờ."
+        results_label: "Kết quả kiểm tra"
+        device: "Thiết bị %{number}"
+        pending: "Đang chờ"
+        refresh: "Làm mới kết quả"
+        columns:
+          device: "Thiết bị"
+          environment: "Môi trường APNs"
+          status: "Kết quả"
+          checked_at: "Cập nhật cuối"
+        environments:
+          sandbox: "Sandbox"
+          production: "Production"
+        messages:
+          enqueue_failed: "Kiểm tra không xếp hàng được. Kiểm tra Sidekiq và làm mới kết quả bên dưới."
+          ready: "Gửi thông báo kiểm tra tới các thiết bị iOS đã bật đăng ký với tài khoản của bạn."
+          queued: "Đã xếp hàng thông báo kiểm tra. Làm mới kết quả bên dưới để kiểm tra trạng thái của nó."
+          hosted_only: "Thông báo đẩy chỉ khả dụng trong chế độ hosted."
+          ineligible: "Chỉ super-admin đang hoạt động mới gửi được thông báo kiểm tra."
+          no_devices: "Bật thông báo đẩy trong ứng dụng Sure iOS cho tài khoản này để gửi kiểm tra."
+          disabled: "Giao thông báo đẩy đã bị nhà vận hành tắt."
+          not_configured: "Thông tin APNs chưa được cấu hình."
+          cooldown: "Vui lòng đợi 30 giây trước khi gửi kiểm tra khác."
+          storage_unavailable: "Yêu cầu kiểm tra không lưu được. Kiểm tra cấu hình bộ nhớ đệm dùng chung."
+        statuses:
+          queued: "Đã xếp hàng"
+          accepted: "Được APNs chấp nhận"
+          skipped: "Đã bỏ qua: không còn đủ điều kiện"
+          rejected: "Bị APNs từ chối; kiểm tra nhật ký debug đẩy"
+          unregistered: "Đăng ký thiết bị không còn hợp lệ"
+          retrying: "Đang thử lại một lỗi tạm thời"
+          failed: "Thất bại; kiểm tra nhật ký debug đẩy"
+          enqueue_failed: "Không xếp hàng được; kiểm tra Sidekiq"
+          expired: "Hết hạn mà không có kết quả cuối"
+      push_notification:
+        title: "Thông báo kiểm tra Sure"
+        body: "Đây là thông báo đẩy kiểm tra cho tài khoản Sure của bạn."
+      verify_worker_ai:
+        queued: "Đã xếp hàng kiểm tra worker. Nó sẽ xuất hiện bên dưới khi một tiến trình worker nhặt nó, thường trong vài giây."
+      optional_services:
+        title: Dịch vụ tùy chọn
+        description: "Tích hợp nhà vận hành tùy chọn. Dịch vụ chưa cấu hình chỉ mang tính thông tin. Các kiểm tra này chỉ xem cài đặt; chúng không kiểm tra kết nối, gửi sự kiện kiểm tra, hay đổi đồng ý phân tích. Mở rộng một dịch vụ để xem chi tiết thiết lập."
+        missing_settings: "Cài đặt thiếu: %{settings}"
+        statuses:
+          configured: Đã cấu hình
+          not_configured: Chưa cấu hình
+          incomplete: Cấu hình chưa hoàn chỉnh
+          disabled: Đã tắt trong tiến trình này
+          not_checked: Chưa xác minh
+        notes:
+          environment_disabled: "Tích hợp đã tải bị tắt cho môi trường Rails này."
+          explicitly_disabled: "SKYLIGHT_ENABLED tắt thiết bị đo một cách rõ ràng."
+          self_hosted_checkout_disabled: "Thanh toán đăng ký và cổng thanh toán bị tắt trong chế độ tự lưu trữ. Webhook Stripe vẫn cấu hình được; ID giá thanh toán không bắt buộc ở đây."
+          browser_analytics_disabled: "Phân tích trình duyệt bị tắt cho môi trường này. Điều này không tắt client máy chủ được cấu hình riêng."
+          shared_feedback_configured: "Phản hồi tự lưu trữ có dự án đóng gói riêng và được bật bởi cấu hình của nó. Nó không cần POSTHOG_KEY của nhà vận hành. Việc từ chối trình duyệt và tính khả dụng SDK không được kiểm tra."
+          shared_feedback_disabled: "Dự án phản hồi tự lưu trữ riêng bị tắt bởi cài đặt phản hồi hoặc môi trường của nó. Điều này không tắt phân tích của nhà vận hành."
+          production_only: "Tích hợp này chỉ được dùng trong production bởi cấu hình hiện tại của ứng dụng."
+        services:
+          langfuse:
+            title: Langfuse
+            description: "Báo cáo truy vết và đánh giá AI tùy chọn. Không có truy vết hay yêu cầu đánh giá nào được gửi bởi kiểm tra này."
+            guidance: "Đặt LANGFUSE_PUBLIC_KEY và LANGFUSE_SECRET_KEY cùng nhau. LANGFUSE_HOST là tùy chọn. Khởi động lại các dịch vụ bị ảnh hưởng sau khi đổi các cài đặt này."
+          sentry:
+            title: Sentry
+            description: "Báo cáo lỗi và hiệu năng tùy chọn. Bộ khởi tạo hiện tại chỉ bật báo cáo trong production."
+            guidance: "Đặt SENTRY_DSN và khởi động lại các dịch vụ bị ảnh hưởng. Điều này kiểm tra cấu hình SDK đã tải mà không ghi lại lỗi hay gửi sự kiện."
+          skylight:
+            title: Skylight
+            description: "Thiết bị đo hiệu năng ứng dụng tùy chọn. Sự hiện diện của cấu hình không xác nhận agent đang chạy hay đang báo cáo."
+            guidance: "Đặt SKYLIGHT_AUTHENTICATION và đảm bảo Skylight được tải trong môi trường Rails dự định. SKYLIGHT_ENABLED=false tắt thiết bị đo; chỉ riêng cờ không tải gem. Khởi động lại sau thay đổi."
+          stripe:
+            title: Stripe
+            description: "Webhook thanh toán và đăng ký tùy chọn. Kiểm tra này không tạo client Stripe, xác thực thông tin, hay thực hiện yêu cầu thanh toán."
+            guidance: "Đặt STRIPE_SECRET_KEY và STRIPE_WEBHOOK_SECRET cùng nhau. Thanh toán đăng ký managed cũng cần STRIPE_MONTHLY_PRICE_ID và STRIPE_ANNUAL_PRICE_ID."
+          posthog:
+            title: PostHog
+            description: "Phân tích của nhà vận hành tùy chọn, dùng cấu hình đã tải lúc khởi động. Đã cấu hình không có nghĩa người dùng đã đồng ý phân tích."
+            guidance: "Đặt POSTHOG_KEY và POSTHOG_HOST không trống, hoặc để host không đặt để dùng mặc định. Phân tích trình duyệt cần production hoặc POSTHOG_DEVELOPMENT_ENABLED trong development. POSTHOG_FEEDBACK_ENABLED điều khiển phản hồi tự lưu trữ riêng, không phải phân tích nhà vận hành."
+          logtail:
+            title: Logtail
+            description: "Chuyển tiếp nhật ký production tùy chọn. Khi nó chưa cấu hình, ứng dụng tiếp tục ghi nhật ký ra đầu ra chuẩn."
+            guidance: "Đặt LOGTAIL_API_KEY và LOGTAIL_INGESTING_HOST cùng nhau và khởi động lại các dịch vụ bị ảnh hưởng. Không có nhật ký kiểm tra nào được phát ra bởi kiểm tra này."
+      configuration:
+        description: "Cấu hình hiển thị với tiến trình web này. Các kiểm tra này không gửi email, liên hệ nhà cung cấp, hay tải lên hoặc tải xuống file. Đã cấu hình nghĩa là cài đặt hiện diện, không phải giao hàng, quyền truy cập nhà cung cấp, hay quyền truy cập lưu trữ đã được xác minh."
+        statuses:
+          configured: Đã cấu hình
+          not_configured: Chưa cấu hình
+          incomplete: Cấu hình chưa hoàn chỉnh
+          disabled: Đã tắt
+          not_checked: Chưa xác minh
+        settings_needed: Cài đặt cần xem lại
+        unknown_provider: Lựa chọn nhà cung cấp không nhận ra
+        provider_statuses:
+          configured: Đã cấu hình
+          not_configured: Thiếu khóa API
+          invalid: Lựa chọn không hợp lệ
+        configure_providers: Mở cài đặt tự lưu trữ
+        storage_backend: "Lưu trữ đã chọn: %{backend}"
+        storage_backends:
+          local: Đĩa cục bộ
+          test: Đĩa kiểm tra
+          amazon: Amazon S3
+          cloudflare: Cloudflare R2
+          generic_s3: Lưu trữ tương thích S3
+          google: Google Cloud Storage
+          other: Backend tùy chỉnh hoặc không nhận ra
+        checks:
+          smtp:
+            title: Email (SMTP)
+            statuses:
+              configured: "Cài đặt SMTP hiện diện."
+              not_configured: "SMTP chưa được cấu hình. Đặt lại mật khẩu, lời mời, và các email hệ thống khác không gửi được qua SMTP."
+              incomplete: "Một số cài đặt email thiếu hoặc chưa hoàn chỉnh. Email hệ thống hoặc các liên kết chúng chứa có thể không hoạt động."
+              disabled: "Giao email bị tắt trong cấu hình mailer đang chạy."
+              not_checked: "Tiến trình này dùng phương thức giao khác ngoài SMTP, như bản xem trước development. Giao SMTP không được đánh giá."
+            guidance: "SMTP không cấu hình được trong giao diện quản trị. Đặt các biến môi trường email cho cả dịch vụ web và worker, rồi khởi động lại cả hai. SMTP_USERNAME và SMTP_PASSWORD đều có thể bỏ qua cho relay không xác thực."
+            issues:
+              address: SMTP_ADDRESS
+              port: SMTP_PORT (một số từ 1 tới 65535)
+              sender: EMAIL_SENDER (thay người gửi mặc định sender@sure.local)
+              app_domain: APP_DOMAIN (dùng trong liên kết email)
+              authentication: SMTP_USERNAME và SMTP_PASSWORD (cung cấp cả hai hoặc không cái nào)
+          securities:
+            title: Giá thị trường
+            statuses:
+              configured: "Mọi nhà cung cấp giá thị trường đã bật đều có cấu hình."
+              not_configured: "Các nhà cung cấp giá thị trường đã bật thiếu khóa API của chúng. Tìm kiếm chứng khoán tự động và tra giá không khả dụng qua các nhà cung cấp này."
+              incomplete: "Ít nhất một nhà cung cấp giá thị trường đã bật có cấu hình thiếu hoặc lựa chọn không hợp lệ. Chứng khoán gán cho nhà cung cấp đó có thể không nhận cập nhật giá."
+              disabled: "Không có nhà cung cấp giá thị trường nào được bật. Tìm kiếm chứng khoán tự động và tra giá không khả dụng."
+            guidance: "Chọn nhà cung cấp và thêm khóa API bắt buộc trong cài đặt tự lưu trữ, hoặc cấu hình chúng trong môi trường triển khai. Ghi đè môi trường được ưu tiên. Nhà cung cấp công khai không cần khóa API."
+          exchange_rates:
+            title: Tỷ giá ngoại hối
+            statuses:
+              configured: "Nhà cung cấp tỷ giá đã chọn có cấu hình."
+              not_configured: "Không có nhà cung cấp tỷ giá khả dụng nào được cấu hình. Quy đổi tiền tự động có thể không khả dụng khi tỷ giá đã lưu thiếu."
+            guidance: "Chọn nhà cung cấp tỷ giá và thêm khóa API của nó nếu bắt buộc trong cài đặt tự lưu trữ, hoặc cấu hình nó trong môi trường triển khai. Ghi đè môi trường EXCHANGE_RATE_PROVIDER và khóa API nhà cung cấp được ưu tiên."
+            issues:
+              invalid_provider: "Nhà cung cấp tỷ giá đã chọn không được nhận ra. Tra tỷ giá tự động thất bại cho tới khi một nhà cung cấp được hỗ trợ được chọn."
+          storage:
+            title: Tải file lên và lưu trữ
+            statuses:
+              configured: "Cài đặt lưu trữ hiện diện; đĩa cục bộ không cần thông tin đám mây."
+              not_configured: "Backend lưu trữ đã chọn không có cấu hình khớp. Tải file lên có thể không khả dụng."
+              incomplete: "Cài đặt lưu trữ bắt buộc thiếu hoặc chưa hoàn chỉnh. Tải file lên hoặc lấy file có thể không hoạt động."
+              not_checked: "Backend này dùng khám phá thông tin bên ngoài hoặc cấu hình tùy chỉnh. Quyền truy cập của nó không xác định được chỉ từ các cài đặt này."
+            guidance: "Xem lại ACTIVE_STORAGE_SERVICE và cài đặt triển khai của backend đã chọn. Đĩa cục bộ cần lưu trữ bền được chia sẻ bởi dịch vụ web và worker. Đổi backend không di chuyển file hiện có; lập kế hoạch di chuyển riêng."
+            issues:
+              root: Gốc lưu trữ cục bộ
+              bucket: Bucket lưu trữ
+              region: Vùng lưu trữ
+              credentials: Khóa truy cập và khóa bí mật lưu trữ (cung cấp cả hai hoặc dùng khám phá thông tin bên ngoài)
+              endpoint: Endpoint lưu trữ (và CLOUDFLARE_ACCOUNT_ID cho R2)
+      show:
+        title: Sức khỏe hệ thống
+        tabs:
+          hosted_usage: "Mức dùng"
+          background_jobs: "Tác vụ"
+          ai: "AI"
+          configuration: "Cấu hình"
+        alert:
+          title: Tác vụ nền không chạy
+        status_section_title: Trạng thái Sidekiq
+        status_section_description: Trạng thái hiện tại của worker nền vận hành đồng bộ, số dư, và tính giá trị ròng.
+        counters_section_title: Bộ đếm tác vụ
+        counters_section_description: Bộ đếm Sidekiq tổng hợp trên mọi hàng đợi.
+        queues_section_title: Hàng đợi
+        queues_section_description: Độ sâu mỗi hàng đợi và tuổi job cũ nhất. Độ trễ là số giây job cũ nhất đã chờ.
+        labels:
+          status: Trạng thái
+          processes: Tiến trình worker
+          last_heartbeat: Nhịp tim cuối
+          max_queue_latency: Tuổi job cũ nhất
+          enqueued: Đã xếp hàng
+          retries: Thử lại
+          failed: Thất bại
+          processed_total: Tổng đã xử lý
+          queue: Hàng đợi
+          size: Kích thước
+          latency: Độ trễ
+        values:
+          healthy: Khỏe
+          unhealthy: Suy giảm
+          time_ago: "%{time_ago} trước"
+          never: Không bao giờ
+          seconds: "%{seconds}s"
+          no_queues: "Không có hàng đợi nào đăng ký. Worker có thể không chạy."
+        ai:
+          run_checks: Chạy kiểm tra lại
+          last_checked: "Kiểm tra trực tiếp hoàn tất %{time_ago} trước. Kết quả được đệm trong thời gian ngắn."
+          not_checked_help: Mở trực tiếp URL trạng thái AI hoặc chạy các kiểm tra để xác minh tính sống của dịch vụ.
+          loading: "Đang chạy kiểm tra trực tiếp…"
+          alerts:
+            custom_openai:
+              title: Kiểm tra vector-store hosted thất bại tại endpoint tùy chỉnh này
+              message: Endpoint đã cấu hình không qua kiểm tra tính sống /v1/vector_stores. Hầu hết endpoint cục bộ và tương thích OpenAI không triển khai API đó. Chat và xử lý PDF vẫn có thể hoạt động; dùng pgvector với endpoint embedding riêng cho thiết lập cục bộ thông thường. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            function_calling_unsupported:
+              title: Model không hỗ trợ gọi hàm
+              message: Endpoint phục vụ một yêu cầu chat thường nhưng từ chối cùng yêu cầu mang tham số tools. Trợ lý AI đọc tài khoản, giao dịch, và nắm giữ qua các lần gọi hàm, nên chat tiếp tục thất bại — thường với 404 không hữu ích — cho tới khi model là loại hỗ trợ tools. Chọn model mà nhà cung cấp của nó ghi nhận hỗ trợ gọi hàm. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            function_calling_not_used:
+              title: Model trả lời mà không gọi tool nó được yêu cầu gọi
+              message: Endpoint chấp nhận tham số tools, nhưng model trả lời bằng văn bản thay vì gọi tool kiểm tra sức khỏe. Trợ lý AI không đọc được dữ liệu tài chính mà không có lần gọi tool, nên chat có thể trả lời trống rỗng hoặc với số liệu bịa. Ưu tiên model mà nhà cung cấp của nó ghi nhận hỗ trợ gọi hàm.
+            llm_probe_failed:
+              title: Kiểm tra trực tiếp LLM thất bại
+              message: Sure không xác minh được cả endpoint và model đã cấu hình. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            llm_model_not_available:
+              title: Model AI đã cấu hình không khả dụng
+              message: Endpoint đã trả lời, nhưng nó không liệt kê hay phục vụ model đã cấu hình. Chọn model đang hoạt động cho nhà cung cấp đã chọn, rồi chạy kiểm tra lại. Đối với Gemini qua lớp dịch tương thích OpenAI, dùng model hiện được hỗ trợ như gemini-3.8-flash.
+            pdf_text_extraction_failed:
+              title: Kiểm tra trích xuất văn bản PDF tổng hợp thất bại
+              message: Sure không hoàn tất được đường văn bản-trước trích xuất văn bản PDF nhúng cục bộ và gửi nó tới model đã cấu hình. Không có dữ liệu khách hàng nào được gửi. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            pdf_vision_processing_failed:
+              title: Kiểm tra thị giác/bản địa PDF tổng hợp thất bại
+              message: Sure không hoàn tất được đường PDF hình ảnh hoặc tài liệu bản địa qua model đã cấu hình. Không có dữ liệu khách hàng nào được gửi. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            vector_probe_failed:
+              title: Kiểm tra trực tiếp tìm kiếm tài liệu thất bại
+              message: Sure không xác minh được kho vector đã chọn và mọi dịch vụ embedding bắt buộc. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            pgvector_extension_not_enabled:
+              title: Phần mở rộng vector PostgreSQL chưa được bật
+              message: Adapter pgvector được chọn, nhưng PostgreSQL chưa bật phần mở rộng vector cho cơ sở dữ liệu này. Dùng image PostgreSQL bao gồm pgvector, rồi bật phần mở rộng với tư cách chủ sở hữu cơ sở dữ liệu hoặc superuser và chạy lại migration với VECTOR_STORE_PROVIDER=pgvector.
+            pgvector_table_not_found:
+              title: Bảng vector_store_chunks thiếu
+              message: Phần mở rộng pgvector đã bật, nhưng bảng chunks không tìm thấy. Kiểm tra trạng thái migration, rồi chạy lại migration kho vector với VECTOR_STORE_PROVIDER=pgvector để Sure tạo vector_store_chunks.
+            pgvector_probe_failed:
+              title: Kiểm tra lưu trữ pgvector thất bại
+              message: Sure không truy vấn được bảng chunks pgvector. Kiểm tra quyền PostgreSQL, phần mở rộng vector, và migration vector_store_chunks. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            embedding_dimensions_mismatch:
+              title: Số chiều embedding không khớp
+              message: Endpoint embedding trả về một vector có độ dài không khớp EMBEDDING_DIMENSIONS. Đặt EMBEDDING_MODEL và EMBEDDING_DIMENSIONS theo kích thước vector ghi nhận của model, khởi động lại Sure để môi trường tồn tại, rồi sửa hoặc tạo lại cột/bảng embedding pgvector và nhúng lại tài liệu nếu dữ liệu hiện có dùng kích thước khác.
+            embedding_probe_timeout:
+              title: Kiểm tra trực tiếp embedding hết thời gian
+              message: Endpoint embedding không trả lời trước AI_HEALTH_PROBE_TIMEOUT. Tăng thời gian chờ kiểm tra sức khỏe đó nếu nhà cung cấp chậm, rồi khởi động lại Sure để môi trường tồn tại trong mọi tiến trình. Nếu các lần gọi chat AI thường cũng hết thời gian, tăng OPENAI_REQUEST_TIMEOUT riêng.
+            embedding_probe_failed:
+              title: Kiểm tra trực tiếp embedding thất bại
+              message: Sure không tạo được một embedding kiểm tra ngắn qua endpoint và model đã cấu hình. Kiểm tra EMBEDDING_URI_BASE, EMBEDDING_MODEL, EMBEDDING_ACCESS_TOKEN, và nhật ký nhà cung cấp embedding. Lỗi được ghi trong Cài đặt → Nhật ký debug và Rails.logger.
+            qdrant:
+              title: Hỗ trợ Qdrant chưa được triển khai
+              message: Adapter Qdrant đã có khung, nhưng thao tác tải lên và tìm kiếm tài liệu hiện thất bại. Chọn OpenAI hoặc pgvector cho tìm kiếm tài liệu.
+            missing_vector_store:
+              title: Chưa cấu hình kho vector
+              message: Tài liệu đã tải lên không lập chỉ mục hay tìm kiếm được cho tới khi một adapter kho vector và các yêu cầu của nó được cấu hình.
+            unavailable_vector_store:
+              title: Kho vector đã chọn không khả dụng
+              message: Kiểm tra các yêu cầu adapter bên dưới. Đối với pgvector, cơ sở dữ liệu phải cung cấp phần mở rộng vector hoặc một bảng vector_store_chunks hiện có.
+          llm:
+            title: LLM và xử lý PDF
+            description: Các kiểm tra trực tiếp xác minh model đã cấu hình, yêu cầu nó một lần gọi hàm tầm thường theo cách trợ lý làm, rồi riêng biệt thực hành trích xuất văn bản và xử lý thị giác/bản địa với một PDF tổng hợp một trang không chứa dữ liệu khách hàng. Giá trị thông tin không bao giờ hiển thị.
+          vector_store:
+            title: Kho vector và tìm kiếm tài liệu
+            description: Kiểm tra trực tiếp truy vấn API kho vector hosted, hoặc kiểm tra bảng pgvector và tạo một embedding ngắn mà không lưu nó.
+          labels:
+            selected_provider: Nhà cung cấp đã chọn
+            effective_provider: Nhà cung cấp hiệu lực
+            model: Model
+            endpoint: Endpoint
+            function_calling: Gọi hàm (tools)
+            pdf_text_extraction: Đường trích xuất văn bản PDF
+            pdf_vision_processing: Đường thị giác/bản địa PDF
+            llm_request_timeout: Thời gian chờ yêu cầu LLM
+            probe_request_timeout: Thời gian chờ thăm dò kiểm tra sức khỏe
+            openai_credentials: Thông tin OpenAI
+            openai_compatible_credentials: Thông tin API tương thích OpenAI
+            anthropic_credentials: Thông tin Anthropic
+            adapter: Adapter
+            adapter_available: Adapter khả dụng
+            pgvector_extension: Phần mở rộng vector PostgreSQL
+            pgvector_table: Bảng vector chunks
+            embedding_model: Model embedding
+            embedding_endpoint: Endpoint embedding
+            embedding_dimensions: Số chiều embedding
+            function_calling_failure_reason: Lý do lỗi gọi hàm
+            pdf_text_extraction_failure_reason: Lý do lỗi trích xuất văn bản
+            pdf_vision_processing_failure_reason: Lý do lỗi thị giác/bản địa
+            storage_probe: Kiểm tra lưu trữ pgvector
+            embedding_probe: Kiểm tra endpoint embedding
+            failure_reason: Lý do lỗi
+          providers:
+            openai: OpenAI
+            openai_compatible: Tương thích OpenAI
+            anthropic: Anthropic
+            ollama: Ollama
+            openrouter: OpenRouter
+            together: Together
+            kilo: Kilo
+            cloudflare: Cloudflare
+            custom_openai_compatible: Endpoint tùy chỉnh
+          adapters:
+            openai: Kho vector hosted OpenAI
+            pgvector: pgvector
+            qdrant: Qdrant
+          values:
+            configured: Đã cấu hình
+            not_configured: Chưa cấu hình
+            fallback: "(dự phòng)"
+            not_set: Chưa đặt
+            "yes": "Có"
+            "no": "Không"
+            enabled: Đã bật
+            available_not_enabled: Khả dụng, chưa bật
+            not_available: Không khả dụng
+            available: Khả dụng
+            not_found: Không tìm thấy
+          function_calling_statuses:
+            supported: Lần gọi tool trực tiếp thành công
+            unsupported: Không được nhà cung cấp/model hiệu lực hỗ trợ
+            not_used: Tools được chấp nhận, nhưng model không gọi cái nào
+            failing: Kiểm tra trực tiếp thất bại
+            not_checked: Chưa kiểm tra
+            unavailable: Không khả dụng cho tới khi nhà cung cấp LLM được cấu hình
+          pdf_statuses:
+            supported: Kiểm tra PDF tổng hợp đạt
+            failing: Kiểm tra PDF tổng hợp thất bại
+            unsupported: Đã tắt hoặc không được nhà cung cấp/model hiệu lực hỗ trợ
+            not_checked: Chưa kiểm tra
+            unavailable: Không khả dụng cho tới khi nhà cung cấp LLM được cấu hình
+          probe_statuses:
+            passing: Kiểm tra trực tiếp đạt
+            failing: Kiểm tra trực tiếp thất bại
+            not_checked: Chưa kiểm tra
+            not_configured: Chưa cấu hình
+          vector_statuses:
+            passing: Kiểm tra trực tiếp đạt
+            failing: Kiểm tra trực tiếp thất bại
+            not_checked: Chưa kiểm tra
+            not_configured: Chưa cấu hình
+            scaffolded: Đã có khung
+            missing: Chưa cấu hình
+          failure_codes:
+            model_not_available: Model đã cấu hình không được nhà cung cấp trả về
+            no_tool_call: Model trả lời mà không gọi tool kiểm tra sức khỏe
+            tools_refused: Dịch vụ phục vụ cùng yêu cầu không có tools và từ chối nó khi có tools
+            invalid_response: Dịch vụ trả về phản hồi không mong đợi
+            dimensions_mismatch: Số chiều vector embedding không khớp số chiều đã cấu hình
+            extension_not_enabled: Phần mở rộng vector PostgreSQL chưa được bật
+            table_not_found: Bảng vector_store_chunks không tìm thấy
+            render_missing_binary: Trình kết xuất pdftoppm (poppler-utils) không khả dụng trong container này
+            timeout: Dịch vụ không phản hồi trước thời gian chờ thăm dò
+            no_credit: Dịch vụ từ chối yêu cầu vì số dư của khóa đã hết
+            unauthorized: Dịch vụ từ chối khóa API
+            unreachable: Không tới được dịch vụ
+            request_failed: Yêu cầu dịch vụ thất bại
+            unsupported_provider: Nhà cung cấp không hỗ trợ kiểm tra này
+          worker:
+            title: Xác minh worker
+            description: Các kiểm tra ở trên chạy từ tiến trình web này. Hầu hết công việc AI -- phản hồi trợ lý, xử lý PDF, embedding, tự động phân loại, và phát hiện nhà cung cấp -- thực ra chạy trong tiến trình worker Sidekiq, có thể khác về quyền truy cập mạng, DNS, quy tắc proxy, hoặc thậm chí thông tin đã tải. Xếp hàng một kiểm tra để xác minh cấu hình và kết nối của chính worker.
+            verify_button: Xác minh cấu hình worker
+            coverage_notice: Mỗi kiểm tra xác minh đúng một tiến trình worker -- cái nào lấy nó khỏi hàng đợi. Với nhiều bản sao worker, một kết quả đạt không xác nhận mọi worker đều khỏe; xếp hàng kiểm tra lại để lấy mẫu cái khác.
+            empty:
+              title: Chưa có worker nào điểm danh
+              description: Bấm "Xác minh cấu hình worker" để xếp hàng một kiểm tra bất đồng bộ. Kết quả xuất hiện ở đây khi một tiến trình worker nhặt nó.
+            labels:
+              process: Tiến trình worker
+              checked_at: Đã kiểm tra
+              configuration: Cấu hình
+            configuration_statuses:
+              match: Khớp web
+              mismatch: Khác web
+            statuses:
+              passing: Đạt
+              failing: Thất bại
+              stale: Cũ
+            settings_origin:
+              title: Cài đặt nào cần khởi động lại?
+              database_backed: "Cài đặt nhà cung cấp, model, và khóa API đổi trong Cài đặt → Tự lưu trữ được lưu trong cơ sở dữ liệu. rails-settings-cached vô hiệu bộ nhớ đệm dùng chung khi ghi, nên cả web và worker phân giải giá trị mới cho yêu cầu hoặc job xếp hàng tiếp theo -- không cần khởi động lại."
+              env_backed: "Cấu hình embedding, và bất kỳ giá trị nào chỉ đặt qua biến môi trường, cố định khi mỗi container khởi động. Rails không đổi được môi trường của container khác, nên đổi chúng cần khởi động lại hoặc tạo lại cả dịch vụ web và worker -- và bất kỳ công cụ triển khai nào chỉ khởi động lại một trong chúng (triển khai từng phần, một Secret đã cập nhật mà không khởi động lại pod) sẽ không nhận thay đổi."
+          local_setup:
+            title: Thiết lập cục bộ khuyến nghị
+            description: Chạy LLM qua endpoint tương thích OpenAI cục bộ của bạn, lưu vector tài liệu trong pgvector, và trỏ cài đặt embedding tới một endpoint embedding tương thích OpenAI. Image PostgreSQL phải bao gồm phần mở rộng vector, và số chiều embedding phải khớp model đã chọn.

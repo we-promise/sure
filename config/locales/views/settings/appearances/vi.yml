@@ -19,6 +19,8 @@ vi:
         dashboard_subtitle: Tùy chỉnh cách hiển thị bảng điều khiển
         dashboard_two_column_title: Bố cục hai cột
         dashboard_two_column_description: Hiển thị các widget bảng điều khiển thành hai cột trên màn hình lớn. Khi tắt, các widget xếp chồng thành một cột.
+        dashboard_account_groups_title: Bắt đầu mở rộng theo mặc định
+        dashboard_account_groups_description: Các mục tài khoản này sẽ bắt đầu mở rộng trên bảng điều khiển và trong thanh bên tài khoản. Bạn vẫn có thể thu gọn chúng thủ công bất cứ lúc nào.
         split_grouped_title: Nhóm giao dịch phân chia
         auto_generate_transaction_names_title: "Tự động tạo tên giao dịch"
         auto_generate_transaction_names_description: "Khi tên của giao dịch nhập thủ công để trống, tên sẽ được điền từ danh mục và nhà cung cấp đã chọn (ví dụ: \"Giải trí - Netflix\"). Nếu không chọn cái nào, tên vẫn là bắt buộc. Áp dụng cho cả hộ gia đình và chỉ cho giao dịch mới."

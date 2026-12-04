@@ -42,6 +42,8 @@ vi:
       default: "%d-%m-%Y"
       long: "%d %B, %Y"
       short: "%d %b"
+      month_year: "%B %Y"
+      short_month_year: "%b %Y"
       short_with_year: '%d %b, %Y'
     month_names:
     -
@@ -63,18 +65,43 @@ vi:
     - :year
   datetime:
     distance_in_words:
-      about_x_hours: khoảng %{count} giờ
-      about_x_months: khoảng %{count} tháng
-      about_x_years: khoảng %{count} năm
-      almost_x_years: gần %{count} năm
+      about_x_hours:
+        one: khoảng %{count} giờ
+        other: khoảng %{count} giờ
+      about_x_months:
+        one: khoảng %{count} tháng
+        other: khoảng %{count} tháng
+      about_x_years:
+        one: khoảng %{count} năm
+        other: khoảng %{count} năm
+      almost_x_years:
+        one: gần %{count} năm
+        other: gần %{count} năm
       half_a_minute: 30 giây
-      less_than_x_minutes: chưa tới %{count} phút
-      less_than_x_seconds: chưa tới %{count} giây
-      over_x_years: hơn %{count} năm
-      x_days: "%{count} ngày"
-      x_minutes: "%{count} phút"
-      x_months: "%{count} tháng"
-      x_seconds: "%{count} giây"
+      less_than_x_minutes:
+        one: chưa tới một phút
+        other: chưa tới %{count} phút
+      less_than_x_seconds:
+        one: chưa tới %{count} giây
+        other: chưa tới %{count} giây
+      over_x_years:
+        one: hơn %{count} năm
+        other: hơn %{count} năm
+      x_days:
+        one: "%{count} ngày"
+        other: "%{count} ngày"
+      x_minutes:
+        one: "%{count} phút"
+        other: "%{count} phút"
+      x_months:
+        one: "%{count} tháng"
+        other: "%{count} tháng"
+      x_seconds:
+        one: "%{count} giây"
+        other: "%{count} giây"
+      x_years:
+        one: "%{count} năm"
+        other: "%{count} năm"
     prompts:
       day: Ngày
       hour: Giờ
@@ -87,17 +114,19 @@ vi:
     messages:
       accepted: phải được đồng ý
       blank: không thể để trắng
-      confirmation: không khớp với xác nhận
+      confirmation: không khớp %{attribute}
       empty: không thể rỗng
       equal_to: phải bằng %{count}
       even: phải là số chẵn
       exclusion: đã được giành trước
       greater_than: phải lớn hơn %{count}
       greater_than_or_equal_to: phải lớn hơn hoặc bằng %{count}
+      in: phải nằm trong %{count}
       inclusion: không có trong danh sách
       invalid: không hợp lệ
       less_than: phải nhỏ hơn %{count}
       less_than_or_equal_to: phải nhỏ hơn hoặc bằng %{count}
+      model_invalid: 'Xác thực thất bại: %{errors}'
       not_a_number: không phải là số
       not_an_integer: phải là một số nguyên
       odd: phải là số lẻ
@@ -105,15 +134,25 @@ vi:
       present: cần phải để trắng
       required: phải có
       taken: đã tồn tại
-      too_long: quá dài (tối đa %{count} ký tự)
-      too_short: quá ngắn (tối thiểu %{count} ký tự)
-      wrong_length: độ dài không đúng (phải là %{count} ký tự)
+      too_long:
+        one: quá dài (tối đa %{count} ký tự)
+        other: quá dài (tối đa %{count} ký tự)
+      too_short:
+        one: quá ngắn (tối thiểu %{count} ký tự)
+        other: quá ngắn (tối thiểu %{count} ký tự)
+      wrong_length:
+        one: độ dài không đúng (phải là %{count} ký tự)
+        other: độ dài không đúng (phải là %{count} ký tự)
     template:
       body: 'Có lỗi với các mục sau:'
-      header: "%{count} lỗi ngăn không cho lưu %{model} này"
+      header:
+        one: "%{count} lỗi ngăn không cho lưu %{model} này"
+        other: "%{count} lỗi ngăn không cho lưu %{model} này"
   helpers:
     select:
       prompt: Vui lòng chọn
+      search_placeholder: "Tìm kiếm"
+      default_label: "Chọn..."
     submit:
       create: Tạo %{model}
       submit: Lưu %{model}
@@ -121,16 +160,12 @@ vi:
   number:
     currency:
       format:
-        delimiter: "."
-        format: "%n %u"
-        precision: 0
-        separator: ","
         significant: false
         strip_insignificant_zeros: false
-        unit: VNĐ
     format:
       delimiter: "."
       precision: 3
+      round_mode: default
       separator: ","
       significant: false
       strip_insignificant_zeros: false
@@ -139,10 +174,14 @@ vi:
         format: "%n %u"
         units:
           billion: Tỷ
-          million: Triệu
+          million:
+            one: Triệu
+            other: Triệu
           quadrillion: Triệu tỷ
           thousand: Nghìn
-          trillion: Nghìn tỷ
+          trillion:
+            one: Nghìn tỷ
+            other: Nghìn tỷ
           unit: ''
       format:
         delimiter: ''
@@ -155,9 +194,11 @@ vi:
           byte:
             one: Byte
             other: Byte
+          eb: EB
           gb: GB
           kb: KB
           mb: MB
+          pb: PB
           tb: TB
     percentage:
       format:
@@ -178,3 +219,19 @@ vi:
       long: "%d %B, %Y %H:%M"
       short: "%d %b %H:%M"
     pm: chiều
+  defaults:
+    brand_name: "%{brand_name}"
+    product_name: "%{product_name}"
+    common:
+      close: "Đóng"
+  global:
+    expand: "Mở rộng"
+  mcp:
+    errors:
+      invalid_session_id: "ID phiên MCP không hợp lệ"
+      unsupported_protocol_version: "Phiên bản giao thức MCP không hỗ trợ: %{version}"
+  oauth:
+    registration:
+      invalid_redirect_uris: "redirect_uris phải dùng https, http loopback, hoặc scheme URI ứng dụng native"
+      invalid_client_name: "client_name không được chứa ký tự điều khiển hai chiều"
+      reserved_client_name: "client_name được dành cho ứng dụng first-party"

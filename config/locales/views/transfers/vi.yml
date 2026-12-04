@@ -3,10 +3,16 @@ vi:
   transfers:
     create:
       success: Chuyển khoản đã được tạo
+      exchange_rate_unavailable: Tỷ giá không khả dụng cho các loại tiền và ngày đã chọn
+      date_invalid: không hợp lệ
+      stale_form: Form này đã được gửi với chi tiết khác. Vui lòng làm mới trang và thử lại.
     destroy:
       success: Chuyển khoản đã được xóa
     form:
       amount: Số tiền
+      bank_charges: Phí ngân hàng
+      outgoing_fee: Phí chuyển đi
+      incoming_fee: Phí chuyển đến
       date: Ngày
       destination_amount: Số tiền đích
       destination_amount_display: "Số tiền đích: %{amount}"
@@ -26,6 +32,8 @@ vi:
       delete_subtitle: Thao tác này sẽ xóa chuyển khoản. Các giao dịch liên quan sẽ không bị xóa.
       delete_title: Xóa chuyển khoản?
       details: Chi tiết
+      investment_contribution_subtitle: Tính chuyển khoản này là chi tiêu trong ngân sách và báo cáo. Tắt nó khi tài khoản môi giới hoặc crypto chỉ quy đổi tiền sang loại tiền khác.
+      investment_contribution_title: Đóng góp đầu tư
       mark_recurring: Đánh dấu là định kỳ
       mark_recurring_subtitle: Theo dõi chuyển khoản này như một mẫu định kỳ trong nguồn cấp sắp tới và trang định kỳ.
       mark_recurring_title: Đánh dấu chuyển khoản là định kỳ
@@ -36,10 +44,13 @@ vi:
       from: Từ
       to: Đến
       date: Ngày
-      amount: Số tiền
       category: Danh mục
       uncategorized: Chưa phân loại
-      total: '[Total]'
-      transfer_amount: '[Transfer amount]'
+      total: Tổng cộng
+      bank_charges: Phí ngân hàng
+      source_fee: Phí nguồn
+      destination_fee: Phí đích
+      transfer_amount: Số tiền chuyển
+      transaction: Giao dịch
     update:
       success: Chuyển khoản đã được cập nhật

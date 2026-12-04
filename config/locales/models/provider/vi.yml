@@ -1,0 +1,35 @@
+---
+vi:
+  providers:
+    truelayer:
+      description: Kết nối tới ngân hàng Anh của bạn qua TrueLayer
+    property_valuation:
+      not_configured: Nhà cung cấp dữ liệu bất động sản này chưa được cấu hình.
+      missing_fields: Vui lòng cung cấp tên và địa chỉ đầy đủ tại Mỹ (đường, thành phố, tiểu bang và mã ZIP).
+      missing_fields_gb: Vui lòng cung cấp tên, địa chỉ đường và mã bưu chính, cùng UPRN của bất động sản.
+      preview_expired: Bản xem trước bất động sản này đã hết hạn — vui lòng tra cứu lại địa chỉ.
+      entry_name: "Định giá %{provider}"
+    rentcast:
+      errors:
+        no_valuation: RentCast không trả về ước tính giá trị cho địa chỉ này.
+        not_found: RentCast không tìm thấy bất động sản nào khớp với địa chỉ này.
+    realie:
+      errors:
+        no_property: Realie không trả về bất động sản nào cho địa chỉ này.
+        no_valuation: Realie không trả về định giá cho bất động sản này.
+        not_found: Realie không tìm thấy bất động sản nào khớp với địa chỉ này.
+        location_mismatch: Realie đã khớp một bất động sản ở thành phố hoặc mã ZIP khác. Vui lòng kiểm tra lại địa chỉ.
+    chimnie:
+      errors:
+        invalid_uprn: UPRN là một số có tối đa 12 chữ số. Vui lòng kiểm tra UPRN và thử lại.
+        no_estimate: Chimnie không có ước tính giá trị cho bất động sản này.
+        not_found: Chimnie không tìm thấy bất động sản với UPRN này.
+        unsupported_property: Chimnie chỉ định giá bất động sản nhà ở; UPRN này thuộc về bất động sản thương mại hoặc hỗn hợp.
+        unauthorized: Chimnie đã từ chối khóa API. Kiểm tra khóa trong Cài đặt → Tự lưu trữ.
+        insufficient_balance: Số dư tài khoản Chimnie của bạn quá thấp cho yêu cầu này.
+    terrascoutx:
+      errors:
+        no_property: TerraScoutX không tìm thấy bất động sản nào khớp với địa chỉ này.
+        no_valuation: TerraScoutX không trả về giá trị cho bất động sản này.
+        location_mismatch: TerraScoutX đã khớp một bất động sản với số nhà hoặc mã ZIP khác. Vui lòng kiểm tra lại địa chỉ.
+        insecure_url: TERRASCOUTX_URL phải dùng https://.
