@@ -8,9 +8,11 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   INSTITUTION = "Hidden Bank 941".freeze
 
   # institution: the card names the connection's institution in its header.
+  # setup_counts: the setup prompt's description counts the connection's accounts.
   PROVIDERS = {
     akahu: {
       institution: true,
+      setup_counts: true,
       item: -> {
         AkahuItem.any_instance.stubs(:institution_summary).returns(INSTITUTION)
         AkahuItem.create!(family: families(:dylan_family), name: "Akahu Counts", app_token: "app", user_token: "user")
@@ -19,11 +21,13 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     },
     binance: {
       institution: false,
+      setup_counts: false,
       item: -> { binance_items(:one).tap { |item| item.binance_accounts.destroy_all } },
       provider_account: ->(item, index) { item.binance_accounts.create!(name: "Binance #{index}", account_type: "spot_#{index}", currency: "USD") }
     },
     coinspot: {
       institution: false,
+      setup_counts: false,
       item: -> { coinspot_items(:one).tap { |item| item.coinspot_accounts.destroy_all } },
       provider_account: ->(item, index) { item.coinspot_accounts.create!(name: "CoinSpot #{index}", account_id: "cs_counts_#{index}", account_type: "combined", currency: "AUD") }
     }
@@ -44,7 +48,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
 
       assert_equal(
         { header_summary: false, status: true, institution: false, counts: false, names: false, setup: false },
-        details.except(:no_accounts)
+        details.except(:no_accounts, :setup_counts)
       )
     end
 
@@ -54,8 +58,21 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       details = render_card(key, item, user: :family_admin, visible: item.accounts.to_a)
 
       assert_equal(
-        { header_summary: true, institution: provider[:institution], counts: true, names: true },
-        details.slice(:header_summary, :institution, :counts, :names)
+        { header_summary: true, institution: provider[:institution], counts: true, names: true, setup_counts: provider[:setup_counts] },
+        details.slice(:header_summary, :institution, :counts, :names, :setup_counts)
+      )
+    end
+
+    # An admin is not shared every account either, so an admin shown part of
+    # the connection gets no connection-wide counts, the setup prompt's included.
+    test "#{key}: an admin shown one of two linked accounts gets no connection counts" do
+      item, shared, _hidden = build_connection(provider, linked: 2, unlinked: 1)
+
+      details = render_card(key, item, user: :family_admin, visible: [ shared ])
+
+      assert_equal(
+        { header_summary: false, status: true, institution: false, counts: false, names: false, setup_counts: false },
+        details.slice(:header_summary, :status, :institution, :counts, :names, :setup_counts)
       )
     end
 
@@ -126,6 +143,8 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
         counts: html.include?(I18n.t("provider_sync_summary.accounts.total", count: STATS["total_accounts"])),
         names: html.include?("Payroll run 941"),
         setup: html.include?(card_t.call("setup_needed")),
+        setup_counts: PROVIDERS[key][:setup_counts] &&
+          html.include?(ERB::Util.html_escape(card_t.call("setup_description", linked: item.linked_accounts_count, total: item.total_accounts_count))),
         no_accounts: html.include?(card_t.call("no_accounts_title"))
       }
     end
