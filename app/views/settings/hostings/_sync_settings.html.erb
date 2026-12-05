@@ -33,7 +33,7 @@
     <% end %>
   </div>
 
-  <div class="flex items-center justify-between">
+  <%= render DS::SettingRow.new do %>
     <div class="space-y-1">
       <p class="text-sm"><%= t(".auto_sync_time_label") %></p>
       <p class="text-secondary text-sm"><%= t(".auto_sync_time_description") %></p>
@@ -49,7 +49,7 @@
                           class: "rounded-lg border border-primary px-3 py-2 text-sm bg-container text-primary w-full",
                           data: { auto_submit_form_target: "auto" } %>
     <% end %>
-  </div>
+  <% end %>
 
   <div class="flex items-center justify-between">
     <div class="space-y-1">
@@ -67,7 +67,7 @@
     <% end %>
   </div>
 
-  <div class="flex items-center justify-between">
+  <%= render DS::SettingRow.new do %>
     <div class="space-y-1">
       <p class="text-sm"><%= t(".market_data_sync_time_label") %></p>
       <p class="text-secondary text-sm"><%= t(".market_data_sync_time_description") %></p>
@@ -84,7 +84,7 @@
                           class: "rounded-lg border border-primary px-3 py-2 text-sm bg-container text-primary w-full",
                           data: { auto_submit_form_target: "auto" } %>
     <% end %>
-  </div>
+  <% end %>
 
   <%# The page cache's three numbers: each from its env variable when set (the
       field is then disabled and shows the value in effect), else this form. %>
