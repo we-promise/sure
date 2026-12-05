@@ -28,7 +28,7 @@ services:
     repo: https://github.com/mahmoudazeezeh/sure
     branch: feature/zakat
     dockerfilePath: ./Dockerfile
-    dockerCommand: bash -c "./bin/rails db:prepare && (bundle exec sidekiq &) && exec ./bin/rails server"
+    dockerCommand: ./bin/render-start
     healthCheckPath: /up
     envVars:
       - key: DATABASE_URL

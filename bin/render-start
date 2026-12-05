@@ -1,0 +1,7 @@
+#!/bin/bash -e
+# Start command for the Render blueprint (render.yaml): prepare the database,
+# run Sidekiq in the background (free plans have no separate worker), then
+# the web server in the foreground.
+./bin/rails db:prepare
+bundle exec sidekiq &
+exec ./bin/rails server
