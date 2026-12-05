@@ -200,10 +200,12 @@ class Provider::BunqTest < ActiveSupport::TestCase
     end
   end
 
+  # The stored sandbox URL may be saved with a trailing slash; the client joins paths
+  # onto it, so //device-server would be a different endpoint.
   test "ignores a trailing slash in the configured base url" do
-    @item.update!(api_base_url: "https://api.bunq.com/v1/")
+    @item.update!(api_base_url: "#{Provider::Bunq::SANDBOX_BASE_URL}/")
 
-    assert_equal "https://api.bunq.com/v1", Provider::Bunq.new(@item).base_url
+    assert_equal Provider::Bunq::SANDBOX_BASE_URL, Provider::Bunq.new(@item).base_url
   end
 
   # bunq answers device-server with 400, not 403, when the key is not permitted from this

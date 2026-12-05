@@ -39,9 +39,8 @@ class BunqItemTest < ActiveSupport::TestCase
   end
 
   # The setup form offers the endpoint as a Production/Sandbox choice, so the column
-  # only ever holds a sandbox URL or nothing. Anything else was typed in before the
-  # choice existed and must stay a choice of its own, and pure production keeps
-  # resolving the client's constant rather than a value stored here.
+  # only ever holds a sandbox URL or nothing. Pure production keeps resolving the
+  # client's constant rather than a value stored here.
   test "the stored endpoint maps to the setup form's choice" do
     assert_nil @item.api_base_url
     assert_equal :production, @item.api_base_url_choice
@@ -49,9 +48,21 @@ class BunqItemTest < ActiveSupport::TestCase
 
     @item.update!(api_base_url: Provider::Bunq::SANDBOX_BASE_URL)
     assert_equal :sandbox, @item.api_base_url_choice
+  end
 
-    @item.update!(api_base_url: "https://bunq-proxy.example.com/v1")
-    assert_equal :custom, @item.api_base_url_choice
+  # The API key travels in the setup request bodies, so the row may only ever name
+  # bunq's own endpoints: a family admin cannot point the server at their own host.
+  test "any endpoint but production or sandbox is refused" do
+    @item.api_base_url = "https://bunq-proxy.example.com/v1"
+
+    assert_not @item.valid?
+    assert_includes @item.errors[:api_base_url], "must be the bunq production or sandbox endpoint"
+
+    @item.api_base_url = Provider::Bunq::PRODUCTION_BASE_URL
+    assert_not @item.valid?, "production is stored blank, so the URL itself is not a value"
+
+    @item.api_base_url = nil
+    assert @item.valid?
   end
 
   # bunq reports cancelled and pending-acceptance monetary accounts in the same
