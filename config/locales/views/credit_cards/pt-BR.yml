@@ -18,6 +18,8 @@ pt-BR:
       apr_placeholder: '15,99'
       available_credit: Crédito disponível
       available_credit_placeholder: '10000'
+      credit_limit: "Limite de crédito"
+      credit_limit_placeholder: '10000'
       due_day: Dia de vencimento
       expiration_date: Data de validade
       minimum_payment: Pagamento mínimo
@@ -36,6 +38,8 @@ pt-BR:
       simplefin_balance_sign_label: Significado do saldo do SimpleFIN
       treat_balance_as_available_credit_description: Ative se o seu banco informar o saldo deste cartão como o limite disponível restante em vez do valor devido. A dívida passa a ser calculada a partir do limite de crédito informado pelo banco ou, se o banco não fornecer um, a partir do campo Crédito disponível.
       treat_balance_as_available_credit_label: O saldo é o crédito disponível
+      treat_balance_as_available_credit_limit_note: "Se o seu banco não informar um limite, digite o limite total do cartão no campo Crédito disponível: a dívida é calculada a partir dele. O campo Limite de crédito não altera a dívida; ele só define quanto do limite aparece como usado."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Digite o limite total do cartão no campo Crédito disponível: a dívida é calculada a partir dele. O campo Limite de crédito não altera a dívida; ele só define quanto do limite aparece como usado."
     tabs:
       overview:
         above_minimum: Esta fatura fechou em %{balance}, acima do mínimo de %{minimum}. Se você pagar só o mínimo, o restante continua no cartão com esta taxa de juros anual.
@@ -67,6 +71,8 @@ pt-BR:
         scheduled_payment: Pagamento agendado de %{amount} em %{date}
         since_last_statement: Desde a última fatura
         statement_balance: Valor da fatura
+        credit_limit: "Limite de crédito"
+        utilization: "Usando %{percent} do limite"
         status_paid: Paga
         status_partial: Paga parcialmente
         multi_currency_unavailable: Esta fatura soma lançamentos registrados em mais de uma moeda, que não podem ser totalizados aqui sem uma taxa de câmbio para cada uma delas. Os saldos ficam em branco em vez de estimados.

@@ -10,6 +10,8 @@ pl:
       apr_placeholder: '15.99'
       available_credit: Dostępny limit kredytowy
       available_credit_placeholder: '10000'
+      credit_limit: "Limit kredytowy"
+      credit_limit_placeholder: '10000'
       expiration_date: Data ważności
       minimum_payment: Minimalna spłata
       minimum_payment_placeholder: '100'
@@ -18,5 +20,7 @@ pl:
         Zadłużenie jest wtedy wyliczane z limitu kredytowego podanego przez bank albo
         z pola Dostępny limit kredytowy, jeśli bank go nie podaje.
       treat_balance_as_available_credit_label: Saldo to dostępny limit kredytowy
+      treat_balance_as_available_credit_limit_note: "Jeśli bank nie podaje limitu, wpisz całkowity limit karty w polu Dostępny limit kredytowy: na jego podstawie obliczane jest zadłużenie. Pole Limit kredytowy nie zmienia zadłużenia; określa tylko, jaka część limitu jest pokazywana jako wykorzystana."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Wpisz całkowity limit karty w polu Dostępny limit kredytowy: na jego podstawie obliczane jest zadłużenie. Pole Limit kredytowy nie zmienia zadłużenia; określa tylko, jaka część limitu jest pokazywana jako wykorzystana."
     new:
       title: Wprowadź dane karty kredytowej

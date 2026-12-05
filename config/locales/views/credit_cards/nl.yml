@@ -18,6 +18,8 @@ nl:
       apr_placeholder: "15.99"
       available_credit: "Beschikbaar krediet"
       available_credit_placeholder: "10000"
+      credit_limit: "Kredietlimiet"
+      credit_limit_placeholder: '10000'
       due_day: "Vervaldag betaling"
       expiration_date: "Vervaldatum"
       minimum_payment: "Minimumbetaling"
@@ -36,6 +38,8 @@ nl:
       simplefin_balance_sign_label: "Betekenis van SimpleFIN-saldo"
       treat_balance_as_available_credit_description: "Schakel in als uw bank het saldo van deze kaart rapporteert als resterend beschikbaar krediet in plaats van het verschuldigde bedrag. De schuld wordt dan afgeleid van de kredietlimiet die uw bank rapporteert, of van het veld Beschikbaar krediet als uw bank die niet levert."
       treat_balance_as_available_credit_label: "Saldo is beschikbaar krediet"
+      treat_balance_as_available_credit_limit_note: "Als uw bank geen limiet doorgeeft, vul dan de totale limiet van de kaart in bij het veld Beschikbaar krediet: de schuld wordt daarvan afgeleid. Het veld Kredietlimiet verandert de schuld niet; het bepaalt alleen hoeveel van de limiet als gebruikt wordt getoond."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Vul de totale limiet van de kaart in bij het veld Beschikbaar krediet: de schuld wordt daarvan afgeleid. Het veld Kredietlimiet verandert de schuld niet; het bepaalt alleen hoeveel van de limiet als gebruikt wordt getoond."
     tabs:
       overview:
         above_minimum: "Dit afschrift bedroeg %{balance}, boven het minimum van %{minimum}. Als u alleen het minimum betaalt, blijft het saldo op de kaart staan tegen dit rentepercentage."
@@ -58,6 +62,8 @@ nl:
         scheduled_payment: "Geplande betaling van %{amount} op %{date}"
         since_last_statement: "Sinds laatste afschrift"
         statement_balance: "Saldo afschrift"
+        credit_limit: "Kredietlimiet"
+        utilization: "%{percent} van de limiet in gebruik"
         status_paid: "Betaald"
         status_partial: "Deels betaald"
         multi_currency_unavailable: "Dit afschrift telt posten op die in meer dan één valuta zijn vastgelegd. Die kunnen hier niet worden opgeteld zonder een koers voor elk ervan. De saldi blijven leeg in plaats van geschat."

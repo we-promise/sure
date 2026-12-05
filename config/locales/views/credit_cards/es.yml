@@ -18,6 +18,8 @@ es:
       apr_placeholder: '15.99'
       available_credit: Crédito disponible
       available_credit_placeholder: '10000'
+      credit_limit: "Límite de crédito"
+      credit_limit_placeholder: '10000'
       due_day: Día de vencimiento del pago
       expiration_date: Fecha de vencimiento
       minimum_payment: Pago mínimo
@@ -36,6 +38,8 @@ es:
       simplefin_balance_sign_label: Significado del saldo de SimpleFIN
       treat_balance_as_available_credit_description: Actívalo si tu banco informa del saldo de esta tarjeta como el crédito disponible restante en lugar de la cantidad adeudada. La deuda se calcula entonces a partir del límite de crédito que informa tu banco o, si tu banco no lo proporciona, del campo Crédito disponible.
       treat_balance_as_available_credit_label: El saldo es el crédito disponible
+      treat_balance_as_available_credit_limit_note: "Si tu banco no informa de un límite, introduce el límite total de la tarjeta en el campo Crédito disponible: la deuda se calcula a partir de él. El campo Límite de crédito no cambia la deuda; solo indica qué parte del límite se muestra como usada."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Introduce el límite total de la tarjeta en el campo Crédito disponible: la deuda se calcula a partir de él. El campo Límite de crédito no cambia la deuda; solo indica qué parte del límite se muestra como usada."
     tabs:
       overview:
         above_minimum: Este extracto asciende a %{balance}, por encima del mínimo de %{minimum}. Si pagas solo el mínimo, el saldo queda en la tarjeta a esta TAE.
@@ -58,6 +62,8 @@ es:
         scheduled_payment: Pago programado de %{amount} el %{date}
         since_last_statement: Desde el último extracto
         statement_balance: Saldo del extracto
+        credit_limit: "Límite de crédito"
+        utilization: "Usando el %{percent} del límite"
         status_paid: Pagado
         status_partial: Pagado en parte
         multi_currency_unavailable: Este extracto suma movimientos registrados en más de una divisa, y no se pueden totalizar aquí sin un tipo de cambio para cada una. Los saldos se dejan en blanco en lugar de estimarlos.

@@ -10,11 +10,15 @@ de:
       apr_placeholder: '15,99'
       available_credit: Verfügbarer Kreditrahmen
       available_credit_placeholder: '10000'
+      credit_limit: "Kreditlimit"
+      credit_limit_placeholder: '10000'
       expiration_date: Ablaufdatum
       minimum_payment: Mindestzahlung
       minimum_payment_placeholder: '100'
       treat_balance_as_available_credit_description: Aktivier das, wenn deine Bank den Saldo dieser Karte als noch verfügbaren Kreditrahmen meldet statt als offenen Betrag. Die Schuld ergibt sich dann aus dem gemeldeten Kreditrahmen oder, falls deine Bank keinen liefert, aus dem Feld „Verfügbarer Kreditrahmen“.
       treat_balance_as_available_credit_label: Saldo ist verfügbarer Kreditrahmen
+      treat_balance_as_available_credit_limit_note: "Meldet deine Bank kein Limit, gib das Gesamtlimit der Karte im Feld „Verfügbarer Kreditrahmen“ ein: Daraus wird die Schuld berechnet. Das Feld „Kreditlimit“ ändert die Schuld nicht; es legt nur fest, wie viel vom Limit als genutzt angezeigt wird."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Gib das Gesamtlimit der Karte im Feld „Verfügbarer Kreditrahmen“ ein: Daraus wird die Schuld berechnet. Das Feld „Kreditlimit“ ändert die Schuld nicht; es legt nur fest, wie viel vom Limit als genutzt angezeigt wird."
       due_day: "Fälligkeitstag der Zahlung"
       statement_close_day: "Abrechnung schließt am"
       statement_cycle_description: "Der Tag im Monat, an dem deine Abrechnung schließt, und der Tag, an dem die Zahlung fällig ist. Sind beide gesetzt, zeigt der Tab „Übersicht“, worauf sich deine letzte Abrechnung belief und was sich bis zur nächsten aufbaut. Eine verbundene Karte füllt diese Felder automatisch aus und behält, was du von Hand gesetzt hast."
@@ -69,6 +73,8 @@ de:
         scheduled_payment: "Geplante Zahlung von %{amount} am %{date}"
         since_last_statement: "Seit der letzten Abrechnung"
         statement_balance: "Abrechnungssaldo"
+        credit_limit: "Kreditlimit"
+        utilization: "%{percent} des Limits genutzt"
         status_paid: "Bezahlt"
         status_partial: "Teilweise bezahlt"
         multi_currency_unavailable: "Diese Abrechnung enthält Buchungen in mehr als einer Währung. Ohne einen Kurs für jede davon lässt sie sich hier nicht summieren. Die Salden bleiben deshalb leer, statt geschätzt zu werden."
