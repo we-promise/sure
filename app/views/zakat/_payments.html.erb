@@ -43,12 +43,6 @@
     <p class="text-sm text-secondary"><%= t("zakat.payments.empty") %></p>
   <% end %>
 
-  <% unless dataset.payment_ledger.tracking_transactions? %>
-    <p class="text-xs text-secondary">
-      <%= t("zakat.payments.tracking_hint") %>
-      <%= link_to t("zakat.payments.tracking_link"), zakat_settings_path(anchor: "payments"), class: "underline" %>
-    </p>
-  <% end %>
 
   <%= render DS::Disclosure.new(title: t("zakat.payments.record")) do %>
     <%= styled_form_with model: ZakatPayment.new(paid_on: Date.current, currency: result.currency), url: zakat_payments_path, class: "space-y-2 mt-2" do |f| %>

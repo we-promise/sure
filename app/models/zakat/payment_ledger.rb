@@ -42,7 +42,7 @@ class Zakat::PaymentLedger
   end
 
   def tracking_transactions?
-    profile_record&.payment_category_id.present? || profile_record&.payment_tag_id.present?
+    false # payment tracking by category or tag was removed from settings
   end
 
   private

@@ -295,7 +295,6 @@ class Zakat::Calculator
         warnings << { code: "history_shorter_than_hawl", since: dataset.start_date }
       end
       warnings << { code: "unconverted_payments", count: dataset.payment_ledger.unconverted.size } if dataset.payment_ledger.unconverted.any?
-      warnings << { code: "payments_not_tracked" } unless dataset.payment_ledger.tracking_transactions?
       warnings << { code: "syncing" } if dataset.syncing?
     end
 
