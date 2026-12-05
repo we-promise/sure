@@ -58,6 +58,10 @@ module MoneyMoneyImport::RuleParser
   # AST nodes. `Term` carries the field the source named (nil for a bare word)
   # and the raw literal; the pattern is derived when compiling.
   Term = Data.define(:field, :literal)
+  # A comparison operand (`amount<1`) or an out-of-grammar qualifier: kept in the
+  # tree so the loss is visible where it happens. Dropped at parse time it made a
+  # conjunction look complete, and the rule was imported active and broader.
+  Operand = Data.define(:literal)
   # `/…/` — a regular expression the source wrote itself; no boundaries are added.
   Regex = Data.define(:field, :pattern)
   Group = Data.define(:operator, :children) # operator: "and" | "or"
@@ -159,6 +163,7 @@ module MoneyMoneyImport::RuleParser
     case node
     when nil then [ nil, false ]
     when Negation then [ nil, false ] # not expressible; counted by negated_terms
+    when Operand then [ nil, true ] # amount<1, an unknown qualifier: lost
     when Term
       # A field Sure cannot express, and a literal that matches everything, are
       # dropped (and counted by the caller) instead of becoming an empty or
@@ -167,17 +172,22 @@ module MoneyMoneyImport::RuleParser
       type = node.field ? FIELD_TO_CONDITION[node.field] : "transaction_name"
       return [ nil, true ] if type.nil?
 
-      pattern = token_pattern(node.literal)
-      return [ nil, true ] if pattern.nil?
+      pattern = node.field == "name" ? payee_pattern(node.literal) : token_pattern(node.literal)
+      # A generated pattern is subject to the same limits as one the source wrote:
+      # an over-long one would fail the save, inside the publish transaction.
+      return [ nil, true ] if pattern.nil? || Rule::SafeRegex.error_for(pattern)
 
       [ { "condition_type" => type, "operator" => "matches_regex", "value" => pattern }, false ]
     when Regex
       type = node.field ? FIELD_TO_CONDITION[node.field] : "transaction_name"
       pattern = node.pattern.to_s
+      return [ nil, true ] if type.nil? || pattern.empty?
+
+      pattern = payee_regex(pattern) if node.field == "name"
       # Postgres refuses embedded options anywhere but the start and rejects
       # patterns it cannot compile; the save-time check would raise inside the
       # publish transaction and roll the whole import back.
-      return [ nil, true ] if type.nil? || pattern.empty? || Rule::SafeRegex.error_for(pattern)
+      return [ nil, true ] if Rule::SafeRegex.error_for(pattern)
 
       [ { "condition_type" => type, "operator" => "matches_regex", "value" => pattern }, false ]
     when Group
@@ -196,6 +206,36 @@ module MoneyMoneyImport::RuleParser
 
       [ { "condition_type" => "compound", "operator" => node.operator, "sub_conditions" => children }, lossy || mismatched ]
     end
+  end
+
+  # `name:` is MoneyMoney's payee field, while Sure keeps the payee first in the
+  # entry's name ("Corner Shop - Rent"). Matching the whole name would make
+  # name:"Rent" fire on that booking and stop later rules, so a payee pattern is
+  # anchored where the payee is: at the start of the name.
+  def payee_pattern(literal)
+    text = literal.to_s
+    # A leading placeholder says "somewhere before this in the payee", which an
+    # anchored pattern cannot express; the general word pattern is the closest
+    # answer left.
+    return token_pattern(literal) if text.start_with?("*")
+
+    trailing = text.end_with?("*")
+    core = text.sub(/\A\*+/, "").sub(/\*+\z/, "")
+    return nil if core.empty?
+
+    words = core.split(/[[:space:]]+/).reject(&:empty?)
+    return nil if words.empty?
+
+    body = words.map { |word| escape_word(word) }.join("[[:space:]]+")
+    suffix = trailing ? "" : "($|[[:space:]])"
+
+    "^#{body}#{suffix}"
+  end
+
+  # A regex the source wrote for the payee is anchored the same way: it has to
+  # match the payee the name starts with, not the purpose that follows it.
+  def payee_regex(pattern)
+    "^(?:#{pattern})($|[[:space:]])"
   end
 
   # The pattern for one literal: a word, a word group, with `*`/`?` placeholders.
@@ -503,7 +543,7 @@ module MoneyMoneyImport::RuleParser
           Regex.new(field: nil, pattern: token.last)
         when :operand, :unknown_field
           consume
-          nil
+          Operand.new(literal: token.last)
         when :literal
           consume
           Term.new(field: nil, literal: token.last)
