@@ -267,9 +267,15 @@
                   <%= icon "lock", size: "sm", class: "text-secondary" %>
                 <% end %>
               <% end %>
-              <%= content_tag :p,
-                  transaction.transfer? && view_ctx == "global" ? "+/- #{format_money(entry.amount_money.abs)}" : format_money(-entry.amount_money),
-                  class: ["privacy-sensitive shrink-0", "text-green-600": entry.amount.negative?] %>
+              <% if (wallet_units = transaction.unpriced_wallet_units) %>
+                <%= content_tag :p, format_units(*wallet_units),
+                    title: format_units(*wallet_units, exact: true),
+                    class: "privacy-sensitive whitespace-nowrap truncate" %>
+              <% else %>
+                <%= content_tag :p,
+                    transaction.transfer? && view_ctx == "global" ? "+/- #{format_money(entry.amount_money.abs)}" : format_money(-entry.amount_money),
+                    class: ["privacy-sensitive shrink-0", "text-green-600": entry.amount.negative?] %>
+              <% end %>
             </div>
           </div>
         </div>

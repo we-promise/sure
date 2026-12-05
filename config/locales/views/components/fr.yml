@@ -32,6 +32,7 @@ fr:
           start_balance: Début du solde
           start_principal: Démarrer le principal
           start_value: Valeur de départ
+          transfers: Transferts
         tooltips:
           adjustments: Rapprochements manuels ou autres ajustements
           adjustments_asset: Corrections de valeur ou expertises manuelles
@@ -62,6 +63,7 @@ fr:
           start_balance_investment: La valeur totale du portefeuille au début de cette journée
           start_principal: Le solde principal au début de cette journée
           start_value: La valeur de l'actif au début de cette journée
+          transfers: Crypto reçue ou envoyée en journée, au prix du jour
       chart:
         loan:
           actual: Solde enregistré

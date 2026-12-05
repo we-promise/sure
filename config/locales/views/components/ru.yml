@@ -30,6 +30,7 @@ ru:
           start_balance: Начальный баланс
           start_principal: Начальный основной долг
           start_value: Начальная стоимость
+          transfers: Переводы
         tooltips:
           adjustments: Ручные корректировки или другие изменения
           adjustments_asset: Ручные корректировки стоимости или оценки
@@ -63,6 +64,7 @@ ru:
           start_balance_investment: Общая стоимость портфеля на начало дня
           start_principal: Основной долг на начало дня
           start_value: Стоимость активов на начало дня
+          transfers: Криптовалюта, полученная или отправленная за день, по цене этого дня
       chart:
         no_data_available: Нет данных
         title:

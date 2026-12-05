@@ -352,6 +352,34 @@ module ApplicationHelper
     number_with_precision(qty, precision: precision, strip_insignificant_zeros: true)
   end
 
+  # Signed units of an asset for an activity row, e.g. "+0.00102413 BTC" or
+  # "-1250.5 USDC". Rounded so a row keeps a stable width: 8 decimals below
+  # one unit (a satoshi), fewer as the integer part grows. A quantity too
+  # small for that, such as token dust, reads as "+<0.00000001" rather than
+  # zero. `exact: true` keeps the full stored precision, for a tooltip.
+  def format_units(qty, symbol, exact: false)
+    abs_qty = qty.to_d.abs
+    sign = qty.negative? ? "-" : "+"
+    smallest = BigDecimal("0.00000001")
+
+    if !exact && abs_qty.nonzero? && abs_qty < smallest
+      return [ "#{sign}<#{number_with_precision(smallest, precision: 8)}", symbol ].compact_blank.join(" ")
+    end
+
+    precision = if exact
+      18
+    elsif abs_qty >= 1000
+      2
+    elsif abs_qty >= 1
+      4
+    else
+      8
+    end
+    number = number_with_precision(abs_qty, precision: precision, strip_insignificant_zeros: true)
+
+    [ "#{sign}#{number}", symbol ].compact_blank.join(" ")
+  end
+
   private
     def safe_lucide_icon(key, **opts)
       lucide_icon(key, **opts)

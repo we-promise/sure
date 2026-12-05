@@ -29,6 +29,7 @@ pt-BR:
     trade:
       scheduled: Agendada
       scheduled_tooltip: Com data futura — não afetará seu saldo até lá
+      units_value: "≈ %{value}"
     header:
       buy: Compra
       current_market_price_label: Preço de Mercado Atual

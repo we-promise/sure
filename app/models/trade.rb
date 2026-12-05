@@ -103,6 +103,30 @@ class Trade < ApplicationRecord
     qty.negative?
   end
 
+  # Units that moved without any cash, such as a transfer into or out of a
+  # self-custody wallet: the entry amount is 0 by design (a wallet holds no
+  # cash), so the quantity is the only meaningful figure for the row.
+  def units_only?
+    entry.present? && qty.to_d.nonzero? && entry.amount.to_d.zero?
+  end
+
+  # What the moved units were worth at the trade's price, in the account's
+  # currency unless told otherwise. Converted the way Balance::SyncCache
+  # converts the trade's entry: with the trade's stored rate when it has one,
+  # that day's rate otherwise. Nil when there is no rate to convert with.
+  def units_value_money(to_currency = entry.account.currency)
+    Money.new(qty.to_d.abs * price, currency)
+         .exchange_to(to_currency, date: entry.date, custom_rate: exchange_rate)
+  rescue Money::ConversionError
+    nil
+  end
+
+  # "BTC" for the "CRYPTO:BTC" ticker crypto integrations store, the plain
+  # ticker otherwise.
+  def units_symbol
+    security&.crypto_base_asset.presence || security&.ticker.to_s.split(":").last
+  end
+
   # A sale that can name the lot it sold from.
   def disposal?
     sell? && !internal_movement?

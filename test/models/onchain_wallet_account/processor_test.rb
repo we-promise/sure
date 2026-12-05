@@ -107,7 +107,7 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
     # not change the day one turns up.
     assert_equal "Transfer", entry.entryable.investment_activity_label
     assert_not entry.excluded
-    assert_equal "Received 1.5 FAKE", entry.name
+    assert_equal "Received FAKE", entry.name
   end
 
   test "materializes an outbound movement as a priced transfer out" do
@@ -121,7 +121,7 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal(-1, entry.entryable.qty)
     assert_equal 0, entry.amount
     assert_equal "Transfer", entry.entryable.investment_activity_label
-    assert_equal "Sent 1.0 FAKE", entry.name
+    assert_equal "Sent FAKE", entry.name
   end
 
   test "localizes wallet movement names in German" do
@@ -140,8 +140,8 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
     received = @account.entries.find_by!(external_id: "onchain_#{@onchain_account.id}_received")
     sent = @account.entries.find_by!(external_id: "onchain_#{@onchain_account.id}_sent")
 
-    assert_equal "Eingang: 1.5 FAKE", received.name
-    assert_equal "Ausgang: 1.0 FAKE", sent.name
+    assert_equal "Eingang: FAKE", received.name
+    assert_equal "Ausgang: FAKE", sent.name
 
     received.update!(name: "Received 1.5 FAKE")
     received.entryable.update!(investment_activity_label: "Buy")
@@ -150,10 +150,33 @@ class OnchainWalletAccount::ProcessorTest < ActiveSupport::TestCase
       assert_equal 1, OnchainWalletAccount::Processor.new(@onchain_account).repair_display_only_movements
     end
 
-    assert_equal "Eingang: 1.5 FAKE", received.reload.name
-    assert_equal "Ausgang: 1.0 FAKE", sent.reload.name
+    assert_equal "Eingang: FAKE", received.reload.name
+    assert_equal "Ausgang: FAKE", sent.reload.name
     assert I18n.exists?("onchain_wallet_item.movement.received", :de, fallback: false)
     assert I18n.exists?("onchain_wallet_item.movement.sent", :de, fallback: false)
+  end
+
+  test "renames an unpriced movement that still carries the quantity in its name" do
+    store_movements(fake_movement(external_id: "tx_unpriced", amount: "1.5", timestamp: 3.days.ago.to_date))
+    OnchainWalletAccount::Processor.new(@onchain_account).process
+    entry = @account.entries.find_by!(external_id: "onchain_#{@onchain_account.id}_tx_unpriced")
+    entry.update!(name: "Received 1.5 FAKE")
+
+    assert_equal 1, OnchainWalletAccount::Processor.new(@onchain_account).repair_display_only_movements
+
+    entry.reload
+    assert_equal "Received FAKE", entry.name
+    assert_equal "Transaction", entry.entryable_type
+    assert entry.excluded
+  end
+
+  test "every locale names a movement from the symbol alone" do
+    I18n.available_locales.each do |locale|
+      %w[received sent].each do |direction|
+        name = I18n.t("onchain_wallet_item.movement.#{direction}", locale: locale, symbol: "FAKE")
+        assert_includes name, "FAKE", "#{locale} #{direction}"
+      end
+    end
   end
 
   test "materializes a display-only excluded entry when that day's price is unknown" do

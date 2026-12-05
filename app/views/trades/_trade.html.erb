@@ -77,9 +77,21 @@
           <% end %>
         <% end %>
 
-        <%= content_tag :p,
-                    format_money(-entry.amount_money),
-                    class: ["privacy-sensitive", "text-green-600": entry.amount.negative?] %>
+        <% if trade.units_only? %>
+          <div class="min-w-0 text-right whitespace-nowrap privacy-sensitive">
+            <%= tag.p format_units(trade.qty, trade.units_symbol),
+                      title: format_units(trade.qty, trade.units_symbol, exact: true),
+                      class: ["truncate", { "text-success": trade.qty.positive? }] %>
+            <% units_value = trade.units_value_money %>
+            <% if units_value %>
+              <%= tag.p t(".units_value", value: format_money(units_value)), class: "truncate text-xs font-normal text-secondary" %>
+            <% end %>
+          </div>
+        <% else %>
+          <%= content_tag :p,
+                      format_money(-entry.amount_money),
+                      class: ["privacy-sensitive", "text-green-600": entry.amount.negative?] %>
+        <% end %>
       </div>
     </div>
   <% end %>

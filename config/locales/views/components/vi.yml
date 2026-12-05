@@ -27,6 +27,7 @@ vi:
           start_balance: Số dư đầu
           start_principal: Gốc đầu
           start_value: Giá trị đầu
+          transfers: Chuyển khoản
         tooltips:
           adjustments: Điều chỉnh thủ công hoặc điều chỉnh khác
           adjustments_asset: Điều chỉnh giá trị thủ công hoặc thẩm định
@@ -57,6 +58,7 @@ vi:
           start_balance_investment: Tổng giá trị danh mục đầu tư đầu ngày
           start_principal: Số dư gốc đầu ngày
           start_value: Giá trị tài sản đầu ngày
+          transfers: Tiền mã hóa nhận hoặc gửi trong ngày, theo giá của ngày đó
       chart:
         no_data_available: "Không có dữ liệu"
         title:
