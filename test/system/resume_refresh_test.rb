@@ -103,6 +103,36 @@ class ResumeRefreshTest < ApplicationSystemTestCase
     assert_text PROMPT
   end
 
+  test "is offered again after the dialog it waited behind left without closing" do
+    click_on "New transaction"
+    assert_selector "dialog[open]"
+    resume_after(minutes: 6)
+
+    # A frame replacement can take the dialog away without a close event.
+    page.execute_script("document.querySelector('dialog[open]').remove()")
+    assert_no_selector "dialog[open]"
+    assert_no_text PROMPT
+
+    resume_after(minutes: 6)
+
+    assert_selector "#sync-toast", text: PROMPT
+  end
+
+  test "counts the absence from a page that loaded while hidden" do
+    # The controller connects while the page is already in the background.
+    page.execute_script(<<~JS)
+      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+      document.documentElement.dataset.controller = "theme viewport";
+    JS
+    page.execute_script(<<~JS)
+      document.documentElement.dataset.controller = "theme viewport resume-refresh";
+    JS
+
+    resume_after(minutes: 6, hide: false)
+
+    assert_selector "#sync-toast", text: PROMPT
+  end
+
   test "is not brought back from Turbo's page cache" do
     resume_after(minutes: 6)
     assert_text PROMPT
@@ -127,9 +157,10 @@ class ResumeRefreshTest < ApplicationSystemTestCase
 
   private
 
-    # Hides the page, moves the clock on by `minutes` and shows it again,
-    # then puts the stubbed matchMedia and visibilityState back.
-    def resume_after(minutes:, standalone: true)
+    # Hides the page (unless it is hidden already), moves the clock on by
+    # `minutes` and shows it again, then puts the stubbed matchMedia and
+    # visibilityState back.
+    def resume_after(minutes:, standalone: true, hide: true)
       page.execute_script(<<~JS)
         const matchMedia = window.matchMedia;
         window.matchMedia = (query) =>
@@ -140,7 +171,7 @@ class ResumeRefreshTest < ApplicationSystemTestCase
         };
         const now = Date.now;
         try {
-          show("hidden");
+          if (#{hide}) show("hidden");
           Date.now = () => now() + #{minutes} * 60 * 1000;
           show("visible");
         } finally {

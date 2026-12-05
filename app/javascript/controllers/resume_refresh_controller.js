@@ -13,6 +13,8 @@ export default class extends Controller {
   connect() {
     this._onVisibilityChange = () => this.#visibilityChanged();
     document.addEventListener("visibilitychange", this._onVisibilityChange);
+    // Loaded in the background: the absence starts now.
+    if (document.visibilityState === "hidden") this._hiddenAt = Date.now();
   }
 
   disconnect() {
@@ -39,7 +41,10 @@ export default class extends Controller {
   #offerRefresh() {
     let slot = document.getElementById("sync-toast");
     // A toast already showing, this one or a sync's, offers a refresh itself.
-    if (slot?.firstElementChild) return;
+    // A prompt hidden behind a dialog is replaced: the new one waits for an
+    // open dialog too, and shows if the dialog left without closing.
+    const shown = slot?.firstElementChild;
+    if (shown && shown.style.display !== "none") return;
 
     // Dismissing a sync toast removes the slot along with it.
     if (!slot) {
