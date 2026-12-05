@@ -45,9 +45,12 @@ starts with `EXCEPTION (approved)`; the files below are therefore no longer
 byte-identical to upstream. The patches for 1 and 2 are also kept in
 `docs/zakat_integration/proposed/`.
 
-1. **Sidebar item** — `zakat_nav_item` (preview-gated, desktop-only, like
-   Plan and Portfolio) in `ApplicationHelper`, one line in the layout's nav
-   array, `nav.zakat` and `breadcrumbs.zakat` strings.
+1. **Sidebar item** — `zakat_nav_item` (preview-gated like Plan and
+   Portfolio) in `ApplicationHelper`, one line in the layout's nav array,
+   `nav.zakat` and `breadcrumbs.zakat` strings. It appears in both the
+   desktop rail and the mobile bottom bar: Sure's own
+   `PortfoliosControllerTest` requires Portfolio to be the only desktop-only
+   item, and seven items still fit a 320 px screen.
 2. **Assistant and MCP tools** — `GetZakat`, `ExplainZakatRule`,
    `CompareZakatMadhabs`, `SimulateZakat` in
    `Assistant::PREVIEW_FUNCTION_CLASSES` (preview users only), listed in

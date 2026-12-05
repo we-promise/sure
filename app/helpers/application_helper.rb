@@ -176,7 +176,8 @@ module ApplicationHelper
     )
   end
 
-  # Zakat is preview-gated and desktop-only for now; the bottom bar has no room.
+  # Zakat is preview-gated and shown in both bars (Portfolio stays the only
+  # desktop-only entry).
   def zakat_nav_item
     preview_gated_nav_item(
       {
@@ -184,8 +185,7 @@ module ApplicationHelper
         path: zakat_path,
         icon: "hand-coins",
         icon_custom: false,
-        active: page_active?(zakat_path),
-        desktop_only: true
+        active: page_active?(zakat_path)
       }
     )
   end
