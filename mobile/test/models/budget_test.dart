@@ -100,6 +100,35 @@ void main() {
       expect(spent.isOverBudget, isTrue);
     });
 
+    test('carried overspend keeps an unfunded envelope on the page', () {
+      // Last month's 150 overspend ate this month's 100 allocation.
+      final inDebt = BudgetCategory.fromJson(
+        budgetCategoryJson(
+          id: 'bc_debt',
+          categoryId: 'cat_debt',
+          name: 'Dining',
+          rolledOverCents: -15000,
+          budgetedCents: 10000,
+        ),
+      );
+      expect(inDebt.isBudgeted, isTrue);
+      expect(inDebt.isVisible, isTrue);
+      expect(inDebt.isOverBudget, isTrue);
+
+      // A carried debt with no allocation at all is still shown and over.
+      final debtOnly = BudgetCategory.fromJson(
+        budgetCategoryJson(
+          id: 'bc_debt_only',
+          categoryId: 'cat_debt_only',
+          name: 'Hobbies',
+          rolledOverCents: -2000,
+        ),
+      );
+      expect(debtOnly.isBudgeted, isTrue);
+      expect(debtOnly.isVisible, isTrue);
+      expect(debtOnly.isOverBudget, isTrue);
+    });
+
     test('shared subcategory without spending is hidden', () {
       final idle = BudgetCategory.fromJson(
         budgetCategoryJson(
