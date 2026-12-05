@@ -27,8 +27,8 @@
       <% end %>
 
       <%= form.date_field :date, label: t("vests.form.date"), required: true %>
-      <%= form.number_field :vested_qty, label: t("vests.form.vested_qty"), placeholder: "100", min: 0.000000000000000001, step: "any", required: true %>
-      <%= form.number_field :units_withheld, label: t("vests.form.units_withheld"), placeholder: "0", min: 0, step: "any" %>
+      <%= form.number_field :vested_qty, label: t("vests.form.vested_qty"), placeholder: t("vests.form.vested_qty_placeholder"), min: 0.000000000000000001, step: "any", required: true %>
+      <%= form.number_field :units_withheld, label: t("vests.form.units_withheld"), placeholder: t("vests.form.units_withheld_placeholder"), min: 0, step: "any" %>
       <%# A vest has one currency, picked here for a new vest, as on a buy. %>
       <%= form.money_field :price, label: t("vests.form.price"), step: "any", precision: 10, required: true, disable_currency: form_model.persisted? %>
       <%= form.select :income_category_id, categories, { label: t("vests.form.income_category"), include_blank: t("vests.form.no_category") } %>

@@ -24,7 +24,9 @@ en:
       ticker: Ticker symbol
       date: Vest date
       vested_qty: Shares vested
+      vested_qty_placeholder: "100"
       units_withheld: Shares withheld for taxes
+      units_withheld_placeholder: "0"
       price: Price per share at vest
       income_category: Income category
       no_category: No category

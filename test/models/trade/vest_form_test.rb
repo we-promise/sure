@@ -626,6 +626,17 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal [ "USD" ], [ form.entry.reload, *form.entry.vest_parts ].map(&:currency).uniq
   end
 
+  test "a number that isn't finite is refused as not a number" do
+    %w[Infinity -Infinity NaN].product(%i[vested_qty units_withheld price]).each do |value, field|
+      form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, field => value)
+
+      assert_no_difference -> { @account.entries.count } do
+        assert_not form.save, "#{field} = #{value}"
+      end
+      assert form.errors.of_kind?(field, :not_a_number), "#{field} = #{value}: #{form.errors.full_messages.to_sentence}"
+    end
+  end
+
   private
     def vest_form(**attrs)
       Trade::VestForm.new(**{ account: @account, date: Date.current, manual_ticker: "AAPL" }.merge(attrs))
