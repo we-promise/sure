@@ -55,6 +55,7 @@ en:
       sold_exceeds_lot: Other sales already take %{qty} of this vest's shares, so fewer are left to sell for taxes
       sold: Shares sold for taxes
       sold_qty: Shares sold
+      sold_qty_placeholder: "0"
       sold_price: Sale price per share
       sold_price_placeholder: Same as the vest price
       sold_fee: Sale fee
