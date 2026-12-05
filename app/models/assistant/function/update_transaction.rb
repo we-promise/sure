@@ -101,8 +101,9 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
 
     Entry.transaction do
       if params.key?("one_time")
-        # A transfer confirmed since the check above sets this leg's kind; read
-        # it again under the row lock so a transfer leg is never overwritten.
+        # Re-checked under the row lock: Transfer#confirm! sets a leg's kind,
+        # and split_once!/resplit! take this same lock before adding parts, so
+        # a transfer or split committed since the check above is seen here.
         transaction.lock!
         ineligible = one_time_kind(params["one_time"], transaction)
         raise ActiveRecord::Rollback if error_response?(ineligible)
