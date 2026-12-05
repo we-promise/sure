@@ -558,9 +558,10 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   end
 
   test "totals aggregate directly from trade entries" do
-    # Use the full current month: a month-to-date period collapses to a single
-    # day on the 1st, which would drop the start_date + 1.day trade below.
-    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    # Use a completed month: entries dated after today are excluded, so a
+    # current-month period would drop the start_date + 1.day trade on the 1st.
+    month = Date.current.prev_month
+    period = Period.custom(start_date: month.beginning_of_month, end_date: month.end_of_month)
     shared_user = users(:new_email)
     investment_account = create_investment_account(balance: 500)
     hidden_account = create_investment_account(balance: 500)
@@ -594,7 +595,8 @@ class InvestmentStatementTest < ActiveSupport::TestCase
   end
 
   test "totals aggregate dividend and interest income from income trades" do
-    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    month = Date.current.prev_month
+    period = Period.custom(start_date: month.beginning_of_month, end_date: month.end_of_month)
     account = create_investment_account(balance: 500)
 
     create_income_trade(account: account, label: "Dividend", amount: 50, date: period.start_date)
@@ -1310,6 +1312,37 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     account_queries = queries.grep(/FROM "accounts"/)
     assert_equal 1, account_queries.size,
       "the investment_accounts lookup backing current_holdings should only run once, even for the empty case"
+  end
+
+  test "totals leave out entries dated after today until their date arrives" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    today = Date.current
+    period = Period.custom(start_date: today - 5.days, end_date: today + 5.days)
+    account = create_investment_account(balance: 1000)
+
+    create_labelled_transaction(account: account, label: "Contribution", amount: -100, date: today)
+    create_labelled_transaction(account: account, label: "Contribution", amount: -70, date: today + 2.days)
+    create_labelled_transaction(account: account, label: "Withdrawal", amount: 25, date: today + 2.days)
+    create_portfolio_trade(account: account, qty: 1, price: 50, date: today + 2.days)
+    create_income_trade(account: account, label: "Dividend", amount: 9, date: today + 2.days)
+
+    totals = -> { InvestmentStatement.new(@family.reload, user: nil).totals(period: period) }
+
+    before = totals.call
+    assert_equal Money.new(100, "USD"), before.contributions
+    assert_equal Money.new(0, "USD"), before.withdrawals
+    assert_equal Money.new(0, "USD"), before.buys
+    assert_equal Money.new(0, "USD"), before.dividends
+    assert_equal 0, before.trades_count
+
+    travel_to(today + 2.days) do
+      after = totals.call
+      assert_equal Money.new(170, "USD"), after.contributions, "a cached total picks up the entry once its date arrives"
+      assert_equal Money.new(25, "USD"), after.withdrawals
+      assert_equal Money.new(50, "USD"), after.buys
+      assert_equal Money.new(9, "USD"), after.dividends
+      assert_equal 2, after.trades_count
+    end
   end
 
   test "totals cache invalidates when family currency changes" do
