@@ -1,0 +1,5 @@
+Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance
+Topup,Current,2026-08-01 09:00:00,2026-08-01 09:00:01,Payment from TEST USER,500,0,EUR,COMPLETED,500
+Transfer,Savings,2026-08-01 09:05:00,2026-08-01 09:05:00,To Savings Vault,200,0,EUR,COMPLETED,200
+Card payment,Current,2026-08-02 12:00:00,2026-08-02 12:00:00,Grocery Store,-45.20,0,EUR,COMPLETED,254.80
+Card payment,Current,2026-08-02 18:00:00,2026-08-02 18:00:00,Pending Shop,-10,0,EUR,PENDING,244.80
