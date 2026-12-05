@@ -80,6 +80,35 @@
   </div>
 <% end %>
 
+<% unless Current.user.ui_layout_intro? %>
+  <%= settings_section title: t(".bottom_bar_title"), subtitle: t(".bottom_bar_subtitle") do %>
+    <div>
+      <%= form_with url: settings_appearance_path, method: :patch,
+            class: "p-3",
+            data: { controller: "auto-submit-form" } do |f| %>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <% hidden_keys = @user.bottom_bar_hidden_keys %>
+          <% main_nav_items.each do |item| %>
+            <% key = item[:key] %>
+            <% home = key == "home" %>
+            <label class="<%= class_names("flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors", home ? "cursor-not-allowed" : "cursor-pointer hover:bg-surface-inset") %>"
+                   for="user_bottom_bar_<%= key %>">
+              <%# Home is always on the bar, so it posts nothing. %>
+              <%= hidden_field_tag "user[bottom_bar][#{key}]", "0", id: nil unless home %>
+              <%= check_box_tag "user[bottom_bar][#{key}]", "1", home || hidden_keys.exclude?(key),
+                    id: "user_bottom_bar_#{key}",
+                    disabled: home,
+                    class: "checkbox checkbox--light mt-0.5",
+                    data: { auto_submit_form_target: "auto" } %>
+              <span class="text-sm text-primary"><%= item[:name] %></span>
+            </label>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>
+
 <%= settings_section title: t(".modals_title"), subtitle: t(".modals_subtitle") do %>
   <div>
     <%= form_with url: settings_appearance_path, method: :patch,

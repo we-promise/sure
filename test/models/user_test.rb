@@ -1911,4 +1911,70 @@ class UserTest < ActiveSupport::TestCase
     assert @user.update_reports_preferences("reports_biggest_expenses_limit" => "1000")
     assert_equal 5, @user.reload.preferences["reports_biggest_expenses_limit"]
   end
+
+  test "bottom_bar_hidden_keys is empty until the user hides an entry" do
+    @user.update!(preferences: {})
+
+    assert_equal [], @user.bottom_bar_hidden_keys
+  end
+
+  test "update_bottom_bar keeps only known entry keys" do
+    @user.update_bottom_bar(hidden: %w[bills reports settings ../admin])
+
+    assert_equal %w[bills reports], @user.reload.bottom_bar_hidden_keys
+  end
+
+  test "update_bottom_bar never hides home" do
+    @user.update_bottom_bar(hidden: %w[home bills])
+
+    assert_equal %w[bills], @user.reload.bottom_bar_hidden_keys
+  end
+
+  # An entry the form did not offer (Portfolio while preview is off) is in
+  # neither list, so it keeps the state the user left it in.
+  test "update_bottom_bar shows the shown entries and leaves the rest as they were" do
+    @user.update_bottom_bar(hidden: %w[bills portfolio])
+
+    @user.update_bottom_bar(hidden: %w[reports], shown: %w[bills transactions])
+
+    assert_equal %w[reports portfolio], @user.reload.bottom_bar_hidden_keys
+  end
+
+  test "update_bottom_bar clears the preference once nothing is hidden" do
+    @user.update_bottom_bar(hidden: %w[bills])
+
+    @user.update_bottom_bar(hidden: [], shown: %w[bills])
+
+    assert_not @user.reload.preferences.key?("bottom_bar_hidden")
+    assert_equal [], @user.bottom_bar_hidden_keys
+  end
+
+  test "update_bottom_bar leaves every other preference unchanged" do
+    others = {
+      "section_order" => %w[balance_sheet net_worth_chart cashflow_sankey],
+      "collapsed_sections" => { "net_worth_chart" => true, "balance_sheet" => false },
+      "preview_features_enabled" => true
+    }
+    @user.update!(preferences: others)
+
+    @user.update_bottom_bar(hidden: %w[bills])
+
+    @user.reload
+    assert_equal %w[bills], @user.bottom_bar_hidden_keys
+    assert_equal others, @user.preferences.except("bottom_bar_hidden")
+  end
+
+  # Another request (a second tab) saves a preference after this instance was
+  # loaded; the bar update must not write the stale copy back over it.
+  test "update_bottom_bar keeps a preference saved by another request after this user was loaded" do
+    @user.update!(preferences: {})
+    stale = User.find(@user.id)
+    User.find(@user.id).update_show_balance_updates(true)
+
+    stale.update_bottom_bar(hidden: %w[bills])
+
+    @user.reload
+    assert @user.show_balance_updates?
+    assert_equal %w[bills], @user.bottom_bar_hidden_keys
+  end
 end
