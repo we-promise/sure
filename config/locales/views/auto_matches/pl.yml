@@ -20,6 +20,11 @@ pl:
         few: "Odrzucono %{count} przelewy"
         many: "Odrzucono %{count} przelewów"
         other: "Odrzucono %{count} przelewu"
+      other_account_not_writable:
+        one: "Nie odrzucono 1 przelewu: odrzucenie zmienia konto, którego nie możesz edytować."
+        few: "Nie odrzucono %{count} przelewów: odrzucenie zmienia konto, którego nie możesz edytować."
+        many: "Nie odrzucono %{count} przelewów: odrzucenie zmienia konto, którego nie możesz edytować."
+        other: "Nie odrzucono %{count} przelewu: odrzucenie zmienia konto, którego nie możesz edytować."
     empty:
       title: Brak oczekujących sugestii automatycznego dopasowania
       description: Gdy synchronizacja wykryje prawdopodobny przelew między dwoma Twoimi kontami, pojawi się tutaj do przeglądu.

@@ -16,6 +16,9 @@ ca:
       bulk_rejected:
         one: S'ha rebutjat 1 transferència
         other: "S'han rebutjat %{count} transferències"
+      other_account_not_writable:
+        one: "1 transferència no s'ha rebutjat: rebutjar-la canvia un compte que no pots editar."
+        other: "%{count} transferències no s'han rebutjat: rebutjar-les canvia un compte que no pots editar."
     empty:
       title: No hi ha suggeriments de coincidència automàtica pendents
       description: Quan una sincronització detecti una possible transferència entre dos dels teus comptes, apareixerà aquí per revisar-la.

@@ -24,6 +24,33 @@ class Transactions::BulkDeletionsControllerTest < ActionDispatch::IntegrationTes
     assert_equal "#{delete_count} transactions deleted", flash[:notice]
   end
 
+  test "bulk delete of a valuation resyncs its account" do
+    valuation = entries(:valuation)
+    Sync.where(syncable: valuation.account).delete_all
+
+    assert_difference [ -> { Entry.count } ], -1 do
+      post transactions_bulk_deletion_url, params: { bulk_delete: { entry_ids: [ valuation.id ] } }
+    end
+    assert_redirected_to transactions_url
+    assert valuation.account.syncs.exists?
+  end
+
+  test "bulk delete checks the other account of a transfer leg again under the row lock" do
+    liability = accounts(:other_liability).tap { |account| account.update!(owner: users(:family_member)) }
+    outflow = create_transaction(account: accounts(:depository), amount: 250, kind: "funds_movement")
+    inflow = create_transaction(account: liability, amount: -250, kind: "funds_movement")
+    Transfer.create!(outflow_transaction: outflow.transaction, inflow_transaction: inflow.transaction, status: "confirmed")
+    # The first check still sees the transfer as it was before a confirm landed.
+    Transfer.any_instance.stubs(:accounts_changed_by_removal).returns([]).then.returns([ liability ])
+
+    assert_no_difference [ "Entry.count", "Transfer.count" ] do
+      post transactions_bulk_deletion_url, params: { bulk_delete: { entry_ids: [ outflow.id ] } }
+    end
+
+    assert_equal "0 transactions deleted", flash[:notice]
+    assert_equal I18n.t("transactions.bulk_deletions.create.other_account_not_writable", count: 1), flash[:alert]
+  end
+
   test "bulk delete with rejected transfers" do
     entry = entries(:transaction)
     other_entry = entries(:transfer_out)

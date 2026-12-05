@@ -16,6 +16,9 @@ de:
       bulk_rejected:
         one: 1 Überweisung abgelehnt
         other: "%{count} Überweisungen abgelehnt"
+      other_account_not_writable:
+        one: "1 Überweisung wurde nicht abgelehnt: das Ablehnen ändert ein Konto, das du nicht bearbeiten darfst."
+        other: "%{count} Überweisungen wurden nicht abgelehnt: das Ablehnen ändert ein Konto, das du nicht bearbeiten darfst."
     empty:
       title: Keine ausstehenden Vorschläge für den automatischen Abgleich
       description: Wenn eine Synchronisierung eine wahrscheinliche Überweisung zwischen zwei deiner Konten erkennt, erscheint sie hier zur Überprüfung.

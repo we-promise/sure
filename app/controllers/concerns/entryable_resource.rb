@@ -32,11 +32,24 @@ module EntryableResource
 
   def destroy
     return unless require_account_permission!(@entry.account)
+    # Deleting a transfer leg removes the transfer, its fee transactions and,
+    # on a counterpart that counts transfers, the balance it moved. Those
+    # accounts sync in full: a fee can be dated before this leg.
+    changed_accounts = @entry.accounts_changed_by_transfer_removal
+    changed_accounts.each do |account|
+      return unless require_account_permission!(account)
+    end
 
-    @entry.destroy_unless_split_part_transferred!
+    # Checked again under the lock: a confirm landing since then changes them.
+    changed_accounts = @entry.destroy_checking_transfer_removal! do |accounts|
+      accounts.all? { |account| AccountPolicy.new(Current.user, account).permits?(:write) }
+    end
     @entry.sync_account_later
+    changed_accounts.each { |account| account.sync_later }
 
     redirect_back_or_to account_path(@entry.account), notice: t("account.entries.destroy.success")
+  rescue Entry::TransferRemovalNotPermittedError
+    render_account_not_authorized(account_path(@entry.account))
   rescue Entry::SplitPartTransferredError
     redirect_back_or_to account_path(@entry.account), alert: t("account.entries.destroy.part_transferred")
   end

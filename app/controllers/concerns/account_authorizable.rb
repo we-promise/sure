@@ -10,7 +10,10 @@ module AccountAuthorizable
     def require_account_permission!(account, level = :write, redirect_path: nil)
       return true if AccountPolicy.new(Current.user, account).permits?(level)
 
-      path = redirect_path || account_path(account)
+      render_account_not_authorized(redirect_path || account_path(account))
+    end
+
+    def render_account_not_authorized(path)
       respond_to do |format|
         format.html { redirect_back_or_to path, alert: t("accounts.not_authorized") }
         format.turbo_stream { stream_redirect_back_or_to(path, alert: t("accounts.not_authorized")) }

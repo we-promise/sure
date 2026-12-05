@@ -16,6 +16,9 @@ pt-BR:
       bulk_rejected:
         one: 1 transferência rejeitada
         other: "%{count} transferências rejeitadas"
+      other_account_not_writable:
+        one: "1 transferência não foi rejeitada: rejeitá-la altera uma conta que você não pode editar."
+        other: "%{count} transferências não foram rejeitadas: rejeitá-las altera uma conta que você não pode editar."
     empty:
       title: Nenhuma sugestão de correspondência automática pendente
       description: Quando uma sincronização detectar uma provável transferência entre duas das suas contas, ela aparecerá aqui para revisão.
