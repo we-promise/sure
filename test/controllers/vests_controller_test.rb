@@ -62,12 +62,11 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[name='vest[price]'][value='abc']"
   end
 
-  test "a tax amount that isn't a number comes back as typed and marked invalid" do
+  test "a tax amount that isn't a number comes back as typed" do
     post vests_url(account_id: @account.id), params: { vest: vest_params.merge(tax_lines: { "0" => { name: "Federal", amount: "300oops" } }) }
 
     assert_response :unprocessable_entity
-    assert_select "[name='vest[tax_lines][0][amount]'][value='300oops'][aria-invalid=true]"
-    assert_select "[name='vest[tax_lines][1][amount]'][aria-invalid]", count: 0
+    assert_select "[name='vest[tax_lines][0][amount]'][value='300oops']"
   end
 
   test "opening the vest, its income, or a tax opens the vest screen" do

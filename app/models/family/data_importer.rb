@@ -1027,6 +1027,11 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
+        # A vest's income or tax can't be split, on screen or here.
+        if entry&.vest_entry_id? && importable_split_rows(data).any?
+          invalid_record!("Transaction", "split_lines", old_id)
+          next
+        end
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 

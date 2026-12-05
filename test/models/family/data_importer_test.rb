@@ -1827,19 +1827,41 @@ class Family::DataImporterTest < ActiveSupport::TestCase
 
     locks = []
     record = ->(*, payload) do
-      next unless payload[:sql].include?("FOR UPDATE")
+      sql = payload[:sql]
+      next unless sql.include?("FOR UPDATE") || sql.match?(/\AUPDATE "entries" SET "vest_entry_id"/)
       binds = payload[:type_casted_binds]
-      locks << [ payload[:sql][/FROM "(\w+)"/, 1], binds.respond_to?(:call) ? binds.call : binds ]
+      locks << [ sql.start_with?("UPDATE") ? "detach" : sql[/FROM "(\w+)"/, 1], binds.respond_to?(:call) ? binds.call : binds ]
     end
     ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
       Family::DataImporter.new(@family, edit_trades(export) { |data| data["vest_part_transaction_ids"] = [ income_old_id ] }, import_session: session).import!
     end
 
     vest_lock = locks.index { |table, binds| table == "entries" && binds.include?(vest.id) }
-    assert vest_lock, locks.inspect
+    assert vest_lock && vest_lock >= 2, locks.inspect
     assert_empty [ income.id, tax.id ] - locks[vest_lock].last, "the parts it had, dropped or kept, lock with it"
     assert_equal %w[transfers transactions], locks[vest_lock - 2, 2].map(&:first), "transfers, then transactions, first"
+    assert_operator locks.index { |table, _| table == "detach" }, :>, vest_lock, "the tax is unlinked only under the locks"
     assert_nil tax.reload.vest_entry_id
+  end
+
+  test "a replay can't split a vest's tax" do
+    export = vest_export
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    tax = Trade::VestForm.parts_of(@family.entries.find_by!(entryable_type: "Trade")).second.first
+    split_tax = export.split("\n").map { |line| JSON.parse(line) }.select { |record| record["type"] == "Transaction" }.map do |record|
+      next record unless record["data"]["investment_activity_label"] == Trade::VestForm::TAX_LABEL
+
+      record.deep_merge("data" => { "excluded" => true, "split_lines" => [ { "name" => "A", "amount" => 150 }, { "name" => "B", "amount" => 150 } ] })
+    end
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, split_tax.map(&:to_json).join("\n"), import_session: session).import!
+    end
+
+    assert_not tax.reload.split_parent?
+    assert_not tax.excluded?
+    assert_equal tax.vest_entry_id, @family.entries.find_by!(entryable_type: "Trade").id
   end
 
   test "a replayed vest doesn't link a transaction that has become a transfer leg" do

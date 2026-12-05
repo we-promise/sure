@@ -231,9 +231,13 @@ module Family::AutoTransferMatchable
     # candidates would be silently dropped. Isolating the insert in a savepoint
     # rolls back only the failed statement, leaving the outer transaction healthy.
     def find_or_create_transfer!(match)
+      existing = existing_transfer(match)
+      return existing if existing
+
       Transfer.transaction(requires_new: true) do
         # The key-share lock the insert takes anyway, taken before validation so
         # a vest link committed since the candidate query is read and refused.
+        # A pair that already has its transfer is returned above without it.
         Transaction.where(id: [ match.inflow_transaction_id, match.outflow_transaction_id ]).order(:id).lock("FOR KEY SHARE").pluck(:id)
         Transfer.find_or_create_by!(
           inflow_transaction_id: match.inflow_transaction_id,

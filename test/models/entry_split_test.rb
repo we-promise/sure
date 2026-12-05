@@ -414,6 +414,7 @@ class EntrySplitTest < ActiveSupport::TestCase
 
     assert_equal %w[transfers transactions entries], tables.first(3), tables.join(", ")
     assert_not Transfer.exists?(transfer.id)
+    assert_not Entry.exists?(leg.id)
   end
 
   private

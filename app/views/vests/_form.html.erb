@@ -46,7 +46,7 @@
             <%= tax.select :category_id, categories, { label: t("vests.form.tax_category"), include_blank: t("vests.form.no_category") } %>
             <%= tax.money_field :amount, label: t("vests.form.tax_amount"), step: "any", precision: 4, min: 0, default_currency: form_model.currency,
                   hide_currency: true, currency_source: "select[name='vest[currency]']",
-                  value: tax.object.amount_text, aria: ({ invalid: "true" } if tax.object.amount_text) %>
+                  value: tax.object.amount_text %>
           </div>
         <% end %>
       <% end %>
