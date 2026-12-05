@@ -253,6 +253,15 @@ export function exactAmountText(value, options = {}) {
   return evaluated?.exact ? decimalText(evaluated.exact) : null
 }
 
+// Typed text read like evaluateAmountExpression, as its value and its exact
+// decimal text (null for a quotient that repeats), or null when the text is
+// not an amount or expression this field reads.
+export function readTypedAmount(value, options = {}) {
+  const evaluated = evaluateAmount(value, options)
+  if (!evaluated) return null
+  return { value: evaluated.value, text: evaluated.exact ? decimalText(evaluated.exact) : null }
+}
+
 function evaluateAmount(value, options) {
   if (typeof value !== "string") return null
 
@@ -402,10 +411,22 @@ function decimalText({ n, scale }) {
 }
 
 function fromExact(exact) {
-  if (exact === null || exact.scale > MAX_EXACT_DIGITS || exact.n.toString().length > MAX_EXACT_DIGITS + 2) {
-    return null
+  if (exact === null) return null
+  let { n, scale } = exact
+  // Past MAX_EXACT_DIGITS decimals the result is rounded there (half away
+  // from zero), not dropped to a float, so it stays one exact value for the
+  // preview, the bound check and the submit alike.
+  if (scale > MAX_EXACT_DIGITS) {
+    const divisor = 10n ** BigInt(scale - MAX_EXACT_DIGITS)
+    const magnitude = n < 0n ? -n : n
+    const rounded = (magnitude + divisor / 2n) / divisor
+    n = n < 0n ? -rounded : rounded
+    scale = MAX_EXACT_DIGITS
   }
-  return { value: Number(decimalText(exact)), exact }
+  // A whole part this long is far past any amount; the caller's limit rejects it.
+  if ((n < 0n ? -n : n).toString().length - scale > MAX_EXACT_DIGITS) return null
+  const rounded = { n, scale }
+  return { value: Number(decimalText(rounded)), exact: rounded }
 }
 
 function aligned(a, b) {
@@ -487,10 +508,24 @@ export function isAmountExpression(value) {
 // formatUnroundedAmount of its parsed value.
 export function unroundedAmountText(amount, raw, options = {}) {
   const exact = typeof raw === "string" ? exactAmountText(raw, options) : null
-  if (exact !== null && Number(exact) === amount) {
-    return exact.includes(".") ? exact.replace(/0+$/, "").replace(/\.$/, "") : exact
+  return exact !== null && Number(exact) === amount
+    ? unroundedDecimalText(exact)
+    : unroundedDecimalText(formatUnroundedAmount(amount))
+}
+
+// Exact dot text as an unrounded field writes it: trailing zeros dropped, and
+// rounded (half away from zero) to as many decimals as fit in one typed
+// number (MAX_TOKEN_LENGTH), so whatever the field writes back it reads again
+// as the same value: "1/8589934592" is 0.000000000116415321826934814453125
+// exactly, one character too long to type, and is written rounded.
+export function unroundedDecimalText(text) {
+  let fitted = text
+  if (fitted.length > MAX_TOKEN_LENGTH && fitted.includes(".")) {
+    const decimals = Math.max(0, MAX_TOKEN_LENGTH - fitted.indexOf(".") - 1)
+    fitted = roundDecimalText(fitted, decimals)
   }
-  return formatUnroundedAmount(amount)
+  if (fitted.includes(".")) fitted = fitted.replace(/0+$/, "").replace(/\.$/, "")
+  return fitted === "-0" ? "0" : fitted
 }
 
 // toFixed rounds away IEEE-754 float drift (e.g. "0.1+0.2" evaluates to
@@ -573,6 +608,24 @@ export function fixedPlainNumberText(text, precision) {
 // carry it ("(1.00499…)", "1.00499…+0"). Pass the options the text was read
 // with (its delimiter, its precision for grouping); text it cannot read
 // exactly (a repeating division) rounds through its parsed value.
+// The text a field with `precision` decimals (null: unrounded) submits for
+// exact dot text, rounded on its digits: a pasted literal longer than a typed
+// number ("0.00499999999999999999999999999999999") still rounds to 0.00.
+export function decimalOutputText(text, precision) {
+  return precision === null || precision === undefined
+    ? unroundedDecimalText(text)
+    : roundDecimalText(text, precision)
+}
+
+// The text the field submits for an amount read from `raw`: rounded to
+// `precision` decimals, or unrounded (null). The bound check, the preview, the
+// value written on blur and the submit all use it, so they agree on one value.
+export function submittedAmountText(amount, precision, raw, options = {}) {
+  return precision === null || precision === undefined
+    ? unroundedAmountText(amount, raw, options)
+    : fixedAmountText(amount, precision, raw, options)
+}
+
 export function fixedAmountText(amount, precision, raw, options = {}) {
   const exact = typeof raw === "string" ? exactAmountText(raw, options) : null
   return exact !== null && Number(exact) === amount
@@ -602,10 +655,7 @@ function plainDecimalText(magnitude) {
 // exported as a pure function (no DOM) so the round trip is covered by a
 // plain unit test rather than only trusted to work inside a real browser.
 export function formatAmountForDisplay(amount, precision, raw, options = {}) {
-  const formatted =
-    precision === null
-      ? unroundedAmountText(amount, raw, options)
-      : fixedAmountText(amount, precision, raw, options)
+  const formatted = submittedAmountText(amount, precision, raw, options)
   return typeof raw === "string" && raw.includes(",")
     ? formatted.replace(".", ",")
     : formatted
@@ -643,8 +693,21 @@ export function precisionFromStep(step) {
 // field submits it (fixedAmountText): "0.0049999999999999999999" is about
 // 0.005 as a JS number, which would round to 0.01, but it is sent as 0.00.
 export function amountBoundViolation(amount, { min, max, precision = null, raw, read = {} } = {}) {
-  const submitted = precision === null ? amount : Number(fixedAmountText(amount, precision, raw, read))
-  if (Number.isFinite(min) && submitted < min) return "min"
-  if (Number.isFinite(max) && submitted > max) return "max"
+  // Compared as exact decimals: through a JS number "99999999999999.001"
+  // would equal a 99999999999999 maximum, though that text is what is sent.
+  const submitted = decimalOf(submittedAmountText(amount, precision, raw, read))
+  if (Number.isFinite(min) && compareDecimals(submitted, decimalOf(boundText(min))) < 0) return "min"
+  if (Number.isFinite(max) && compareDecimals(submitted, decimalOf(boundText(max))) > 0) return "max"
   return null
+}
+
+// A bound (a JS number from the field's min/max) as plain dot text.
+function boundText(bound) {
+  const text = plainDecimalText(Math.abs(bound))
+  return bound < 0 ? `-${text}` : text
+}
+
+function compareDecimals(a, b) {
+  const [x, y] = aligned(a, b)
+  return x === y ? 0 : x < y ? -1 : 1
 }

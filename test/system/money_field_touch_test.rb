@@ -102,6 +102,28 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
     assert_selector "#{AMOUNT}:invalid"
   end
 
+  test "a signed group tapped in and = read as typed, and pasted the same" do
+    tap_on AMOUNT
+    tap_on "button[aria-label='Show calculator']"
+    tap_on "button[aria-label='Subtract']"
+    tap_on "button[aria-label='Open bracket']"
+    tap_on "button[aria-label='Subtract']"
+    type_into_amount "25"
+    tap_on "button[aria-label='Close bracket']"
+    assert_selector(AMOUNT) { |input| input.value == "-(-25)" }
+    tap_on "button[aria-label='Calculate']"
+    assert_selector(AMOUNT) { |input| input.value == "25.00" }
+
+    page.execute_script(<<~JS, find(AMOUNT))
+      const input = arguments[0]
+      input.value = ""
+      const data = new DataTransfer()
+      data.setData("text/plain", "-(-25)")
+      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+    JS
+    assert_selector(AMOUNT) { |input| input.value == "25.00" }
+  end
+
   private
     def cdp(command, **params)
       page.driver.browser.execute_cdp(command, **params)

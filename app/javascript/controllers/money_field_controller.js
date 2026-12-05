@@ -1,11 +1,11 @@
 import { Controller } from "@hotwired/stimulus";
 import { CurrenciesService } from "services/currencies_service";
-import parseAmountPaste from "utils/parse_amount_paste";
+import parseAmountPaste, { readAmountPaste } from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
+  decimalOutputText,
   formatAmountForDisplay,
-  fixedAmountText,
-  unroundedAmountText,
+  submittedAmountText,
   hasWholeNumberGrouping,
   isAmountExpression,
   normalizeOperators,
@@ -342,13 +342,17 @@ export default class extends Controller {
       if (rawValue !== "") {
         const wasUnread = this.#isUnreadAfterCurrencySwitch();
         let parsedAmount = null;
+        let pastedText = null;
         if (pasted) {
           // The step above is the new currency's, so this reads the paste as
           // a paste after the lookup would: "1,234" is 1234 in CLP.
-          parsedAmount = parseAmountPaste(rawValue, {
+          const read = readAmountPaste(rawValue, {
             separator: currencyData.separator,
             precision: this.#fieldPrecision(),
+            read: { precision: this.#fieldPrecision(), delimiter: currencyData.delimiter ?? "" },
           });
+          parsedAmount = read?.value ?? null;
+          pastedText = read?.text ?? null;
         } else if (!wasUnread) {
           parsedAmount = evaluateAmountExpression(rawValue, {
             precision: typedPrecision,
@@ -371,14 +375,15 @@ export default class extends Controller {
             this.hasPrecisionValue && Number.isInteger(this.precisionValue)
               ? this.precisionValue
               : this.#withMinPrecision(currencyData.default_precision);
-          // A paste is written as a plain number, as pasteAmount does; typed
-          // text keeps its comma or dot.
-          this.amountTarget.value = formatAmountForDisplay(
-            parsedAmount,
-            precision,
-            pasted ? undefined : rawValue,
-            { precision: typedPrecision, delimiter: typedDelimiter },
-          );
+          // A paste is written as a plain number rounded on its own digits,
+          // as pasteAmount does; typed text keeps its comma or dot.
+          this.amountTarget.value =
+            pastedText !== null
+              ? decimalOutputText(pastedText, precision)
+              : formatAmountForDisplay(parsedAmount, precision, pasted ? undefined : rawValue, {
+                  precision: typedPrecision,
+                  delimiter: typedDelimiter,
+                });
         }
       }
 
@@ -460,17 +465,21 @@ export default class extends Controller {
     // A field without the paste hint (an exchange rate, which has no
     // currency) leaves such a paste to the browser, read as typed text.
     if (!this.pasteHintValue && this.#pasteReadsBothWays(text)) return;
-    const parsed = parseAmountPaste(text, {
+    const read = this.#readOptions();
+    const pasted = readAmountPaste(text, {
       separator: this.#pasteSeparator(),
       precision,
+      read,
     });
-    if (parsed === null) return;
+    if (pasted === null) return;
 
     event.preventDefault();
+    // Rounded on the pasted digits themselves, so the field holds exactly what
+    // it submits and checks against its bounds.
     this.amountTarget.value =
-      precision === null
-        ? unroundedAmountText(parsed, text, this.#readOptions())
-        : fixedAmountText(parsed, precision, text, this.#readOptions());
+      pasted.text === null
+        ? submittedAmountText(pasted.value, precision, text.trim(), read)
+        : decimalOutputText(pasted.text, precision);
 
     // auto_submit_form listens for "change" on number inputs while validation
     // and the goal form's suggestion listen for "input", and assigning .value
@@ -853,10 +862,8 @@ export default class extends Controller {
     const result = evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) return null;
 
-    const options = this.#readOptions();
-    return precision === null
-      ? unroundedAmountText(result, raw, options)
-      : fixedAmountText(result, precision, raw, options);
+    // The same text the bound check and the preview use (submittedAmountText).
+    return submittedAmountText(result, precision, raw, this.#readOptions());
   }
 
   // The separator belongs to the currency it was rendered or last fetched for.
