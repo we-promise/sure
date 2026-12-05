@@ -26,6 +26,26 @@ class StripMercuryDetailsFromEntryNotesMigrationTest < ActiveSupport::TestCase
     assert_equal "Vendor payment", entry.reload.notes
   end
 
+  test "strips only the final details hash when the memo itself ends in a hash" do
+    entry = mercury_entry("memo_hash", notes: 'Delivery - {"address"=>"warehouse"} - {"debitCardInfo"=>{"id"=>"card_test"}}')
+
+    run_migration
+
+    assert_equal 'Delivery - {"address"=>"warehouse"}', entry.reload.notes
+  end
+
+  test "does not overwrite a note edited after it was read" do
+    entry = mercury_entry("raced", notes: '{"debitCardInfo" => {"id" => "card_test"}}')
+    migration = StripMercuryDetailsFromEntryNotes.new
+    ActiveRecord::Migration.suppress_messages do
+      rows = migration.send(:candidate_rows)
+      entry.update!(notes: "My own note")
+      migration.send(:clean, rows)
+    end
+
+    assert_equal "My own note", entry.reload.notes
+  end
+
   test "leaves other notes, edited notes and other providers alone" do
     memo   = mercury_entry("memo", notes: "Office supplies - Q1 restock")
     other  = mercury_entry("other", notes: '{"foo" => "bar"}')
