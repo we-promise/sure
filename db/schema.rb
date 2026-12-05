@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_060000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3201,6 +3201,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_180000) do
     t.check_constraint "zakatable_pct IS NULL OR zakatable_pct >= 0::numeric AND zakatable_pct <= 100::numeric", name: "chk_zakat_account_settings_zakatable_pct"
   end
 
+  create_table "zakat_inquiries", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.text "question", null: false
+    t.text "answer"
+    t.uuid "answered_by_id"
+    t.datetime "answered_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["answered_at", "created_at"], name: "index_zakat_inquiries_on_answered_at_and_created_at"
+    t.index ["answered_by_id"], name: "index_zakat_inquiries_on_answered_by_id"
+    t.index ["user_id"], name: "index_zakat_inquiries_on_user_id"
+  end
+
   create_table "zakat_metal_prices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.uuid "family_id"
     t.string "metal", null: false
@@ -3215,6 +3228,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_180000) do
     t.index ["metal", "date", "currency", "source"], name: "idx_zakat_metal_prices_provider_unique", unique: true, where: "(family_id IS NULL)"
     t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying::text, 'silver'::character varying::text])", name: "chk_zakat_metal_prices_metal"
     t.check_constraint "price_per_gram > 0::numeric", name: "chk_zakat_metal_prices_positive"
+  end
+
+  create_table "zakat_muftis", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_zakat_muftis_on_user_id", unique: true
   end
 
   create_table "zakat_payments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3489,7 +3509,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_180000) do
   add_foreign_key "wise_items", "families"
   add_foreign_key "zakat_account_settings", "accounts", on_delete: :cascade
   add_foreign_key "zakat_account_settings", "users", on_delete: :cascade
+  add_foreign_key "zakat_inquiries", "users", column: "answered_by_id", on_delete: :nullify
+  add_foreign_key "zakat_inquiries", "users", on_delete: :cascade
   add_foreign_key "zakat_metal_prices", "families", on_delete: :cascade
+  add_foreign_key "zakat_muftis", "users", on_delete: :cascade
   add_foreign_key "zakat_payments", "entries", on_delete: :nullify
   add_foreign_key "zakat_payments", "users", on_delete: :cascade
   add_foreign_key "zakat_profiles", "categories", column: "interest_category_id", on_delete: :nullify
