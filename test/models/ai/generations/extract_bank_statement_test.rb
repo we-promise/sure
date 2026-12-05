@@ -156,8 +156,18 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
     assert_equal "2025-12-18", Ai::Generations::ExtractBankStatement.statement(early)[:transactions].sole[:date]
   end
 
+  test "a yearless date in the week beside a single-year period takes the neighbouring year" do
+    january = value([ [ "--12-28", -1.0 ] ])
+    january[:statement_period] = { start_date: "2026-01-01", end_date: "2026-01-31" }
+    assert_equal "2025-12-28", Ai::Generations::ExtractBankStatement.statement(january)[:transactions].sole[:date]
+
+    december = value([ [ "--01-03", -1.0 ], [ "--01-20", -2.0 ] ])
+    december[:statement_period] = { start_date: "2026-12-01", end_date: "2026-12-31" }
+    assert_equal [ "2027-01-03", nil ], Ai::Generations::ExtractBankStatement.statement(december)[:transactions].map { _1[:date] }
+  end
+
   test "a row cut at a boundary is dropped when only one side printed its year" do
-    generation = Ai::Generations::ExtractBankStatement.new(units: [], content: "", family: families(:dylan_family))
+    generation = Ai::Generations::ExtractBankStatement.new(units: [], file: DocumentFile.new(""), family: families(:dylan_family))
     first = { statement_period: { start_date: "2025-12-20", end_date: "2026-01-19" }, transactions: [ row("2026-01-05", -20.0) ] }
     second = { statement_period: nil, transactions: [ row("--01-05", -20.0), row("--01-06", 30.0) ] }
 

@@ -195,8 +195,9 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
       return if string.blank?
       return Date.parse(string).iso8601 if string.match?(/(?<!\d)\d{4}(?!\d)/)
 
-      window = period_window(period)
-      date = year_for(string, period, window)&.then { in_year(string, _1) }
+      bounds = period_bounds(period)
+      window = period_window(bounds)
+      date = year_for(string, bounds, window)&.then { in_year(string, _1) }
       date&.iso8601 if window.nil? || window.cover?(date)
     rescue ArgumentError
       nil
@@ -216,17 +217,20 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
       def period_bounds(period) = [ period&.[](:start_date), period&.[](:end_date) ].filter_map { normal_date(_1) }.map { Date.iso8601(_1) }
 
       # The dates a yearless date may resolve to, when the period has both ends; nil otherwise.
-      def period_window(period)
-        bounds = period_bounds(period)
+      def period_window(bounds)
         (bounds.min - PERIOD_SLACK)..(bounds.max + PERIOD_SLACK) if bounds.size == 2
       end
 
-      def year_for(string, period, window)
-        years = period_bounds(period).map(&:year).uniq
-        return years.first if years.size == 1
-        return if window.nil?
+      # With both ends, any year the window reaches: "--12-28" in a January period is the
+      # December before, inside the slack. Without, the one year the ends share, if they do.
+      def year_for(string, bounds, window)
+        if window.nil?
+          years = bounds.map(&:year).uniq
+          return years.first if years.size == 1
+          return
+        end
 
-        matches = years.filter_map { |year| in_year(string, year) rescue nil }.select { window.cover?(_1) }.uniq
+        matches = (window.begin.year..window.end.year).filter_map { |year| in_year(string, year) rescue nil }.select { window.cover?(_1) }.uniq
         matches.first.year if matches.size == 1
       end
 
