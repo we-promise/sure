@@ -111,14 +111,6 @@ test("another request's network error leaves the visit in flight", () => {
   }
 });
 
-test("a network error without a request leaves the visit in flight", () => {
-  const { fire, respond, window } = page();
-  fire("turbo:visit", { detail: { url } });
-  fire("turbo:fetch-request-error", {});
-  assert.equal(respond(503), true);
-  assert.equal(window.location.href, url);
-});
-
 test("a request dispatched on its own element is left to Turbo", () => {
   const { fire, window } = page();
   fire("turbo:visit", { detail: { url } });

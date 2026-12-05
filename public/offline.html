@@ -110,45 +110,50 @@
   </div>
 
   <script>
-    var reloading = false;
-    var retryTimer = null;
+    // The statuses the service worker answers with this page.
+    var GATEWAY_ERROR_STATUSES = [502, 503, 504];
+    var probing = false;
 
-    function reload() {
-      if (reloading) return;
-      reloading = true;
-      window.location.reload();
+    // Asks the server for this page in the background, one request at a time,
+    // and reloads only for an answer the service worker would not replace
+    // with this page. A blind reload would swap this page for the browser's
+    // spinner, and a slow one would be cancelled by the next. Once a reload
+    // starts, probing stays set so nothing interrupts it.
+    function probe() {
+      if (probing || !navigator.onLine) return;
+      probing = true;
+      fetch(window.location.href, { cache: 'no-store', credentials: 'same-origin' })
+        .then(function(response) {
+          if (GATEWAY_ERROR_STATUSES.indexOf(response.status) === -1) {
+            window.location.reload();
+          } else {
+            probing = false;
+          }
+        }, function() {
+          probing = false;
+        });
     }
 
     // The server may come back while the device stays online, which fires no
-    // event, so retry on a timer too, and keep checking while offline in case
-    // no 'online' event arrives. One retry at a time: a second reload would
-    // cancel a slow one, and a retry that fails loads this page again.
-    function scheduleRetry() {
-      retryTimer = setTimeout(function() {
-        if (navigator.onLine) {
-          reload();
-        } else {
-          scheduleRetry();
-        }
+    // event, so probe on a timer too.
+    function probeLater() {
+      setTimeout(function() {
+        probe();
+        probeLater();
       }, 15000);
     }
+    probeLater();
 
-    // Automatically reload when connection is restored
-    window.addEventListener('online', function() {
-      setTimeout(reload, 1000);
-    });
+    window.addEventListener('online', probe);
 
-    // A page restored from the back/forward cache may already have reloaded,
-    // which stopped its retries; start them again with one timer.
+    // A page restored from the back/forward cache may have started a reload
+    // that never finished.
     window.addEventListener('pageshow', function(event) {
       if (event.persisted) {
-        reloading = false;
-        clearTimeout(retryTimer);
-        scheduleRetry();
+        probing = false;
+        probe();
       }
     });
-
-    scheduleRetry();
   </script>
 </body>
 </html>

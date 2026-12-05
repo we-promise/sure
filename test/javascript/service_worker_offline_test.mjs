@@ -91,29 +91,33 @@ test("non-navigation requests are left to the browser", async () => {
   assert.equal(await respond(handlers, { mode: "cors", url: "https://sure.example/accounts.json" }), undefined);
 });
 
-// Runs the offline page's inline script against a stubbed window and a fake
-// clock. A reload only starts a navigation: the page and its timers stay
-// until a response arrives, which `tick` never delivers.
+// Runs the offline page's inline script against a stubbed window, a fake
+// clock and a fetch whose probes stay pending until a test answers them.
 async function offlinePage({ onLine }) {
   const html = await readFile(new URL("../../public/offline.html", import.meta.url), "utf8");
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-  const clock = { now: 0, nextId: 1, timers: [] };
+  const clock = { now: 0, timers: [] };
   const listeners = new Map();
   const state = { reloads: 0 };
+  const probes = [];
   const navigator = { onLine };
   const window = {
     addEventListener: (name, handler) => listeners.set(name, handler),
-    location: { reload: () => { state.reloads += 1; } },
+    location: { href: "https://sure.example/accounts", reload: () => { state.reloads += 1; } },
   };
   const setTimeout = (callback, delay) => {
-    const id = clock.nextId++;
-    clock.timers.push({ id, callback, delay, at: clock.now + delay });
-    return id;
+    clock.timers.push({ callback, delay, at: clock.now + delay });
   };
-  const clearTimeout = (id) => {
-    clock.timers = clock.timers.filter((timer) => timer.id !== id);
-  };
-  vm.runInNewContext(script, { window, navigator, setTimeout, clearTimeout });
+  const fetch = (url, options) =>
+    new Promise((resolve, reject) => {
+      probes.push({
+        url,
+        options,
+        answer: (status) => resolve({ status }),
+        fail: () => reject(new TypeError("Failed to fetch")),
+      });
+    });
+  vm.runInNewContext(script, { window, navigator, setTimeout, fetch });
 
   const tick = (ms) => {
     const until = clock.now + ms;
@@ -127,72 +131,93 @@ async function offlinePage({ onLine }) {
     clock.now = until;
   };
   const fire = (name, event = {}) => listeners.get(name)?.(event);
-  return { timers: clock.timers, state, tick, fire, navigator };
+  // Lets the page's promise callbacks for an answered probe run.
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  return { timers: clock.timers, state, probes, tick, fire, settle, navigator };
 }
 
-test("the offline page retries on a timer while the device is online", async () => {
-  const { timers, state, tick } = await offlinePage({ onLine: true });
+test("the offline page probes the server in the background every 15 seconds", async () => {
+  const { timers, probes, state, tick } = await offlinePage({ onLine: true });
   assert.equal(timers.length, 1);
-  assert.ok(timers[0].delay >= 10_000 && timers[0].delay <= 15_000, `retry after ${timers[0].delay}ms`);
+  assert.equal(timers[0].delay, 15_000);
   tick(15_000);
-  assert.equal(state.reloads, 1);
-});
-
-// A second reload would cancel a retry that is slow to answer, so a server
-// that always takes longer than the delay could never load. The next retry
-// is scheduled by the offline page that the failed retry loads.
-test("the offline page retries once, leaving a slow retry to finish", async () => {
-  const { state, tick } = await offlinePage({ onLine: true });
-  tick(60_000);
-  assert.equal(state.reloads, 1);
-});
-
-// The 'online' event is not reliable on every platform, so the timer keeps
-// checking while the device reports it is offline.
-test("the offline page keeps checking while offline and retries once back online", async () => {
-  const { state, tick, navigator } = await offlinePage({ onLine: false });
-  tick(60_000);
+  assert.equal(probes.length, 1);
+  assert.equal(probes[0].url, "https://sure.example/accounts");
+  assert.deepEqual({ ...probes[0].options }, { cache: "no-store", credentials: "same-origin" });
   assert.equal(state.reloads, 0);
+});
+
+// A reload the gateway still cannot serve would only load this page again,
+// and a reload that is slow to answer would be cancelled by the next one.
+test("the offline page stays while the probe gets a gateway error or no answer", async () => {
+  for (const outcome of [502, 503, 504, "network error"]) {
+    const { probes, state, tick, settle } = await offlinePage({ onLine: true });
+    tick(15_000);
+    if (outcome === "network error") probes[0].fail();
+    else probes[0].answer(outcome);
+    await settle();
+    assert.equal(state.reloads, 0, `${outcome}`);
+    tick(15_000);
+    assert.equal(probes.length, 2, `${outcome}: probes again`);
+  }
+});
+
+test("the offline page reloads once the probe gets the app's own answer", async () => {
+  for (const status of [200, 404, 500]) {
+    const { probes, state, tick, settle } = await offlinePage({ onLine: true });
+    tick(15_000);
+    probes[0].answer(status);
+    await settle();
+    assert.equal(state.reloads, 1, `status ${status}`);
+    tick(60_000);
+    assert.equal(probes.length, 1, `status ${status}: no probe while the reload loads`);
+    assert.equal(state.reloads, 1, `status ${status}`);
+  }
+});
+
+test("the offline page runs one probe at a time", async () => {
+  const { probes, state, tick, settle } = await offlinePage({ onLine: true });
+  tick(15_000);
+  tick(30_000);
+  assert.equal(probes.length, 1);
+  assert.equal(state.reloads, 0);
+  probes[0].answer(200);
+  await settle();
+  assert.equal(state.reloads, 1);
+});
+
+test("the offline page skips a probe while the device is offline", async () => {
+  const { probes, tick, navigator } = await offlinePage({ onLine: false });
+  tick(15_000);
+  assert.equal(probes.length, 0);
   navigator.onLine = true;
   tick(15_000);
-  assert.equal(state.reloads, 1);
+  assert.equal(probes.length, 1);
 });
 
-test("the offline page reloads once when the device comes back online near a timed retry", async () => {
-  const { state, tick, fire } = await offlinePage({ onLine: true });
-  tick(14_500);
+test("the offline page probes as soon as the device comes back online", async () => {
+  const { probes, state, fire, settle } = await offlinePage({ onLine: true });
   fire("online");
-  tick(60_000);
-  assert.equal(state.reloads, 1);
-});
-
-test("the offline page reloads once when the device comes back online after a timed retry", async () => {
-  const { state, tick, fire } = await offlinePage({ onLine: true });
-  tick(15_000);
+  assert.equal(probes.length, 1);
   fire("online");
-  tick(60_000);
+  assert.equal(probes.length, 1);
+  probes[0].answer(200);
+  await settle();
   assert.equal(state.reloads, 1);
 });
 
-test("the offline page restored with a retry pending keeps a single timer", async () => {
-  const { state, tick, fire } = await offlinePage({ onLine: true });
-  tick(14_000);
-  fire("pageshow", { persisted: true });
-  tick(1_000);
-  assert.equal(state.reloads, 0);
-  tick(14_000);
-  assert.equal(state.reloads, 1);
-});
-
-// A page restored from the back/forward cache keeps its stopped timer.
-test("the offline page retries again when restored from the back/forward cache", async () => {
-  const { state, tick, fire } = await offlinePage({ onLine: true });
+// A page restored from the back/forward cache may have reloaded already.
+test("the offline page probes as soon as it is restored from the back/forward cache", async () => {
+  const { probes, state, tick, fire, settle } = await offlinePage({ onLine: true });
   tick(15_000);
+  probes[0].answer(200);
+  await settle();
   fire("pageshow", { persisted: false });
-  tick(60_000);
-  assert.equal(state.reloads, 1);
+  assert.equal(probes.length, 1);
   fire("pageshow", { persisted: true });
-  tick(15_000);
+  assert.equal(probes.length, 2);
+  probes[1].answer(200);
+  await settle();
   assert.equal(state.reloads, 2);
 });
 
