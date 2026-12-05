@@ -128,4 +128,15 @@ class MoneyMoneyImport::SourceTest < ActiveSupport::TestCase
       @source.rows("SELECT 1 AS n")
     end
   end
+
+  # A wrong passphrase and a statement the database refuses both end as a nonzero
+  # exit; only the first is worth asking the person to retype.
+  test "a query failure is not reported as a wrong passphrase" do
+    source = MoneyMoneyImport::Source.new(path: "unused", password: "secret")
+
+    assert_kind_of MoneyMoneyImport::Source::WrongPassword,
+      source.send(:failure, "SELECT 1", "Error: file is encrypted or is not a database")
+    assert_kind_of MoneyMoneyImport::Source::StatementRejected,
+      source.send(:failure, "SELECT 1", "Error: no such table: transactions")
+  end
 end
