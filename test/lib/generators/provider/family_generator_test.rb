@@ -770,17 +770,24 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   test "the generator leaves the accounts controller alone" do
     Dir.mktmpdir do |dir|
       path = "app/controllers/accounts_controller.rb"
-      original = Rails.root.join(path).read
-      # The generator's routes step needs config/routes.rb to run at all.
-      [ path, "config/routes.rb" ].each do |file|
+      # Every file a step edits, so no step skips for want of its file.
+      edited = %w[
+        config/routes.rb app/views/accounts/index.html.erb app/models/family.rb
+        app/models/provider_merchant.rb app/models/data_enrichment.rb
+      ]
+      originals = ([ path ] + edited).index_with { |file| Rails.root.join(file).read }
+      originals.each do |file, content|
         FileUtils.mkdir_p(File.join(dir, File.dirname(file)))
-        File.write(File.join(dir, file), Rails.root.join(file).read)
+        File.write(File.join(dir, file), content)
       end
 
       Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.start([ "gocardless" ], destination_root: dir) } }
 
-      assert File.exist?(File.join(dir, "app/models/gocardless_item.rb")), "the generator did not run"
-      assert_equal original, File.read(File.join(dir, path))
+      edited.each do |file|
+        assert_not_equal originals[file], File.read(File.join(dir, file)), "the generator left #{file} unchanged"
+      end
+      assert File.exist?(File.join(dir, "config/locales/views/gocardless_items/en.yml")), "the generator stopped before its locale step"
+      assert_equal originals[path], File.read(File.join(dir, path))
     end
   end
 
