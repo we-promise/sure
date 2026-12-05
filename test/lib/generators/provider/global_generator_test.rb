@@ -148,7 +148,25 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  test "without a Family model the summary says to add the include by hand" do
+  test "a re-run from another directory skips the files under its destination root" do
+    Dir.mktmpdir do |dir|
+      Dir.mktmpdir do |elsewhere|
+        run_generator(dir)
+
+        output = capture_io { Dir.chdir(elsewhere) { Provider::GlobalGenerator.start([ "acmeglobal", "api_key:string:secret", "--skip-migration" ], destination_root: dir) } }.first
+
+        [ "Item model already exists: app/models/acmeglobal_item.rb",
+          "Account model already exists: app/models/acmeglobal_account.rb",
+          "Provided concern already exists: app/models/acmeglobal_item/provided.rb",
+          "Adapter already exists: app/models/provider/acmeglobal_adapter.rb",
+          "Connectable concern already exists: app/models/family/acmeglobal_connectable.rb" ].each do |message|
+          assert_includes output, message
+        end
+      end
+    end
+  end
+
+  test "without a Family model the generator says to add the include by hand" do
     Dir.mktmpdir do |dir|
       output = capture_io { Dir.chdir(dir) { Provider::GlobalGenerator.start([ "acmeglobal", "api_key:string:secret" ], destination_root: dir) } }.first
 

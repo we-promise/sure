@@ -66,7 +66,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
 
     # Create item model
     item_model_path = "app/models/#{file_name}_item.rb"
-    if File.exist?(item_model_path)
+    if destination_exist?(item_model_path)
       say "Item model already exists: #{item_model_path}", :skip
     else
       template "global_item_model.rb.tt", item_model_path
@@ -75,7 +75,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
 
     # Create account model
     account_model_path = "app/models/#{file_name}_account.rb"
-    if File.exist?(account_model_path)
+    if destination_exist?(account_model_path)
       say "Account model already exists: #{account_model_path}", :skip
     else
       template "global_account_model.rb.tt", account_model_path
@@ -84,7 +84,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
 
     # Create Provided concern
     provided_concern_path = "app/models/#{file_name}_item/provided.rb"
-    if File.exist?(provided_concern_path)
+    if destination_exist?(provided_concern_path)
       say "Provided concern already exists: #{provided_concern_path}", :skip
     else
       template "global_provided_concern.rb.tt", provided_concern_path
@@ -97,7 +97,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
 
     adapter_path = "app/models/provider/#{file_name}_adapter.rb"
 
-    if File.exist?(adapter_path)
+    if destination_exist?(adapter_path)
       say "Adapter already exists: #{adapter_path}", :skip
     else
       template "global_adapter.rb.tt", adapter_path
@@ -111,7 +111,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
     return if options[:skip_models] && options[:skip_adapter]
 
     connectable_concern_path = "app/models/family/#{file_name}_connectable.rb"
-    if File.exist?(connectable_concern_path)
+    if destination_exist?(connectable_concern_path)
       say "Connectable concern already exists: #{connectable_concern_path}", :skip
     else
       template "global_connectable_concern.rb.tt", connectable_concern_path
@@ -217,6 +217,12 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
   end
 
   private
+
+    # bin/rails sets destination_root to the app root but keeps the working
+    # directory it was run from.
+    def destination_exist?(path)
+      File.exist?(File.expand_path(path, destination_root))
+    end
 
     def table_name
       "#{file_name}_items"
