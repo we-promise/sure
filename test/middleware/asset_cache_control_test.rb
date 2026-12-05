@@ -15,6 +15,13 @@ class AssetCacheControlTest < ActiveSupport::TestCase
     File.write(File.join(@root, "offline.html"), "<html></html>")
     # Matches Propshaft's digest pattern, but sits outside /assets.
     File.write(File.join(@root, "android-chrome-192x192.png"), "png")
+    # A Propshaft-shaped name outside /assets.
+    File.write(File.join(@root, "logo-0a1b2c3d.svg"), "<svg/>")
+    # extract_path_and_digest reads 192x192, 1024x768 and 1234567 as digests;
+    # Propshaft writes eight hex characters.
+    File.write(File.join(@root, "assets/icon-192x192.png"), "png")
+    File.write(File.join(@root, "assets/splash-1024x768.png"), "png")
+    File.write(File.join(@root, "assets/build-1234567.js"), "js")
   end
 
   teardown do
@@ -55,8 +62,20 @@ class AssetCacheControlTest < ActiveSupport::TestCase
   test "files that are not digest-stamped assets keep the public file server's caching" do
     configured = { "Cache-Control" => "public, max-age=3600" }
 
-    [ "/assets/.manifest.json", "/offline.html", "/android-chrome-192x192.png" ].each do |path|
+    [ "/assets/.manifest.json", "/offline.html", "/android-chrome-192x192.png", "/assets/icon-192x192.png",
+      "/assets/splash-1024x768.png", "/assets/build-1234567.js" ].each do |path|
       status, headers, _body = serve(path, file_headers: configured)
+
+      assert_equal 200, status, path
+      assert_equal [ "public, max-age=3600" ], cache_control_values(headers), path
+    end
+  end
+
+  # Static unescapes and cleans the path to find the file, then restores the
+  # original PATH_INFO, so the middleware has to resolve it the same way.
+  test "a path that escapes /assets keeps the public file server's caching" do
+    [ "/assets/%2e%2e/android-chrome-192x192.png", "/assets/%2e%2e/logo-0a1b2c3d.svg" ].each do |path|
+      status, headers, _body = serve(path, file_headers: { "Cache-Control" => "public, max-age=3600" })
 
       assert_equal 200, status, path
       assert_equal [ "public, max-age=3600" ], cache_control_values(headers), path

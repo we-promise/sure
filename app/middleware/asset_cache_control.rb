@@ -12,6 +12,9 @@ class AssetCacheControl
   PREFIX = "/assets/"
   VALUE = "public, max-age=31536000, immutable"
   STATUSES = [ 200, 206, 304 ].freeze
+  # Propshaft stamps the first eight hex characters of a SHA1. Its extractor
+  # accepts any 7 to 128 letters and digits, such as the 192x192 in an icon's name.
+  PROPSHAFT_DIGEST = /\A[0-9a-f]{8}\z/
 
   def initialize(app)
     @app = app
@@ -31,7 +34,10 @@ class AssetCacheControl
   end
 
   private
-    def digest_stamped_asset?(path)
-      path.start_with?(PREFIX) && Propshaft::Asset.extract_path_and_digest(path.delete_prefix(PREFIX)).last.present?
+    # Static finds the file from the unescaped, cleaned path and then restores
+    # PATH_INFO, so /assets/%2e%2e/... is served from outside /assets.
+    def digest_stamped_asset?(path_info)
+      path = Rack::Utils.clean_path_info(Rack::Utils.unescape_path(path_info))
+      path.start_with?(PREFIX) && Propshaft::Asset.extract_path_and_digest(path.delete_prefix(PREFIX)).last.to_s.match?(PROPSHAFT_DIGEST)
     end
 end
