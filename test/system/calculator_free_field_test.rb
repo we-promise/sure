@@ -1,0 +1,141 @@
+require "application_system_test_case"
+
+# A field without the calculator (here a loan's interest rate) takes a plain
+# number the way a money field takes an amount: a pasted statement amount is
+# read, a space inside a typed number is refused, and whatever cannot be read
+# is marked invalid with a hint.
+class CalculatorFreeFieldTest < ApplicationSystemTestCase
+  RATE = "input[name='account[accountable_attributes][interest_rate]']"
+
+  setup do
+    sign_in users(:family_admin)
+    visit edit_loan_url(accounts(:loan))
+    # Script-set values and pastes below need the field's controller.
+    page.document.synchronize do
+      connected = evaluate_script(<<~JS, find(RATE))
+        !!window.Stimulus.getControllerForElementAndIdentifier(arguments[0].closest("[data-controller~='money-field']"), "money-field")
+      JS
+      raise Capybara::ExpectationNotMet, "money field not connected" unless connected
+    end
+  end
+
+  test "a pasted statement amount is read with the field's separator" do
+    # One separator before three digits is the decimal point here, as when
+    # typed, whether or not a symbol or sign came with it.
+    # The decimal point is shown as it was pasted, as a typed one is kept.
+    { "$1,234" => "1,234", "+1,234" => "1,234", "1 234,567" => "1234,567", "1 234" => "1234.000",
+      "\u221212.5" => "-12.500", "$-7" => "-7.000", "1.500.000" => "1500000.000",
+      # Typing reads no brackets here, so they are the statement's minus.
+      "(12)" => "-12.000", "( 12 )" => "-12.000", "+(12)" => "-12.000", "$(1,5)" => "-1,500" }.each do |pasted, shown|
+      paste_into_rate(pasted, clear: true)
+      assert_selector(RATE) { |input| input.value == shown }
+    end
+  end
+
+  test "a number pasted into the middle of one must leave a plain number" do
+    paste_into_rate("0.7", clear: true)
+    # At the caret, not over a selection: "-0,100" after "0.700" is no number.
+    refused = execute_script(<<~JS, find(RATE))
+      const input = arguments[0]
+      input.focus()
+      input.setSelectionRange(input.value.length, input.value.length)
+      const data = new DataTransfer()
+      data.setData("text/plain", "-0,100")
+      return !input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+    JS
+    assert refused
+    assert_selector(RATE) { |input| input.value == "0.700" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+  end
+
+  test "a paste at the caret that would add a second decimal point is refused" do
+    paste_into_rate("0.7", clear: true)
+    [ "2.5", "-$1,234", "1,5" ].each do |text|
+      refused = execute_script(<<~JS, find(RATE), text)
+        const [input, text] = arguments
+        input.focus()
+        input.setSelectionRange(input.value.length, input.value.length)
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        return !input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+      assert refused, text
+      assert_selector(RATE) { |input| input.value == "0.700" }
+      assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+    end
+  end
+
+  test "a typographic minus left in the field can still be edited" do
+    find(RATE).fill_in with: ""
+    paste_into_rate("\u22120,100", clear: true)
+    rate = find(RATE)
+    execute_script("arguments[0].setSelectionRange(arguments[0].value.length, arguments[0].value.length)", rate)
+    rate.send_keys "1"
+    assert_selector(RATE) { |input| input.value.end_with?("1") }
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+  end
+
+  test "a dropped statement amount is read like a pasted one" do
+    find(RATE).fill_in with: ""
+    dropped = execute_script(<<~JS, find(RATE))
+      const input = arguments[0]
+      const data = new DataTransfer()
+      data.setData("text/plain", "$2,5")
+      const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
+      return !input.dispatchEvent(event)
+    JS
+    assert dropped
+    assert_selector(RATE) { |input| input.value == "2,500" }
+  end
+
+  test "a pasted expression or doubled sign is refused with a hint" do
+    paste_into_rate("4.5", clear: true)
+    %w[1+2 --12 -(12) (12)(3) 1e3 abc].each do |pasted|
+      assert paste_into_rate(pasted, clear: false), "#{pasted} should be refused"
+      assert_selector(RATE) { |input| input.value == "4.500" }
+    end
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+  end
+
+  test "a space inside a typed number is refused, around it it is kept" do
+    rate = find(RATE)
+    rate.fill_in with: ""
+    rate.send_keys " 5"
+    assert_selector(RATE) { |input| input.value == " 5" }
+    rate.send_keys " 1"
+    assert_selector(RATE) { |input| input.value == " 5 " }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+  end
+
+  test "a space inside a number set some other way is invalid with a hint" do
+    # As autofill does it: into the focused field, with an input event.
+    execute_script(<<~JS, find(RATE))
+      arguments[0].focus()
+      arguments[0].value = "1 000"
+      arguments[0].dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    assert_selector "#{RATE}:invalid"
+    within(find(RATE).ancestor("[data-controller~='money-field']")) do
+      assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only", wait: 5
+    end
+  end
+
+  private
+    def paste_into_rate(text, clear:)
+      execute_script(<<~JS, find(RATE), text, clear)
+        const [input, text, clear] = arguments
+        input.focus()
+        if (clear) { input.value = ""; input.dispatchEvent(new Event("input", { bubbles: true })) }
+        input.select()
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+        if (input.dispatchEvent(event)) {
+          input.setRangeText(text, input.selectionStart, input.selectionEnd, "end")
+          input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste", data: text, bubbles: true }))
+          return false
+        }
+        return true
+      JS
+    end
+end

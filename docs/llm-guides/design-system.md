@@ -86,3 +86,20 @@ variant carries the hierarchy, not the width.
   [`no_number_inputs_test.rb`](../../test/architecture/no_number_inputs_test.rb). A
   field bound to a whole-number column (`term_months`, `year`) stays a
   `number_field`, never a money or decimal field.
+
+## Choosing a number field
+
+| The field holds… | Use | Why |
+| --- | --- | --- |
+| An amount someone may add up (a price, a balance, a fee, a transaction split) | `form.money_field`, with the calculator | People type `12.50 + 3.20` from a receipt; the currency sets the precision. |
+| A quantity or an exchange rate | `form.decimal_field`, with the calculator (an exchange rate tied to an amount's currency tabs, as in the transfer and transaction forms, stays a `form.money_field`) | It is often worked out from other figures (`300 / 7`). |
+| A setting, threshold, rate or percentage, or a rule or filter limit (including a rule split share, fixed or percentage) | `form.decimal_field` or `form.money_field` with `calculator: false` | It is typed once, not added up; the field takes a plain number only, and a comma decimal is still read. |
+| A whole number (days, months, counts, a year) | `form.number_field`, listed in `WHOLE_NUMBER_FIELDS` | A comma cannot mean a decimal point, and the browser's number keyboard fits. |
+
+Every `money_field` and `decimal_field` under `app/views/settings/` passes
+`calculator: false`; anywhere else, `calculator: false` is listed with its
+reason in [`calculator_choice_test.rb`](../../test/architecture/calculator_choice_test.rb).
+A field named like a rate, percentage, threshold, probability or share drops
+the calculator too, unless the name is listed there as worked out from other
+figures (`exchange_rate`, `per_share_cost_basis`). The test reads views and
+components alike.

@@ -71,16 +71,17 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", price)
   end
 
-  test "dropped text reads as typed, and a symbol in it is refused with a hint" do
+  test "dropped text reads like pasted text" do
     visit new_transaction_path
     amount = find(AMOUNT)
+    # A drop is read like a paste here: as typed where typing reads it, as a
+    # statement amount where a currency symbol says so.
     drop_into amount, "-(-25)"
-    amount.send_keys :tab
     assert_selector(AMOUNT) { |input| input.value == "25.00" }
 
+    amount.fill_in with: ""
     drop_into amount, "$(25)"
-    assert_selector(AMOUNT) { |input| input.value == "25.00" }
-    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    assert_selector(AMOUNT) { |input| input.value == "-25.00" }
   end
 
   test "a value set by script is checked like a typed one" do
@@ -216,6 +217,14 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     # and the preview says so instead of a rounded 13.35.
     assert_selector "[data-money-field-target='preview']", exact_text: "= 13.345"
     assert_equal "13.345", submitted(amount)
+  end
+
+  test "a grouped amount with two minuses is refused, not read as typed" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    paste_into amount, "-(1,200)"
+    assert_selector(AMOUNT) { |input| input.value == "" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
   end
 
   # A field that saves on "change" (a decimal setting) must not get one from

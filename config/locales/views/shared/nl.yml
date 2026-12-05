@@ -17,8 +17,12 @@ nl:
     money_field:
       above_max: "Voer een bedrag in van maximaal %{max}."
       below_min: "Voer een bedrag in van minimaal %{min}."
+      number_above_max: "Voer een getal in van maximaal %{max}."
+      number_below_min: "Voer een getal in van minimaal %{min}."
       invalid_amount: "Voer een geldig bedrag of geldige berekening in."
+      invalid_number: "Voer een geldig getal in."
       hint_rejected_character: "Alleen cijfers, + − × ÷ en ( )"
+      hint_rejected_number: "Alleen cijfers"
       hint_second_separator: "Eén decimaalteken per getal"
       hint_invalid_expression: "Geen geldig bedrag"
       hint_close_group: "Sluit het haakje"

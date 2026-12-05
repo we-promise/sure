@@ -168,9 +168,10 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     end
 
     # Each button controls its own field's row, even where fields are
-    # rendered alike (a row cloned from a template).
+    # rendered alike (a row cloned from a template). A calculator-free field
+    # (the amount filter) has neither.
     pairs = page.evaluate_script(<<~JS)
-      Array.from(document.querySelectorAll("[data-controller='money-field']")).map((field) => [
+      Array.from(document.querySelectorAll("[data-controller='money-field']:has([data-money-field-target='toggle'])")).map((field) => [
         field.querySelector("[data-money-field-target='toggle']").getAttribute("aria-controls"),
         field.querySelector("[data-money-field-target='operators']").id
       ])
@@ -332,6 +333,130 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     # The next accepted keystroke replaces the hint.
     amount.send_keys "3"
     assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+  end
+
+  # calculator: false renders no button, operator row or result slot and
+  # marks the field as taking a plain number; this turns a rendered field
+  # into one.
+  test "a field without the calculator takes a plain number and says why" do
+    execute_script(<<~JS)
+      const field = document.querySelector("[data-controller~='money-field']")
+      field.querySelectorAll("[data-money-field-target='preview'], [data-money-field-target='toggle'], [data-money-field-target='operators']")
+        .forEach((element) => element.remove())
+      field.dataset.moneyFieldRejectedNumberHintValue = "Numbers only"
+      field.dataset.moneyFieldCalculatorValue = "false"
+    JS
+    amount = find("[data-money-field-target='amount']")
+
+    amount.send_keys "-12+"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    amount.send_keys "5-"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    amount.send_keys ".5"
+    assert_selector "[data-money-field-target='hint']", text: "", exact_text: true, visible: :all
+    amount.send_keys :tab
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
+
+    # A second minus is refused even in front of the first one.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.focus()
+      input.setSelectionRange(0, 0)
+    JS
+    amount.send_keys "-"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    # Paste follows the same rule: an expression is refused, a number is taken.
+    assert paste_into_amount("1+2"), "an expression paste should be refused"
+    assert paste_into_amount("--12"), "a doubled minus should be refused"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-125.50" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    execute_script("document.querySelector(\"[data-money-field-target='amount']\").select()")
+    paste_into_amount("-12.5")
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-12.50" }
+
+    # A typographic minus is a minus, pasted or dropped; a dropped expression
+    # is refused like a pasted one (a dropped "+1" is read as 1, as a paste).
+    execute_script("document.querySelector(\"[data-money-field-target='amount']\").select()")
+    paste_into_amount("\u22127.25")
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "-7.25" }
+    dropped = evaluate_script(<<~JS)
+      (() => {
+        const input = document.querySelector("[data-money-field-target='amount']")
+        const data = new DataTransfer()
+        data.setData("text/plain", "1+2")
+        const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
+        return !input.dispatchEvent(event)
+      })()
+    JS
+    assert dropped, "a dropped expression should be refused"
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    # Text set some other way with a typographic minus is a plain number too;
+    # an expression is invalid and says so in the field.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.value = "\u22125"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    assert_selector "[data-money-field-target='amount']:valid"
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.value = "3+1"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    assert_selector "[data-money-field-target='amount']:invalid"
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+
+    # An expression that arrives without typing or pasting (autofill, undo)
+    # is flagged on leaving the field, not worked out.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.focus()
+      input.value = "12+3"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    JS
+    amount.send_keys :tab
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+3" }
+    assert_selector "[data-money-field-target='amount']:invalid"
+
+    # A currency switch does not work it out either.
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    assert_selector("[data-money-field-target='amount']") { |input| input.value == "12+3" }
+    assert_selector "[data-money-field-target='amount']:invalid"
+
+    # Text set with no input event at all is checked on leaving the field.
+    execute_script(<<~JS)
+      const input = document.querySelector("[data-money-field-target='amount']")
+      input.focus()
+      input.value = "5"
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.value = "7+1"
+    JS
+    amount.send_keys :tab
+    assert_selector "[data-money-field-target='amount']:invalid"
+
+    # It is also checked again on submit, which stops the form.
+    blocked, message = evaluate_script(<<~JS)
+      (() => {
+        const input = document.querySelector("[data-money-field-target='amount']")
+        input.value = "5"
+        input.dispatchEvent(new Event("input", { bubbles: true }))
+        input.value = "12+4"
+        const submit = new Event("submit", { bubbles: true, cancelable: true })
+        input.form.dispatchEvent(submit)
+        return [submit.defaultPrevented, input.validationMessage]
+      })()
+    JS
+    assert blocked, "the form should not submit an unread expression"
+    refute_empty message
   end
 
   test "a second decimal point in one number shows why it was not taken" do
@@ -506,6 +631,17 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
   end
 
   private
+    # Returns whether the page refused the paste (called preventDefault).
+    def paste_into_amount(text)
+      page.driver.browser.execute_script(<<~JS, text)
+        const input = document.querySelector("[data-money-field-target='amount']")
+        const data = new DataTransfer()
+        data.setData("text/plain", arguments[0])
+        const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+        return !input.dispatchEvent(event)
+      JS
+    end
+
     def choose_currency(code)
       find("select[name='entry[currency]']").find("option[value='#{code}']").select_option
       assert_selector "[data-money-field-separator-currency-value='#{code}']"
