@@ -5,11 +5,14 @@ require "web_push"
 class WebPush::Client
   class TransientError < StandardError; end
 
+  # Each value comes from its environment variable when set, otherwise from the
+  # instance setting editable on Settings > Hosting. `configured?` verifies the
+  # resulting pair, so a mismatched mix is reported as unconfigured.
   def self.vapid
     {
-      public_key: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"],
-      private_key: ENV["WEB_PUSH_VAPID_PRIVATE_KEY"],
-      subject: ENV["WEB_PUSH_VAPID_SUBJECT"]
+      public_key: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence || Setting.web_push_vapid_public_key.presence,
+      private_key: ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].presence || Setting.web_push_vapid_private_key.presence,
+      subject: ENV["WEB_PUSH_VAPID_SUBJECT"].presence || Setting.web_push_vapid_subject.presence
     }
   end
 
