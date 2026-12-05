@@ -50,7 +50,8 @@ class CreateBunqItemsAndAccounts < ActiveRecord::Migration[8.1]
 
     # Create provider accounts table (stores individual account data from provider)
     create_table :bunq_accounts, id: :uuid do |t|
-      t.references :bunq_item, null: false, foreign_key: true, type: :uuid
+      # No index of its own: the composite uniqueness index below covers it.
+      t.references :bunq_item, null: false, foreign_key: true, type: :uuid, index: false
 
       # Account identification
       t.string :name
@@ -75,6 +76,11 @@ class CreateBunqItemsAndAccounts < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :bunq_accounts, :bunq_account_id, unique: true
+    # A joint monetary account is shared, so two connections — including connections
+    # of two different families — can both be given the same bunq account id. The
+    # uniqueness belongs to the connection, not to the whole table, and the
+    # composite index also serves bunq_item_id lookups on its own.
+    add_index :bunq_accounts, [ :bunq_item_id, :bunq_account_id ], unique: true,
+              name: "index_bunq_accounts_on_bunq_item_and_account_id"
   end
 end
