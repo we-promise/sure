@@ -450,6 +450,16 @@ describe("paste and typing agree on every text typing reads", () => {
     assert.equal(readAmountPaste("(1 234,50)", FIELDS.EUR.paste).text, "-1234.50")
   })
 
+  // ("x" between numbers is the multiply sign, so "0x10" is 0×10, not hex.)
+  it("never reads letters or an exponent, pasted or typed", () => {
+    for (const [name, { paste, typed }] of Object.entries(FIELDS)) {
+      for (const text of ["1e3", "1E-7", "1e+3", "12abc", "e5", "(1e3)", "-1e3", "$1e3", "Infinity", "NaN"]) {
+        assert.equal(evaluateAmountExpression(text, typed), null, `${name} typed ${text}`)
+        assert.equal(readAmountPaste(text, { ...paste, read: typed }), null, `${name} pasted ${text}`)
+      }
+    }
+  })
+
   it("leaves an expression to the browser", () => {
     for (const text of ["12+4", "(25)+(3)", "2*(3+4)", "12x4", "-(12-4)"]) {
       assert.equal(readAmountPaste(text, FIELDS.USD.paste), null, text)

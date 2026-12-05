@@ -69,7 +69,130 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", price)
   end
 
+  test "dropped text reads as typed, and a symbol in it is refused with a hint" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    drop_into amount, "-(-25)"
+    assert_selector(AMOUNT) { |input| input.value == "-(-25)" }
+    amount.send_keys :tab
+    assert_selector(AMOUNT) { |input| input.value == "25.00" }
+
+    drop_into amount, "$(25)"
+    assert_selector(AMOUNT) { |input| input.value == "25.00" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+  end
+
+  test "a value set by script is checked like a typed one" do
+    visit trade_path(entries(:trade))
+    price = find_field("Cost per Share")
+    keep_from_saving(price)
+    set_by_script price, "99999999999999.001"
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", price)
+    assert_match "99999999999999", page.evaluate_script("arguments[0].validationMessage", price)
+
+    # Longer than one typed number: not read, so not saved as anything.
+    set_by_script price, "0.00499999999999999999999999999999999"
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", price)
+    assert_nil submitted(price)
+  end
+
+  test "letters and exponents are never read, typed or pasted" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "1e3"
+    assert_selector(AMOUNT) { |input| input.value == "13" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+
+    [ "1e3", "1E-7", "12abc" ].each do |text|
+      amount.fill_in with: ""
+      paste_into amount, text
+      amount.send_keys :tab
+      assert_selector(AMOUNT) { |input| input.value == text }
+      assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
+      assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+    end
+  end
+
+  test "Enter without leaving the field submits the exact text next to the bounds" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    record_submits(amount)
+    { "-99999999999999" => "-99999999999999.00", "99999999999999.004" => "99999999999999.00",
+      "(0.0049999999999999999999)*1" => "0.00" }.each do |text, sent|
+      amount.fill_in with: ""
+      amount.send_keys text, :enter
+      assert_equal sent, page.evaluate_script("window.submittedAmounts.pop()"), text
+    end
+    amount.fill_in with: ""
+    amount.send_keys "99999999999999.005", :enter
+    assert_nil page.evaluate_script("window.submittedAmounts.pop()"), "over the maximum once rounded"
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+  end
+
+  test "the old currency's precision holds while a switch is loading" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "99999999999999.004"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.releaseCurrency = null
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='JPY']").select_option
+    assert_equal "99999999999999.00", submitted(amount)
+    assert_equal true, page.evaluate_script("arguments[0].validity.valid", amount)
+
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='JPY']"
+    assert_equal "99999999999999", submitted(amount)
+  end
+
   private
+    def set_by_script(input, text)
+      page.execute_script(<<~JS, input, text)
+        arguments[0].value = arguments[1]
+        arguments[0].dispatchEvent(new Event("input", { bubbles: true }))
+      JS
+    end
+
+    # The value the form would send, after the field's own formdata handler.
+    def submitted(input)
+      page.evaluate_script(<<~JS, input)
+        (() => { const input = arguments[0]; return new FormData(input.form).get(input.name) })()
+      JS
+    end
+
+    # Records what each submit would send, without leaving the page.
+    def record_submits(input)
+      page.execute_script(<<~JS, input)
+        const input = arguments[0]
+        window.submittedAmounts = []
+        input.form.addEventListener("submit", (event) => {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          window.submittedAmounts.push(new FormData(input.form).get(input.name))
+        }, true)
+      JS
+    end
+
+    # A real drop: the beforeinput the browser fires, then the text inserted.
+    def drop_into(input, text)
+      page.execute_script(<<~JS, input, text)
+        const [input, text] = arguments
+        input.focus()
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        const event = new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true })
+        if (input.dispatchEvent(event)) {
+          input.setRangeText(text, 0, input.value.length, "end")
+          input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }))
+        }
+      JS
+    end
+
     def choose_currency(code)
       find("select[name='entry[currency]']").find("option[value='#{code}']").select_option
       assert_selector "[data-money-field-separator-currency-value='#{code}']"
