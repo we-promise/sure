@@ -233,7 +233,6 @@ class ConsolidateAiPlumbing < ActiveRecord::Migration[8.1]
         t.timestamps
       end
       add_index :categorization_comparisons, %i[family_id agreed created_at], name: "index_categorization_comparisons_on_family_agreement"
-      add_index :categorization_comparisons, :family_id
       add_index :categorization_comparisons, :transaction_id
       add_foreign_key :categorization_comparisons, :families
       add_foreign_key :categorization_comparisons, :transactions, on_delete: :nullify
@@ -431,6 +430,16 @@ class ConsolidateAiPlumbing < ActiveRecord::Migration[8.1]
         FROM account_statements AS statements
         WHERE statements.id = family_documents.account_statement_id
           AND family_documents.metadata->>'account_statement_id' IS NULL
+      SQL
+
+      # A rollback removes account_id but retains statement metadata. Restore ownership
+      # from that authoritative link on reapply without overwriting existing metadata.
+      execute <<~SQL.squish
+        UPDATE family_documents
+        SET account_id = statements.account_id
+        FROM account_statements AS statements
+        WHERE statements.id::text = family_documents.metadata->>'account_statement_id'
+          AND statements.family_id = family_documents.family_id
       SQL
 
       remove_reference :family_documents, :account_statement, type: :uuid, index: true,
