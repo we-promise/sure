@@ -1,0 +1,5 @@
+---
+en:
+  sessions:
+    google_sign_in_fallback:
+      unavailable: Sign in with Google is not set up on this server yet. An administrator needs to add a Google OAuth client (GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET). Until then, sign in with your email and password.

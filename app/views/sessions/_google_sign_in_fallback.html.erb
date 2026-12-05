@@ -1,0 +1,30 @@
+<%# "Sign in with Google" is always shown on the login page. When Google
+    OAuth is configured (GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET,
+    or an admin SSO provider), Sure's own button above is used and this
+    renders nothing. Otherwise the same button explains that Google sign-in
+    is not set up on this server yet, instead of failing.
+    Locals: providers (AuthConfig.sso_providers). %>
+<% google_configured = providers.any? { |p| p[:id].to_s == "google" || p[:strategy].to_s == "google_oauth2" } %>
+<% unless google_configured %>
+  <div class="mt-6 space-y-3">
+    <% if params[:google_sign_in] == "unavailable" %>
+      <%= render DS::Alert.new(message: t(".unavailable"), variant: :warning) %>
+    <% end %>
+
+    <%# Same component and look as Sure's own Google button; a GET form, so
+        it only reloads this page with the explanation. %>
+    <%= render DS::Button.new(
+          href: new_session_path,
+          method: :get,
+          params: { google_sign_in: "unavailable" },
+          form: { data: { turbo: false } },
+          variant: :outline,
+          size: :md,
+          full_width: true,
+          icon: "google-icon",
+          icon_custom: true,
+          text: t("sessions.new.google_auth_connect"),
+          class: "gap-2"
+        ) %>
+  </div>
+<% end %>
