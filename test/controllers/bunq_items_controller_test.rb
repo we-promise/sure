@@ -51,7 +51,7 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     # The wizard must offer the imported account by name, in a dialog frame.
     assert_match "bunq Main", response.body
-    assert_match "NL51BUNQ2093937468", response.body
+    assert_match "NL00BUNQ2093937468", response.body
   end
 
   test "select_accounts offers nothing once every account is linked" do
@@ -67,8 +67,8 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
   # bunq keeps cancelled and not-yet-accepted monetary accounts in the same
   # list. Only an ACTIVE one can hold money, so the wizard must not offer them.
   test "select_accounts hides cancelled and pending accounts" do
-    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
-    pending = create_bunq_account("Joint invite", "EUR", "DE08370190001011138341", "PENDING_ACCEPTANCE")
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB00TCCL04140473598399", "CANCELLED")
+    pending = create_bunq_account("Joint invite", "EUR", "DE00370190001011138341", "PENDING_ACCEPTANCE")
 
     get select_accounts_bunq_items_url(accountable_type: "Depository")
 
@@ -102,7 +102,7 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "link_accounts refuses an account that is not active" do
-    cancelled = create_bunq_account("Closed SEK", "SEK", "GB62TCCL04140473598399", "CANCELLED")
+    cancelled = create_bunq_account("Closed SEK", "SEK", "GB00TCCL04140473598399", "CANCELLED")
 
     assert_no_difference [ "Account.count", "AccountProvider.count" ] do
       post link_accounts_bunq_items_url,
@@ -228,7 +228,54 @@ class BunqItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal false, response.parsed_body["has_accounts"]
   end
 
+  # The modal the card opens is a turbo-frame request: the loading branch has to
+  # answer with that frame, or the dialog never fills in while the first sync runs.
+  test "setup_accounts keeps the loading state inside the modal frame" do
+    @bunq_item.bunq_accounts.destroy_all
+    @bunq_item.syncs.create!(status: "syncing")
+
+    get setup_accounts_bunq_item_url(@bunq_item), headers: { "Turbo-Frame" => "modal" }
+
+    assert_response :success
+    assert_select "turbo-frame#modal", count: 1
+    assert_match "first sync", response.body
+  end
+
+  # A cached list can still name an account that was linked a moment ago; the
+  # selection filters it again so the dialog never offers it twice.
+  test "select_accounts hides an account linked while the cache was still fresh" do
+    with_cache do
+      get select_accounts_bunq_items_url(accountable_type: "Depository")
+      assert_match "bunq Main", response.body
+
+      @bunq_account.ensure_account_provider!(accounts(:depository))
+
+      get select_accounts_bunq_items_url(accountable_type: "Depository")
+      assert_redirected_to new_account_path
+    end
+  end
+
+  # Without a connection there is nothing to discover: the preload must answer with
+  # the kit's own JSON error instead of raising NoApiTokenError through it.
+  test "preload_accounts without an active connection answers with the kit's error" do
+    @bunq_item.update!(api_key: nil)
+
+    get preload_accounts_bunq_items_url(accountable_type: "Depository")
+
+    assert_response :success
+    assert_equal false, response.parsed_body["success"]
+  end
+
   private
+
+    # The flow caches the account list for CACHE_TTL, which a test cannot wait out.
+    def with_cache
+      previous = Rails.cache
+      Rails.cache = ActiveSupport::Cache::MemoryStore.new
+      yield
+    ensure
+      Rails.cache = previous
+    end
 
     def create_bunq_account(name, currency, account_number, account_status)
       @bunq_item.bunq_accounts.create!(

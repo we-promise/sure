@@ -1,6 +1,9 @@
 # frozen_string_literal: true
 
-class BunqAccount < ApplicationRecord
+# One monetary account bunq reported. It is a provider account, so it carries the
+# kit's contract (`balance_for`, the account_provider link) rather than repeating
+# it: linking, setup and the account number read all go through ProviderAccount.
+class BunqAccount < ProviderAccount
   include CurrencyNormalizable, Encryptable
   include BunqAccount::DataHelpers
 
