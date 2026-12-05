@@ -150,6 +150,62 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal "99999999999999", submitted(amount)
   end
 
+  test "an unrounded fee keeps its digits through a currency switch" do
+    visit account_path(accounts(:investment), tab: "holdings")
+    click_on "New activity"
+    fee = find_field("Transaction fee")
+    fee.fill_in with: "0.005"
+    fee.send_keys :tab
+    assert_selector(:field, "Transaction fee") { |input| input.value == "0.005" }
+
+    find("select[name='model[currency]']").find("option[value='EUR']").select_option
+    assert_selector "[data-money-field-separator-currency-value='EUR']", count: 2
+    assert_selector(:field, "Transaction fee") { |input| input.value == "0.005" }
+  end
+
+  test "a paste into an expression goes in at the caret, as typing it would" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "12.50+"
+    paste_into amount, "4.30"
+    assert_selector(AMOUNT) { |input| input.value == "12.50+4.30" }
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 16.80"
+
+    amount.fill_in with: ""
+    amount.send_keys "100-"
+    paste_into amount, "$1,234.56"
+    assert_selector(AMOUNT) { |input| input.value == "100-1234.56" }
+  end
+
+  test "a pasted amount keeps its decimal comma, as a typed one does" do
+    visit new_transaction_path
+    choose_currency "EUR"
+    amount = find(AMOUNT)
+    { "12,505" => "12,51", "1.234,56" => "1234,56", "12.50" => "12.50" }.each do |text, value|
+      amount.fill_in with: ""
+      paste_into amount, text
+      assert_selector(AMOUNT) { |input| input.value == value }
+    end
+  end
+
+  test "after a failed currency lookup the preview shows the amount that is sent" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.fetch = (url, ...rest) =>
+        String(url).includes("/currencies/") ? Promise.reject(new TypeError("offline")) : fetch(url, ...rest)
+    JS
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+
+    amount.click
+    amount.send_keys "12.345+1"
+    # The new currency's precision is unknown, so the amount is sent unrounded,
+    # and the preview says so instead of a rounded 13.35.
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 13.345"
+    assert_equal "13.345", submitted(amount)
+  end
+
   private
     def set_by_script(input, text)
       page.execute_script(<<~JS, input, text)
