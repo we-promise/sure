@@ -127,7 +127,8 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
       assert Provider::FamilyGenerator.family_includes?("  include #{modules}\n", "AcmeglobalConnectable"), modules
     end
     [ "  # include AcmeglobalConnectable\n", "  include PlaidConnectable # AcmeglobalConnectable\n",
-      "  include IndexaAcmeglobalConnectable\n" ].each do |source|
+      "  include IndexaAcmeglobalConnectable\n", "  include AcmeglobalConnectable::Other\n",
+      "  include PlaidConnectable, AcmeglobalConnectable::Other\n" ].each do |source|
       assert_not Provider::FamilyGenerator.family_includes?(source, "AcmeglobalConnectable"), source
     end
   end
