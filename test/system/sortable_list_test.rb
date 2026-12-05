@@ -170,6 +170,72 @@ class SortableListTest < ApplicationSystemTestCase
     assert_equal [ keys.second, keys.first, *keys.drop(2) ], section_keys
   end
 
+  test "prefetching stays paused when the list leaves the page before a keyboard move is saved" do
+    sign_in @user
+    keys = section_keys
+    page.execute_script(<<~JS)
+      const originalFetch = window.fetch;
+      window.fetch = (url, init) => {
+        if (init?.method !== "PATCH") return originalFetch(url, init);
+        return new Promise((resolve) => { window.finishSave = () => resolve(new Response(null, { status: 204 })); });
+      };
+      window.prefetchBlocked = () => {
+        const event = new CustomEvent("turbo:before-prefetch", { cancelable: true });
+        document.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+    JS
+
+    find("section[data-section-key='#{keys.first}']").send_keys(:enter)
+    page.send_keys(:arrow_down)
+    page.send_keys(:enter)
+    assert page.evaluate_script("typeof window.finishSave === 'function'"), "the move started a save"
+
+    # The page is replaced while the save is still on its way.
+    page.execute_script(%(document.querySelector("[data-controller~='sortable-list']").remove()))
+    assert page.evaluate_script("window.prefetchBlocked()"), "prefetching resumed before the move was saved"
+
+    page.execute_script("window.finishSave()")
+    wait_until { !page.evaluate_script("window.prefetchBlocked()") }
+    assert_not page.evaluate_script("window.prefetchBlocked()"), "prefetching stayed paused after the save"
+  end
+
+  test "prefetching pauses until a move by mouse is saved" do
+    sign_in @user
+    keys = section_keys
+    page.execute_script(<<~JS)
+      const originalFetch = window.fetch;
+      window.fetch = (url, init) => {
+        if (init?.method !== "PATCH") return originalFetch(url, init);
+        return new Promise((resolve) => { window.finishSave = () => resolve(new Response(null, { status: 204 })); });
+      };
+      window.prefetchBlocked = () => {
+        const event = new CustomEvent("turbo:before-prefetch", { cancelable: true });
+        document.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+    JS
+    assert_not page.evaluate_script("window.prefetchBlocked()"), "prefetching runs before any move"
+
+    page.execute_script(<<~JS, keys.first, keys.last)
+      const [draggedKey, targetKey] = arguments;
+      const card = document.querySelector(`section[data-section-key='${draggedKey}']`);
+      const box = document.querySelector(`section[data-section-key='${targetKey}']`).getBoundingClientRect();
+      const point = { clientX: box.left + box.width / 2, clientY: box.bottom - 5 };
+      const dataTransfer = new DataTransfer();
+      card.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer }));
+      card.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer, ...point }));
+      card.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer, ...point }));
+      card.dispatchEvent(new DragEvent("dragend", { bubbles: true, dataTransfer }));
+    JS
+    assert page.evaluate_script("typeof window.finishSave === 'function'"), "the drop started a save"
+    assert page.evaluate_script("window.prefetchBlocked()"), "prefetching ran before the move was saved"
+
+    page.execute_script("window.finishSave()")
+    wait_until { !page.evaluate_script("window.prefetchBlocked()") }
+    assert_not page.evaluate_script("window.prefetchBlocked()"), "prefetching stayed paused after the save"
+  end
+
   private
     def section_keys
       all("section[data-section-key]").map { |section| section["data-section-key"] }
