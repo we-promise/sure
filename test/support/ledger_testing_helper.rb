@@ -84,7 +84,8 @@ module LedgerTestingHelper
         created_account.entries.create!(
           name: "Trade",
           date: entry_data[:date],
-          amount: entry_data[:qty] * entry_data[:price],
+          # A cash-neutral transfer (a self-custody wallet) passes amount: 0.
+          amount: entry_data.fetch(:amount) { entry_data[:qty] * entry_data[:price] },
           currency: currency,
           entryable: trade
         )
