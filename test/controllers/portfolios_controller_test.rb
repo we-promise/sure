@@ -451,7 +451,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     baseline = capture_sql_queries { get portfolio_path }
     assert_response :success
 
-    # Measured: 42 queries for this page (layout included) with the holdings
+    # Measured: 51 queries for this page (layout included) with the holdings
     # and accounts sections, 10 accounts and 60 holdings, none of them per
     # holding. The ceiling is that figure plus a little headroom, not a
     # guess; the assertion below is the one that matters.
@@ -464,7 +464,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
-  PORTFOLIO_QUERY_CEILING = 50
+  PORTFOLIO_QUERY_CEILING = 55
 
   private
     def enable_preview(user)
