@@ -100,8 +100,9 @@
         <% end %>
 
         <%# Sync summary (collapsible) - using shared ProviderSyncSummary component %>
-        <% stats = enable_banking_item.latest_sync_stats %>
-        <% latest_sync_error = enable_banking_item.latest_sync_record&.error %>
+        <% latest_sync = enable_banking_item.latest_sync_record %>
+        <% stats = latest_sync&.sync_stats || {} %>
+        <% latest_sync_error = latest_sync&.error %>
         <% if latest_sync_error.present? && stats.is_a?(Hash) %>
           <% stats = stats.merge(
             "total_errors" => 1,
