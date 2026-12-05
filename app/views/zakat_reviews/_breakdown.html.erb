@@ -1,0 +1,41 @@
+<%# locals: (report:) %>
+<% review = report.review %>
+<% calculation = report.calculation %>
+<%= render DS::Card.new(id: "zakat-breakdown", class: "min-w-0 scroll-mt-24 gap-4", aria: { labelledby: "zakat-breakdown-heading" }) do %>
+  <%= render "section_heading", title: t("zakat.breakdown.title"), id: "zakat-breakdown-heading", icon_name: "chart-bar" %>
+  <%= render DS::Table.new(rows: zakat_breakdown_rows(report), inset: true, label: t("zakat.breakdown.title"),
+    class: "max-sm:[&_th]:px-2 max-sm:[&_td]:px-2 max-sm:[&_th]:whitespace-normal") do |table| %>
+    <% table.with_column(t("zakat.breakdown.asset"), row_header: true, align: I18n.locale == :ar ? :right : :left) do |(section, _)| %>
+      <%= t("zakat.sections.#{section}") %>
+      <% if %w[home rental].include?(section) %>
+        <p class="mt-1 text-xs font-normal text-secondary"><%= t("zakat.exempt") %></p>
+      <% end %>
+      <% if %w[gold silver].include?(section) && review.answers["#{section}_grams"].present? %>
+        <p class="mt-1 text-xs font-normal text-secondary privacy-sensitive"><%= t("zakat.weight", grams: review.answers["#{section}_grams"], recent: review.answers["#{section}_recent"].presence || "0", price: review.answers["#{section}_price"].presence || "0") %></p>
+      <% end %>
+    <% end %>
+    <% table.with_column(t("zakat.breakdown.mature"), numeric: true, class: "text-secondary") do |(section, _)| %>
+      <bdi dir="ltr" class="privacy-sensitive"><%= zakat_money(calculation.amounts.fetch(section).last, review.currency) %></bdi>
+    <% end %>
+    <% table.with_column(t("zakat.metrics.estimate"), numeric: true) do |(_, due)| %>
+      <bdi dir="ltr" class="<%= class_names("privacy-sensitive", due.positive? ? "font-semibold text-success" : "text-secondary") %>"><%= zakat_money(due, review.currency) %></bdi>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Disclosure.new(variant: :inline) do |disclosure| %>
+    <% disclosure.with_summary_content do %>
+      <span class="text-sm text-secondary underline"><%= t("zakat.breakdown.valuation") %></span>
+    <% end %>
+    <%= render DS::Card.new(class: "min-w-0 gap-3 text-sm text-secondary") do %>
+      <p class="privacy-sensitive"><%= t("zakat.pool", amount: zakat_money(calculation.pool, review.currency)) %></p>
+      <% quote = review.answers["metal_quote"] %>
+      <% gold_source = quote&.dig("metals")&.include?("gold") ? ZakatReview::MetalQuote::SOURCE_NAME : review.answers["quote_source"] %>
+      <p class="wrap-anywhere"><%= t("zakat.threshold", amount: zakat_money(calculation.gold_threshold, review.currency), price: review.answers["gold_price"], source: gold_source) %></p>
+      <% if quote %>
+        <% prices = quote.fetch("metals").index_with { |metal| review.answers.fetch("#{metal}_price") } %>
+        <%= render "metal_prices", quote: quote, prices: prices %>
+        <%= render "metal_quote_details", quote: quote %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

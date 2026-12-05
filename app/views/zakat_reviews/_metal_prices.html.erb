@@ -1,14 +1,14 @@
-<div class="min-w-0 space-y-2 border-t border-primary pt-3">
+<div class="min-w-0 space-y-3 rounded-lg border border-info/20 bg-info/10 p-4">
   <div class="flex flex-wrap items-baseline gap-x-2">
     <h2 class="font-medium text-primary"><%= t("zakat.prices.title") %></h2>
     <p class="text-xs text-secondary"><%= t("zakat.prices.per_gram") %></p>
   </div>
-  <dl class="grid min-w-0 grid-cols-2 gap-x-3">
+  <dl class="grid min-w-0 grid-cols-2 divide-x divide-subdued border-y border-subdued py-2">
     <% prices.each do |metal, amount| %>
-      <div>
+      <div class="min-w-0 px-3 first:ps-0 last:pe-0">
         <dt class="text-xs text-secondary"><%= t("zakat.prices.#{metal}") %></dt>
-        <dd class="font-medium tabular-nums text-primary wrap-anywhere">
-          <bdi><%= zakat_money(amount, quote.fetch("currency"), unit: quote.fetch("currency"), format: "%n %u") %></bdi>
+        <dd class="mt-1 text-lg font-semibold tabular-nums text-primary wrap-anywhere">
+          <bdi dir="ltr"><%= zakat_money(amount, quote.fetch("currency")) %></bdi>
         </dd>
       </div>
     <% end %>

@@ -1,0 +1,9 @@
+<% content_for :focused_workspace, true %>
+<% content_for :head, tag.meta(name: "turbo-cache-control", content: "no-cache") %>
+<% content_for :breadcrumbs do %>
+  <%= render "layouts/shared/breadcrumbs", breadcrumbs: [
+    [t("breadcrumbs.home"), root_path],
+    [t("breadcrumbs.reports"), reports_path],
+    [t("zakat.title"), nil]
+  ] %>
+<% end %>

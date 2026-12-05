@@ -1,0 +1,8 @@
+<%# locals: (report:) %>
+<%= render DS::Alert.new(title: t("zakat.workspace.needs_review"), variant: :warning) do %>
+  <ul class="space-y-1">
+    <% report.issues.each do |key, name| %>
+      <li><%= t("zakat.issues.#{key}", account: name) %></li>
+    <% end %>
+  </ul>
+<% end %>

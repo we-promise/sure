@@ -1,36 +1,31 @@
-<section id="zakat-review-form" class="mx-auto w-full min-w-0 max-w-3xl space-y-4">
-  <%= render DS::Link.new(text: t("zakat.title"), href: zakat_reviews_path) %>
-  <h1 class="text-2xl font-medium text-primary"><%= t("zakat.start") %></h1>
-  <p class="text-sm text-secondary"><%= t("zakat.method") %></p>
-  <% if @report %>
-    <% @report.issues.each do |key, name| %>
-      <%= render DS::Alert.new(variant: :warning, message: t("zakat.issues.#{key}", account: name)) %>
-    <% end %>
-    <%= render "hawl", report: @report %>
-    <% if @report.complete? && @report.hawl %>
-      <p class="rounded-xl bg-container p-4 text-primary shadow-border-xs"><%= t("zakat.hawl.estimate") %> <bdi class="privacy-sensitive"><%= zakat_money(@report.calculation.total, @report.review.currency) %></bdi></p>
-    <% end %>
-  <% end %>
-  <% if @needs_confirmation %>
-    <%= render DS::Alert.new(variant: :warning, message: t("zakat.hawl.reconfirm")) %>
-  <% end %>
+<section id="zakat-review-form" class="mx-auto w-full min-w-0 max-w-4xl space-y-4 pb-8" data-controller="zakat-reveal">
+  <header class="flex flex-wrap items-center justify-between gap-2 border-b border-primary pb-3">
+    <h1 class="text-3xl font-semibold text-primary"><%= t("zakat.start") %></h1>
+    <%= render DS::Link.new(text: t("zakat.saved_reviews"), href: zakat_reviews_path(locale: locale_from_param), variant: :ghost, icon: "history") %>
+  </header>
   <% today = @date == Date.current %>
   <% prices_url = metal_quotes_zakat_reviews_path(locale: locale_from_param) %>
-  <%= styled_form_with url: zakat_reviews_path(locale: locale_from_param), scope: :review, skip_default_ids: false, class: "space-y-4",
+  <%= styled_form_with url: zakat_reviews_path(locale: locale_from_param), scope: :review, skip_default_ids: false, class: "space-y-5",
     data: { controller: "zakat-quotes", zakat_quotes_today_value: Date.current.iso8601, zakat_quotes_url_value: prices_url } do |form| %>
     <%= hidden_field_tag :reviewed_revision, @report.revision if @report&.hawl %>
-    <section class="min-w-0 space-y-3 rounded-xl bg-container p-4 shadow-border-xs">
-      <%= form.date_field :assessment_date, name: "assessment_date", label: t("zakat.date"), value: @date, max: Date.current.iso8601, required: true,
-        data: { zakat_quotes_target: "date", action: "change->zakat-quotes#dateChanged" } %>
-      <%= turbo_frame_tag "zakat_metal_prices", src: (prices_url if today && !@metal_quote), hidden: !today,
-        data: { zakat_quotes_target: "frame", action: "turbo:frame-load->zakat-quotes#quoteLoaded" }, aria: { live: "polite" } do %>
-        <% if @metal_quote %>
-          <%= hidden_field_tag "review[metal_quote]", @metal_quote_token, id: nil %>
-          <%= render "metal_prices", quote: @metal_quote, prices: @metal_quote.fetch("prices") %>
-        <% else %>
-          <p class="text-sm text-secondary"><%= t("zakat.prices.loading") %></p>
+    <%= render DS::Card.new(id: "zakat-date", class: "@container min-w-0 scroll-mt-24 gap-4", aria: { labelledby: "zakat-date-heading" }) do %>
+      <%= render "section_heading", title: t("zakat.workspace.date_prices"), id: "zakat-date-heading", icon_name: "calendar-days" %>
+      <div class="grid min-w-0 items-start gap-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <%= form.date_field :assessment_date, name: "assessment_date", label: t("zakat.date"), value: @date, max: Date.current.iso8601, required: true,
+          data: { zakat_quotes_target: "date", action: "change->zakat-quotes#dateChanged" } %>
+        <%= turbo_frame_tag "zakat_metal_prices", src: (prices_url if today && !@metal_quote), hidden: !today, class: "min-w-0",
+          data: { zakat_quotes_target: "frame", action: "turbo:frame-load->zakat-quotes#quoteLoaded" }, aria: { live: "polite" } do %>
+          <% if @metal_quote %>
+            <%= hidden_field_tag "review[metal_quote]", @metal_quote_token, id: nil %>
+            <%= render "metal_prices", quote: @metal_quote, prices: @metal_quote.fetch("prices") %>
+          <% else %>
+            <p class="flex items-center gap-2 rounded-lg bg-surface-inset px-4 py-3 text-sm text-secondary" role="status">
+              <%= icon "loader-circle", size: "sm", class: "motion-safe:animate-spin" %>
+              <%= t("zakat.prices.loading") %>
+            </p>
+          <% end %>
         <% end %>
-      <% end %>
+      </div>
       <%= render DS::Disclosure.new(variant: :inline,
         open: !today || @report.present? || @answers.values_at("gold_price", "silver_price").any?(&:present?),
         data: { zakat_quotes_target: "manual" }) do |disclosure| %>
@@ -45,72 +40,114 @@
           <div class="sm:col-span-2"><%= form.text_field :quote_source, label: t("zakat.quote_source"), value: @answers["quote_source"], maxlength: 200 %></div>
         </div>
       <% end %>
-    </section>
-    <section class="min-w-0 space-y-3 rounded-xl bg-container p-4 shadow-border-xs">
-      <h2 class="font-medium"><%= t("zakat.accounts") %></h2>
-      <p class="text-sm text-secondary"><%= t("zakat.account_help") %></p>
-      <% @accounts.each do |account| %>
-        <% input = @answers.fetch("accounts", {}).fetch(account.id, {}) %>
-        <%= render DS::Disclosure.new(title: "#{account.name} · #{account.currency}", class: "wrap-anywhere", open: input["kind"].present?) do %>
-          <%= fields_for "accounts[#{account.id}]", nil, builder: StyledFormBuilder do |line| %>
-            <div class="grid min-w-0 gap-2 sm:grid-cols-2">
-              <div class="sm:col-span-2"><%= line.select :kind, zakat_kinds(account), { selected: input["kind"], label: t("zakat.treatment") } %></div>
-              <%= line.number_field :share, label: t("zakat.share"), value: input["share"] || (100 if account.owner_id == Current.user.id), step: "any", min: 0, max: 100 %>
-              <% if account.accountable_type == "Property" %>
-                <%= line.number_field :recent, label: t("zakat.recent", currency: account.currency), value: input["recent"], placeholder: "0", min: 0, step: "any" %>
-              <% else %>
-                <label class="flex items-start gap-3 text-sm sm:col-span-2"><%= line.check_box :ownership_changed, { checked: input["ownership_changed"] == "1", class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.hawl.ownership_changed") %></span></label>
+    <% end %>
+    <%= render DS::Card.new(id: "zakat-assets", class: "min-w-0 scroll-mt-24 gap-4", aria: { labelledby: "zakat-assets-heading" }) do %>
+      <%= render "section_heading", title: t("zakat.workspace.assets"), id: "zakat-assets-heading", icon_name: "landmark" %>
+      <div class="space-y-2">
+        <% @accounts.each do |account| %>
+          <% input = @answers.fetch("accounts", {}).fetch(account.id, {}) %>
+          <%= render DS::Disclosure.new(class: "wrap-anywhere", open: input["kind"].present?) do |disclosure| %>
+            <% disclosure.with_summary_content do %>
+              <span class="flex min-w-0 flex-wrap items-center gap-2">
+                <bdi class="font-semibold text-primary"><%= account.name %></bdi>
+                <bdi class="text-xs text-secondary"><%= account.currency %></bdi>
+              </span>
+              <%= icon "chevron-down", size: "sm", class: "[details[open]>summary_&]:rotate-180 motion-safe:transition-transform" %>
+            <% end %>
+            <%= fields_for "accounts[#{account.id}]", nil, builder: StyledFormBuilder do |line| %>
+              <div class="grid min-w-0 gap-2 sm:grid-cols-2">
+                <div class="sm:col-span-2"><%= line.select :kind, zakat_kinds(account), { selected: input["kind"], label: t("zakat.treatment") } %></div>
+                <%= line.number_field :share, label: t("zakat.share"), value: input["share"] || (100 if account.owner_id == Current.user.id), step: "any", min: 0, max: 100 %>
+                <% if account.accountable_type == "Property" %>
+                  <%= line.number_field :recent, label: t("zakat.recent", currency: account.currency), value: input["recent"], placeholder: "0", min: 0, step: "any" %>
+                <% else %>
+                  <label class="flex items-start gap-3 text-sm sm:col-span-2"><%= line.check_box :ownership_changed, { checked: input["ownership_changed"] == "1", class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.hawl.ownership_changed") %></span></label>
+                <% end %>
+                <% if account.investment? %>
+                  <div class="flex items-start gap-3 sm:col-span-2">
+                    <%= line.toggle :cash_available, checked: input["cash_available"] == "1" %>
+                    <%= line.label :cash_available, t("zakat.brokerage_confirmation"), class: "text-sm" %>
+                  </div>
+                <% end %>
+              </div>
+              <% unless account.accountable_type == "Property" %>
+                <%= render "hawl_corrections", line: line, account: account, input: input, hawl: @report&.hawl %>
               <% end %>
-              <% if account.investment? %>
-                <div class="flex items-start gap-3 sm:col-span-2">
-                  <%= line.toggle :cash_available, checked: input["cash_available"] == "1" %>
-                  <%= line.label :cash_available, t("zakat.brokerage_confirmation"), class: "text-sm" %>
-                </div>
-              <% end %>
-            </div>
-            <% unless account.accountable_type == "Property" %>
-              <%= render "hawl_corrections", line: line, account: account, input: input, hawl: @report&.hawl %>
             <% end %>
           <% end %>
         <% end %>
+      </div>
+      <div class="border-t border-primary pt-3">
+        <%= render DS::Disclosure.new(title: t("zakat.metals"), open: @answers["gold_grams"].present? || @answers["silver_grams"].present?) do %>
+          <p class="mb-3 text-sm text-secondary"><%= t("zakat.metals_help") %></p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <% %w[gold_grams gold_recent silver_grams silver_recent].each do |field| %>
+              <%= form.number_field field, label: t("zakat.#{field}", currency: Current.family.currency), value: @answers[field], min: 0, step: "any" %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <%= render DS::Disclosure.new(variant: :inline) do |disclosure| %>
+        <% disclosure.with_summary_content do %>
+          <span class="text-sm text-secondary underline"><%= t("zakat.workspace.asset_help") %></span>
+        <% end %>
+        <p class="text-sm text-secondary"><%= t("zakat.account_help") %></p>
       <% end %>
-    </section>
-    <section class="rounded-xl bg-container p-4 shadow-border-xs">
-      <%= render DS::Disclosure.new(title: t("zakat.metals"), open: @answers["gold_grams"].present? || @answers["silver_grams"].present?) do %>
-        <p class="mb-3 text-sm text-secondary"><%= t("zakat.metals_help") %></p>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <% %w[gold_grams gold_recent silver_grams silver_recent].each do |field| %>
-            <%= form.number_field field, label: t("zakat.#{field}", currency: Current.family.currency), value: @answers[field], min: 0, step: "any" %>
-          <% end %>
-        </div>
-      <% end %>
-    </section>
-    <section class="rounded-xl bg-container p-4 shadow-border-xs">
-      <%= render DS::Disclosure.new(title: t("zakat.hawl.history"), open: @answers["historical_source"].present?) do %>
-        <p class="mb-3 text-sm text-secondary"><%= t("zakat.hawl.history_help", currency: Current.family.currency) %></p>
-        <div class="grid gap-3 sm:grid-cols-2">
-          <% %w[historical_prices historical_assets].each do |field| %>
-            <%= form.text_area field, label: t("zakat.hawl.#{field}"), value: @answers[field], rows: 3, dir: "ltr", maxlength: 64000 %>
-          <% end %>
-          <%= form.text_field :historical_source, label: t("zakat.hawl.historical_source"), value: @answers["historical_source"], maxlength: 200 %>
-          <%= form.number_field :historical_ceiling, label: t("zakat.hawl.historical_ceiling"), value: @answers["historical_ceiling"], min: "0.00000001", step: "any" %>
-          <% %w[historical_start historical_end].each do |field| %>
-            <%= form.date_field field, label: t("zakat.hawl.#{field}"), value: @answers[field], max: @date.iso8601 %>
-          <% end %>
-          <% %w[cash_pool_complete calendar_confirmed].each do |field| %>
-            <label class="flex items-start gap-3 text-sm sm:col-span-2"><%= form.check_box field, { checked: @answers[field] == "1", class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.hawl.#{field}") %></span></label>
-          <% end %>
-        </div>
-      <% end %>
-    </section>
-    <%= render "method" %>
-    <% if @report&.hawl&.fifo_used %>
-      <label class="flex items-start gap-3 text-sm"><%= form.check_box :fifo_confirmed, { checked: @answers["fifo_confirmed"] == "1", class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.hawl.fifo_confirmed") %></span></label>
     <% end %>
-    <label class="flex items-start gap-3 text-sm"><%= form.check_box :confirmed, { checked: false, class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.confirm") %></span></label>
-    <div class="flex flex-wrap gap-2">
-      <%= render DS::Button.new(text: t("zakat.hawl.analyze"), variant: :outline, type: "submit", name: "preview", value: "1") %>
-      <%= form.submit t("zakat.calculate") %>
-    </div>
+    <%= render DS::Disclosure.new(variant: :card, open: @answers.values_at("historical_source", "historical_prices", "historical_assets", "historical_ceiling").any?(&:present?)) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <span class="flex items-center justify-between gap-2 text-sm font-medium text-primary">
+          <span><%= t("zakat.workspace.evidence") %></span>
+          <%= icon "chevron-down", size: "sm", class: "[details[open]>summary_&]:rotate-180 motion-safe:transition-transform" %>
+        </span>
+      <% end %>
+      <p class="mb-3 text-sm text-secondary"><%= t("zakat.hawl.history_help", currency: Current.family.currency) %></p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <% %w[historical_prices historical_assets].each do |field| %>
+          <%= form.text_area field, label: t("zakat.hawl.#{field}"), value: @answers[field], rows: 3, dir: "ltr", maxlength: 64000 %>
+        <% end %>
+        <%= form.text_field :historical_source, label: t("zakat.hawl.historical_source"), value: @answers["historical_source"], maxlength: 200 %>
+        <%= form.number_field :historical_ceiling, label: t("zakat.hawl.historical_ceiling"), value: @answers["historical_ceiling"], min: "0.00000001", step: "any" %>
+        <% %w[historical_start historical_end].each do |field| %>
+          <%= form.date_field field, label: t("zakat.hawl.#{field}"), value: @answers[field], max: @date.iso8601 %>
+        <% end %>
+        <% %w[cash_pool_complete calendar_confirmed].each do |field| %>
+          <label class="flex items-start gap-3 text-sm sm:col-span-2"><%= form.check_box field, { checked: @answers[field] == "1", class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.hawl.#{field}") %></span></label>
+        <% end %>
+      </div>
+    <% end %>
+    <%= render DS::Card.new(id: "zakat-confirm", class: "min-w-0 scroll-mt-24 gap-4 border border-info/20", aria: { labelledby: "zakat-confirm-heading" }) do %>
+      <%= render "section_heading", title: t("zakat.workspace.review_save"), id: "zakat-confirm-heading", icon_name: "list-checks" %>
+      <% if @report %>
+        <div class="space-y-4 scroll-mt-24" tabindex="-1" data-zakat-reveal-target="analysis">
+          <%= render "review_issues", report: @report if @report.issues.any? %>
+          <% if @needs_confirmation && @report.issues.empty? %>
+            <%= render DS::Alert.new(variant: :warning, message: t("zakat.hawl.reconfirm")) %>
+          <% end %>
+          <% if @report.complete? %>
+            <%= render "summary", report: @report, changed: @needs_confirmation, preview: true %>
+          <% end %>
+          <%= render "hawl", report: @report %>
+        </div>
+      <% end %>
+      <% if @report&.hawl&.fifo_used %>
+        <label class="flex items-start gap-3 text-sm"><%= form.check_box :fifo_confirmed, { checked: @answers["fifo_confirmed"] == "1", class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.hawl.fifo_confirmed") %></span></label>
+      <% end %>
+      <label class="flex items-start gap-3 text-sm">
+        <%= form.check_box :confirmed, { checked: false, class: "form-field__checkbox mt-1 shrink-0", aria: { describedby: "zakat-attestation-details" } } %>
+        <span><%= t("zakat.workspace.confirm_short") %></span>
+      </label>
+      <%= render DS::Disclosure.new(variant: :inline) do |disclosure| %>
+        <% disclosure.with_summary_content do %>
+          <span class="text-sm text-secondary underline"><%= t("zakat.workspace.confirm_details") %></span>
+        <% end %>
+        <p id="zakat-attestation-details" class="text-sm text-secondary"><%= t("zakat.confirm") %></p>
+      <% end %>
+      <div class="flex flex-wrap items-center justify-end gap-2 border-t border-primary pt-4">
+        <%= render DS::Button.new(text: t("zakat.hawl.analyze"), variant: :outline, type: "submit", name: "preview", value: "1") %>
+        <%= render DS::Button.new(text: t("zakat.calculate"), type: "submit") %>
+      </div>
+    <% end %>
+    <%= render "method" %>
   <% end %>
 </section>

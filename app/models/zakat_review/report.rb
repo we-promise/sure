@@ -52,9 +52,17 @@ class ZakatReview::Report
     calculation.present? && issues.empty?
   end
 
+  def cash_summary
+    return {} unless complete?
+
+    cash, rent = calculation.amounts.values_at("cash", "rent")
+    { "cash" => cash.first + rent.first, "mature_cash" => cash.last + rent.last }
+  end
+
   def snapshot
     { "revision" => revision, "total" => complete? ? calculation.total.to_s : nil,
-      "balances" => rows.to_h { |row| [ row[:id], row[:balance]&.to_s ] } }
+      "balances" => rows.to_h { |row| [ row[:id], row[:balance]&.to_s ] },
+      "cash_summary" => cash_summary.transform_values(&:to_s) }
   end
 
   private

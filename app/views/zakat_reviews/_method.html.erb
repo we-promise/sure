@@ -1,8 +1,20 @@
-<% content_for :head, tag.meta(name: "turbo-cache-control", content: "no-cache") %>
-<%= render DS::Disclosure.new(title: t("zakat.rules")) do %>
-  <div class="space-y-2 text-sm text-secondary">
+<%= render DS::Disclosure.new(variant: :card, id: "zakat-rules", class: "scroll-mt-24") do |disclosure| %>
+  <% disclosure.with_summary_content do %>
+    <span class="flex items-center justify-between gap-3">
+      <span class="flex items-center gap-2 font-semibold text-primary">
+        <%= icon "book-open", size: "sm" %>
+        <%= t("zakat.rules") %>
+      </span>
+      <%= icon "chevron-down", size: "sm", class: "[details[open]>summary_&]:rotate-180 motion-safe:transition-transform" %>
+    </span>
+  <% end %>
+  <p class="pt-2 text-sm text-secondary"><%= t("zakat.method") %></p>
+  <ul class="divide-y divide-subdued text-sm text-secondary">
     <% ZakatReview::SOURCES.each do |key, url| %>
-      <p><%= t("zakat.rules_text.#{key}") %> <%= link_to t("zakat.source"), url, class: "underline", target: "_blank", rel: "noopener noreferrer" %></p>
+      <li class="flex flex-wrap items-start justify-between gap-2 py-3">
+        <p class="max-w-prose leading-relaxed"><%= t("zakat.rules_text.#{key}") %></p>
+        <%= render DS::Link.new(text: t("zakat.source"), href: url, variant: :ghost, size: :sm, target: "_blank", rel: "noopener noreferrer") %>
+      </li>
     <% end %>
-  </div>
+  </ul>
 <% end %>
