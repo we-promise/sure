@@ -1,0 +1,158 @@
+en:
+  zakat:
+    navigation:
+      label: Zakat
+    dashboard:
+      title: Zakat
+      preview: Preview
+      description: Review your individual Hanafi cash assessment using dated Sure balances.
+      settings: Assessment settings
+      view_or_refresh: View or refresh assessment
+      valuation_on: "Valuation date %{date} · Reporting currency %{currency}"
+      anniversary_on: "· Lunar anniversary %{date}"
+      setup_needed: Confirm your assessment settings for the selected date to review your Hawl, inventory, and quote.
+      unavailable: Unavailable
+      supported_subtotal: Verified eligible cash subtotal
+      eligible_deductions: Eligible debt deductions
+      net_zakatable: Net Zakatable wealth
+      estimated_amount: Estimated Zakat
+      nisab: Nisab
+      proposed_nisab: The proposed fiat threshold uses 595 grams of silver. The figures below are informational while the policy is awaiting approval.
+      approved_nisab: The policy uses each valuation date’s confirmed metal quote. Nisab is an eligibility threshold.
+      start_nisab: Start-date threshold
+      end_nisab: Assessment-date threshold
+      start_settings: Edit Hawl start-date facts
+      end_settings: Edit valuation-date facts
+      review_accounts: Confirm ownership, purpose, and debts
+      review_date: "Each confirmation applies to %{date}."
+      breakdown: Calculation breakdown
+      no_accounts: There are no accessible financial accounts for this assessment.
+      no_supported_cash: No cash component has enough confirmed evidence to show a subtotal.
+      account: Account and component
+      closing_balance: Dated closing amount
+      contribution: Included amount or deduction
+      treatment: Treatment
+      fx_date: "Stored exchange rate dated %{date}"
+      rules: How the Hanafi cash assessment works
+    sync:
+      updating: Sure is updating financial history. The assessment refreshes when synchronization completes, or you can refresh this date here.
+      failed: A source account’s latest synchronization failed. Review its sync status in Accounts before relying on its history.
+      stale: A source account’s synchronization is stale. Refresh after its financial history has been updated.
+    forms:
+      save: Save dated confirmation
+      saved: Dated confirmation saved.
+      stale_revision: A confirmation changed while this page was open. Review the refreshed assessment and submit your edit again.
+      invalid: "Check the date, source balance, and values for %{fields}, then try again."
+      confirmation: dated confirmation
+      settings_for: "These settings apply to %{date}. Confirm facts separately for the Hawl start and assessment dates."
+      hawl_help: Enter the calendar dates for the start and lunar anniversary of the same Hawl. They should be 354 or 355 days apart. Review continuity for that period as of the selected date.
+      silver_quote: Silver price per gram
+      quote_help: Use a dated quote for the exact valuation date. Provide its currency and a short source label.
+      share_help: Enter a fraction from 0 to 1. For example, enter 0.4 for a 40% share.
+      exclusions_help: "Enter amounts attributable to your share in %{currency}. Enter zero for each exclusion that does not apply. Leave unknown amounts blank."
+      debt_help: "Enter substantiated outstanding principal for your share in %{currency} and a short reference. Debt deductions require an approved treatment."
+      unknown: Unknown
+      yes: "Yes"
+      no: "No"
+    fields:
+      as_of: Assessment date
+      currency: Reporting currency code
+      capacity_status: Hanafi personal eligibility
+      hawl_start_on: Hawl start date
+      lunar_anniversary_on: Lunar anniversary date
+      continuity_status: Continuity of qualifying wealth
+      inventory_complete: Have you accounted for all relevant wealth?
+      no_other_qualifying_debts: Have you accounted for all possible qualifying debts?
+      silver_price_per_gram: Price per gram
+      silver_quote_currency: Quote currency code
+      silver_quote_on: Quote date
+      silver_quote_source: Quote source
+      purpose: Asset purpose
+      ownership_status: Beneficial ownership
+      ownership_share: Ownership share
+      entrusted_amount: Entrusted amount within your share
+      prohibited_remaining_amount: Prohibited funds remaining within your share
+      other_approved_exclusion_amount: Other approved exclusions within your share
+      remaining_attributable_principal: Outstanding principal for your share
+      eligible_principal: Principal you propose deducting
+      evidence_reference: Principal evidence reference
+    capacity:
+      unknown: Unknown
+      confirmed_eligible: Confirmed eligible
+      confirmed_not_eligible: Confirmed ineligible
+    continuity:
+      unknown: Unknown
+      confirmed_no_depletion: Confirmed no complete depletion
+      confirmed_depletion: Confirmed complete depletion
+    purpose:
+      unknown: Unknown
+      owned_savings: Cash and savings
+      personal_use: Personal use
+      rental: Rental
+      operating: Operating asset
+      trade: Held for resale
+    ownership:
+      unknown: Unknown
+      confirmed: Entirely mine
+      third_party: Belongs to others
+      joint_confirmed: Jointly owned with a confirmed share
+    components:
+      cash: Cash
+      asset_value: Asset value
+      holdings: Investment holdings
+      debt: Debt balance
+    treatments:
+      included: Included
+      excluded: Excluded
+      review: Review required
+    status:
+      needs_review: Needs review
+      eligible: Eligible at anniversary
+      below_nisab: Below Nisab
+      hawl_in_progress: Hawl in progress
+      not_eligible: Ineligible for this period
+    rules:
+      cash: The assessment starts with dated closing cash, applies your confirmed ownership share, and removes confirmed exclusions within that share. Closing balances already reflect income and transfers.
+      hawl: This Hanafi method compares qualifying wealth at the start and lunar anniversary. A temporary dip below Nisab can leave the Hawl intact. Complete depletion interrupts it.
+      threshold: When the supported conditions are met, the monetary rate is 2.5% of the entire qualifying net amount. Nisab is used for the eligibility comparison.
+      debt: A deduction requires dated evidence of qualifying outstanding principal and an approved debt treatment.
+      live: Estimates follow synchronized financial history. Payments and confirmed past obligations are outside this assessment.
+    reasons:
+      cash_included: Confirmed qualifying cash.
+      personal_use_excluded: Confirmed personal-use asset.
+      rental_asset_excluded: Confirmed rental asset. Retained rent is assessed through cash balances.
+      operating_asset_excluded: Confirmed operating asset.
+      third_party_excluded: Confirmed ownership by someone else.
+      owned_exclusion_applied: Confirmed exclusions were removed from your share.
+      ownership_unknown: Confirm beneficial ownership as of this date.
+      purpose_unknown: Confirm the asset’s purpose as of this date.
+      policy_unapproved: The Hanafi policy for a complete estimate is awaiting approval.
+      capacity_unknown: Confirm personal eligibility on both dates.
+      capacity_not_eligible: Confirmed personal ineligibility for this period.
+      hawl_unknown: Confirm your lunar dates and whether the wealth was fully depleted.
+      hawl_in_progress: The lunar anniversary is ahead. This assessment uses the selected date.
+      continuity_contradicted: Dated confirmations disagree about the Hawl or its continuity.
+      complete_depletion: Confirmed complete depletion interrupted this Hawl.
+      nisab_not_met: Qualifying net wealth fell below Nisab at a required endpoint.
+      threshold_missing: A usable policy threshold is required for each endpoint. Check both dated quotes and their currencies.
+      debt_policy_unapproved: A matching approved debt treatment is required.
+      debt_unverified: Confirm the debt inventory and any outstanding principal.
+      debt_already_settled: The verified closing debt balance is zero.
+      duplicate_component: The same account component appeared more than once.
+      duplicate_obligation: The same obligation appeared more than once.
+      invalid_input: The dated source and the submitted facts require review.
+      missing_balance: Sure has no exact dated balance in the account’s currency.
+      historical_coverage_missing: Confirm the dated facts and the completeness of your wealth inventory at both endpoints.
+      fx_missing: The exact-date reporting currency rate is missing.
+      fx_stale: The available stored exchange rate is older than the valuation date.
+      fx_future: The available stored exchange rate is dated after the valuation date.
+      fx_invalid: The stored exchange rate or source currency is invalid.
+      source_quality_unverified: Sure cannot verify the closing amount from the available source evidence.
+      upstream_fx_gap: A source conversion may affect the balance. Its materialization evidence is incomplete.
+      holding_observation_stale: Cash separation could not be verified against dated holdings.
+      anchor_date_mismatch: The provider anchor does not verify this exact historical date.
+      sync_pending: An account synchronization is in progress.
+      sync_failed: An account synchronization failed.
+      sync_stale: The source needs a fresh synchronization.
+      source_changed: Financial data, access, or confirmations changed while the assessment was loading. Refresh the selected date.
+      category_unsupported: This category requires separate review.

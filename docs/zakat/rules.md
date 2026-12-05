@@ -1,0 +1,15 @@
+# Implemented Hanafi cash rules
+
+| Rule | Behavior in Sure | Supplied research |
+| --- | --- | --- |
+| Cash and ownership | Exact dated closing cash is multiplied by the confirmed beneficial share. Confirmed attributable entrusted and remaining prohibited funds are removed once. Unapproved exclusions require review. | [Cash and bank accounts](research/zakat_hanafi_en.md#1-cash--bank-accounts) |
+| Lunar Hawl | The calculator checks a confirmed 354- or 355-day lunar period, personal eligibility, continuity and separate endpoints. A confirmed interruption through complete depletion ends eligibility for that period. A temporary dip alone preserves an otherwise eligible Hawl. | [Nisab and Hawl](research/zakat_hanafi_en.md#2-nisab--hawl) |
+| Monetary threshold and rate | Once a policy is approved, each endpoint uses the policy’s metal weight and dated quote in the assessment currency. The rate is exactly 2.5% of the qualifying net base. The Nisab is used for the eligibility comparison. | [Nisab and Hawl](research/zakat_hanafi_en.md#2-nisab--hawl) |
+| Asset purpose | Confirmed personal-use, rental, and operating assets in supported source types are excluded from asset value. Retained rent and other income are already in their cash balances. | [Properties and vehicles](research/zakat_hanafi_en.md#4-properties--vehicles), [Newly acquired wealth](research/zakat_hanafi_en.md#5-newly-acquired-wealth-new-income) |
+| Debts | The calculator can deduct substantiated, dated, already-attributable qualifying principal under a matching approved policy. One Sure liability account represents one candidate obligation. A positive native liability total remains in review until a reliable dated principal source can substantiate the deduction. | [Debts and loans](research/zakat_hanafi_en.md#6-debts--loans-liabilities--receivables) |
+
+## Decisions required to enable complete estimates
+
+The production policy registry is empty. The dashboard can display an informational threshold using the proposed **595 grams of silver** and the user’s exact-date price. A complete assessment needs a recorded approval covering the fiat basis and weight, quote and currency evidence, monetary grouping and essential-needs treatment, the confirmed lunar calendar and endpoint method, and display rounding. Qualifying debt treatment also needs an approved scope covering near-term and long-term obligations, substantiated principal, and allocation to the monetary group. Record the approver, date, sources and version using the existing decision record. [Decision register](to-be/DECISIONS.md)
+
+The current implementation sends unsupported holdings, crypto, trade assets, receivables, crops and livestock to review. Investment cash needs credible separation and source evidence. Dates with missing history, uncertain source conversion or incomplete dates and confirmations stay in review. The user’s continuity confirmation describes the Hawl. Automatic daily discovery and previously assessed obligations are outside the preview. [Hanafi research](research/zakat_hanafi_en.md)

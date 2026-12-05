@@ -1,0 +1,29 @@
+<%# locals: (settings:, date:, revision:) %>
+<%= styled_form_with model: settings, scope: :zakat, url: zakat_profile_path, method: :patch,
+      class: "space-y-5 rounded-xl bg-container p-4 shadow-border-xs", html: { autocomplete: "off" } do |form| %>
+  <%= form.hidden_field :as_of, value: date %>
+  <%= form.hidden_field :revision, value: revision %>
+  <div class="grid gap-3 sm:grid-cols-2">
+    <%= form.text_field :currency, label: t("zakat.fields.currency"), maxlength: 3, required: true %>
+    <%= form.select :capacity_status, Zakat::Contract::CAPACITY.map { |value| [t("zakat.capacity.#{value}"), value] }, label: t("zakat.fields.capacity_status") %>
+    <%= form.date_field :hawl_start_on, label: t("zakat.fields.hawl_start_on"), max: date %>
+    <%= form.date_field :lunar_anniversary_on, label: t("zakat.fields.lunar_anniversary_on") %>
+    <%= form.select :continuity_status, Zakat::Contract::CONTINUITY.map { |value| [t("zakat.continuity.#{value}"), value] }, label: t("zakat.fields.continuity_status") %>
+    <% choices = [[t("zakat.forms.unknown"), ""], [t("zakat.forms.yes"), true], [t("zakat.forms.no"), false]] %>
+    <%= form.select :inventory_complete, choices, label: t("zakat.fields.inventory_complete") %>
+    <%= form.select :no_other_qualifying_debts, choices, label: t("zakat.fields.no_other_qualifying_debts") %>
+  </div>
+  <p class="text-sm text-secondary"><%= t("zakat.forms.hawl_help") %></p>
+
+  <fieldset class="space-y-2">
+    <legend class="font-medium text-primary"><%= t("zakat.forms.silver_quote") %></legend>
+    <p class="text-sm text-secondary"><%= t("zakat.forms.quote_help") %></p>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <%= form.number_field :silver_price_per_gram, label: t("zakat.fields.silver_price_per_gram"), step: "any", min: 0 %>
+      <%= form.text_field :silver_quote_currency, label: t("zakat.fields.silver_quote_currency"), maxlength: 3 %>
+      <%= form.date_field :silver_quote_on, label: t("zakat.fields.silver_quote_on"), max: date %>
+      <%= form.text_field :silver_quote_source, label: t("zakat.fields.silver_quote_source"), maxlength: 255 %>
+    </div>
+  </fieldset>
+  <%= render DS::Button.new(text: t("zakat.forms.save"), type: "submit") %>
+<% end %>

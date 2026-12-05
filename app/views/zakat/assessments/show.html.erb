@@ -1,0 +1,112 @@
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+<% changed = @assessment.changed? %>
+
+<div class="mx-auto max-w-5xl space-y-6 p-4 md:p-6">
+  <header class="flex flex-wrap items-start justify-between gap-4">
+    <div class="space-y-1">
+      <div class="flex items-center gap-2">
+        <h1 class="text-2xl font-semibold text-primary"><%= t("zakat.dashboard.title") %></h1>
+        <%= render DS::Pill.new(label: t("zakat.dashboard.preview")) %>
+      </div>
+      <p class="text-sm text-secondary"><%= t("zakat.dashboard.description") %></p>
+    </div>
+    <% unless Current.user.guest? %>
+      <%= render DS::Link.new(text: t("zakat.dashboard.settings"), href: edit_zakat_profile_path(date: @date), variant: "secondary", icon: "settings") %>
+    <% end %>
+  </header>
+
+  <section class="space-y-4 rounded-xl bg-container p-4 shadow-border-xs">
+    <%= styled_form_with url: zakat_assessment_path, method: :get, class: "flex flex-wrap items-end gap-3" do |form| %>
+      <%= form.date_field :date, label: t("zakat.fields.as_of"), value: @date, max: Date.current, required: true %>
+      <%= render DS::Button.new(text: t("zakat.dashboard.view_or_refresh"), type: "submit", variant: "secondary", icon: "refresh-cw") %>
+    <% end %>
+
+    <% if changed %>
+      <%= render DS::Alert.new(message: t("zakat.reasons.source_changed"), variant: :warning, live: :polite) %>
+    <% else %>
+      <% result = @assessment.result %>
+      <p class="text-sm text-secondary">
+        <%= t("zakat.dashboard.valuation_on", date: l(result.assessment_date, format: :long), currency: result.currency) %>
+        <% if result.anniversary %>
+          <%= t("zakat.dashboard.anniversary_on", date: l(result.anniversary, format: :long)) %>
+        <% end %>
+      </p>
+
+      <% if result.sync_state.state.in?(%i[updating failed stale]) %>
+        <%= render DS::Alert.new(message: t("zakat.sync.#{result.sync_state.state}"), variant: :warning, live: :polite) %>
+      <% end %>
+
+      <% unless @assessment.settings_confirmed? %>
+        <%= render DS::Alert.new(message: t("zakat.dashboard.setup_needed"), variant: :info) %>
+      <% end %>
+
+      <div class="space-y-3" aria-live="polite">
+        <%= render DS::Pill.new(label: t("zakat.status.#{result.eligibility_status}"), tone: result.completeness == :complete ? :violet : :amber) %>
+        <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <% { supported_subtotal: result.supported_subtotal, eligible_deductions: result.eligible_deductions,
+               net_zakatable: result.net_zakatable, estimated_amount: result.estimated_amount }.each do |key, amount| %>
+            <div class="min-w-0 space-y-1">
+              <dt class="text-sm text-secondary"><%= t("zakat.dashboard.#{key}") %></dt>
+              <dd class="break-words text-lg font-semibold tabular-nums text-primary privacy-sensitive"><%= @assessment.format_money(amount) %></dd>
+            </div>
+          <% end %>
+        </dl>
+      </div>
+
+      <% if result.reason_codes.any? %>
+        <ul class="list-disc space-y-1 ps-5 text-sm text-secondary">
+          <% result.reason_codes.each do |reason| %>
+            <li><%= t("zakat.reasons.#{reason}") %></li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% end %>
+  </section>
+
+  <% unless changed %>
+    <% start_threshold, end_threshold = @assessment.threshold_amounts %>
+    <section aria-labelledby="zakat-nisab" class="space-y-3 rounded-xl bg-container p-4 shadow-border-xs">
+      <h2 id="zakat-nisab" class="text-lg font-semibold text-primary"><%= t("zakat.dashboard.nisab") %></h2>
+      <p class="text-sm text-secondary"><%= t(@assessment.input.policy ? "zakat.dashboard.approved_nisab" : "zakat.dashboard.proposed_nisab") %></p>
+      <dl class="grid grid-cols-2 gap-4">
+        <% { start_nisab: start_threshold, end_nisab: end_threshold }.each do |key, amount| %>
+          <div>
+            <dt class="text-sm text-secondary"><%= t("zakat.dashboard.#{key}") %></dt>
+            <dd class="font-medium text-primary"><%= @assessment.format_money(amount) %></dd>
+          </div>
+        <% end %>
+      </dl>
+      <% if @assessment.input.eligibility.hawl_start && !Current.user.guest? %>
+        <%= render DS::Link.new(text: t("zakat.dashboard.start_settings"), href: edit_zakat_profile_path(date: @assessment.input.eligibility.hawl_start), variant: "secondary") %>
+      <% end %>
+      <% if @assessment.result.assessment_date != @date && !Current.user.guest? %>
+        <%= render DS::Link.new(text: t("zakat.dashboard.end_settings"), href: edit_zakat_profile_path(date: @assessment.result.assessment_date), variant: "secondary") %>
+      <% end %>
+    </section>
+
+    <%= render "breakdown", assessment: @assessment %>
+
+    <% unless Current.user.guest? || @assessment.reviewable_accounts.empty? %>
+      <section aria-labelledby="zakat-review" class="space-y-3">
+        <h2 id="zakat-review" class="text-lg font-semibold text-primary"><%= t("zakat.dashboard.review_accounts") %></h2>
+        <p class="text-sm text-secondary"><%= t("zakat.dashboard.review_date", date: l(@assessment.result.assessment_date, format: :long)) %></p>
+        <% @assessment.reviewable_accounts.each do |account| %>
+          <%= render DS::Disclosure.new(title: account.name, align: "left") do %>
+            <%= render(@assessment.debt?(account) ? "zakat/debt_inputs/form" : "zakat/asset_inputs/form",
+                       account: account, annotation: @assessment.annotation(account), assessment: @assessment) %>
+          <% end %>
+        <% end %>
+      </section>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Disclosure.new(title: t("zakat.dashboard.rules"), align: "left") do %>
+    <ul class="list-disc space-y-2 ps-5 text-sm text-secondary">
+      <% %i[cash hawl threshold debt live].each do |rule| %>
+        <li><%= t("zakat.rules.#{rule}") %></li>
+      <% end %>
+    </ul>
+  <% end %>
+</div>

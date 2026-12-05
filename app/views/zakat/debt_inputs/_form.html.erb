@@ -1,0 +1,14 @@
+<%# locals: (account:, annotation:, assessment:) %>
+<%= styled_form_with model: annotation, scope: :zakat, namespace: account.id, url: zakat_debt_input_path(account),
+      method: :patch, class: "space-y-3 p-3", html: { autocomplete: "off" } do |form| %>
+  <%= form.hidden_field :as_of, value: assessment.result.assessment_date %>
+  <%= form.hidden_field :revision, value: assessment.result.input_revision %>
+  <div class="grid gap-3 sm:grid-cols-2">
+    <%= form.number_field :ownership_share, label: t("zakat.fields.ownership_share"), min: 0, max: 1, step: "0.00000001", help_text: t("zakat.forms.share_help") %>
+    <%= form.number_field :remaining_attributable_principal, label: t("zakat.fields.remaining_attributable_principal"), min: 0, step: "0.0001" %>
+    <%= form.number_field :eligible_principal, label: t("zakat.fields.eligible_principal"), min: 0, step: "0.0001" %>
+    <%= form.text_field :evidence_reference, label: t("zakat.fields.evidence_reference"), maxlength: 255 %>
+  </div>
+  <p class="text-sm text-secondary"><%= t("zakat.forms.debt_help", currency: account.currency) %></p>
+  <%= render DS::Button.new(text: t("zakat.forms.save"), type: "submit") %>
+<% end %>

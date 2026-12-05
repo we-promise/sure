@@ -1,0 +1,12 @@
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<div class="mx-auto max-w-3xl space-y-5 p-4 md:p-6">
+  <%= render DS::Link.new(text: t("zakat.dashboard.title"), href: zakat_assessment_path(date: @date), variant: "secondary", icon: "arrow-left") %>
+  <header class="space-y-1">
+    <h1 class="text-2xl font-semibold text-primary"><%= t("zakat.dashboard.settings") %></h1>
+    <p class="text-sm text-secondary"><%= t("zakat.forms.settings_for", date: l(@date, format: :long)) %></p>
+  </header>
+  <%= render "form", settings: @settings, date: @date, revision: @revision %>
+</div>

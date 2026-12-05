@@ -1,0 +1,20 @@
+<%# locals: (account:, annotation:, assessment:) %>
+<%= styled_form_with model: annotation, scope: :zakat, namespace: account.id, url: zakat_asset_input_path(account),
+      method: :patch, class: "space-y-3 p-3", html: { autocomplete: "off" } do |form| %>
+  <%= form.hidden_field :as_of, value: assessment.result.assessment_date %>
+  <%= form.hidden_field :revision, value: assessment.result.input_revision %>
+  <div class="grid gap-3 sm:grid-cols-2">
+    <%= form.select :purpose, assessment.purposes(account).map { |value| [t("zakat.purpose.#{value}"), value] }, label: t("zakat.fields.purpose") %>
+    <%= form.select :ownership_status, Zakat::Contract::OWNERSHIP.map { |value| [t("zakat.ownership.#{value}"), value] }, label: t("zakat.fields.ownership_status") %>
+    <%= form.number_field :ownership_share, label: t("zakat.fields.ownership_share"), min: 0, max: 1, step: "0.00000001", help_text: t("zakat.forms.share_help") %>
+    <% if assessment.purposes(account).include?("owned_savings") %>
+      <% Zakat::Contract::EXCLUSIONS.each_value do |field| %>
+        <%= form.number_field field, label: t("zakat.fields.#{field}"), min: 0, step: "0.0001" %>
+      <% end %>
+    <% end %>
+  </div>
+  <% if assessment.purposes(account).include?("owned_savings") %>
+    <p class="text-sm text-secondary"><%= t("zakat.forms.exclusions_help", currency: account.currency) %></p>
+  <% end %>
+  <%= render DS::Button.new(text: t("zakat.forms.save"), type: "submit") %>
+<% end %>

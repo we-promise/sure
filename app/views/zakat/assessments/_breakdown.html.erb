@@ -1,0 +1,35 @@
+<%# locals: (assessment:) %>
+<section aria-labelledby="zakat-breakdown" class="space-y-3">
+  <h2 id="zakat-breakdown" class="text-lg font-semibold text-primary"><%= t("zakat.dashboard.breakdown") %></h2>
+  <% if assessment.rows.empty? %>
+    <%= render DS::Alert.new(message: t("zakat.dashboard.no_accounts"), variant: :info) %>
+  <% else %>
+    <% if assessment.result.supported_subtotal.nil? %>
+      <p class="text-sm text-secondary"><%= t("zakat.dashboard.no_supported_cash") %></p>
+    <% end %>
+    <%= render DS::Table.new(rows: assessment.rows, label: t("zakat.dashboard.breakdown")) do |table| %>
+      <% table.with_column(t("zakat.dashboard.account")) do |row| %>
+        <div class="font-medium text-primary"><%= assessment.account_name(row) %></div>
+        <div class="text-xs text-secondary"><%= t("zakat.components.#{row.component_key}") %></div>
+      <% end %>
+      <% table.with_column(t("zakat.dashboard.closing_balance"), numeric: true, class: "privacy-sensitive") do |row| %>
+        <%= assessment.format_money(row.source_amount, row.original_currency) %>
+      <% end %>
+      <% table.with_column(t("zakat.fields.ownership_share"), numeric: true, class: "privacy-sensitive") do |row| %>
+        <%= row.ownership_share ? number_to_percentage(row.ownership_share * 100, precision: 6, strip_insignificant_zeros: true) : t("zakat.dashboard.unavailable") %>
+      <% end %>
+      <% table.with_column(t("zakat.dashboard.contribution"), numeric: true, class: "privacy-sensitive") do |row| %>
+        <%= assessment.format_money(row.included_amount) %>
+      <% end %>
+      <% table.with_column(t("zakat.dashboard.treatment")) do |row| %>
+        <%= render DS::Pill.new(label: t("zakat.treatments.#{row.treatment}"), tone: row.treatment == :review ? :amber : :gray) %>
+        <% row.reason_codes.each do |reason| %>
+          <p class="mt-1 text-xs text-secondary"><%= t("zakat.reasons.#{reason}") %></p>
+        <% end %>
+        <% if row.fx.validation == :valid && row.fx.kind == :stored %>
+          <p class="mt-1 text-xs text-secondary"><%= t("zakat.dashboard.fx_date", date: l(row.fx.quoted_on, format: :long)) %></p>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</section>
