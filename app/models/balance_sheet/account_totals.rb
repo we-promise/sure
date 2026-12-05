@@ -150,6 +150,13 @@ class BalanceSheet::AccountTotals
         # of 50 minus a later 27.02.
         return account.balance if account.linked?
 
+        # An amortizing loan: the replay knows how much of each installment was
+        # interest, so the debt is the origination amount plus the principal that
+        # actually moved — summing the installments treats interest as repaid.
+        if (principal = loan_principal_net(account))
+          return account.opening_anchor_balance.to_d + principal
+        end
+
         # An anchor states what was owed *on its date*, not what is owed now. An
         # opening anchor is where the history starts, so the entries after it are
         # exactly what it does not contain: a loan imported with 120 000 of
@@ -291,8 +298,9 @@ class BalanceSheet::AccountTotals
       scope
         .joins("LEFT JOIN transactions ON transactions.id = entries.entryable_id " \
                "AND entries.entryable_type = 'Transaction'")
-        # A scheduled booking is not part of the balance until its date arrives,
-        # the same rule `Balance::SyncCache` follows.
+        # A scheduled or pending booking is not part of the balance yet, the same
+        # rule `Balance::SyncCache` follows.
+        .excluding_pending
         .excluding_scheduled
         .excluding_split_parents
         .pluck("entries.account_id", "entries.date", "entries.amount", "entries.currency",
@@ -301,6 +309,24 @@ class BalanceSheet::AccountTotals
 
     def accounts_by_id
       @accounts_by_id ||= accounts.map { |account| [ account.id, account ] }.to_h
+    end
+
+    # How much principal an amortizing loan has repaid, from the same replay its
+    # balance history uses; nil when that replay does not apply (not amortizable,
+    # or an opening anchor that is not the origination).
+    def loan_principal_net(account)
+      @loan_principal_net ||= {}
+      return @loan_principal_net[account.id] if @loan_principal_net.key?(account.id)
+
+      @loan_principal_net[account.id] = begin
+        if account.accountable_type == "Loan" && account.loan
+          sync_cache = Balance::SyncCache.new(account, report_missing_rates: false)
+          payments = Loan::PrincipalPayments.for(account.loan, entries: sync_cache.entries)
+          if payments
+            payments.changes.values.sum(BigDecimal(0)) { |change| change.net.to_d }
+          end
+        end
+      end
     end
 
     # An amount in the account's own currency, at the rate the transaction stored

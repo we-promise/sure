@@ -2,6 +2,7 @@ require "test_helper"
 
 class BalanceSheetTest < ActiveSupport::TestCase
   include BalanceTestHelper
+  include LedgerTestingHelper
 
   setup do
     @family = families(:empty)
@@ -452,6 +453,34 @@ class BalanceSheetTest < ActiveSupport::TestCase
     sheet = BalanceSheet.new(@family.reload)
 
     assert_equal BigDecimal("880"), sheet.liabilities.total.to_d
+  end
+
+  # A booking the provider reports as pending is not part of the balance until it
+  # posts, the same rule the account's own history follows.
+  test "a pending booking does not change a liability" do
+    card = create_account(name: "Kreditkarte", balance: 500, accountable: CreditCard.new)
+    card.entries.create!(
+      entryable: Transaction.new(extra: { "plaid" => { "pending" => true } }),
+      date: Date.current, amount: 250, currency: card.currency, name: "Pending charge"
+    )
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("500"), sheet.liabilities.total.to_d
+  end
+
+  # An amortizing loan's installment is not all principal. Summing the raw
+  # amounts treated the interest as repaid debt: a 20 000 loan after a 2 000
+  # installment at 12 % owes 18 200, not 18 000.
+  test "an amortizing loan's balance sheet debt follows its principal, not the installments" do
+    create_loan_account(entries: [
+      { type: "opening_anchor", date: Date.new(2026, 1, 1), balance: 20_000 },
+      { type: "transaction", date: Date.new(2026, 2, 1), amount: -2_000 }
+    ])
+
+    sheet = BalanceSheet.new(@family.reload)
+
+    assert_equal BigDecimal("18200"), sheet.liabilities.total.to_d
   end
 
   test "sorts accounts in the user's manual order, new accounts last alphabetically" do
