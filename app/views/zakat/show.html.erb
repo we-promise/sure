@@ -1,17 +1,29 @@
 <%= content_for :page_title, t(".title") %>
-<%= content_for :page_actions do %>
-  <%= render DS::SegmentedControl.new(aria_label: t(".madhab_toggle")) do |control| %>
-    <% Zakat::Profile::MADHABS.each do |madhab| %>
-      <% control.with_segment(t(".madhabs.#{madhab}"), href: zakat_path(madhab: madhab), active: @result.madhab.to_s == madhab) %>
-    <% end %>
-  <% end %>
-  <%= render DS::Link.new(text: t("zakat.questions.show.title"), href: zakat_question_path, variant: :outline, icon: "message-circle-question") %>
-  <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :outline, icon: "settings-2") %>
-  <%= render DS::Link.new(text: t("zakat.language.switch_to_#{zakat_other_language}"), href: zakat_path(lang: zakat_other_language, madhab: @madhab),
-                          variant: :ghost, icon: "languages") %>
-<% end %>
 
 <div class="space-y-6 pb-12" dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="text-xl font-medium text-primary"><%= t(".title") %></h1>
+    <div class="flex flex-wrap items-center gap-2">
+      <%= render DS::SegmentedControl.new(aria_label: t(".madhab_toggle")) do |control| %>
+        <% Zakat::Profile::MADHABS.each do |madhab| %>
+          <% control.with_segment(t(".madhabs.#{madhab}"), href: zakat_path(madhab: madhab), active: @result.madhab.to_s == madhab) %>
+        <% end %>
+      <% end %>
+      <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :outline, icon: "settings-2") %>
+      <%= render DS::Link.new(text: t("zakat.language.switch_to_#{zakat_other_language}"), href: zakat_path(lang: zakat_other_language, madhab: @madhab),
+                              variant: :ghost, icon: "languages") %>
+    </div>
+  </div>
+
+  <%= render DS::Card.new(id: "zakat_ask") do %>
+    <%= styled_form_with url: zakat_question_path, method: :get, class: "flex flex-wrap items-end gap-3" do |form| %>
+      <div class="min-w-0 flex-1">
+        <%= form.text_field :q, label: t("zakat.questions.show.title"), placeholder: t("zakat.questions.show.placeholder") %>
+      </div>
+      <%= render DS::Button.new(text: t("zakat.questions.show.ask"), type: "submit", variant: :primary, icon: "message-circle-question") %>
+    <% end %>
+  <% end %>
+
   <% if @madhab && @profile&.madhab != @madhab %>
     <%= render DS::Alert.new(message: t(".preview_notice", madhab: t(".madhabs.#{@madhab}")), variant: :info) %>
   <% end %>
@@ -93,6 +105,7 @@
   <% end %>
 
   <div class="flex flex-wrap gap-2">
+    <%= render DS::Link.new(text: t("zakat.questions.show.title"), href: zakat_question_path, variant: :ghost, icon: "message-circle-question") %>
     <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :ghost, icon: "coins") %>
     <%= render DS::Link.new(text: t(".payments"), href: zakat_payments_path, variant: :ghost, icon: "hand-coins") %>
     <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :ghost, icon: "settings-2") %>
