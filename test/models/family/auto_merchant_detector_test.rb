@@ -212,19 +212,17 @@ class Family::AutoMerchantDetectorTest < ActiveSupport::TestCase
     entry = create_transaction(account: @account, name: "GAS 77", merchant: merchant)
     txn = entry.transaction
 
-    provider_response = provider_success_response([
-      AutoDetectedMerchant.new(transaction_id: txn.id, business_name: "Gas Station", business_url: "gasstation.example")
-    ])
-    @llm_provider.expects(:auto_detect_merchants).returns(provider_response).once
-
     detector = Family::AutoMerchantDetector.new(@family, transaction_ids: [ txn.id ])
+    detector.ai_generation
     # The user categorizes the transaction after the detector loaded it.
     detector.expects(:enhance_provider_merchant).with { |*|
       user_entry = Entry.find(entry.id)
       user_entry.save_and_lock_attributes { user_entry.transaction.update(category: categories(:food_and_drink)) }
     }.returns(true)
 
-    detector.auto_detect
+    detector.apply_ai(Ai::Result.new(value: { merchants: [
+      { transaction_id: txn.id, business_name: "Gas Station", business_url: "gasstation.example" }
+    ] }))
 
     txn.reload
     assert txn.locked?(:merchant_id)
