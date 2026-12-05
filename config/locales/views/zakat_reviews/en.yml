@@ -11,6 +11,8 @@
       "quote_source": "Source of metal prices on that date",
       "accounts": "Cash and property",
       "account_help": "Select the accounts you owned on that date. Classify collected rent once, either in cash or in a separate rent account. For trade property, verify Sure’s value against its sale price on that date.",
+      "brokerage_cash": "Withdrawable cash in a trading account",
+      "brokerage_confirmation": "The closing cash balance matches my brokerage statement for this date. The cash was available to withdraw, and my declared share was mine. I entered the amount without a completed hawl, or zero if there was none.",
       "skip": "Outside this review",
       "unsure": "I need to check",
       "treatment": "Use on the assessment date",
@@ -61,6 +63,8 @@
         "rental": "Rental property principal"
       },
       "issues": {
+        "brokerage_availability": "Confirm that the closing cash balance for %{account} was available to withdraw and that you owned the share you entered.",
+        "brokerage_hawl": "Enter the portion of your cash share in %{account} without a completed hawl, or enter zero if there was none.",
         "purpose": "Choose a supported purpose or review the treatment of %{account}.",
         "quote": "Enter the source of the dated metal quote.",
         "gold_quote": "A gold price is required. Refresh today’s prices or enter the dealer’s buying price for your assessment date.",

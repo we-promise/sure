@@ -28,6 +28,55 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 225, review.reload.snapshot.fetch("total").to_d
   end
 
+  test "pools the dated brokerage cash with bank cash and ignores securities values" do
+    brokerage = accounts(:investment)
+    @balance.update!(start_cash_balance: 8000, balance: 8000)
+    brokerage_balance = brokerage.balances.create!(date: @date, currency: "USD", balance: 11000,
+      start_cash_balance: 1000, start_non_cash_balance: 10000)
+    @params[:accounts][brokerage.id] = { kind: "cash", share: "100", recent: "0", cash_available: "1" }
+
+    get new_zakat_review_path, params: { locale: :ar }
+    assert_response :success
+    assert_select "select[name=?]", "accounts[#{brokerage.id}][kind]" do
+      assert_select "option[value=cash]", text: I18n.t("zakat.brokerage_cash", locale: :ar)
+    end
+
+    assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    review = ZakatReview.find_by!(user: @user)
+    assert_equal 225, review.snapshot.fetch("total").to_d
+    assert_equal 1000, review.snapshot.fetch("balances").fetch(brokerage.id).to_d
+
+    brokerage_balance.update!(start_non_cash_balance: 12000, balance: 13000)
+    get zakat_review_path(review)
+    assert_response :success
+    assert_select "h2", text: I18n.t("zakat.provisional"), count: 0
+
+    brokerage_balance.update!(start_cash_balance: 400, balance: 12400)
+    get zakat_review_path(review)
+    assert_response :success
+    assert_select "h2", text: I18n.t("zakat.provisional")
+    assert_equal 225, review.reload.snapshot.fetch("total").to_d
+
+    get new_zakat_review_path, params: { from: review.id }
+    assert_response :success
+    assert_select "input[type=checkbox][name=?][checked]", "accounts[#{brokerage.id}][cash_available]", count: 0
+  end
+
+  test "requires confirmation of brokerage cash availability and the amount without a hawl" do
+    brokerage = accounts(:investment)
+    brokerage.balances.create!(date: @date, currency: "USD", balance: 1000, start_cash_balance: 1000)
+    @params[:accounts][brokerage.id] = { kind: "cash", share: "100" }
+
+    assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("zakat.issues.brokerage_availability", account: brokerage.name)
+    assert_includes response.body, I18n.t("zakat.issues.brokerage_hawl", account: brokerage.name)
+
+    @params[:accounts][brokerage.id].merge!(cash_available: "1", recent: "1000")
+    assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_equal 225, ZakatReview.find_by!(user: @user).snapshot.fetch("total").to_d
+  end
+
   test "incomplete hawl and missing balance never save a zero estimate" do
     @params[:review][:confirmed] = "0"
     assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
@@ -40,7 +89,11 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
 
   test "loads localized live prices and saves the signed prices shown in the form" do
     @user.family.update!(currency: "USD")
-    @balance.update!(date: Date.current)
+    @balance.update!(date: Date.current, start_cash_balance: 8000, balance: 8000)
+    brokerage = accounts(:investment)
+    brokerage.balances.create!(date: Date.current, currency: "USD", balance: 11000,
+      start_cash_balance: 1000, start_non_cash_balance: 10000)
+    @params[:accounts][brokerage.id] = { kind: "cash", share: "100", recent: "0", cash_available: "1" }
     @params[:assessment_date] = Date.current.iso8601
     stub_request(:get, ZakatReview::MetalQuote::FEED_URL).to_return(body: {
       unit: "USD per troy ounce", updated: Time.current.iso8601,

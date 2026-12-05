@@ -31,6 +31,11 @@ class ZakatReview::Report
     # Include balance history in the confirmation. Equal closing balances can conceal a past dip.
     history = Balance.where(account_id: accounts.map(&:id), date: (review.assessment_date - 355)..review.assessment_date)
       .order(:account_id, :date, :currency).pluck(:account_id, :date, :currency, :end_balance, :end_cash_balance)
+    # Changes in securities prices do not change the history of brokerage cash.
+    investment_ids = accounts.select(&:investment?).map(&:id).to_set
+    history.map! do |account_id, date, currency, total, cash|
+      [ account_id, date, currency, investment_ids.include?(account_id) ? nil : total, cash ]
+    end
     @revision = Digest::SHA256.hexdigest([ rows.map { |row| row.except(:name) }, history ].to_json)
   rescue InvalidAmount
     issue(:numbers)
@@ -81,15 +86,16 @@ class ZakatReview::Report
 
     def add_account(account, input)
       kind = input["kind"]
-      allowed = case account.accountable_type
-      when "Property" then %w[home rental trade]
-      when "Depository" then %w[cash rent]
-      else []
-      end
+      allowed = ZakatReview::ACCOUNT_TREATMENTS.fetch(account.accountable_type, [])
       return issue(:purpose, account.name) unless allowed.include?(kind)
       row = { id: account.id, name: account.name, kind: kind, currency: account.currency }
       @rows << row
       return if %w[home rental].include?(kind)
+
+      if account.investment?
+        issue(:brokerage_availability, account.name) unless input["cash_available"] == "1"
+        issue(:brokerage_hawl, account.name) if input["recent"].blank?
+      end
 
       latest = account.latest_sync_record
       if latest && (!latest.completed? || latest.error.present? || latest.children.where.not(error: nil).exists?)

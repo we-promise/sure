@@ -4,8 +4,10 @@ module ZakatReviewsHelper
   end
 
   def zakat_kinds(account)
-    types = account.accountable_type == "Property" ? %w[home rental trade] : %w[cash rent]
-    [ [ t("zakat.skip"), "" ] ] + types.map { |kind| [ t("zakat.sections.#{kind}"), kind ] } +
-      [ [ t("zakat.unsure"), "unknown" ] ]
+    treatments = ZakatReview::ACCOUNT_TREATMENTS.fetch(account.accountable_type).map do |kind|
+      label = account.investment? ? "zakat.brokerage_cash" : "zakat.sections.#{kind}"
+      [ t(label), kind ]
+    end
+    [ [ t("zakat.skip"), "" ], *treatments, [ t("zakat.unsure"), "unknown" ] ]
   end
 end

@@ -44,6 +44,12 @@
               <div class="sm:col-span-2"><%= line.select :kind, zakat_kinds(account), { selected: input["kind"], label: t("zakat.treatment") } %></div>
               <%= line.number_field :share, label: t("zakat.share"), value: input["share"] || (100 if account.owner_id == Current.user.id), step: "any", min: 0, max: 100 %>
               <%= line.number_field :recent, label: t("zakat.recent", currency: account.currency), value: input["recent"], placeholder: "0", min: 0, step: "any" %>
+              <% if account.investment? %>
+                <label class="flex items-start gap-3 text-sm sm:col-span-2">
+                  <%= line.check_box :cash_available, checked: input["cash_available"] == "1", class: "form-field__checkbox mt-1 shrink-0" %>
+                  <span><%= t("zakat.brokerage_confirmation") %></span>
+                </label>
+              <% end %>
             </div>
           <% end %>
         <% end %>

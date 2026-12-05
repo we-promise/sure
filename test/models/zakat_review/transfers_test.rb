@@ -19,6 +19,16 @@ class ZakatReview::TransfersTest < ActiveSupport::TestCase
     assert_empty transfers_on(@date + 1).adjustments
   end
 
+  test "counts cash in transit to a selected brokerage account once" do
+    brokerage = accounts(:investment)
+    @credit.update_column(:account_id, brokerage.id)
+    @answers[brokerage.id] = @answers.delete(@destination.id)
+    @destination = brokerage
+
+    assert_equal({ @source.id => 700 }, transfers_on(@date).adjustments)
+    assert_empty transfers_on(@date + 1).adjustments
+  end
+
   test "removes a duplicate when the credit appears first" do
     @debit.update_column(:date, @date + 1)
     @credit.update_column(:date, @date - 1)
