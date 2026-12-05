@@ -150,7 +150,40 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
         WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
       end
     end
-    assert_equal %w[processing linking], DebugLogEntry.order(:created_at).last(2).map { |log| log.metadata["stage"] }
+    stages = DebugLogEntry.where(source: WiseItem::ProcessLinkedAccountJob.name).map { |log| log.metadata["stage"] }
+    assert_equal %w[linking processing], stages.sort
+  end
+
+  # The account sync's transfer matching must only see linked legs, so the
+  # recalculation waits for the linker even after a processing failure.
+  test "links before it recalculates after a processing failure" do
+    WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
+    order = sequence("link, then recalculate")
+    WiseItem.any_instance.expects(:link_jar_transfers!).once.in_sequence(order)
+    Account.any_instance.expects(:sync_later).once.in_sequence(order)
+
+    WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+  end
+
+  test "retries a deadlock linking the balance's legs" do
+    WiseItem.any_instance.stubs(:link_jar_transfers!).raises(ActiveRecord::Deadlocked)
+
+    assert_no_difference [ "DebugLogEntry.count", -> { @gbp.current_account.syncs.count } ] do
+      assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
+        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+      end
+    end
+  end
+
+  test "retries a deadlock linking the balance's legs after a processing failure" do
+    WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
+    WiseItem.any_instance.stubs(:link_jar_transfers!).raises(ActiveRecord::Deadlocked)
+
+    assert_no_difference -> { @gbp.current_account.syncs.count } do
+      assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
+        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+      end
+    end
   end
 
   # The account sync's transfer matching must not see legs the linker has
