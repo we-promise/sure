@@ -109,6 +109,53 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  test "a commented-out include does not count as Family including the concern" do
+    Dir.mktmpdir do |dir|
+      family_path = File.join(dir, "app/models/family.rb")
+      FileUtils.mkdir_p(File.dirname(family_path))
+      File.write(family_path, "class Family < ApplicationRecord\n  # include AcmeglobalConnectable\nend\n")
+
+      run_generator(dir)
+
+      assert_equal "class Family < ApplicationRecord\n  include AcmeglobalConnectable\n  # include AcmeglobalConnectable\nend\n", generated(dir, "app/models/family.rb")
+    end
+  end
+
+  test "an include counts wherever the concern sits in its list, and a comment does not" do
+    [ "AcmeglobalConnectable", "AcmeglobalConnectable, PlaidConnectable", "PlaidConnectable, AcmeglobalConnectable",
+      "PlaidConnectable, AcmeglobalConnectable, Syncable" ].each do |modules|
+      assert Provider::FamilyGenerator.family_includes?("  include #{modules}\n", "AcmeglobalConnectable"), modules
+    end
+    [ "  # include AcmeglobalConnectable\n", "  include PlaidConnectable # AcmeglobalConnectable\n",
+      "  include IndexaAcmeglobalConnectable\n" ].each do |source|
+      assert_not Provider::FamilyGenerator.family_includes?(source, "AcmeglobalConnectable"), source
+    end
+  end
+
+  # bin/rails sets destination_root to the app root but keeps the working
+  # directory it was run from.
+  test "the generator edits the Family model under its destination root" do
+    Dir.mktmpdir do |dir|
+      Dir.mktmpdir do |elsewhere|
+        FileUtils.mkdir_p(File.join(dir, "app/models"))
+        FileUtils.cp(Rails.root.join("app/models/family.rb"), File.join(dir, "app/models/family.rb"))
+
+        capture_io { Dir.chdir(elsewhere) { Provider::GlobalGenerator.start([ "acmeglobal", "api_key:string:secret" ], destination_root: dir) } }
+
+        assert_includes generated(dir, "app/models/family.rb"), "  include AcmeglobalConnectable\n"
+        assert_empty Dir.children(elsewhere)
+      end
+    end
+  end
+
+  test "without a Family model the summary says to add the include by hand" do
+    Dir.mktmpdir do |dir|
+      output = capture_io { Dir.chdir(dir) { Provider::GlobalGenerator.start([ "acmeglobal", "api_key:string:secret" ], destination_root: dir) } }.first
+
+      assert_includes output, "please add manually: include AcmeglobalConnectable"
+    end
+  end
+
   test "the Family include needs Family's class declaration" do
     assert_nil Provider::FamilyGenerator.include_in_family("module Family\nend\n", "AcmeglobalConnectable")
   end

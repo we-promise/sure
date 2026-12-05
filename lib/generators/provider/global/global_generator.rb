@@ -118,11 +118,14 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
       say "Created Connectable concern: #{connectable_concern_path}", :green
     end
 
-    family_model_path = "app/models/family.rb"
-    return unless File.exist?(family_model_path)
+    connectable_module = "#{class_name}Connectable"
+    family_model_path = File.expand_path("app/models/family.rb", destination_root)
+    unless File.exist?(family_model_path)
+      say "Could not find the Family model, please add manually: include #{connectable_module}", :yellow
+      return
+    end
 
     content = File.read(family_model_path)
-    connectable_module = "#{class_name}Connectable"
 
     if Provider::FamilyGenerator.family_includes?(content, connectable_module)
       say "Family model already includes #{connectable_module}", :skip

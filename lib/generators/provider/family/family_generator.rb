@@ -220,10 +220,11 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     end
   end
 
-  # True when the Family model's source names connectable_module itself, not only
-  # a longer module ending in it (IndexaCapitalConnectable is not CapitalConnectable).
+  # True when an include statement in the Family model's source names
+  # connectable_module itself, anywhere in its list: not a longer module ending in
+  # it (IndexaCapitalConnectable is not CapitalConnectable), nor a comment.
   def self.family_includes?(content, connectable_module)
-    content.match?(/\b#{Regexp.escape(connectable_module)}\b/)
+    content.match?(/^[ \t]*include[ \t]+(?:[\w:]+[ \t]*,[ \t]*)*#{Regexp.escape(connectable_module)}\b/)
   end
 
   # The Family model's source with `include <connectable_module>` on a new line after
