@@ -780,6 +780,19 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     assert_not Provider::FamilyGenerator.panel_declared?(%(  declares_connection key: "gocardless_bank", name: "X", panel: true\n), key: "gocardless")
   end
 
+  test "includes the provider's connectable concern in Family, once" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      2.times { Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model } } }
+
+      assert_equal Rails.root.join(path).read.sub("class Family < ApplicationRecord\n", "\\0  include GocardlessConnectable\n"),
+                   File.read(File.join(dir, path))
+    end
+  end
+
   test "reserved item columns exclude family but include family_id" do
     # family is created by t.references :family as family_id, so a field named family is
     # not a collision and must not be rejected.
