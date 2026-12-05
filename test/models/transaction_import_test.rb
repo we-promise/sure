@@ -264,6 +264,20 @@ class TransactionImportTest < ActiveSupport::TestCase
     assert_equal "Checking Account", row.account
   end
 
+  test "a transaction import still falls back to the balance column" do
+    import = imports(:transaction)
+    import.update!(
+      raw_file_str: "date,Amount,Balance,name\n2024-03-01,,15230.11,Coffee\n",
+      date_col_label: "date",
+      amount_col_label: "Amount",
+      name_col_label: "name",
+      date_format: "%Y-%m-%d"
+    )
+    import.generate_rows_from_csv
+
+    assert_equal "15230.11", import.rows.reload.sole.amount
+  end
+
   test "rejects duplicate normalized CSV headers" do
     import_csv = <<~CSV
       date,date*,amount,name

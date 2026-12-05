@@ -105,6 +105,7 @@ en:
       api_error: "API error: %{message}"
       cancel: Cancel
       configure_name_in_mercury: Cannot import - please configure account name in Mercury
+      credit_accounts_temporarily_unavailable: Mercury credit accounts are temporarily unavailable. Please try again.
       description: Select the accounts you want to link to your %{product_name} account.
       link_accounts: Link selected accounts
       no_accounts_found: No accounts found. Please check your API token configuration.
