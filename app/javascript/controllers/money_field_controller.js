@@ -284,10 +284,9 @@ export default class extends Controller {
             ? this.amountTarget.value
             : undefined;
         if (parsedAmount !== null) {
-          const precision =
-            this.hasPrecisionValue && Number.isInteger(this.precisionValue)
-              ? this.precisionValue
-              : currencyData.default_precision;
+          // The field's own rule, with the new step set above: an unrounded
+          // (step="any") field stays unrounded through a switch.
+          const precision = this.#fieldPrecision();
           this.amountTarget.value = formatAmountForDisplay(parsedAmount, precision, rawValue, {
             precision: typedPrecision,
             delimiter: this.delimiterValue,
@@ -332,12 +331,26 @@ export default class extends Controller {
     if (pasted === null) return;
 
     event.preventDefault();
-    // Rounded on the pasted digits themselves, so the field holds exactly what
-    // it submits and checks against its bounds.
-    this.amountTarget.value =
-      pasted.text === null
-        ? submittedAmountText(pasted.value, precision, text.trim(), read)
-        : decimalOutputText(pasted.text, precision);
+    const input = this.amountTarget;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    const kept = `${input.value.slice(0, start)}${input.value.slice(end)}`;
+    if (kept.trim() !== "") {
+      // Pasted into other text (an expression being typed): inserted at the
+      // caret as a plain number, the way typing it would put it there.
+      const number = pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read);
+      input.setRangeText(this.#withDecimal(number, pasted.decimal), start, end, "end");
+    } else {
+      // Rounded on the pasted digits themselves, so the field holds exactly
+      // what it submits and checks against its bounds, with the decimal point
+      // the amount was pasted with, as a typed comma is kept.
+      input.value = this.#withDecimal(
+        pasted.text === null
+          ? submittedAmountText(pasted.value, precision, text.trim(), read)
+          : decimalOutputText(pasted.text, precision),
+        pasted.decimal,
+      );
+    }
 
     // auto_submit_form listens for "change" on number inputs while validation
     // and the goal form's suggestion listen for "input", and assigning .value
@@ -786,6 +799,10 @@ export default class extends Controller {
   // being truncated to a default or display precision that would drop a
   // sub-cent price to "0.00". step="any" wins over the precision value for that
   // reason.
+  #withDecimal(text, decimal) {
+    return decimal === "," ? text.replace(".", ",") : text;
+  }
+
   #fieldPrecision() {
     if (this.amountTarget.step === "any") return null;
 
