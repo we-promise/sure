@@ -8,7 +8,7 @@ class CreditCard < ApplicationRecord
   }.freeze
 
   StatementSummary = Data.define(
-    :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments,
+    :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
     :estimated_interest, :residual_interest, :daily_rate
   )
@@ -25,6 +25,15 @@ class CreditCard < ApplicationRecord
   validates :day_count_convention, inclusion: { in: DAY_COUNT_BASES.keys }
   validates :credit_limit, numericality: { greater_than_or_equal_to: 0, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
   validates :available_credit, :apr, :annual_fee, numericality: { greater_than: -CREDIT_LIMIT_CEILING, less_than: CREDIT_LIMIT_CEILING }, allow_nil: true
+
+  # How far an uploaded statement's close may fall from the card's fixed
+  # close day and still be that cycle's close. Banks that move the close
+  # with weekends and holidays land within a few days of it.
+  STATEMENT_CLOSE_TOLERANCE_DAYS = 4
+
+  validates :due_days_after_close,
+            numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 60 },
+            allow_nil: true
 
   validates :statement_close_day, :due_day,
             numericality: { only_integer: true, greater_than_or_equal_to: 1, less_than_or_equal_to: 31 },
@@ -86,34 +95,49 @@ class CreditCard < ApplicationRecord
     statement_close_day.present? && account.present?
   end
 
+  # The close of the statement already issued. Each cycle closes on its
+  # fixed day unless an uploaded statement in the card's currency ends within
+  # a few days either side of it, on or before `as_of`; that statement gives
+  # the bank's real close. A statement that closes the next cycle early is
+  # that cycle's close from the day it ends.
   def last_statement_close_date(as_of: Date.current)
     return nil unless statement_cycle_configured?
 
-    close = day_of_month_in(as_of, statement_close_day)
-    return close if close <= as_of
+    fixed = fixed_last_close(as_of)
+    next_fixed = day_of_month_in(fixed.next_month, statement_close_day)
+    early = stored_statement_in_cycle(next_fixed, as_of)
+    return early.period_end_on if early
 
-    day_of_month_in(as_of.prev_month, statement_close_day)
+    stored_statement_in_cycle(fixed, as_of)&.period_end_on || fixed
   end
 
+  # The close before the last one: the last close as it stood the day before
+  # the last cycle's window opened.
   def previous_statement_close_date(as_of: Date.current)
     last_close = last_statement_close_date(as_of: as_of)
     return nil if last_close.nil?
 
-    day_of_month_in(last_close.prev_month, statement_close_day)
+    last_statement_close_date(as_of: cycle_fixed_close(last_close) - STATEMENT_CLOSE_TOLERANCE_DAYS - 1)
   end
 
   def next_statement_close_date(as_of: Date.current)
     last_close = last_statement_close_date(as_of: as_of)
     return nil if last_close.nil?
 
-    day_of_month_in(last_close.next_month, statement_close_day)
+    close_after(last_close)
   end
 
+  # A due offset counts days from the close and wins over a due day. A due day
+  # falls in the month of the cycle's fixed close, or the month after when it
+  # comes before the close day. Neither moves for weekends or holidays.
   def payment_due_date_for(close_date)
-    return nil if close_date.nil? || due_day.blank?
+    return nil if close_date.nil?
+    return close_date + due_days_after_close if due_days_after_close.present?
+    return nil if due_day.blank?
 
-    due = day_of_month_in(close_date, due_day)
-    due = day_of_month_in(close_date.next_month, due_day) if statement_close_day.present? && due_day < statement_close_day
+    cycle_close = statement_close_day.present? ? cycle_fixed_close(close_date) : close_date
+    due = day_of_month_in(cycle_close, due_day)
+    due = day_of_month_in(cycle_close.next_month, due_day) if statement_close_day.present? && due_day < statement_close_day
 
     due
   end
@@ -172,14 +196,14 @@ class CreditCard < ApplicationRecord
   # costs if the payment misses that date.
   #
   # nil without an APR, when an entry is in another currency, or when the
-  # balance records have not been built yet or end before an entry up to the
-  # cycle's last day.
+  # balance records have not been built yet, end before an entry up to the
+  # cycle's last day, or are missing behind a printed balance.
   def cycle_interest_money(last_close:, as_of: Date.current)
     return nil if apr.blank? || !statement_cycle_configured?
 
     currency = account.currency
     first_day = last_close + 1
-    last_day = [ as_of, day_of_month_in(last_close.next_month, statement_close_day) ].min
+    last_day = [ as_of, close_after(last_close) ].min
     return Money.new(0, currency) if last_day < first_day
 
     scoped = account.entries.excluding_pending.excluding_split_parents
@@ -204,6 +228,8 @@ class CreditCard < ApplicationRecord
   def statement_summary(as_of: Date.current, viewer:)
     return nil unless statement_cycle_configured?
 
+    # Every figure below reads the same few uploaded statements.
+    @statement_lookups = {}
     last_close = last_statement_close_date(as_of: as_of)
     ledger = statement_ledger(as_of: as_of, last_close: last_close)
     balance = ledger[:closed]
@@ -219,6 +245,7 @@ class CreditCard < ApplicationRecord
       payments_applied: payments_applied_to_open_cycle(ledger),
       accrued: accrued_after_bill_settlement(ledger),
       adjustments: ledger[:adjustments],
+      statement_gap: ledger[:statement_gap],
       due_date: statement_due_date(last_due_date, remaining, as_of),
       last_due_date: last_due_date,
       next_close: next_statement_close_date(as_of: as_of),
@@ -228,6 +255,8 @@ class CreditCard < ApplicationRecord
       residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
       daily_rate: daily_rate
     )
+  ensure
+    @statement_lookups = nil
   end
 
   # Takes the closed balance when the caller already has it, so the Overview
@@ -247,8 +276,16 @@ class CreditCard < ApplicationRecord
     # replayed. What is left over between them is the balance updates made in the
     # open cycle, which keeps the figures adding up to the current debt.
     #
+    # An uploaded statement's printed balance replaces the records' figure for
+    # what was owed at the close. The open cycle is still measured from the
+    # records, and the difference between the two is the statement gap: the
+    # part of the printed bill the records do not hold, or negative when the
+    # records hold more than the printed bill.
+    #
     # A part is nil when it holds an entry we cannot add up in the account's own
-    # currency, or when the balance records have not been built yet.
+    # currency, or when the balance records have not been built yet. A printed
+    # balance still stands for the close then, but the adjustments and the
+    # statement gap, which are measured from the records, stay nil.
     def statement_ledger(as_of:, last_close:)
       currency = account.currency
       scoped = account.entries.excluding_pending.excluding_split_parents
@@ -258,7 +295,8 @@ class CreditCard < ApplicationRecord
       closed_known = all_in_currency?(closed_scope, currency)
       window_known = all_in_currency?(window_scope, currency)
 
-      closed = closed_known ? balance_record_on_or_before(last_close, closed_scope) : nil
+      recorded_close = closed_known ? balance_record_on_or_before(last_close, closed_scope) : nil
+      closed = printed_closing_balance(last_close) || recorded_close
 
       transactions = window_scope.where(entryable_type: "Transaction")
       charges = window_known ? BigDecimal(transactions.where("amount > 0").sum(:amount).to_s) : nil
@@ -273,7 +311,7 @@ class CreditCard < ApplicationRecord
           adjustments = BigDecimal(0)
         else
           current = balance_record_on_or_before(as_of, scoped.where(date: ..as_of))
-          adjustments = current && (current.amount - closed.amount - charges - credits)
+          adjustments = current && recorded_close && (current.amount - recorded_close.amount - charges - credits)
         end
       end
 
@@ -281,7 +319,8 @@ class CreditCard < ApplicationRecord
         closed: closed,
         charges: charges && Money.new(charges, currency),
         credits: credits && Money.new(credits, currency),
-        adjustments: adjustments && Money.new(adjustments, currency)
+        adjustments: adjustments && Money.new(adjustments, currency),
+        statement_gap: closed && recorded_close && Money.new(closed.amount - recorded_close.amount, currency)
       }
     end
 
@@ -409,7 +448,7 @@ class CreditCard < ApplicationRecord
     def residual_interest?(last_close:, as_of:)
       return false if apr.blank?
 
-      last_day = [ as_of, day_of_month_in(last_close.next_month, statement_close_day) ].min
+      last_day = [ as_of, close_after(last_close) ].min
       scoped = account.entries.excluding_pending.excluding_split_parents
       cycle_grace(scoped, last_close, last_day) == :residual
     end
@@ -420,7 +459,7 @@ class CreditCard < ApplicationRecord
     # a due day, the payments up to `as_of` decide. nil when the closed balance
     # is unknown.
     def statement_paid_by_due_date?(scoped, close, as_of)
-      balance = balance_record_on_or_before(close, scoped.where(date: ..close))
+      balance = closed_balance(close, scoped.where(date: ..close))
       return nil if balance.nil?
       return true unless balance.positive?
 
@@ -437,7 +476,8 @@ class CreditCard < ApplicationRecord
     # balance already includes the credits posted that day; on a card they are
     # its inflows, so adding them back gives the balance a payment does not
     # reduce until the next day. A day without a record keeps the last one's
-    # end balance. nil when there are entries but no balance records yet.
+    # end balance. nil when there are entries, or a printed balance at the
+    # close, but no balance records yet.
     def cycle_balance_days(scoped, first_day, last_day)
       records = account.balances
         .where(currency: account.currency, date: first_day..last_day)
@@ -449,8 +489,14 @@ class CreditCard < ApplicationRecord
         .pick(:end_balance)
 
       if records.empty? && carried.nil?
+        # A printed balance is owed, but nothing says how it moved day by day.
+        return nil if printed_closing_balance(first_day - 1)&.positive?
+
         return scoped.where(date: ..last_day).none? ? 0 : nil
       end
+
+      # The same gap when the records start part-way through the cycle.
+      return nil if carried.nil? && !records.key?(first_day) && printed_closing_balance(first_day - 1)&.positive?
 
       carried ||= 0
       (first_day..last_day).sum do |date|
@@ -477,6 +523,68 @@ class CreditCard < ApplicationRecord
       return false if credits.nil?
 
       credits.amount.abs >= balance.amount
+    end
+
+    def fixed_last_close(as_of)
+      close = day_of_month_in(as_of, statement_close_day)
+      close <= as_of ? close : day_of_month_in(as_of.prev_month, statement_close_day)
+    end
+
+    # The fixed close of the cycle a real close belongs to. A real close lands
+    # within the tolerance either side of it, so it may fall in another month.
+    def cycle_fixed_close(close)
+      fixed_last_close(close + STATEMENT_CLOSE_TOLERANCE_DAYS)
+    end
+
+    # The fixed close of the cycle after the one that closed on `close`.
+    def close_after(close)
+      day_of_month_in(cycle_fixed_close(close).next_month, statement_close_day)
+    end
+
+    # The uploaded statement that closes the cycle whose fixed close is
+    # `fixed`: one ending within the tolerance either side of it, and on or
+    # before `as_of`.
+    def stored_statement_in_cycle(fixed, as_of)
+      stored_statement_between(
+        fixed - STATEMENT_CLOSE_TOLERANCE_DAYS,
+        [ fixed + STATEMENT_CLOSE_TOLERANCE_DAYS, as_of ].min
+      )
+    end
+
+    # The uploaded statement for this card whose period ends in the range.
+    # One with a printed balance wins over one without, wherever in the range
+    # each ends, since a cycle has one close; then the later close, then the
+    # later upload. A failed upload, or a statement in another
+    # currency, is not this card's statement; one with no currency is. Within
+    # one statement summary each range is looked up once.
+    def stored_statement_between(from, to)
+      return find_stored_statement_between(from, to) if @statement_lookups.nil?
+      return @statement_lookups[[ from, to ]] if @statement_lookups.key?([ from, to ])
+
+      @statement_lookups[[ from, to ]] = find_stored_statement_between(from, to)
+    end
+
+    def find_stored_statement_between(from, to)
+      account.account_statements
+        .stored
+        .where(currency: [ account.currency, nil, "" ])
+        .where(period_end_on: from..to)
+        .order(Arel.sql("closing_balance IS NULL"))
+        .order(period_end_on: :desc)
+        .order(created_at: :desc)
+        .first
+    end
+
+    # The uploaded statement's printed balance at a close, or nil without one.
+    def printed_closing_balance(close)
+      amount = stored_statement_between(close, close)&.closing_balance
+      amount && Money.new(amount, account.currency)
+    end
+
+    # What was owed at a close: the uploaded statement's printed balance when
+    # it has one, else the account's balance records.
+    def closed_balance(close, closed_scope)
+      printed_closing_balance(close) || balance_record_on_or_before(close, closed_scope)
     end
 
     def day_of_month_in(base_date, day)
