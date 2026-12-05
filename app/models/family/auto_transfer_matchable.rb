@@ -242,14 +242,21 @@ module Family::AutoTransferMatchable
     # A match from a date leaves out pairs with both legs before that date.
     # One of them can rank ahead of a pair in the window that shares a leg
     # with it (an exact pair ahead of a cross-currency one, or a closer exact
-    # pair), and a full match would take it first. This returns every pair on
-    # the window's legs, the window's own included, in the order a full match
-    # takes them.
+    # pair), and a full match would take it first. Whether it does depends in
+    # turn on the pairs sharing its other leg, so this follows shared legs
+    # until no new leg turns up and returns every pair reached, the window's
+    # own included, in the order a full match takes them.
     def transfer_match_candidates_around(candidates, match_options)
-      leg_ids = candidates.flat_map { |candidate| transfer_match_legs(candidate) }.uniq
+      leg_ids = candidates.flat_map { |candidate| transfer_match_legs(candidate) }.to_set
       return candidates if leg_ids.empty?
 
-      transfer_match_candidates(**match_options, transaction_ids: leg_ids).to_a
+      loop do
+        candidates = transfer_match_candidates(**match_options, transaction_ids: leg_ids.to_a).to_a
+        reached = leg_ids | candidates.flat_map { |candidate| transfer_match_legs(candidate) }
+        return candidates if reached.size == leg_ids.size
+
+        leg_ids = reached
+      end
     end
 
     def transfer_match_legs(candidate)
