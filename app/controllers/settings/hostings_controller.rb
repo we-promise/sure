@@ -409,7 +409,7 @@ class Settings::HostingsController < ApplicationController
     # Strong parameters for the self-hosting settings form.
     def hosting_params
       return ActionController::Parameters.new unless params.key?(:setting)
-      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :web_push_vapid_public_key, :web_push_vapid_private_key, :web_push_vapid_subject, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :categorization_provider, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :ai_local_chat_first, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
+      params.require(:setting).permit(:onboarding_state, :require_email_confirmation, :invite_only_default_family_id, :demo_family_refresh_enabled, :demo_family_refresh_family_id, :brand_fetch_client_id, :brand_fetch_high_res_logos, :web_push_vapid_public_key, :web_push_vapid_public_key_rendered, :web_push_vapid_private_key, :web_push_vapid_subject, :twelve_data_api_key, :tiingo_api_key, :eodhd_api_key, :alpha_vantage_api_key, :tinkoff_invest_api_key, :mansa_api_key, :rentcast_api_key, :realie_api_key, :chimnie_api_key, :terrascoutx_api_key, :openai_access_token, :openai_uri_base, :openai_model, :openai_json_mode, :anthropic_access_token, :anthropic_base_url, :anthropic_model, :jev_api_key, :jev_endpoint, :jev_model, :categorization_provider, :llm_provider, :llm_context_window, :llm_max_response_tokens, :llm_max_items_per_call, :openai_request_timeout, :ai_response_timeout, :ai_health_probe_timeout, :ai_local_chat_first, :exchange_rate_provider, :securities_provider, :syncs_include_pending, :auto_sync_enabled, :auto_sync_time, :market_data_sync_enabled, :market_data_sync_time, :page_cache_days, :page_cache_max_mb, :page_cache_cooldown_minutes, :external_assistant_url, :external_assistant_token, :external_assistant_model, securities_providers: [])
     end
 
     def load_external_assistant_models
@@ -567,7 +567,7 @@ class Settings::HostingsController < ApplicationController
     # Everything under params[:setting] is stored in the global Setting and
     # applies to every family; params[:family] only touches Current.family.
     def ensure_instance_settings_manager
-      return unless action_name == "disconnect_external_assistant" || params.key?(:setting)
+      return unless action_name.in?(%w[disconnect_external_assistant generate_web_push_keys]) || params.key?(:setting)
       redirect_to settings_hosting_path, alert: t(".not_authorized") unless Current.user.manages_instance_settings?
     end
 
@@ -609,7 +609,13 @@ class Settings::HostingsController < ApplicationController
 
     def update_web_push_settings
       if hosting_params.key?(:web_push_vapid_public_key) && ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].blank?
-        Setting.web_push_vapid_public_key = hosting_params[:web_push_vapid_public_key].to_s.strip.presence
+        submitted = hosting_params[:web_push_vapid_public_key].to_s.strip.presence
+        # The form echoes the public key it was rendered with. A value equal to
+        # it was not edited, so an older tab must not overwrite a pair that was
+        # regenerated since (that would leave the public key unmatched to the private key).
+        unchanged = hosting_params.key?(:web_push_vapid_public_key_rendered) &&
+                    submitted == hosting_params[:web_push_vapid_public_key_rendered].to_s.strip.presence
+        Setting.web_push_vapid_public_key = submitted unless unchanged
       end
 
       if hosting_params.key?(:web_push_vapid_subject) && ENV["WEB_PUSH_VAPID_SUBJECT"].blank?

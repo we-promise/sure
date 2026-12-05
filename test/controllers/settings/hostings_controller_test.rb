@@ -570,6 +570,53 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "generating push keys requires an instance settings manager" do
+    with_self_hosting do
+      User.any_instance.stubs(:manages_instance_settings?).returns(false)
+
+      post generate_web_push_keys_settings_hosting_url
+
+      assert_redirected_to settings_hosting_url
+      assert_equal I18n.t("settings.hostings.not_authorized"), flash[:alert]
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a stale form does not overwrite a regenerated public key" do
+    with_self_hosting do
+      old_key = WebPush.generate_key
+      Setting.web_push_vapid_public_key = old_key.public_key
+      Setting.web_push_vapid_private_key = old_key.private_key
+
+      post generate_web_push_keys_settings_hosting_url
+      new_public = Setting.web_push_vapid_public_key
+      assert_not_equal old_key.public_key, new_public
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: old_key.public_key,
+        web_push_vapid_public_key_rendered: old_key.public_key,
+        web_push_vapid_private_key: "********",
+        web_push_vapid_subject: "mailto:ops@example.test"
+      } }
+
+      assert_equal new_public, Setting.web_push_vapid_public_key
+      assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
+    end
+  end
+
+  test "an edited public key is saved even when the rendered key is echoed" do
+    with_self_hosting do
+      key = WebPush.generate_key
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key.public_key,
+        web_push_vapid_public_key_rendered: ""
+      } }
+
+      assert_equal key.public_key, Setting.web_push_vapid_public_key
+    end
+  end
+
   test "settings page renders push settings and env vars override stored values" do
     with_self_hosting do
       get settings_hosting_url

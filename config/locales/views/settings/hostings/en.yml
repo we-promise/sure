@@ -136,7 +136,7 @@ en:
         description: Browser push notifications need a VAPID key pair and a contact URI. Generate a pair here or paste your own. Environment variables, when set, take precedence.
         env_configured_message: You have successfully configured browser notifications through the WEB_PUSH_VAPID_PUBLIC_KEY, WEB_PUSH_VAPID_PRIVATE_KEY and WEB_PUSH_VAPID_SUBJECT environment variables.
         generate_label: Generate a key pair
-        generate_description: Creates a new key pair on this server and uses your instance URL as the contact URI. No command line needed.
+        generate_description: Creates a new key pair on this server. An existing contact URI is kept; otherwise it is set to your instance URL, or to your email address when this page is served over plain HTTP. No command line needed.
         generate_button: Generate key pair
         regenerate_button: Regenerate key pair
         rotation_warning: Regenerating replaces the current pair. Devices that enabled notifications with the old pair stop receiving them until they use "Enable this device" again in Preferences.

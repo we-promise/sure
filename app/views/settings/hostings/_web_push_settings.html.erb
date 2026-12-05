@@ -23,16 +23,19 @@
           <p class="text-sm text-warning"><%= t(".rotation_warning") %></p>
         <% end %>
       </div>
-      <%= button_to t(has_keys ? ".regenerate_button" : ".generate_button"),
-            generate_web_push_keys_settings_hosting_path,
+      <%= render DS::Button.new(
+            text: t(has_keys ? ".regenerate_button" : ".generate_button"),
+            variant: has_keys ? :destructive : :primary,
+            href: generate_web_push_keys_settings_hosting_path,
             method: :post,
-            class: "bg-gray-900 text-inverse text-sm font-medium rounded-lg px-4 py-2 whitespace-nowrap",
-            data: has_keys ? { turbo_confirm: {
+            class: "whitespace-nowrap",
+            confirm: has_keys ? CustomConfirm.new(
+              destructive: true,
               title: t(".confirm_regenerate.title"),
               body: t(".confirm_regenerate.body"),
-              accept: t(".regenerate_button"),
-              acceptClass: "w-full bg-red-600 text-inverse rounded-xl text-center p-[10px] border mb-2"
-            } } : {} %>
+              btn_text: t(".regenerate_button")
+            ) : nil
+          ) %>
     </div>
   <% end %>
 
@@ -44,6 +47,9 @@
                          "auto-submit-form-trigger-event-value": "blur"
                        } do |form| %>
     <div class="space-y-4">
+      <% unless env_public %>
+        <%= form.hidden_field :web_push_vapid_public_key_rendered, value: Setting.web_push_vapid_public_key %>
+      <% end %>
       <%= form.text_field :web_push_vapid_public_key,
                           label: t(".public_key_label"),
                           placeholder: t(".public_key_placeholder"),
