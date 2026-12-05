@@ -116,19 +116,16 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   # Every card reads its connection's latest sync from the batch the index preloads,
   # so the page does not look up each connection's syncs one by one.
   test "index reads every connection's latest sync from the preload" do
-    lookups = []
-    record = lambda do |_name, _started, _finished, _id, payload|
-      next unless payload[:sql].match?(/FROM "syncs" WHERE "syncs"\."syncable_id" = .*ORDER BY "syncs"\."created_at" DESC/)
-
-      binds = Array(payload[:type_casted_binds]).map(&:to_s)
-      # The family's own latest sync is looked up once per page, not once per card.
-      lookups << binds.join(" ") unless binds.include?("Family")
-    end
-
-    ActiveSupport::Notifications.subscribed(record, "sql.active_record") { get accounts_url }
+    lookups = per_connection_sync_lookups_on_index
 
     assert_response :success
     assert_empty lookups, "per-connection sync lookups for #{lookups.tally}"
+
+    # The same count sees the lookups once the preload is skipped, so the
+    # empty result above is not a count that can never match.
+    AccountsController.any_instance.stubs(:preload_latest_sync_metadata_for_index!)
+
+    assert_operator per_connection_sync_lookups_on_index.size, :>, 0
   end
 
   test "index counts an Enable Banking connection's latest sync error in its summary" do
@@ -2600,6 +2597,22 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    # Loads the accounts index and returns the binds of each one-by-one lookup
+    # of a connection's latest sync.
+    def per_connection_sync_lookups_on_index
+      lookups = []
+      record = lambda do |_name, _started, _finished, _id, payload|
+        next unless payload[:sql].match?(/FROM "syncs" WHERE "syncs"\."syncable_id" = .*ORDER BY "syncs"\."created_at" DESC/)
+
+        binds = Array(payload[:type_casted_binds]).map(&:to_s)
+        # The family's own latest sync is looked up once per page, not once per card.
+        lookups << binds.join(" ") unless binds.include?("Family")
+      end
+
+      ActiveSupport::Notifications.subscribed(record, "sql.active_record") { get accounts_url }
+      lookups
+    end
+
     # A manual (unsynced) account with no entries, so counts stay exact.
     def create_manual_account
       @user.family.accounts.create!(
