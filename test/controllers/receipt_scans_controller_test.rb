@@ -9,7 +9,7 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
 
   test "redirects when no routed AI model can read receipts" do
     set_preview(true)
-    use_ai_routes(extract_receipt: %w[gpu/qwen3-8b])
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])
 
     get new_receipt_scan_url
 
@@ -18,7 +18,7 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
 
   test "transactions page hides receipt scanning when no routed AI model can read receipts" do
     set_preview(true)
-    use_ai_routes(extract_receipt: %w[gpu/qwen3-8b])
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])
 
     get transactions_url
 
