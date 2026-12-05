@@ -20,6 +20,8 @@ en:
       step_3: "Paste the key below, save, then set up your accounts from the Accounts tab"
 
     api_error:
+      title: "Unable to connect to Bunq"
+      common_issues: "Common issues"
       heading: "Unable to connect to Bunq"
       invalid_api_key_label: "Invalid API key"
       invalid_api_key_desc: Check the API key in Provider Settings
@@ -61,17 +63,21 @@ en:
         other: "%{count} institutions"
     errors:
       provider_not_configured: "Bunq provider is not configured"
-      unexpected_error: "Something went wrong while talking to Bunq. Please try again."
+      unexpected_error: >-
+        Something went wrong while talking to Bunq. Try again.
     # Root keys the provider kit falls back to when a flow has no connection to
     # work with. Kept next to the flow's own so a missing one is visible here.
     no_api_token: "Bunq is not connected yet. Add an API key first."
     no_credentials_configured: "Please configure your Bunq credentials first in Provider Settings."
     select_connection: "Choose the Bunq connection to use."
-    unexpected_error: "Something went wrong while talking to Bunq. Please try again."
+    unexpected_error: >-
+      Something went wrong while talking to Bunq. Try again.
 
-    # What a sync reports when one account's bookings could not all be processed.
+    # What a sync reports when one account's bookings could not all be
+    # processed.
     syncer:
-      account_processing_failed: "Some bookings of %{name} could not be processed"
+      account_processing_failed: >-
+        Some bookings of %{name} could not be processed
       import_failed: "Importing from Bunq failed"
       import_failed_with_error: "Importing from Bunq failed: %{error}"
       accounts_failed: "Some accounts could not be imported"
@@ -83,7 +89,8 @@ en:
       account_processing_error: "Account processing error"
       account_sync_error: "Account sync error"
       failed: "Sync failed"
-      credentials_invalid: "Bunq refused the credentials. Check the API key and allowed IPs."
+      credentials_invalid: >-
+        Bunq refused the credentials. Check the API key and allowed IPs.
 
     # Syncer status messages
     sync:
@@ -192,7 +199,8 @@ en:
       accounts_selected: "accounts selected"
       no_api_token: "Bunq is not connected yet. Add an API key first."
       select_connection: "Choose the Bunq connection to use."
-      unexpected_error: "Something went wrong while talking to Bunq. Please try again."
+      unexpected_error: >-
+        Something went wrong while talking to Bunq. Try again.
       api_error: "API error: %{message}"
       cancel: "Cancel"
       configure_name_in_provider: "Cannot import - please configure account name in Bunq"
@@ -228,6 +236,10 @@ en:
       settings_link: "Go to Provider Settings"
       subtitle: "Choose a Bunq account"
       title: "Link %{account_name} with Bunq"
+      no_api_token: "Bunq is not connected yet. Add an API key first."
+      select_connection: "Choose the Bunq connection to use."
+      unexpected_error: >-
+        Something went wrong while talking to Bunq. Try again.
 
     # Link existing account
     link_existing_account:
@@ -296,10 +308,12 @@ en:
       sync_start_date_help: "Select how far back you want to sync transaction history."
       sync_start_date_label: "Start syncing transactions from:"
       title: "Set Up Your Bunq Accounts"
+      no_api_token: "Bunq is not connected yet. Add an API key first."
 
     # Complete account setup
     complete_account_setup:
-      unexpected_error: "Something went wrong while setting up the accounts. Please try again."
+      unexpected_error: >-
+        Something went wrong while setting up the accounts. Try again.
       all_skipped: "All accounts were skipped. No accounts were created."
       creation_failed: "Failed to create accounts: %{error}"
       creation_failed_count:
