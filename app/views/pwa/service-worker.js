@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'v1';
+const CACHE_VERSION = 'v2';
 const OFFLINE_ASSETS = [
   '/offline.html',
   '/logo-offline.svg'
@@ -11,7 +11,8 @@ const GATEWAY_ERROR_STATUSES = [502, 503, 504];
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_VERSION).then((cache) => {
-      return cache.addAll(OFFLINE_ASSETS);
+      // From the network, not a stale HTTP-cached copy.
+      return cache.addAll(OFFLINE_ASSETS.map((asset) => new Request(asset, { cache: 'reload' })));
     })
   );
   // Activate immediately

@@ -105,3 +105,51 @@ test("the offline page does not retry on a timer while the device is offline", a
   timers.forEach((timer) => timer.callback());
   assert.equal(state.reloads, 0);
 });
+
+// Runs the worker's install and activate steps against a recording cache
+// store that already holds `existing` cache names.
+async function lifecycle(existing) {
+  const handlers = new Map();
+  const opened = [];
+  const added = [];
+  const deleted = [];
+  const self = {
+    location: { origin: "https://sure.example" },
+    addEventListener: (name, handler) => handlers.set(name, handler),
+    skipWaiting: () => {},
+    clients: { claim: async () => {} },
+  };
+  const caches = {
+    open: async (name) => {
+      opened.push(name);
+      return { addAll: async (requests) => added.push(...requests) };
+    },
+    keys: async () => existing,
+    delete: async (name) => deleted.push(name),
+  };
+  class Request {
+    constructor(url, init = {}) {
+      this.url = url;
+      this.cache = init.cache;
+    }
+  }
+  vm.runInNewContext(source, { self, URL, caches, Request });
+
+  for (const name of ["install", "activate"]) {
+    let completion;
+    handlers.get(name)({ waitUntil: (promise) => { completion = promise; } });
+    await completion;
+  }
+  return { opened, added, deleted };
+}
+
+// The offline page changed, so installed apps must not keep the copy
+// cached under the old name, nor take a fresh one from the HTTP cache.
+test("an update recaches the offline assets from the network under a new name", async () => {
+  const { opened, added, deleted } = await lifecycle(["v1"]);
+  assert.equal(opened.length, 1);
+  assert.notEqual(opened[0], "v1");
+  assert.deepEqual(added.map((request) => request.url), ["/offline.html", "/logo-offline.svg"]);
+  assert.deepEqual(added.map((request) => request.cache), ["reload", "reload"]);
+  assert.deepEqual(deleted, ["v1"]);
+});

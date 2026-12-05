@@ -4,7 +4,8 @@ const GATEWAY_ERROR_STATUSES = [502, 503, 504];
 
 // Turbo Drive renders an HTML error response in place, so an installed app
 // would show the proxy's page with no browser controls to retry from. A full
-// page load is a navigation the service worker can answer instead.
+// page load is a navigation the service worker can answer instead. Without
+// a controlling service worker it would only show the proxy's page again.
 //
 // Only a Drive visit is reloaded. Turbo dispatches turbo:before-fetch-response
 // on <html> for a visit, but also for a form, frame or link request whose
@@ -27,6 +28,7 @@ export function installGatewayErrorReload(document, window) {
     if (event.target !== document.documentElement || !fetchResponse) return;
     if (!GATEWAY_ERROR_STATUSES.includes(fetchResponse.statusCode)) return;
     if (visitUrl === null || withoutHash(fetchResponse.location.href) !== visitUrl) return;
+    if (!window.navigator.serviceWorker?.controller) return;
 
     event.preventDefault();
     window.location.href = fetchResponse.location.href;

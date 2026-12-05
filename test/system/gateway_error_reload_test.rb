@@ -3,7 +3,8 @@ require "application_system_test_case"
 # A proxy's 502/503/504 page reached through a Turbo Drive visit is reloaded
 # as a full page load, which the service worker can answer with the offline
 # page. Here the app itself answers 503, and no service worker runs over
-# plain http, so the test checks only that the page was loaded in full.
+# plain http, so the test stands in a controller and checks only that the
+# page was loaded in full.
 class GatewayErrorReloadTest < ApplicationSystemTestCase
   class GatewayDown < StandardError; end
   class AppFailure < StandardError; end
@@ -23,6 +24,7 @@ class GatewayErrorReloadTest < ApplicationSystemTestCase
     visit root_path
     # Only the page Turbo rendered into keeps this; a full load drops it.
     execute_script("window.keptAcrossVisits = true")
+    execute_script("Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true })")
     TransactionsController.any_instance.stubs(:index).raises(GatewayDown)
 
     click_link "Transactions"

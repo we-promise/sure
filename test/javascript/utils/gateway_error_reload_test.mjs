@@ -5,15 +5,18 @@ import { installGatewayErrorReload } from "../../../app/javascript/utils/gateway
 const url = "https://sure.example/accounts";
 
 // A document that records listeners, and a window whose location records
-// full page loads.
-function page() {
+// full page loads. `controlled` says whether a service worker controls it.
+function page({ controlled = true } = {}) {
   const listeners = new Map();
   const documentElement = {};
   const document = {
     documentElement,
     addEventListener: (name, handler) => listeners.set(name, handler),
   };
-  const window = { location: { href: "https://sure.example/" } };
+  const window = {
+    location: { href: "https://sure.example/" },
+    navigator: { serviceWorker: controlled ? { controller: {} } : undefined },
+  };
   installGatewayErrorReload(document, window);
 
   const fire = (name, event) => listeners.get(name)({ target: documentElement, ...event });
@@ -37,6 +40,15 @@ test("a Drive visit answered by a gateway error is loaded again in full", () => 
     assert.equal(respond(status), true, `status ${status}`);
     assert.equal(window.location.href, url, `status ${status}`);
   }
+});
+
+// Without a service worker the full load would only show the proxy's page
+// again, after a second slow request.
+test("a page no service worker controls leaves the gateway error to Turbo", () => {
+  const { fire, respond, window } = page({ controlled: false });
+  fire("turbo:visit", { detail: { url } });
+  assert.equal(respond(503), false);
+  assert.equal(window.location.href, "https://sure.example/");
 });
 
 test("a visit to an anchor matches its response, which has none", () => {
