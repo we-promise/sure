@@ -92,6 +92,16 @@ class MercuryEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Reimbursement", @account.entries.last.notes
   end
 
+  test "keeps the note when details contain structured data" do
+    process(tx(note: "Vendor payment", details: { "electronicRoutingInfo" => { "accountNumber" => "00001234" } }))
+    assert_equal "Vendor payment", @account.entries.last.notes
+  end
+
+  test "leaves notes blank when only structured details are present" do
+    process(tx(details: { "debitCardInfo" => { "id" => "card_test" } }))
+    assert_nil @account.entries.last.notes
+  end
+
   # ---------------------------------------------------------------------------
   # extra metadata: pending, kind, counterpartyId
   # ---------------------------------------------------------------------------
