@@ -112,4 +112,70 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_equal true, result[:success]
     assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
   end
+
+  test "marks a transaction one-time and back to regular" do
+    assert @transaction.standard?
+
+    result = @function.call("id" => @transaction.id, "one_time" => true)
+
+    assert_equal true, result[:success]
+    assert_equal "one_time", result[:transaction][:kind]
+    assert @transaction.reload.one_time?
+
+    result = @function.call("id" => @transaction.id, "one_time" => false)
+
+    assert_equal true, result[:success]
+    assert_equal "standard", result[:transaction][:kind]
+    assert @transaction.reload.standard?
+  end
+
+  test "marking one-time keeps category, notes and tags" do
+    tag = tags(:one)
+
+    result = @function.call(
+      "id" => @transaction.id,
+      "one_time" => true,
+      "notes" => "Hospital bill",
+      "tag_ids" => [ tag.id ]
+    )
+
+    assert_equal true, result[:success]
+
+    @transaction.reload
+    assert @transaction.one_time?
+    assert_equal categories(:food_and_drink), @transaction.category
+    assert_equal "Hospital bill", @transaction.entry.notes
+    assert_equal [ tag.id ], @transaction.tag_ids
+  end
+
+  test "does not mark transfer legs one-time" do
+    @transaction.update!(kind: "funds_movement")
+
+    result = @function.call("id" => @transaction.id, "one_time" => true)
+
+    assert_equal false, result[:success]
+    assert_equal "not_one_time_eligible", result[:error]
+    assert @transaction.reload.funds_movement?
+  end
+
+  test "rejects a non-boolean one_time" do
+    result = @function.call("id" => @transaction.id, "one_time" => "yes")
+
+    assert_equal false, result[:success]
+    assert_equal "invalid_one_time", result[:error]
+    assert @transaction.reload.standard?
+  end
+
+  test "does not let read-write collaborators change one-time" do
+    transaction = transactions(:transfer_in)
+    transaction.update!(kind: "standard")
+    transaction.entry.account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
+    function = Assistant::Function::UpdateTransaction.new(users(:family_member))
+
+    result = function.call("id" => transaction.id, "one_time" => true)
+
+    assert_equal false, result[:success]
+    assert_equal "not_authorized", result[:error]
+    assert transaction.reload.standard?
+  end
 end

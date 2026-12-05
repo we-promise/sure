@@ -11,8 +11,15 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         Use get_transactions first to find the transaction id, and get_categories,
         get_tags, or the current transaction merchant before referencing related ids.
 
-        This tool can update the transaction name, notes, category, merchant, and
-        tags. It will not edit split child transactions directly.
+        This tool can update the transaction name, notes, category, merchant,
+        tags, and whether it is a one-time transaction. It will not edit split
+        child transactions directly.
+
+        Set `one_time: true` for a real but unusual expense or income (a trip,
+        a hospital bill, a big purchase) so it stays in reports and history but
+        is left out of budget medians and averages. Set `one_time: false` to
+        make it a regular transaction again. Transfers and payments between the
+        user's own accounts cannot be marked one-time.
       INSTRUCTIONS
     end
   end
@@ -49,6 +56,10 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
           type: "array",
           items: { type: "string" },
           description: "Full list of tag IDs to set. Use an empty array to clear all tags. Omit to leave unchanged."
+        },
+        one_time: {
+          type: "boolean",
+          description: "true marks the transaction as one-time (kept in reports, left out of budget averages); false makes it a regular transaction again. Omit to leave unchanged."
         }
       }
     )
@@ -64,6 +75,16 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
 
     entry_attrs = entry_attributes(params, entry)
     return entry_attrs if error_response?(entry_attrs)
+
+    if params.key?("one_time")
+      kind = one_time_kind(params["one_time"], transaction)
+      return kind if error_response?(kind)
+
+      # Same nested path as the web toggle, so the kind is locked against
+      # provider syncs with the rest of the saved attributes.
+      entry_attrs[:entryable_attributes] ||= { id: entry.entryable_id }
+      entry_attrs[:entryable_attributes][:kind] = kind
+    end
 
     tag_ids = nil
     if params.key?("tag_ids")
@@ -113,7 +134,27 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       permission = account.permission_for(user)
       return true if permission.in?([ :owner, :full_control ])
 
-      permission == :read_write && !params.key?("name")
+      # read_write shares may only annotate (category, merchant, tags, notes),
+      # matching TransactionsController#permitted_entry_params.
+      permission == :read_write && !params.key?("name") && !params.key?("one_time")
+    end
+
+    # Only standard <-> one_time, like the toggle on the transaction page.
+    # Transfer kinds belong to a Transfer record and are changed through the
+    # transfer tools, so they are rejected rather than reset to standard.
+    def one_time_kind(value, transaction)
+      unless value == true || value == false
+        return error("invalid_one_time", "one_time must be true or false.")
+      end
+
+      unless transaction.standard? || transaction.one_time?
+        return error(
+          "not_one_time_eligible",
+          "Only regular transactions can be marked one-time. This one is a transfer or payment between accounts (kind: #{transaction.kind.inspect}); unmatch the transfer first."
+        )
+      end
+
+      value ? "one_time" : "standard"
     end
 
     def entry_attributes(params, entry)
@@ -168,6 +209,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         name: entry.name,
         date: entry.date,
         notes: entry.notes,
+        kind: transaction.kind,
         category: transaction.category && {
           id: transaction.category.id,
           name: transaction.category.name
