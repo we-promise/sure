@@ -3,16 +3,4 @@
 # 512 MB, too little for Puma and Sidekiq side by side, so background jobs
 # run inside Puma (ACTIVE_JOB_ASYNC, config/initializers/render_async_jobs.rb).
 ./bin/rails db:prepare
-
-# Demo logins for the trial deploy (SEED_DEMO_ACCOUNTS=true). Each step runs
-# before Puma so the two never share the memory, and both are idempotent:
-# - the zakat QA users (zakat:qa_demo, password from ZAKAT_QA_PASSWORD)
-# - Sure's own demo family (user@example.com), only if it is not there yet
-if [ "${SEED_DEMO_ACCOUNTS}" = "true" ]; then
-  ./bin/rails zakat:qa_demo || echo "WARNING: zakat QA demo accounts were not created"
-  if ! ./bin/rails runner 'exit(User.exists?(email: "user@example.com") ? 0 : 1)'; then
-    timeout 900 ./bin/rails demo_data:default || echo "WARNING: Sure demo data was not created"
-  fi
-fi
-
 exec ./bin/rails server
