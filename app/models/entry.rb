@@ -948,7 +948,15 @@ class Entry < ApplicationRecord
         # Lock before reading membership. A concurrent match cannot then turn a
         # selected entry into a matched leg between the read and the update.
         selected_entry_ids = all.except(:includes).pluck(:id)
-        locked_entries = lock_for_bulk_update!(selected_entry_ids)
+        # A new date moves whole splits (see below), so lock each selected
+        # part's parent and siblings in the same ordered lock.
+        split_ids = []
+        if bulk_attributes[:date].present?
+          parent_ids = unscoped.where(id: selected_entry_ids).where.not(parent_entry_id: nil).distinct.pluck(:parent_entry_id)
+          split_ids = parent_ids + unscoped.where(parent_entry_id: parent_ids).pluck(:id) if parent_ids.any?
+        end
+        locked_entries = lock_for_bulk_update!(selected_entry_ids + split_ids)
+        locked_entries.select! { |e| selected_entry_ids.include?(e.id) } if split_ids.any?
         ActiveRecord::Associations::Preloader.new(
           records: locked_entries,
           associations: [ :account, :entryable ]
@@ -998,7 +1006,6 @@ class Entry < ApplicationRecord
           # Update standard attributes
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
-            attrs.delete(:date) if entry.split_child?
             attrs.delete(:entryable_attributes) unless entry.transaction?
             # reconciled_status is a manual-accounts-only concept — synced accounts
             # already have duplicate-matching + statement-level reconciliation.
@@ -1025,6 +1032,30 @@ class Entry < ApplicationRecord
               end
             end
 
+            note_date_move = lambda do |moved|
+              window_start = moved.saved_change_to_date.compact.min
+              sync_windows[moved.account] = [ sync_windows[moved.account], window_start ].compact.min
+              rescheduled_ids << moved.id
+            end
+
+            # Split parts must keep their parent's date, so a new date moves the
+            # parent and every part with it, parent first. A confirmed transfer
+            # leg keeps its date, so a split with one keeps its date too.
+            parent = entry.parent_entry if entry.split_child? && attrs[:date].present?
+            attrs.delete(:date) if parent&.split_part_transferred?
+
+            if parent && attrs[:date].present?
+              [ parent, *parent.child_entries.where.not(id: entry.id) ].each do |part|
+                part.update!(date: attrs[:date])
+                next unless part.saved_change_to_date?
+
+                # Before the follow-up saves, which reset saved_change_to_date.
+                note_date_move.call(part)
+                part.lock_saved_attributes!
+                part.mark_user_modified!
+              end
+            end
+
             if attrs.present?
               attrs[:entryable_attributes] = attrs[:entryable_attributes].dup if attrs[:entryable_attributes].present?
               attrs[:entryable_attributes][:id] = entry.entryable_id if attrs[:entryable_attributes].present?
@@ -1033,11 +1064,7 @@ class Entry < ApplicationRecord
               changed = true
               lockable_change = attrs.except(:reconciled_status).present?
 
-              if entry.saved_change_to_date?
-                window_start = entry.saved_change_to_date.compact.min
-                sync_windows[entry.account] = [ sync_windows[entry.account], window_start ].compact.min
-                rescheduled_ids << entry.id
-              end
+              note_date_move.call(entry) if entry.saved_change_to_date?
             end
           end
 
