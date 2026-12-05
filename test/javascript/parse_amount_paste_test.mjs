@@ -29,7 +29,7 @@ const source = (await readFile(SOURCE_URL, "utf8"))
 
 const { default: evaluateAmountExpression } = await import(EVALUATE_AMOUNT_EXPRESSION_URL)
 
-const { default: parseAmountPaste } = await import(
+const { default: parseAmountPaste, readAmountPaste } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 )
 
@@ -183,7 +183,10 @@ describe("parseAmountPaste", () => {
         "(-12)": -12, "($12)": -12, "$(12)": -12, "$-12": -12, "-$12": -12, "+$12": 12, "$+12": 12,
         "(1,200.00)": -1200 }
       for (const [text, amount] of Object.entries(one)) assert.equal(parseAmountPaste(text), amount, text)
-      for (const text of ["--12", "-+12", "+-12", "+(-12)", "-(-12)", "-$(12)", "-(1,200.00)", "($-12)", "$-(12)"]) {
+      // Typing reads "+(-12)" as -12 and "-(-12)" as 12, so a paste does too.
+      assert.equal(parseAmountPaste("+(-12)"), -12)
+      assert.equal(parseAmountPaste("-(-12)"), 12)
+      for (const text of ["--12", "-+12", "+-12", "-$(12)", "-(1,200.00)", "($-12)", "$-(12)"]) {
         assert.equal(parseAmountPaste(text), null, text)
       }
     })
@@ -234,8 +237,12 @@ describe("parseAmountPaste", () => {
       assert.equal(parseAmountPaste("--12"), null)
       assert.equal(parseAmountPaste("-+12"), null)
       assert.equal(parseAmountPaste("+-12"), null)
-      assert.equal(parseAmountPaste("-(-12)"), null)
-      assert.equal(parseAmountPaste("+(-12)"), null)
+      // A group typing reads keeps both of its signs, as typed.
+      assert.equal(parseAmountPaste("-(-12)"), 12)
+      assert.equal(parseAmountPaste("+(-12)"), -12)
+      // Where typing reads no brackets, they are a second minus.
+      assert.equal(parseAmountPaste("-(-12)", { typedGroups: false }), null)
+      assert.equal(parseAmountPaste("+(-12)", { typedGroups: false }), null)
       // A group typing reads keeps its one sign.
       assert.equal(parseAmountPaste("(-12)"), -12)
       assert.equal(parseAmountPaste("-(12)"), -12)
@@ -503,9 +510,13 @@ describe("parentheses read the way typing reads them", () => {
     assert.equal(parseAmountPaste("(1.200,00)", EUR.paste), -1200)
     assert.equal(parseAmountPaste("(1.200)", EUR.paste), -1200)
     assert.equal(parseAmountPaste("(1 200,00)", EUR.paste), -1200)
-    assert.equal(parseAmountPaste("(1,200)", JPY.paste), -1200)
-    assert.equal(parseAmountPaste("(1.200)", JPY.paste), -1200)
     assert.equal(parseAmountPaste("(1,200)"), -1200)
+    // A whole-number field reads grouping when typed too, so there the
+    // brackets are a group: copying "(1,200)" or "(1500.00)" keeps 1200/1500.
+    assert.equal(parseAmountPaste("(1,200)", JPY.paste), 1200)
+    assert.equal(parseAmountPaste("(1.200)", JPY.paste), 1200)
+    assert.equal(parseAmountPaste("(1500.00)", JPY.paste), 1500)
+    assert.equal(parseAmountPaste("\u00a5(1,200)", JPY.paste), -1200)
   })
 
   it("keeps a single separator the currency reads as decimal a positive group", () => {
@@ -514,7 +525,7 @@ describe("parentheses read the way typing reads them", () => {
   })
 
   it("leaves unbalanced or nested brackets to the browser", () => {
-    for (const text of ["(25", "25)", "((25))", "(25)(3)", "()"]) {
+    for (const text of ["(25", "25)", "(25)(3)", "()"]) {
       assert.equal(parseAmountPaste(text, CURRENCIES.USD.paste), null, text)
     }
   })
@@ -541,5 +552,93 @@ describe("parentheses around a grouping shape this paste reads", () => {
   it("still pastes an ungrouped group as typing reads it", () => {
     assert.equal(parseAmountPaste("(25)", USD), 25)
     assert.equal(parseAmountPaste("(25,50)", EUR), 25.5)
+  })
+})
+
+// Pasting gives what typing gives: every text typing reads, built from signs,
+// brackets, separators and leading zeros, pastes to the same value and the
+// same exact digits, in currencies with 2, 3 and 0 decimals and in an
+// unrounded (step="any") field. The one exception is the shape the currency
+// reads as grouping ("1,234" in USD), asserted on its own below.
+describe("paste and typing agree on every text typing reads", () => {
+  const FIELDS = {
+    USD: { paste: { separator: ".", precision: 2 }, typed: { precision: 2, delimiter: "," } },
+    EUR: { paste: { separator: ",", precision: 2 }, typed: { precision: 2, delimiter: "." } },
+    KWD: { paste: { separator: ".", precision: 3 }, typed: { precision: 3, delimiter: "," } },
+    JPY: { paste: { separator: ".", precision: 0 }, typed: { precision: 0, delimiter: "," } },
+    PYG: { paste: { separator: ",", precision: 0 }, typed: { precision: 0, delimiter: "." } },
+    any: { paste: { precision: null }, typed: { precision: null, delimiter: "" } },
+  }
+  const NUMBERS = ["25", "0", "0,125", "0.125", "0,5", "25,50", "25.50", "12,5", "1500", "1500.00", "1500,00",
+    "1,200", "1.200", "1.500.000", "1,500,000", "1,00,000", "007", "0,0049999999999999999999"]
+  const SHAPES = ["x", "+x", "-x", "(x)", "( x )", "((x))", "-(x)", "+(x)", "(-x)", "(+x)", "-(-x)", "+(-x)", "-(+x)",
+    "-((-x))", " x ", "- x", "(- x)"]
+
+  for (const [name, { paste, typed }] of Object.entries(FIELDS)) {
+    it(`in ${name}`, () => {
+      let compared = 0
+      for (const number of NUMBERS) {
+        for (const shape of SHAPES) {
+          const text = shape.replace("x", number)
+          const typedValue = evaluateAmountExpression(text, typed)
+          if (typedValue === null) continue
+          const grouping = paste.precision !== 0 && /^[1-9]\d{0,2}[.,]\d{3}$/.test(number) && !number.includes(paste.separator ?? ".")
+          if (grouping) continue
+          const pasted = readAmountPaste(text, { ...paste, read: typed })
+          assert.ok(pasted, `${name} ${text} pastes`)
+          assert.equal(pasted.value, typedValue, `${name} ${text}`)
+          compared++
+        }
+      }
+      assert.ok(compared > 50, `${name} compared ${compared}`)
+    })
+  }
+
+  it("reads -(-25) and other double signs as typing does", () => {
+    const { paste, typed } = FIELDS.USD
+    assert.equal(parseAmountPaste("-(-25)", { ...paste, read: typed }), 25)
+    assert.equal(parseAmountPaste("-((-25))", { ...paste, read: typed }), 25)
+    assert.equal(parseAmountPaste("+(-25)", { ...paste, read: typed }), -25)
+  })
+
+  it("never reads a leading 0 before a separator as grouping", () => {
+    for (const [name, { paste, typed }] of Object.entries(FIELDS)) {
+      if (paste.precision === 0) continue
+      assert.equal(parseAmountPaste("(0,125)", { ...paste, read: typed }), 0.125, name)
+      assert.equal(parseAmountPaste("$(0,125)", { ...paste, read: typed }), -0.125, name)
+      assert.equal(parseAmountPaste("$0.125", { ...paste, read: typed }), 0.125, name)
+    }
+  })
+
+  it("keeps the currency's grouping for the one shape typing reads as a decimal", () => {
+    const { USD, EUR } = FIELDS
+    assert.equal(parseAmountPaste("20,000", { ...USD.paste, read: USD.typed }), 20000)
+    assert.equal(parseAmountPaste("(1,200)", { ...USD.paste, read: USD.typed }), -1200)
+    assert.equal(parseAmountPaste("1.234", { ...EUR.paste, read: EUR.typed }), 1234)
+    // The currency's own decimal point reads as typed.
+    assert.equal(parseAmountPaste("(1.200)", { ...USD.paste, read: USD.typed }), 1.2)
+  })
+
+  it("returns the exact digits of a literal longer than a typed number", () => {
+    const literal = "0.00499999999999999999999999999999999"
+    assert.deepEqual(readAmountPaste(literal, FIELDS.USD.paste), { value: 0.005, text: literal })
+    assert.equal(readAmountPaste("-$1,234.5600", FIELDS.USD.paste).text, "-1234.5600")
+    assert.equal(readAmountPaste("(1 234,50)", FIELDS.EUR.paste).text, "-1234.50")
+  })
+
+  // ("x" between numbers is the multiply sign, so "0x10" is 0×10, not hex.)
+  it("never reads letters or an exponent, pasted or typed", () => {
+    for (const [name, { paste, typed }] of Object.entries(FIELDS)) {
+      for (const text of ["1e3", "1E-7", "1e+3", "12abc", "e5", "(1e3)", "-1e3", "$1e3", "Infinity", "NaN"]) {
+        assert.equal(evaluateAmountExpression(text, typed), null, `${name} typed ${text}`)
+        assert.equal(readAmountPaste(text, { ...paste, read: typed }), null, `${name} pasted ${text}`)
+      }
+    }
+  })
+
+  it("leaves an expression to the browser", () => {
+    for (const text of ["12+4", "(25)+(3)", "2*(3+4)", "12x4", "-(12-4)"]) {
+      assert.equal(readAmountPaste(text, FIELDS.USD.paste), null, text)
+    }
   })
 })
