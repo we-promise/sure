@@ -99,11 +99,14 @@ your own rules to handle.
 The token was revoked or is invalid. Generate a new one at
 [api.monobank.ua](https://api.monobank.ua/) and update it in the provider panel.
 
-**A sync says accounts were skipped**
-Either the statement request budget ran out for this run, or Monobank throttled the
-request — one request per minute per endpoint, so a manual sync started right after a
-scheduled one collides. All of these are normal and leave the connection healthy: the
-next sync continues where this one stopped. Raise
+**The connection says accounts were not updated in the last sync**
+The Monobank card shows how many accounts the last sync did not update, its tooltip says
+why, and the **Sync summary** counts them by reason. Either the statement request budget
+ran out for this run, or Monobank throttled the request — one request per minute per
+endpoint, so a manual sync started right after a scheduled one collides. All of these are
+normal and leave the connection healthy: the following syncs pick the accounts up, least
+recently updated first. When a connection has more accounts than the budget, some wait
+after every sync. On a self-hosted instance, raise
 `MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC` if you would rather trade a longer sync for
 fewer runs.
 

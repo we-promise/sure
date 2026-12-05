@@ -100,6 +100,8 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert_equal 1, result[:accounts_updated]
     assert_equal 1, result[:transactions_imported]
     assert_equal 1, provider.client_info_calls, "client-info is fetched once per sync"
+    assert_equal [], result[:skipped_accounts]
+    assert_nil result[:rate_limited_at]
 
     @monobank_account.reload
     assert_equal "Black card ·1234", @monobank_account.name
@@ -247,6 +249,46 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert result[:success], "a deferred account is not a failure"
   end
 
+  test "reports a budget-deferred account with its reason" do
+    # The never-synced second account goes first, so the budget runs out on this one.
+    @monobank_account.update!(statement_synced_through: 1.hour.ago)
+    second_account = MonobankAccount.create!(
+      monobank_item: @monobank_item, name: "Second", account_id: "acc_2", currency: "UAH"
+    )
+    other = Account.create!(
+      family: @family, name: "Second card",
+      accountable: Depository.new(subtype: "checking"), balance: 0, currency: "UAH"
+    )
+    AccountProvider.create!(account: other, provider: second_account)
+
+    MonobankItem::Importer.stubs(:max_statement_requests_per_sync).returns(1)
+    provider = FakeMonobankProvider.new(
+      accounts: [
+        { "id" => "acc_1", "type" => "black", "balance" => 0, "currencyCode" => 980 },
+        { "id" => "acc_2", "type" => "white", "balance" => 0, "currencyCode" => 980 }
+      ]
+    )
+
+    result = MonobankItem::Importer.new(@monobank_item, monobank_provider: provider).import
+
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "budget" } ],
+                 result[:skipped_accounts]
+    assert_nil result[:rate_limited_at]
+  end
+
+  # No public path records an account twice today, so this drives the private helpers
+  # directly to keep a future path that reaches both from double-counting it.
+  test "an account already recorded as skipped is counted once" do
+    importer = MonobankItem::Importer.new(@monobank_item, monobank_provider: FakeMonobankProvider.new)
+    importer.send(:record_skip, @monobank_account, "budget")
+
+    result = importer.send(:throttled_result)
+
+    assert_equal 1, result[:accounts_skipped]
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "budget" } ],
+                 result[:skipped_accounts]
+  end
+
   # A statement response that hits Monobank's per-response item cap only covers part of
   # the window. Coverage that is still contiguous with what was already stored must not
   # throw away backfill progress.
@@ -290,6 +332,9 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert result[:success]
     assert_equal 1, result[:accounts_skipped]
     assert_equal 0, result[:transactions_failed]
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "rate_limited" } ],
+                 result[:skipped_accounts]
+    assert_not_nil result[:rate_limited_at]
     @monobank_item.reload
     assert @monobank_item.good?, "throttling must not mark the connection as needing attention"
   end
@@ -378,6 +423,8 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
 
     assert result[:success], "the backfill just resumes next sync, exactly as on budget exhaustion"
     assert_equal 0, result[:transactions_failed]
+    assert_equal [], result[:skipped_accounts], "the forward window landed, so the account is not waiting"
+    assert_nil result[:rate_limited_at]
   end
 
   test "marks the connection as requiring update when the token is rejected" do
@@ -457,6 +504,9 @@ class MonobankItem::ImporterTest < ActiveSupport::TestCase
     assert result[:success], "throttling must not fail the sync"
     assert_equal 1, result[:accounts_skipped]
     assert_equal 0, result[:accounts_failed]
+    assert_equal [ { monobank_account_id: @monobank_account.id, reason: "rate_limited" } ],
+                 result[:skipped_accounts]
+    assert_not_nil result[:rate_limited_at]
     assert @monobank_item.reload.good?, "throttling must not mark the connection as needing attention"
   end
 
