@@ -82,6 +82,7 @@
 <% end %>
 
 <% providers = AuthConfig.sso_providers %>
+<%= render "sessions/google_sign_in_fallback", providers: providers %>
 
 <% if providers.any? %>
   <div class="mt-6 space-y-3">
