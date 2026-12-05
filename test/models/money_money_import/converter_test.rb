@@ -409,7 +409,8 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     rule = @by_type["Rule"].find { |r| r["data"]["name"].include?("Groceries") }
 
     assert_equal "transaction_name", rule["data"]["conditions"].first["condition_type"]
-    assert_equal "(^|[[:space:]])REWE($|[[:space:]])", rule["data"]["conditions"].first["value"]
+    assert_equal "^REWE($|[[:space:]])", rule["data"]["conditions"].first["value"],
+      "name: is the payee, which the entry name starts with"
     assert_equal 1, @converter.summary["rules_skipped_fields"]
   end
 

@@ -269,6 +269,23 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     assert RuleParser.lossy?(%(remote_account:"DE123"))
   end
 
+  # A comparison operand is dropped at compile time, but the conjunction around it
+  # must not look complete: `"Savings" AND amount<1` would otherwise run as a bare
+  # "Savings" rule, active.
+  test "an unsupported operand makes its conjunction lossy" do
+    assert RuleParser.lossy?(%("Savings" AND amount<1))
+    assert RuleParser.lossy?(%(amount<1))
+  end
+
+  # A generated pattern is subject to the same length limit as a written one; an
+  # over-long one would fail the save inside the publish transaction.
+  test "a term whose pattern is too long is dropped and counted as lossy" do
+    literal = "x" * 250
+
+    assert RuleParser.lossy?(%("#{literal}"))
+    assert_nil RuleParser.conditions(%("#{literal}"))
+  end
+
   test "a nested group with another operator is lossy, not flattened silently" do
     assert RuleParser.lossy?(%(name:"A" OR (name:"B" AND name:"C"))),
       "A OR (B AND C) is not A OR B OR C"
@@ -282,7 +299,7 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
     expression = %(name:"Lohn" OR /(?i:lohn)/)
 
     assert RuleParser.lossy?(expression)
-    assert_equal "(^|[[:space:]])Lohn($|[[:space:]])", only_condition(expression)["value"]
+    assert_equal "^Lohn($|[[:space:]])", only_condition(expression)["value"]
   end
 
   test "a term written with an umlaut also matches the folded spelling" do
@@ -301,6 +318,38 @@ class MoneyMoneyImport::RuleParserTest < ActiveSupport::TestCase
 
       assert_includes ids, word.id, "IKEA as a word matches"
       assert_not_includes ids, inside.id, "MIKEA must not match: the boundary is the point"
+    end
+  end
+
+  # MoneyMoney's name: is the payee only, while Sure stores the payee first in the
+  # entry name ("Corner Shop - Rent"). Matching the whole name made
+  # name:"Rent" fire on that booking and stop later rules.
+  test "a name: rule matches the payee at the start of the entry name" do
+    with_family do |family, account|
+      combined = entry(account, "Corner Shop - Rent")
+      payee_only = entry(account, "Corner Shop")
+
+      ids = rule_for(family, %(name:"Rent")).matching_scope.pluck(:id)
+      assert_empty ids, "the purpose half of the name is not the payee"
+
+      ids = rule_for(family, %(name:"Corner Shop")).matching_scope.pluck(:id)
+      assert_includes ids, combined.id
+      assert_includes ids, payee_only.id
+    end
+  end
+
+  test "a name: regex is anchored to the payee as well" do
+    with_family do |family, account|
+      combined = entry(account, "Corner Shop - Rent")
+      elsewhere = entry(account, "Rent Corner")
+
+      ids = rule_for(family, %(name:/Rent/)).matching_scope.pluck(:id)
+
+      assert_not_includes ids, combined.id, "the purpose is not the payee"
+      assert_includes ids, elsewhere.id, "the payee starts with the pattern"
+
+      ids = rule_for(family, %(name:/Corner/)).matching_scope.pluck(:id)
+      assert_includes ids, combined.id
     end
   end
 
