@@ -20,6 +20,36 @@ en:
       success: Market data synced successfully.
       unavailable: Market data sync is not available for offline securities.
       provider_error: Could not fetch latest prices. Please try again in a few minutes.
+    import_manual_prices:
+      success: Prices saved. Your account is being updated.
+      error: Prices were not saved.
+    manual_prices:
+      title: Enter closing prices
+      description: "Add daily closes for %{ticker}. Sure uses them to value your position."
+      back: Back to holdings
+      prices_label: Closing prices
+      prices_placeholder: "2026-12-01, 105.50"
+      prices_hint: "One close per line. Currency: %{currency}."
+      submit: Save prices
+      unavailable: Manual prices are not available for this security.
+      error_title: Some prices were not saved
+      error_row: "Row %{index}:"
+      recent_title: Recent prices
+    import_errors:
+      prices_must_contain_at_least_one_row: "Add at least one closing price."
+      a_request_can_carry_at_most_1000_prices: "A request can carry at most 1000 prices."
+      prices_cannot_be_imported_for_a_cash_position: "Cash positions cannot be priced here."
+      prices_can_only_be_imported_for_a_security_no_provider_tracks: "Prices can only be entered for a security no provider tracks."
+      row_must_be_an_object_with_date_price_and_currency: "Each row needs a date and a price."
+      date_must_be_an_iso_8601_date: "Date must be in YYYY-MM-DD format."
+      date_must_not_be_in_the_future: "Date must not be in the future."
+      price_must_be_greater_than_0: "Price must be greater than zero."
+      price_must_have_at_most_4_decimal_places: "Price can have at most 4 decimal places."
+      price_is_too_large: "Price is too large."
+      price_must_be_a_number: "Price must be a number."
+      currency_must_be_an_iso_4217_code: "Currency must be an ISO 4217 code."
+      date_appears_more_than_once_in_this_batch: "The same date appears more than once."
+      every_row_in_one_request_must_use_the_same_currency: "Every row must use the same currency."
     errors:
       security_collision: "Cannot remap: you already have a holding for %{ticker} on %{date}."
     cost_basis_sources:
@@ -116,3 +146,6 @@ en:
       last_price_update: Last price update
       syncing: Syncing...
       never: Never
+      manual_price_label: Manual prices
+      manual_price_description: No price provider tracks this security. Enter closes yourself to value this holding.
+      manual_price_button: Enter prices

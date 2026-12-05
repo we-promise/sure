@@ -76,12 +76,8 @@ class Api::V1::SecurityPricesController < Api::V1::BaseController
     # other non-provider row (Holding::Materializer#purge_stale_holdings), so
     # a holding no trade backs would be removed rather than revalued.
     def writable_accounts_referencing(security)
-      writable = current_resource_owner.family.accounts.visible.writable_by(current_resource_owner).select(:id)
-      traded = Account.where(id: Trade.joins(:entry).where(security: security).select("entries.account_id"))
-      provider_held = Account.where(id: Holding.where(security: security).select(:account_id))
-        .where(id: Account.linked.select(:id))
-
-      Account.where(id: writable).and(traded.or(provider_held))
+      writable = current_resource_owner.family.accounts.visible.writable_by(current_resource_owner)
+      Security::ManualPriceEligibility.new(security: security, accounts: writable).referencing_accounts
     end
 
     def price_rows

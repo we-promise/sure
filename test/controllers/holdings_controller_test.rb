@@ -411,7 +411,226 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Yahoo Finance rate limit exceeded", flash[:alert]
   end
 
+  test "manual prices are offered for an offline security with a trade in a self-hosted instance" do
+    security = offline_security_held_by(accounts(:investment))
+    holding = Holding.find_by!(security: security)
+
+    with_self_hosting do
+      get manual_prices_holding_path(holding)
+    end
+
+    assert_response :success
+    assert_select "textarea[name='prices_text']"
+  end
+
+  test "manual prices are not offered for a listed security" do
+    security = offline_security_held_by(accounts(:investment))
+    security.update!(offline: false)
+
+    with_self_hosting do
+      get manual_prices_holding_path(Holding.find_by!(security: security))
+    end
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+  end
+
+  test "manual prices are not offered for an offline security with a resolution reason" do
+    security = offline_security_held_by(accounts(:investment))
+    security.update!(offline_reason: "health_check_failed")
+
+    with_self_hosting do
+      get manual_prices_holding_path(Holding.find_by!(security: security))
+    end
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+  end
+
+  test "manual prices are not offered for an offline security with a price provider" do
+    security = offline_security_held_by(accounts(:investment))
+    security.update!(price_provider: "yahoo_finance")
+
+    with_self_hosting do
+      get manual_prices_holding_path(Holding.find_by!(security: security))
+    end
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+    assert_empty security.prices
+  end
+
+  test "manual prices are not offered in managed mode" do
+    security = offline_security_held_by(accounts(:investment))
+
+    Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
+    get manual_prices_holding_path(Holding.find_by!(security: security))
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+  end
+
+  test "manual prices are not offered for a holding with no trade behind it" do
+    account = accounts(:investment)
+    security = Security.create!(ticker: "HELD#{SecureRandom.hex(3).upcase}", offline: true)
+    holding = account.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 1, price: 20, amount: 20, currency: account.currency)
+
+    with_self_hosting do
+      get manual_prices_holding_path(holding)
+    end
+
+    assert_redirected_to account_path(account, tab: "holdings")
+    assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+  end
+
+  test "imports closes and syncs the account" do
+    security = offline_security_held_by(accounts(:investment))
+    Account.any_instance.expects(:sync_later).once
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        prices_text: "#{2.days.ago.to_date.iso8601}, 21.5\n#{1.day.ago.to_date.iso8601}, 22"
+      }
+    end
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert_equal I18n.t("holdings.import_manual_prices.success"), flash[:notice]
+    assert_equal [ BigDecimal("21.5"), BigDecimal("22") ], security.prices.order(:date).pluck(:price)
+  end
+
+  test "a rejected row shows its error and writes nothing" do
+    security = offline_security_held_by(accounts(:investment))
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        prices_text: "#{1.day.ago.to_date.iso8601}, 21.5\n#{1.day.from_now.to_date.iso8601}, 22"
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "li", text: /date must not be in the future/
+    assert_empty security.prices
+  end
+
+  test "an incomplete nonblank row is reported instead of silently dropped" do
+    security = offline_security_held_by(accounts(:investment))
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        prices_text: "#{2.days.ago.to_date.iso8601}, 21.5\n#{1.day.ago.to_date.iso8601},"
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "li", text: /price must be a number/
+    assert_empty security.prices
+  end
+
+  test "row numbers account for blank lines before a bad row" do
+    security = offline_security_held_by(accounts(:investment))
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+        prices_text: "\n#{1.day.from_now.to_date.iso8601}, 22"
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "li", text: /Row 2:/
+    assert_empty security.prices
+  end
+
+  test "a Turbo form submission renders the HTML form with row errors" do
+    security = offline_security_held_by(accounts(:investment))
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security)),
+           params: { prices_text: "#{1.day.from_now.to_date.iso8601}, 22" },
+           as: :turbo_stream
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "textarea[name='prices_text']"
+  end
+
+  test "read-only members cannot see the manual price entry point" do
+    security = offline_security_held_by(accounts(:investment))
+    member = users(:family_member)
+    account = accounts(:investment)
+    account.account_shares.create!(user: member, permission: :read_only)
+
+    sign_in member
+    with_self_hosting do
+      get holding_path(Holding.find_by!(security: security))
+    end
+
+    assert_select "##{dom_id(Holding.find_by!(security: security), :manual_prices_section)}", count: 0
+  end
+
+  test "a security with two stored currencies offers a currency choice" do
+    security = offline_security_held_by(accounts(:investment))
+    security.prices.create!(date: 3.days.ago.to_date, price: 20, currency: "USD")
+    security.prices.create!(date: 3.days.ago.to_date, price: 18, currency: "EUR")
+
+    with_self_hosting do
+      get manual_prices_holding_path(Holding.find_by!(security: security))
+    end
+
+    assert_response :success
+    assert_select "select[name='currency']"
+  end
+
+  test "the form uses the trade currency when the holding currency differs" do
+    account = accounts(:investment)
+    security = Security.create!(ticker: "FX#{SecureRandom.hex(3).upcase}", offline: true)
+    account.entries.create!(
+      date: 3.days.ago.to_date, name: "Buy", amount: 200, currency: "EUR",
+      entryable: Trade.new(security: security, qty: 10, price: 20, currency: "EUR")
+    )
+    holding = account.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 10, price: 20,
+                                       amount: 200, currency: account.currency)
+
+    with_self_hosting do
+      get manual_prices_holding_path(holding)
+    end
+
+    assert_response :success
+    assert_select "input[name='currency'][value='EUR']", count: 1
+  end
+
+  test "resyncs every writable account holding the security" do
+    security = offline_security_held_by(accounts(:investment))
+    second = accounts(:investment).dup
+    second.update!(name: "Second #{SecureRandom.hex(3)}")
+    second.entries.create!(
+      date: 3.days.ago.to_date, name: "Buy", amount: 100, currency: "USD",
+      entryable: Trade.new(security: security, qty: 5, price: 20, currency: "USD")
+    )
+    second.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 5, price: 20,
+                            amount: 100, currency: "USD")
+
+    Account.any_instance.expects(:sync_later).twice
+
+    with_self_hosting do
+      post import_manual_prices_holding_path(Holding.find_by!(security: security, account: accounts(:investment))), params: {
+        prices_text: "#{2.days.ago.to_date.iso8601}, 21.5"
+      }
+    end
+
+    assert_response :redirect
+  end
+
   private
+    def offline_security_held_by(account)
+      security = Security.create!(ticker: "MYFUND#{SecureRandom.hex(3).upcase}", name: "My Fund", offline: true)
+      account.entries.create!(
+        date: 3.days.ago.to_date, name: "Buy", amount: 200, currency: "USD",
+        entryable: Trade.new(security: security, qty: 10, price: 20, currency: "USD")
+      )
+      account.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 10, price: 20, amount: 200, currency: "USD")
+      security
+    end
+
     def linked_remapped_holding
       @holding.account.update!(plaid_account: plaid_accounts(:one))
       @holding.update!(security: securities(:msft), provider_security: securities(:aapl), security_locked: true)

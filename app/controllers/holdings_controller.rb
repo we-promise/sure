@@ -1,8 +1,8 @@
 class HoldingsController < ApplicationController
   include StreamExtensions
 
-  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices]
-  before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices]
+  before_action :set_holding, only: %i[show update destroy unlock_cost_basis remap_security reset_security sync_prices manual_prices import_manual_prices]
+  before_action :require_holding_write_permission!, only: %i[update destroy unlock_cost_basis remap_security reset_security sync_prices manual_prices import_manual_prices]
 
   def index
     @account = accessible_accounts.find(params[:account_id])
@@ -21,6 +21,7 @@ class HoldingsController < ApplicationController
     # cleared.
     @lots_provider_cost = @lots.any? && @holding.provider_cost_position?
     @can_write_lots = Account.writable_by(Current.user).exists?(id: @holding.account_id)
+    @can_import_manual_prices = @can_write_lots && manual_price_eligibility&.eligible?
   end
 
   def update
@@ -179,7 +180,93 @@ class HoldingsController < ApplicationController
     end
   end
 
+  # Prices for a security no provider tracks are shared by every family that
+  # holds it, so the import stays self-hosted-only, as the API import is. The
+  # eligibility check is deliberately the same one the API applies: a security
+  # with a provider, or an account whose holding a forward sync would purge,
+  # must not be priced here.
+  def manual_prices
+    unless manual_price_eligibility&.eligible?
+      redirect_to account_path(@holding.account, tab: "holdings"), alert: t("holdings.manual_prices.unavailable")
+      return
+    end
+
+    @currencies = manual_price_eligibility.allowed_currencies
+    @currency = @currencies.first
+    @prices = recent_manual_prices
+  end
+
+  def import_manual_prices
+    eligibility = manual_price_eligibility
+    unless eligibility.eligible?
+      redirect_to account_path(@holding.account, tab: "holdings"), alert: t("holdings.manual_prices.unavailable")
+      return
+    end
+
+    @currencies = eligibility.allowed_currencies
+    @currency = selected_manual_price_currency
+    @row_numbers = []
+    rows = manual_price_rows
+
+    # Every family whose price changes must be resynced, not only the account
+    # whose holding opened the form.
+    accounts = eligibility.referencing_accounts
+    @holding.security.import_manual_prices!(rows, accounts: accounts)
+    accounts.find_each(&:sync_later)
+
+    flash[:notice] = t(".success")
+    redirect_to account_path(@holding.account, tab: "holdings")
+  rescue Security::ManualPriceImport::Invalid => e
+    @errors = e.errors
+    @prices = recent_manual_prices
+
+    respond_to do |format|
+      format.html do
+        flash.now[:alert] = t(".error")
+        render :manual_prices, status: :unprocessable_entity
+      end
+      format.turbo_stream { render :manual_prices, formats: [ :html ], status: :unprocessable_entity }
+    end
+  end
+
   private
+
+    def manual_price_eligibility
+      return @manual_price_eligibility if defined?(@manual_price_eligibility)
+
+      @manual_price_eligibility = if self_hosted?
+        Security::ManualPriceEligibility.new(
+          security: @holding.security,
+          accounts: Current.family.accounts.visible.writable_by(Current.user)
+        )
+      end
+    end
+
+    # Newest first before the limit, then reversed for chronological display.
+    def recent_manual_prices
+      @holding.security.prices.order(date: :desc).limit(10).to_a.reverse
+    end
+
+    def selected_manual_price_currency
+      requested = params[:currency].to_s.upcase
+      @currencies.include?(requested) ? requested : @currencies.first
+    end
+
+    # Only wholly blank lines are skipped. A nonblank but incomplete row is
+    # passed through so the importer reports it instead of silently dropping
+    # the user's data. The original line number is kept for error display.
+    def manual_price_rows
+      numbered = params[:prices_text].to_s.each_line.with_index(1).filter_map do |line, line_number|
+        stripped = line.strip
+        next if stripped.blank?
+
+        date, price = stripped.split(/[,\s]+/, 2)
+        [ { "date" => date, "price" => price, "currency" => @currency }, line_number ]
+      end
+
+      @row_numbers = numbered.map(&:last)
+      numbered.map(&:first)
+    end
 
     def trade_republic_categories_for(account)
       provider = account.account_providers.includes(:provider).map(&:provider).find do |candidate|
@@ -200,6 +287,7 @@ class HoldingsController < ApplicationController
         }
       end
     end
+
     def set_holding
       @holding = Current.family.holdings
                    .joins(:account)

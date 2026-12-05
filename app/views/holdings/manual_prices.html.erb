@@ -1,0 +1,64 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="max-w-2xl mx-auto py-6 space-y-6">
+  <div class="space-y-1">
+    <h1 class="text-2xl font-medium text-primary"><%= t(".title") %></h1>
+    <p class="text-sm text-secondary"><%= t(".description", ticker: @holding.ticker) %></p>
+  </div>
+
+  <%= render DS::Link.new(
+        text: t(".back"),
+        variant: :secondary,
+        href: account_path(@holding.account, tab: "holdings")
+      ) %>
+
+  <%= render DS::Card.new do %>
+    <%= styled_form_with url: import_manual_prices_holding_path(@holding),
+          method: :post,
+          class: "space-y-4",
+          data: { turbo_frame: "_top" } do |f| %>
+      <% if @currencies.many? %>
+        <%= f.select :currency,
+              @currencies.map { |code| [ code, code ] },
+              { label: t(".currency_label"), selected: @currency },
+              {} %>
+      <% else %>
+        <%= f.hidden_field :currency, value: @currency %>
+      <% end %>
+
+      <%= f.text_area :prices_text,
+            label: t(".prices_label"),
+            value: params[:prices_text],
+            required: true,
+            rows: 4,
+            placeholder: t(".prices_placeholder") %>
+      <p class="text-xs text-secondary"><%= t(".prices_hint", currency: @currency) %></p>
+
+      <% if @errors.present? %>
+        <%= render DS::Alert.new(title: t(".error_title"), variant: :error) do %>
+          <ul class="list-disc pl-5 space-y-1">
+            <% @errors.each do |error| %>
+              <li>
+                <% if error[:index] && @row_numbers[error[:index]] %><%= t(".error_row", index: @row_numbers[error[:index]]) %><% end %>
+                <%= t("holdings.manual_prices.import_errors.#{error[:message].to_s.parameterize.tr("-", "_")}", default: error[:message]) %>
+              </li>
+            <% end %>
+          </ul>
+        <% end %>
+      <% end %>
+
+      <%= f.submit t(".submit") %>
+    <% end %>
+  <% end %>
+
+  <% if @prices.any? %>
+    <%= render DS::Card.new do %>
+      <h2 class="text-sm font-medium text-primary mb-2"><%= t(".recent_title") %></h2>
+      <ul class="text-sm text-secondary space-y-1">
+        <% @prices.each do |price| %>
+          <li><%= l(price.date, format: :long) %> — <%= format_money(Money.new(price.price, price.currency)) %></li>
+        <% end %>
+      </ul>
+    <% end %>
+  <% end %>
+</div>
