@@ -3230,6 +3230,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_100000) do
     t.check_constraint "species::text = ANY (ARRAY['sheep_goat'::character varying, 'cattle'::character varying, 'camel'::character varying]::text[])", name: "chk_zakat_herds_species"
   end
 
+  create_table "zakat_metal_holdings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.date "acquired_on"
+    t.datetime "created_at", null: false
+    t.decimal "grams", precision: 14, scale: 3, null: false
+    t.string "metal", null: false
+    t.string "name"
+    t.decimal "purity", precision: 5, scale: 4, null: false
+    t.string "purpose", default: "investment", null: false
+    t.datetime "updated_at", null: false
+    t.uuid "user_id", null: false
+    t.index ["user_id"], name: "index_zakat_metal_holdings_on_user_id"
+    t.check_constraint "grams > 0::numeric", name: "chk_zakat_metal_holdings_grams"
+    t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying]::text[])", name: "chk_zakat_metal_holdings_metal"
+    t.check_constraint "purity > 0::numeric AND purity <= 1::numeric", name: "chk_zakat_metal_holdings_purity"
+    t.check_constraint "purpose::text = ANY (ARRAY['investment'::character varying, 'jewelry'::character varying]::text[])", name: "chk_zakat_metal_holdings_purpose"
+  end
+
   create_table "zakat_metal_prices", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "currency", null: false
@@ -3518,6 +3535,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_100000) do
   add_foreign_key "zakat_account_settings", "users", on_delete: :cascade
   add_foreign_key "zakat_harvests", "users", on_delete: :cascade
   add_foreign_key "zakat_livestock_herds", "users", on_delete: :cascade
+  add_foreign_key "zakat_metal_holdings", "users", on_delete: :cascade
   add_foreign_key "zakat_metal_prices", "families", on_delete: :cascade
   add_foreign_key "zakat_payments", "users", on_delete: :cascade
   add_foreign_key "zakat_profiles", "categories", column: "payment_category_id", on_delete: :nullify
