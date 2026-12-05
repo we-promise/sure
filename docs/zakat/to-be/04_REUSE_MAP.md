@@ -1,0 +1,36 @@
+# 04 — Verified reuse map
+
+Paths/lines refer to candidate base `fc05655241c5e77784a5c0d7409d58169d0cde19`. Names under `Zakat::` in other deliverables are proposed new interfaces, not existing APIs.
+
+| Interface and evidence | Reuse decision | Guard / forbidden shortcut |
+| --- | --- | --- |
+| [Current:23–40](../../../app/models/current.rb#L23): `accessible_accounts`, `finance_accounts`, `accessible_entries`; [User:231](../../../app/models/user.rb#L231) | Start child reads from effective user's family + account access scope | Current's accounts may be loaded/cached; re-query `Current.user.accessible_accounts` for security-sensitive operations. `finance_accounts` is reference only; never nil-user fallback |
+| [Account:24](../../../app/models/account.rb#L24): entries/holdings/balances associations; [Accountable](../../../app/models/concerns/accountable.rb) | Native source records and delegated types | No `Account.balance_at` invented API. Explicit bounded `balances.where(date:, currency:)` through authorized accounts |
+| [Balance:9](../../../app/models/balance.rb#L9), [schema:251](../../../db/schema.rb#L251) | `end_cash_balance`, `end_non_cash_balance`, `end_balance`, date/currency | Use exact dated closing column; `cash_balance` and `balance` alone are not necessarily closing components. Missing row is null/review |
+| [Valuation](../../../app/models/valuation.rb), [ForwardCalculator](../../../app/models/balance/forward_calculator.rb), [ReverseCalculator](../../../app/models/balance/reverse_calculator.rb) | Inspect anchors as completeness evidence | Reference only; never instantiate calculators/materializer in assessment; no ledger reconstruction |
+| [Holding](../../../app/models/holding.rb), [PortfolioSnapshot:25](../../../app/models/holding/portfolio_snapshot.rb#L25), [Security::Price](../../../app/models/security/price.rb) | Dated rows and observation dates for evidence; future P1 quantities/prices | Current snapshots can seed today from older observations; latest row or price is not proof at cutoff |
+| [Money:91](../../../lib/money.rb#L91): `exchange_to(other_currency, date:, custom_rate:)` | Reuse decimal type and formatting; explicit verified positive `custom_rate` | Without custom rate it may fetch/cache; validate presence before calling. Same currency bypasses FX with explicit identity provenance |
+| [ExchangeRate::Provided:44](../../../app/models/exchange_rate/provided.rb#L44): `find_stored_rate`; [146](../../../app/models/exchange_rate/provided.rb#L146): `rates_for` | Candidate helpers reviewed; use bounded stored-row relation in new `Zakat::FxReader` instead | Stored helper can choose future row or arbitrarily stale past; batch helper may call provider and loses row provenance. No request-time fetch/backfill |
+| [SyncCache:63](../../../app/models/balance/sync_cache.rb#L63), [94](../../../app/models/balance/sync_cache.rb#L94) | Reference how source balance may already be incomplete | Entry drops/parity holdings cannot be cured by accurate final FX. Validate influencing conversions/evidence; uncertain source → review |
+| [Family:541](../../../app/models/family.rb#L541), [BalanceSheet](../../../app/models/balance_sheet.rb), [IncomeStatement](../../../app/models/income_statement.rb), [InvestmentStatement](../../../app/models/investment_statement.rb) | Patterns for scoping/batching/presentation only | No net-worth, income, profit, report-total or portfolio-total shortcut |
+| [Loan:406](../../../app/models/loan.rb#L406), [548](../../../app/models/loan.rb#L548); [CreditCard:115](../../../app/models/credit_card.rb#L115) | Principal/payment/statement evidence when date semantics support it | `payment_breakdown`, `amortization_schedule`, `statement_summary` are not approved eligible-debt APIs; read current schedules cannot prove historic principal |
+| [RecurringOccurrence:137](../../../app/models/recurring_occurrence.rb#L137), [GoalAccount](../../../app/models/goal_account.rb), [Transfer](../../../app/models/transfer.rb) | Correlation/dedup evidence | No standalone wealth, bill-as-debt or reserved-as-paid interpretation |
+| [Syncable:9](../../../app/models/concerns/syncable.rb#L9), [22](../../../app/models/concerns/syncable.rb#L22), [35](../../../app/models/concerns/syncable.rb#L35), [Sync:88](../../../app/models/sync.rb#L88) | `syncing?`, latest/completed records; batch `latest_by_syncable`, `latest_completed_by_syncable`, `syncing_by_syncable` | Inspect only accessible account statuses; no raw provider/family error details. Completed is not completeness proof |
+| [Account event](../../../app/models/account/sync_complete_event.rb), [Family event](../../../app/models/family/sync_complete_event.rb), [sync toast](../../../app/javascript/controllers/sync_toast_controller.js) | Native generic completion notice and authenticated refresh | No new hook, broadcaster, job, global controller modification or per-user result on family stream |
+| [Localize:114](../../../app/controllers/concerns/localize.rb#L114), [Family:855](../../../app/models/family.rb#L855) | Resolved family timezone and native date conventions | No Hijri calendar implementation found/claimed; P0 proposed explicit user-confirmed lunar dates |
+
+## UI API checks
+
+| Verified primitive | Planned use |
+| --- | --- |
+| [DS::Card](../../../app/components/DS/card.rb): `new(**opts)`; [DS::Section:35](../../../app/components/DS/section.rb#L35): `title:, count:, collapsible:` | Setup/results surfaces and titled groups |
+| [DS::DetailRow:31](../../../app/components/DS/detail_row.rb#L31): `label:, value:` or value slot | Server-formatted totals/provenance in `<dl>` |
+| [DS::Table:46](../../../app/components/DS/table.rb#L46): `rows:, label:, inset:, row_detail:` + `with_column` | Included/excluded/review evidence, numeric currency cells and scroll label |
+| [DS::Tabs:52](../../../app/components/DS/tabs.rb#L52): `active_tab:, url_param_key:` + panels | Only if needed; use URL state |
+| [DS::Alert:5](../../../app/components/DS/alert.rb#L5): `message:, title:, variant:, live:` | Incomplete, invalid and sync warnings; no hand-built alert |
+| [DS::Pill:65](../../../app/components/DS/pill.rb#L65), [DS::EmptyState:13](../../../app/components/DS/empty_state.rb#L13) | Status and empty state; distinguish preview vs calculation state |
+| [DS::Disclosure:40](../../../app/components/DS/disclosure.rb#L40), [DS::Dialog:65](../../../app/components/DS/dialog.rb#L65) | Rule details; optional native form dialog |
+| [DS::Button:8](../../../app/components/DS/button.rb#L8), [money field](../../../app/views/shared/_money_field.html.erb), [StyledFormBuilder](../../../app/helpers/styled_form_builder.rb) | Submit/refresh and decimal inputs using actual builder API |
+| [Application layout:5](../../../app/views/layouts/application.html.erb#L5), [PreviewGateable](../../../app/controllers/concerns/preview_gateable.rb) | One proposed nav entry; per-user gate if approved. Same array renders desktop/mobile |
+
+Reuse `format_money`, `icon`, `t()`, functional tokens and semantic HTML. All new translation keys live in new feature locale files; no existing locale edit is required. No raw SVG, palette/hex values, new stylesheets or repeated hand-built primitives.
