@@ -320,6 +320,32 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal "EUR", statement.known_statement_currency
   end
 
+  # known_statement_currency (the statement form) and the vector store bridge
+  # (main's AI documents) live side by side on AccountStatement; one record
+  # uses both, so neither shadows or breaks the other.
+  test "a statement keeps its form currency fallback next to its vector store document" do
+    statement = AccountStatement.create_from_upload!(
+      family: @family,
+      account: @account,
+      file: uploaded_file(filename: "statement.csv", content_type: "text/csv", content: "date,amount\n2024-01-01,1\n")
+    )
+    assert_not statement.indexed_in_vector_store?
+
+    VectorStore::Registry.stubs(:adapter).returns(
+      stub(upload_file: VectorStore::Response.new(success?: true, data: { file_id: "file_both" }, error: nil))
+    )
+    @family.update!(vector_store_id: "vs_test")
+    assert statement.index_in_vector_store!
+    assert statement.indexed_in_vector_store?
+    assert_equal statement.id.to_s, statement.vector_store_document.metadata["account_statement_id"].to_s
+    # A second run finds the document instead of making a copy.
+    assert_not statement.index_in_vector_store!
+
+    statement.currency = "NOPE"
+    assert_equal @account.currency.upcase, statement.known_statement_currency
+    assert statement.indexed_in_vector_store?
+  end
+
   test "rejects unsupported file extension even when mime type is broadly allowed" do
     assert_raises(AccountStatement::InvalidUploadError) do
       AccountStatement.create_from_upload!(
@@ -617,7 +643,7 @@ class AccountStatementTest < ActiveSupport::TestCase
   end
 
   test "takes a printed two-digit-year period over a filename date" do
-    Pdf::TextExtractor.stubs(:pages).returns([ CARD_STATEMENT_TEXT.sub("12 Apr 2024 - 15 May 2024", "12 Apr 24 - 15 May 24") ])
+    DocumentFile::TextLayer.stubs(:pages).returns([ CARD_STATEMENT_TEXT.sub("12 Apr 2024 - 15 May 2024", "12 Apr 24 - 15 May 24") ])
     statement = AccountStatement.create_from_upload!(
       family: @family,
       account: accounts(:credit_card),
@@ -1267,7 +1293,7 @@ class AccountStatementTest < ActiveSupport::TestCase
   private
 
     def upload_card_statement(account:, text: CARD_STATEMENT_TEXT)
-      Pdf::TextExtractor.stubs(:pages).returns([ text ])
+      DocumentFile::TextLayer.stubs(:pages).returns([ text ])
       AccountStatement.create_from_upload!(
         family: @family,
         account: account,
