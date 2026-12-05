@@ -396,4 +396,16 @@ class EntrySplitTest < ActiveSupport::TestCase
     assert_not Entry.exists?(@entry.id)
     assert_not Entry.exists?(part.id)
   end
+
+  test "deleting a split locks its transaction before its entry, as resplitting does" do
+    @entry.split!([ { name: "Principal", amount: 60 }, { name: "Interest", amount: 40 } ])
+
+    locks = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { locks << payload[:sql] if payload[:sql].include?("FOR UPDATE") }, "sql.active_record") do
+      @entry.reload.destroy_unless_split_part_transferred!
+    end
+
+    assert_match(/FROM "transactions"/, locks.first, locks.join("\n"))
+    assert_not Entry.exists?(@entry.id)
+  end
 end
