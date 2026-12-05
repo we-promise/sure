@@ -91,6 +91,30 @@ class ResumeRefreshTest < ApplicationSystemTestCase
     assert_selector "#sync-toast", text: I18n.t("shared.sync_toast.message")
   end
 
+  test "waits behind an open dialog, like the sync toast" do
+    click_on "New transaction"
+    assert_selector "dialog[open]"
+
+    resume_after(minutes: 6)
+    assert_no_text PROMPT
+
+    find("dialog[open]").send_keys(:escape)
+    assert_no_selector "dialog[open]"
+    assert_text PROMPT
+  end
+
+  test "is not brought back from Turbo's page cache" do
+    resume_after(minutes: 6)
+    assert_text PROMPT
+
+    page.execute_script("Turbo.visit('#{root_path}')")
+    assert_no_selector "#q_search"
+    page.go_back
+
+    assert_selector "#q_search"
+    assert_no_text PROMPT
+  end
+
   test "a second long absence keeps the prompt already showing" do
     resume_after(minutes: 6)
     find("#sync-toast [role='status']").execute_script("this.dataset.first = 'true'")

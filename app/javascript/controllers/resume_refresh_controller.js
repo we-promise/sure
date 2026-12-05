@@ -49,8 +49,11 @@ export default class extends Controller {
     }
     // Filled, not replaced, so dismissing this toast leaves the slot that
     // sync broadcasts replace.
-    slot.replaceChildren(
-      document.getElementById("resume-refresh-toast").content.cloneNode(true),
-    );
+    const toast = document
+      .getElementById("resume-refresh-toast")
+      .content.firstElementChild.cloneNode(true);
+    // Turbo's page cache would otherwise show it again on Back.
+    toast.dataset.turboTemporary = "";
+    slot.replaceChildren(toast);
   }
 }

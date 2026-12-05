@@ -17,8 +17,6 @@ export default class extends Controller {
   };
 
   connect() {
-    if (!this.autoRefreshValue) return;
-
     // A page fetch after the toast (e.g. the account page's refresh stream) already re-renders
     // the page. Frame, form and prefetch fetches target their own element, so they don't count.
     this._onFetch = (event) => {
@@ -51,6 +49,7 @@ export default class extends Controller {
   }
 
   #arm() {
+    if (!this.autoRefreshValue) return;
     if (this.#userIsInteracting() || this.#ctaPending()) return; // mid-form / unread CTA: wait for a manual refresh
     // Re-check at fire time, not just arm time: the post-dialog reveal often
     // lands on a form the dialog was sitting on, and the user resumes typing
