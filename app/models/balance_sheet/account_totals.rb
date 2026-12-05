@@ -268,13 +268,18 @@ class BalanceSheet::AccountTotals
       end
     end
 
+    # Each account after its own anchor, as one predicate: built with Arel rather
+    # than a repeated SQL fragment, so nothing but bind values ever reaches the query.
     def entries_after_anchors(anchors)
       return [] if anchors.empty?
 
-      pairs = anchors.map { |account_id, (_amount, date)| [ account_id, date ] }
-      statement = Array.new(pairs.size, "(entries.account_id = ? AND entries.date > ?)").join(" OR ")
+      table = Entry.arel_table
+      predicate = anchors.reduce(nil) do |node, (account_id, (_amount, date))|
+        clause = table[:account_id].eq(account_id).and(table[:date].gt(date))
+        node ? node.or(clause) : clause
+      end
 
-      entry_rows(Entry.where(statement, *pairs.flatten))
+      entry_rows(Entry.where(predicate))
     end
 
     # Entries summed in the account's currency, so a booking in another currency
