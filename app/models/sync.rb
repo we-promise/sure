@@ -208,7 +208,10 @@ class Sync < ApplicationRecord
           next
         end
 
-        start!
+        # Started under the row lock, with the window read again: a request
+        # may have widened it since the job loaded this sync, and one that
+        # comes later sees the sync started (take_request).
+        next unless start_with_current_window!
 
         begin
           syncable.perform_sync(self)
@@ -325,7 +328,49 @@ class Sync < ApplicationRecord
     )
   end
 
+  # Takes a sync request for this sync. A pending sync widens its window. A
+  # running sync cannot widen its window, so when the request reaches further
+  # it is marked for a full sync once it finishes (queue_full_resync). Returns
+  # false when it can take no request any more, so the caller starts a new
+  # sync.
+  #
+  # The status is read again under the sync's row lock, as the in-memory copy
+  # can be stale: the job starting a pending sync locks its row (perform), as
+  # does a finalizer, which then takes the syncable's lock that the caller
+  # holds. SKIP LOCKED treats a locked row as no longer taking requests
+  # instead of waiting on it: a sync being started has read its window, and a
+  # sync being finalized has done its work and may already have read its flag.
+  def take_request(new_window_start_date, new_window_end_date)
+    taken = Sync.transaction do
+      current = Sync.where(id: id, status: %w[pending syncing]).lock("FOR UPDATE SKIP LOCKED").first
+      next false unless current
+
+      if current.pending?
+        current.expand_window_if_needed(new_window_start_date, new_window_end_date)
+        true
+      else
+        current.window_covers?(new_window_start_date, new_window_end_date) || current.update_columns(full_resync_requested: true)
+      end
+    end
+    reload if taken
+    taken
+  end
+
+  # Marks this sync for a full sync once it finishes. Returns false when it
+  # is finished or being finalized, so the caller queues a sync of its own:
+  # a write that waited for the finalizer's lock would land on a finished
+  # sync and be lost.
+  def request_full_resync_while_running
+    while_running { update_columns(full_resync_requested: true) }
+  end
+
   protected
+    def window_covers?(new_window_start_date, new_window_end_date)
+      starts_inside = window_start_date.nil? || (new_window_start_date.present? && new_window_start_date >= window_start_date)
+      ends_inside = window_end_date.nil? || (new_window_end_date.present? && new_window_end_date <= window_end_date)
+      starts_inside && ends_inside
+    end
+
     def cancel_pending_descendants!
       children.incomplete.find_each do |child|
         child.with_lock { child.mark_stale! if child.pending? }
@@ -338,6 +383,30 @@ class Sync < ApplicationRecord
       Rails.logger.info("changing from #{aasm.from_state} to #{aasm.to_state} (event: #{aasm.current_event})")
     end
 
+    # Only the status and window are read again; a full reload would also
+    # drop the loaded syncable.
+    def start_with_current_window!
+      Sync.transaction do
+        status, start_date, end_date = Sync.where(id: id).lock.pick(:status, :window_start_date, :window_end_date)
+        next false unless status == "pending"
+
+        self.window_start_date = start_date
+        self.window_end_date = end_date
+        clear_attribute_changes(%i[window_start_date window_end_date])
+        start!
+        true
+      end
+    end
+
+    # Runs the block while this sync's row is locked, if it is still syncing
+    # and not locked by its finalizer; false otherwise.
+    def while_running
+      Sync.transaction do
+        running = Sync.where(id: id, status: "syncing").lock("FOR UPDATE SKIP LOCKED").pick(:id)
+        running.present? && yield
+      end
+    end
+
     def has_failed_children?
       children.any?(&:failed?)
     end
@@ -348,7 +417,7 @@ class Sync < ApplicationRecord
 
     def perform_post_sync
       Rails.logger.info("Performing post-sync for #{syncable_type} (#{syncable.id})")
-      syncable.perform_post_sync
+      syncable.perform_post_sync(self)
       syncable.broadcast_sync_complete
     rescue => e
       Rails.logger.error("Error performing post-sync for #{syncable_type} (#{syncable.id}): #{e.message}")
@@ -367,11 +436,8 @@ class Sync < ApplicationRecord
 
       # Another partial sync can already be running. Mark it instead of
       # reusing it through sync_later, which cannot widen a running window.
-      if (running = syncable.syncs.visible.where(status: "syncing").first)
-        running.update!(full_resync_requested: true)
-      else
-        syncable.sync_later
-      end
+      running = syncable.syncs.visible.where(status: "syncing").first
+      syncable.sync_later unless running&.request_full_resync_while_running
 
       update_column(:full_resync_requested, false)
     rescue => e
