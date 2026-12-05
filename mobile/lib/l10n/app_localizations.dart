@@ -2567,7 +2567,7 @@ abstract class AppLocalizations {
   /// Hint under the receipt photos explaining the photo limit.
   ///
   /// In en, this message translates to:
-  /// **'Up to {count} photos of one receipt'**
+  /// **'Up to {count} photos of one receipt. The first one is read; the others are attached to the transaction.'**
   String receiptMaxPhotos(int count);
 
   /// Label of the account picker on the receipt capture screen.
