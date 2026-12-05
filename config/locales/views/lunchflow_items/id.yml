@@ -1,6 +1,34 @@
 ---
 id:
   lunchflow_items:
+    default_connection_name: Koneksi Lunch Flow
+    errors:
+      unexpected_error: Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti.
+    syncer:
+      account_processing_failed:
+        one: "%{count} rekening Lunch Flow gagal saat diproses."
+        other: "%{count} rekening Lunch Flow gagal saat diproses."
+      account_sync_failed:
+        one: "%{count} sinkronisasi rekening Lunch Flow tidak dapat dijadwalkan."
+        other: "%{count} sinkronisasi rekening Lunch Flow tidak dapat dijadwalkan."
+      accounts_failed:
+        one: "Impor Lunchflow: %{count} rekening gagal diperbarui"
+        other: "Impor Lunchflow: %{count} rekening gagal diperbarui"
+      accounts_need_setup:
+        one: "%{count} rekening perlu pengaturan..."
+        other: "%{count} rekening perlu pengaturan..."
+      balances_failed: "Jumlah rekening yang saldonya gagal diperbarui: %{count}"
+      calculating_balances: Menghitung saldo...
+      checking_account_configuration: Memeriksa konfigurasi rekening...
+      credentials_invalid: Kunci API Lunch Flow tidak valid atau izin rekening tidak mencukupi
+      failed: Sinkronisasi gagal. Silakan coba lagi atau hubungi dukungan.
+      import_failed: Impor Lunch Flow gagal.
+      import_failed_with_error: "Impor Lunchflow: %{error}"
+      importing_accounts: Mengimpor rekening dari Lunchflow...
+      processing_transactions: Memproses transaksi dan kepemilikan...
+      transactions_failed:
+        one: "Impor Lunchflow: pengambilan transaksi gagal untuk %{count} rekening"
+        other: "Impor Lunchflow: pengambilan transaksi gagal untuk %{count} rekening"
     api_error:
       title: Kesalahan Koneksi Lunch Flow
       unable_to_connect: Tidak dapat terhubung ke Lunch Flow
@@ -42,10 +70,13 @@ id:
       invalid_account_names:
         one: "Tidak dapat menautkan rekening dengan nama kosong"
         other: "Tidak dapat menautkan %{count} rekening dengan nama kosong"
+      invalid_account_type: Jenis rekening Lunch Flow tidak didukung
       link_failed: Gagal menautkan rekening
       no_accounts_selected: Silakan pilih setidaknya satu rekening
+      no_api_token: Kunci API Lunch Flow belum dikonfigurasi. Silakan konfigurasikan di Pengaturan.
       partial_invalid: "Berhasil menautkan %{created_count} rekening, %{already_linked_count} sudah tertaut, %{invalid_count} rekening memiliki nama tidak valid"
       partial_success: "Berhasil menautkan %{created_count} rekening. %{already_linked_count} rekening sudah tertaut: %{already_linked_names}"
+      select_connection: Pilih koneksi Lunch Flow sebelum menautkan rekening.
       success:
         one: "Berhasil menautkan %{count} rekening"
         other: "Berhasil menautkan %{count} rekening"
@@ -73,6 +104,11 @@ id:
           other: "%{linked} disinkronkan, %{unlinked} perlu pengaturan"
       total: Total
       unlinked: Belum tertaut
+    provider_connection:
+      default_description: Hubungkan ke bank Anda melalui Lunch Flow
+      default_name: Lunch Flow
+      description: "Hubungkan menggunakan %{name}"
+      name: "Lunch Flow - %{name}"
     subtype_select:
       placeholder:
         subtype: Pilih subjenis
@@ -85,9 +121,12 @@ id:
       description: Pilih rekening yang ingin Anda tautkan ke akun %{product_name} Anda.
       link_accounts: Tautkan rekening yang dipilih
       no_accounts_found: Tidak ada rekening ditemukan. Silakan periksa konfigurasi kunci API Anda.
-      no_api_key: Kunci API Lunch Flow belum dikonfigurasi. Silakan konfigurasikan di Pengaturan.
+      no_api_token: Kunci API Lunch Flow belum dikonfigurasi. Silakan konfigurasikan di Pengaturan.
+      no_credentials_configured: Silakan konfigurasikan kunci API Lunch Flow Anda terlebih dahulu di Pengaturan Penyedia.
       no_name_placeholder: "(Tanpa nama)"
+      select_connection: Pilih koneksi Lunch Flow di Pengaturan Penyedia.
       title: Pilih Rekening Lunch Flow
+      unexpected_error: Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti.
     select_existing_account:
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain
       all_accounts_already_linked: Semua rekening Lunch Flow sudah tertaut
@@ -97,17 +136,22 @@ id:
       description: Pilih rekening Lunch Flow untuk ditautkan dengan rekening ini. Transaksi akan disinkronkan dan dideduplikasi secara otomatis.
       link_account: Tautkan rekening
       no_account_specified: Tidak ada rekening yang ditentukan
-      no_accounts_found: Tidak ada rekening Lunch Flow ditemukan. Silakan periksa konfigurasi kunci API Anda.
-      no_api_key: Kunci API Lunch Flow belum dikonfigurasi. Silakan konfigurasikan di Pengaturan.
+      no_api_token: Kunci API Lunch Flow belum dikonfigurasi. Silakan konfigurasikan di Pengaturan.
+      no_credentials_configured: Silakan konfigurasikan kunci API Lunch Flow Anda terlebih dahulu di Pengaturan Penyedia.
       no_name_placeholder: "(Tanpa nama)"
+      select_connection: Pilih koneksi Lunch Flow di Pengaturan Penyedia.
       title: "Tautkan %{account_name} dengan Lunch Flow"
+      unexpected_error: Terjadi kesalahan yang tidak terduga. Silakan coba lagi nanti.
     link_existing_account:
       account_already_linked: Rekening ini sudah ditautkan ke penyedia lain
       api_error: "Kesalahan API: %{message}"
       invalid_account_name: Tidak dapat menautkan rekening dengan nama kosong
-      lunchflow_account_already_linked: Rekening Lunch Flow ini sudah ditautkan ke rekening lain
-      lunchflow_account_not_found: Rekening Lunch Flow tidak ditemukan
+      no_account_specified: Tidak ada rekening yang ditentukan
+      no_api_token: Kunci API Lunch Flow belum dikonfigurasi. Silakan konfigurasikan di Pengaturan.
+      provider_account_already_linked: Rekening Lunch Flow ini sudah ditautkan ke rekening lain
+      provider_account_not_found: Rekening Lunch Flow tidak ditemukan
       missing_parameters: Parameter yang diperlukan tidak lengkap
+      select_connection: Pilih koneksi Lunch Flow sebelum menautkan rekening.
       success: "Berhasil menautkan %{account_name} dengan Lunch Flow"
     setup_accounts:
       account_type_label: "Jenis Rekening:"
@@ -115,7 +159,7 @@ id:
       api_error: "Kesalahan API: %{message}"
       fetch_failed: "Gagal Mengambil Rekening"
       no_accounts_to_setup: "Tidak Ada Rekening untuk Diatur"
-      no_api_key: "Kunci API Lunch Flow belum dikonfigurasi. Silakan periksa pengaturan koneksi Anda."
+      no_api_token: "Kunci API Lunch Flow belum dikonfigurasi. Silakan periksa pengaturan koneksi Anda."
       page_title: Atur Rekening Lunch Flow
       account_types:
         skip: Lewati rekening ini
@@ -172,7 +216,10 @@ id:
     complete_account_setup:
       all_skipped: "Semua rekening dilewati. Tidak ada rekening yang dibuat."
       creation_failed: "Gagal membuat rekening: %{error}"
+      creation_failed_count: "Gagal membuat %{count} rekening."
       no_accounts: "Tidak ada rekening untuk diatur."
+      partial_skipped: "Berhasil membuat %{created_count} rekening; %{skipped_count} rekening dilewati."
+      partial_success: "Berhasil membuat %{created_count} rekening, tetapi %{failed_count} rekening gagal."
       success: "Berhasil membuat %{count} rekening."
       unexpected_error: Terjadi kesalahan yang tidak terduga
     sync:
