@@ -258,15 +258,19 @@ class MoneyMoneyImport < Import
     raise ActiveRecord::RecordInvalid, rejected
   end
 
-  # [mapping, the name it would duplicate]: an IBAN an account already owns, or
-  # another row of this import chosen for creation with the same IBAN. Both are
-  # the duplicate this wizard exists to prevent.
-  def new_account_conflicts(mappings)
-    new_mappings = mappings.select { |mapping| mapping.disposition == "new" }
-
+  # [mapping, the name it would duplicate] for the rows chosen as "new": an IBAN
+  # an account already owns, or another row of this import chosen for creation
+  # with the same IBAN. Both are the duplicate this wizard exists to prevent.
+  # `mappings` are the rows already chosen for creation.
+  def new_account_conflicts(new_mappings)
     new_mappings.filter_map do |mapping|
-      owner = mapping.iban_conflict
-      next [ mapping, owner.name ] if owner
+      owners = mapping.iban_owners
+      unless owners.empty?
+        # A preselected target is a suggestion, not an exemption: choosing "new"
+        # for an IBAN an account already owns is the duplicate itself.
+        owner = owners.find { |candidate| candidate.id != mapping.mappable_id } || owners.first
+        next [ mapping, owner.name ]
+      end
 
       twin = new_mappings.find do |other|
         !other.equal?(mapping) && mapping.iban.present? && other.iban == mapping.iban
