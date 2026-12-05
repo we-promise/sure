@@ -768,8 +768,20 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   # A card reads its sync stats from its item, so /accounts needs nothing from the
   # generator beyond its section.
   test "the generator leaves the accounts controller alone" do
-    assert_empty Rails.root.join("lib/generators/provider/family").glob("**/*").select(&:file?)
-      .select { |file| file.read.include?("accounts_controller") }
+    Dir.mktmpdir do |dir|
+      path = "app/controllers/accounts_controller.rb"
+      original = Rails.root.join(path).read
+      # The generator's routes step needs config/routes.rb to run at all.
+      [ path, "config/routes.rb" ].each do |file|
+        FileUtils.mkdir_p(File.join(dir, File.dirname(file)))
+        File.write(File.join(dir, file), Rails.root.join(file).read)
+      end
+
+      Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.start([ "gocardless" ], destination_root: dir) } }
+
+      assert File.exist?(File.join(dir, "app/models/gocardless_item.rb")), "the generator did not run"
+      assert_equal original, File.read(File.join(dir, path))
+    end
   end
 
   # The /accounts section renders the item partial, which --skip-view does not write,
