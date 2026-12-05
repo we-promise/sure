@@ -60,6 +60,9 @@ Decided on 2026-12-04.
 - When the anniversary month has no day 30, the hawl ends on that month's last day, the 29th. This is an app convention, not a fiqh ruling, and it still needs a scholar's confirmation.
 - If net wealth drops below nisab during the year, the hawl breaks and starts again once nisab is reached ([en/151353](https://www.islamweb.net/en/fatwa/151353/), [[AR] 364963](https://www.islamweb.net/ar/fatwa/364963/)).
 - Money gained during the year is paid with the rest on the anniversary: the user pays on everything held that day ([en/49483](https://www.islamweb.net/en/fatwa/49483/), [[AR] 140040](https://www.islamweb.net/ar/fatwa/140040/)).
+- Nisab and wealth are checked on the anniversary, not on the day the user pays. Once the hawl completes, the zakah is a debt ([[AR] 140241](https://www.islamweb.net/ar/fatwa/140241/)), and a late payment never cancels it ([[AR] 288091](https://www.islamweb.net/ar/fatwa/288091/)). A nisab that rises after the anniversary changes nothing.
+- Exception for gold held as gold (`savings_gold`): the zakah owed is 2.5% of the grams. If it is paid late in cash, the value uses the gold price on the payment day, not the anniversary ([[AR] 140241](https://www.islamweb.net/ar/fatwa/140241/), following al-Dardir).
+- If the start date is day 30 and that month has only 29 days in the anniversary year, the anniversary is the last day of the month. This is an app convention, not a fiqh ruling: it never delays the zakah, moves the date by at most one day, and the user can override the date. It still needs a scholar's confirmation.
 
 ### Rulings profiles
 
