@@ -49,6 +49,37 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # Without a date the server means today. A replay after midnight is the
+  # same request: it must find the transfer, not get a fresh key from a
+  # stale-form error that a resubmit turns into a second transfer.
+  test "a request without a date replayed after midnight finds its transfer" do
+    # With the creating request's signature cached, and after it expired.
+    [ ActiveSupport::Cache::MemoryStore.new, ActiveSupport::Cache::NullStore.new ].each do |store|
+      Rails.stubs(:cache).returns(store)
+      params = {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:credit_card).id,
+          amount: 100,
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+
+      travel_to Time.zone.now.end_of_day - 1.minute do
+        assert_difference "Transfer.count", 1 do
+          post transfers_url, params: params
+        end
+      end
+
+      travel_to Time.zone.now.end_of_day + 1.minute do
+        assert_no_difference "Transfer.count" do
+          post transfers_url, params: params
+        end
+        assert_response :redirect
+      end
+    end
+  end
+
   test "resubmitting the same idempotency key does not create a duplicate transfer" do
     idempotency_key = SecureRandom.uuid
     params = {
@@ -72,6 +103,36 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     # Simulates a double-click or a browser retry: same form, same
     # idempotency key, submitted again after the first request already
     # completed and committed.
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params
+    end
+    assert_redirected_to transactions_path
+  end
+
+  # The entries column keeps four decimals, so a converted inflow or a fee
+  # with more is stored rounded; an identical retry must still be found
+  # instead of being rejected as a stale key (which would issue a fresh key
+  # and let the redrawn form create a duplicate).
+  test "resubmitting a converted transfer with the same key does not create a duplicate" do
+    eur_account = users(:family_admin).family.accounts.create!(name: "EUR Savings", balance: 1000, currency: "EUR", accountable: Depository.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: eur_account.id,
+        date: Date.current,
+        amount: "100.01",
+        exchange_rate: "1.0857",
+        source_fee_amount: "1.23456",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_difference "Transfer.count", 1 do
+      post transfers_url, params: params
+    end
+    inflow = Transfer.order(:created_at).last.inflow_transaction.entry
+    assert_equal BigDecimal("-108.5809"), inflow.amount
+
     assert_no_difference [ "Transfer.count", "Entry.count" ] do
       post transfers_url, params: params
     end
@@ -196,7 +257,184 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "a rejected transfer keeps the destination, fees and rate it was given" do
+    assert_no_difference "Transfer.count" do
+      post transfers_url, params: {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:credit_card).id,
+          date: "not-a-date",
+          amount: "100",
+          source_fee_amount: "1.25",
+          destination_fee_amount: "2",
+          exchange_rate: "1.0857",
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "input[type=hidden][name='transfer[to_account_id]'][value=?]", accounts(:credit_card).id
+    assert_select "input[name='transfer[source_fee_amount]'][value='1.25']"
+    assert_select "input[name='transfer[destination_fee_amount]'][value='2.00']"
+    assert_select "input[name='transfer[exchange_rate]'][value='1.0857']"
+  end
+
+  test "a rejected transfer drops a fee that is not a number" do
+    post transfers_url, params: {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: "not-a-date",
+        amount: "100",
+        source_fee_amount: "1,25",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='transfer[source_fee_amount]']:not([value])"
+  end
+
+  test "a rejected transfer keeps its date and drops a rate in exponent notation" do
+    post transfers_url, params: {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:depository).id,
+        date: "2026-08-14",
+        amount: "100",
+        exchange_rate: "1e1000000000",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='transfer[date]'][value='2026-08-14']"
+    assert_select "input[name='transfer[exchange_rate]']:not([value])"
+  end
+
+  test "a rejected transfer keeps a rate the money field reads again" do
+    longest = TransfersController::MONEY_FIELD_MAX_LENGTH
+    { "1.123456789012345678901" => "1.123456789012345678901",
+      "0.#{"1" * (longest - 2)}" => "0.#{"1" * (longest - 2)}",
+      "0.#{"1" * (longest - 1)}" => nil, "0.#{"1" * 60}" => nil }.each do |rate, shown|
+      post transfers_url, params: {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:credit_card).id,
+          date: "not-a-date",
+          amount: "100",
+          exchange_rate: rate,
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+
+      assert_response :unprocessable_entity
+      if shown
+        assert_select "input[name='transfer[exchange_rate]'][value=?]", shown
+      else
+        assert_select "input[name='transfer[exchange_rate]']:not([value])"
+      end
+    end
+  end
+
+  test "the kept rate's length matches the longest number the money field reads" do
+    source = Rails.root.join("app/javascript/utils/evaluate_amount_expression.js").read
+    assert_equal source[/const MAX_TOKEN_LENGTH = (\d+)/, 1].to_i, TransfersController::MONEY_FIELD_MAX_LENGTH
+  end
+
+  test "a transfer to the same account comes back as the form with its error" do
+    assert_no_difference "Transfer.count" do
+      post transfers_url, params: {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:depository).id,
+          date: Date.current,
+          amount: "100",
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+    end
+
+    assert_response :unprocessable_entity
+    assert_select "form[action='#{transfers_path}'] .text-destructive"
+    assert_select "input[type=hidden][name='transfer[to_account_id]'][value=?]", accounts(:depository).id
+  end
+
+  test "a zero exchange rate is reported on the amounts, not the date" do
+    post transfers_url, params: {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: "100",
+        exchange_rate: "0",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("transfers.create.amounts_invalid")
+    assert_not_includes response.body, I18n.t("transfers.create.date_invalid")
+  end
+
+  test "an unrelated argument error is not reported as invalid amounts" do
+    Transfer::Creator.any_instance.stubs(:create).raises(ArgumentError, "wrong number of arguments")
+
+    assert_raises(ArgumentError) do
+      post transfers_url, params: {
+        transfer: {
+          from_account_id: accounts(:depository).id,
+          to_account_id: accounts(:credit_card).id,
+          date: Date.current,
+          amount: "100",
+          idempotency_key: SecureRandom.uuid
+        }
+      }
+    end
+  end
+
+  test "a date too long to parse is reported as an invalid date" do
+    post transfers_url, params: {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: "2" * 200,
+        amount: "100",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("transfers.create.date_invalid")
+    assert_not_includes response.body, I18n.t("transfers.create.amounts_invalid")
+  end
+
+  test "a rejected transfer keeps a date written out in words" do
+    post transfers_url, params: {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: "15 Jan 2024",
+        amount: "100",
+        source_fee_amount: "-1",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='transfer[date]'][value='2024-01-15']"
+  end
+
+  test "the amounts error is translated wherever the other transfer errors are" do
+    locales = I18n.available_locales.select { |locale| I18n.exists?("transfers.create.date_invalid", locale, fallback: false) }
+    missing = locales.reject { |locale| I18n.exists?("transfers.create.amounts_invalid", locale, fallback: false) }
+
+    assert_empty missing
+  end
+
   test "reusing a key for a genuinely different request does not silently return the old transfer" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
     idempotency_key = SecureRandom.uuid
     from_account = accounts(:depository)
     to_account = accounts(:credit_card)
@@ -231,6 +469,126 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
       }
     end
 
+    assert_response :unprocessable_entity
+    # The redrawn form carries a fresh key, so submitting it again can work.
+    rendered_key = css_select("input[name='transfer[idempotency_key]']").first["value"]
+    assert_not_equal idempotency_key, rendered_key
+  end
+
+  test "replaying the creating request after the transfer was edited does not create a second transfer" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    assert_difference "Transfer.count", 1 do
+      post transfers_url, params: params
+    end
+    Transfer.order(:created_at).last.outflow_transaction.entry.update!(amount: 150)
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params
+    end
+    assert_redirected_to transactions_url
+  end
+
+  test "without the kept signature a replay after an edit keeps its key and cannot create a second transfer" do
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+    Transfer.order(:created_at).last.outflow_transaction.entry.update!(amount: 150)
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params
+      assert_response :unprocessable_entity
+      rendered_key = css_select("input[name='transfer[idempotency_key]']").first["value"]
+      assert_equal params[:transfer][:idempotency_key], rendered_key
+
+      post transfers_url, params: params.deep_merge(transfer: { idempotency_key: rendered_key })
+      assert_response :unprocessable_entity
+    end
+  end
+
+  test "a retry with different tags under the creating key is stale" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params.deep_merge(transfer: { tag_ids: [ tags(:one).id ] })
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "a retry repeating a tag id matches the creating request" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        tag_ids: [ tags(:one).id ],
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params.deep_merge(transfer: { tag_ids: [ tags(:one).id, tags(:one).id ] })
+    end
+    assert_redirected_to transactions_url
+  end
+
+  test "a request matching the edited transfer under the creating key is still stale" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    params = {
+      transfer: {
+        from_account_id: accounts(:depository).id,
+        to_account_id: accounts(:credit_card).id,
+        date: Date.current,
+        amount: 100,
+        name: "Test Transfer",
+        idempotency_key: SecureRandom.uuid
+      }
+    }
+
+    post transfers_url, params: params
+    transfer = Transfer.order(:created_at).last
+    transfer.outflow_transaction.entry.update!(amount: 150)
+    transfer.inflow_transaction.entry.update!(amount: -150)
+
+    assert_no_difference [ "Transfer.count", "Entry.count" ] do
+      post transfers_url, params: params.deep_merge(transfer: { amount: 150 })
+    end
     assert_response :unprocessable_entity
   end
 

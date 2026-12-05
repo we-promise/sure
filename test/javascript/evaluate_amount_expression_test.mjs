@@ -18,6 +18,7 @@ const {
   isAmountExpression,
   precisionFromStep,
   exactAmountText,
+  formatUnroundedAmount,
   unroundedAmountText,
   decimalOutputText,
   submittedAmountText,
@@ -644,6 +645,46 @@ describe("formatAmountForDisplay", () => {
     it("never falls back to exponential notation for a very small amount", () => {
       const formatted = formatAmountForDisplay(0.0000000001, null, "0.0000000001")
       assert.ok(!formatted.includes("e"), `expected no exponential notation, got ${formatted}`)
+    })
+
+    it("keeps the significant digits of a tiny exchange rate", () => {
+      assert.equal(formatAmountForDisplay(0.00000000038, null, "0.00000000038"), "0.00000000038")
+      assert.equal(formatAmountForDisplay(0.00000006712345, null, "x"), "0.00000006712345")
+    })
+
+    it("drops float drift on a large amount", () => {
+      assert.equal(formatAmountForDisplay(12345678.9, null, "12345678.9"), "12345678.9")
+    })
+
+    it("keeps the cents of a large amount", () => {
+      assert.equal(formatAmountForDisplay(12345678901234.25, null, "12345678901234.25"), "12345678901234.25")
+      assert.equal(formatAmountForDisplay(1234567890123.15, null, "1234567890123.15"), "1234567890123.15")
+      assert.equal(formatAmountForDisplay(12345678901234.01, null, "12345678901234.01"), "12345678901234.01")
+    })
+
+    // The cases above hand over the exact text, which is shown before the
+    // float formatter runs; these exercise that formatter on its own, as for
+    // a value without exact text (a repeating quotient, a script-set value).
+    it("formats a large amount from its float alone, cents and sign kept", () => {
+      assert.equal(formatUnroundedAmount(12345678901234.25), "12345678901234.25")
+      assert.equal(formatUnroundedAmount(1234567890123.15), "1234567890123.15")
+      assert.equal(formatUnroundedAmount(12345678901234.01), "12345678901234.01")
+      assert.equal(formatUnroundedAmount(-12345678901234.25), "-12345678901234.25")
+      assert.equal(formatUnroundedAmount(12345678.9), "12345678.9")
+      assert.equal(formatAmountForDisplay(12345678901234.25, null, "x"), "12345678901234.25")
+      assert.equal(formatAmountForDisplay(1234567890123.15, null, "x"), "1234567890123.15")
+    })
+
+    it("drops float drift from the float alone", () => {
+      assert.equal(formatUnroundedAmount(0.1 + 0.7), "0.8")
+      assert.equal(formatUnroundedAmount(4.35 * 100), "435")
+      assert.equal(formatUnroundedAmount(0.00000000038), "0.00000000038")
+      assert.equal(formatAmountForDisplay(0.1 + 0.7, null, "x"), "0.8")
+    })
+
+    it("drops float drift in the last digits", () => {
+      assert.equal(formatAmountForDisplay(0.1 + 0.7, null, "0.1+0.7"), "0.8")
+      assert.equal(formatAmountForDisplay(4.35 * 100, null, "4.35*100"), "435")
     })
 
     it("renders a whole number without a trailing decimal point", () => {

@@ -1,4 +1,6 @@
 module ApplicationHelper
+  # A plain number in exponent notation ("1e-7", "-2.5E3").
+  EXPONENT_NUMBER = /\A[+-]?\d+(?:\.\d+)?[eE][+-]?\d+\z/
   MONEY_FIELD_MAX_EXPONENT = 20
 
   include Pagy::Frontend
@@ -277,6 +279,24 @@ module ApplicationHelper
     precision.zero? ? whole : "#{whole}.#{fraction.to_s.ljust(precision, "0")}"
   rescue ArgumentError, TypeError
     value.to_s
+  end
+
+  # A number as plain decimal text ("0.000063", not Float#to_s's "6.3e-05"),
+  # for a money field that shows a value as given (an exchange rate). Text
+  # in exponent notation ("1e-7", stored directly as a string) is written out
+  # too, because the field's parser reads only digits and a separator, as long
+  # as the exponent is sane. Other text is returned unchanged, so an invalid
+  # entry is shown as typed.
+  def plain_decimal_text(value)
+    if value.is_a?(String) && value.match?(EXPONENT_NUMBER)
+      number = BigDecimal(value)
+      # A huge exponent ("1e-999999") would write out a million digits.
+      value = number if number.exponent.abs <= MONEY_FIELD_MAX_EXPONENT
+    end
+    return value.to_s unless value.is_a?(Numeric)
+    return "" unless value.to_f.finite?
+
+    BigDecimal(value.to_s).to_s("F").delete_suffix(".0")
   end
 
   # The decimals a saved amount has (70.1234 has 4, 1500 has 0), counted from
