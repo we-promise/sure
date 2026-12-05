@@ -41,11 +41,21 @@ class Provider::Bunq
   default_options.merge!({ timeout: 120 }.merge(httparty_ssl_options))
 
   # bunq pages with `count`; 200 is the documented maximum.
+  # https://doc.bunq.com/basics/pagination
   PAGE_SIZE = 200
 
   # GET endpoints allow 3 requests per 3 consecutive seconds per IP, so space calls
-  # out instead of collecting 429s (basics/errors).
+  # out instead of collecting 429s. POST allows 5 and PUT 2 in the same window, which
+  # this interval also stays under — and the three setup calls (installation,
+  # device-server, session-server) are POSTs.
+  # https://doc.bunq.com/basics/errors
   MIN_REQUEST_INTERVAL = 1.1
+
+  # A 429 states its own budget ("You can do a maximum of X calls per Y seconds"),
+  # and the docs ask for exponential backoff on top: repeated 429s extend the window.
+  # https://doc.bunq.com/basics/rate-limits
+  MAX_RATE_LIMIT_ATTEMPTS = 3
+  MAX_RATE_LIMIT_WAIT = 60
 
   # One sync must not walk an unbounded history. 50 pages of 200 payments is well
   # past the 90-day window the importer asks for.
@@ -65,6 +75,7 @@ class Provider::Bunq
 
   # bunq reports the exact per-endpoint budget in the 429 message; that is the one
   # error worth retrying, and only after the backoff it asks for.
+  # https://doc.bunq.com/basics/rate-limits
   class RateLimitError < Error
     attr_reader :retry_after
 
@@ -262,9 +273,11 @@ class Provider::Bunq
       payload = response_payload(response, path: path)
       payload
     rescue RateLimitError => e
-      raise if attempt >= 1
+      # The wait doubles per attempt, because a repeated 429 means the window bunq
+      # measured is longer than the one wait lasted.
+      raise if attempt >= MAX_RATE_LIMIT_ATTEMPTS - 1
 
-      sleep(e.retry_after)
+      sleep([ e.retry_after * (2**attempt), MAX_RATE_LIMIT_WAIT ].min)
       api_request(method, path, query: query, body: body, auth: auth, signed: signed, attempt: attempt + 1)
     end
 
@@ -326,7 +339,7 @@ class Provider::Bunq
 
         raise Error.new(message, :bad_request)
       when 403 then raise IpNotWhitelistedError.new(message, :ip_not_whitelisted)
-      when 429 then raise RateLimitError.new(message, retry_after: retry_after(response))
+      when 429 then raise RateLimitError.new(message, retry_after: retry_after(response, message))
       when 466 then raise Error.new(message, :signature_required)
       when 491 then raise Error.new(message, :maintenance)
       else raise Error.new(message, :http_error)
@@ -356,9 +369,19 @@ class Provider::Bunq
       detail.presence || "bunq request failed with HTTP #{response.code}"
     end
 
-    def retry_after(response)
-      value = response.headers["retry-after"].to_s
-      value.match?(/\A\d+\z/) ? value.to_i : 3
+    # How long to wait before trying again. bunq does not always send a Retry-After
+    # header: when it rate limits, the budget is in the message ("... a maximum of 3
+    # calls per 3 seconds to this endpoint"), and spreading those calls over the window
+    # is the wait that stays under it.
+    # https://doc.bunq.com/basics/rate-limits
+    def retry_after(response, message)
+      header = response.headers["retry-after"].to_s
+      return header.to_i if header.match?(/\A\d+\z/)
+
+      calls, seconds = message.to_s.match(/maximum of (\d+) calls? per (\d+) seconds?/i)&.captures
+      return 3 if calls.nil? || seconds.nil? || calls.to_i.zero?
+
+      [ (seconds.to_f / calls.to_i).ceil, 1 ].max
     end
 
     def session_user_id(payload)
@@ -391,7 +414,9 @@ class Provider::Bunq
     # bunq puts the cursor inside older_url rather than in its own field:
     # {"older_url": "/v1/user/1/monetary-account/1/payment?count=200&older_id=224"}.
     # Reading only a top-level `older_id` stops paging after the first page, which
-    # silently caps an account's history at PAGE_SIZE payments.
+    # silently caps an account's history at PAGE_SIZE payments. The docs say to follow
+    # the URL rather than build the query by hand.
+    # https://doc.bunq.com/basics/pagination
     def older_id_from(url)
       return nil if url.blank?
 
