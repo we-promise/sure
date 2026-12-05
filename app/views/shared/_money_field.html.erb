@@ -9,8 +9,11 @@
    # A text input has no native min/max constraint, so the bounds the old
    # number_field enforced (the caller's, or these defaults) are handed to
    # money_field_controller, which checks the evaluated amount against them.
+   display_precision = money_field_display_precision(currency, precision: options[:precision], min_precision: options[:min_precision])
    amount_min = options[:min] || -99999999999999
    amount_max = options[:max] || 99999999999999
+   label_options = { class: class_names("form-field__label", options[:label_class]) }
+   label_options[:for] = options[:id] if options[:id]
    amount_placeholder = options[:placeholder] || "100"
    # A caller's own placeholder can carry meaning (e.g. "blank: whole
    # balance"), so the example expression only replaces the default one.
@@ -33,6 +36,7 @@
      data-money-field-delimiter-value="<%= currency.delimiter %>"
      data-money-field-separator-currency-value="<%= currency.iso_code %>"
      <% if options[:precision].present? %> data-money-field-precision-value="<%= options[:precision] %>"<% end %>
+     <% if options[:min_precision].present? %> data-money-field-min-precision-value="<%= options[:min_precision] %>"<% end %>
      <% if options[:step].present? %> data-money-field-step-value="<%= options[:step] %>"<% end %>
      <% if options[:currency_source].present? %> data-money-field-currency-source-value="<%= options[:currency_source] %>"<% end %>
      data-action="<%= root_actions %>"
@@ -53,7 +57,7 @@
      data-money-field-max-message-value="<%= t(".above_max", max: amount_max) %>">
   <% if options[:label_tooltip] %>
     <div class="form-field__header">
-      <%= form.label amount_method, class: class_names("form-field__label", options[:label_class]) do %>
+      <%= form.label amount_method, label_options do %>
         <%= options[:label] || t(".label") %>
         <% if options[:required] %>
           <span class="text-destructive ml-0.5">*</span>
@@ -72,7 +76,7 @@
 
   <div class="form-field__body">
     <% unless options[:label_tooltip] %>
-      <%= form.label amount_method, class: class_names("form-field__label", options[:label_class]) do %>
+      <%= form.label amount_method, label_options do %>
         <%= options[:label] || t(".label") %>
         <% if options[:required] %>
           <span class="text-destructive ml-0.5">*</span>
@@ -82,7 +86,8 @@
 
     <div class="flex flex-wrap items-center gap-1">
       <div class="flex items-center flex-1 gap-1 min-w-0">
-        <span class="text-subdued text-sm" data-money-field-target="symbol">
+        <%# hide_symbol: a field that holds a percentage as well as an amount. %>
+        <span class="<%= class_names("text-subdued text-sm", hidden: options[:hide_symbol]) %>" data-money-field-target="symbol">
           <%= currency.symbol %>
         </span>
 
@@ -92,10 +97,10 @@
           placeholder: amount_placeholder,
           inputmode: "decimal",
           value: if options[:value]
-            sprintf("%.#{options[:precision].presence || currency.default_precision}f", options[:value])
+            money_field_text(options[:value], precision: display_precision)
           elsif form.object && form.object.respond_to?(amount_method)
             val = form.object.public_send(amount_method)
-            sprintf("%.#{options[:precision].presence || currency.default_precision}f", val) if val.present?
+            money_field_text(val, precision: display_precision) if val.present?
           end,
           step: options[:step] || currency.step,
           disabled: options[:disabled],
@@ -107,7 +112,7 @@
           }.compact),
           required: options[:required],
           aria: options[:aria],
-          **options.slice(:name) %>
+          **options.slice(:name, :title, :id, :autocomplete) %>
       </div>
 
       <%# Why the text cannot be read, or why a keystroke was not taken. Always
@@ -193,13 +198,16 @@
           <p class="grow text-xs text-destructive" aria-live="polite" data-money-field-target="hint"></p>
           <span class="text-sm text-success tabular-nums privacy-sensitive" aria-live="polite" data-money-field-target="preview"></span>
         </div>
+        <%# The buttons share the width equally (basis-0, min-w-0) and drop their
+            side padding in a narrow field (a 144 px budget amount), where
+            seven padded buttons would not fit and "=" was cut off. %>
         <div class="flex items-center gap-1 pt-3 pointer-coarse:pt-1">
           <% [ [ "+", "+", t(".operator_add") ], [ "−", "-", t(".operator_subtract") ], [ "×", "*", t(".operator_multiply") ], [ "÷", "/", t(".operator_divide") ], [ "(", "(", t(".operator_open_group") ], [ ")", ")", t(".operator_close_group") ] ].each do |label, operator, aria_label| %>
-            <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
+            <%= render DS::Button.new(text: label, variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow basis-0 min-w-0 justify-center @max-2xs:px-0 pointer-coarse:min-h-11",
                   data: { action: "mousedown->money-field#insertOperator touchstart->money-field#insertOperator keydown.enter->money-field#insertOperator keydown.space->money-field#insertOperator click->money-field#insertOperator", "money-field-operator-param": operator },
                   aria: { label: aria_label }) %>
           <% end %>
-          <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow justify-center pointer-coarse:min-h-11",
+          <%= render DS::Button.new(text: "=", variant: :secondary, size: :sm, disabled: options[:disabled], class: "grow basis-0 min-w-0 justify-center @max-2xs:px-0 pointer-coarse:min-h-11",
                 data: { action: "mousedown->money-field#evaluateNow touchstart->money-field#evaluateNow keydown.enter->money-field#evaluateNow keydown.space->money-field#evaluateNow click->money-field#evaluateNow" },
                 aria: { label: t(".operator_equals") }) %>
         </div>

@@ -261,4 +261,76 @@ class ApplicationHelperTest < ActionView::TestCase
   ensure
     singleton_class.send(:remove_method, :lucide_icon) if singleton_class.method_defined?(:lucide_icon)
   end
+
+  test "#money_field_text and #amount_decimals read a Money as its amount, not its formatted text" do
+    money = Money.new(BigDecimal("1234.5678"), "USD")
+
+    assert_equal "1234.57", money_field_text(money, precision: 2)
+    assert_equal "1234.5678", money_field_text(money, precision: 4)
+    assert_equal 4, amount_decimals(money)
+  end
+
+  test "#money_field_display_precision takes the caller's precision, else the currency's raised to a minimum" do
+    usd = Money::Currency.new("USD")
+    jpy = Money::Currency.new("JPY")
+    assert_equal 2, money_field_display_precision(usd)
+    assert_equal 0, money_field_display_precision(jpy)
+    assert_equal 4, money_field_display_precision(usd, min_precision: 4)
+    assert_equal 2, money_field_display_precision(usd, min_precision: 1)
+    assert_equal 3, money_field_display_precision(jpy, min_precision: 3)
+    assert_equal 2, money_field_display_precision(usd, min_precision: nil)
+    # A caller's precision wins, a minimum included; 0 is a precision.
+    assert_equal 8, money_field_display_precision(usd, precision: 8, min_precision: 10)
+    assert_equal 0, money_field_display_precision(usd, precision: 0)
+    assert_equal 2, money_field_display_precision(usd, precision: "")
+  end
+
+  test "#money_field_text rounds as a decimal so an unchanged save keeps the value" do
+    assert_equal "99999999999999.99", money_field_text(BigDecimal("99999999999999.99"), precision: 2)
+    assert_equal "0.13", money_field_text(BigDecimal("0.125"), precision: 2)
+    assert_equal "-0.13", money_field_text(BigDecimal("-0.125"), precision: 2)
+    assert_equal "0.00", money_field_text(BigDecimal("-0.001"), precision: 2)
+    assert_equal "1500", money_field_text(1500, precision: 0)
+    assert_equal "12.50", money_field_text("12.5", precision: 2)
+    assert_equal "70.1234", money_field_text(70.1234, precision: 4)
+  end
+
+  test "#money_field_text shows text that is not a sane number as given" do
+    assert_equal "12,50", money_field_text("12,50", precision: 2)
+    assert_equal "1e999999", money_field_text("1e999999", precision: 2)
+  end
+
+  test "#money_field_value reads a numeric text and keeps its decimals" do
+    assert_equal [ BigDecimal("12.5"), 2 ], money_field_value("12.5", currency: "USD")
+    assert_equal [ BigDecimal("70.1234"), 4 ], money_field_value("70.1234", currency: "USD")
+    assert_equal [ BigDecimal("1500"), 0 ], money_field_value("1500", currency: "JPY")
+  end
+
+  test "#money_field_value treats min_precision as a floor and caps long decimals" do
+    assert_equal 2, money_field_value("5", currency: "JPY", min_precision: 2).last
+    assert_equal 3, money_field_value("1.234", currency: "KWD", min_precision: 2).last
+    assert_equal 10, money_field_value("1e-15", currency: "USD").last
+  end
+
+  test "#money_field_value rejects an exponent no amount has" do
+    assert_equal [ nil, 2 ], money_field_value("1e-1000000000", currency: "USD")
+    assert_equal [ nil, 2 ], money_field_value("1e1000000000", currency: "USD")
+    assert_equal [ nil, 2 ], money_field_value("1e-150", currency: "USD")
+  end
+
+  test "#amount_decimals counts a saved amount's decimals" do
+    assert_equal 4, amount_decimals(BigDecimal("70.1234"))
+    assert_equal 0, amount_decimals(BigDecimal("1500"))
+    assert_equal 1, amount_decimals("123.40")
+    assert_equal 10, amount_decimals("1e-15")
+    assert_equal 0, amount_decimals("1e-1000000000")
+    assert_equal 0, amount_decimals(nil)
+  end
+
+  test "#money_field_value is nil for blank or non-numeric text" do
+    assert_equal [ nil, 2 ], money_field_value(nil, currency: "USD")
+    assert_equal [ nil, 2 ], money_field_value("", currency: "USD")
+    assert_equal [ nil, 2 ], money_field_value("starbucks", currency: "USD")
+    assert_equal [ nil, 2 ], money_field_value("12,50", currency: "USD")
+  end
 end

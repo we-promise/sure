@@ -197,6 +197,24 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     end
   end
 
+  test "after a failed currency lookup the preview shows the amount that is sent" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.fetch = (url, ...rest) =>
+        String(url).includes("/currencies/") ? Promise.reject(new TypeError("offline")) : fetch(url, ...rest)
+    JS
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+
+    amount.click
+    amount.send_keys "12.345+1"
+    # The new currency's precision is unknown, so the amount is sent unrounded,
+    # and the preview says so instead of a rounded 13.35.
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 13.345"
+    assert_equal "13.345", submitted(amount)
+  end
+
   # A field that saves on "change" (a decimal setting) must not get one from
   # the paste itself: the amount may still be edited.
   test "a paste fires no change until the field is left, as typing does" do
@@ -213,6 +231,27 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     amount.send_keys :tab
     assert_selector(AMOUNT) { |input| input.value == "0.25" }
     assert_equal [ "0.25" ], page.evaluate_script("window.changes")
+  end
+
+  test "a paste into an expression while a switch loads keeps the expression" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "100-"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    page.execute_script("const i = arguments[0]; i.focus(); i.setSelectionRange(i.value.length, i.value.length)", amount)
+    paste_into amount, "1,234"
+    assert_selector(AMOUNT) { |input| input.value == "100-1234" }
+
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    assert_equal BigDecimal("-1134"), BigDecimal(submitted(amount))
   end
 
   private
