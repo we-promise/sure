@@ -88,7 +88,7 @@ class Eval::DatasetTest < ActiveSupport::TestCase
     first = Eval::Dataset.import_from_yaml(file_path).samples.order(:id).pluck(:id)
     second = Eval::Dataset.import_from_yaml(file_path).samples.order(:id).pluck(:id)
 
-    assert_equal 50, first.size
+    assert_equal 62, first.size
     assert_equal first, second
     assert_includes first, Eval::Dataset.sample_id("categorization_golden_v1_light", 0)
   end
