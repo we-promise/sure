@@ -58,13 +58,15 @@ class Family < ApplicationRecord
 
   has_many :tags, dependent: :destroy
   has_many :categories, dependent: :destroy
-  has_many :categorization_comparisons, dependent: :destroy
+  has_many :ai_comparisons, class_name: "Ai::Comparison", dependent: :delete_all
   has_many :merchants, dependent: :destroy, class_name: "FamilyMerchant"
 
   has_many :budgets, dependent: :destroy
   has_many :budget_categories, through: :budgets
 
   has_many :goals, dependent: :destroy
+
+  def categorization_comparisons = ai_comparisons.for_feature(:categorize)
 
   # Net inflow into every depository account linked to any primary-currency
   # goal, over the given window. Transfers between linked accounts net to zero
@@ -128,6 +130,7 @@ class Family < ApplicationRecord
 
   has_many :llm_usages, dependent: :destroy
   has_many :recurring_transactions, dependent: :destroy
+  has_many :recurring_transaction_suggestions, class_name: "RecurringTransaction::Suggestion", dependent: :destroy
   has_many :recurring_occurrences, dependent: :destroy
   has_many :insights, dependent: :destroy
 
@@ -355,7 +358,7 @@ class Family < ApplicationRecord
   # self-heal (issue #2925). Returns the number of logos generated.
   #
   # Logos are cosmetic: a failure here must not fail the callers (post-sync
-  # rule application, LLM merchant enhancement).
+  # rule application).
   def backfill_provider_merchant_logos
     ProviderMerchant.where(id: transactions.select(:merchant_id)).backfill_logos
   rescue StandardError => e
@@ -427,13 +430,7 @@ class Family < ApplicationRecord
   end
 
   def auto_categorize_transactions_later(transactions, rule_run_id: nil)
-    AutoCategorizeJob.perform_later(self, transaction_ids: transactions.pluck(:id), rule_run_id: rule_run_id)
-  end
-
-  # The LLM only: Bayes is its own rule (Category classifier), so what it
-  # categorized is no longer uncategorized here.
-  def auto_categorize_transactions(transaction_ids)
-    AutoCategorizer.new(self, transaction_ids: transaction_ids).auto_categorize
+    Ai::GenerationRun.enqueue(:categorize, family: self, ids: transactions.pluck(:id), rule_run_id:)
   end
 
   # Runs Bayes over the uncategorized transactions in scope the user hasn't
@@ -528,11 +525,7 @@ class Family < ApplicationRecord
   end
 
   def auto_detect_transaction_merchants_later(transactions, rule_run_id: nil)
-    AutoDetectMerchantsJob.perform_later(self, transaction_ids: transactions.pluck(:id), rule_run_id: rule_run_id)
-  end
-
-  def auto_detect_transaction_merchants(transaction_ids)
-    AutoMerchantDetector.new(self, transaction_ids: transaction_ids).auto_detect
+    Ai::GenerationRun.enqueue(:detect_merchants, family: self, ids: transactions.pluck(:id), rule_run_id:)
   end
 
   # Memoized per user: the layout renders the account sidebar on every page
@@ -729,20 +722,23 @@ class Family < ApplicationRecord
 
   # Used for invalidating entry related aggregation queries
   def entries_cache_version
-    "#{entries.count}-#{entries.maximum(:updated_at)&.to_f || 0}-#{categories_version}"
+    count, max_at = entries_count_and_max_updated_at
+    "#{count}-#{max_at&.to_f || 0}-#{categories_version}"
   end
 
   # Used for caches keyed on entries (e.g. the transactions index's
   # uncategorized count). Counts capture deletions, and full-precision
   # timestamps distinguish updates within the same second.
   def entries_version
-    "#{entries.count}-#{entries.maximum(:updated_at)&.to_f}-#{categories_version}"
+    count, max_at = entries_count_and_max_updated_at
+    "#{count}-#{max_at&.to_f}-#{categories_version}"
   end
 
   # Category deletion can nullify a late assignment without touching its
   # entry; category metadata also affects cached entry results.
   def categories_version
-    "#{categories.count}-#{categories.maximum(:updated_at)&.to_f || 0}"
+    count, max_at = categories.pick(Arel.sql("count(*)"), Arel.sql('max("categories"."updated_at")'))
+    "#{count}-#{max_at&.to_f || 0}"
   end
 
   # Tag changes write taggings without touching their entries, so caches
@@ -769,7 +765,8 @@ class Family < ApplicationRecord
   # transactions index's projected recurring list). See #entries_version for
   # why .count is included alongside the timestamp.
   def recurring_transactions_version
-    "#{recurring_transactions.count}-#{recurring_transactions.maximum(:updated_at)&.to_f}"
+    count, max_at = recurring_transactions.pick(Arel.sql("count(*)"), Arel.sql('max("recurring_transactions"."updated_at")'))
+    "#{count}-#{max_at&.to_f}"
   end
 
   # Used for invalidating caches whose results depend on which accounts are
@@ -870,6 +867,11 @@ class Family < ApplicationRecord
   private_constant :INVALID_TIMEZONE_LOG_INTERVAL
 
   private
+    # One scan of the family's entries instead of two separate aggregates.
+    def entries_count_and_max_updated_at
+      entries.pick(Arel.sql("count(*)"), Arel.sql('max("entries"."updated_at")'))
+    end
+
     # Currencies of the given visible accounts' balances, and of each
     # account's holdings on its latest holding date. Cached; see
     # #exchange_rate_currencies_cache_key.
