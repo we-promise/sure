@@ -8,12 +8,19 @@ class ReceiptScanTest < ActiveSupport::TestCase
     @account = accounts(:depository)
   end
 
-  test "receipts are read only by a routed model that reads images" do
-    use_ai_routes(extract_receipt: %w[gpu/qwen3-8b])
+  test "receipts are read only when a photo can be: by a model that reads images, or through OCR" do
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])
     assert_not ReceiptScan.extraction_available?(family: @family, user: @user)
 
-    use_ai_routes(extract_receipt: %w[openai/gpt-4.1-mini])
+    use_ai_routes(extract_pdf: %w[openai/gpt-4.1-mini])
     assert ReceiptScan.extraction_available?(family: @family, user: @user)
+
+    ocr = Ai::Config::Model.new(endpoint: Ai::Config::Endpoint.new(name: :ocr, protocol: :compatible, base_url: "http://ocr.local:8080/v1", location: :local),
+                                name: "unlimited-ocr-2", capabilities: %i[ocr vision], ocr_prompt: "unlimited_ocr_2")
+    text_model = AiTestHelper.test_config.models.find { _1.name == "qwen3-8b" }
+    Ai::Config.with(AiTestHelper.build_ai_config([ text_model, ocr ], { extract_pdf: %w[gpu/qwen3-8b ocr/unlimited-ocr-2] })) do
+      assert ReceiptScan.extraction_available?(family: @family, user: @user)
+    end
   end
 
   test "receipts aren't read for a member who turned AI off" do
@@ -25,7 +32,7 @@ class ReceiptScanTest < ActiveSupport::TestCase
 
   test "deleting the transaction deletes its receipt and the receipt's files" do
     scan = upload
-    blob_ids = scan.files.map(&:blob_id)
+    blob_ids = [ scan.file.blob_id ]
 
     perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { scan.linked_transaction.entry.destroy! }
 
@@ -41,18 +48,18 @@ class ReceiptScanTest < ActiveSupport::TestCase
     transaction.purge_attachment(attachment)
 
     assert_not ActiveStorage::Blob.exists?(attachment.blob_id)
-    assert_empty scan.reload.files
+    assert_not scan.reload.file.attached?
   end
 
   test "a receipt whose file is still attached elsewhere leaves the file" do
     scan = upload
     other = Entry.create!(account: @account, name: "Other", date: Date.current, amount: 1, currency: "USD", entryable: Transaction.new)
-    other.entryable.attachments.attach(scan.files.blobs)
-    blob_ids = scan.files.map(&:blob_id)
+    other.entryable.attachments.attach(scan.file.blob)
+    blob_id = scan.file.blob_id
 
     perform_enqueued_jobs(only: ActiveStorage::PurgeJob) { scan.destroy! }
 
-    assert_equal blob_ids.size, ActiveStorage::Blob.where(id: blob_ids).count
+    assert ActiveStorage::Blob.exists?(blob_id)
   end
 
   test "account must belong to the family" do

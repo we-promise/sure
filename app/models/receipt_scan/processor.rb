@@ -2,17 +2,24 @@
 # AI model, checks the result, attaches it to the bank's version of the payment when that is
 # already here, otherwise fills in the placeholder, and splits the spend by category.
 #
-# The requester of :extract_receipt. ReceiptScan.create_from_upload! starts a one-scan
+# The requester of :scan_receipt. ReceiptScan.create_from_upload! starts a one-scan
 # Ai::GenerationRun; Ai::GenerationJob reads the receipt (ai_generation) with no database
 # transaction open and applies the answer (apply_ai) under the scan's locks. A failure that
 # passes (an outage, a busy local model) is retried by the job; one that doesn't ends the scan
 # (ai_failed).
+#
+# The file is read through Ai::PdfReading, starting from the way that last worked for the account
+# and model. An answer with a blocking problem moves on to the next way; when no way gives a
+# better one, the first answer is kept and the scan flagged.
 class ReceiptScan::Processor
   include Ai::Requester
-  ai_feature :extract_receipt
+  ai_feature :scan_receipt
 
   # Problems that make the extracted payment unreliable enough not to merge into a bank entry.
   BLOCKING_PROBLEMS = %w[missing_total non_positive_total missing_date currency_mismatch unknown_currency].freeze
+  # Why Ai::PdfReading gave up when a model answered every way it tried and no answer was usable:
+  # the receipt was read and failed, unlike a file no route could read.
+  UNUSABLE_ANSWERS = %w[InvalidOutput Refused ContextTooLong].freeze
 
   # By id alone: a family transfer moves the scan while it waits, and it is read in its new
   # family rather than left processing. The run's ids are the scans its upload queued.
@@ -34,11 +41,15 @@ class ReceiptScan::Processor
       record_failure(StandardError.new("The receipt's transaction was deleted"))
       return
     end
-
-    files = scan.files.map do |file|
-      Ai::Attachment.new(filename: file.filename.to_s, content_type: file.content_type, data: file.download)
+    unless scan.file.attached?
+      record_failure(StandardError.new("The receipt's file was deleted"))
+      return
     end
-    Ai::Generations::ExtractReceipt.new(files:, category_names: family.categories.pluck(:name), family:, user: scan.user)
+
+    reading = Ai::PdfReading.new(file: document_file, family:, user: scan.user, feature: :scan_receipt,
+                                 max_pages: Ai::Generations::ScanReceipt::MAX_PAGES)
+    @generation = reading.as_generation(Ai::Generations::ScanReceipt, start: last_passing_way(reading), accept: method(:acceptable?),
+                                                                      category_names: family.categories.pluck(:name))
   end
 
   def apply_ai(result)
@@ -54,6 +65,7 @@ class ReceiptScan::Processor
       next :no_access unless uploader_can_write?
 
       apply_extraction
+      scan.remember_reading!(@generation.outcome, tuned_model: @generation.tuned_model) if @generation&.outcome
       :applied
     end
     case outcome
@@ -65,19 +77,21 @@ class ReceiptScan::Processor
     0   # the scan, or its uploader or account, was deleted while the receipt was read
   end
 
-  # No model the uploader may use can read images: the scan waits for review, with the
-  # placeholder left for the user. Anything else ends it as failed.
+  # The file couldn't be read any way the uploader's routes offer (no model reads images and no
+  # OCR route, a PDF over the page cap or one that won't open): the scan waits for review with
+  # the reason, and the placeholder is left for the user. Anything else, an unusable answer on
+  # every way included, ends it as failed.
   def ai_failed(error)
     # Read again: a failed apply may have left unsaved changes, and the scan may be gone.
     return unless scan && (@scan = ReceiptScan.find_by(id: scan.id))
 
     @placeholder = scan.linked_transaction
-    return record_failure(error) unless error.is_a?(Ai::Error::Unavailable)
+    return record_failure(error) unless error.is_a?(Ai::Error::Unavailable) && UNUSABLE_ANSWERS.exclude?(error.reason.to_s)
 
     scan.with_lock do
       next unless scan.processing?
 
-      scan.flag!(:ai_unavailable)
+      scan.flag!(:ai_unavailable, cause: error.reason.to_s)
       write_receipt_extra(locked_placeholder) if locked_placeholder
     end
   end
@@ -88,6 +102,24 @@ class ReceiptScan::Processor
     attr_reader :scan, :extraction, :problems
 
     def family = scan.family
+
+    def document_file
+      DocumentFile.new(scan.file.download, content_type: scan.file.content_type, filename: scan.file.filename.to_s)
+    end
+
+    # nil when the uploader may not use any route: the reading then fails with the router's reason.
+    def last_passing_way(reading)
+      ReceiptScan.last_passing_way(account: scan.account, model: reading.model&.name)
+    rescue Ai::Error::Unavailable
+      nil
+    end
+
+    # Whether the answer is good enough to stop at: a later way may read a total or date this one
+    # couldn't.
+    def acceptable?(value)
+      extraction = ReceiptScan::Extraction.from_ai(value)
+      (ReceiptScan::Validator.new(extraction, account: scan.account).problems.map { _1["reason"] } & BLOCKING_PROBLEMS).empty?
+    end
 
     # The uploader, then the account, then the scan: the order User#transfer_to_family! takes
     # them in, so a transfer and a scan finishing at the same time don't wait on each other. The

@@ -33,10 +33,11 @@ RSpec.describe 'API V1 Receipts', type: :request do
 
   path '/api/v1/receipts' do
     post 'Upload a receipt' do
-      description 'Uploads up to 5 photos, or one PDF on its own, of one receipt, bill or invoice (10 MB each; JPEG, PNG, WebP, HEIC, PDF) ' \
-                  'for an account the caller can write to. A "Processing receipt…" transaction is created at once; the receipt ' \
-                  'is then read in the background, the transaction filled in and split by category, or the receipt attached to ' \
-                  'an existing bank transaction for the same payment. Poll the receipt for its status.'
+      description 'Uploads up to 5 photos or PDFs of one receipt, bill or invoice (10 MB each; JPEG, PNG, WebP, HEIC, PDF) ' \
+                  'for an account the caller can write to. A "Processing receipt…" transaction is created at once with every ' \
+                  'file attached. The first file (a PDF of at most 5 pages) is then read in the background, the transaction ' \
+                  'filled in and split by category, or the receipt attached to an existing bank transaction for the same ' \
+                  'payment. Poll the receipt for its status.'
       tags 'Receipts'
       security [ { apiKeyAuth: [] } ]
       consumes 'multipart/form-data'
@@ -68,7 +69,7 @@ RSpec.describe 'API V1 Receipts', type: :request do
         run_test!
       end
 
-      response '403', 'receipt scanning is not available: preview features off, or no AI provider that can read images' do
+      response '403', 'receipt scanning is not available: preview features off, or no AI provider that can read a receipt photo' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         before { allow(ReceiptScan).to receive(:extraction_available?).and_return(false) }
         let(:account_id) { account.id }

@@ -18,7 +18,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_enqueued_with(job: Ai::GenerationJob) do
       scan = upload("rotated.jpg", "image/jpeg")
     end
-    assert_equal [ scan.id ], Ai::GenerationRun.find_by!(family: @family, feature: "extract_receipt").items.pluck(:item_id)
+    assert_equal [ scan.id ], Ai::GenerationRun.find_by!(family: @family, feature: "scan_receipt").items.pluck(:item_id)
 
     entry = scan.linked_transaction.entry
     assert scan.processing?
@@ -26,8 +26,8 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal 0, entry.amount
     assert_equal Date.current, entry.date
     assert_equal "processing", scan.linked_transaction.extra.dig("receipt", "status")
-    assert_equal [ "image/jpeg" ], scan.files.map(&:content_type)
-    assert_equal scan.files.map(&:blob_id), scan.linked_transaction.attachments.map(&:blob_id)
+    assert_equal "image/jpeg", scan.file.content_type
+    assert_equal [ scan.file.blob_id ], scan.linked_transaction.attachments.map(&:blob_id)
   end
 
   test "rejects six files" do
@@ -44,16 +44,34 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     scan = upload("rotated.jpg", "image/jpeg")
 
     assert scan.reload.processing?
-    assert Ai::GenerationRun.find_by!(family: @family, feature: "extract_receipt").next_job.present?
+    assert Ai::GenerationRun.find_by!(family: @family, feature: "scan_receipt").next_job.present?
   end
 
-  test "rejects a pdf sent with other files" do
-    [ uploaded("receipt.pdf", "application/pdf"), uploaded("rotated.jpg", "image/jpeg") ].each do |other|
-      assert_raises(ReceiptScan::InvalidUpload) do
-        ReceiptScan.create_from_upload!(family: @family, user: @user, account: @account,
-                                         uploads: [ uploaded("receipt.pdf", "application/pdf"), other ])
-      end
-    end
+  test "only the first file is read; every file is attached to the transaction" do
+    scan = ReceiptScan.create_from_upload!(family: @family, user: @user, account: @account,
+                                           uploads: [ uploaded("rotated.jpg", "image/jpeg"), uploaded("receipt.pdf", "application/pdf") ])
+    requests = stub_ai(:scan_receipt, returns: receipt_ai_answer(date: @date.iso8601))
+
+    process(scan)
+
+    assert_equal "image/jpeg", scan.file.content_type
+    assert_equal [ "application/pdf", "image/jpeg" ], scan.linked_transaction.attachments.map(&:content_type).sort
+    assert_equal [ "image/jpeg" ], requests.sole.attachments.map(&:content_type)
+  end
+
+  test "rejects a PDF to read that is longer than a receipt" do
+    DocumentFile.any_instance.stubs(:page_count).returns(Ai::Generations::ScanReceipt::MAX_PAGES + 1)
+
+    error = assert_raises(ReceiptScan::InvalidUpload) { upload("receipt.pdf", "application/pdf") }
+
+    assert_match "more than #{Ai::Generations::ScanReceipt::MAX_PAGES} pages", error.message
+  end
+
+  test "a photo is stored cleaned: upright and without its metadata" do
+    scan = upload("rotated.jpg", "image/jpeg")
+
+    image = Vips::Image.new_from_buffer(scan.file.download, "")
+    assert_empty image.get_fields.grep(/exif|GPS/)
   end
 
   test "rejects an account moved to another family before the scan is saved" do
@@ -161,7 +179,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert_not Entry.exists?(placeholder_entry.id)
     assert_equal bank.entryable, scan.reload.linked_transaction
-    assert_equal scan.files.map(&:blob_id), bank.entryable.attachments.map(&:blob_id)
+    assert_equal [ scan.file.blob_id ], bank.entryable.attachments.map(&:blob_id)
     assert_equal "Corner Grocer", bank.entryable.reload.extra.dig("receipt", "merchant")
     assert_equal @food, bank.entryable.category
   end
@@ -203,7 +221,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
                          amount: BigDecimal("50.00"), entryable: Transaction.new)
     scan = upload("rotated.jpg", "image/jpeg")
     placeholder = scan.linked_transaction
-    stub_ai(:extract_receipt) do
+    stub_ai(:scan_receipt) do
       placeholder.update!(category: @household)
       placeholder.lock_attr!(:category_id)
       receipt_ai_answer(date: @date.iso8601, line_items: [ item("Cheese", "50.00", "Food & Drink") ])
@@ -231,7 +249,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
   test "a placeholder deleted while the receipt was read ends the run quietly" do
     scan = upload("rotated.jpg", "image/jpeg")
-    stub_ai(:extract_receipt) do
+    stub_ai(:scan_receipt) do
       Entry.find(scan.linked_transaction.entry.id).destroy!
       receipt_ai_answer(date: @date.iso8601)
     end
@@ -240,7 +258,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
       assert_nothing_raised { process(scan) }
     end
     assert_not ReceiptScan.exists?(scan.id)
-    assert_not Ai::GenerationRun.exists?(family: @family, feature: "extract_receipt")
+    assert_not Ai::GenerationRun.exists?(family: @family, feature: "scan_receipt")
   end
 
   test "files uploaded before a later one fails are deleted" do
@@ -330,7 +348,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   test "a scan whose uploader was removed while it was read fails" do
     scan = upload("rotated.jpg", "image/jpeg")
     answer = receipt_ai_answer(date: @date.iso8601, line_items: [ item("Cheese", "50.00", "Food & Drink") ])
-    stub_ai(:extract_receipt) do
+    stub_ai(:scan_receipt) do
       ReceiptScan.where(id: scan.id).update_all(user_id: nil)
       answer
     end
@@ -343,7 +361,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
   test "a run that fails after another run finished the scan leaves the finished scan alone" do
     scan = upload("rotated.jpg", "image/jpeg")
-    stub_ai(:extract_receipt) do
+    stub_ai(:scan_receipt) do
       # Another run completes the scan while this one waits for the model.
       ReceiptScan.find(scan.id).update!(status: :completed)
       raise Ai::Error::InvalidOutput, "not JSON"
@@ -409,12 +427,13 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert scan.reload.needs_review?
     assert_equal [ "ai_unavailable" ], scan.review_reasons.map { _1["reason"] }
+    assert scan.review_reasons.first["cause"].present?
     assert_equal "needs_review", scan.linked_transaction.extra.dig("receipt", "status")
   end
 
   test "an answer no route can use marks the scan failed, names its transaction and logs" do
     scan = upload("rotated.jpg", "image/jpeg")
-    stub_ai(:extract_receipt, raises: Ai::Error::InvalidOutput.new("not JSON"))
+    stub_ai(:scan_receipt, raises: Ai::Error::InvalidOutput.new("not JSON"))
 
     assert_difference -> { DebugLogEntry.where(source: "ReceiptScan::Processor").count }, 1 do
       process(scan)
@@ -430,7 +449,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     entry = scan.linked_transaction.entry
     entry.update!(name: "Lunch")
     entry.lock_attr!(:name)
-    stub_ai(:extract_receipt, raises: Ai::Error::InvalidOutput.new("not JSON"))
+    stub_ai(:scan_receipt, raises: Ai::Error::InvalidOutput.new("not JSON"))
 
     process(scan)
 
@@ -440,7 +459,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
   test "a model that times out leaves the scan processing for the job's retry" do
     scan = upload("rotated.jpg", "image/jpeg")
-    stub_ai(:extract_receipt, raises: Ai::Error::Timeout.new("slow"))
+    stub_ai(:scan_receipt, raises: Ai::Error::Timeout.new("slow"))
 
     perform_enqueued_jobs(only: Ai::GenerationJob, at: Time.current)
     assert scan.reload.processing?
@@ -448,28 +467,47 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
   test "a busy local model leaves the scan processing" do
     scan = upload("rotated.jpg", "image/jpeg")
-    stub_ai(:extract_receipt, raises: Ai::Error::Busy.new("busy"))
+    stub_ai(:scan_receipt, raises: Ai::Error::Busy.new("busy"))
 
     perform_enqueued_jobs(only: Ai::GenerationJob, at: Time.current)
     assert scan.reload.processing?
   end
 
-  test "sends a PDF as page images to a model that reads images" do
-    Pdf::PageImages.stubs(:render).returns([ "page-1-png" ])   # pdftoppm isn't installed on CI
+  test "sends a PDF receipt as the PDF to a model that reads documents" do
     scan = upload("receipt.pdf", "application/pdf")
-    requests = stub_ai(:extract_receipt, returns: receipt_ai_answer(date: @date.iso8601))
+    requests = stub_ai(:scan_receipt, returns: receipt_ai_answer(date: @date.iso8601))
 
     process(scan)
 
-    assert scan.reload.completed? || scan.needs_review?
-    assert requests.first.attachments.any?
-    assert requests.first.attachments.all?(&:image?)
+    assert scan.reload.completed?
+    assert_equal [ "application/pdf" ], requests.sole.attachments.map(&:content_type)
+    assert_equal "pdf", scan.read_with
+  end
+
+  test "a reading with a blocking problem tries the next way, and the next upload starts from the way that worked" do
+    scan = upload("rotated.jpg", "image/jpeg")
+    ocr = Ai::Config::Model.new(endpoint: Ai::Config::Endpoint.new(name: :ocr, protocol: :compatible, base_url: "http://ocr.local:8080/v1", location: :local),
+                                name: "unlimited-ocr-2", capabilities: %i[ocr vision], ocr_prompt: "unlimited_ocr_2")
+    answers = [ receipt_ai_answer(date: @date.iso8601, total: nil), receipt_ai_answer(date: @date.iso8601) ]
+    stub_ai(:scan_receipt) do |request|
+      next "CORNER GROCER\nSUMA 50.00" if request.is_a?(Ai::Transport::Base::OcrRequest)
+
+      answers.shift
+    end
+
+    Ai::Config.with(AiTestHelper.build_ai_config([ AiTestHelper.test_config.models.first, ocr ],
+                                                 { extract_pdf: %w[openai/gpt-4.1-mini ocr/unlimited-ocr-2] })) do
+      process(scan)
+    end
+
+    assert_equal [ "ocr", BigDecimal("50") ], [ scan.reload.read_with, scan.linked_transaction.entry.amount ]
+    assert_equal "ocr", ReceiptScan.last_passing_way(account: @account, model: "gpt-4.1-mini")
   end
 
   test "what the user changed on the placeholder while it was read is kept" do
     scan = upload("rotated.jpg", "image/jpeg")
     shopping = @family.categories.create!(name: "Shopping", color: "#000000")
-    stub_ai(:extract_receipt) do
+    stub_ai(:scan_receipt) do
       entry = Entry.find(scan.linked_transaction.entry.id)
       entry.update!(name: "My lunch", amount: BigDecimal("42.00"))
       entry.lock_attr!(:name)
@@ -505,10 +543,10 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
   test "a second run over a finished scan changes nothing" do
     scan = upload("rotated.jpg", "image/jpeg")
-    requests = stub_ai(:extract_receipt, returns: receipt_ai_answer(date: @date.iso8601, line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ]))
+    requests = stub_ai(:scan_receipt, returns: receipt_ai_answer(date: @date.iso8601, line_items: [ item("Cheese", "30.00", "Food & Drink"), item("Soap", "20.00", "Household") ]))
 
     process(scan)
-    Ai::GenerationRun.enqueue(:extract_receipt, family: @family, ids: [ scan.id ])
+    Ai::GenerationRun.enqueue(:scan_receipt, family: @family, ids: [ scan.id ])
     process(scan)
 
     assert_equal 1, requests.size
@@ -521,7 +559,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     scan = upload("rotated.jpg", "image/jpeg")
     baseline = ActiveRecord::Base.connection.open_transactions
     open_during_call = nil
-    stub_ai(:extract_receipt) do
+    stub_ai(:scan_receipt) do
       open_during_call = ActiveRecord::Base.connection.open_transactions
       receipt_ai_answer(date: @date.iso8601)
     end
@@ -540,7 +578,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     assert_not ReceiptScan.exists?(scan.id)
     assert_empty requests
-    assert_not Ai::GenerationRun.exists?(family: @family, feature: "extract_receipt")
+    assert_not Ai::GenerationRun.exists?(family: @family, feature: "scan_receipt")
   end
 
   test "an error after extraction marks the scan failed instead of raising" do
@@ -607,7 +645,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
 
     def stub_extraction(**overrides)
       overrides[:total] = overrides[:total].to_f if overrides[:total]
-      stub_ai(:extract_receipt, returns: receipt_ai_answer(**{ date: @date.iso8601, line_items: [] }.merge(overrides)))
+      stub_ai(:scan_receipt, returns: receipt_ai_answer(**{ date: @date.iso8601, line_items: [] }.merge(overrides)))
     end
 
     # Runs the scan's queued run, as the worker would.

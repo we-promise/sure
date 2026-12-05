@@ -1,6 +1,8 @@
 # A receipt, bill or invoice a family member photographed or uploaded, and the state of turning
 # it into a transaction on the account they picked.
 class ReceiptScan < ApplicationRecord
+  include Ai::PdfReading::Remembered
+
   MAX_FILES = 5
   MAX_FILE_SIZE = 10.megabytes
   ACCEPTED_CONTENT_TYPES = %w[image/jpeg image/png image/webp image/heic image/heif application/pdf].freeze
@@ -14,12 +16,12 @@ class ReceiptScan < ApplicationRecord
   # Not `:transaction`: that name would shadow ActiveRecord::Base#transaction.
   belongs_to :linked_transaction, class_name: "Transaction", foreign_key: :transaction_id, optional: true
 
-  # The same files are the transaction's attachments. A blob is deleted once neither holds it:
-  # see purge_unshared_files.
-  has_many_attached :files, dependent: false
+  # The file that is read: the first one uploaded. Every uploaded file is an attachment of the
+  # transaction, this one too. A blob is deleted once neither holds it: see purge_unshared_file.
+  has_one_attached :file, dependent: false
 
-  before_destroy :release_files
-  after_destroy_commit :purge_unshared_files
+  before_destroy :release_file
+  after_destroy_commit :purge_unshared_file
 
   enum :status, {
     processing: "processing",
@@ -33,11 +35,15 @@ class ReceiptScan < ApplicationRecord
   InvalidUpload = Class.new(StandardError)
 
   class << self
-    # Whether receipts can be read for this family and user: the uploader allows AI, and a route
-    # for receipts has a model that reads images.
+    # Whether receipts can be read for this family and user: the uploader allows AI, and a photo
+    # can be read on the routes, by a model that reads images or as an OCR route's transcription.
     def extraction_available?(family:, user:)
-      plan = Ai.plan(:extract_receipt, family:, user:)
-      plan.present? && plan.routes.any? { _1.model.capable?(:structured_output, :vision) }
+      plan = Ai.plan(:scan_receipt, family:, user:)
+      return false unless plan
+
+      models = plan.routes.map(&:model)
+      readers = models.select { _1.capable?(:structured_output) }
+      readers.any? { _1.capable?(:vision) } || (readers.any? && models.any? { _1.capable?(:ocr) })
     end
 
     def known_currency?(code)
@@ -46,13 +52,13 @@ class ReceiptScan < ApplicationRecord
       false
     end
 
-    # Stores the normalized files and gives the user a "Processing receipt…" transaction on the
-    # account right away, with the run that reads it (ReceiptScan::Processor) queued once it
-    # commits. The files are uploaded first, so the run never reads a scan without its files. The
-    # caller authorizes the account.
+    # Stores the files, photos cleaned, and gives the user a "Processing receipt…" transaction on
+    # the account right away, with the run that reads the first file (ReceiptScan::Processor)
+    # queued once it commits. The files are uploaded first, so the run never reads a scan without
+    # its file. The caller authorizes the account.
     def create_from_upload!(family:, user:, account:, uploads:)
       blobs = []
-      normalize_uploads!(Array(uploads).compact).each { blobs << ActiveStorage::Blob.create_and_upload!(**_1) }
+      stored_files!(Array(uploads).compact).each { blobs << ActiveStorage::Blob.create_and_upload!(**_1) }
 
       transaction do
         # Reloads the account's family under the lock, so a transfer that just committed fails
@@ -65,7 +71,7 @@ class ReceiptScan < ApplicationRecord
         raise InvalidUpload, I18n.t("receipt_scans.errors.account_not_writable") unless Account.writable_by(user).exists?(account.id)
 
         scan = create!(family:, user:, account:)
-        scan.files.attach(blobs)
+        scan.file.attach(blobs.first)
         entry = account.entries.create!(
           name: I18n.t("receipt_scans.placeholder_name"),
           date: Date.current,
@@ -75,7 +81,7 @@ class ReceiptScan < ApplicationRecord
         )
         entry.entryable.attachments.attach(blobs)
         scan.update!(linked_transaction: entry.entryable)
-        Ai::GenerationRun.enqueue(:extract_receipt, family:, ids: [ scan.id ])
+        Ai::GenerationRun.enqueue(:scan_receipt, family:, ids: [ scan.id ])
         scan
       end
     rescue StandardError
@@ -84,30 +90,40 @@ class ReceiptScan < ApplicationRecord
     end
 
     private
-      def normalize_uploads!(uploads)
+      def stored_files!(uploads)
         raise InvalidUpload, I18n.t("receipt_scans.errors.no_files") if uploads.empty?
         raise InvalidUpload, I18n.t("receipt_scans.errors.too_many_files", count: MAX_FILES) if uploads.size > MAX_FILES
 
-        files = uploads.map do |upload|
+        uploads.each_with_index.map do |upload, index|
           raise InvalidUpload, I18n.t("receipt_scans.errors.not_a_file") unless upload.respond_to?(:original_filename) && upload.respond_to?(:read)
 
           if upload.size > MAX_FILE_SIZE
             raise InvalidUpload, I18n.t("receipt_scans.errors.too_large", size: MAX_FILE_SIZE / 1.megabyte)
           end
 
-          ReceiptScan::ImageNormalizer.call(io: upload, content_type: upload.content_type, filename: upload.original_filename)
-        rescue ReceiptScan::ImageNormalizer::TooManyPages
-          raise InvalidUpload, I18n.t("receipt_scans.errors.too_many_pages", filename: upload.original_filename,
-                                                                            count: Ai::Generations::ExtractReceipt::MAX_PDF_PAGES)
-        rescue ReceiptScan::ImageNormalizer::UnsupportedFile
+          stored_file(upload, read: index.zero?)
+        end
+      end
+
+      # A photo as its cleaned copy (upright, smaller, without its metadata and location), a PDF
+      # as it came. Only the file that is read has a page cap.
+      def stored_file(upload, read:)
+        file = DocumentFile.new(upload.read, content_type: upload.content_type, filename: upload.original_filename)
+        if file.image?
+          { io: StringIO.new(file.clean_image), content_type: DocumentFile::ImageCleaner::CONTENT_TYPE,
+            filename: "#{File.basename(file.filename, ".*")}.jpg" }
+        elsif file.pdf?
+          pages = file.page_count   # raises for bytes that aren't a PDF
+          if read && pages > Ai::Generations::ScanReceipt::MAX_PAGES
+            raise InvalidUpload, I18n.t("receipt_scans.errors.too_many_pages", filename: file.filename, count: Ai::Generations::ScanReceipt::MAX_PAGES)
+          end
+
+          { io: StringIO.new(file.data), content_type: DocumentFile::PDF, filename: file.filename }
+        else
           raise InvalidUpload, I18n.t("receipt_scans.errors.unsupported_file", filename: upload.original_filename)
         end
-
-        if files.many? && files.any? { |file| file[:content_type] == "application/pdf" }
-          raise InvalidUpload, I18n.t("receipt_scans.errors.pdf_with_other_files")
-        end
-
-        files
+      rescue DocumentFile::Error
+        raise InvalidUpload, I18n.t("receipt_scans.errors.unsupported_file", filename: upload.original_filename)
       end
   end
 
@@ -119,13 +135,13 @@ class ReceiptScan < ApplicationRecord
   end
 
   private
-    def release_files
-      @released_blob_ids = files_attachments.pluck(:blob_id)
-      files_attachments.delete_all
+    def release_file
+      @released_blob_id = file_attachment&.blob_id
+      file_attachment&.delete
     end
 
-    def purge_unshared_files
-      ActiveStorage::Blob.where(id: @released_blob_ids).where.missing(:attachments).find_each(&:purge_later)
+    def purge_unshared_file
+      ActiveStorage::Blob.where(id: @released_blob_id).where.missing(:attachments).find_each(&:purge_later)
     end
 
     def account_belongs_to_family

@@ -1,4 +1,4 @@
-# What was read from a receipt (Ai::Generations::ExtractReceipt), normalized: dates as Dates,
+# What was read from a receipt (Ai::Generations::ScanReceipt), normalized: dates as Dates,
 # the total as a BigDecimal, unknown kinds and payment methods as "other" and "unknown". VAT rows
 # and line items keep string keys, as they are stored on the transaction.
 ReceiptScan::Extraction = Data.define(
@@ -6,8 +6,8 @@ ReceiptScan::Extraction = Data.define(
 ) do
   def self.from_ai(value)
     value = value.to_h.deep_stringify_keys
-    kinds = Ai::Generations::ExtractReceipt::DOCUMENT_KINDS
-    methods = Ai::Generations::ExtractReceipt::PAYMENT_METHODS
+    kinds = Ai::Generations::ScanReceipt::DOCUMENT_KINDS
+    methods = Ai::Generations::ScanReceipt::PAYMENT_METHODS
 
     new(
       document_kind: value["document_kind"].to_s.in?(kinds) ? value["document_kind"].to_s : "other",

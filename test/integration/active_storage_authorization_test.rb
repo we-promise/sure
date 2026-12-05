@@ -473,11 +473,11 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
 
   test "user can access a receipt scan file within their own family" do
     scan = receipt_scans(:processing)
-    scan.files.attach(io: StringIO.new("Family A Receipt"), filename: "receipt.jpg", content_type: "image/jpeg")
+    scan.file.attach(io: StringIO.new("Family A Receipt"), filename: "receipt.jpg", content_type: "image/jpeg")
 
     sign_in @user_a
 
-    get rails_blob_path(scan.files.first)
+    get rails_blob_path(scan.file)
 
     assert_response :redirect
     follow_redirect!
@@ -486,24 +486,24 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
 
   test "user cannot access a receipt scan file from a different family" do
     scan = receipt_scans(:processing)
-    scan.files.attach(io: StringIO.new("Family A Receipt"), filename: "receipt.jpg", content_type: "image/jpeg")
+    scan.file.attach(io: StringIO.new("Family A Receipt"), filename: "receipt.jpg", content_type: "image/jpeg")
 
     sign_in @user_b
 
-    get rails_blob_path(scan.files.first)
+    get rails_blob_path(scan.file)
 
     assert_response :not_found
   end
 
   test "a family member cannot access a receipt scan file on an account not shared with them" do
     scan = receipt_scans(:processing)
-    scan.files.attach(io: StringIO.new("Family A Receipt"), filename: "receipt.jpg", content_type: "image/jpeg")
+    scan.file.attach(io: StringIO.new("Family A Receipt"), filename: "receipt.jpg", content_type: "image/jpeg")
     member = users(:family_member)
     scan.account.account_shares.where(user: member).destroy_all
 
     sign_in member
 
-    get rails_blob_path(scan.files.first)
+    get rails_blob_path(scan.file)
 
     assert_response :not_found
   end

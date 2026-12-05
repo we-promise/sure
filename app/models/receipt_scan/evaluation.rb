@@ -1,5 +1,6 @@
 # Measures receipt extraction against a folder of receipts whose correct values are known, so a
-# model or prompt change can be judged on real receipts before it ships. The folder holds
+# model or prompt change can be judged on real receipts before it ships. Each receipt is read as
+# an upload is (Ai::PdfReading, Auto from the first way), and the report says which way answered. The folder holds
 # NAME.jpg|png|webp|heic|pdf next to NAME.json with the expected merchant, date, total, currency
 # and optionally nip. Never commit such a folder: receipts carry personal data.
 class ReceiptScan::Evaluation
@@ -22,7 +23,7 @@ class ReceiptScan::Evaluation
   REPORT = "report".freeze
 
   def run
-    raise ArgumentError, "No AI model that reads images is routed for receipts" unless ReceiptScan.extraction_available?(family:, user:)
+    raise ArgumentError, "No AI model that can read a receipt photo is routed for receipts" unless ReceiptScan.extraction_available?(family:, user:)
     # The report is written to report.json, which would overwrite that receipt's expected values.
     raise ArgumentError, "Rename the receipt called #{REPORT}: the report is written to #{REPORT}.json" if receipts.any? { _1.first == REPORT }
 
@@ -54,30 +55,30 @@ class ReceiptScan::Evaluation
 
     def evaluate(name, path, expected)
       started = clock.call
-      result = begin
-        file = File.open(path, "rb") do |io|
-          ReceiptScan::ImageNormalizer.call(io:, content_type: CONTENT_TYPES.fetch(path.extname.downcase), filename: path.basename.to_s)
+      outcome = error = nil
+      begin
+        file = DocumentFile.new(File.binread(path), content_type: CONTENT_TYPES.fetch(path.extname.downcase), filename: path.basename.to_s)
+        reading = Ai::PdfReading.new(file:, family:, user:, feature: :scan_receipt, max_pages: Ai::Generations::ScanReceipt::MAX_PAGES)
+        # The lane an upload's job reads in. Run from evals:receipts, outside a job.
+        outcome = Ai::Sequencer.with_lane(:prompt) do
+          reading.answer(Ai::Generations::ScanReceipt, category_names: family.categories.pluck(:name))
         end
-        files = [ Ai::Attachment.new(filename: file[:filename], content_type: file[:content_type], data: file[:io].read) ]
-        # The lane an upload's job reads in.
-        Ai::Sequencer.with_lane(:prompt) do
-          Ai::Generations::ExtractReceipt.new(files:, category_names: family.categories.pluck(:name), family:, user:).call
-        end
-      rescue ReceiptScan::ImageNormalizer::UnsupportedFile => error
-        Ai::Result.failure(error)
+      rescue Ai::Error::Base, DocumentFile::Error => e
+        error = e
       end
       latency = (clock.call - started).round(2)
 
-      unless result.success?
+      if error
         # Wrong on every field it was expected to read.
         scores = FIELDS.select { expected[_1].present? }.index_with(false)
-        message = result.error&.message || result.availability&.reason.to_s
+        message = error.is_a?(Ai::Error::Unavailable) ? error.reason.to_s : error.message
         return { "name" => name, "error" => message, "scores" => scores, "flags" => [], "latency_seconds" => latency }
       end
 
-      extraction = ReceiptScan::Extraction.from_ai(result.value)
+      extraction = ReceiptScan::Extraction.from_ai(outcome.value)
       flags = ReceiptScan::Validator.new(extraction, account: ExpectedAccount.new(expected["currency"])).problems.map { _1["reason"] }
-      { "name" => name, "scores" => scores(extraction, expected), "flags" => flags, "latency_seconds" => latency }
+      { "name" => name, "read_with" => outcome.way.to_s, "model" => outcome.model, "scores" => scores(extraction, expected),
+        "flags" => flags, "latency_seconds" => latency }
     end
 
     def scores(extraction, expected)
