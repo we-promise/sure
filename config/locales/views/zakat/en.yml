@@ -56,6 +56,29 @@ en:
         error: 'Could not record the payment: %{error}'
       destroy:
         deleted: Payment deleted
+    questions:
+      show:
+        title: Ask about zakat
+        description: Type a question in your own words. The answer is the rule that covers it, with its text and sources, from the same rules the calculation uses.
+        label: Your question
+        placeholder: For example, is there zakat on jewelry I wear?
+        ask: Ask
+        examples:
+          - Is there zakat on jewelry I wear?
+          - Do I deduct my debts?
+          - My money dropped below nisab mid-year
+          - What is the rate for a Gregorian year?
+          - Can I pay my zakat monthly?
+          - Can I forgive a debt as zakat?
+        found:
+          one: One rule covers this.
+          other: "%{count} rules cover this, most relevant first."
+        none: No rule matches these words. Try other words, or ask a scholar about your case.
+        note: These answers come from the rules and sources listed in the documentation. They apply published rulings; for your own case, ask a scholar.
+        scope:
+          all: Both schools
+          shafii: Shafi'i school
+          hanafi: Hanafi school
     show:
       comparison:
         title: Both schools on your records

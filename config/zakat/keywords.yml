@@ -1,0 +1,83 @@
+# Words people use when they ask about each rule, for the question search on
+# /zakat/question. Arabic words are matched after normalising letters.
+R1:
+  ar: [نصاب, حد, ادنى, كم, 85, غرام, جرام, 595, فضه, ذهب, قيمه, بلغ]
+  en: [nisab, threshold, minimum, grams, gold, silver, reach]
+R2:
+  ar: [نسبه, كم, اطلع, اخرج, مقدار, ربع, عشر, 2.5, بالميه, هجري, هجريه]
+  en: [rate, percent, how, much, amount, quarter, tenth, hijri]
+R3:
+  ar: [ميلادي, ميلاديه, شمسي, شمسيه, 2.577, تاريخ, سنه]
+  en: [gregorian, solar, calendar, year]
+R4:
+  ar: [حول, سنه, مرور, مضى, متى, تجب, موعد, 354, يوم]
+  en: [hawl, year, when, due, passed, lunar]
+R5:
+  ar: [ضم, اجمع, جمع, نقود, مصاري, ذهب, فضه, مع, بعض]
+  en: [combine, add, together, cash, gold, silver]
+R6:
+  ar: [حنفي, حنفيه, نزل, نقص, اول, اخر, حول, تحت, وسط, نص]
+  en: [hanafi, dip, drop, start, end, below, middle]
+R7:
+  ar: [شافعي, شافعيه, نزل, نقص, تحت, انقطع, ينقطع, يبدا, جديد, طول]
+  en: [shafii, dip, drop, below, restart, whole, throughout]
+R8:
+  ar: [نقد, نقود, مصاري, كاش, بنك, حساب, توفير, وديعه, رصيد, راتب]
+  en: [cash, bank, account, savings, deposit, balance, salary]
+R9:
+  ar: [ذهب, فضه, سبائك, ليرات, مدخر, ادخار, عيار, وزن]
+  en: [gold, silver, bullion, coins, savings, karat, weight]
+R10:
+  ar: [حلي, ذهب, زينه, مستعمل, لبس, مراه, امراه, نسوان, اساور, خاتم, طقم]
+  en: [jewelry, jewellery, gold, worn, wear, woman, personal]
+R11:
+  ar: [عملات, رقميه, بتكوين, بيتكوين, كريبتو, مشفره]
+  en: [crypto, bitcoin, cryptocurrency, digital, coins]
+R12:
+  ar: [اسهم, سهم, متاجره, تداول, بيع, شراء, بورصه]
+  en: [shares, stocks, trading, trade, market]
+R13:
+  ar: [اسهم, سهم, طويله, اجل, استثمار, ارباح, 25, شركه]
+  en: [shares, stocks, long, term, investment, dividends, company]
+R14:
+  ar: [نيه, تجاره, بيع, اشتريت, عروض, بضاعه, محل, ارض, للبيع]
+  en: [intent, intention, trade, sale, sell, goods, inventory, shop, land]
+R15:
+  ar: [صندوق, صناديق, صكوك, محفظه, استثماري]
+  en: [fund, funds, etf, sukuk, portfolio]
+R16:
+  ar: [بيت, سكن, سياره, اثاث, اغراض, شخصي, شخصيه, ملابس]
+  en: [home, house, car, furniture, personal, belongings, clothes]
+R17:
+  ar: [تقاعد, معاش, ضمان, نهايه, خدمه, صندوق, ادخار]
+  en: [retirement, pension, 401k, ira, gratuity, end, service]
+R18:
+  ar: [عقار, ايجار, اجره, مؤجر, شقه, بنايه]
+  en: [rental, rent, property, apartment, building, landlord]
+R19:
+  ar: [دين, ديون, اقرضت, قرض, الي, عند, ناس, مستحق, رجع, يرجع, مهر, مؤخر]
+  en: [owed, lent, loan, receivable, debt, mahr, repaid]
+R20:
+  ar: [دين, ديون, علي, قرض, قسط, اقساط, بطاقه, ائتمان, رهن, خصم, اخصم, حنفي]
+  en: [debt, debts, loan, instalment, installment, card, mortgage, deduct, hanafi]
+R21:
+  ar: [دين, ديون, علي, خصم, اخصم, شافعي, ما, بينخصم]
+  en: [debt, debts, deduct, shafii]
+R22:
+  ar: [فايده, فوائد, ربا, قرض, قسط]
+  en: [interest, riba, loan, instalment]
+R23:
+  ar: [ديون, اكثر, من, اصول, مديون, ما, في, زكاه]
+  en: [debts, more, than, assets, exceed]
+R24:
+  ar: [قاصر, طفل, ولد, يتيم, صغير, ولي, وصي]
+  en: [minor, child, orphan, guardian]
+R25:
+  ar: [تعجيل, عجل, قبل, مبكر, بدري, اقساط, شهري, كل, شهر]
+  en: [early, advance, before, monthly, instalments]
+R26:
+  ar: [دفعت, دفع, دفعات, سددت, باقي, متبقي]
+  en: [paid, payment, payments, remaining, recorded]
+R27:
+  ar: [سامحت, اسامح, اسقاط, ابراء, دين, حسبه, زكاه, مسامحه]
+  en: [forgive, forgiving, write, off, debt, count]

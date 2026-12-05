@@ -523,6 +523,7 @@ Rails.application.routes.draw do
     resources :payments, only: %i[index create destroy]
     resource :goal, only: :create
     resource :reminder, only: :show
+    resource :question, only: :show
   end
 
   resources :goals do

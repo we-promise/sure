@@ -1,0 +1,56 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-6 pb-12 max-w-3xl" dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
+  <%= render DS::Card.new do %>
+    <div class="flex items-center gap-2">
+      <%= icon("message-circle-question", size: "sm") %>
+      <h1 class="text-base font-medium text-primary"><%= t(".title") %></h1>
+    </div>
+    <p class="text-xs text-secondary mt-1 mb-3"><%= t(".description") %></p>
+    <%= styled_form_with url: zakat_question_path, method: :get, data: { turbo_action: "replace" }, class: "space-y-3" do |form| %>
+      <%= form.text_field :q, value: @query, label: t(".label"), placeholder: t(".placeholder"), autofocus: true %>
+      <%= render DS::Button.new(text: t(".ask"), type: "submit", variant: :primary, icon: "search") %>
+    <% end %>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <% t(".examples").each do |example| %>
+        <%= render DS::Link.new(text: example, href: zakat_question_path(q: example), variant: :outline, size: :sm) %>
+      <% end %>
+    </div>
+  <% end %>
+
+  <% if @query.present? %>
+    <% if @rules.any? %>
+      <p class="text-sm text-secondary"><%= t(".found", count: @rules.size) %></p>
+      <% @rules.each do |rule| %>
+        <%= render DS::Card.new do %>
+          <div class="flex flex-wrap items-center gap-2">
+            <%= render DS::Pill.new(label: rule.id, tone: :info, marker: false) %>
+            <h2 class="text-base font-medium text-primary"><%= rule.title_for %></h2>
+          </div>
+          <p class="mt-2 text-sm text-primary"><%= rule.text_for %></p>
+          <p class="mt-2 text-xs text-secondary">
+            <%= t(".scope.#{rule.madhab_scope}") %> · <%= t("zakat.show.rule.status.#{rule.status}") %>
+          </p>
+          <div class="mt-3">
+            <p class="text-xs font-medium text-secondary"><%= t("zakat.show.rule.sources") %></p>
+            <ul class="mt-1 list-disc space-y-1 ps-5 text-sm text-primary">
+              <% rule.sources.each do |source| %>
+                <li>
+                  <% if source.url.present? %>
+                    <%= link_to source.name, source.url, target: "_blank", rel: "noopener noreferrer", class: "underline" %>
+                  <% else %>
+                    <%= source.name %>
+                  <% end %>
+                  <% if source.ref.present? %><span class="text-secondary"> · <%= source.ref %></span><% end %>
+                </li>
+              <% end %>
+            </ul>
+          </div>
+        <% end %>
+      <% end %>
+    <% else %>
+      <%= render DS::Alert.new(message: t(".none"), variant: :info) %>
+    <% end %>
+    <p class="text-xs text-secondary"><%= t(".note") %></p>
+  <% end %>
+</div>

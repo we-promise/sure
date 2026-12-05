@@ -2,7 +2,7 @@
 # Official bodies come first in `sources`; secondary summaries support them.
 # status: implemented | approximation | user_choice | planned
 # madhab_scope: all | shafii | hanafi
-# Links for each source are kept in the plan document; add `url:` here once verified.
+# A source with `url:` links to the page it was checked against.
 
 R1:
   title: Nisab is 85 g of pure gold (or 595 g of silver)
@@ -18,6 +18,8 @@ R1:
     - name: Jordanian General Iftaa Department
       ref: Zakat calculator, nisab by gold
     - name: AAOIFI Shari'ah Standard No. 35 (Zakah)
+    - name: IslamQA 327560
+      url: https://islamqa.info/ar/answers/327560
 
 R2:
   title: Rate is 2.5% for a lunar year
@@ -31,6 +33,8 @@ R2:
     - name: Jordanian General Iftaa Department
       ref: Zakat calculator
     - name: Sahih al-Bukhari, Book of Zakat
+    - name: Dar al-Ifta (Egypt) 8124
+      url: https://www.dar-alifta.org/ar/fatwa/details/19862/
 
 R3:
   title: Rate is 2.577% for a solar year
@@ -42,6 +46,8 @@ R3:
     text: إذا حسبت الحول بالسنة الميلادية ترتفع النسبة إلى 2.577% تعويضاً عن الأيام الأحد عشر الزائدة.
   sources:
     - name: AAOIFI Shari'ah Standard No. 35 (Zakah)
+    - name: Dar al-Ifta (Egypt) 8124
+      url: https://www.dar-alifta.org/ar/fatwa/details/19862/
 
 R4:
   title: The hawl is one lunar year (354 days)
@@ -54,6 +60,8 @@ R4:
   sources:
     - name: Sunan Abi Dawud, Book of Zakat (hadith of the passing of the year)
     - name: Jordanian General Iftaa Department
+    - name: Ibn Baz, salary zakat
+      url: https://binbaz.org.sa/fatwas/17661/كيفية-زكاة-الراتب-الشهري
 
 R5:
   title: Gold, silver and cash are combined to reach nisab (Hanafi)
@@ -78,6 +86,10 @@ R6:
   sources:
     - name: Jordanian General Iftaa Department
     - name: Al-Mawsu'ah al-Fiqhiyyah al-Kuwaitiyyah, entry "Hawl"
+    - name: NZF, passing of a year
+      url: https://nzf.org.uk/knowledge/is-there-a-difference-of-opinion-with-regards-to-the-passing-of-a-year/
+    - name: "Al-Fiqh 'ala al-Madhahib al-Arba'ah"
+      url: https://shamela.ws/book/9849/552
 
 R7:
   title: Shafi'i hawl needs nisab for the whole year
@@ -90,6 +102,10 @@ R7:
   sources:
     - name: Jordanian General Iftaa Department
     - name: Al-Nawawi, Al-Majmu', Book of Zakat
+    - name: NZF, passing of a year
+      url: https://nzf.org.uk/knowledge/is-there-a-difference-of-opinion-with-regards-to-the-passing-of-a-year/
+    - name: SeekersGuidance, nisab and lunar year
+      url: https://seekersguidance.org/articles/zakat-articles/fiqh-zakat-nisab-lunar-year-advance-payments-hashimi/
 
 R8:
   title: Cash and bank deposits are zakatable
@@ -125,6 +141,10 @@ R10:
   sources:
     - name: Jordanian General Iftaa Department
       ref: Fatwa 525
+    - name: "SeekersGuidance (Shafi'i)"
+      url: https://seekersguidance.org/answers/zakat-shafii-fiqh/what-constitutes-the-type-of-jewellery-wearing-that-obviates-the-need-to-pay-zakat-thereon
+    - name: IslamicPortal (Hanafi)
+      url: https://islamqa.org/hanafi/islamicportal/118223/zakah-on-jewellery/
 
 R11:
   title: Crypto counts at market value
@@ -149,6 +169,8 @@ R12:
   sources:
     - name: International Islamic Fiqh Academy
       ref: Resolution 28 (3/4)
+    - name: NZF, stocks and shares
+      url: https://nzf.org.uk/knowledge/zakat-on-stocks-and-shares/
 
 R13:
   title: Long-term shares count by a zakatable share or by dividends
@@ -162,6 +184,10 @@ R13:
     - name: International Islamic Fiqh Academy
       ref: Resolution 28 (3/4)
     - name: Zakat Foundation of America
+    - name: NZF, stocks and shares
+      url: https://nzf.org.uk/knowledge/zakat-on-stocks-and-shares/
+    - name: SeekersGuidance, long-term investments
+      url: https://seekersguidance.org/answers/hanafi-fiqh/how-is-zakat-calculated-on-long-term-investments/
 
 R14:
   title: The intent at purchase decides trade or holding
@@ -173,6 +199,8 @@ R14:
     text: الأرض والأسهم والبضائع لا تكون عروض تجارة إلا إذا اشتُريت بنية البيع.
   sources:
     - name: Jordanian General Iftaa Department
+    - name: IslamQA 26236
+      url: https://islamqa.info/ar/answers/26236
 
 R15:
   title: Funds count by their zakatable content
@@ -196,6 +224,10 @@ R16:
   sources:
     - name: Jordanian General Iftaa Department
     - name: Sahih al-Bukhari, Book of Zakat (no zakat on a man's horse or slave)
+    - name: Zakat Foundation of America
+      url: https://zakat.org/is-there-zakat-on-jewelry
+    - name: IslamQA 42072
+      url: https://islamqa.info/ar/answers/42072
 
 R17:
   title: Retirement funds are excluded unless the user includes them
@@ -207,6 +239,10 @@ R17:
     text: المال الذي لا يمكن سحبه غير مملوك ملكاً تاماً. يمكن احتساب حساب التقاعد مع خصم الضرائب والغرامات.
   sources:
     - name: Jordanian General Iftaa Department
+    - name: IslamQA 252545
+      url: https://islamqa.info/ar/answers/252545
+    - name: AMJA
+      url: https://www.amjaonline.org/fatwa/en/82414/retirement-funds-and-zakat
 
 R18:
   title: Rental property is zakatable on the rent only
@@ -231,6 +267,8 @@ R19:
   sources:
     - name: Jordanian General Iftaa Department
       ref: Fatwa 2898
+    - name: Ibn Baz 11970
+      url: https://binbaz.org.sa/fatwas/11970/حكم-المال-الموخر-وغير-المقبوض-من-المهر
 
 R20:
   title: Hanafi deducts current debts and the current instalment of long debts
@@ -243,6 +281,10 @@ R20:
   sources:
     - name: International Islamic Fiqh Academy
     - name: Jordanian General Iftaa Department
+    - name: NZF, deductible debts
+      url: https://nzf.org.uk/knowledge/which-debts-can-be-deducted-from-my-zakat-calculation/
+    - name: SeekersGuidance, long-term debts
+      url: https://seekersguidance.org/answers/hanafi-fiqh/zakat-long-term-debts/
 
 R21:
   title: Shafi'i does not deduct debts
@@ -301,6 +343,8 @@ R25:
   sources:
     - name: Sunan Abi Dawud, Book of Zakat (al-Abbas paying early)
     - name: Jordanian General Iftaa Department
+    - name: Ibn Baz 5710
+      url: https://binbaz.org.sa/fatwas/5710/كيفية-اخراج-زكاة-المال-من-الراتب-الشهري
 
 R26:
   title: Payments already made reduce what remains
@@ -324,3 +368,5 @@ R27:
   sources:
     - name: Palestinian Supreme Fatwa Council
       ref: Decision 163/2 (2018)
+    - name: IslamQA 410219
+      url: https://islamqa.info/ar/answers/410219
