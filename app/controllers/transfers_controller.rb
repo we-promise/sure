@@ -129,6 +129,14 @@ class TransfersController < ApplicationController
         end
       end
     end
+  rescue ActiveRecord::RecordInvalid => e
+    # For example a confirm whose legs a resplit left not offsetting; the
+    # transaction rolled back, so nothing was saved.
+    alert = e.record.errors.full_messages.to_sentence
+    respond_to do |format|
+      format.html { redirect_back_or_to transactions_url, alert: alert }
+      format.turbo_stream { stream_redirect_back_or_to transactions_url, alert: alert }
+    end
   end
 
   def update_tags
