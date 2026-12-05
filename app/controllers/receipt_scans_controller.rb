@@ -2,7 +2,7 @@ class ReceiptScansController < ApplicationController
   include AiFeatureGuard
 
   before_action :require_preview_features!
-  requires_ai :extract_receipt
+  requires_ai :scan_receipt
   before_action :require_receipt_extraction
   before_action :set_accounts
 

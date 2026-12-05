@@ -6,9 +6,9 @@ en:
       success: Receipt uploaded. Its transaction will be filled in shortly.
     new:
       account: Paid from
-      description: Upload up to %{count} photos or a PDF of one receipt, bill or invoice. A transaction is created right away and filled in once the receipt has been read.
-      files: Receipt photos or PDF
+      description: Upload up to %{count} photos or PDFs of one receipt, bill or invoice. A transaction is created right away with every file attached, and filled in once the first file has been read.
+      files: Receipt photos or PDFs
       preview: Preview
       submit: Upload receipt
       title: Scan receipt
-    unavailable: Receipt scanning needs an AI provider that can read images (Anthropic). Set one up in Settings → Self-Hosting.
+    unavailable: Receipt scanning needs an AI model that can read images, or an OCR model. Set one up in Settings → Self-Hosting.
