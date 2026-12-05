@@ -7,6 +7,9 @@ de:
       institution_name: Trade Republic
   trade_republic_items:
     duplicate_connection: "Dieses Trade-Republic-Konto ist bereits verbunden. Die neue Verbindung wurde entfernt."
+    other_account:
+      credentials: "Dieser Login gehört zu einem anderen Trade-Republic-Konto als dem dieser Verbindung. Davon wurde nichts gespeichert, die gespeicherte Telefonnummer und PIN wurden gelöscht und der automatische Login ist aus. Füge das Konto als neue Verbindung hinzu."
+      qr: "Dieser Login gehört zu einem anderen Trade-Republic-Konto als dem dieser Verbindung und wurde deshalb nicht gespeichert. Füge das Konto als neue Verbindung hinzu."
     defaults:
       name: Trade Republic
     portfolio_categories:
