@@ -450,8 +450,15 @@ export default class extends Controller {
     // with a dot or a comma decimal ("1,234") is kept as pasted text, so the
     // lookup reads it as a paste with the new currency's separator when it
     // lands (see updateAmount). Until then, or until it is edited if that
-    // lookup fails, the field is invalid (see updateValidity).
-    if (pending && !this.lookupFailed && this.#pasteReadsBothWays(text)) {
+    // lookup fails, the field is invalid (see updateValidity). Only a paste
+    // that replaces the whole amount waits; one into an expression ("100-|")
+    // goes in at the caret now, read without the new currency's separator,
+    // so the expression around it is kept.
+    const field = this.amountTarget;
+    const replacesAll =
+      field.value.slice(0, field.selectionStart ?? 0).trim() === "" &&
+      field.value.slice(field.selectionEnd ?? field.value.length).trim() === "";
+    if (pending && !this.lookupFailed && replacesAll && this.#pasteReadsBothWays(text)) {
       event.preventDefault();
       this.amountTarget.value = text.trim();
       this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
@@ -497,11 +504,12 @@ export default class extends Controller {
       );
     }
 
-    // auto_submit_form listens for "change" on number inputs while validation
-    // and the goal form's suggestion listen for "input", and assigning .value
-    // emits neither.
+    // Validation and the goal form's suggestion listen for "input", and
+    // assigning .value emits none. The "change" an auto-submitting field saves
+    // on comes when the field is left (normalizeAmount), as after typing, so
+    // an amount still being edited after the paste is not saved half-done.
     this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
-    this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    this.pastedSinceChange = true;
   }
 
   // The amount field is a plain text input (not type="number"), so it accepts
@@ -533,9 +541,17 @@ export default class extends Controller {
 
     const formatted = formatAmountForDisplay(result, precision, raw, this.#readOptions());
     // Leaving a field without editing it is not a change: an auto-submitting
-    // field listening for "change" must not save on a plain blur.
-    if (formatted === raw) return;
+    // field listening for "change" must not save on a plain blur. A paste
+    // left its change for this blur (see pasteAmount), so that one is sent.
+    if (formatted === raw) {
+      if (this.pastedSinceChange) {
+        this.pastedSinceChange = false;
+        this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      return;
+    }
 
+    this.pastedSinceChange = false;
     this.amountTarget.value = formatted;
     this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
     this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
