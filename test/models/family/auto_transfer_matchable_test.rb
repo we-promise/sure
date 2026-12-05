@@ -40,7 +40,22 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not_includes pairs, [ beyond.entryable_id, outflow.entryable_id ], "five days apart is outside a four-day window"
   end
 
-  test "auto-matched transfers wait for confirmation before changing transaction kinds" do
+  test "auto-matched transfers take transfer kinds while pending" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflow_entry = create_transaction(date: Date.current, account: accounts(:investment), amount: -500)
+
+    @family.auto_match_transfers!
+
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id)
+    assert transfer.pending?
+    assert transfer.kinds_applied?
+    assert_equal "investment_contribution", outflow_entry.reload.entryable.kind
+    assert_equal "funds_movement", inflow_entry.reload.entryable.kind
+    assert_equal @family.investment_contributions_category, outflow_entry.entryable.category
+  end
+
+  test "auto-matched transfers wait for confirmation before changing transaction kinds when the family requires it" do
+    @family.update!(require_transfer_match_confirmation: true)
     outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
     inflow_entry = create_transaction(date: Date.current, account: accounts(:investment), amount: -500)
 
@@ -51,6 +66,154 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_equal "standard", outflow_entry.reload.entryable.kind
     assert_equal "standard", inflow_entry.reload.entryable.kind
     assert_nil outflow_entry.entryable.category
+  end
+
+  test "auto-matched transfers leave a leg's own kind alone while pending" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500, kind: "one_time")
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    @family.auto_match_transfers!
+
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id)
+    assert transfer.pending?
+    assert_not transfer.kinds_applied?
+    assert_equal "one_time", outflow_entry.reload.entryable.kind
+    assert_equal "standard", inflow_entry.reload.entryable.kind
+
+    transfer.reject!
+
+    assert_equal "one_time", outflow_entry.reload.entryable.kind
+  end
+
+  test "auto-matched transfers leave a transfer kind the user set by hand alone while pending" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500, kind: "loan_payment")
+    outflow_entry.entryable.lock_attr!(:kind)
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    @family.auto_match_transfers!
+
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id)
+    assert transfer.pending?
+    assert_not transfer.kinds_applied?
+    assert_equal "loan_payment", outflow_entry.reload.entryable.kind
+    assert_equal "standard", inflow_entry.reload.entryable.kind
+  end
+
+  test "no longer requiring confirmation leaves a pending match with a kind the user set by hand alone" do
+    @family.update!(require_transfer_match_confirmation: true)
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    @family.auto_match_transfers!
+    outflow_entry.entryable.lock_attr!(:kind)
+
+    @family.update_transfer_match_confirmation!(false)
+
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id)
+    assert_not transfer.kinds_applied?
+    assert_equal "standard", outflow_entry.reload.entryable.kind
+    assert_equal "standard", inflow_entry.reload.entryable.kind
+  end
+
+  test "requiring confirmation returns pending matches to their own kinds" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflow_entry = create_transaction(date: Date.current, account: accounts(:investment), amount: -500)
+    @family.auto_match_transfers!
+
+    @family.update_transfer_match_confirmation!(true)
+
+    assert @family.reload.require_transfer_match_confirmation?
+    assert Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id).pending?
+    assert_equal "standard", outflow_entry.reload.entryable.kind
+    assert_equal "standard", inflow_entry.reload.entryable.kind
+    assert_nil outflow_entry.entryable.category
+  end
+
+  test "no longer requiring confirmation gives pending matches their transfer kinds" do
+    @family.update!(require_transfer_match_confirmation: true)
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    @family.auto_match_transfers!
+    assert_equal "standard", outflow_entry.reload.entryable.kind
+
+    @family.update_transfer_match_confirmation!(false)
+
+    assert_equal "cc_payment", outflow_entry.reload.entryable.kind
+    assert_equal "funds_movement", inflow_entry.reload.entryable.kind
+  end
+
+  test "switching the confirmation setting leaves a pending transfer with kinds of its own alone" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 700, kind: "one_time")
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -700)
+    Transfer.create!(inflow_transaction: inflow_entry.entryable, outflow_transaction: outflow_entry.entryable)
+
+    @family.update_transfer_match_confirmation!(true)
+    @family.update_transfer_match_confirmation!(false)
+
+    assert_equal "one_time", outflow_entry.reload.entryable.kind
+    assert_equal "standard", inflow_entry.reload.entryable.kind
+  end
+
+  test "rejecting an auto-match gives a leg back the kind a provider gave it" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    # As a provider imports a repayment onto a loan account.
+    inflow_entry = create_transaction(date: Date.current, account: @loan, amount: -500, kind: "loan_payment")
+
+    @family.auto_match_transfers!
+
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id)
+    assert transfer.pending?
+    assert transfer.kinds_applied?
+    assert_equal "funds_movement", inflow_entry.reload.entryable.kind
+    assert_equal "loan_payment", outflow_entry.reload.entryable.kind
+
+    transfer.reject!
+
+    assert_equal "loan_payment", inflow_entry.reload.entryable.kind
+    assert_equal "standard", outflow_entry.reload.entryable.kind
+  end
+
+  test "requiring confirmation gives a pending match's legs back the kinds a provider gave them" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500, kind: "cc_payment")
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    @family.auto_match_transfers!
+    assert_equal "funds_movement", inflow_entry.reload.entryable.kind
+
+    @family.update_transfer_match_confirmation!(true)
+
+    assert_equal "cc_payment", outflow_entry.reload.entryable.kind
+    assert_equal "standard", inflow_entry.reload.entryable.kind
+  end
+
+  test "switching the confirmation setting handles a pending match whose leg dates were edited apart" do
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    @family.auto_match_transfers!
+    transfer = Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id)
+    inflow_entry.update!(date: 10.days.ago.to_date)
+    assert_not transfer.reload.valid?, "a pending match more than 4 days apart fails validation"
+
+    @family.update_transfer_match_confirmation!(true)
+
+    assert_not transfer.reload.match_kinds_applied?
+    assert_equal "standard", outflow_entry.reload.entryable.kind
+
+    @family.update_transfer_match_confirmation!(false)
+
+    assert transfer.reload.match_kinds_applied?
+    assert_equal "cc_payment", outflow_entry.reload.entryable.kind
+  end
+
+  test "auto-match reads the confirmation setting at matching time, not when the family was loaded" do
+    stale_family = Family.find(@family.id)
+    @family.update_transfer_match_confirmation!(true)
+    outflow_entry = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+
+    stale_family.auto_match_transfers!
+
+    assert Transfer.find_by!(inflow_transaction_id: inflow_entry.entryable_id).pending?
+    assert_equal "standard", outflow_entry.reload.entryable.kind
+    assert_equal "standard", inflow_entry.reload.entryable.kind
   end
 
   test "concurrent unique-index race does not abort the surrounding transaction" do
@@ -570,6 +733,7 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     @family.auto_match_transfers!
     guess = Transfer.find_by!(inflow_transaction_id: real_inflow.entryable_id, outflow_transaction_id: coincidental_outflow.entryable_id)
     assert guess.pending?
+    assert guess.match_kinds_applied?, "a guess the match gave kinds is still a suggestion"
 
     outflow = create_transaction(date: Date.current, account: @depository, amount: 400, currency: "GBP")
     assert displacing_candidate?(real_inflow, outflow)
@@ -578,6 +742,9 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
 
     assert_not Transfer.exists?(guess.id)
     assert Transfer.exists?(inflow_transaction_id: real_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
+    assert_equal "standard", coincidental_outflow.reload.entryable.kind, "the displaced guess gives its kinds back"
+    assert_equal "funds_movement", real_inflow.reload.entryable.kind
+    assert_equal "cc_payment", outflow.reload.entryable.kind
   end
 
   test "a later exact match replaces pending guesses holding both its legs" do
@@ -690,6 +857,9 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
   end
 
   test "an exact match with no guess holding its legs locks no transactions or entries" do
+    # Confirming first keeps the match from writing its kinds to the legs, an
+    # ordinary update of them that this test is not about.
+    @family.update!(require_transfer_match_confirmation: true)
     inflow = create_transaction(date: Date.current, account: @credit_card, amount: -250)
     outflow = create_transaction(date: Date.current, account: @depository, amount: 250)
 
