@@ -873,8 +873,8 @@ class Trade::VestFormTest < ActiveSupport::TestCase
   end
 
   test "a number that isn't finite is refused as not a number" do
-    %w[Infinity -Infinity NaN].product(%i[vested_qty units_withheld price]).each do |value, field|
-      form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, field => value)
+    %w[Infinity -Infinity NaN].product(%i[vested_qty units_withheld price sold_qty sold_price sold_fee]).each do |value, field|
+      form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, sold_qty: 20, sold_price: 10, sold_fee: 1, field => value)
 
       assert_no_difference -> { @account.entries.count } do
         assert_not form.save, "#{field} = #{value}"
