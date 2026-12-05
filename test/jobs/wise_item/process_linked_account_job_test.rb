@@ -120,8 +120,8 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
 
   # The processor commits its rows one by one, so a raise after booking leaves
   # entries that only an account sync materialises into balances. As in the
-  # connection's sync, the legs are linked before that sync's transfer
-  # matching sees them.
+  # connection's sync, the connection's conversions and Jar moves are linked
+  # before that sync's transfer matching sees them.
   test "links and recalculates the account when processing fails after booking its transactions" do
     # The processor loads its own Account, so the stub covers every instance.
     Account.any_instance.stubs(:update!).raises(ActiveRecord::StatementInvalid, "statement timeout")
@@ -165,7 +165,7 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
   end
 
-  test "retries a deadlock linking the balance's legs" do
+  test "retries a deadlock linking the connection's transfers" do
     WiseItem.any_instance.stubs(:link_jar_transfers!).raises(ActiveRecord::Deadlocked)
 
     assert_no_difference [ "DebugLogEntry.count", -> { @gbp.current_account.syncs.count } ] do
@@ -175,15 +175,18 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     end
   end
 
-  test "retries a deadlock linking the balance's legs after a processing failure" do
+  test "retries a deadlock linking the connection's transfers after a processing failure" do
     WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
     WiseItem.any_instance.stubs(:link_jar_transfers!).raises(ActiveRecord::Deadlocked)
 
-    assert_no_difference -> { @gbp.current_account.syncs.count } do
-      assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
-        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+    assert_difference "DebugLogEntry.count", 1 do
+      assert_no_difference -> { @gbp.current_account.syncs.count } do
+        assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
+          WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+        end
       end
     end
+    assert_equal %w[processing], DebugLogEntry.where(source: WiseItem::ProcessLinkedAccountJob.name).map { |log| log.metadata["stage"] }
   end
 
   # The account sync's transfer matching must not see legs the linker has
@@ -208,10 +211,13 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
       assert_nothing_raised { WiseItem::ProcessLinkedAccountJob.perform_now(@gbp) }
     end
 
-    log = DebugLogEntry.order(:created_at).last
+    scheduling, processing = DebugLogEntry.where(source: WiseItem::ProcessLinkedAccountJob.name)
+                                          .partition { |log| log.message.match?(/schedule/) }
+    assert_equal [ 1, 1 ], [ scheduling.size, processing.size ]
+    log = scheduling.first
     assert_equal [ "wise", @gbp.account_provider, "ActiveRecord::StatementInvalid" ],
       [ log.provider_key, log.account_provider, log.metadata["error_class"] ]
-    assert_match(/schedule/, log.message)
+    assert_equal "processing", processing.first.metadata["stage"]
   end
 
   # Processing and linking succeeded, so the failure is the recalculation's

@@ -30,16 +30,17 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
       # connection's sync does after a failed balance.
       log_failure(wise_account, stage, e)
     end
-    # Whatever legs the processor committed, all of them or those booked
-    # before a failure, are linked before the account sync's transfer
-    # matching sees them.
+    # The linker pairs the connection's conversions and Jar moves, including
+    # the legs the processor committed (all of them, or those booked before a
+    # failure), before the account sync's transfer matching sees them.
     stage = :linking
     wise_account.wise_item.link_jar_transfers!
   rescue ActiveRecord::Deadlocked
     raise # retried (ApplicationJob)
   rescue => e
-    # A failure loading the account or linking its legs: the next sync
-    # processes the balance anyway, so this is logged rather than retried.
+    # Any other failure, such as loading the account or linking the
+    # connection's transfers: the next sync processes the balance anyway, so
+    # this is logged rather than retried.
     # The account is not recalculated, since its transfer matching could
     # see unlinked legs.
     log_failure(wise_account, stage, e)
