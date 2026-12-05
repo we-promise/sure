@@ -36,6 +36,20 @@ class Zakat::Scenarios
     definitions.map { |number, definition| new(number, definition).create! }
   end
 
+  MUFTI_EMAIL = "mufti@zakat.local"
+
+  # A demo mufti in a family of their own, who answers questions sent with "Ask a mufti".
+  def self.create_mufti!
+    User.find_by(email: MUFTI_EMAIL)&.family&.destroy
+
+    family = Family.create!(name: "Zakat mufti", currency: CURRENCY, locale: "ar",
+                            country: "PS", timezone: "Asia/Hebron", date_format: "%d-%m-%Y")
+    user = family.users.create!(email: MUFTI_EMAIL, first_name: "Mufti", last_name: "Demo", role: "admin",
+                                password: PASSWORD, onboarded_at: Time.current)
+    user.create_zakat_mufti!
+    user
+  end
+
   def initialize(number, definition)
     @number = number
     @definition = definition

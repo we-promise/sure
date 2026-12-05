@@ -39,6 +39,7 @@ class Zakat::QuestionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#zakat_ask_scholar a[href='#{Zakat::FatwaBodies.all.first.url}']"
     assert_select "#zakat_ask_scholar a[href^='tel:']"
+    assert_select "#zakat_ask_scholar a[href='#{zakat_inquiries_path(q: "zzqx")}']"
   end
 
   test "does not show the fatwa bodies when a rule answers" do

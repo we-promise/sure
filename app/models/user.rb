@@ -45,6 +45,8 @@ class User < ApplicationRecord
   has_many :zakat_account_settings, class_name: "Zakat::AccountSetting", dependent: :destroy
   has_many :zakat_payments, class_name: "Zakat::Payment", dependent: :destroy
   has_many :zakat_snapshots, class_name: "Zakat::Snapshot", dependent: :destroy
+  has_many :zakat_inquiries, class_name: "Zakat::Inquiry", dependent: :destroy
+  has_one :zakat_mufti, class_name: "Zakat::Mufti", dependent: :destroy
   accepts_nested_attributes_for :family, update_only: true
 
   MFA_BACKUP_CODE_COUNT = 8
@@ -210,6 +212,10 @@ class User < ApplicationRecord
   def request_impersonation_for(user_id)
     impersonated = User.find(user_id)
     impersonator_support_sessions.create!(impersonated: impersonated)
+  end
+
+  def zakat_mufti?
+    zakat_mufti.present?
   end
 
   def zakat_result(as_of: Date.current, madhab: nil, overrides: {})

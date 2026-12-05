@@ -524,6 +524,8 @@ Rails.application.routes.draw do
     resource :goal, only: :create
     resource :reminder, only: :show
     resource :question, only: :show
+    resources :inquiries, only: %i[index create]
+    resources :mufti_inquiries, only: %i[index update]
   end
 
   resources :goals do

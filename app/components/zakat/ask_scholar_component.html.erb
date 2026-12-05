@@ -4,6 +4,9 @@
     <h2 class="text-base font-medium text-primary"><%= t("zakat.ask_scholar.title") %></h2>
   </div>
   <p class="mt-1 text-sm text-secondary"><%= t(message_key) %></p>
+  <div class="mt-3">
+    <%= render DS::Link.new(text: t("zakat.ask_scholar.ask_mufti"), href: mufti_path, variant: :primary, size: :sm, icon: "message-square-text") %>
+  </div>
   <ul class="mt-3 divide-y divide-primary text-sm">
     <% bodies.each do |body| %>
       <li class="flex flex-wrap items-center justify-between gap-2 py-2">

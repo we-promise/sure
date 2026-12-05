@@ -1,0 +1,37 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-6 pb-12 max-w-3xl" dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
+  <div>
+    <h1 class="text-xl font-medium text-primary"><%= t(".title") %></h1>
+    <p class="text-sm text-secondary mt-1"><%= t(".description") %></p>
+  </div>
+
+  <h2 class="text-sm font-medium text-secondary"><%= t(".pending", count: @pending.size) %></h2>
+  <% if @pending.any? %>
+    <% @pending.each do |inquiry| %>
+      <%= render DS::Card.new(id: dom_id(inquiry)) do %>
+        <p class="text-xs text-secondary"><%= t(".asked_by", name: inquiry.asker_display_name, date: l(inquiry.created_at.to_date)) %></p>
+        <p class="mt-2 text-sm text-primary whitespace-pre-line"><%= inquiry.question %></p>
+        <%= styled_form_with model: inquiry, url: zakat_mufti_inquiry_path(inquiry), method: :patch, class: "mt-3 space-y-3" do |form| %>
+          <%= form.text_area :answer, label: t(".answer"), rows: 4, required: true, maxlength: 5000 %>
+          <%= render DS::Button.new(text: t(".send"), type: "submit", variant: :primary, icon: "send") %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <%= render DS::Card.new do %>
+      <%= render DS::EmptyState.new(icon: "inbox", title: t(".empty_title"), description: t(".empty_description")) %>
+    <% end %>
+  <% end %>
+
+  <% if @answered.any? %>
+    <h2 class="text-sm font-medium text-secondary"><%= t(".answered") %></h2>
+    <% @answered.each do |inquiry| %>
+      <%= render DS::Card.new(id: dom_id(inquiry)) do %>
+        <p class="text-xs text-secondary"><%= t(".asked_by", name: inquiry.asker_display_name, date: l(inquiry.created_at.to_date)) %></p>
+        <p class="mt-2 text-sm text-primary whitespace-pre-line"><%= inquiry.question %></p>
+        <p class="mt-2 text-sm text-secondary whitespace-pre-line"><%= inquiry.answer %></p>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

@@ -36,11 +36,12 @@ namespace :zakat do
 end
 
 namespace :zakat do
-  desc "Create six demo households (scenario1..6@zakat.local, password Password1!) covering hawl edge cases"
+  desc "Create six demo households (scenario1..6@zakat.local) and a demo mufti (mufti@zakat.local), password Password1! covering hawl edge cases"
   task scenarios: :environment do
     Zakat::Scenarios.create_all!.each do |row|
       puts "#{row[:number]}. #{row[:email]}  #{row[:title]}  →  #{row[:expected]}"
     end
+    puts "Mufti: #{Zakat::Scenarios.create_mufti!.email}"
     puts "Password for all: #{Zakat::Scenarios::PASSWORD}"
   end
 end

@@ -50,7 +50,7 @@
       <% end %>
     <% else %>
       <%= render DS::Alert.new(message: t(".none"), variant: :info) %>
-      <%= render Zakat::AskScholarComponent.new(emphasis: true) %>
+      <%= render Zakat::AskScholarComponent.new(emphasis: true, question: @query) %>
     <% end %>
     <p class="text-xs text-secondary"><%= t(".note") %></p>
   <% end %>

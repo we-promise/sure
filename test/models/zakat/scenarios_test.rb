@@ -44,4 +44,13 @@ class Zakat::ScenariosTest < ActiveSupport::TestCase
     assert_equal 6, scenario_users.size
     assert_empty first_ids & scenario_users.map(&:id)
   end
+
+  test "creates one demo mufti who can open the question queue, even when run twice" do
+    Zakat::Scenarios.create_mufti!
+    mufti = Zakat::Scenarios.create_mufti!
+
+    assert mufti.zakat_mufti?
+    assert_equal 1, Zakat::Mufti.where(user: mufti).count
+    assert_equal mufti, User.find_by(email: Zakat::Scenarios::MUFTI_EMAIL)
+  end
 end

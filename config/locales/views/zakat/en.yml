@@ -79,10 +79,47 @@ en:
           all: Both schools
           shafii: Shafi'i school
           hanafi: Hanafi school
+    inquiries:
+      anonymous: A user
+      index:
+        title: Ask a mufti
+        description: Write your question in your own words. A mufti answers it here, and you see the answer on this page.
+        question: Your question
+        placeholder: For example, I inherited a share of a shop that has not been sold yet. Is zakat due on it?
+        privacy: The mufti sees your first name and the text you write, nothing from your accounts or figures.
+        send: Send
+        mine: Your questions
+        status:
+          pending: Waiting for an answer
+          answered: Answered
+        answer_by: "%{name} answered on %{date}"
+        mufti: The mufti
+      create:
+        created: Your question was sent. The answer will appear on this page.
+        error: "The question was not sent: %{error}"
+    mufti_inquiries:
+      forbidden: Only muftis can open this page.
+      index:
+        title: Questions to answer
+        description: Questions users sent through the app. You see the question and the asker's first name only.
+        pending:
+          zero: No questions waiting
+          one: One question waiting
+          other: "%{count} questions waiting"
+        asked_by: "%{name} asked on %{date}"
+        answer: Your answer
+        send: Send the answer
+        answered: Answered recently
+        empty_title: Nothing to answer
+        empty_description: New questions appear here as users send them.
+      update:
+        answered: The answer was sent.
+        blank: Write an answer before sending.
     ask_scholar:
       title: Ask an official fatwa body
-      description: For a case this page does not cover, send your question to an official fatwa body.
-      not_covered: The app's rules do not cover this question. Send it to an official fatwa body; the app does not answer it on its own.
+      description: For a case this page does not cover, ask the app's mufti or an official fatwa body.
+      not_covered: The app's rules do not cover this question. Ask the app's mufti or an official fatwa body; the app does not answer it on its own.
+      ask_mufti: Ask the app's mufti
       send_question: Send a question
       call: Call %{phone}
     show:

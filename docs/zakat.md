@@ -246,6 +246,8 @@ page says the figures are being updated.
 | `zakat_metal_prices` | daily price per gram; `family_id` empty for provider prices, set for a family's own prices |
 | `zakat_payments` | zakat paid, with date and amount |
 | `zakat_snapshots` | recent results, used to explain what changed (latest 50 kept per user) |
+| `zakat_inquiries` | questions sent with "Ask a mufti", with the answer, who answered and when |
+| `zakat_muftis` | users who answer those questions |
 
 ## Code map
 
@@ -454,6 +456,14 @@ to an official fatwa body instead of answering on its own:
 - The "Ask about zakat" page shows the same card when no rule matches.
 - The assistant's `search_zakat_rules` function returns the bodies with every
   answer and is told to give them when nothing matches.
+- The same card links to "Ask a mufti", prefilled with the question.
+
+- "Ask a mufti" (`/zakat/inquiries`) lets the user send the question in their own
+  words. A user with a `Zakat::Mufti` record answers it on `/zakat/mufti_inquiries`,
+  and the answer appears on the user's page with the mufti's name and date. The
+  mufti sees the question text and the asker's first name only, never accounts or
+  figures, and the form says so. `bin/rails zakat:scenarios` creates a demo mufti,
+  `mufti@zakat.local` (password `Password1!`).
 
 The bodies, their question pages and phone numbers are listed in
 `config/zakat/fatwa_bodies.yml` (`Zakat::FatwaBodies`): the Palestinian Dar

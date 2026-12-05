@@ -108,6 +108,10 @@
 
   <div class="flex flex-wrap gap-2">
     <%= render DS::Link.new(text: t("zakat.questions.show.title"), href: zakat_question_path, variant: :ghost, icon: "message-circle-question") %>
+    <%= render DS::Link.new(text: t("zakat.inquiries.index.title"), href: zakat_inquiries_path, variant: :ghost, icon: "message-square-text") %>
+    <% if Current.user.zakat_mufti? %>
+      <%= render DS::Link.new(text: t("zakat.mufti_inquiries.index.title"), href: zakat_mufti_inquiries_path, variant: :ghost, icon: "inbox") %>
+    <% end %>
     <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :ghost, icon: "coins") %>
     <%= render DS::Link.new(text: t(".payments"), href: zakat_payments_path, variant: :ghost, icon: "hand-coins") %>
     <%= render DS::Link.new(text: t(".settings"), href: edit_zakat_profile_path, variant: :ghost, icon: "settings-2") %>

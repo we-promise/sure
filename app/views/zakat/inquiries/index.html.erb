@@ -1,0 +1,39 @@
+<%= content_for :page_title, t(".title") %>
+
+<div class="space-y-6 pb-12 max-w-3xl" dir="<%= zakat_dir %>" lang="<%= I18n.locale %>">
+  <%= render DS::Card.new(id: "zakat_inquiry_form") do %>
+    <div class="flex items-center gap-2">
+      <%= icon("message-square-text", size: "sm") %>
+      <h1 class="text-base font-medium text-primary"><%= t(".title") %></h1>
+    </div>
+    <p class="text-xs text-secondary mt-1 mb-3"><%= t(".description") %></p>
+    <%= styled_form_with model: @inquiry, url: zakat_inquiries_path, class: "space-y-3" do |form| %>
+      <%= form.text_area :question, label: t(".question"), placeholder: t(".placeholder"), rows: 4, required: true, maxlength: 2000 %>
+      <p class="text-xs text-secondary"><%= t(".privacy") %></p>
+      <%= render DS::Button.new(text: t(".send"), type: "submit", variant: :primary, icon: "send") %>
+    <% end %>
+  <% end %>
+
+  <% if @inquiries.any? %>
+    <h2 class="text-sm font-medium text-secondary"><%= t(".mine") %></h2>
+    <% @inquiries.each do |inquiry| %>
+      <%= render DS::Card.new(id: dom_id(inquiry)) do %>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-xs text-secondary"><%= l(inquiry.created_at.to_date) %></p>
+          <% if inquiry.answered? %>
+            <%= render DS::Pill.new(label: t(".status.answered"), tone: :success, marker: false) %>
+          <% else %>
+            <%= render DS::Pill.new(label: t(".status.pending"), tone: :warning, marker: false) %>
+          <% end %>
+        </div>
+        <p class="mt-2 text-sm text-primary whitespace-pre-line"><%= inquiry.question %></p>
+        <% if inquiry.answered? %>
+          <div class="mt-3 rounded-lg bg-container-inset p-3">
+            <p class="text-xs font-medium text-secondary"><%= t(".answer_by", name: inquiry.answered_by&.display_name || t(".mufti"), date: l(inquiry.answered_at.to_date)) %></p>
+            <p class="mt-1 text-sm text-primary whitespace-pre-line"><%= inquiry.answer %></p>
+          </div>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>
