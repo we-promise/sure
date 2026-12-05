@@ -446,8 +446,19 @@ property (1985).
 
 ## Limits and cases not supported
 
-The rulings above cover the cases listed in Rules. These cases are not supported,
-and for them the page points the user to a scholar.
+The rulings above cover the cases listed in Rules. These cases are not supported.
+For them, and for any question the rules do not answer, the app sends the user
+to an official fatwa body instead of answering on its own:
+
+- The zakat page shows an "Ask an official fatwa body" card under its limits.
+- The "Ask about zakat" page shows the same card when no rule matches.
+- The assistant's `search_zakat_rules` function returns the bodies with every
+  answer and is told to give them when nothing matches.
+
+The bodies, their question pages and phone numbers are listed in
+`config/zakat/fatwa_bodies.yml` (`Zakat::FatwaBodies`): the Palestinian Dar
+al-Ifta (question form) and the Jordanian General Iftaa' Department (question
+form and fatwa by phone).
 
 **Schools**
 - Only the Shafi'i and Hanafi schools are available. The Maliki and Hanbali schools

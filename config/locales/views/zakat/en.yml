@@ -79,6 +79,12 @@ en:
           all: Both schools
           shafii: Shafi'i school
           hanafi: Hanafi school
+    ask_scholar:
+      title: Ask an official fatwa body
+      description: For a case this page does not cover, send your question to an official fatwa body.
+      not_covered: The app's rules do not cover this question. Send it to an official fatwa body; the app does not answer it on its own.
+      send_question: Send a question
+      call: Call %{phone}
     show:
       comparison:
         title: Both schools on your records

@@ -1,0 +1,20 @@
+<%= render DS::Card.new(id: "zakat_ask_scholar") do %>
+  <div class="flex items-center gap-2">
+    <%= helpers.icon("landmark", size: "sm") %>
+    <h2 class="text-base font-medium text-primary"><%= t("zakat.ask_scholar.title") %></h2>
+  </div>
+  <p class="mt-1 text-sm text-secondary"><%= t(message_key) %></p>
+  <ul class="mt-3 divide-y divide-primary text-sm">
+    <% bodies.each do |body| %>
+      <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+        <span class="text-primary"><%= body.name_for %></span>
+        <span class="flex flex-wrap gap-2">
+          <%= render DS::Link.new(text: t("zakat.ask_scholar.send_question"), href: body.url, target: "_blank", variant: :outline, size: :sm, icon: "external-link") %>
+          <% if body.phone.present? %>
+            <%= render DS::Link.new(text: t("zakat.ask_scholar.call", phone: body.phone_display), href: "tel:#{body.phone}", variant: :ghost, size: :sm, icon: "phone") %>
+          <% end %>
+        </span>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

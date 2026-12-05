@@ -104,6 +104,8 @@
     </ul>
   <% end %>
 
+  <%= render Zakat::AskScholarComponent.new %>
+
   <div class="flex flex-wrap gap-2">
     <%= render DS::Link.new(text: t("zakat.questions.show.title"), href: zakat_question_path, variant: :ghost, icon: "message-circle-question") %>
     <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :ghost, icon: "coins") %>

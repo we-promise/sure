@@ -24,5 +24,6 @@ class Assistant::Function::SearchZakatRulesTest < ActiveSupport::TestCase
 
     assert_not payload[:matched]
     assert_empty payload[:rules]
+    assert payload[:fatwa_bodies].all? { |body| body[:url].start_with?("https://") }
   end
 end

@@ -31,6 +31,7 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
     assert_select "#zakat_result"
     assert_select "[data-testid=zakat-due]"
     assert_select "#zakat_comparison"
+    assert_select "#zakat_ask_scholar"
   end
 
   test "lists the setup steps until they are all done" do

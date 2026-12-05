@@ -1,0 +1,13 @@
+# Official fatwa bodies the app points to for cases its rules do not cover.
+# Each entry links to the body's own page for sending a question; `phone` is
+# shown only where the body publishes a number for fatwa by phone.
+palestine:
+  name: Palestinian Dar al-Ifta
+  name_ar: دار الإفتاء الفلسطينية
+  url: https://www.darifta.ps/callfatwa/contact.php
+jordan:
+  name: Jordanian General Iftaa' Department
+  name_ar: دائرة الإفتاء العام الأردنية
+  url: https://www.aliftaa.jo/add-question
+  phone: "+96262000166"
+  phone_display: "06 200 0166"
