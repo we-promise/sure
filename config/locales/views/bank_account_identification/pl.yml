@@ -1,0 +1,33 @@
+---
+pl:
+  bank_account_identification:
+    fields:
+      heading: "Numer konta / IBAN"
+      scheme_label: "Rodzaj"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Numer konta z kodem banku"
+        OTHER: "Inny identyfikator"
+      identifier_label: "Numer konta / IBAN"
+      identifier_placeholder_iban: "np. DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "np. 12345678"
+      identifier_set_placeholder: "%{masked} — zapisany, wprowadź nową wartość, aby go zastąpić"
+      bic_label: "BIC / SWIFT (opcjonalnie)"
+      clearing_system_label: "System kodów bankowych"
+      clearing_systems:
+        USABA: "Numer routingowy (ABA, US)"
+        CACPA: "Numer tranzytowy i instytucji (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Bank i oddział (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Kod oddziału (ZA)"
+        HKNCC: "Kod banku (HK)"
+        JPZGN: "Kod banku i oddziału (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Inne"
+      clearing_member_id_label: "Kod banku"
+      remove_label: "Usuń numer konta"
+      bank_details_need_identifier: "BIC i kod banku są zapisywane tylko razem z nowym numerem konta."

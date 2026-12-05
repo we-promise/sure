@@ -1,0 +1,33 @@
+---
+tr:
+  bank_account_identification:
+    fields:
+      heading: "Hesap numarası / IBAN"
+      scheme_label: "Tür"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Banka kodlu hesap numarası"
+        OTHER: "Diğer tanımlayıcı"
+      identifier_label: "Hesap numarası / IBAN"
+      identifier_placeholder_iban: "ör. DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "ör. 12345678"
+      identifier_set_placeholder: "%{masked} — kayıtlı, değiştirmek için yeni bir değer girin"
+      bic_label: "BIC / SWIFT (isteğe bağlı)"
+      clearing_system_label: "Banka kodu sistemi"
+      clearing_systems:
+        USABA: "Routing numarası (ABA, US)"
+        CACPA: "Transit ve kurum numarası (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Banka ve şube (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Şube kodu (ZA)"
+        HKNCC: "Banka kodu (HK)"
+        JPZGN: "Banka ve şube kodu (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Diğer"
+      clearing_member_id_label: "Banka kodu"
+      remove_label: "Hesap numarasını kaldır"
+      bank_details_need_identifier: "BIC ve banka kodu yalnızca yeni bir hesap numarasıyla birlikte kaydedilir."

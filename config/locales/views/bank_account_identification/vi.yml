@@ -1,0 +1,33 @@
+---
+vi:
+  bank_account_identification:
+    fields:
+      heading: "Số tài khoản / IBAN"
+      scheme_label: "Loại"
+      schemes:
+        IBAN: "IBAN"
+        BBAN: "Số tài khoản kèm mã ngân hàng"
+        OTHER: "Mã định danh khác"
+      identifier_label: "Số tài khoản / IBAN"
+      identifier_placeholder_iban: "vd: DE89370400440532013000" # pipelock:ignore IBAN
+      identifier_placeholder_other: "vd: 12345678"
+      identifier_set_placeholder: "%{masked} — đã lưu, nhập giá trị mới để thay thế"
+      bic_label: "BIC / SWIFT (tùy chọn)"
+      clearing_system_label: "Hệ thống mã ngân hàng"
+      clearing_systems:
+        USABA: "Số định tuyến (ABA, US)"
+        CACPA: "Số chuyển tiếp và số tổ chức (CA)"
+        AUBSB: "BSB (AU)"
+        NZNCC: "Ngân hàng và chi nhánh (NZ)"
+        GBDSC: "Sort code (UK)"
+        INFSC: "IFSC (IN)"
+        ZANCC: "Mã chi nhánh (ZA)"
+        HKNCC: "Mã ngân hàng (HK)"
+        JPZGN: "Mã ngân hàng và chi nhánh (JP)"
+        DEBLZ: "BLZ (DE)"
+        ATBLZ: "BLZ (AT)"
+        CHBCC: "IID (CH)"
+        OTHER: "Khác"
+      clearing_member_id_label: "Mã ngân hàng"
+      remove_label: "Xóa số tài khoản"
+      bank_details_need_identifier: "BIC và mã ngân hàng chỉ được lưu cùng với số tài khoản mới."

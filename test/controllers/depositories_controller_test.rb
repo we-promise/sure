@@ -81,6 +81,175 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to account_path(created) # not the external URL
   end
 
+  test "create persists a manually entered iban" do
+    post depositories_path, params: {
+      account: { name: "IBAN Checking", currency: "USD", balance: 100, accountable_type: "Depository", account_identifier: "de89 3704 0044 0532 0130 00" }
+    }
+
+    created = Account.order(:created_at).last
+    assert_equal "DE89370400440532013000", created.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "create persists an account number with its bank code" do
+    post depositories_path, params: {
+      account: {
+        name: "BSB Checking", currency: "AUD", balance: 100, accountable_type: "Depository",
+        account_identifier: "1234 5678", account_identifier_scheme: "BBAN",
+        bank_clearing_system: "AUBSB", bank_clearing_member_id: "062-000"
+      }
+    }
+
+    created = Account.order(:created_at).last
+    assert_equal "12345678", created.account_identifier
+    assert_equal "BBAN", created.account_identifier_scheme
+    assert_equal "AUBSB", created.bank_clearing_system
+    assert_equal "062000", created.bank_clearing_member_id
+  end
+
+  test "a typed identifier drops the issuer of a provider's scheme" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "778899", account_identifier_scheme: "CUID", account_identifier_issuer: "CHIPS")
+
+    patch depository_path(linked_account), params: {
+      account: { account_identifier: "AB1234", account_identifier_scheme: "OTHER",
+                 bank_bic: "", bank_clearing_system: "OTHER", bank_clearing_member_id: "" }
+    }
+
+    assert_equal [ "AB1234", "OTHER", nil ],
+      linked_account.reload.values_at(:account_identifier, :account_identifier_scheme, :account_identifier_issuer)
+  end
+
+  test "update with a blank identifier keeps the stored BIC and bank code" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+      bank_clearing_system: "USABA", bank_clearing_member_id: "021000021", bank_bic: "CHASUS33")
+
+    patch depository_path(linked_account), params: {
+      account: { name: "Renamed", account_identifier: "", account_identifier_scheme: "IBAN",
+                 bank_bic: "", bank_clearing_system: "OTHER", bank_clearing_member_id: "" }
+    }
+
+    linked_account.reload
+    assert_equal "Renamed", linked_account.name
+    assert_equal [ "12345678", "BBAN", nil, "CHASUS33", "USABA", "021000021" ],
+      linked_account.slice(*BankAccountIdentifiable::IDENTIFICATION_ATTRIBUTES).values
+  end
+
+  test "a new identifier replaces the whole stored identification" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "12345678", account_identifier_scheme: "BBAN",
+      bank_clearing_system: "USABA", bank_clearing_member_id: "021000021", bank_bic: "CHASUS33")
+
+    patch depository_path(linked_account), params: {
+      account: { account_identifier: "AT611904300234573201", account_identifier_scheme: "IBAN", bank_bic: "" } # pipelock:ignore IBAN
+    }
+
+    linked_account.reload
+    assert_equal "AT611904300234573201", linked_account.account_identifier # pipelock:ignore IBAN
+    assert_equal "IBAN", linked_account.account_identifier_scheme
+    assert_nil linked_account.bank_bic
+    assert_nil linked_account.bank_clearing_system
+    assert_nil linked_account.bank_clearing_member_id
+  end
+
+  test "new account form preselects the family's domestic bank code system" do
+    @user.family.update!(country: "AU")
+
+    get new_depository_url
+
+    assert_select "select[name='account[account_identifier_scheme]'] option[selected][value=BBAN]", 1
+    assert_select "select[name='account[bank_clearing_system]'] option[selected][value=AUBSB]", 1
+    assert_select "input[name='account[bank_clearing_member_id]']", 1
+    assert_select "input[name='account[bank_bic]']", 1
+  end
+
+  test "new account form preselects IBAN where no domestic bank code system is known" do
+    @user.family.update!(country: "DE")
+
+    get new_depository_url
+
+    assert_select "select[name='account[account_identifier_scheme]'] option[selected][value=IBAN]", 1
+  end
+
+  test "create does not choke on a stray remove_account_identifier param" do
+    assert_difference -> { Account.count } => 1 do
+      post depositories_path, params: {
+        account: { name: "No Iban Checking", currency: "USD", balance: 100, accountable_type: "Depository", remove_account_identifier: "1" }
+      }
+    end
+
+    created = Account.order(:created_at).last
+    assert_nil created.account_identifier
+  end
+
+  test "update persists a manually entered iban through the shared update action" do
+    linked_account = accounts(:connected)
+
+    patch depository_path(linked_account), params: {
+      account: { account_identifier: "AT611904300234573201" } # pipelock:ignore IBAN
+    }
+
+    assert_equal "AT611904300234573201", linked_account.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "update with a blank iban field leaves the stored iban unchanged" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    patch depository_path(linked_account), params: {
+      account: { name: "Renamed", account_identifier: "" }
+    }
+
+    assert_equal "AT611904300234573201", linked_account.reload.account_identifier # pipelock:ignore IBAN
+    assert_equal "Renamed", linked_account.reload.name
+  end
+
+  test "update with an iban that normalizes to nothing leaves the stored iban unchanged" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    patch depository_path(linked_account), params: {
+      account: { account_identifier: " - " }
+    }
+
+    assert_equal "AT611904300234573201", linked_account.reload.account_identifier # pipelock:ignore IBAN
+  end
+
+  test "a failed update still offers to remove the stored iban" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    patch depository_path(linked_account), params: {
+      account: { name: "", remove_account_identifier: "1" }
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[type=checkbox][name='account[remove_account_identifier]']", 1
+  end
+
+  test "create re-renders the form with a stray remove_account_identifier when the account must be rebuilt" do
+    # A failure whose record is neither the account nor tied to one makes
+    # #create rebuild the account from the submitted params.
+    Account.any_instance.stubs(:lock_saved_attributes!).raises(ActiveRecord::RecordInvalid.new(Depository.new))
+
+    post depositories_path, params: {
+      account: { name: "Rebuilt Checking", currency: "USD", balance: 100, accountable_type: "Depository", remove_account_identifier: "1" }
+    }
+
+    assert_response :unprocessable_entity
+  end
+
+  test "update with remove_account_identifier checked clears the stored iban even with a blank field" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    patch depository_path(linked_account), params: {
+      account: { account_identifier: "", remove_account_identifier: "1" }
+    }
+
+    assert_nil linked_account.reload.account_identifier
+  end
+
   test "an edit saved through Turbo returns to the page it was opened on with a refresh" do
     patch depository_path(@account),
       params: { account: { name: "Renamed", accountable_type: "Depository" } },
@@ -135,6 +304,56 @@ class DepositoriesControllerTest < ActionDispatch::IntegrationTest
     }
 
     assert linked_account.reload.enable_category_matcher?
+  end
+
+  test "edit form never renders the stored iban" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    get edit_account_url(linked_account)
+
+    assert_response :success
+    refute_includes response.body, "AT611904300234573201" # pipelock:ignore IBAN
+    assert_select "input[type=checkbox][name='account[remove_account_identifier]'][aria-labelledby='account_remove_account_identifier_label']", 1
+    assert_select "#account_remove_account_identifier_label", text: I18n.t("bank_account_identification.fields.remove_label")
+  end
+
+  test "iban field is a plain text field that shows only the stored last four" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    get edit_account_url(linked_account)
+
+    assert_response :success
+    # Not type=password: password managers would offer to fill the login
+    # password into it, and it would then be saved as the IBAN.
+    assert_select "input[type=password][name='account[account_identifier]']", 0
+    assert_select "input[type=text][name='account[account_identifier]'][autocomplete=off]:not([value])", 1
+    assert_select "input[name='account[account_identifier]'][placeholder^=?]", "•••3201"
+    refute_includes response.body, "AT611904300234573201" # pipelock:ignore IBAN
+  end
+
+  test "iban field placeholder keeps the stored last four after a failed update" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: "AT611904300234573201") # pipelock:ignore IBAN
+
+    patch depository_path(linked_account), params: {
+      account: { name: "", account_identifier: "GB82WEST12345698765432" } # pipelock:ignore IBAN
+    }
+
+    assert_response :unprocessable_entity
+    assert_select "input[name='account[account_identifier]'][placeholder^=?]", "•••3201"
+    refute_includes response.body, "GB82WEST12345698765432" # pipelock:ignore IBAN
+  end
+
+  test "edit form does not render a remove_account_identifier toggle when no iban is stored" do
+    linked_account = accounts(:connected)
+    linked_account.update!(account_identifier: nil)
+
+    get edit_account_url(linked_account)
+
+    assert_response :success
+    assert_select "input[type=checkbox][name='account[remove_account_identifier]']", 0
   end
 
   test "edit form renders category matcher toggle only for accounts that support it" do

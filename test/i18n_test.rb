@@ -258,6 +258,25 @@ class I18nTest < ActiveSupport::TestCase
     end
   end
 
+  # The account identification form ships as one set of strings: every
+  # locale that translates the account form has all of them.
+  def test_bank_account_identification_keys_exist_wherever_the_account_form_does
+    expected = flatten_leaves(YAML.load_file(Rails.root.join("config/locales/views/bank_account_identification/en.yml")).dig("en", "bank_account_identification")).keys
+    checked = 0
+    Dir[Rails.root.join("config/locales/views/accounts/*.yml")].each do |path|
+      next unless hash_containing_key(YAML.load_file(path, aliases: true), "institution_domain_label")
+
+      locale = File.basename(path, ".yml")
+      checked += 1
+      identification_path = Rails.root.join("config/locales/views/bank_account_identification/#{locale}.yml")
+      assert File.exist?(identification_path), "#{identification_path} missing for #{path}"
+      leaves = flatten_leaves(YAML.load_file(identification_path).dig(locale, "bank_account_identification") || {})
+      expected.each { |key| assert leaves[key].present?, "#{key} missing in #{identification_path}" }
+    end
+    # A renamed sibling key would otherwise skip every file and pass.
+    assert checked.positive?, "no accounts locale file defines institution_domain_label"
+  end
+
   # Each settings page keeps its strings in views/settings/<page>/<locale>.yml.
   # The shared views/settings/<locale>.yml holds only what spans pages (the nav,
   # search, avatar field), the same sections as en.yml, so a page's strings in
@@ -301,6 +320,17 @@ class I18nTest < ActiveSupport::TestCase
         path = [ prefix, key ].compact.join(".")
         value.is_a?(Hash) ? leaves.merge!(flatten_leaves(value, path)) : leaves[path] = value
       end
+    end
+
+    def hash_containing_key(node, key)
+      return unless node.is_a?(Hash)
+      return node if node.key?(key)
+
+      node.each_value do |child|
+        found = hash_containing_key(child, key)
+        return found if found
+      end
+      nil
     end
 
     def german_locale_paths

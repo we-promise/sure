@@ -711,6 +711,10 @@ class Loan < ApplicationRecord
   end
 
   class << self
+    def supports_account_identifier?
+      true
+    end
+
     def color
       "#D444F1"
     end
