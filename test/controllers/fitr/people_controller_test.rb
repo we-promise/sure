@@ -28,6 +28,9 @@ class Fitr::PeopleControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "td", text: "Amina"
     assert_select "td", text: "Someone else", count: 0
+    assert_select "nav[aria-label=?] a[aria-current=page][href=?]", I18n.t("fitr.nav.label"), fitr_people_path
+    assert_select "[data-breadcrumbs] a[href=?]", fitr_root_path, text: I18n.t("fitr.nav.label")
+    assert_select "[data-breadcrumbs] span", text: I18n.t("fitr.nav.people")
   end
 
   test "new and edit render their forms" do

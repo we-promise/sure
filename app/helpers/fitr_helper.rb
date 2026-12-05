@@ -2,10 +2,21 @@ module FitrHelper
   def fitr_nav_items
     [
       [ "overview", fitr_root_path ],
-      [ "seasons", fitr_seasons_path ],
+      [ "history", fitr_seasons_path ],
       [ "people", fitr_people_path ],
       [ "settings", fitr_rates_path ]
     ]
+  end
+
+  # The sub-nav item a page belongs to. A season's own pages, its people,
+  # method and payments, sit under History.
+  def fitr_nav_section
+    case controller_name
+    when "seasons" then action_name == "current" ? "overview" : "history"
+    when "selections", "method_changes", "payments" then "history"
+    when "people" then "people"
+    when "rates", "settings" then "settings"
+    end
   end
 
   def fitr_hijri_year(year)

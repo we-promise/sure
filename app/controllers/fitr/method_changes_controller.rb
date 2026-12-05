@@ -33,4 +33,6 @@ class Fitr::MethodChangesController < Fitr::BaseController
     def review_path
       edit_fitr_season_method_change_path(@season, giving_method: params[:giving_method])
     end
+
+    def fitr_breadcrumbs = season_breadcrumbs(@season) + [ [ t("fitr.breadcrumbs.method_change"), nil ] ]
 end

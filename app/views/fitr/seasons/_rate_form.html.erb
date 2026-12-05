@@ -30,6 +30,9 @@
                 label: option[:label], hint: option[:hint] %>
         <% end %>
       </fieldset>
+      <% if rates.any? %>
+        <p class="text-xs text-secondary" data-fitr-user-provided><%= t("fitr.user_provided") %></p>
+      <% end %>
 
       <p class="text-xs text-secondary"><%= t(".review_hint") %></p>
       <div class="flex justify-end">

@@ -4,4 +4,9 @@ class ZakahHomeController < ApplicationController
 
   def show
   end
+
+  private
+    def default_breadcrumbs
+      [ [ t("breadcrumbs.home"), root_path ], [ t("breadcrumbs.zakah"), nil ] ]
+    end
 end

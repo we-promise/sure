@@ -1,18 +1,61 @@
 <div class="@container space-y-6 pb-6 lg:pb-12">
   <%= render "fitr/header", title: t(".title"), subtitle: t(".subtitle") %>
 
-  <% if @seasons.any? %>
-    <%= render DS::Table.new(rows: @seasons, label: t(".title")) do |table| %>
-      <% table.with_column(t(".hijri_year")) do |season| %>
-        <%= link_to fitr_hijri_year(season.hijri_year), fitr_season_path(season), class: "text-primary font-medium hover:underline" %>
+  <% if @calculators.any? %>
+    <%= render DS::Table.new(rows: @calculators, label: t(".title"),
+                             row_opts: ->(calculator) { { data: { fitr_history_row: calculator.season.hijri_year } } }) do |table| %>
+      <% table.with_column(t(".hijri_year")) do |calculator| %>
+        <% season = calculator.season %>
+        <span class="inline-flex flex-wrap items-center gap-2">
+          <%= link_to fitr_hijri_year(season.hijri_year), fitr_season_path(season),
+                      class: "text-primary font-medium hover:underline focus-ring rounded-sm" %>
+          <% unless @year.past?(season.hijri_year) || @year.upcoming.nil? %>
+            <%= render DS::Pill.new(label: t(".current"), tone: :info, marker: false) %>
+          <% end %>
+        </span>
       <% end %>
-      <% table.with_column(t(".state")) { |season| t("fitr.seasons.season.states.#{season.state}") } %>
-      <% table.with_column(t(".people"), numeric: true) { |season| season.season_people.size.to_s } %>
-      <% table.with_column(t(".method")) { |season| season.giving_method ? t("fitr.giving_methods.#{season.giving_method}") : t("fitr.none") } %>
-      <% table.with_column(t(".required"), numeric: true, class: "privacy-sensitive") do |season| %>
-        <%= season.rate_applied? ? fitr_required(season, Fitr::Calculator.new(season).required) : t("fitr.none") %>
+      <% table.with_column(t(".status")) do |calculator| %>
+        <% status = calculator.status %>
+        <span data-fitr-status="<%= status %>">
+          <%= render DS::Pill.new(label: t("fitr.statuses.#{status}"), tone: fitr_status_tone(status), marker: false) %>
+        </span>
+      <% end %>
+      <% table.with_column(t(".people"), numeric: true) { |calculator| calculator.people_count.to_s } %>
+      <% table.with_column(t(".required"), numeric: true, class: "privacy-sensitive") do |calculator| %>
+        <%= calculator.season.rate_applied? ? fitr_season_amount(calculator.season, calculator.required) : t("fitr.none") %>
+      <% end %>
+      <% table.with_column(t(".paid"), numeric: true, class: "privacy-sensitive") do |calculator| %>
+        <% if calculator.season.rate_applied? %>
+          <%= fitr_season_amount(calculator.season, calculator.paid) %>
+          <% if calculator.overpayment.positive? %>
+            <span class="block text-xs text-secondary"><%= t(".overpaid", amount: fitr_season_amount(calculator.season, calculator.overpayment)) %></span>
+          <% end %>
+        <% else %>
+          <%= t("fitr.none") %>
+        <% end %>
+      <% end %>
+      <% table.with_column(t(".remaining"), numeric: true, class: "privacy-sensitive") do |calculator| %>
+        <%= calculator.season.rate_applied? ? fitr_season_amount(calculator.season, calculator.remaining) : t("fitr.none") %>
+      <% end %>
+      <% table.with_column(t(".method_origin")) do |calculator| %>
+        <% season = calculator.season %>
+        <% if season.rate_applied? %>
+          <span class="inline-flex flex-wrap items-center gap-2">
+            <span data-fitr-method="<%= season.giving_method %>"><%= t("fitr.giving_methods.#{season.giving_method}") %></span>
+            <span data-fitr-origin="<%= season.origin %>">
+              <%= render DS::Pill.new(label: t("fitr.origins.#{season.origin}"), tone: season.verified? ? :success : :warning, marker: false) %>
+            </span>
+          </span>
+        <% else %>
+          <%= t("fitr.none") %>
+        <% end %>
       <% end %>
     <% end %>
+
+    <% if @calculators.any? { |calculator| calculator.season.rate_applied? && calculator.season.user_provided? } %>
+      <%= render DS::Alert.new(message: t("fitr.user_provided"), variant: :warning) %>
+    <% end %>
+    <p class="text-xs text-secondary"><%= t(".hint") %></p>
   <% else %>
     <%= render DS::Card.new do %>
       <%= render DS::EmptyState.new(icon: "calendar", title: t(".empty.title"), description: t(".empty.description")) do |empty_state| %>

@@ -11,7 +11,7 @@
   </div>
   <nav aria-label="<%= t("fitr.nav.label") %>" class="flex flex-wrap gap-2">
     <% fitr_nav_items.each do |key, path| %>
-      <% active = current_page?(path) %>
+      <% active = key == fitr_nav_section %>
       <%= render DS::Link.new(text: t("fitr.nav.#{key}"), href: path, variant: active ? :secondary : :ghost,
                               aria: { current: ("page" if active) }) %>
     <% end %>

@@ -35,5 +35,16 @@ class Fitr::SeasonYearTest < ActiveSupport::TestCase
     assert_nil year.upcoming
     assert_not year.eid_passed?
     assert_not year.startable?(1317)
+    assert_not year.past?(1317)
+  end
+
+  test "a season is past once its Eid has passed" do
+    before_eid = Fitr::SeasonYear.new(today: Date.new(2026, 12, 5))
+    assert before_eid.past?(1447)
+    assert_not before_eid.past?(1448)
+
+    after_eid = Fitr::SeasonYear.new(today: Date.new(2027, 3, 10))
+    assert after_eid.past?(1448)
+    assert_not after_eid.past?(1449)
   end
 end

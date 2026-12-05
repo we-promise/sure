@@ -59,4 +59,6 @@ class Fitr::RatesController < Fitr::BaseController
       permitted[:currency] = nil if permitted[:cash_per_person].blank?
       permitted
     end
+
+    def fitr_breadcrumbs = [ [ t("fitr.nav.settings"), fitr_rates_path ] ]
 end

@@ -34,6 +34,10 @@ class ZakahHomeControllerTest < ActionDispatch::IntegrationTest
     assert_select "h1", text: I18n.t("zakah_home.show.title")
     assert_select "[data-zakah-home-card=mal] a[href=?]", zakah_path, text: I18n.t("zakah_home.show.mal.open")
     assert_select "[data-zakah-home-card=fitr] a[href=?]", fitr_root_path, text: I18n.t("zakah_home.show.fitr.open")
+    assert_select "[data-breadcrumbs]" do
+      assert_select "a[href=?]", root_path, text: I18n.t("breadcrumbs.home")
+      assert_select "span", text: I18n.t("breadcrumbs.zakah")
+    end
   end
 
   test "the nav's Zakah entry opens this screen" do

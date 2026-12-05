@@ -1,7 +1,10 @@
 # Zakat al-Fitr: approved plan
 
-Status: plan approved in discussion; **Phase 1 not started**. No code has been
-written. Every phase needs the owner's explicit approval before it starts.
+Status: **Phases 1–5 implemented** on branch `claude/fervent-cerf-ohqszn`
+(not merged). The module is described in
+[`docs/llm-guides/zakat-al-fitr.md`](../docs/llm-guides/zakat-al-fitr.md).
+`config/fitr/references.yml` stays empty until the owner approves Islamweb
+entries. Further changes still need the owner's explicit approval.
 
 ## Scope
 

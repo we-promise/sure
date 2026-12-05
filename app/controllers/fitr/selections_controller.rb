@@ -44,4 +44,6 @@ class Fitr::SelectionsController < Fitr::BaseController
     def id_list(key)
       Array(params[key]).select { |id| id.is_a?(String) }
     end
+
+    def fitr_breadcrumbs = season_breadcrumbs(@season) + [ [ t("fitr.breadcrumbs.selection"), nil ] ]
 end

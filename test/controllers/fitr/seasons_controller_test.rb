@@ -151,6 +151,95 @@ class Fitr::SeasonsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: "1446 AH", count: 0
   end
 
+  test "history shows one row per season, newest first, with figures and status from the calculator" do
+    completed = open_season(2, "food", quantity_per_person: "2.5", unit: "kg")
+    completed.payments.create!(quantity: "5500", unit: "g", paid_on: Date.new(2026, 12, 1))
+    partial = past_season(1447, 3, cash_per_person: "10", currency: "ILS")
+    partial.payments.create!(amount: "12", currency: "ILS", paid_on: Date.new(2026, 3, 18))
+    past_season(1446, 1, cash_per_person: "8", currency: "ILS")
+    draft = FitrSeason.start(user: @user, hijri_year: 1445, person_ids: [], eid_expected_on: nil)
+
+    travel_to BEFORE_EID do
+      get fitr_seasons_path
+    end
+
+    assert_response :success
+    assert_select "h1", text: I18n.t("fitr.seasons.index.title")
+    assert_equal %w[1448 1447 1446 1445], css_select("[data-fitr-history-row]").map { |row| row["data-fitr-history-row"] }
+
+    assert_select "[data-fitr-history-row='1448']" do
+      assert_select "a[href=?]", fitr_season_path(completed), text: "1448 AH"
+      assert_select "span", text: I18n.t("fitr.seasons.index.current")
+      assert_select "[data-fitr-status=completed]", text: I18n.t("fitr.statuses.completed")
+      assert_select "td", text: "2"
+      assert_select "td", text: "5 kg"
+      assert_select "td", text: /5\.5 kg/
+      assert_select "td span", text: I18n.t("fitr.seasons.index.overpaid", amount: "0.5 kg")
+      assert_select "td", text: "0 kg"
+      assert_select "[data-fitr-method=food]", text: I18n.t("fitr.giving_methods.food")
+      assert_select "[data-fitr-origin=user_provided]", text: I18n.t("fitr.origins.user_provided")
+    end
+    assert_select "[data-fitr-history-row='1447']" do
+      assert_select "span", text: I18n.t("fitr.seasons.index.current"), count: 0
+      assert_select "[data-fitr-status=partially_paid]"
+      assert_select "td", text: "₪30.00"
+      assert_select "td", text: "₪12.00"
+      assert_select "td", text: "₪18.00"
+      assert_select "[data-fitr-method=cash]", text: I18n.t("fitr.giving_methods.cash")
+    end
+    assert_select "[data-fitr-history-row='1446'] [data-fitr-status=pending]"
+    assert_select "[data-fitr-history-row='1445']" do
+      assert_select "a[href=?]", fitr_season_path(draft)
+      assert_select "[data-fitr-status=draft]"
+      assert_select "[data-fitr-origin]", count: 0
+    end
+    assert_select "div", text: /#{Regexp.escape(I18n.t("fitr.user_provided"))}/
+    assert_select "nav[aria-label=?] a[aria-current=page][href=?]", I18n.t("fitr.nav.label"), fitr_seasons_path
+  end
+
+  test "history without seasons shows an empty state" do
+    get fitr_seasons_path
+
+    assert_response :success
+    assert_select "[data-fitr-history-row]", count: 0
+    assert_select "p", text: I18n.t("fitr.seasons.index.empty.title")
+    assert_select "a[href=?]", fitr_root_path, text: I18n.t("fitr.seasons.index.empty.action")
+  end
+
+  test "a past season is labelled and still takes payments" do
+    past = past_season(1447, 2, cash_per_person: "10", currency: "ILS")
+    current = open_season(1, "cash", cash_per_person: "10", currency: "ILS")
+
+    travel_to BEFORE_EID do
+      get fitr_season_path(past)
+    end
+
+    assert_select "[data-fitr-season='1447']" do
+      assert_select "[data-fitr-past]", text: I18n.t("fitr.seasons.season.past")
+      assert_select "[data-fitr-past-note]", text: I18n.t("fitr.seasons.season.past_note", year: "1447 AH")
+      assert_select "a[href=?]", new_fitr_season_payment_path(past)
+    end
+    assert_select "[data-breadcrumbs]" do
+      assert_select "a[href=?]", zakah_home_path, text: I18n.t("breadcrumbs.zakah")
+      assert_select "a[href=?]", fitr_root_path, text: I18n.t("fitr.nav.label")
+      assert_select "a[href=?]", fitr_seasons_path, text: I18n.t("fitr.nav.history")
+      assert_select "span", text: "1447 AH"
+    end
+    assert_select "nav[aria-label=?] a[aria-current=page][href=?]", I18n.t("fitr.nav.label"), fitr_seasons_path
+
+    travel_to BEFORE_EID do
+      get fitr_season_path(current)
+    end
+    assert_select "[data-fitr-past]", count: 0
+
+    travel_to AFTER_EID do
+      sign_in @user # the session from setup has expired by then
+      get fitr_root_path
+    end
+    assert_select "[data-fitr-season='1448'] [data-fitr-past]"
+    assert_select "nav[aria-label=?] a[aria-current=page][href=?]", I18n.t("fitr.nav.label"), fitr_root_path
+  end
+
   test "another user's season is not found" do
     other = FitrSeason.start(user: users(:family_member), hijri_year: 1448, person_ids: [], eid_expected_on: nil)
     rate = users(:family_member).fitr_rates.create!(region: "PS", hijri_year: 1448, cash_per_person: "10", currency: "ILS")
@@ -518,6 +607,16 @@ class Fitr::SeasonsControllerTest < ActionDispatch::IntegrationTest
       season = season_with_people(people)
       rate = @user.fitr_rates.create!(region: "PS", hijri_year: 1448, **rate_attributes)
       season.copy_user_rate(rate, giving_method: giving_method, confirmed_at: Time.current)
+      season.update!(state: "open")
+      season
+    end
+
+    # A season for an earlier Hijri year, with a confirmed user-provided cash rate.
+    def past_season(hijri_year, people, **rate_attributes)
+      ids = Array.new(people) { |index| @user.fitr_people.create!(name: "#{hijri_year} person #{index}", relationship: "other").id }
+      season = FitrSeason.start(user: @user, hijri_year: hijri_year, person_ids: ids, eid_expected_on: nil)
+      rate = @user.fitr_rates.create!(region: "PS", hijri_year: hijri_year, **rate_attributes)
+      season.copy_user_rate(rate, giving_method: "cash", confirmed_at: Time.current)
       season.update!(state: "open")
       season
     end

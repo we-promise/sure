@@ -21,4 +21,6 @@ class Fitr::SettingsController < Fitr::BaseController
     def setting_params
       params.require(:fitr_setting).permit(:region, :currency)
     end
+
+    def fitr_breadcrumbs = [ [ t("fitr.nav.settings"), fitr_rates_path ] ]
 end

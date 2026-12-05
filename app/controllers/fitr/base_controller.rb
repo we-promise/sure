@@ -9,4 +9,21 @@ class Fitr::BaseController < ApplicationController
     def fitr_setting
       @fitr_setting ||= Current.user.fitr_setting || FitrSetting.new(user: Current.user)
     end
+
+    # Home > Zakah > Zakat al-Fitr, then the page's own trail.
+    def default_breadcrumbs
+      [
+        [ t("breadcrumbs.home"), root_path ],
+        [ t("breadcrumbs.zakah"), zakah_home_path ],
+        [ t("fitr.nav.label"), fitr_root_path ],
+        *fitr_breadcrumbs
+      ]
+    end
+
+    def fitr_breadcrumbs = []
+
+    # History > the season, for the pages that belong to one season.
+    def season_breadcrumbs(season)
+      [ [ t("fitr.nav.history"), fitr_seasons_path ], [ t("fitr.hijri_year", year: season.hijri_year), fitr_season_path(season) ] ]
+    end
 end

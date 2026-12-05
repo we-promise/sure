@@ -1,7 +1,7 @@
-# Zakat al-Fitr seasons: the overview of the current one, the list, one
-# season with its rate and calculation, starting a season and applying a
-# rate. Applying or replacing a rate is reviewed first (show with a chosen
-# source and method), then confirmed (update).
+# Zakat al-Fitr seasons: the overview of the current one, the history of
+# every season, one season with its rate and calculation, starting a season
+# and applying a rate. Applying or replacing a rate is reviewed first (show
+# with a chosen source and method), then confirmed (update).
 class Fitr::SeasonsController < Fitr::BaseController
   before_action :set_season, only: %i[show update]
 
@@ -14,18 +14,24 @@ class Fitr::SeasonsController < Fitr::BaseController
     if @season
       @calculator = Fitr::Calculator.new(@season)
       @method_switch = method_switch
+      @past = @year.past?(@season.hijri_year)
     end
     @start_year = @year.upcoming unless @season&.hijri_year == @year.upcoming
     @people = Current.user.fitr_people.active.order(Arel.sql("lower(name)")) if @start_year
   end
 
+  # One calculator per season, newest year first; every figure on the page
+  # comes from them.
   def index
-    @seasons = Current.user.fitr_seasons.includes(:season_people).order(hijri_year: :desc)
+    @year = Fitr::SeasonYear.new
+    @calculators = Current.user.fitr_seasons.includes(:season_people, :payments).order(hijri_year: :desc)
+                          .map { |season| Fitr::Calculator.new(season) }
   end
 
   def show
     @calculator = Fitr::Calculator.new(@season)
     @method_switch = method_switch
+    @past = Fitr::SeasonYear.new.past?(@season.hijri_year)
     @region = fitr_setting.region
     @references = Fitr::RateChange.offered_references(@season, region: @region)
     @rates = Fitr::RateChange.offered_rates(@season, region: @region)
@@ -118,5 +124,13 @@ class Fitr::SeasonsController < Fitr::BaseController
 
     def review_path
       fitr_season_path(@season, source: source_key, giving_method: giving_method, anchor: "review")
+    end
+
+    def fitr_breadcrumbs
+      case action_name
+      when "index" then [ [ t("fitr.nav.history"), fitr_seasons_path ] ]
+      when "show" then season_breadcrumbs(@season)
+      else []
+      end
     end
 end

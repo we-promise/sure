@@ -36,6 +36,12 @@ class Fitr::SeasonYear
     !current.nil? && [ current, upcoming ].include?(hijri_year)
   end
 
+  # A season whose Eid is behind us: any year before the upcoming one.
+  # Outside the table nothing is known to be past.
+  def past?(hijri_year)
+    !upcoming.nil? && hijri_year < upcoming
+  end
+
   private
     attr_reader :eid_date
 end

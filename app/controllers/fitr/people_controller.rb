@@ -45,4 +45,6 @@ class Fitr::PeopleController < Fitr::BaseController
     def person_params
       params.require(:fitr_person).permit(:name, :relationship, :active)
     end
+
+    def fitr_breadcrumbs = [ [ t("fitr.nav.people"), fitr_people_path ] ]
 end

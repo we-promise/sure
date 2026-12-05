@@ -1,6 +1,9 @@
 ---
 en:
   fitr:
+    breadcrumbs:
+      method_change: Change method
+      selection: Change people
     eid_caveat: Expected per the Umm al-Qura calendar; the actual Eid may differ with local moon sighting.
     food_with_type: "%{amount} of %{food_type}"
     giving_methods:
@@ -24,10 +27,10 @@ en:
       update:
         updated: Method changed to %{method}.
     nav:
+      history: History
       label: Zakat al-Fitr
       overview: Overview
       people: People
-      seasons: Seasons
       settings: Settings
     none: "—"
     not_set: Not set
@@ -205,17 +208,22 @@ en:
         label: Expected Eid al-Fitr
         outside_table: Unknown; this year is outside the Umm al-Qura table
       index:
+        current: Current
         empty:
           action: Go to overview
           description: Start this year's season from the overview.
           title: No seasons yet
         hijri_year: Hijri year
-        method: Method
+        hint: Open a season to see its people, rate and payments. Payments can be recorded on any season; its rate and people change only through a change you review and confirm.
+        method_origin: Method and origin
+        overpaid: Overpaid %{amount}
+        paid: Paid
         people: People
+        remaining: Remaining
         required: Required
-        state: State
-        subtitle: Every season you've started.
-        title: Seasons
+        status: Status
+        subtitle: Every season you've started, newest first.
+        title: History
       payments:
         actions: Actions
         amount: Amount
@@ -277,6 +285,8 @@ en:
         no_people: Nobody is in this season.
         no_rate: No rate applied yet
         open: Open season
+        past: Past season
+        past_note: Eid al-Fitr %{year} has passed. You can still add, edit or delete payments; the rate and people stay as saved unless you review and confirm a change.
         people:
           one: 1 person
           other: "%{count} people"
@@ -284,9 +294,6 @@ en:
         person: "%{name} (%{relationship})"
         rate: Rate
         rate_changed_at: Rate changed on %{time}.
-        states:
-          draft: Draft
-          open: Open
         title: Season %{year}
       show:
         subtitle: The season keeps its own copy of its rate and people.

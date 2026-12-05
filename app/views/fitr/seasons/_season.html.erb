@@ -1,12 +1,17 @@
-<%# locals: (season:, calculator:, method_switch:, link: false) %>
+<%# locals: (season:, calculator:, method_switch:, past: false, link: false) %>
 <%= render DS::Card.new(class: "gap-4", data: { fitr_season: season.hijri_year }) do %>
   <div class="flex flex-wrap items-start justify-between gap-2">
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <h2 class="text-lg font-medium text-primary"><%= t(".title", year: fitr_hijri_year(season.hijri_year)) %></h2>
       <% status = calculator.status %>
       <span data-fitr-status="<%= status %>">
         <%= render DS::Pill.new(label: t("fitr.statuses.#{status}"), tone: fitr_status_tone(status), marker: false) %>
       </span>
+      <% if past %>
+        <span data-fitr-past>
+          <%= render DS::Pill.new(label: t(".past"), tone: :neutral, marker: false, icon: "history") %>
+        </span>
+      <% end %>
     </div>
     <% if link %>
       <%= render DS::Link.new(text: t(".open"), href: fitr_season_path(season), variant: :secondary, icon: "arrow-right", icon_position: :right) %>
@@ -21,6 +26,12 @@
   </dl>
 
   <p class="text-xs text-secondary"><%= t("fitr.eid_caveat") %></p>
+
+  <% if past %>
+    <%= render DS::Note.new do %>
+      <p data-fitr-past-note><%= t(".past_note", year: fitr_hijri_year(season.hijri_year)) %></p>
+    <% end %>
+  <% end %>
 
   <% if season.rate_applied? %>
     <%= render "fitr/seasons/calculation", season: season, calculator: calculator, method_switch: method_switch %>

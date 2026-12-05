@@ -67,4 +67,6 @@ class Fitr::PaymentsController < Fitr::BaseController
       permitted[:currency] = nil if permitted.key?(:currency) && permitted[:amount].blank?
       permitted
     end
+
+    def fitr_breadcrumbs = season_breadcrumbs(@season)
 end
