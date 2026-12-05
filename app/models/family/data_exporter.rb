@@ -451,6 +451,8 @@ class Family::DataExporter
           security_id: transaction.serializable_security_id,
           exchange_rate: transaction.numeric_exchange_rate,
           amount_currency: transaction.entry.currency,
+          refund_of_id: transaction.refund_of_id,
+          refund: transaction.extra&.dig("refund"),
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }
@@ -642,6 +644,8 @@ class Family::DataExporter
           security_id: transaction.serializable_security_id,
           exchange_rate: transaction.numeric_exchange_rate,
           amount_currency: child_entry.currency,
+          refund_of_id: transaction.refund_of_id,
+          refund: transaction.extra&.dig("refund"),
           created_at: transaction.created_at,
           updated_at: transaction.updated_at
         }

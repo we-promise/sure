@@ -126,12 +126,19 @@ class RecurringTransaction
           .where.not(id: RecurringAllocation.where.not(entry_id: nil).select(:entry_id))
           .then { |scope| series.account_id.present? ? scope.where(account_id: series.account_id) : scope }
           .includes(:entryable)
-          .find { |entry| repair_identity?(series, entry) }
+          .find { |entry| !entry.transaction.refund? && repair_identity?(series, entry) }
 
         next unless replacement
 
-        allocation.update!(entry: replacement)
-        Allocator.new(allocation.recurring_occurrence).categorize_reattached!(allocation)
+        allocator = RecurringTransaction::Allocator.new(allocation.recurring_occurrence)
+        allocator.reattach_orphan!(allocation, replacement)
+        allocator.categorize_reattached!(allocation)
+      rescue ActiveRecord::RecordInvalid => error
+        # A candidate classified as a refund between selection and update is
+        # not a reason to abort the repair run; the next run will not select it.
+        next if error.record.errors.of_kind?(:entry, :refund_not_allowed)
+
+        raise
       end
     end
 
@@ -430,6 +437,12 @@ class RecurringTransaction
         # Another occurrence already claimed the entry's capacity. Skip the
         # candidate rather than aborting the run.
         true
+      rescue ActiveRecord::RecordInvalid => error
+        # The candidate was collected before it was classified as a refund.
+        # Skip it instead of aborting this run; the next run will not collect it.
+        return false if error.record.errors.of_kind?(:entry, :refund_not_allowed)
+
+        raise
       end
 
       # The hard filters depend on the series and the entry, not the individual
@@ -579,6 +592,7 @@ class RecurringTransaction
                                  .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id")
                                  .where(entryable_type: "Transaction")
                                  .not_excluded_or_split_parent
+                                 .where.not(transactions: { kind: "refund" })
                                  .where("transactions.kind NOT IN (?) OR transactions.id IN (?)", Transaction::TRANSFER_KINDS, transfer_destinations.keys)
                                  .where.not(id: confirmed_allocations.select(:entry_id))
                                  .includes(:entryable)
