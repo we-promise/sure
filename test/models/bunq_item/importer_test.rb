@@ -72,6 +72,32 @@ class BunqItem::ImporterTest < ActiveSupport::TestCase
       JSON.parse(Rails.root.join("test/fixtures/files/bunq/accounts.json").read).first
     end
 
+    # A date chosen in the setup form is where the history begins, not a window
+    # that is re-read on every sync.
+    test "a chosen start date only widens the first sync" do
+      account = BunqAccount.create!(
+        bunq_item: @item, bunq_account_id: "3869952", name: "Bank Account", currency: "EUR",
+        current_balance: 88, account_number: "NL00BUNQ0000000001"
+      )
+      linked = Account.create!(
+        family: @family, name: "bunq", accountable: Depository.new(subtype: "checking"), balance: 0, currency: "EUR"
+      )
+      AccountProvider.create!(account: linked, provider: account)
+      @item.update!(sync_start_date: Date.new(2024, 1, 1))
+      @item.syncs.create!(status: "completed", completed_at: Time.zone.parse("2026-11-30 12:00"))
+      provider = FakeBunqProvider.new(accounts: [ account_payload ], payments: { "3869952" => [ payment_payload ] })
+      importer = BunqItem::Importer.new(@item, bunq_provider: provider)
+
+      assert_equal Date.new(2024, 1, 1), importer.send(:calculate_transaction_start_date, account),
+        "the first sync starts where the person said the history starts"
+
+      account.update!(raw_transactions_payload: Array.new(12) { payment_payload })
+      importer = BunqItem::Importer.new(@item.reload, bunq_provider: provider)
+
+      assert_equal Date.new(2026, 11, 23), importer.send(:calculate_transaction_start_date, account.reload),
+        "later syncs walk back a week instead of re-paging the whole range"
+    end
+
     def payment_payload
       JSON.parse(Rails.root.join("test/fixtures/files/bunq/payments.json").read).first
     end

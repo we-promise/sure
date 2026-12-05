@@ -145,21 +145,21 @@ class BunqItem::Importer
       end
     end
 
+    # Where this sync starts reading. The date a person chose in the setup form is
+    # where the history begins, not a window that is re-read on every sync: once that
+    # range has been imported, later syncs only walk back a week, floored at the
+    # chosen date.
     def calculate_transaction_start_date(bunq_account)
-      # The setup form persists the date on the connection, and a per-account
-      # date can narrow it; whichever the person chose is what the sync uses.
-      user_start = bunq_account.sync_start_date.presence || bunq_item.sync_start_date.presence
-      return user_start.to_date if user_start.present?
-
-      # For accounts with existing transactions, use incremental sync
       existing_count = (bunq_account.raw_transactions_payload || []).size
-      if existing_count >= 10 && bunq_item.last_synced_at.present?
-        # Incremental: go back 7 days from last sync to catch updates
-        (bunq_item.last_synced_at - 7.days).to_date
-      else
-        # Full sync: go back 90 days
-        90.days.ago.to_date
+      incremental_from = (bunq_item.last_synced_at - 7.days).to_date if existing_count >= 10 && bunq_item.last_synced_at.present?
+
+      user_start = bunq_account.sync_start_date.presence || bunq_item.sync_start_date.presence
+      if user_start.present?
+        start = user_start.to_date
+        return incremental_from ? [ start, incremental_from ].max : start
       end
+
+      incremental_from || 90.days.ago.to_date
     end
 
     def prune_removed_accounts(upstream_account_ids)

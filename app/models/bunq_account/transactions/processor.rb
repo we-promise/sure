@@ -193,6 +193,11 @@ class BunqAccount::Transactions::Processor
     def merchant(data)
       name = counterparty_name(data).to_s.strip
       return nil if name.blank? || own_account?(data)
+      # A private person, not a shop: bunq marks a counterparty that is another bunq
+      # user with `label_user`. Merchant is Sure's "payee or vendor" list shared by
+      # the whole family, and a person's name there says nothing about spending and
+      # collects one row per person ever paid. The name still names the entry.
+      return nil if person_counterparty?(data)
 
       @merchants ||= {}
       @merchants.fetch(name.downcase) { @merchants[name.downcase] = create_merchant(name) }
@@ -248,6 +253,12 @@ class BunqAccount::Transactions::Processor
     def counterparty(data)
       @counterparties ||= {}
       @counterparties[data[:id]] ||= (data[:counterparty_alias].is_a?(Hash) ? data[:counterparty_alias] : {})
+    end
+
+    # bunq names a counterparty that is another bunq user (a person, or one of our own
+    # accounts) in `label_user`; a merchant's alias carries no such label.
+    def person_counterparty?(data)
+      counterparty(data).key?(:label_user) || counterparty(data).key?("label_user")
     end
 
     def balance_after_mutation(data)

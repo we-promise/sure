@@ -11,6 +11,10 @@ class BunqAccount < ProviderAccount
   if encryption_ready?
     encrypts :raw_payload
     encrypts :raw_transactions_payload
+    # The account number is a bunq monetary account's IBAN: what a family's bank
+    # account is reachable at, and what the self-transfer linker compares. Fio and
+    # Enable Banking keep their IBANs encrypted too.
+    encrypts :account_number
   end
 
   belongs_to :bunq_item
