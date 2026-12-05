@@ -350,10 +350,17 @@ export default class extends Controller {
     const input = this.amountTarget;
     const start = input.selectionStart ?? input.value.length;
     const end = input.selectionEnd ?? input.value.length;
-    const kept = `${input.value.slice(0, start)}${input.value.slice(end)}`;
-    if (kept.trim() !== "") {
-      // Pasted into other text (an expression being typed): inserted at the
-      // caret as a plain number, the way typing it would put it there.
+    const before = input.value.slice(0, start).trimEnd();
+    const after = input.value.slice(end).trimStart();
+    // Pasted into an expression being typed, next to an operator or a
+    // bracket ("12.50+|"): inserted at the caret as a plain number, the way
+    // typing it would put it there. Anywhere else (a prefilled amount) the
+    // paste replaces the amount.
+    const joinsExpression =
+      (before !== "" || after !== "") &&
+      (before === "" || /[+\-*/×÷−–(]$/.test(before)) &&
+      (after === "" || /^[+\-*/×÷−–)]/.test(after));
+    if (joinsExpression) {
       const number = pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read);
       input.setRangeText(this.#withDecimal(number, pasted.decimal), start, end, "end");
     } else {
