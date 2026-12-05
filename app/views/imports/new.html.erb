@@ -5,6 +5,19 @@
     <% has_accounts = accessible_accounts.any? %>
     <% requires_account_message = t(".requires_account") %>
 
+    <% if @failed_documents.any? %>
+      <div class="mb-4">
+        <%= render DS::Alert.new(title: t(".failed_documents_title"), variant: :warning) do %>
+          <p><%= t(".failed_documents_description") %></p>
+          <ul class="list-disc pl-4">
+            <% @failed_documents.each do |document| %>
+              <li><%= document.filename %></li>
+            <% end %>
+          </ul>
+        <% end %>
+      </div>
+    <% end %>
+
     <% if @pending_import.present? && params[:type].nil? %>
       <div class="rounded-xl bg-container-inset p-1 mb-4">
         <ul class="bg-container shadow-border-xs rounded-lg">
@@ -159,6 +172,12 @@
                     <%= icon("chevron-right") %>
                     <%= form.file_field :import_file, accept: @document_upload_extensions.join(","), class: "hidden", data: { auto_submit_form_target: "auto", autosubmit_trigger_event: "change" } %>
                   </label>
+                  <% if @document_upload_extensions.include?(".pdf") && ai_feature_available?(:extract_pdf) %>
+                    <%# Read as, per upload: chosen before the file, which submits the form. %>
+                    <div class="px-4 pb-3">
+                      <%= form.select :read_as, pdf_read_as_options, { label: t("imports.pdf_import.read_as.label") } %>
+                    </div>
+                  <% end %>
                 <% end %>
 
                 <%= render "shared/ruler" %>
