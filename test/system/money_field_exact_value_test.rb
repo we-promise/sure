@@ -197,6 +197,24 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     end
   end
 
+  # A field that saves on "change" (a decimal setting) must not get one from
+  # the paste itself: the amount may still be edited.
+  test "a paste fires no change until the field is left, as typing does" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    page.execute_script(<<~JS, amount)
+      window.changes = []
+      arguments[0].addEventListener("change", (event) => window.changes.push(event.target.value))
+    JS
+    paste_into amount, "0.2"
+    page.execute_script("arguments[0].setRangeText('5', 3, 3, 'end'); arguments[0].dispatchEvent(new InputEvent('input', { bubbles: true }))", amount)
+    assert_equal [], page.evaluate_script("window.changes")
+
+    amount.send_keys :tab
+    assert_selector(AMOUNT) { |input| input.value == "0.25" }
+    assert_equal [ "0.25" ], page.evaluate_script("window.changes")
+  end
+
   private
     def set_by_script(input, text)
       page.execute_script(<<~JS, input, text)
