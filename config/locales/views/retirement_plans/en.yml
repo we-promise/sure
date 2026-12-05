@@ -26,6 +26,8 @@ en:
       returns_hint: The expected return is your yearly compound return before inflation. Figures are before tax.
       return_volatility: Return volatility (%)
       return_volatility_hint: How far a year's return typically strays from the expected one. 12% is roughly a balanced portfolio; shares alone vary more.
+      funding_accounts: Fund the plan from
+      funding_accounts_hint: Tick the accounts your plan draws on. With none ticked, it uses all your cash, investment and crypto accounts.
       success_target: Confidence target (%)
     update:
       success: Financial independence settings saved
