@@ -777,6 +777,70 @@ class HoldingTest < ActiveSupport::TestCase
     assert_nil holding.avg_cost_before(sale)
   end
 
+  # A provider can report a fifo holding in another currency than its lots.
+  # A lot's cost is what was paid then, so each converts at the stored rate
+  # for the day it was acquired (0.9 here), as the average method converts a
+  # costed lot; today's (0.5) would give 10.
+  test "a fifo holding in another currency than its lots converts each at its acquisition-date rate" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
+
+    assert_equal [ nil, nil ], fifo_costs(holding), "no USD to CHF rate"
+
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: Date.current, rate: 0.5)
+
+    assert_equal [ [ 18, "CHF" ] ] * 2, fifo_costs(holding)
+  end
+
+  # As the average method's costed-lot join, the rate is the one stored for
+  # the acquisition day itself, not the nearest.
+  test "a fifo lot with no rate stored for its acquisition day is unknown, whatever the neighbouring days hold" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ] ])
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 4.days.ago.to_date, rate: 0.9)
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 2.days.ago.to_date, rate: 0.8)
+
+    assert_equal [ nil, nil ], fifo_costs(holding)
+  end
+
+  test "fifo lots in two currencies each convert at their own rate, and are unknown while one has none" do
+    holding = fifo_franc_holding([ [ "USD", 10, 20 ], [ "EUR", 10, 30 ] ])
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
+
+    assert_equal [ nil, nil ], fifo_costs(holding), "no EUR to CHF rate"
+
+    ExchangeRate.create!(from_currency: "EUR", to_currency: "CHF", date: 3.days.ago.to_date, rate: 1.2)
+
+    # (10 x 20 x 0.9 + 10 x 30 x 1.2) / 20
+    assert_equal [ [ 27, "CHF" ] ] * 2, fifo_costs(holding)
+  end
+
+  test "a fifo batch reads its lots' rates in one query, however many days they were acquired on" do
+    queries_for = ->(days) do
+      holding = fifo_franc_holding(days.map { |days_ago| [ "USD", 10, 20, days_ago ] }, ticker: "FIFD#{days.size}")
+      days.each { |days_ago| ExchangeRate.find_or_create_by!(from_currency: "USD", to_currency: "CHF", date: days_ago.days.ago.to_date) { |rate| rate.rate = 0.9 } }
+      batch = [ Holding.find(holding.id) ]
+      queries = capture_sql_queries { Holding.preload_avg_costs(batch) }.grep(/FROM "exchange_rates"/)
+      assert_equal [ 18, "CHF" ], amount_and_currency(batch.first.avg_cost)
+      queries.size
+    end
+
+    assert_equal queries_for.([ 3 ]), queries_for.([ 3, 4, 5 ])
+
+    own_currency = [ Holding.find(fifo_franc_holding([ [ "CHF", 10, 20 ] ], ticker: "FIFDC").id) ]
+    assert_empty capture_sql_queries { Holding.preload_avg_costs(own_currency) }.grep(/FROM "exchange_rates"/), "lots in the holding's currency need no rate"
+  end
+
+  test "a fifo batch looks each rate up once per currency pair and acquisition date" do
+    holdings = Array.new(3) { |i| fifo_franc_holding([ [ "USD", 10, 20 ] ], ticker: "FIFC#{i}") }
+    ExchangeRate.create!(from_currency: "USD", to_currency: "CHF", date: 3.days.ago.to_date, rate: 0.9)
+
+    batch = Holding.where(id: holdings.map(&:id)).to_a
+    rate_queries = capture_sql_queries { Holding.preload_avg_costs(batch) }.grep(/FROM "exchange_rates"/)
+
+    assert_equal 1, rate_queries.size, rate_queries.join("\n")
+    assert_equal [ [ 18, "CHF" ] ] * 3, batch.map { |holding| amount_and_currency(holding.avg_cost) }
+  end
+
   test "the batch leaves a stored cost basis alone and does not query for it" do
     @amzn.update!(cost_basis: 100)
     create_trade(@amzn.security, account: @account, qty: 10, price: 212.00, date: Date.current)
@@ -1256,6 +1320,31 @@ class HoldingTest < ActiveSupport::TestCase
   end
 
   private
+
+    # A fifo position reported in CHF, today, of one lot per [currency, qty,
+    # unit cost, days ago acquired (three by default)].
+    def fifo_franc_holding(lots, ticker: "FIFOX")
+      @account.update!(cost_basis_method: "fifo")
+      security = create_security(ticker, prices: [ { date: Date.current, price: 30 } ])
+      lots.each do |currency, qty, unit_cost, days_ago|
+        day = (days_ago || 3).days.ago.to_date
+        buy = create_trade(security, account: @account, qty: qty, price: unit_cost, date: day)
+        HoldingLot.create!(account: @account, security: security, source_entry: buy, qty: qty, unit_cost: unit_cost, currency: currency, acquired_on: day)
+      end
+      qty = lots.sum { |lot| lot[1] }
+      @account.holdings.create!(security: security, date: Date.current, qty: qty, price: 30, amount: qty * 30, currency: "CHF")
+    end
+
+    # The holding's fifo figure on its own and from a batch.
+    def fifo_costs(holding)
+      batched = Holding.find(holding.id)
+      Holding.preload_avg_costs([ batched ])
+      [ Holding.find(holding.id).avg_cost, batched.avg_cost ].map { |cost| amount_and_currency(cost) }
+    end
+
+    def amount_and_currency(money)
+      money && [ money.amount, money.currency.iso_code ]
+    end
 
     def assert_cost(expected, actual, message)
       expected.nil? ? assert_nil(actual, message) : assert_equal(expected, actual, message)

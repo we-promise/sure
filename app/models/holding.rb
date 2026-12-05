@@ -111,17 +111,48 @@ class Holding < ApplicationRecord
   # and only while they add up to it (HoldingLot.in_partition). Any other
   # row, or an open lot with no cost, is unknown: the trades' pooled average
   # is the average method's figure, not this one.
-  def self.fifo_avg_costs(holdings)
-    open_lots = open_lots_for(holdings)
+  def self.fifo_avg_costs(holdings, open_lots: nil)
+    open_lots ||= open_lots_for(holdings)
+    open_by_holding = holdings.to_h { |holding| [ holding, open_lots[holding.id]&.reject(&:opening?) ] }
+    rates = lot_rates(open_by_holding)
 
-    holdings.to_h do |holding|
-      open = open_lots[holding.id]&.reject(&:opening?)
+    open_by_holding.to_h do |holding, open|
       value = if open&.any? && open.none? { |lot| lot.unit_cost.nil? }
-        Money.new(open.sum { |lot| lot.qty * lot.unit_cost } / open.sum(&:qty), holding.currency)
+        costs = open.map { |lot| lot_cost_in(lot, holding.currency, rates) }
+        Money.new(costs.sum / open.sum(&:qty), holding.currency) if costs.none?(&:nil?)
       end
       [ holding.id, value ]
     end
   end
+
+  # What an open lot cost, in `currency`. A provider can report a holding in
+  # another currency than its lots, and a cost basis is what was paid then, so
+  # the lot converts at the rate stored for the day it was acquired, as a
+  # costed lot does in .avg_cost_lot_joins_sql, and is unknown without one: a
+  # neighbouring day's rate is not used, nor is the provider, since costs are
+  # read while a page renders.
+  def self.lot_cost_in(lot, currency, rates)
+    cost = lot.qty * lot.unit_cost
+    from = Money::Currency.new(lot.currency).iso_code
+    to = Money::Currency.new(currency).iso_code
+    return cost if from == to
+
+    rate = rates[[ from, to, lot.acquired_on ]]
+    cost * rate if rate
+  end
+  private_class_method :lot_cost_in
+
+  # The stored rates .lot_cost_in can need for these open lots, by
+  # [from, to, date], in one query.
+  def self.lot_rates(open_by_holding)
+    wanted = open_by_holding.flat_map do |holding, open|
+      Array(open).map { |lot| [ Money::Currency.new(lot.currency).iso_code, Money::Currency.new(holding.currency).iso_code, lot.acquired_on ] }
+    end.uniq.reject { |from, to, _| from == to }
+
+    ExchangeRate.where(from_currency: wanted.map(&:first).uniq, to_currency: wanted.map(&:second).uniq, date: wanted.map(&:third).uniq)
+      .pluck(:from_currency, :to_currency, :date, :rate).to_h { |from, to, date, rate| [ [ from, to, date ], rate ] }
+  end
+  private_class_method :lot_rates
 
   # Each holding's open lots, by holding id, the opening lot first and then by
   # acquisition: an array for the position's latest row while its stored lots
@@ -155,8 +186,10 @@ class Holding < ApplicationRecord
   # the splits in another, however many holdings there are. Holdings with a
   # stored cost basis are skipped, since #avg_cost never reaches the fallback
   # for them. So are holdings with unsaved changes, unsaved ones included: the
-  # query reads the stored row, which is not what they hold.
-  def self.preload_avg_costs(holdings)
+  # query reads the stored row, which is not what they hold. A caller that
+  # has read the holdings' open lots (.open_lots_for) passes them as
+  # `open_lots`, so they are not read again.
+  def self.preload_avg_costs(holdings, open_lots: nil)
     pending = holdings.reject { |holding| holding.known_cost_basis || holding.changed? }
     return if pending.empty?
 
@@ -199,7 +232,8 @@ class Holding < ApplicationRecord
     # its lots, so its account is looked up; nothing extra runs otherwise.
     unrowed = pending.reject { |holding| rows.key?(holding.id) }
     fifo_account_ids = unrowed.any? ? Account.where(id: unrowed.map(&:account_id).uniq, cost_basis_method: "fifo").pluck(:id).to_set : Set.new
-    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : fifo_account_ids.include?(holding.account_id) })
+    lot_costs = fifo_avg_costs(pending.select { |holding| rows.key?(holding.id) ? rows[holding.id].first[5] : fifo_account_ids.include?(holding.account_id) },
+                               open_lots: open_lots)
 
     pending.each do |holding|
       holding_rows = rows.fetch(holding.id, [])
