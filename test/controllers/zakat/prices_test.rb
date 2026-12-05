@@ -11,6 +11,8 @@ class Zakat::PricesTest < ActionDispatch::IntegrationTest
     clear_guards
     ZakatMetalPrice.provider.delete_all
     @user = zakat_user
+    @user.update!(password: user_password_test, password_confirmation: user_password_test, onboarded_at: Time.current)
+    @user.family.start_trial_subscription! # managed mode (SELF_HOSTED unset) needs a trial or subscription
     ZakatProfile.create!(user: @user, madhab: "contemporary", onboarded_at: Time.current)
     sign_in @user
   end

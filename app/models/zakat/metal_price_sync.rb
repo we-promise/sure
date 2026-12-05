@@ -127,7 +127,8 @@ class Zakat::MetalPriceSync
       }
     end
 
-    UPDATED_COLUMNS = %i[price_per_gram source original_price original_unit purity provider_observed_at fetched_at updated_at].freeze
+    # updated_at is set by upsert_all itself (record_timestamps).
+    UPDATED_COLUMNS = %i[price_per_gram source original_price original_unit purity provider_observed_at fetched_at].freeze
 
     # The reference price for a day replaces whatever provider row that day had.
     def upsert_reference(rows)
@@ -144,11 +145,11 @@ class Zakat::MetalPriceSync
 
       table = ZakatMetalPrice.quoted_table_name
       live = ZakatMetalPrice.connection.quote(LIVE_SOURCE)
-      assignments = UPDATED_COLUMNS.map do |column|
+      assignments = (UPDATED_COLUMNS + %i[updated_at]).map do |column|
         "#{column} = CASE WHEN #{table}.source = #{live} THEN EXCLUDED.#{column} ELSE #{table}.#{column} END"
       end
 
-      ZakatMetalPrice.upsert_all(rows, unique_by: :index_zakat_metal_prices_provider_unique, on_duplicate: Arel.sql(assignments.join(", ")))
+      ZakatMetalPrice.upsert_all(rows, unique_by: :index_zakat_metal_prices_provider_unique, on_duplicate: Arel.sql(assignments.join(", ")), record_timestamps: false)
       rows.size
     end
 end

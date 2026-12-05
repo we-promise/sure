@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_05_090000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_100000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -3235,15 +3235,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_090000) do
     t.string "currency", null: false
     t.date "date", null: false
     t.uuid "family_id"
+    t.datetime "fetched_at"
     t.string "metal", null: false
+    t.decimal "original_price", precision: 19, scale: 6
+    t.string "original_unit"
     t.decimal "price_per_gram", precision: 19, scale: 6, null: false
+    t.datetime "provider_observed_at"
+    t.decimal "purity", precision: 5, scale: 4
     t.string "source", null: false
     t.datetime "updated_at", null: false
     t.index ["family_id", "metal", "currency", "date"], name: "index_zakat_metal_prices_manual_unique", unique: true, where: "(family_id IS NOT NULL)"
     t.index ["family_id"], name: "index_zakat_metal_prices_on_family_id"
     t.index ["metal", "currency", "date"], name: "index_zakat_metal_prices_provider_unique", unique: true, where: "(family_id IS NULL)"
     t.check_constraint "metal::text = ANY (ARRAY['gold'::character varying, 'silver'::character varying]::text[])", name: "chk_zakat_metal_prices_metal"
+    t.check_constraint "original_unit IS NULL OR (original_unit::text = ANY (ARRAY['gram'::character varying, 'troy_ounce'::character varying]::text[]))", name: "chk_zakat_metal_prices_original_unit"
     t.check_constraint "price_per_gram > 0::numeric", name: "chk_zakat_metal_prices_positive"
+    t.check_constraint "purity IS NULL OR purity > 0::numeric AND purity <= 1::numeric", name: "chk_zakat_metal_prices_purity"
   end
 
   create_table "zakat_payments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

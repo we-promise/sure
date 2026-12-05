@@ -60,11 +60,11 @@ class Zakat::MetalPriceSyncTest < ActiveSupport::TestCase
     assert_equal BigDecimal("1"), ZakatMetalPrice.provider.find_by!(metal: "silver").price_per_gram
   end
 
-  test "a 3,643.10 USD ounce is 117.13 USD per gram, not the inverse" do
+  test "a 3,643.10 USD ounce is 117.128385 USD per gram, not the inverse" do
     sync(history: { "XAU" => { Date.new(2026, 12, 1) => "3643.1" } })
       .sync(currency: "USD", start_date: Date.new(2026, 12, 1), end_date: Date.new(2026, 12, 1), include_live: false)
 
-    assert_equal BigDecimal("117.128954"), ZakatMetalPrice.provider.find_by!(metal: "gold").price_per_gram # 3,643.10 / 31.1034768
+    assert_equal BigDecimal("117.128385"), ZakatMetalPrice.provider.find_by!(metal: "gold").price_per_gram # 3,643.10 / 31.1034768 (x 31.1034768 = 3,643.1000)
   end
 
   test "the live price is stored for today with the provider timestamp" do
