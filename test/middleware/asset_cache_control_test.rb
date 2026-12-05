@@ -82,6 +82,27 @@ class AssetCacheControlTest < ActiveSupport::TestCase
     end
   end
 
+  test "a path that resolves into /assets through dot segments is cached as immutable" do
+    _status, headers, _body = serve("/assets/x/../application-c1203551.js")
+
+    assert_equal [ IMMUTABLE ], cache_control_values(headers)
+  end
+
+  # Static serves nothing for an invalid escape, but the app behind it may
+  # answer. Servers can pass PATH_INFO as UTF-8, where %ff decodes to an
+  # invalid byte sequence.
+  test "a path with an invalid escape keeps the app's response" do
+    app = ->(_env) { [ 200, { "cache-control" => "no-store" }, [ "ok" ] ] }
+
+    [ "/x/%ff", "/assets/%ff-c1203551.js" ].each do |path|
+      env = Rack::MockRequest.env_for(path).merge("PATH_INFO" => path.encode(Encoding::UTF_8))
+      status, headers, _body = AssetCacheControl.new(app).call(env)
+
+      assert_equal 200, status, path
+      assert_equal [ "no-store" ], cache_control_values(headers), path
+    end
+  end
+
   test "a missing asset is not cached" do
     status, headers, _body = serve("/assets/missing-00000000.js")
 

@@ -37,7 +37,10 @@ class AssetCacheControl
     # Static finds the file from the unescaped, cleaned path and then restores
     # PATH_INFO, so /assets/%2e%2e/... is served from outside /assets.
     def digest_stamped_asset?(path_info)
-      path = Rack::Utils.clean_path_info(Rack::Utils.unescape_path(path_info))
+      path = Rack::Utils.unescape_path(path_info)
+      return false unless Rack::Utils.valid_path?(path)
+
+      path = Rack::Utils.clean_path_info(path)
       path.start_with?(PREFIX) && Propshaft::Asset.extract_path_and_digest(path.delete_prefix(PREFIX)).last.to_s.match?(PROPSHAFT_DIGEST)
     end
 end
