@@ -16,10 +16,12 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         child transactions directly.
 
         Set `one_time: true` for a real but unusual expense or income (a trip,
-        a hospital bill, a big purchase) so it stays in reports and history but
-        is left out of budget medians and averages. Set `one_time: false` to
-        make it a regular transaction again. Transfers and payments between the
-        user's own accounts cannot be marked one-time.
+        a hospital bill, a big purchase) that would skew the user's budgets and
+        spending averages. It stays in the transaction history and in the
+        Reports list of biggest expenses, but is left out of budget, income and
+        spending totals. Set `one_time: false` to make it a regular transaction
+        again. Transfers and payments between the user's own accounts cannot be
+        marked one-time.
       INSTRUCTIONS
     end
   end
@@ -59,7 +61,7 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         },
         one_time: {
           type: "boolean",
-          description: "true marks the transaction as one-time (kept in reports, left out of budget averages); false makes it a regular transaction again. Omit to leave unchanged."
+          description: "true marks the transaction as one-time (kept in the transaction history, left out of budget, income and spending totals); false makes it a regular transaction again. Omit to leave unchanged."
         }
       }
     )
