@@ -1982,9 +1982,11 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal vest.id, Trade::VestForm.parts_of(vest).third.trade.lot_source_entry_id
   end
 
-  test "a vest's sale for taxes is a sale, not a transfer out, that replays after the vest" do
+  test "a vest's sale for taxes is a sale, not a transfer out or a vest, in the vest's currency, that replays after it" do
     {
       transfer_out: ->(data) { data["investment_activity_label"] = "Transfer" },
+      labelled_vest: ->(data) { data["investment_activity_label"] = Trade::VEST_LABEL },
+      other_currency: ->(data) { data["currency"] = "EUR" },
       before_vest: ->(data) { data["date"] = 3.days.ago.to_date.iso8601 }
     }.each do |change, edit|
       export = edit_trades(vest_export(sold_qty: 10)) { |data| edit.(data) if data["vest_trade_id"] }
