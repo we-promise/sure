@@ -52,11 +52,14 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   end
 
   # The one block of text the generator inserted between `before` and `after`.
+  # The suffix stops where the prefix ends: a block inserted after one of the same
+  # shape would otherwise lend its last lines to the suffix.
   def inserted_text(before, after)
     old_lines = before.lines
     new_lines = after.lines
     prefix = old_lines.zip(new_lines).take_while { |a, b| a == b }.size
     suffix = old_lines.reverse.zip(new_lines.reverse).take_while { |a, b| a == b }.size
+    suffix = [ suffix, old_lines.size - prefix ].min
     new_lines[prefix...(new_lines.size - suffix)].join
   end
 
@@ -341,7 +344,7 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     job = render_template("activities_fetch_job.rb.tt", class_name: "Gocardless", file_name: "gocardless")
 
     assert_equal "<%# locals: (gocardless_item:, visible_accounts:) %>\n", card.lines.first
-    assert_includes card, "      visible_accounts: visible_accounts,\n"
+    assert_includes card, "      visible_accounts: visible_accounts\n"
     assert_parses job
     assert_not_includes job, '"gocardless_items/gocardless_item"'
     assert_includes job, "@gocardless_account.gocardless_item&.family&.broadcast_sync_complete"
@@ -726,26 +729,65 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
   # the generator adds there must not fail on nil.
   test "the code added to /accounts runs when the provider's items are not loaded" do
     Dir.mktmpdir do |dir|
-      files = %w[app/controllers/accounts_controller.rb app/views/accounts/index.html.erb]
-      originals = files.index_with { |path| Rails.root.join(path).read }
-      files.each do |path|
-        FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
-        File.write(File.join(dir, path), originals[path])
+      path = "app/views/accounts/index.html.erb"
+      original = Rails.root.join(path).read
+      FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+      File.write(File.join(dir, path), original)
+
+      section = Dir.chdir(dir) do
+        capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_accounts_index_view }
+        inserted_text(original, File.read(path))
       end
 
-      added = Dir.chdir(dir) do
-        generator = Provider::FamilyGenerator.new([ "gocardless" ])
-        capture_io { generator.update_accounts_controller && generator.update_accounts_index_view }
-        files.index_with { |path| inserted_text(originals[path], File.read(path)) }
-      end
-
-      stats = added["app/controllers/accounts_controller.rb"]
-      section = added["app/views/accounts/index.html.erb"]
-      assert_includes stats, "@gocardless_items"
       assert_includes section, "@gocardless_items"
+      view = Object.new.tap { |object| object.instance_variable_set(:@output_buffer, ActionView::OutputBuffer.new) }
+      view.instance_eval(ActionView::Template::Handlers::ERB::Erubi.new(section).src)
+    end
+  end
 
-      Object.new.instance_eval(stats)
-      Object.new.instance_eval(ActionView::Template::Handlers::ERB::Erubi.new(section).src)
+  # A provider generated earlier leaves a section of the same shape just above the
+  # new one, which must not change the text found as the new section.
+  test "the code added to /accounts is found whole after another provider's section" do
+    Dir.mktmpdir do |dir|
+      path = "app/views/accounts/index.html.erb"
+      original = Rails.root.join(path).read
+      FileUtils.mkdir_p(File.join(dir, File.dirname(path)))
+
+      add_section = lambda do |view, provider|
+        File.write(File.join(dir, path), view)
+        Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ provider ]).update_accounts_index_view } }
+        File.read(File.join(dir, path))
+      end
+      alone = inserted_text(original, add_section.call(original, "gocardless"))
+      with_my_bank = add_section.call(original, "my_bank")
+
+      assert_equal alone, inserted_text(with_my_bank, add_section.call(with_my_bank, "gocardless"))
+    end
+  end
+
+  # A card reads its sync stats from its item, so /accounts needs nothing from the
+  # generator beyond its section.
+  test "the generator leaves the accounts controller alone" do
+    Dir.mktmpdir do |dir|
+      path = "app/controllers/accounts_controller.rb"
+      # Every file a step edits, so no step skips for want of its file.
+      edited = %w[
+        config/routes.rb app/views/accounts/index.html.erb app/models/family.rb
+        app/models/provider_merchant.rb app/models/data_enrichment.rb
+      ]
+      originals = ([ path ] + edited).index_with { |file| Rails.root.join(file).read }
+      originals.each do |file, content|
+        FileUtils.mkdir_p(File.join(dir, File.dirname(file)))
+        File.write(File.join(dir, file), content)
+      end
+
+      Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.start([ "gocardless" ], destination_root: dir) } }
+
+      edited.each do |file|
+        assert_not_equal originals[file], File.read(File.join(dir, file)), "the generator left #{file} unchanged"
+      end
+      assert File.exist?(File.join(dir, "config/locales/views/gocardless_items/en.yml")), "the generator stopped before its locale step"
+      assert_equal originals[path], File.read(File.join(dir, path))
     end
   end
 
@@ -920,6 +962,19 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     assert_includes shown, item.name
     assert_includes shown, "Brex Ops"
     assert_not_includes hidden, "Brex Ops"
+  end
+
+  # /accounts preloads every connection's latest sync, so the card reads its stats
+  # from there rather than querying the connection's syncs itself.
+  test "a generated provider's card shows the latest sync stats the page preloaded" do
+    Current.session = Session.create!(user: users(:family_admin))
+    item = brex_items(:one)
+    assert_empty item.syncs
+    Current.latest_sync_by_syncable = { [ "BrexItem", item.id ] => Sync.new(sync_stats: { "tx_seen" => 3 }) }
+
+    html = render_as_generated_brex({ partial: "brex_items/brex_item" }, locals: { brex_item: item, visible_accounts: [] })
+
+    assert_includes html, I18n.t("provider_sync_summary.transactions.seen", count: 3)
   end
 
   test "a generated provider's selection dialogs render through the kit with the generated helper" do
