@@ -116,7 +116,7 @@ module Ai::Transport::RubyLlmAdapter
 
     # A parsed answer, or the error that ends the call: an answer cut at the output limit is
     # OutputCut (the generation splits the batch), parseable or not; anything else unparseable is
-    # InvalidOutput.
+    # NotJson.
     def parsed!(text, finish_reason, json_mode)
       # Checked first: a list cut short can still parse, and would drop the items it never reached.
       raise Ai::Error::OutputCut, "the answer stopped at the output limit (#{json_mode})" if cut_at_limit?(finish_reason)
@@ -124,7 +124,7 @@ module Ai::Transport::RubyLlmAdapter
       json = parse_json(text)
       return json if json
 
-      raise Ai::Error::InvalidOutput, "the answer isn't JSON (#{json_mode})"
+      raise Ai::Error::NotJson, "the answer has no JSON object or list (#{json_mode})"
     end
 
     def probe_chat(model, timeout: endpoint.timeout_seconds)
