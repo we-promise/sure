@@ -183,20 +183,47 @@ class Provider::BunqTest < ActiveSupport::TestCase
     assert_equal 2, @calls.size
   end
 
-  test "surfaces a rate limit with the budget bunq reported when the retry also fails" do
+  test "surfaces a rate limit with the budget bunq reported when the retries also fail" do
     @item.update!(session_token: "session-token", bunq_user_id: "18221791")
     limited = error_response(
       "Too many requests. You can do a maximum of 3 calls per 3 seconds to this endpoint.",
       code: 429,
       headers: { "retry-after" => "0" }
     )
-    stub_bunq("user/18221791/monetary-account" => [ limited, limited ]) do
+    stub_bunq("user/18221791/monetary-account" => Array.new(Provider::Bunq::MAX_RATE_LIMIT_ATTEMPTS, limited)) do
+      Provider::Bunq.any_instance.stubs(:sleep)
       error = assert_raises(Provider::Bunq::RateLimitError) do
         Provider::Bunq.new(@item).list_monetary_accounts
       end
 
       assert_equal 0, error.retry_after
       assert_includes error.message, "3 calls per 3 seconds"
+    end
+
+    assert_equal Provider::Bunq::MAX_RATE_LIMIT_ATTEMPTS, @calls.size, "each attempt is one call"
+  end
+
+  # bunq does not always send Retry-After: the budget is in the message, and spreading
+  # the allowed calls over the window is the wait that stays under it.
+  test "derives the wait from the budget in the rate limit message" do
+    @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+    limited = error_response(
+      "Too many requests. You can do a maximum of 2 calls per 10 seconds to this endpoint.",
+      code: 429
+    )
+
+    stub_bunq("user/18221791/monetary-account" => [
+      limited,
+      response("MonetaryAccountBank" => { "id" => 1, "description" => "Main" })
+    ]) do
+      client = Provider::Bunq.new(@item)
+      sleeps = []
+      # The throttle between calls sleeps too, so every wait is recorded and the
+      # backoff is what the test looks for.
+      client.stubs(:sleep).with { |seconds| sleeps << seconds; true }
+
+      assert_equal 1, client.list_monetary_accounts.size
+      assert_includes sleeps, 5, "2 calls per 10 seconds is a 5 second spread"
     end
   end
 
