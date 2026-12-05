@@ -118,19 +118,62 @@ class ResumeRefreshTest < ApplicationSystemTestCase
     assert_selector "#sync-toast", text: PROMPT
   end
 
+  test "a second long absence behind the same dialog still waits, and shows one prompt" do
+    click_on "New transaction"
+    assert_selector "dialog[open]"
+    resume_after(minutes: 6)
+
+    resume_after(minutes: 6)
+    assert_no_text PROMPT
+
+    find("dialog[open]").send_keys(:escape)
+    assert_no_selector "dialog[open]"
+    assert_selector "#sync-toast [role='status']", count: 1, text: PROMPT
+  end
+
+  test "is offered after a sync toast hidden behind a dialog lost its dialog" do
+    click_on "New transaction"
+    assert_selector "dialog[open]"
+    # The sync toast takes the slot's place and waits for the dialog.
+    page.execute_script(<<~JS, sync_toast_stream)
+      Turbo.renderStreamMessage(arguments[0]);
+    JS
+    assert_selector "#sync-toast[data-controller~='sync-toast']", visible: :hidden
+    page.execute_script("document.querySelector('dialog[open]').remove()")
+    assert_no_selector "dialog[open]"
+
+    resume_after(minutes: 6)
+
+    assert_selector "#sync-toast", text: PROMPT
+  end
+
+  test "a visible sync toast is kept on a long absence" do
+    # Kept on screen: an idle page would otherwise refresh away under it.
+    page.execute_script(<<~JS, sync_toast_stream(auto_refresh: false))
+      Turbo.renderStreamMessage(arguments[0]);
+    JS
+    assert_selector "#sync-toast", text: I18n.t("shared.sync_toast.message")
+
+    resume_after(minutes: 6)
+
+    assert_selector "#sync-toast", text: I18n.t("shared.sync_toast.message")
+    assert_no_text PROMPT
+  end
+
   test "counts the absence from a page that loaded while hidden" do
-    # The controller connects while the page is already in the background.
-    page.execute_script(<<~JS)
-      Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-      document.documentElement.dataset.controller = "theme viewport";
-    JS
-    page.execute_script(<<~JS)
-      document.documentElement.dataset.controller = "theme viewport resume-refresh";
-    JS
+    connect_while_hidden
 
     resume_after(minutes: 6, hide: false)
 
     assert_selector "#sync-toast", text: PROMPT
+  end
+
+  test "offers nothing after less than five minutes from a page that loaded while hidden" do
+    connect_while_hidden
+
+    resume_after(minutes: 4.9, hide: false)
+
+    assert_no_text PROMPT
   end
 
   test "is not brought back from Turbo's page cache" do
@@ -182,8 +225,22 @@ class ResumeRefreshTest < ApplicationSystemTestCase
       JS
     end
 
-    def sync_toast_stream
-      html = ApplicationController.render(partial: "shared/notifications/sync_toast")
+    # Reconnects the controller while the page is in the background, as on a
+    # load that happens there. Stimulus reconnects the same controller
+    # instance when its identifier comes back, but no visibility change has
+    # reached it yet in these tests, so it holds no earlier hidden time.
+    def connect_while_hidden
+      page.execute_script(<<~JS)
+        Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+        document.documentElement.dataset.controller = "theme viewport";
+      JS
+      page.execute_script(<<~JS)
+        document.documentElement.dataset.controller = "theme viewport resume-refresh";
+      JS
+    end
+
+    def sync_toast_stream(**locals)
+      html = ApplicationController.render(partial: "shared/notifications/sync_toast", locals: locals)
       %(<turbo-stream action="replace" target="sync-toast"><template>#{html}</template></turbo-stream>)
     end
 

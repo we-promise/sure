@@ -40,13 +40,20 @@ export default class extends Controller {
 
   #offerRefresh() {
     let slot = document.getElementById("sync-toast");
+    // A sync toast takes the slot's place, and one hidden behind a dialog
+    // would hide anything put in it. It gives way to a fresh slot; the
+    // prompt waits for an open dialog in its place.
+    if (slot?.style.display === "none") {
+      slot.remove();
+      slot = null;
+    }
     // A toast already showing, this one or a sync's, offers a refresh itself.
     // A prompt hidden behind a dialog is replaced: the new one waits for an
     // open dialog too, and shows if the dialog left without closing.
     const shown = slot?.firstElementChild;
     if (shown && shown.style.display !== "none") return;
 
-    // Dismissing a sync toast removes the slot along with it.
+    // Dismissing or dropping a sync toast takes the slot with it.
     if (!slot) {
       slot = document.createElement("div");
       slot.id = "sync-toast";
