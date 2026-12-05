@@ -70,6 +70,18 @@ class BunqItemTest < ActiveSupport::TestCase
   # A joint monetary account is shared, so two connections — even of different
   # families — can be given the same bunq account id. Uniqueness belongs to the
   # connection, not to the whole table.
+  # bunq reports what a credit card owes as a negative balance; Sure keeps a
+  # liability's debt positive, and the setup flow uses this as the opening balance.
+  test "a liability's opening balance is the debt, not bunq's negative sign" do
+    account = @item.bunq_accounts.create!(
+      bunq_account_id: "42", name: "Card", currency: "EUR", current_balance: -100
+    )
+
+    assert_equal BigDecimal("-100"), account.balance_for("Depository")
+    assert_equal BigDecimal("100"), account.balance_for("CreditCard")
+    assert_equal BigDecimal("100"), account.balance_for("Loan")
+  end
+
   test "two connections can store the same bunq account id" do
     family = families(:empty)
     first = BunqItem.create!(family: family, name: "first", api_key: "k1")
