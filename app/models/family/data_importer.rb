@@ -1142,7 +1142,12 @@ class Family::DataImporter
           # Ownership stays with whoever created the entry: no account, date,
           # amount or name is rewritten, and the entry is not added to
           # @created_entry_ids, so reverting this import cannot delete it.
-          entry.import_locked = true
+          #
+          # The entry is deliberately not `import_locked`: that flag tells provider
+          # sync to leave the row alone forever, and a bank authorization matched
+          # while still pending must be allowed to settle when the bank posts it.
+          # The merged notes are the only field this import added, and they are
+          # merged again on the next import.
           notes = merge_notes(entry.notes, data["notes"])
           entry.notes = notes if notes.present?
         else
@@ -1312,8 +1317,12 @@ class Family::DataImporter
     # batch and not to the answer: a page of already-claimed bookings used to end
     # the search, so an adoptable candidate behind them became a duplicate.
     def unmatched_candidates(account, data)
-      return [] if importable_split_rows(data).any?
       return [] if data["date"].blank? || data["amount"].blank?
+
+      # A booking the source splits can still match a bank entry the provider
+      # synced as one amount: adopting that entry and splitting it is how the two
+      # halves stop being counted twice. A split parent is never a candidate
+      # (`excluding_split_parents`), so the parts are left alone.
 
       candidates = account.entries
         .where(entryable_type: "Transaction", parent_entry_id: nil)

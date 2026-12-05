@@ -917,6 +917,56 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_empty @import.reload.summary["iban_conflicts"]
   end
 
+  # The destinations live on the MoneyMoney mapping rows, not on the generic
+  # import mappings, so the publish-time write-access check missed them.
+  test "a linked destination is reported as an account the publisher must write to" do
+    target = @family.accounts.create!(
+      name: "Sparkonto", currency: "EUR", balance: 0,
+      notes: "IBAN NL58BUNQ2070945626", accountable: Depository.new
+    )
+    records = [ money_money_account("mm-account-1", "Savings", "NL58BUNQ2070945626") ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+    @import.apply_account_choices!(
+      { mapping.id => { disposition: "link", target_id: target.id.to_s } },
+      target_accounts: @family.accounts, require_disposition: true
+    )
+
+    assert_includes @import.preexisting_target_account_ids, target.id
+  end
+
+  # A bank can have synced the payment as one entry. Adopting it and splitting it
+  # keeps the money counted once; inserting a second parent counts it twice.
+  test "a split booking adopts the bank entry the provider already synced" do
+    checking = build_target_account
+    existing = build_existing_booking(checking, amount: 104, name: "ATM withdrawal")
+    map_account_to(checking)
+    records = [
+      {
+        "type" => "Transaction",
+        "data" => {
+          "id" => "mm-split-parent", "account_id" => "mm-account-1", "date" => existing.date.iso8601,
+          "amount" => "104.0", "currency" => "EUR", "name" => "ATM withdrawal",
+          "notes" => nil, "category_id" => nil, "kind" => "standard", "extra" => {},
+          "split_lines" => [
+            { "id" => "leg-1", "amount" => "100.0", "name" => "Cash movement" },
+            { "id" => "leg-2", "amount" => "4.0", "name" => "ATM fee" }
+          ]
+        }
+      }
+    ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+
+    @import.import!
+
+    existing.reload
+    assert existing.split_parent?, "the bank's entry became the split parent"
+    assert_equal [ "ATM fee", "Cash movement" ], existing.child_entries.order(:name).pluck(:name)
+    assert_equal 1, checking.entries.where(entryable_type: "Transaction", parent_entry_id: nil).count,
+      "the payment is counted once"
+  end
+
   test "a liability balance flips sign, an asset balance does not" do
     rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
     rows[:accounts] = [
@@ -1010,7 +1060,10 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     # it adopted.
     assert_equal "Shop", existing.name, "an adopted booking keeps the provider's name"
     assert_nil existing.notes, "the purpose names the row now; the import leaves an adopted name alone"
-    assert existing.import_locked, "a merged entry must be locked against a sync overwrite"
+    # The provider still owns the row: an authorization matched while pending has
+    # to be allowed to settle when the bank posts it, so the import does not lock
+    # the entry against provider updates.
+    assert_not existing.import_locked, "a merged entry stays the provider's to update"
     assert_equal 1, @import.reload.summary.dig("records", "transactions", "matched")
     # An adopted row keeps its own owner: stamping this import's id on it made a
     # later revert delete a row an earlier import (or the bank) created. Which
