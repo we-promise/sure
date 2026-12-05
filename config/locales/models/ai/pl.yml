@@ -17,7 +17,7 @@ pl:
       detect_merchants: Sprzedawcy
       embed: Dokumenty
       extract_pdf: Import PDF
-      extract_receipt: Skanowanie paragonów
+      scan_receipt: Skanowanie paragonów
       extract_purchase: Maile z zamówieniami
     sends:
       bill_configuration: Bieżące ustawienia rachunku
@@ -29,7 +29,6 @@ pl:
       order_email_attachments: Zdjęcia i pliki PDF załączone do maili z zamówieniami, które przekazujesz
       order_email_text: Treść maili z zamówieniami, które przekazujesz
       provider_category_hints: Kategorie sugerowane przez Twój bank
-      receipt_images: Przesyłane zdjęcia i pliki paragonów
       search_query: Twoje wyszukiwane hasło
       stored_document_text: Tekst wyciągów zapisanych w Twoim sejfie
       transaction_amounts: Kwoty transakcji

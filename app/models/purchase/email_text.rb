@@ -9,7 +9,7 @@ class Purchase::EmailText
   # files: attachments that may be the purchase's receipt or invoice, normalized for the model.
   Result = Data.define(:text, :truncated, :input_chars, :original_from_domain, :files)
 
-  FILE_CONTENT_TYPES = (ReceiptScan::ImageNormalizer::IMAGE_CONTENT_TYPES + [ "application/pdf" ]).freeze
+  FILE_CONTENT_TYPES = (DocumentFile::ImageCleaner::LOADERS.keys + [ DocumentFile::PDF ]).freeze
   # Smaller images are logos and icons from signatures and HTML layouts. PDFs have no minimum:
   # a shop's e-receipt can be a few kilobytes.
   MIN_IMAGE_BYTES = 20.kilobytes
@@ -104,18 +104,19 @@ class Purchase::EmailText
     def receipt_file(part)
       content_type = part.mime_type.to_s.downcase
       content_type = CONTENT_TYPE_ALIASES.fetch(content_type, content_type)
-      return unless content_type.in?(FILE_CONTENT_TYPES) || content_type.in?(ReceiptScan::ImageNormalizer::GENERIC_CONTENT_TYPES)
+      return unless content_type.in?(FILE_CONTENT_TYPES) || content_type.in?(DocumentFile::GENERIC_CONTENT_TYPES)
 
       data = part.decoded.to_s.b
       return if data.bytesize > MAX_FILE_BYTES
       return if data.bytesize < MIN_IMAGE_BYTES && !data.start_with?("%PDF-")
 
-      normalized = ReceiptScan::ImageNormalizer.call(io: StringIO.new(data), content_type:, filename: part.filename.presence || "attachment")
-      bytes = normalized[:io].read
-      return if normalized[:content_type] == "application/pdf" && !readable_short_pdf?(bytes)
-
-      { data: bytes, content_type: normalized[:content_type], filename: normalized[:filename] }
-    rescue ReceiptScan::ImageNormalizer::UnsupportedFile, Vips::Error
+      file = DocumentFile.new(data, content_type:, filename: part.filename.presence || "attachment")
+      if file.pdf?
+        { data: file.data, content_type: DocumentFile::PDF, filename: file.filename } if readable_short_pdf?(file.data)
+      elsif file.image?
+        { data: file.clean_image, content_type: DocumentFile::ImageCleaner::CONTENT_TYPE, filename: "#{File.basename(file.filename, ".*")}.jpg" }
+      end
+    rescue DocumentFile::Error, Vips::Error
       nil
     end
 

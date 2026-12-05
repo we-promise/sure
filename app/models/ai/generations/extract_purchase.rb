@@ -2,8 +2,8 @@
 # total and payment method, the items, each assigned to one of the family's own categories, and
 # which attached files are the purchase's receipt or invoice.
 #
-# Attachments are sent as images, a PDF as its page images (Pdf::PageImages), so any model with
-# `vision` reads them; the email's text alone needs no more than structured output.
+# Attachments are sent as images, a PDF as its page images (DocumentFile#page_images), so any model
+# with `vision` reads them; the email's text alone needs no more than structured output.
 class Ai::Generations::ExtractPurchase < Ai::Generation
   feature :extract_purchase
   prompt "extract_purchase"
@@ -41,8 +41,9 @@ class Ai::Generations::ExtractPurchase < Ai::Generation
       number = index + 1
       next [ file.with(filename: "file-#{number}#{File.extname(file.filename)}") ] unless file.pdf?
 
-      pages = Pdf::PageImages.render(file.data, pages: 1..Pdf::PageImages.page_count(file.data))
-      pages.each_with_index.map { |png, page| Ai::Attachment.png(png, filename: "file-#{number}-page-#{page + 1}.png") }
+      DocumentFile.new(file.data, filename: file.filename).page_images.map do |page|
+        Ai::Attachment.png(page.data, filename: "file-#{number}-page-#{page.number}.png")
+      end
     end
   end
 
