@@ -2028,6 +2028,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
     t.index ["plaid_id"], name: "index_plaid_items_on_plaid_id", unique: true
   end
 
+  create_table "pending_transaction_attachments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.uuid "family_id", null: false
+    t.string "upload_id", null: false
+    t.string "filename", null: false
+    t.datetime "expires_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["family_id"], name: "index_pending_transaction_attachments_on_family_id"
+    t.index ["expires_at"], name: "index_pending_transaction_attachments_on_expires_at"
+    t.index ["upload_id"], name: "index_pending_transaction_attachments_on_upload_id", unique: true
+    t.index ["user_id"], name: "index_pending_transaction_attachments_on_user_id"
+  end
+
   create_table "properties", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.string "area_unit"
     t.integer "area_value"
@@ -3370,6 +3384,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_03_000000) do
   add_foreign_key "plaid_accounts", "plaid_items"
   add_foreign_key "plaid_items", "families"
   add_foreign_key "plaid_items", "users", column: "owner_id", on_delete: :nullify
+  add_foreign_key "pending_transaction_attachments", "families", on_delete: :cascade
+  add_foreign_key "pending_transaction_attachments", "users", on_delete: :cascade
   add_foreign_key "properties", "tags", column: "cost_tag_id", on_delete: :nullify
   add_foreign_key "push_deliveries", "insights"
   add_foreign_key "push_subscriptions", "users"
