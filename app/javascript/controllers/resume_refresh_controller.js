@@ -37,15 +37,20 @@ export default class extends Controller {
   }
 
   #offerRefresh() {
-    const slot = document.getElementById("sync-toast");
+    let slot = document.getElementById("sync-toast");
     // A toast already showing, this one or a sync's, offers a refresh itself.
     if (slot?.firstElementChild) return;
 
-    const toast = document
-      .getElementById("resume-refresh-toast")
-      .content.cloneNode(true);
-    // Dismissing a toast removes its slot along with it.
-    if (slot) slot.replaceWith(toast);
-    else document.getElementById("cta").before(toast);
+    // Dismissing a sync toast removes the slot along with it.
+    if (!slot) {
+      slot = document.createElement("div");
+      slot.id = "sync-toast";
+      document.getElementById("cta").before(slot);
+    }
+    // Filled, not replaced, so dismissing this toast leaves the slot that
+    // sync broadcasts replace.
+    slot.replaceChildren(
+      document.getElementById("resume-refresh-toast").content.cloneNode(true),
+    );
   }
 }

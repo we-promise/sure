@@ -1,6 +1,7 @@
-<%# Turbo broadcasts pass the streamed record as a local too, hence `**`. %>
-<%# locals: (message: t("shared.sync_toast.message"), auto_refresh: true, **) %>
-<div id="sync-toast"
+<%# Turbo broadcasts pass the streamed record as a local too, hence `**`.
+    The resume prompt renders it with no id, inside the #sync-toast slot. %>
+<%# locals: (message: t("shared.sync_toast.message"), auto_refresh: true, id: "sync-toast", **) %>
+<div <%= tag.attributes(id: id) %>
      role="status"
      aria-live="polite"
      data-controller="sync-toast element-removal"

@@ -69,14 +69,36 @@ class ResumeRefreshTest < ApplicationSystemTestCase
     assert_selector "#sync-toast", text: PROMPT
   end
 
+  test "is offered after a dismissed sync toast took its slot away" do
+    # Closing a sync toast removes it, and with it the #sync-toast slot.
+    page.execute_script("document.getElementById('sync-toast').remove()")
+
+    resume_after(minutes: 6)
+
+    assert_selector "#sync-toast", text: PROMPT
+  end
+
+  test "a sync toast still arrives after the prompt was dismissed" do
+    resume_after(minutes: 6)
+    find("#sync-toast button[aria-label='#{I18n.t("defaults.common.close")}']").click
+    assert_no_text PROMPT
+
+    # What Family::SyncCompleteEvent broadcasts when a sync finishes.
+    page.execute_script(<<~JS, sync_toast_stream)
+      Turbo.renderStreamMessage(arguments[0]);
+    JS
+
+    assert_selector "#sync-toast", text: I18n.t("shared.sync_toast.message")
+  end
+
   test "a second long absence keeps the prompt already showing" do
     resume_after(minutes: 6)
-    find("#sync-toast").execute_script("this.dataset.first = 'true'")
+    find("#sync-toast [role='status']").execute_script("this.dataset.first = 'true'")
 
     resume_after(minutes: 6)
 
-    assert_selector "#sync-toast", count: 1
-    assert_selector "#sync-toast[data-first='true']", text: PROMPT
+    assert_selector "#sync-toast [role='status']", count: 1
+    assert_selector "#sync-toast [role='status'][data-first='true']", text: PROMPT
   end
 
   private
@@ -103,6 +125,11 @@ class ResumeRefreshTest < ApplicationSystemTestCase
           delete document.visibilityState;
         }
       JS
+    end
+
+    def sync_toast_stream
+      html = ApplicationController.render(partial: "shared/notifications/sync_toast")
+      %(<turbo-stream action="replace" target="sync-toast"><template>#{html}</template></turbo-stream>)
     end
 
     # Records, and cancels, every visit Turbo is asked to make from now on.
