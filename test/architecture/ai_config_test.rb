@@ -13,10 +13,10 @@ class AiConfigTest < ActiveSupport::TestCase
     @user = users(:family_admin)   # AI switch on
   end
 
-  # Setups where PDF import and receipt scanning refuse to run: the model can't read images
-  # (extract_pdf's and extract_receipt's routes list only a model with `vision`).
+  # Setups where PDF import refuses to run: the model can't read images (extract_pdf's routes, which
+  # receipt scanning reads on too, list only a model with `vision`).
   PDF_IMPORT_OFF = %w[C8].freeze
-  VISION_FEATURES = %i[extract_pdf extract_receipt].freeze
+  VISION_FEATURES = %i[extract_pdf].freeze
 
   SETUPS.each_key do |id|
     test "#{id}: every non-chat feature's first route is today's provider and model" do

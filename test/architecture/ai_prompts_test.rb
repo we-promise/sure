@@ -72,13 +72,14 @@ class AiPromptsTest < ActiveSupport::TestCase
     end
   end
 
-  test "extract_receipt renders today's text" do
-    one = render("extract_receipt", :extract_receipt, files: 1, category_names: %w[Groceries Household])
-    many = render("extract_receipt", :extract_receipt, files: 2, category_names: [])
+  test "scan_receipt renders today's text, for images and for text" do
+    images = render("scan_receipt", :scan_receipt, text: nil, page_label: "page 1, the whole document", category_names: %w[Groceries Household])
+    text = render("scan_receipt", :scan_receipt, text: "CORNER SHOP\nMilk 1.20\nSUMA PLN 1.20", page_label: "page 1, the whole document",
+                                                 category_names: [])
 
-    assert_equal GOLDEN.join("extract_receipt.instructions.txt").read, one.instructions
-    assert_equal GOLDEN.join("extract_receipt.input.txt").read, one.input
-    assert_equal GOLDEN.join("extract_receipt.many.input.txt").read, many.input
+    assert_equal GOLDEN.join("scan_receipt.instructions.txt").read, images.instructions
+    assert_equal GOLDEN.join("scan_receipt.input.txt").read, images.input
+    assert_equal GOLDEN.join("scan_receipt.text.input.txt").read, text.input
   end
 
   test "the removed tool sentences are the only difference from today's Anthropic text" do
@@ -120,7 +121,7 @@ class AiPromptsTest < ActiveSupport::TestCase
     used += Ai::Config::Model::OCR_PROMPTS.map { "ocr_#{_1}" }
     # extract_pdf's two generations and receipt scanning each run their own folder; a route entry's
     # prompt doesn't name them.
-    used += [ Ai::Generations::ReadPdf, Ai::Generations::ExtractBankStatement, Ai::Generations::ExtractReceipt ].map(&:prompt_key)
+    used += [ Ai::Generations::ReadPdf, Ai::Generations::ExtractBankStatement, Ai::Generations::ScanReceipt ].map(&:prompt_key)
     folders = Ai::Prompt::ROOT.children.select(&:directory?).map { _1.basename.to_s } - %w[shared]
 
     assert_empty folders - used, "prompt folders no route can name"

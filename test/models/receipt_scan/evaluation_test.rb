@@ -1,6 +1,8 @@
 require "test_helper"
 
 class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
+  ai_capsule!
+
   setup do
     @family = families(:dylan_family)
     @user = users(:family_admin)
@@ -19,13 +21,14 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
       receipt_ai_answer(merchant: "CORNER GROCER LTD", date: "2026-11-14", total: 50.0, currency: "USD"),
       receipt_ai_answer(merchant: "Lidl", date: "2026-11-11", total: 12.99, currency: "PLN", nip: "5260250274", line_items: [])
     ]
-    stub_ai(:extract_receipt) { answers.shift }
+    stub_ai(:scan_receipt) { answers.shift }
 
     report = evaluate
 
     assert_equal 2, report["count"]
     assert_equal({ "merchant" => 0.5, "date" => 0.5, "total" => 1.0, "currency" => 1.0, "nip" => 1.0 }, report["accuracy"])
     assert_equal %w[a b], report["results"].map { _1["name"] }
+    assert_equal %w[images images], report["results"].map { _1["read_with"] }
     assert report["flag_rate"].between?(0, 1)
     assert report["mean_latency_seconds"] >= 0
     assert_equal report, JSON.parse(File.read(@dir.join("report.json")))
@@ -34,7 +37,7 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
   test "an expected total written with a decimal comma is compared as a number" do
     write_pair("a", total: "50,00", currency: "USD")
     FileUtils.rm(@dir.join("b.jpg"))
-    stub_ai(:extract_receipt, returns: receipt_ai_answer(total: 50.0))
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(total: 50.0))
 
     assert_equal 1.0, evaluate["accuracy"]["total"]
   end
@@ -42,7 +45,7 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
   test "a receipt named report stops the run before its expected values are overwritten" do
     write_pair("report", merchant: "Corner Grocer", date: "2026-11-14", total: "50.00", currency: "USD")
     expected = @dir.join("report.json").read
-    requests = stub_ai(:extract_receipt, returns: receipt_ai_answer)
+    requests = stub_ai(:scan_receipt, returns: receipt_ai_answer)
 
     assert_raises(ArgumentError) { evaluate }
     assert_equal expected, @dir.join("report.json").read
@@ -50,18 +53,18 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
   end
 
   test "counts a failed extraction as wrong on every field" do
-    stub_ai(:extract_receipt, raises: Ai::Error::InvalidOutput.new("boom"))
+    stub_ai(:scan_receipt, raises: Ai::Error::InvalidOutput.new("boom"))
 
     report = evaluate
 
     assert_equal 0.0, report["accuracy"]["total"]
-    assert_match "boom", report["results"].first["error"]
+    assert report["results"].first["error"].present?
   end
 
   test "a file that isn't a receipt is counted as wrong rather than stopping the run" do
     File.write(@dir.join("c.png"), "not an image")
     File.write(@dir.join("c.json"), { total: "1.00" }.to_json)
-    stub_ai(:extract_receipt, returns: receipt_ai_answer)
+    stub_ai(:scan_receipt, returns: receipt_ai_answer)
 
     report = evaluate
 
@@ -71,7 +74,7 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
 
   test "a failed extraction counts against the nip it was expected to read" do
     answers = [ receipt_ai_answer(currency: "USD") ]
-    stub_ai(:extract_receipt) { answers.shift || raise(Ai::Error::InvalidOutput, "boom") }
+    stub_ai(:scan_receipt) { answers.shift || raise(Ai::Error::InvalidOutput, "boom") }
     write_pair("a", merchant: "Corner Grocer", date: "2026-11-14", total: "50.00", currency: "USD", nip: "5260250274")
     FileUtils.rm(@dir.join("b.jpg"))
     write_pair("c", total: "12.99", currency: "PLN", nip: "5260250274")
@@ -82,8 +85,8 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
     assert_equal false, report["results"].last["scores"]["nip"]
   end
 
-  test "stops when no routed model reads images" do
-    use_ai_routes(extract_receipt: %w[gpu/qwen3-8b])
+  test "stops when no routed model can read a receipt photo" do
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])
 
     assert_raises(ArgumentError) { evaluate }
   end

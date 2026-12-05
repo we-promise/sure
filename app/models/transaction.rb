@@ -622,7 +622,7 @@ class Transaction < ApplicationRecord
   # Deletes an attached file. A receipt's file is also its scan's, which lets go of it first, so
   # the file itself is deleted.
   def purge_attachment(attachment)
-    receipt_scan&.files_attachments&.where(blob_id: attachment.blob_id)&.delete_all
+    receipt_scan&.file_attachment&.then { _1.delete if _1.blob_id == attachment.blob_id }
     attachment.purge
   end
 
