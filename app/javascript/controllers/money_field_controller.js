@@ -1,11 +1,11 @@
 import { Controller } from "@hotwired/stimulus";
 import { CurrenciesService } from "services/currencies_service";
-import parseAmountPaste from "utils/parse_amount_paste";
+import { readAmountPaste } from "utils/parse_amount_paste";
 import evaluateAmountExpression, {
   amountBoundViolation,
+  decimalOutputText,
   formatAmountForDisplay,
-  fixedAmountText,
-  unroundedAmountText,
+  submittedAmountText,
   hasWholeNumberGrouping,
   isAmountExpression,
   normalizeOperators,
@@ -339,17 +339,21 @@ export default class extends Controller {
   pasteAmount(event) {
     const text = (event.clipboardData || window.clipboardData)?.getData("text") ?? "";
     const precision = this.#fieldPrecision();
-    const parsed = parseAmountPaste(text, {
+    const read = this.#readOptions();
+    const pasted = readAmountPaste(text, {
       separator: this.#pasteSeparator(),
       precision,
+      read,
     });
-    if (parsed === null) return;
+    if (pasted === null) return;
 
     event.preventDefault();
+    // Rounded on the pasted digits themselves, so the field holds exactly what
+    // it submits and checks against its bounds.
     this.amountTarget.value =
-      precision === null
-        ? unroundedAmountText(parsed, text, this.#readOptions())
-        : fixedAmountText(parsed, precision, text, this.#readOptions());
+      pasted.text === null
+        ? submittedAmountText(pasted.value, precision, text.trim(), read)
+        : decimalOutputText(pasted.text, precision);
 
     // auto_submit_form listens for "change" on number inputs while validation
     // and the goal form's suggestion listen for "input", and assigning .value
@@ -703,11 +707,8 @@ export default class extends Controller {
     const result = evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) return;
 
-    const options = this.#readOptions();
-    const canonical =
-      precision === null
-        ? unroundedAmountText(result, raw, options)
-        : fixedAmountText(result, precision, raw, options);
+    // The same text the bound check and the preview use (submittedAmountText).
+    const canonical = submittedAmountText(result, precision, raw, this.#readOptions());
     event.formData.set(this.amountTarget.name, canonical);
   }
 
