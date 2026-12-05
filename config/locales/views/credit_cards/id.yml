@@ -18,6 +18,8 @@ id:
       apr_placeholder: '15.99'
       available_credit: Kredit tersedia
       available_credit_placeholder: '10000'
+      credit_limit: "Batas kredit"
+      credit_limit_placeholder: '10000'
       due_day: Tanggal jatuh tempo pembayaran
       expiration_date: Tanggal kedaluwarsa
       minimum_payment: Pembayaran minimum
@@ -46,6 +48,8 @@ id:
         kemudian dihitung dari batas kredit yang dilaporkan bank Anda, atau dari kolom
         Kredit tersedia jika bank Anda tidak menyediakannya.
       treat_balance_as_available_credit_label: Saldo adalah kredit yang tersedia
+      treat_balance_as_available_credit_limit_note: "Jika bank Anda tidak melaporkan batas, masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
+      treat_balance_as_available_credit_lunchflow_limit_note: "Masukkan batas total kartu di kolom Kredit tersedia: utang dihitung dari nilai tersebut. Kolom Batas kredit tidak mengubah utang; kolom ini hanya menentukan seberapa banyak batas yang ditampilkan sebagai terpakai."
     tabs:
       overview:
         above_minimum: "Tagihan ini berjumlah %{balance}, di atas minimum %{minimum}.
@@ -65,6 +69,8 @@ id:
         scheduled_payment: "Pembayaran terjadwal %{amount} pada %{date}"
         since_last_statement: Sejak Tagihan Terakhir
         statement_balance: Saldo Tagihan
+        credit_limit: "Batas Kredit"
+        utilization: "Menggunakan %{percent} dari batas"
         status_paid: Lunas
         status_partial: Dibayar sebagian
         multi_currency_unavailable: Tagihan ini menjumlahkan entri yang dicatat dalam
