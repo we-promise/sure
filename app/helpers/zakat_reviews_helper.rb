@@ -20,10 +20,20 @@ module ZakatReviewsHelper
   end
 
   def zakat_kinds(account)
-    treatments = ZakatReview::ACCOUNT_TREATMENTS.fetch(account.accountable_type).map do |kind|
-      label = account.investment? ? "zakat.brokerage_cash" : "zakat.sections.#{kind}"
-      [ t(label), kind ]
+    treatments = ZakatReview::ASSET_TREATMENTS.fetch(account.accountable_type, []).map do |kind|
+      [ zakat_treatment(kind, investment: account.investment?), kind ]
     end
     [ [ t("zakat.skip"), "" ], *treatments, [ t("zakat.unsure"), "unknown" ] ]
+  end
+
+  def zakat_treatment(kind, investment: false)
+    return t("zakat.brokerage_cash") if investment && kind == "cash"
+    return t("zakat.sections.#{kind}") if ZakatReview::Calculation::SECTIONS.include?(kind)
+
+    t("zakat.coverage.purposes.#{kind}")
+  end
+
+  def zakat_options(keys, namespace)
+    keys.map { |key| [ t("zakat.coverage.#{namespace}.#{key}"), key ] }
   end
 end

@@ -1,0 +1,50 @@
+<% if report.review.expanded? %>
+  <section class="min-w-0 space-y-3 rounded-xl bg-container p-4 shadow-border-xs" aria-labelledby="zakat-coverage-heading">
+    <h2 id="zakat-coverage-heading" class="font-medium"><%= t("zakat.coverage.title") %></h2>
+    <% if report.scoped? %><p class="text-sm text-secondary"><%= t("zakat.coverage.scope") %></p><% end %>
+    <% if report.calculation %>
+      <dl class="grid gap-3 sm:grid-cols-3">
+        <% report.reviewed_values.each do |key, amount| %>
+          <div>
+            <dt class="text-sm text-secondary"><%= t("zakat.coverage.values.#{key}") %></dt>
+            <dd class="tabular-nums privacy-sensitive"><bdi><%= zakat_money(amount, report.review.currency) %></bdi></dd>
+          </div>
+        <% end %>
+      </dl>
+      <% if report.calculation.silver_weight.positive? %>
+        <p class="text-sm text-secondary"><%= t("zakat.coverage.silver_nisab", grams: ZakatReview::Calculation::SILVER_NISAB) %></p>
+      <% end %>
+    <% end %>
+    <ul class="divide-y divide-primary text-sm">
+      <% (report.rows + report.scope_rows).each do |row| %>
+        <li class="space-y-1 py-2 wrap-anywhere">
+          <p><strong><bdi><%= row[:name] %></bdi></strong>
+            <% if row[:kind] %>· <%= zakat_treatment(row[:kind]) %><% end %>
+            · <%= t("zakat.coverage.status.#{row[:classification] || :eligible}") %>
+          </p>
+          <% if row[:owned] && row[:classification] %>
+            <p class="text-secondary privacy-sensitive"><bdi><%= zakat_money(row[:owned], row[:currency]) %></bdi>
+              <% if row[:share] %>· <%= t("zakat.hawl.account_share", share: number_with_precision(row[:share], strip_insignificant_zeros: true)) %><% end %>
+              <% if row[:valuation_on] %>· <%= t("zakat.coverage.valuation", date: l(row[:valuation_on])) %><% end %>
+            </p>
+          <% end %>
+          <% if row[:acquired_on] %><p class="text-secondary"><%= t("zakat.coverage.acquired", date: l(row[:acquired_on])) %></p><% end %>
+          <% if row[:start_on] %><p class="text-secondary"><%= t("zakat.coverage.hawl_dates", start: l(row[:start_on]), maturity: l(row[:matures_on])) %></p><% end %>
+          <% if row[:evidence] %><p class="text-secondary"><%= t("zakat.coverage.evidence.#{row[:evidence]}") %><% if row[:capital_source] %> · <code dir="ltr"><%= row[:capital_source] %></code><% end %></p><% end %>
+          <% if row[:due]&.positive? %><p class="privacy-sensitive"><%= t("zakat.coverage.due", amount: zakat_money(row[:due], report.review.currency)) %></p><% end %>
+        </li>
+      <% end %>
+      <% report.metal_lots&.rows&.each do |lot| %>
+        <li class="space-y-1 py-2 wrap-anywhere">
+          <p><strong><bdi><%= lot[:label].presence || t("zakat.coverage.metals.#{lot[:metal]}") %></bdi></strong> ·
+            <%= t("zakat.coverage.fine_weight", grams: number_with_precision(lot[:weight], precision: 4, strip_insignificant_zeros: true)) %> ·
+            <%= t("zakat.coverage.status.#{lot[:status]}") %>
+          </p>
+          <% if lot[:acquired_on] %><p class="text-secondary"><%= t("zakat.coverage.acquired", date: l(lot[:acquired_on])) %></p><% end %>
+          <% if lot[:start_on] %><p class="text-secondary"><%= t("zakat.coverage.hawl_dates", start: l(lot[:start_on]), maturity: l(lot[:matures_on])) %></p><% end %>
+          <% if lot[:due]&.positive? %><p class="privacy-sensitive"><%= t("zakat.coverage.due", amount: zakat_money(lot[:due], report.review.currency)) %></p><% end %>
+        </li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>

@@ -12,6 +12,23 @@ class ZakatReview::HawlCalendar
     Date.jd([ first + offset, following - 1 ].min, Date::GREGORIAN)
   end
 
+  def self.maturity(date:, acquired_on:, verified_since:, last_below: nil, calendar_confirmed: false)
+    return { status: :unknown } unless acquired_on
+
+    earliest = [ acquired_on, last_below&.next_day ].compact.max
+    start_on = [ earliest, verified_since ].max if verified_since
+    maturity = anniversary(start_on || earliest)
+    tolerance = calendar_confirmed ? 0 : 1
+    status = if start_on && date >= maturity + tolerance
+      :mature
+    elsif date < anniversary(earliest) - tolerance
+      :pending
+    else
+      :unknown
+    end
+    { status: status, start_on: start_on, matures_on: maturity }
+  end
+
   private_class_method def self.month_start(year, month)
     EPOCH + (year - 1) * 354 + (3 + 11 * year) / 30 + (59 * (month - 1) + 1) / 2
   end

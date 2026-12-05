@@ -1,8 +1,9 @@
-<%= render DS::Disclosure.new(title: t("zakat.hawl.corrections"), open: input.values_at("opening_lots", "acquisition_dates", "spending_sources").any?(&:present?)) do %>
+<%= render DS::Disclosure.new(title: t("zakat.hawl.corrections"), open: input.values_at("opening_lots", "acquisition_dates", "spending_sources", "income_treatments").any?(&:present?)) do %>
   <div class="space-y-3">
     <% if account.investment? %>
       <p class="text-sm text-secondary"><%= t("zakat.hawl.brokerage_proceeds") %></p>
     <% end %>
+    <%= line.text_area :income_treatments, label: t("zakat.coverage.income"), value: input["income_treatments"], rows: 2, dir: "ltr", maxlength: 64000 %>
     <% if (row = hawl&.rows&.[](account.id)) && row[:opening_on] %>
       <p class="text-sm text-secondary"><%= t("zakat.hawl.opening_reference", date: l(row[:opening_on])) %> <bdi class="privacy-sensitive"><%= zakat_money(row[:opening_balance], account.currency) %></bdi></p>
     <% end %>

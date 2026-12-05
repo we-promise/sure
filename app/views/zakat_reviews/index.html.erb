@@ -19,6 +19,7 @@
         <% table.with_column(t("zakat.date"), row_header: true, align: I18n.locale == :ar ? :right : :left) do |review| %>
           <%= link_to zakat_review_path(review, locale: locale_from_param), class: "text-primary underline decoration-subdued underline-offset-4 hover:decoration-current focus-ring rounded-sm" do %>
             <%= tag.time l(review.assessment_date, format: :long), datetime: review.assessment_date.iso8601 %>
+            <% if review.snapshot["draft"] %><span class="text-sm text-secondary"><%= t("zakat.coverage.saved_facts") %></span><% end %>
           <% end %>
         <% end %>
         <% table.with_column(t("zakat.saved_on"), align: I18n.locale == :ar ? :right : :left, class: "text-secondary") do |review| %>

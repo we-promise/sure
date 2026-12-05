@@ -5,7 +5,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <h1 class="text-3xl font-semibold text-primary"><%= t("zakat.result_title") %></h1>
         <%= render DS::Pill.new(
-          label: t("zakat.workspace.saved"), tone: :success, marker: false, icon: "check") unless @changed %>
+          label: t("zakat.workspace.saved"), tone: :success, marker: false, icon: "check") unless @changed || @draft %>
       </div>
       <p class="flex items-center gap-2 text-sm text-secondary">
         <%= icon "calendar-days", size: "sm" %>
@@ -22,21 +22,24 @@
     </div>
   </header>
 
-  <% if @report.complete? %>
+  <% if @draft %>
+    <%= render DS::Alert.new(message: t("zakat.coverage.draft_notice")) %>
+  <% elsif @report.complete? || @report.verified_subtotal? %>
     <%= render "summary", report: @report, changed: @changed %>
   <% elsif @report.issues.empty? %>
     <%= render DS::Alert.new(title: t("zakat.result_unavailable"), variant: :warning) %>
   <% end %>
   <%= render "review_issues", report: @report if @report.issues.any? %>
   <%= render "comparison", report: @report if @changed %>
-  <%= render "breakdown", report: @report if @report.complete? %>
+  <%= render "breakdown", report: @report if @report.complete? && !@draft %>
+  <%= render "coverage", report: @report %>
   <% if @report.hawl %>
     <%= render DS::Disclosure.new(title: t("zakat.hawl.title"), id: "zakat-hawl-details") do %>
       <%= render "hawl", report: @report %>
     <% end %>
   <% end %>
 
-  <% if @report.rows.any? %>
+  <% if @report.rows.any? && !@review.expanded? %>
     <%= render DS::Disclosure.new(title: t("zakat.details"), id: "zakat-account-details") do %>
       <ul class="divide-y divide-primary rounded-xl bg-container px-4 shadow-border-xs">
         <% @report.rows.each do |row| %>

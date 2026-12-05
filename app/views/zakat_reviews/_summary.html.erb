@@ -1,10 +1,17 @@
 <%# locals: (report:, changed:, preview: false) %>
 <% currency = report.review.currency %>
 <% amounts = report.cash_summary %>
+<% label = if changed
+  "zakat.provisional"
+elsif report.scoped? || !report.complete? || report.review.snapshot["scoped"]
+  "zakat.coverage.subtotal"
+else
+  preview ? "zakat.hawl.estimate" : "zakat.total"
+end %>
 <%= render DS::Card.new(class: "@container min-w-0 gap-3", aria: { labelledby: "zakat-estimate-heading" }, data: { zakat_reveal_target: "panel" }) do %>
   <div class="grid min-w-0 items-stretch gap-4 @xl:grid-cols-3">
     <div class="<%= class_names("min-w-0 rounded-lg border p-4", changed ? "border-warning/20 bg-warning/10" : "border-success/20 bg-success/10") %>">
-      <h2 id="zakat-estimate-heading" class="text-sm font-medium text-primary"><%= t(changed ? "zakat.provisional" : (preview ? "zakat.hawl.estimate" : "zakat.total")) %></h2>
+      <h2 id="zakat-estimate-heading" class="text-sm font-medium text-primary"><%= t(label) %></h2>
       <p class="<%= class_names("mt-2 text-3xl font-semibold tabular-nums wrap-anywhere privacy-sensitive 2xl:text-4xl", changed ? "text-primary" : "text-success") %>">
         <bdi dir="ltr"><%= zakat_money(report.calculation.total, currency) %></bdi>
       </p>

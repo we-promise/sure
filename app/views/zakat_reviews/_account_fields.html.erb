@@ -1,0 +1,53 @@
+<div class="space-y-3" data-controller="zakat-assets">
+  <% selected = input["kind"] || ("debt" if ZakatReview::AssetCoverage::LIABILITIES.include?(account.accountable_type)) %>
+  <%= line.select :kind, zakat_kinds(account), { selected: selected, label: t("zakat.treatment") },
+    data: { zakat_assets_target: "kind", action: "zakat-assets#update" } %>
+  <fieldset class="grid min-w-0 gap-3 sm:grid-cols-2" data-zakat-assets-target="fields" data-kinds="cash rent trade receivable home rental personal operational disposed">
+    <%= line.number_field :share, label: t("zakat.share"), value: input["share"] || (100 if account.owner_id == Current.user.id), step: "any", min: 0, max: 100 %>
+    <div class="flex items-start gap-3">
+      <%= line.toggle :ownership_changed, checked: input["ownership_changed"] == "1" %>
+      <%= line.label :ownership_changed, t("zakat.hawl.ownership_changed"), class: "text-sm" %>
+    </div>
+  </fieldset>
+  <% if account.investment? %>
+    <fieldset class="space-y-3" data-zakat-assets-target="fields" data-kinds="cash">
+      <div class="flex items-start gap-3">
+        <%= line.toggle :cash_available, checked: input["cash_available"] == "1" %>
+        <%= line.label :cash_available, t("zakat.brokerage_confirmation"), class: "text-sm" %>
+      </div>
+      <%= line.select :holdings_treatment, zakat_options(%w[trade long_term restricted metal review], "holdings"),
+        { include_blank: t("zakat.coverage.holdings.outside"), selected: input["holdings_treatment"], label: t("zakat.coverage.holdings_label") },
+        data: { zakat_assets_target: "holdings", action: "zakat-assets#update" } %>
+    </fieldset>
+  <% end %>
+  <% if account.depository? || account.investment? %>
+    <fieldset data-zakat-assets-target="fields" data-kinds="cash rent">
+      <%= render "hawl_corrections", line: line, account: account, input: input, hawl: hawl %>
+    </fieldset>
+  <% end %>
+  <% if account.investment? || (ZakatReview::ASSET_TREATMENTS.fetch(account.accountable_type, []) & %w[trade receivable disposed]).any? %>
+    <fieldset class="space-y-2" data-zakat-assets-target="fields" data-kinds="trade receivable disposed holdings">
+      <%= render DS::Disclosure.new(title: t("zakat.coverage.capital_details"), open: true) do %>
+        <p class="mb-3 text-sm text-secondary"><%= t("zakat.coverage.capital_help") %></p>
+        <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+          <%= line.date_field :acquired_on, label: t("zakat.coverage.acquired_on"), value: input["acquired_on"],
+            placeholder: (account.opening_anchor_date&.iso8601 unless account.investment?), max: @date.iso8601 %>
+          <%= line.select :acquisition_method, zakat_options(%w[purchase gift inheritance exchange trade_receivable], "methods"),
+            { include_blank: true, selected: input["acquisition_method"], label: t("zakat.coverage.acquisition_method") } %>
+          <%= line.select :capital_origin, zakat_options(%w[new carried], "origins"),
+            { include_blank: true, selected: input["capital_origin"], label: t("zakat.coverage.capital_origin") } %>
+          <%= line.date_field :capital_on, label: t("zakat.coverage.capital_on"), value: input["capital_on"], max: @date.iso8601 %>
+          <%= line.text_field :funding_entry, label: t("zakat.coverage.funding_entry"), value: input["funding_entry"], maxlength: 36, dir: "ltr" %>
+          <%= line.text_field :sale_entry, label: t("zakat.coverage.sale_entry"), value: input["sale_entry"], maxlength: 36, dir: "ltr" %>
+          <%= line.text_field :capital_evidence, label: t("zakat.coverage.capital_evidence"), value: input["capital_evidence"], maxlength: 200 %>
+          <% %w[value_confirmed trade_intent capital_confirmed collectible].each do |field| %>
+            <div class="flex items-start gap-3 sm:col-span-2">
+              <%= line.toggle field, checked: input[field] == "1" %>
+              <%= line.label field, t("zakat.coverage.#{field}"), class: "text-sm" %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </fieldset>
+  <% end %>
+</div>

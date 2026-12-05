@@ -2,11 +2,29 @@ class ZakatReview < ApplicationRecord
   belongs_to :user
 
   LEGACY_METHOD = "jo-shafii-1"
-  METHOD = "jo-shafii-2"
+  CASH_METHOD = "jo-shafii-2"
+  METHOD = "jo-shafii-3"
   ACCOUNT_TREATMENTS = {
     "Depository" => %w[cash rent].freeze,
     "Investment" => %w[cash].freeze,
     "Property" => %w[home rental trade].freeze
+  }.freeze
+  ASSET_TREATMENTS = {
+    "Depository" => %w[cash rent restricted],
+    "Investment" => %w[cash restricted],
+    "Property" => %w[home rental trade disposed specialized],
+    "Vehicle" => %w[personal operational rental trade disposed],
+    "OtherAsset" => %w[personal operational rental trade disposed metal receivable specialized],
+    "Crypto" => %w[specialized],
+    "CreditCard" => %w[debt receivable],
+    "Loan" => %w[debt],
+    "OtherLiability" => %w[debt]
+  }.freeze
+  EXPANDED_SOURCES = {
+    commerce: "https://aliftaa.jo/QuestionPrint.aspx?QuestionId=3712",
+    trade_nisab: "https://aliftaa.jo/research-fatwas/2974",
+    profits: "https://www.aliftaa.jo/fatwa/576/",
+    shares: "https://www.aliftaa.jo/research-fatwas/663/"
   }.freeze
   SOURCES = {
     cash: "https://aliftaa.jo/fatwa/3092/",
@@ -21,8 +39,14 @@ class ZakatReview < ApplicationRecord
   validates :assessment_date, :currency, :method_version, presence: true
   validate { errors.add(:assessment_date, :invalid) if assessment_date && assessment_date.future? }
 
+  def expanded?
+    method_version == METHOD
+  end
+
   def account_ids
-    answers.fetch("accounts", {}).keys
+    ids = answers.fetch("accounts", {}).keys
+    ids |= Array(answers["metal_lots"]).filter_map { |lot| lot["account_id"].presence } if expanded?
+    ids
   end
 
   def authorized_accounts(viewer)

@@ -2,6 +2,7 @@ class ZakatReview::HawlEvidence
   class Invalid < ArgumentError; end
 
   ENTRY_REFERENCE = /\A[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\z/i
+  INCOME_TREATMENTS = %w[independent separated_profit returned_principal excluded].freeze
 
   attr_reader :scope_complete, :fifo_confirmed, :calendar_confirmed, :historical_prices, :historical_assets
 
@@ -40,8 +41,18 @@ class ZakatReview::HawlEvidence
   def acquisition_dates(account_id, entries)
     records(@accounts.dig(account_id, "acquisition_dates")).to_h do |reference, day|
       entry = entries[entry_reference(reference)]
-      raise Invalid unless entry && entry.amount.negative? && %i[cash refund trade_proceeds].include?(entry.kind)
+      raise Invalid unless entry && entry.amount.negative? && %i[cash refund trade_proceeds income_review].include?(entry.kind)
       [ entry.id, parse_date(day, latest: entry.date) ]
+    end
+  end
+
+  def income_treatments(account_id, entries)
+    records(@accounts.dig(account_id, "income_treatments")).to_h do |reference, treatment|
+      entry = entries[entry_reference(reference)]
+      raise Invalid unless entry && entry.amount.negative? && %i[cash income_review refund trade_proceeds].include?(entry.kind) &&
+        INCOME_TREATMENTS.include?(treatment)
+
+      [ entry.id, treatment ]
     end
   end
 

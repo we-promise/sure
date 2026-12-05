@@ -10,7 +10,8 @@
   <% end %>
   <p class="pt-2 text-sm text-secondary"><%= t("zakat.method") %></p>
   <ul class="divide-y divide-subdued text-sm text-secondary">
-    <% ZakatReview::SOURCES.each do |key, url| %>
+    <% sources = @review && !@review.expanded? ? ZakatReview::SOURCES : ZakatReview::SOURCES.merge(ZakatReview::EXPANDED_SOURCES) %>
+    <% sources.each do |key, url| %>
       <li class="flex flex-wrap items-start justify-between gap-2 py-3">
         <p class="max-w-prose leading-relaxed"><%= t("zakat.rules_text.#{key}") %></p>
         <%= render DS::Link.new(text: t("zakat.source"), href: url, variant: :ghost, size: :sm, target: "_blank", rel: "noopener noreferrer") %>

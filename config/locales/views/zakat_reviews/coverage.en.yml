@@ -1,0 +1,157 @@
+{
+  "en": {
+    "zakat": {
+      "coverage": {
+        "title": "Asset coverage",
+        "scope": "Some assets are outside this assessment or still need review. The estimate covers the amounts the review can verify.",
+        "subtotal": "Verified Zakat subtotal",
+        "save_evidence": "Save facts for later",
+        "draft_notice": "Saved facts for a future review. This record does not contain a confirmed estimate.",
+        "saved_facts": "Saved facts",
+        "legacy_metals": "The previous review stored aggregate weights. Add the individual acquisitions to assess these metals under the current method.",
+        "metal_help": "Record each acquisition once. Link an existing account only when it represents the same physical metal. Use the same weight unit for its partial sales.",
+        "add_metal": "Add metal acquisition",
+        "remove_metal": "Remove acquisition",
+        "metal": "Metal",
+        "metal_label": "Description or record reference",
+        "gross_weight": "Gross weight",
+        "unit": "Weight unit",
+        "purity": "Purity",
+        "purity_unit": "Purity unit",
+        "metal_account": "Account representing this physical metal",
+        "disposals": "Disposals, one YYYY-MM-DD, gross weight per line",
+        "acquired_on": "Acquisition date (if missing from the ledger)",
+        "acquisition_method": "How it was acquired",
+        "capital_details": "Acquisition and trade capital",
+        "capital_help": "Use the opening purchase date if Sure already has it. Confirm the dated market sale value and identify when the commercial capital was first owned if it predates the purchase.",
+        "capital_origin": "Capital used",
+        "capital_on": "Date earlier commercial capital began",
+        "funding_entry": "Funding or purchase entry ID, if recorded",
+        "sale_entry": "For a sold asset, sale receipt entry ID",
+        "capital_evidence": "Source documenting capital continuity",
+        "value_confirmed": "I verified the recorded assessment-date market value or outstanding principal.",
+        "trade_intent": "I confirmed the original trading purpose and continuity of beneficial ownership.",
+        "capital_confirmed": "I confirmed this capital remained in the evidenced commercial pool.",
+        "collectible": "This trade receivable is due and the debtor can pay on demand.",
+        "holdings_label": "Treatment of the underlying holdings",
+        "income": "Income evidence, one entry ID and treatment per line. Use independent, separated_profit, returned_principal, or excluded. For returned principal, also enter its original acquisition date.",
+        "acquired": "Acquired %{date}",
+        "valuation": "Valuation on %{date}",
+        "hawl_dates": "Hawl began %{start}. Expected maturity %{maturity}.",
+        "due": "Zakat %{amount}",
+        "fine_weight": "%{grams} g fine weight",
+        "silver_nisab": "Silver Nisab is %{grams} g of fine silver.",
+        "origins": {
+          "new": "Newly owned capital at acquisition",
+          "carried": "Previously owned commercial capital"
+        },
+        "metals": {
+          "gold": "Gold",
+          "silver": "Silver"
+        },
+        "units": {
+          "g": "Grams",
+          "kg": "Kilograms",
+          "ozt": "Troy ounces"
+        },
+        "purity_units": {
+          "karat": "Karat (gold)",
+          "percent": "Percent",
+          "fineness": "Parts per thousand"
+        },
+        "metal_purposes": {
+          "savings": "Savings",
+          "jewelry": "Customary permissible personal jewelry",
+          "trade": "Trade inventory",
+          "review": "Disputed or unusual use"
+        },
+        "methods": {
+          "purchase": "Purchase",
+          "gift": "Gift",
+          "inheritance": "Inheritance",
+          "exchange": "Exchange",
+          "trade_receivable": "Trade receivable"
+        },
+        "purposes": {
+          "personal": "Personal use",
+          "operational": "Operational or employment use",
+          "disposed": "Sold or disposed",
+          "metal": "Physical precious metal",
+          "receivable": "Receivable or refundable amount",
+          "restricted": "Restricted or inaccessible",
+          "specialized": "Specialized religious review",
+          "debt": "Debt or credit account",
+          "unknown": "Unclassified"
+        },
+        "holdings": {
+          "outside": "Leave holdings outside this assessment",
+          "trade": "Verified trading holdings",
+          "long_term": "Long-term investment",
+          "restricted": "Restricted holdings",
+          "metal": "Physical metal recorded below",
+          "review": "Holdings need review"
+        },
+        "status": {
+          "eligible": "Reviewed eligible funds",
+          "exempt": "Exempt",
+          "debt": "Liability considered without deduction",
+          "disposed": "Disposed before assessment",
+          "metal": "Assessed through linked metal acquisitions",
+          "mature": "Completed Hawl",
+          "pending": "Pending Hawl",
+          "unknown": "Unresolved Hawl",
+          "insufficient": "Needs more information",
+          "outside_scope": "Outside assessed coverage",
+          "religious_review": "Needs religious review"
+        },
+        "evidence": {
+          "new_capital": "Hawl uses the date newly owned trade capital was acquired.",
+          "carried_capital": "Hawl uses the evidenced start of the continuing commercial capital.",
+          "ledger_capital": "Capital continuity is supported by a recorded funding entry."
+        },
+        "values": {
+          "reviewed": "Reviewed value",
+          "eligible": "Eligible value",
+          "exempt": "Documented exempt value",
+          "mature": "Completed Hawl value",
+          "pending": "Pending Hawl value",
+          "unresolved": "Known unresolved value"
+        }
+      },
+      "issues": {
+        "asset_access": "%{account} needs confirmed ownership and access before assessment.",
+        "asset_acquisition": "%{account} needs an evidenced acquisition or purchase date.",
+        "asset_anniversary": "%{account} is near the Hijri boundary. Confirm the applicable calendar date.",
+        "asset_capital": "%{account} needs a supported commercial capital start and funding history.",
+        "asset_credit": "%{account} may contain an overpayment or refund owed to you. Verify the financial right separately.",
+        "asset_disposed": "%{account} needs a dated zero closing valuation and confirmation of disposal.",
+        "asset_double_count": "%{account} overlaps a recorded metal holding. Classify the same holding only once.",
+        "asset_holdings": "%{account} needs dated quantities, purchases, and valuations that reconcile to its holdings.",
+        "asset_intent": "%{account} needs review of its original trading purpose and any change of purpose.",
+        "asset_investment": "%{account} needs qualified review of the underlying assets, restrictions, or ownership rights.",
+        "asset_metal": "%{account} needs linked records of the physical metal acquisitions.",
+        "asset_receivable": "%{account} needs review of collectability, its origin, and any obligations for earlier years.",
+        "asset_share": "%{account} needs a valid documented ownership share.",
+        "asset_specialized": "%{account} needs an asset-specific ruling and evidence before calculation.",
+        "asset_valuation": "%{account} needs a confirmed market sale value or receivable principal on the assessment date.",
+        "hawl_income": "Some receipts need classification before they can qualify. Review interest, reimbursements, profits, and returned principal.",
+        "metal_acquisition": "Some metal holdings need an acquisition date, method, or verified ownership.",
+        "metal_evidence": "Check the metal weights, purity, dates, ownership shares, duplicate records, and disposal quantities.",
+        "metal_hawl": "Some metal holdings need more historical Nisab or calendar evidence.",
+        "metal_ruling": "Trade metals or disputed jewelry need review of the applicable treatment before inclusion."
+      },
+      "rules_text": {
+        "commerce": "Trade inventory uses dated sale value. Operational assets and paid expenses are separate from trade inventory.",
+        "trade_nisab": "Trading goods use the applicable Nisab at the end of their Hawl.",
+        "profits": "Profit tied to unsold goods follows their capital. Separately realized profit may have its own Hawl.",
+        "shares": "Trading shares and longer-term equity require different evidence of their underlying value and purpose."
+      },
+      "hawl": {
+        "status": {
+          "excluded": "Excluded from eligible savings",
+          "review": "Income needs review"
+        }
+      }
+    }
+  }
+}

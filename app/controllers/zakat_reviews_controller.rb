@@ -12,20 +12,13 @@ class ZakatReviewsController < ApplicationController
   def new
     @date = Date.current
     @answers = {}
-    if params[:from].present?
-      prior = ZakatReview.where(user: Current.user).find(params[:from])
-      prior.authorized_accounts(Current.user)
-      @answers = prior.answers.except("confirmed", "fifo_confirmed", "calendar_confirmed", "metal_quote").deep_dup
-      @answers.fetch("accounts", {}).each_value { |input| input.delete("cash_available") }
-      prior.answers.dig("metal_quote", "metals")&.each do |metal|
-        @answers.delete("#{metal}_price")
-      end
-      if prior.currency != Current.family.currency
-        @answers = @answers.except("gold_price", "silver_price", "quote_source", "historical_prices", "historical_assets",
-          "historical_ceiling", "historical_start", "historical_end", "historical_source")
-      end
-      @date = prior.assessment_date
+    owner_reviews = ZakatReview.where(user: Current.user)
+    prior = if params[:from].present?
+      owner_reviews.find(params[:from]).tap { |review| review.authorized_accounts(Current.user) }
+    else
+      owner_reviews.where(method_version: ZakatReview::METHOD).order(created_at: :desc).first
     end
+    reuse_evidence(prior, same_date: params[:from].present?) if prior
   end
 
   def metal_quotes
@@ -37,16 +30,20 @@ class ZakatReviewsController < ApplicationController
     @date = Date.iso8601(params.require(:assessment_date).to_s)
     fields = params.require(:review)
     raise ActionController::ParameterMissing, :review unless fields.is_a?(ActionController::Parameters)
-    @answers = fields.permit(:gold_price, :quote_source, :gold_grams, :gold_recent,
-      :silver_price, :silver_grams, :silver_recent, :confirmed, :historical_prices, :historical_assets, :historical_ceiling,
-      :historical_start, :historical_end, :historical_source, :fifo_confirmed, :calendar_confirmed, :cash_pool_complete).to_h
+    @answers = fields.permit(:gold_price, :quote_source, :silver_price, :confirmed, :historical_prices, :historical_assets,
+      :historical_ceiling, :historical_start, :historical_end, :historical_source, :fifo_confirmed, :calendar_confirmed,
+      :cash_pool_complete, metal_lots: ZakatReview::MetalLots::FIELDS).to_h
+    if @answers["metal_lots"].is_a?(Hash)
+      @answers["metal_lots"] = @answers["metal_lots"].values
+    end
     selections = params[:accounts] || ActionController::Parameters.new
     raise ActionController::ParameterMissing, :accounts unless selections.is_a?(ActionController::Parameters)
     @answers["accounts"] = selections.each_pair.filter_map do |id, fields|
       next unless fields.is_a?(ActionController::Parameters) && fields[:kind].present?
-      input = fields.permit(:kind, :share, :recent, :opening_lots, :acquisition_dates, :spending_sources,
-        :ownership_changed, :cash_available).to_h
-      input.delete("recent") if %w[cash rent].include?(input["kind"])
+      input = fields.permit(:kind, :share, :opening_lots, :acquisition_dates, :spending_sources, :income_treatments,
+        :ownership_changed, :cash_available, :acquired_on, :acquisition_method, :value_confirmed, :trade_intent,
+        :collectible, :capital_origin, :capital_on, :capital_evidence, :funding_entry, :sale_entry,
+        :capital_confirmed, :holdings_treatment).to_h
       [ id, input ]
     end.to_h
 
@@ -58,10 +55,15 @@ class ZakatReviewsController < ApplicationController
     review = ZakatReview.new(user: Current.user, assessment_date: @date, currency: currency,
       method_version: ZakatReview::METHOD, answers: answers)
     preview = params[:preview] == "1"
+    save_evidence = params[:save_evidence] == "1"
     consistent_read do
-      @report = ZakatReview::Report.new(review, Current.user, preview: preview)
-      @needs_confirmation = !preview && @report.hawl && @report.revision != params[:reviewed_revision]
-      review.update!(snapshot: @report.snapshot) if @report.complete? && !preview && !@needs_confirmation
+      @report = ZakatReview::Report.new(review, Current.user, preview: preview || save_evidence)
+      @needs_confirmation = !preview && !save_evidence && @report.revision.present? && @report.revision != params[:reviewed_revision]
+      if save_evidence && @report.evidence_saveable?
+        review.update!(snapshot: @report.snapshot.merge("draft" => true, "total" => nil))
+      elsif @report.complete? && !preview && !save_evidence && !@needs_confirmation
+        review.update!(snapshot: @report.snapshot)
+      end
     end
     if review.persisted?
       redirect_to zakat_review_path(review, locale: locale_from_param), status: :see_other
@@ -81,8 +83,9 @@ class ZakatReviewsController < ApplicationController
   end
 
   def show
-    @report = consistent_read { ZakatReview::Report.new(@review, Current.user) }
-    @changed = !@report.complete? || @report.revision != @review.snapshot["revision"]
+    @draft = @review.snapshot["draft"] == true
+    @report = consistent_read { ZakatReview::Report.new(@review, Current.user, preview: @draft) }
+    @changed = !@draft && (!@report.complete? || @report.revision != @review.snapshot["revision"])
   end
 
   private
@@ -96,7 +99,23 @@ class ZakatReviewsController < ApplicationController
     end
 
     def load_accounts
-      @accounts = Current.user.accessible_accounts.historical
-        .where(accountable_type: ZakatReview::ACCOUNT_TREATMENTS.keys).alphabetically
+      @accounts = Current.user.accessible_accounts.historical.alphabetically.to_a
+    end
+
+    def reuse_evidence(prior, same_date:)
+      excluded = %w[confirmed fifo_confirmed calendar_confirmed cash_pool_complete metal_quote gold_grams gold_recent silver_grams silver_recent]
+      unless same_date && prior.currency == Current.family.currency
+        excluded += %w[gold_price silver_price quote_source historical_prices historical_assets historical_ceiling historical_start historical_end historical_source]
+      end
+      @answers = prior.answers.except(*excluded).deep_dup
+      @legacy_metals = prior.answers.values_at("gold_grams", "silver_grams").any? { |weight| weight.to_d.positive? }
+      accessible = @accounts.map(&:id).to_set
+      @answers.fetch("accounts", {}).keep_if { |id, _| accessible.include?(id) }.each_value do |input|
+        input.delete("cash_available")
+        input.delete("value_confirmed") unless same_date
+      end
+      Array(@answers["metal_lots"]).reject! { |lot| lot["account_id"].present? && !accessible.include?(lot["account_id"]) }
+      prior.answers.dig("metal_quote", "metals")&.each { |metal| @answers.delete("#{metal}_price") }
+      @date = prior.assessment_date if same_date
     end
 end

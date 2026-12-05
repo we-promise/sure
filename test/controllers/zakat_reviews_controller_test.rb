@@ -36,7 +36,7 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 9000, review.snapshot.dig("cash_summary", "cash").to_d
     assert_equal 9000, review.snapshot.dig("cash_summary", "mature_cash").to_d
     get zakat_review_path(review)
-    assert_select "h2", text: I18n.t("zakat.total")
+    assert_select "h2", text: I18n.t("zakat.coverage.subtotal")
     assert_select "#zakat-comparison-heading", count: 0
     get zakat_review_path(review, locale: "ar")
     assert_select "section[aria-labelledby=zakat-estimate-heading] dd bdi", text: "2.5%"
@@ -159,7 +159,9 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", ZakatReview::MetalQuote::SOURCE_URL, text: "Data by Standard Bullion"
     token = css_select("input[name='review[metal_quote]']").first["value"]
 
-    @params[:review] = @params[:review].except(:gold_price, :quote_source).merge(silver_grams: "600", metal_quote: token)
+    silver = { metal: "silver", weight: "600", unit: "g", purity: "100", purity_unit: "percent", purpose: "savings",
+      acquisition_method: "purchase", acquired_on: @opening.iso8601 }
+    @params[:review] = @params[:review].except(:gold_price, :quote_source).merge(metal_lots: { "0" => silver }, metal_quote: token)
     analyze
     assert_select "turbo-frame#zakat_metal_prices:not([src]) input[name='review[metal_quote]'][value=?]", token
     assert_difference("ZakatReview.count", 1) { post zakat_reviews_path, params: @params }
@@ -252,6 +254,21 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_select "#hawl-heading", count: 0
     assert_select "h2", text: I18n.t("zakat.total")
     assert_equal 230, legacy.reload.snapshot.fetch("total").to_d
+  end
+
+  test "saves incomplete facts privately and reuses them in a new assessment" do
+    @params[:review][:metal_lots] = [ { metal: "gold", weight: "90", unit: "g", purity: "24", purity_unit: "karat", purpose: "savings" } ]
+    assert_difference("ZakatReview.count", 1) do
+      post zakat_reviews_path, params: @params.merge(save_evidence: "1")
+    end
+    draft = ZakatReview.find_by!(user: @user)
+    assert draft.snapshot["draft"]
+    assert_nil draft.snapshot["total"]
+    get new_zakat_review_path
+    assert_select "input[name='review[metal_lots][0][weight]'][value='90']"
+    User.any_instance.stubs(:accessible_accounts).returns(Account.none)
+    get zakat_review_path(draft)
+    assert_response :not_found
   end
 
   private

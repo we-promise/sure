@@ -1,0 +1,25 @@
+<fieldset class="space-y-3 rounded-lg border border-primary p-3">
+  <%= fields_for "review[metal_lots][#{index}]", nil, builder: StyledFormBuilder do |line| %>
+    <div class="grid min-w-0 gap-3 sm:grid-cols-2">
+      <%= line.select :metal, zakat_options(ZakatReview::MetalLots::METALS, "metals"),
+        { include_blank: true, selected: lot["metal"], label: t("zakat.coverage.metal") } %>
+      <%= line.text_field :label, label: t("zakat.coverage.metal_label"), value: lot["label"], maxlength: 120 %>
+      <%= line.number_field :weight, label: t("zakat.coverage.gross_weight"), value: lot["weight"], min: 0, step: "any" %>
+      <%= line.select :unit, zakat_options(ZakatReview::MetalLots::UNITS.keys, "units"),
+        { selected: lot["unit"] || "g", label: t("zakat.coverage.unit") } %>
+      <%= line.number_field :purity, label: t("zakat.coverage.purity"), value: lot["purity"], min: 0, step: "any" %>
+      <%= line.select :purity_unit, zakat_options(%w[karat percent fineness], "purity_units"),
+        { selected: lot["purity_unit"] || "karat", label: t("zakat.coverage.purity_unit") } %>
+      <%= line.select :purpose, zakat_options(ZakatReview::MetalLots::PURPOSES, "metal_purposes"),
+        { include_blank: true, selected: lot["purpose"], label: t("zakat.treatment") } %>
+      <%= line.number_field :share, label: t("zakat.share"), value: lot["share"] || 100, min: 0, max: 100, step: "any" %>
+      <%= line.date_field :acquired_on, label: t("zakat.coverage.acquired_on"), value: lot["acquired_on"], max: @date.iso8601 %>
+      <%= line.select :acquisition_method, zakat_options(ZakatReview::MetalLots::METHODS, "methods"),
+        { include_blank: true, selected: lot["acquisition_method"], label: t("zakat.coverage.acquisition_method") } %>
+      <% account_options = @accounts.select { |account| ZakatReview::AssetCoverage::PHYSICAL_ACCOUNT_TYPES.include?(account.accountable_type) }.map { |account| [account.name, account.id] } %>
+      <div class="sm:col-span-2"><%= line.select :account_id, account_options, { include_blank: true, selected: lot["account_id"], label: t("zakat.coverage.metal_account") } %></div>
+      <div class="sm:col-span-2"><%= line.text_area :disposals, label: t("zakat.coverage.disposals"), value: lot["disposals"], rows: 2, dir: "ltr", maxlength: 12000 %></div>
+    </div>
+    <%= render DS::Button.new(text: t("zakat.coverage.remove_metal"), variant: :ghost, type: "button", data: { action: "zakat-metals#remove" }) %>
+  <% end %>
+</fieldset>

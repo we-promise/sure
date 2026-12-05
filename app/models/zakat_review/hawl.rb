@@ -4,18 +4,20 @@ class ZakatReview::Hawl
   TOLERANCE = BigDecimal("0.00000001")
 
   Account = Struct.new(:currency, :share, :balances, :opening_on, :opening_amount, :coverage_on, :linked, keyword_init: true)
-  Event = Struct.new(:id, :account_id, :transaction_id, :date, :amount, :currency, :kind, :name, keyword_init: true)
+  Event = Struct.new(:id, :account_id, :transaction_id, :date, :amount, :currency, :kind, :name,
+    :capital_amount, :capital_on, keyword_init: true)
   Lot = Struct.new(:reference, :name, :acquired_on, :original_amount, :original_currency,
                    :remaining, :provenance, :transferred, :in_transit, :start_on,
-                   :matures_on, :progress, :status, keyword_init: true)
+                   :matures_on, :progress, :status, :treatment, keyword_init: true)
   Transfer = Struct.new(:debit, :credit)
   Wallet = Struct.new(:start_on, :raw, :owned, :lots, :initialized, :last_activity, keyword_init: true)
 
   attr_reader :rows, :issues, :nisab_status, :fifo_used, :revision, :verified_since, :references
 
-  def initialize(date:, currency:, accounts:, events:, pairs:, rates:, evidence:, gold_price:, other_value:)
+  def initialize(date:, currency:, accounts:, events:, pairs:, rates:, evidence:, gold_price:, other_value:, metal_lots: nil)
     @date, @currency, @accounts = date, currency, accounts
     @rates, @evidence, @gold_price, @other_value = rates, evidence, gold_price, other_value
+    @metal_lots = metal_lots
     @issues, @rows, @transit, @early_credits, @references = [], {}, {}, {}, {}
     @events = events
     @wallets = accounts.transform_values do |account|
@@ -29,13 +31,22 @@ class ZakatReview::Hawl
     replay
     build_rows
     evidence_events = events.select { |event| event.date <= @date || @pairs.key?(event.id) }
-    @revision = Digest::SHA256.hexdigest([ evidence_events.map { |event| event.to_h.except(:name) }, relevant_pairs,
+    event_facts = evidence_events.map do |event|
+      facts = event.to_h.except(:name)
+      @metal_lots ? facts : facts.except(:capital_amount, :capital_on)
+    end
+    @revision = Digest::SHA256.hexdigest([ event_facts, relevant_pairs,
       accounts.transform_values(&:balances), rates, rows.transform_values { |row| row.except(:lots) }, nisab_status ].to_json)
+  end
+
+  def acquisition_maturity(date)
+    ZakatReview::HawlCalendar.maturity(date: @date, acquired_on: date, verified_since: @verified_since,
+      last_below: @last_below, calendar_confirmed: @evidence.calendar_confirmed)
   end
 
   private
     def read_corrections
-      @acquisition_dates, @spending_sources = {}, {}
+      @acquisition_dates, @spending_sources, @income_treatments = {}, {}, {}
       by_account = @events.group_by(&:account_id)
       @opening_lots = @accounts.to_h do |id, account|
         wallet = @wallets.fetch(id)
@@ -45,6 +56,7 @@ class ZakatReview::Hawl
         @issues |= [ :balance ] if wallet.start_on && by_account.fetch(id, []).any? { |entry| entry.date < wallet.start_on && entry.kind != :valuation }
         @acquisition_dates.merge!(@evidence.acquisition_dates(id, entries))
         @spending_sources.merge!(@evidence.spending_sources(id, entries))
+        @income_treatments.merge!(@evidence.income_treatments(id, entries)) if @metal_lots
         [ id, @evidence.opening(id, wallet.start_on || @date, opening_amount(account, wallet)) ]
       end
     end
@@ -71,7 +83,7 @@ class ZakatReview::Hawl
 
     def replay
       days = @events.select { |entry| entry.date <= @date }.group_by(&:date)
-      first = @wallets.values.filter_map(&:start_on).min || @date
+      first = [ @wallets.values.filter_map(&:start_on).min, @metal_lots&.first_gold_date ].compact.min || @date
       first.upto(@date) do |day|
         @accounts.each do |id, account|
           wallet = @wallets.fetch(id)
@@ -142,10 +154,24 @@ class ZakatReview::Hawl
       elsif entry.amount.negative?
         available = [ wallet.raw, 0 ].max - [ previous, 0 ].max
         override = @acquisition_dates[entry.id]
-        date = override || (entry.date unless unknown)
+        income = @income_treatments[entry.id]
+        if entry.capital_on && !override && !income && available == -entry.amount
+          principal = [ entry.capital_amount, available ].min
+          add_lot(wallet, principal * account.share, account.currency, reference: entry.id, name: entry.name,
+            acquired_on: entry.capital_on, provenance: :confirmed)
+          add_lot(wallet, (available - principal) * account.share, account.currency, reference: entry.id, name: entry.name,
+            acquired_on: entry.date, provenance: :ledger)
+          return
+        end
+        treatment = if income == "excluded"
+          :excluded
+        elsif (entry.kind == :income_review && income.nil?) || (income == "returned_principal" && !override)
+          :review
+        end
+        date = override || (entry.date if %w[independent separated_profit].include?(income) || !unknown)
         provenance = override ? :confirmed : (date ? :ledger : :unknown)
         add_lot(wallet, available * account.share, account.currency, reference: entry.id, name: entry.name,
-          acquired_on: date, provenance: provenance)
+          acquired_on: date, provenance: provenance, treatment: treatment)
       end
     end
 
@@ -200,7 +226,7 @@ class ZakatReview::Hawl
         amount -= portion
       end
       available = wallet.lots.select { |lot| lot.remaining.positive? }.sort_by { |lot| [ lot.acquired_on || @date.next_day, lot.reference.to_s ] }
-      if amount.positive? && amount < available.sum(&:remaining) && available.map(&:acquired_on).uniq.size > 1
+      if amount.positive? && amount < available.sum(&:remaining) && available.map { |lot| [ lot.acquired_on, lot.treatment ] }.uniq.size > 1
         @fifo_used = true
       end
       take_lots(available, amount, pieces)
@@ -255,20 +281,25 @@ class ZakatReview::Hawl
     end
 
     def nisab_on(day)
+      historical_gold = day == @date ? ZERO : (@metal_lots&.gold_on(day) || ZERO)
+      threshold_grams = [ ZakatReview::Calculation::GOLD_NISAB - historical_gold, 0 ].max
+      return :above if threshold_grams.zero?
+
       pool = cash_pool(day)
       return :unverified unless pool
       other_assets = day == @date ? @other_value : @evidence.historical_assets[day]
       pool += other_assets || ZERO
+      tracked_gold = (@metal_lots&.gold_on(@date) || ZERO) * @gold_price
       quote = if day == @date
         @gold_price
       else
         @evidence.historical_prices[day] || rate("XAU", @currency, day)&./(GRAMS_PER_TROY_OUNCE)
       end
       if quote
-        return :above if pool >= quote * ZakatReview::Calculation::GOLD_NISAB
-        return :below if day == @date || (@evidence.scope_complete && (other_assets || @other_value.zero?))
+        return :above if pool >= quote * threshold_grams
+        return :below if day == @date || (@evidence.scope_complete && (other_assets || @other_value == tracked_gold))
       elsif (ceiling = @evidence.ceiling_on(day))
-        return :above if pool >= ceiling * ZakatReview::Calculation::GOLD_NISAB
+        return :above if pool >= ceiling * threshold_grams
       end
       :unverified
     end
@@ -288,8 +319,8 @@ class ZakatReview::Hawl
     end
 
     def owned_balances
-      amounts = @wallets.transform_values(&:owned)
-      @transit.each_value { |id, pieces| amounts[id] += pieces.sum(&:remaining) }
+      amounts = @wallets.transform_values { |wallet| wallet.owned - wallet.lots.select(&:treatment).sum(&:remaining) }
+      @transit.each_value { |id, pieces| amounts[id] += pieces.reject(&:treatment).sum(&:remaining) }
       amounts
     end
 
@@ -305,22 +336,36 @@ class ZakatReview::Hawl
           pieces.map { |lot| lot.dup.tap { |piece| piece.in_transit = true } }
         end
         lots.each { |lot| classify(lot) }
-        total = lots.sum(&:remaining)
+        total = lots.reject(&:treatment).sum(&:remaining)
         mature, pending, unknown = %i[mature pending unknown].map do |status|
           lots.select { |lot| lot.status == status }.sum(&:remaining)
         end
         fx = rate(account.currency, @currency, @date)
         @issues |= [ :exchange ] if total.positive? && !fx
-        adjustment = (total - wallet.owned) / account.share - @early_credits.fetch(id, ZERO)
-        [ id, { balance: closing ? wallet.raw : nil, balance_date: balance_date, opening_on: wallet.start_on,
+        adjustment = (lots.sum(&:remaining) - wallet.owned) / account.share - @early_credits.fetch(id, ZERO)
+        result = { balance: closing ? wallet.raw : nil, balance_date: balance_date, opening_on: wallet.start_on,
                 opening_balance: opening_amount(account, wallet), transfer: adjustment, owned: total, mature: mature,
-                pending: pending, unknown: unknown, lots: lots, rate: fx } ]
+                pending: pending, unknown: unknown, lots: lots, rate: fx }
+        if @metal_lots
+          result[:excluded] = lots.select { |lot| lot.treatment == :excluded }.sum(&:remaining)
+          result[:unclassified] = lots.select { |lot| lot.treatment == :review }.sum(&:remaining)
+          @issues |= [ :income ] if result[:unclassified].positive?
+        end
+        [ id, result ]
       end
       @issues |= [ :fifo ] if fifo_used && !@evidence.fifo_confirmed && @nisab_status != :below
       @issues |= [ :hawl_unknown ] if @rows.values.any? { |row| row[:unknown].positive? } && @nisab_status != :below
     end
 
     def classify(lot)
+      if @metal_lots
+        result = lot.treatment ? { status: lot.treatment } : acquisition_maturity(lot.acquired_on)
+        lot.status, lot.start_on, lot.matures_on = result.values_at(:status, :start_on, :matures_on)
+        if lot.start_on
+          lot.progress = [ (((@date - lot.start_on) * 100) / (lot.matures_on - lot.start_on)).floor, 100 ].min
+        end
+        return
+      end
       lot.status = :unknown
       return unless lot.acquired_on
       earliest = [ lot.acquired_on, @last_below&.next_day ].compact.max

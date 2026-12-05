@@ -77,7 +77,7 @@
         "unavailable": "Live prices are unavailable. Enter the prices manually or try again.",
         "refresh": "Try again"
       },
-      "confirm": "I reviewed ownership throughout the period, dated values, transfer matches and Hawl results. I included the relevant assets and entered the incomplete Hawl portions of gold, silver and trade property where applicable. I used balances before any same-day Zakat payment.",
+      "confirm": "I reviewed ownership throughout the period, dated values, transfer matches, and the calculated Hawl results. I checked the evidence for the assets I included and used balances before any same-day Zakat payment.",
       "calculate": "Save review",
       "rules": "Rules and sources",
       "source": "Read ruling",
@@ -125,9 +125,9 @@
       },
       "hawl": {
         "title": "Hawl details",
-        "analyze": "Analyze savings",
+        "analyze": "Analyze assets",
         "estimate": "Estimate for this review",
-        "reconfirm": "Review the current savings analysis before confirming and saving it.",
+        "reconfirm": "Review the current asset analysis before confirming and saving it.",
         "history": "Historical Nisab and calendar evidence",
         "history_help": "Sure uses dated gold and exchange rates when available. Supply missing verified figures in %{currency}. A documented maximum gold price can establish that the threshold was met throughout a period. A below-threshold finding needs the complete pool.",
         "historical_prices": "Dated gold prices, one YYYY-MM-DD, price per gram per line",
