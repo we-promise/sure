@@ -65,7 +65,7 @@ class DS::Tooltip < ApplicationComponent
   end
 
   def content_classes
-    variant == :surface ? "text-primary font-normal max-w-[20rem]" : "text-inverse font-normal max-w-[20rem]"
+    variant == :surface ? "text-primary font-normal max-w-[20rem] break-words" : "text-inverse font-normal max-w-[20rem] break-words"
   end
 
   def tooltip_content

@@ -5,6 +5,13 @@ en:
     enable_banking_history_truncated:
       one: "Enable Banking: the full transaction history of %{count} account could not be fetched, so older transactions may be missing"
       other: "Enable Banking: the full transaction history of %{count} accounts could not be fetched, so older transactions may be missing"
+    monobank_accounts_skipped:
+      budget:
+        one: "%{count} account is waiting for a later sync (this sync's request budget was used up)"
+        other: "%{count} accounts are waiting for a later sync (this sync's request budget was used up)"
+      rate_limited:
+        one: "%{count} account is waiting for a later sync (Monobank throttled the request)"
+        other: "%{count} accounts are waiting for a later sync (Monobank throttled the request)"
     truelayer_accounts_failed:
       one: "TrueLayer import: %{count} account failed to update"
       other: "TrueLayer import: %{count} accounts failed to update"
