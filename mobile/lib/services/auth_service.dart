@@ -76,7 +76,7 @@ class AuthService {
     try {
       await _saveTokens(tokens);
       if (user != null) {
-        await _saveUser(user);
+        await saveUser(user);
       }
     } catch (_) {
       await _storage.delete(key: _tokenKey);
@@ -295,7 +295,6 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final tokens = AuthTokens.fromJson(responseData);
-        await _saveTokens(tokens);
 
         return {
           'success': true,
@@ -655,7 +654,6 @@ class AuthService {
       if (response.statusCode == 200) {
         _logUserPayloadShape('enable_ai', responseData['user']);
         final user = User.fromJson(responseData['user']);
-        await _saveUser(user);
         return {
           'success': true,
           'user': user,
@@ -711,7 +709,13 @@ class AuthService {
     );
   }
 
-  Future<void> _saveUser(User user) async {
+  /// Persists renewed tokens. Callers must verify the renewal still belongs to
+  /// the active session before saving.
+  Future<void> saveTokens(AuthTokens tokens) => _saveTokens(tokens);
+
+  /// Persists the signed-in user so the next cold start can render before the
+  /// network responds.
+  Future<void> saveUser(User user) async {
     await _storage.write(
       key: _userKey,
       value: jsonEncode(user.toJson()),
