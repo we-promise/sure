@@ -227,6 +227,45 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
   end
 
+  # A field that saves on "change" (a decimal setting) must not get one from
+  # the paste itself: the amount may still be edited.
+  test "a paste fires no change until the field is left, as typing does" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    page.execute_script(<<~JS, amount)
+      window.changes = []
+      arguments[0].addEventListener("change", (event) => window.changes.push(event.target.value))
+    JS
+    paste_into amount, "0.2"
+    page.execute_script("arguments[0].setRangeText('5', 3, 3, 'end'); arguments[0].dispatchEvent(new InputEvent('input', { bubbles: true }))", amount)
+    assert_equal [], page.evaluate_script("window.changes")
+
+    amount.send_keys :tab
+    assert_selector(AMOUNT) { |input| input.value == "0.25" }
+    assert_equal [ "0.25" ], page.evaluate_script("window.changes")
+  end
+
+  test "a paste into an expression while a switch loads keeps the expression" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "100-"
+    page.execute_script(<<~JS)
+      const fetch = window.fetch
+      window.fetch = (url, ...rest) => {
+        if (!String(url).includes("/currencies/")) return fetch(url, ...rest)
+        return new Promise((resolve) => { window.releaseCurrency = () => resolve(fetch(url, ...rest)) })
+      }
+    JS
+    find("select[name='entry[currency]']").find("option[value='EUR']").select_option
+    page.execute_script("const i = arguments[0]; i.focus(); i.setSelectionRange(i.value.length, i.value.length)", amount)
+    paste_into amount, "1,234"
+    assert_selector(AMOUNT) { |input| input.value == "100-1234" }
+
+    page.execute_script("window.releaseCurrency()")
+    assert_selector "[data-money-field-separator-currency-value='EUR']"
+    assert_equal BigDecimal("-1134"), BigDecimal(submitted(amount))
+  end
+
   private
     def set_by_script(input, text)
       page.execute_script(<<~JS, input, text)

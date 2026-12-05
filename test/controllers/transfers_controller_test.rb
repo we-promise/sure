@@ -313,10 +313,11 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='transfer[exchange_rate]']:not([value])"
   end
 
-  test "a rejected transfer keeps a rate with every exact decimal the money field sends" do
+  test "a rejected transfer keeps a rate the money field reads again" do
+    longest = TransfersController::MONEY_FIELD_MAX_LENGTH
     { "1.123456789012345678901" => "1.123456789012345678901",
-      "0.#{"1" * 60}" => "0.#{"1" * 60}",
-      "0.#{"1" * 61}" => nil }.each do |rate, shown|
+      "0.#{"1" * (longest - 2)}" => "0.#{"1" * (longest - 2)}",
+      "0.#{"1" * (longest - 1)}" => nil, "0.#{"1" * 60}" => nil }.each do |rate, shown|
       post transfers_url, params: {
         transfer: {
           from_account_id: accounts(:depository).id,
@@ -335,6 +336,11 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
         assert_select "input[name='transfer[exchange_rate]']:not([value])"
       end
     end
+  end
+
+  test "the kept rate's length matches the longest number the money field reads" do
+    source = Rails.root.join("app/javascript/utils/evaluate_amount_expression.js").read
+    assert_equal source[/const MAX_TOKEN_LENGTH = (\d+)/, 1].to_i, TransfersController::MONEY_FIELD_MAX_LENGTH
   end
 
   test "a transfer to the same account comes back as the form with its error" do

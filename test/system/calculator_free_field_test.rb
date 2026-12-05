@@ -48,6 +48,23 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
   end
 
+  test "a paste at the caret that would add a second decimal point is refused" do
+    paste_into_rate("0.7", clear: true)
+    [ "2.5", "-$1,234", "1,5" ].each do |text|
+      refused = execute_script(<<~JS, find(RATE), text)
+        const [input, text] = arguments
+        input.focus()
+        input.setSelectionRange(input.value.length, input.value.length)
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        return !input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      JS
+      assert refused, text
+      assert_selector(RATE) { |input| input.value == "0.700" }
+      assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+    end
+  end
+
   test "a typographic minus left in the field can still be edited" do
     find(RATE).fill_in with: ""
     paste_into_rate("\u22120,100", clear: true)
