@@ -52,6 +52,11 @@ services:
         value: "0"
       - key: ACTIVE_JOB_ASYNC
         value: "true"
+      # Demo logins (fake data, trial deploy only; see bin/render-start).
+      - key: SEED_DEMO_ACCOUNTS
+        value: "true"
+      - key: ZAKAT_QA_PASSWORD
+        value: ZakatQa-Local-2026
       - key: RAILS_LOG_TO_STDOUT
         value: "true"
       # AI assistant (Gemini through its OpenAI-compatible endpoint).
