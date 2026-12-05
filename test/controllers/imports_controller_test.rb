@@ -8,6 +8,48 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
     ensure_tailwind_build
   end
 
+  # The hole that let a de-selected Amazon account in: the account step was never
+  # saved, yet publish ran.
+  test "publishing a MoneyMoney import without saved decisions sends the person back" do
+    import = money_money_import_without_decisions
+
+    ImportJob.expects(:perform_later).never
+    post publish_import_url(import)
+
+    assert_redirected_to import_configuration_url(import)
+    assert_match "Decide where each MoneyMoney account goes", flash[:alert]
+    assert import.reload.pending?
+  end
+
+  test "the import page sends a MoneyMoney import back to its account step" do
+    import = money_money_import_without_decisions
+
+    get import_url(import)
+
+    assert_redirected_to import_configuration_url(import)
+    assert_match "Decide where each MoneyMoney account goes", flash[:alert]
+  end
+
+  test "the success page links the bookings an import could not match" do
+    import = @user.family.imports.create!(
+      type: "MoneyMoneyImport", status: "complete",
+      raw_file_str: { type: "Category", data: { id: "mm-category-1", name: "Essen" } }.to_json
+    )
+    import.update!(summary: {
+      "records" => { "transactions" => { "ambiguous" => 2 } },
+      "ambiguous_matches" => [
+        { "account" => "Checking", "date" => "2025-06-16", "amount" => "1.0", "name" => "B.O. Lorenzen" }
+      ]
+    })
+
+    get import_url(import)
+
+    assert_response :success
+    assert_select "p", text: /2 bookings could not be matched/
+    # The tag is what makes those rows findable after the wizard is gone.
+    assert_select "a[href*=?]", "import-match-failure-#{import.id}"
+  end
+
   test "the new import page lists your own recent uploads whose indexing failed" do
     documents = @user.family.family_documents
     documents.create!(filename: "failed-notes.txt", status: "error", uploader: @user, metadata: { "error" => "refused" })
@@ -1076,5 +1118,24 @@ class ImportsControllerTest < ActionDispatch::IntegrationTest
       QIF
       import.generate_rows_from_csv
       import.reload
+    end
+
+  private
+
+    def money_money_import_without_decisions
+      record = {
+        type: "Account",
+        data: {
+          id: "mm-account-1", name: "Amazon Oluf normal", currency: "EUR",
+          balance: "0.0", cash_balance: "0.0", accountable_type: "Depository",
+          accountable: {}, iban: nil, account_number: nil, bic: nil,
+          institution_name: nil, notes: nil, status: "active"
+        }
+      }
+      import = @user.family.imports.create!(
+        type: "MoneyMoneyImport", status: "pending", raw_file_str: record.to_json
+      )
+      import.prepare_account_mappings!
+      import
     end
 end

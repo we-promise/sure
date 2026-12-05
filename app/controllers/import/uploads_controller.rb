@@ -31,6 +31,8 @@ class Import::UploadsController < ApplicationController
       update_sure_import_upload
     elsif @import.is_a?(MonarchImport)
       update_monarch_import_upload
+    elsif @import.is_a?(MoneyMoneyImport)
+      update_money_money_import_upload
     elsif csv_valid?(csv_str)
       @import.account = import_account_id.present? ? accessible_accounts.find(import_account_id) : nil
       @import.assign_attributes(raw_file_str: csv_str, col_sep: upload_params[:col_sep])
@@ -104,6 +106,37 @@ class Import::UploadsController < ApplicationController
 
     def set_import
       @import = viewable_imports.find(params[:import_id])
+    end
+
+    # Reads the encrypted database while the passphrase is in memory, then
+    # keeps only the converted records. The passphrase is never assigned to the
+    # import, so there is nothing left for a later request or job to read.
+    def update_money_money_import_upload
+      files = params.fetch(:import, {}).permit(:database_file, :password)
+      database, password = files[:database_file], files[:password]
+
+      error = if database.blank?
+        t("import.uploads.update.money_money.database_required", default: "Choose a MoneyMoney database file.")
+      elsif password.blank?
+        t("import.uploads.update.money_money.password_required", default: "Enter the database passphrase.")
+      elsif database.size > MoneyMoneyImport.max_database_size
+        t("imports.create.file_too_large", max_size: MoneyMoneyImport.max_database_size / 1.megabyte)
+      elsif !MoneyMoneyImport::ALLOWED_DATABASE_MIME_TYPES.include?(database.content_type)
+        t("imports.create.invalid_file_type")
+      end
+
+      unless error
+        begin
+          @import.attach_database!(io: database, password: password)
+          redirect_to import_configuration_path(@import), notice: t("import.uploads.update.money_money.uploaded", default: "Database read. Review the counts before importing.")
+          return
+        rescue MoneyMoneyImport::ConversionError => e
+          error = e.message
+        end
+      end
+
+      flash.now[:alert] = error
+      render :show, status: :unprocessable_entity
     end
 
     def handle_qif_upload

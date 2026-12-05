@@ -453,8 +453,10 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
 
     # Measured: 42 queries for this page (layout included) with the holdings
     # and accounts sections, 10 accounts and 60 holdings, none of them per
-    # holding. The ceiling is that figure plus a little headroom, not a
-    # guess; the assertion below is the one that matters.
+    # holding. Valuation-aware balances add two batched queries (the newest
+    # valuation per account, and the ledger sums of liabilities without one),
+    # measured at 52; the ceiling is that figure plus a little headroom, not a
+    # guess, and the assertion below is the one that matters.
     assert_operator baseline.size, :<=, PORTFOLIO_QUERY_CEILING, "GET /portfolio issued #{baseline.size} queries"
 
     build_portfolio(accounts: 10, securities: 2, existing_accounts: @family.accounts.where("name LIKE 'Bulk %'").to_a)
@@ -464,7 +466,7 @@ class PortfoliosControllerTest < ActionDispatch::IntegrationTest
     assert_equal baseline.size, grown.size, "adding 20 holdings changed the query count:\n#{(grown - baseline).join("\n")}"
   end
 
-  PORTFOLIO_QUERY_CEILING = 50
+  PORTFOLIO_QUERY_CEILING = 52
 
   private
     def enable_preview(user)

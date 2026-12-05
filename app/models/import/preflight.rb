@@ -43,7 +43,11 @@ class Import::Preflight
     :raw_file_content
   ] + CONFIG_PARAM_KEYS).freeze
 
-  UNSUPPORTED_PREFLIGHT_IMPORT_TYPES = %w[PdfImport QifImport MonarchImport].freeze
+  # Types the CSV preflight cannot describe. MonarchImport and MoneyMoneyImport
+  # both take a proprietary file with no CSV columns to map and opt out of the
+  # CSV workflow, so preflight answers "unsupported_import_type" for them
+  # instead of pretending to preflight a CSV.
+  UNSUPPORTED_PREFLIGHT_IMPORT_TYPES = %w[PdfImport QifImport MonarchImport MoneyMoneyImport].freeze
   IMPORT_TYPES = (Import::TYPES - UNSUPPORTED_PREFLIGHT_IMPORT_TYPES).freeze
 
   def initialize(family:, params:)

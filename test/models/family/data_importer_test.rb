@@ -1298,6 +1298,249 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Cash received", transfer.inflow_transaction.entry.name
   end
 
+  # A part that is a leg of a confirmed transfer keeps its import_id, so the
+  # replacement guard let it through and `Entry#unsplit!` refused — the whole
+  # re-import rolled back and retrying failed the same way.
+  test "a re-import keeps a split whose part is a confirmed transfer" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: { id: "checking", name: "Checking", balance: "1000", currency: "USD", accountable_type: "Depository" }
+      },
+      {
+        type: "Account",
+        data: { id: "wallet", name: "Wallet", balance: "500", currency: "USD", accountable_type: "Depository" }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "split-parent",
+          account_id: "checking",
+          date: "2024-01-15",
+          amount: "104.00",
+          name: "ATM withdrawal plus fee",
+          currency: "USD",
+          extra: { moneymoney: { transaction_id: "mm-split-parent" } },
+          split_lines: [
+            { id: "split-transfer-leg", amount: "100.00", name: "Cash movement" },
+            { id: "split-fee-line", amount: "4.00", name: "ATM fee" }
+          ]
+        }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "wallet-inflow", account_id: "wallet", date: "2024-01-15",
+          amount: "-100.00", name: "Cash received", currency: "USD"
+        }
+      },
+      {
+        type: "Transfer",
+        data: {
+          id: "transfer-1", inflow_transaction_id: "wallet-inflow",
+          outflow_transaction_id: "split-transfer-leg", status: "confirmed"
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+    parent = @family.entries.find_by!(name: "ATM withdrawal plus fee")
+    assert parent.split_part_transferred?
+
+    # The first import stamped the parts it created with its own id, which is what
+    # made this re-import eligible to replace them.
+    import = @family.imports.create!(type: "SureImport")
+    parent.child_entries.update_all(import_id: import.id)
+
+    result = Family::DataImporter.new(@family, ndjson, match_existing: true).import!
+
+    parent.reload
+    assert parent.split_parent?, "the split is kept, not half removed"
+    assert_equal 2, parent.child_entries.count
+    assert_equal 1, result[:summary].dig("transactions", "skipped")
+  end
+
+  # An entry already carrying another source row's MoneyMoney id is that row's
+  # booking. Adopting it here rewrote the id, so the other row's exact lookup
+  # missed and its booking was inserted a second time.
+  test "a heuristic match does not take an entry another booking already owns" do
+    account = @family.accounts.create!(
+      name: "Checking", currency: "USD", balance: 0, accountable: Depository.new
+    )
+    owned = account.entries.create!(
+      entryable: Transaction.new(extra: { "moneymoney" => { "transaction_id" => "other-row" } }),
+      date: Date.new(2024, 1, 15), amount: 10, currency: "USD", name: "Shop"
+    )
+    free = account.entries.create!(
+      entryable: Transaction.new, date: Date.new(2024, 1, 15), amount: 10,
+      currency: "USD", name: "Shop"
+    )
+    importer = Family::DataImporter.new(@family, build_ndjson([]))
+
+    candidates = importer.send(:unmatched_candidates, account,
+      { "date" => "2024-01-15", "amount" => "10", "currency" => "USD",
+        "extra" => { "moneymoney" => { "transaction_id" => "this-row" } } })
+
+    assert_equal [ free.id ], candidates.map(&:id)
+    assert_not_includes candidates, owned
+  end
+
+  # Two matching imports can each look up the same booking before the other
+  # commits, and neither the entries nor the import's own lock reject the second
+  # insert. The account row is what serializes them.
+  test "a matching import locks the account before matching its bookings" do
+    account = @family.accounts.create!(
+      name: "Checking", currency: "USD", balance: 0, accountable: Depository.new
+    )
+    importer = Family::DataImporter.new(@family, build_ndjson([]), match_existing: true)
+    importer.instance_variable_get(:@id_mappings)[:accounts]["source-checking"] = account.id
+
+    statements = []
+    subscriber = ->(_name, _start, _finish, _id, payload) { statements << payload[:sql] }
+    ActiveSupport::Notifications.subscribed(subscriber, "sql.active_record") do
+      importer.send(:import_transactions, [
+        {
+          "data" => {
+            "id" => "transaction-1", "account_id" => "source-checking",
+            "date" => "2024-01-15", "amount" => "10.00", "currency" => "USD",
+            "name" => "Shop"
+          }
+        }
+      ])
+    end
+
+    assert(statements.any? { |sql| sql.include?("accounts") && sql.include?("FOR UPDATE") },
+      "the account row must be locked for the import's transaction")
+  end
+
+  # A part the person reconciled is theirs; replacing the split deletes the parts
+  # and the fresh ones do not carry the reconciliation.
+  test "a re-import keeps a split whose part the person reconciled" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: { id: "checking", name: "Checking", balance: "1000", currency: "USD", accountable_type: "Depository" }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "split-parent", account_id: "checking", date: "2024-01-15",
+          amount: "104.00", name: "ATM withdrawal plus fee", currency: "USD",
+          extra: { moneymoney: { transaction_id: "mm-split-parent" } },
+          split_lines: [
+            { id: "split-leg-one", amount: "100.00", name: "Cash movement" },
+            { id: "split-leg-two", amount: "4.00", name: "ATM fee" }
+          ]
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+    parent = @family.entries.find_by!(name: "ATM withdrawal plus fee")
+    import = @family.imports.create!(type: "SureImport")
+    parent.child_entries.update_all(import_id: import.id)
+    parent.child_entries.first.update!(reconciled_status: "reconciled")
+
+    result = Family::DataImporter.new(@family, ndjson, match_existing: true).import!
+
+    parent.reload
+    assert parent.split_parent?
+    assert_equal 2, parent.child_entries.count
+    assert_equal [ "reconciled" ], parent.child_entries.where(reconciled_status: "reconciled").pluck(:reconciled_status)
+    assert_equal 1, result[:summary].dig("transactions", "skipped")
+  end
+
+  # A row id is unique only inside one MoneyMoney database: the fields the source
+  # states have to agree before the exact lookup adopts an entry.
+  test "an exact id from another database does not adopt a different booking" do
+    ndjson = build_ndjson([
+      {
+        type: "Account",
+        data: { id: "checking", name: "Checking", balance: "1000", currency: "USD", accountable_type: "Depository" }
+      },
+      {
+        type: "Transaction",
+        data: {
+          id: "row-12", account_id: "checking", date: "2024-02-01",
+          amount: "20.00", name: "Other database", currency: "USD",
+          extra: { moneymoney: { transaction_id: "mm-transaction-12" } }
+        }
+      }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+    existing = @family.entries.find_by!(name: "Other database")
+
+    same_id_other_fields = ndjson.sub("2024-02-01", "2024-03-01").sub('"20.00"', '"77.00"')
+    Family::DataImporter.new(@family, same_id_other_fields, match_existing: true).import!
+
+    existing.reload
+    assert_equal Date.new(2024, 2, 1), existing.date, "the first database's booking is untouched"
+    assert_equal 20, existing.amount.to_d
+    assert @family.entries.exists?(date: Date.new(2024, 3, 1), amount: 77),
+      "the second database's booking is imported on its own"
+  end
+
+  # Rules carry no source marker: a same-name rule this import has no mapping for
+  # is only reused when it already says exactly what the export says.
+  test "a same-name rule the source does not own is left unchanged" do
+    category = @family.categories.create!(name: "Housing", classification_unused: "expense")
+    own = @family.rules.create!(
+      name: "MoneyMoney: Rent", resource_type: "transaction", active: true,
+      conditions_attributes: [
+        { condition_type: "transaction_name", operator: "like", value: "%Miete%" }
+      ],
+      actions_attributes: [
+        { action_type: "set_transaction_category", value: category.id.to_s }
+      ]
+    )
+    ndjson = build_ndjson([
+      {
+        type: "Rule",
+        data: {
+          id: "rule-1", name: "MoneyMoney: Rent", resource_type: "transaction",
+          active: true, stop_processing: true, position: 1,
+          conditions: [
+            { condition_type: "transaction_name", operator: "matches_regex", value: "^Miete($|[[:space:]])" }
+          ],
+          actions: [
+            { action_type: "set_transaction_category", value: "Housing" }
+          ]
+        }
+      }
+    ])
+
+    result = Family::DataImporter.new(@family, ndjson, match_existing: true).import!
+
+    own.reload
+    assert_equal 1, own.conditions.count
+    assert_equal "%Miete%", own.conditions.first.value, "the person's own rule is not rewritten"
+    assert_equal 1, @family.rules.where(name: "MoneyMoney: Rent").count, "and is not duplicated"
+    assert_equal 1, result[:summary].dig("rules", "skipped")
+  end
+
+  # The claimed-entry filter ran after LIMIT 21, so a page of already-matched
+  # bookings ended the search: an adoptable candidate behind them was never seen
+  # and the booking was imported a second time.
+  test "the candidate lookup pages past entries another row already claimed" do
+    account = @family.accounts.create!(
+      name: "Checking", currency: "USD", balance: 0, accountable: Depository.new
+    )
+    existing = 22.times.map do |index|
+      account.entries.create!(
+        entryable: Transaction.new, date: Date.new(2024, 1, 15), amount: 10,
+        currency: "USD", name: "Shop #{index}"
+      )
+    end
+    importer = Family::DataImporter.new(@family, build_ndjson([]))
+    importer.instance_variable_set(:@claimed_entry_ids, existing.first(21).map(&:id).to_set)
+
+    candidates = importer.send(:unmatched_candidates, account,
+      { "date" => "2024-01-15", "amount" => "10", "currency" => "USD" })
+
+    assert_equal [ existing.last.id ], candidates.map(&:id)
+  end
+
   test "imports split lines without adding omitted parent taxonomy to explicit empty values" do
     ndjson = build_ndjson([
       {
