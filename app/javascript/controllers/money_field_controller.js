@@ -594,7 +594,10 @@ export default class extends Controller {
       (before !== "" || after !== "") &&
       (before === "" || /[+\-*/×÷−–(]$/.test(before)) &&
       (after === "" || /^[+\-*/×÷−–)]/.test(after));
-    if (joinsExpression) {
+    // Without the calculator a paste is always typed at the caret (with no
+    // selection), and the result must stay one plain number.
+    const atCaret = !this.calculatorValue && (before !== "" || after !== "");
+    if (joinsExpression || atCaret) {
       const number = this.#withDecimal(
         pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read),
         pasted.decimal,
