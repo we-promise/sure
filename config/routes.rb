@@ -527,6 +527,7 @@ Rails.application.routes.draw do
     resources :seasons, only: %i[index show create update] do
       resource :selection, only: %i[edit update]
       resource :method_change, only: %i[edit update]
+      resources :payments, except: %i[index show]
     end
   end
 

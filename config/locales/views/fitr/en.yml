@@ -34,6 +34,31 @@ en:
     origins:
       user_provided: User-provided
       verified: 'Verified: Islamweb'
+    payments:
+      create:
+        created: Payment added.
+      destroy:
+        deleted: Payment deleted.
+      edit:
+        title: Edit payment · %{year}
+      form:
+        amount: Amount
+        cash_hint: This season is paid in cash, in %{currency} only.
+        currency: Currency
+        food_hint: This season is paid in food. Enter the quantity in kg or g; it counts in %{unit}.
+        notes: Notes
+        paid_on: Paid on
+        quantity: Quantity
+        recipient: Recipient
+        recipient_placeholder: Who received it
+        save: Save payment
+        unit: Unit
+      new:
+        title: Add payment · %{year}
+      no_rate: Apply a rate to this season before adding payments.
+      subtitle: Payments don't change the season's rate or people.
+      update:
+        updated: Payment updated.
     people:
       create:
         created: Person added.
@@ -191,6 +216,26 @@ en:
         state: State
         subtitle: Every season you've started.
         title: Seasons
+      payments:
+        actions: Actions
+        amount: Amount
+        converted: "= %{amount}"
+        delete: Delete
+        delete_confirm:
+          body: The season's paid and remaining amounts will be recalculated. This can't be undone.
+          button: Delete payment
+          title: Delete this payment?
+        edit: Edit
+        empty: No payments yet.
+        new: Add payment
+        notes: Notes
+        overpayment: Overpaid
+        overpayment_hint: More than the required amount has been paid. The extra is shown separately.
+        paid: Paid
+        paid_on: Paid on
+        recipient: Recipient
+        remaining: Remaining
+        title: Payments
       rate_form:
         add_rate: Add rate
         cash_option: 'Cash: %{amount} per person'
@@ -296,6 +341,11 @@ en:
         title: Region and currency
       update:
         saved: Region and currency saved.
+    statuses:
+      completed: Completed
+      draft: Draft
+      partially_paid: Partially paid
+      pending: Pending
     terms:
       food_type: Food
       giving_method: Method

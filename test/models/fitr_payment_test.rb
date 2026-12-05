@@ -15,12 +15,31 @@ class FitrPaymentTest < ActiveSupport::TestCase
 
   test "exactly one of food or cash" do
     both = build_payment(@food_season, quantity: "2.5", unit: "kg", amount: "10", currency: "ILS")
-    neither = build_payment(@food_season)
+    neither = FitrPayment.new(paid_on: Date.current)
 
     assert both.invalid?
     assert both.errors.added?(:base, :food_or_cash)
     assert neither.invalid?
     assert neither.errors.added?(:base, :food_or_cash)
+  end
+
+  test "a missing amount is reported against the season's own field" do
+    no_quantity = build_payment(@food_season)
+    no_amount = build_payment(@cash_season)
+
+    assert no_quantity.invalid?
+    assert no_quantity.errors.added?(:quantity, :blank)
+    assert_not no_quantity.errors.added?(:base, :food_or_cash)
+    assert no_amount.invalid?
+    assert no_amount.errors.added?(:amount, :blank)
+  end
+
+  test "needs a season with a rate applied" do
+    draft = FitrSeason.create!(user: @user, hijri_year: 1449)
+    payment = build_payment(draft, quantity: "2.5", unit: "kg")
+
+    assert payment.invalid?
+    assert payment.errors.added?(:base, :no_rate)
   end
 
   test "rejects zero, negative and NaN amounts" do

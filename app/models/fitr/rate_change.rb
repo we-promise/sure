@@ -82,12 +82,15 @@ class Fitr::RateChange
 
   def changed? = before != after
 
+  # Checks and saves under a lock on the season, so a payment added meanwhile
+  # can't slip in between the check and the change.
   def apply
-    return false unless valid?(:apply)
-
-    now = Time.current
-    replacing = replacing?
     FitrSeason.transaction do
+      season.lock! if season.persisted?
+      raise ActiveRecord::Rollback unless valid?(:apply)
+
+      now = Time.current
+      replacing = replacing?
       if user_provided?
         season.copy_user_rate(source, giving_method: giving_method, confirmed_at: now)
       else

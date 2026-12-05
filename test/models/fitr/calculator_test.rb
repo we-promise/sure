@@ -64,6 +64,18 @@ class Fitr::CalculatorTest < ActiveSupport::TestCase
     assert_figures season, paid: 1250, remaining: 3750, overpayment: 0, status: :partially_paid
   end
 
+  test "lists saved payments oldest first and gives each in the season's unit" do
+    season = open_season("food", people: 1, quantity_per_person: "2.5", unit: "kg")
+    later = FitrPayment.create!(season: season, paid_on: Date.new(2027, 3, 8), quantity: "500", unit: "g")
+    earlier = FitrPayment.create!(season: season, paid_on: Date.new(2027, 3, 1), quantity: "1", unit: "kg")
+    calculator = Fitr::Calculator.new(season.reload)
+
+    assert_equal [ earlier, later ], calculator.payments
+    assert_equal BigDecimal("0.5"), calculator.paid_amount(later)
+    assert_kind_of BigDecimal, calculator.remaining
+    assert_kind_of BigDecimal, calculator.overpayment
+  end
+
   test "draft until a rate is applied" do
     season = FitrSeason.create!(user: @user, hijri_year: 1448)
     calculator = Fitr::Calculator.new(season)

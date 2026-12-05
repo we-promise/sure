@@ -28,6 +28,17 @@ class FitrHelperTest < ActionView::TestCase
     assert_equal I18n.t("fitr.none"), fitr_amount(nil, unit: "kg")
   end
 
+  test "a payment in its own unit or currency, and figures in the season's" do
+    assert_equal "500 g", fitr_payment_amount(FitrPayment.new(quantity: BigDecimal("500"), unit: "g"))
+    assert_equal "₪10.01", fitr_payment_amount(FitrPayment.new(amount: BigDecimal("10.005"), currency: "ILS"))
+    assert_equal "0.5 kg", fitr_season_amount(FitrSeason.new(giving_method: "food", unit: "kg", currency: "ILS"), BigDecimal("0.5"))
+    assert_equal "₪0.50", fitr_season_amount(FitrSeason.new(giving_method: "cash", unit: "kg", currency: "ILS"), BigDecimal("0.5"))
+  end
+
+  test "each status has a tone" do
+    assert_equal %i[neutral warning info success], %i[draft pending partially_paid completed].map { |status| fitr_status_tone(status) }
+  end
+
   test "a field's errors sit under it and the field points at them" do
     person = FitrPerson.new(name: "")
     person.validate

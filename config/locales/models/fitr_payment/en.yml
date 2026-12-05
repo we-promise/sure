@@ -17,6 +17,7 @@ en:
             base:
               food_or_cash: Enter either a food quantity or a cash amount, not both.
               method_mismatch: This payment doesn't match the season's method.
+              no_rate: Apply a rate to this season before adding payments.
             currency:
               season_currency: must be the season's currency
           not_finite: must be a finite number

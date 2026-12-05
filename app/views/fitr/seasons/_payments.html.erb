@@ -1,0 +1,58 @@
+<%# locals: (season:, calculator:) %>
+<% payments = calculator.payments %>
+<% paid = calculator.paid %>
+<% remaining = calculator.remaining %>
+<% overpayment = calculator.overpayment %>
+<% currency = (season.currency if season.cash?) %>
+<section class="space-y-3" aria-labelledby="fitr-season-<%= season.id %>-payments" data-fitr-section="payments">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 id="fitr-season-<%= season.id %>-payments" class="text-sm font-medium text-primary"><%= t(".title") %></h3>
+    <%= render DS::Link.new(text: t(".new"), href: new_fitr_season_payment_path(season), variant: :secondary, icon: "plus", frame: :modal) %>
+  </div>
+
+  <dl class="space-y-2">
+    <%= render DS::DetailRow.new(label: t(".paid"), value: fitr_season_amount(season, paid),
+                                 value_class: "privacy-sensitive", data: { fitr_paid: paid.to_s }) %>
+    <%= render DS::DetailRow.new(label: t(".remaining"), value: fitr_season_amount(season, remaining),
+                                 value_class: "font-medium privacy-sensitive", data: { fitr_remaining: remaining.to_s }) %>
+    <% if overpayment.positive? %>
+      <%= render DS::DetailRow.new(label: t(".overpayment"), value: fitr_season_amount(season, overpayment),
+                                   value_class: "privacy-sensitive", data: { fitr_overpayment: overpayment.to_s }) %>
+    <% end %>
+  </dl>
+
+  <% if overpayment.positive? %>
+    <p class="text-xs text-secondary"><%= t(".overpayment_hint") %></p>
+  <% end %>
+
+  <% if payments.any? %>
+    <%= render DS::Table.new(rows: payments, inset: true, label: t(".title"),
+                             row_opts: ->(payment) { { data: { fitr_payment: payment.id } } }) do |table| %>
+      <% table.with_column(t(".paid_on")) { |payment| l(payment.paid_on, format: :long) } %>
+      <% table.with_column(t(".amount"), numeric: true, class: "privacy-sensitive") do |payment| %>
+        <%= fitr_payment_amount(payment) %>
+        <% if season.food? && payment.unit != season.unit %>
+          <span class="block text-xs text-secondary"><%= t(".converted", amount: fitr_season_amount(season, calculator.paid_amount(payment))) %></span>
+        <% end %>
+      <% end %>
+      <% table.with_column(t(".recipient")) { |payment| payment.recipient.presence || t("fitr.none") } %>
+      <% table.with_column(t(".notes")) { |payment| payment.notes.presence || t("fitr.none") } %>
+      <% table.with_column(t(".actions"), align: :right) do |payment| %>
+        <%= render DS::Menu.new do |menu| %>
+          <% menu.with_item(variant: "link", text: t(".edit"), href: edit_fitr_season_payment_path(season, payment), icon: "pencil", frame: :modal) %>
+          <% menu.with_item(variant: "button", text: t(".delete"), href: fitr_season_payment_path(season, payment), icon: "trash-2", method: :delete, destructive: true,
+                            confirm: CustomConfirm.new(destructive: true, title: t(".delete_confirm.title"),
+                                                       body: t(".delete_confirm.body"), btn_text: t(".delete_confirm.button"))) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <p class="text-sm text-secondary" data-fitr-no-payments><%= t(".empty") %></p>
+  <% end %>
+
+  <% if currency && ([ paid, remaining, overpayment ] + payments.map(&:amount)).any? { |value| fitr_rounded_for_display?(value, currency) } %>
+    <p class="text-xs text-secondary" data-fitr-payments-rounded>
+      <%= t("fitr.seasons.calculation.rounded", count: fitr_minor_unit_places(currency), currency: currency) %>
+    </p>
+  <% end %>
+</section>

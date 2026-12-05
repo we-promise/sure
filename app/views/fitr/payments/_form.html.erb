@@ -1,0 +1,48 @@
+<%# locals: (season:, payment:) %>
+<% fields = season.food? ? %i[quantity unit paid_on recipient notes] : %i[amount currency paid_on recipient notes] %>
+<%= styled_form_with model: payment, url: payment.persisted? ? fitr_season_payment_path(season, payment) : fitr_season_payments_path(season),
+                     data: { turbo_frame: :_top }, class: "space-y-4" do |f| %>
+  <% if (messages = fitr_form_errors(payment, fields)).any? %>
+    <%= render DS::Alert.new(message: messages.to_sentence, variant: :error) %>
+  <% end %>
+
+  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4" data-fitr-payment-method="<%= season.giving_method %>">
+    <% if season.food? %>
+      <%= fitr_field(payment, :quantity) do %>
+        <%= f.number_field :quantity, label: t(".quantity"), required: true, autofocus: true, min: 0.001, step: 0.001,
+                                      aria: fitr_field_aria(payment, :quantity) %>
+      <% end %>
+      <%= fitr_field(payment, :unit) do %>
+        <%= f.select :unit, Fitr::Units::ALL.map { |unit| [ t("fitr.units.#{unit}"), unit ] }, { label: t(".unit") },
+                     { required: true, aria: fitr_field_aria(payment, :unit) } %>
+      <% end %>
+    <% else %>
+      <%= fitr_field(payment, :amount) do %>
+        <%= f.number_field :amount, label: t(".amount"), required: true, autofocus: true, min: 0.0001, step: 0.0001,
+                                    aria: fitr_field_aria(payment, :amount) %>
+      <% end %>
+      <%= fitr_field(payment, :currency) do %>
+        <%= f.text_field :currency, value: season.currency, label: t(".currency"), readonly: true,
+                                    aria: fitr_field_aria(payment, :currency) %>
+      <% end %>
+    <% end %>
+  </div>
+  <p class="text-xs text-secondary">
+    <%= season.food? ? t(".food_hint", unit: season.unit) : t(".cash_hint", currency: season.currency) %>
+  </p>
+
+  <%= fitr_field(payment, :paid_on) do %>
+    <%= f.date_field :paid_on, label: t(".paid_on"), required: true, aria: fitr_field_aria(payment, :paid_on) %>
+  <% end %>
+  <%= fitr_field(payment, :recipient) do %>
+    <%= f.text_field :recipient, label: t(".recipient"), placeholder: t(".recipient_placeholder"), aria: fitr_field_aria(payment, :recipient) %>
+  <% end %>
+  <%= fitr_field(payment, :notes) do %>
+    <%= f.text_area :notes, label: t(".notes"), rows: 3, aria: fitr_field_aria(payment, :notes) %>
+  <% end %>
+
+  <div class="flex justify-end gap-2">
+    <%= render DS::Button.new(text: t("shared.cancel"), variant: :secondary, data: { action: "DS--dialog#close" }) %>
+    <%= render DS::Button.new(text: t(".save"), type: :submit) %>
+  </div>
+<% end %>

@@ -103,9 +103,21 @@ module FitrHelper
     fitr_amount(record.cash_per_person, currency: record.currency)
   end
 
-  def fitr_required(season, value)
+  # A figure in the season's own unit or currency.
+  def fitr_season_amount(season, value)
     season.food? ? fitr_amount(value, unit: season.unit) : fitr_amount(value, currency: season.currency)
   end
+
+  def fitr_required(season, value) = fitr_season_amount(season, value)
+
+  # A payment in its own unit or currency.
+  def fitr_payment_amount(payment)
+    payment.food? ? fitr_amount(payment.quantity, unit: payment.unit) : fitr_amount(payment.amount, currency: payment.currency)
+  end
+
+  FITR_STATUS_TONES = { draft: :neutral, pending: :warning, partially_paid: :info, completed: :success }.freeze
+
+  def fitr_status_tone(status) = FITR_STATUS_TONES.fetch(status)
 
   # The option ticked on a season's rate form: the one being reviewed, else
   # the season's own source and method.

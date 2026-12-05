@@ -31,18 +31,23 @@ class Fitr::Calculator
     season.per_person if season.rate_applied?
   end
 
+  # The season's saved payments, oldest first.
+  def payments
+    season.payments.to_a.select(&:persisted?).sort_by { |payment| [ payment.paid_on, payment.created_at ] }
+  end
+
   def paid
     return unless season.rate_applied?
 
-    season.payments.to_a.select(&:persisted?).sum(BigDecimal(0)) { |payment| paid_amount(payment) }
+    payments.sum(BigDecimal(0)) { |payment| paid_amount(payment) }
   end
 
   def remaining
-    [ required - paid, 0 ].max if season.rate_applied?
+    at_least_zero(required - paid) if season.rate_applied?
   end
 
   def overpayment
-    [ paid - required, 0 ].max if season.rate_applied?
+    at_least_zero(paid - required) if season.rate_applied?
   end
 
   def status
@@ -52,16 +57,18 @@ class Fitr::Calculator
     paid < required ? :partially_paid : :completed
   end
 
-  private
-    # A payment in the season's terms: food converted to its unit (kg↔g);
-    # cash only in its currency.
-    def paid_amount(payment)
-      if season.food? && payment.food?
-        Fitr::Units.convert(payment.quantity, from: payment.unit, to: season.unit)
-      elsif season.cash? && payment.cash? && payment.currency == season.currency
-        payment.amount
-      else
-        raise MismatchError, "payment #{payment.id} does not match season #{season.id}"
-      end
+  # A payment in the season's terms: food converted to its unit (kg↔g);
+  # cash only in its currency.
+  def paid_amount(payment)
+    if season.food? && payment.food?
+      Fitr::Units.convert(payment.quantity, from: payment.unit, to: season.unit)
+    elsif season.cash? && payment.cash? && payment.currency == season.currency
+      payment.amount
+    else
+      raise MismatchError, "payment #{payment.id} does not match season #{season.id}"
     end
+  end
+
+  private
+    def at_least_zero(value) = value.negative? ? BigDecimal(0) : value
 end
