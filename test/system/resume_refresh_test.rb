@@ -145,6 +145,27 @@ class ResumeRefreshTest < ApplicationSystemTestCase
     resume_after(minutes: 6)
 
     assert_selector "#sync-toast", text: PROMPT
+    assert_selector "#sync-toast", count: 1, visible: :all
+    assert_no_selector "[data-controller~='sync-toast']", visible: :hidden
+  end
+
+  test "a sync toast waiting behind an open dialog keeps its place" do
+    record_visits
+    click_on "New transaction"
+    assert_selector "dialog[open]"
+    page.execute_script(<<~JS, sync_toast_stream)
+      Turbo.renderStreamMessage(arguments[0]);
+    JS
+    assert_selector "#sync-toast[data-controller~='sync-toast']", visible: :hidden
+
+    resume_after(minutes: 6)
+    assert_no_text PROMPT
+    assert_selector "#sync-toast", count: 1, visible: :all
+
+    find("dialog[open]").send_keys(:escape)
+    assert_no_selector "dialog[open]"
+    assert_selector "#sync-toast", text: I18n.t("shared.sync_toast.message")
+    assert_no_text PROMPT
   end
 
   test "a visible sync toast is kept on a long absence" do
@@ -169,6 +190,7 @@ class ResumeRefreshTest < ApplicationSystemTestCase
   end
 
   test "offers nothing after less than five minutes from a page that loaded while hidden" do
+    # The test above shows the clock starts at connect; this one pins the threshold from there.
     connect_while_hidden
 
     resume_after(minutes: 4.9, hide: false)
