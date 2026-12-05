@@ -375,11 +375,12 @@ export default class extends Controller {
       );
     }
 
-    // auto_submit_form listens for "change" on number inputs while validation
-    // and the goal form's suggestion listen for "input", and assigning .value
-    // emits neither.
+    // Validation and the goal form's suggestion listen for "input", and
+    // assigning .value emits none. The "change" an auto-submitting field saves
+    // on comes when the field is left (normalizeAmount), as after typing, so
+    // an amount still being edited after the paste is not saved half-done.
     this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
-    this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
+    this.pastedSinceChange = true;
   }
 
   // The amount field is a plain text input (not type="number"), so it accepts
@@ -408,6 +409,7 @@ export default class extends Controller {
 
     this.amountTarget.value = formatAmountForDisplay(result, precision, raw, this.#readOptions());
 
+    this.pastedSinceChange = false;
     this.amountTarget.dispatchEvent(new Event("input", { bubbles: true }));
     this.amountTarget.dispatchEvent(new Event("change", { bubbles: true }));
   }
