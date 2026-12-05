@@ -11,6 +11,7 @@ class BunqItem::Syncer
 
   def perform_sync(sync)
     Rails.logger.info "BunqItem::Syncer - Starting sync for item #{bunq_item.id}"
+    sync_errors = []
 
     # Phase 1: Import data from provider API
     sync.update!(status_text: I18n.t("bunq_items.sync.status.importing")) if sync.respond_to?(:status_text)
@@ -24,7 +25,13 @@ class BunqItem::Syncer
     if linked_bunq_accounts.any?
       sync.update!(status_text: I18n.t("bunq_items.sync.status.processing")) if sync.respond_to?(:status_text)
       mark_import_started(sync)
-      bunq_item.process_accounts
+      # An account whose payments partly failed is not a success: the ledger is
+      # missing rows, and the sync's health has to say so instead of reporting
+      # zero errors.
+      process_results = bunq_item.process_accounts
+      process_errors = failed_process_errors(process_results)
+
+      sync_errors.concat(process_errors)
 
       # Both legs of a move between the item's own accounts exist only once every linked
       # account has been processed, which happens in process_accounts — so the linker runs
@@ -45,7 +52,10 @@ class BunqItem::Syncer
     end
 
     # Mark sync health
-    collect_health_stats(sync, errors: nil)
+    collect_health_stats(sync, errors: sync_errors.presence)
+    # A connection that refused its credentials is only healthy again once a sync
+    # that used them has actually succeeded.
+    bunq_item.update!(status: :good) if bunq_item.requires_update?
   rescue Provider::Bunq::AuthenticationError => e
     bunq_item.update!(status: :requires_update)
     collect_health_stats(sync, errors: [ { message: e.message, category: "auth_error" } ])
@@ -68,6 +78,20 @@ class BunqItem::Syncer
   end
 
   private
+
+    # The accounts whose processing reported a failure, in the shape
+    # `collect_health_stats` records.
+    def failed_process_errors(results)
+      Array(results)
+        .reject { |result| result.is_a?(Hash) ? result.fetch(:success, true) : true }
+        .map do |result|
+          {
+            message: I18n.t("bunq_items.syncer.account_processing_failed",
+                            name: result[:name] || result[:bunq_account_id]),
+            category: "account_processing_error"
+          }
+        end
+    end
 
     def mark_import_started(sync)
       # Mark that we're now processing imported data

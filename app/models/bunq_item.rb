@@ -193,9 +193,9 @@ class BunqItem < ProviderItem
 
   # The setup form offers the endpoint as a Production/Sandbox choice, so this column
   # is expected to hold either nothing (production, which Provider::Bunq resolves as
-  # the default) or the sandbox URL. A row written before that choice existed can hold
-  # any other endpoint; it is kept as a choice of its own so saving the form cannot
-  # silently repoint the connection at production.
+  # the default) or the sandbox URL. A row written while any https endpoint was
+  # accepted can still hold another one; it is reported as its own choice so saving
+  # the form does not silently repoint the connection at production.
   def api_base_url_choice
     return :production if api_base_url.blank?
     return :sandbox if api_base_url.delete_suffix("/") == Provider::Bunq::SANDBOX_BASE_URL
@@ -205,11 +205,21 @@ class BunqItem < ProviderItem
 
   private
 
+    # The API key travels in the request body of the installation and device setup,
+    # so the host this row names receives a family's key: it may only ever be bunq's
+    # own production endpoint (stored blank) or its sandbox.
     def api_base_url_is_https
       return if api_base_url.blank?
 
       uri = URI.parse(api_base_url)
-      errors.add(:api_base_url, "must be an https URL") unless uri.is_a?(URI::HTTPS) && uri.host.present?
+      unless uri.is_a?(URI::HTTPS) && uri.host.present?
+        errors.add(:api_base_url, "must be an https URL")
+        return
+      end
+
+      return if api_base_url.delete_suffix("/") == Provider::Bunq::SANDBOX_BASE_URL
+
+      errors.add(:api_base_url, "must be the bunq production or sandbox endpoint")
     rescue URI::InvalidURIError
       errors.add(:api_base_url, "must be an https URL")
     end

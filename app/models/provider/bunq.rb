@@ -29,10 +29,16 @@
 #       https://doc.bunq.com/basics/rate-limits
 class Provider::Bunq
   include HTTParty
+  extend SslConfigurable
 
   PRODUCTION_BASE_URL = "https://api.bunq.com/v1"
   SANDBOX_BASE_URL = "https://public-api.sandbox.bunq.com/v1"
   USER_AGENT = "Sure Finance Bunq Client"
+
+  # Every other provider's client bounds its requests, and the self-hosted SSL
+  # settings (SSL_CA_FILE / SSL_VERIFY) have to reach this one too: a bunq call that
+  # hangs would hold a sync open, and a self-signed proxy would fail every call.
+  default_options.merge!({ timeout: 120 }.merge(httparty_ssl_options))
 
   # bunq pages with `count`; 200 is the documented maximum.
   PAGE_SIZE = 200
