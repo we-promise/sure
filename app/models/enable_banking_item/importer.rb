@@ -524,7 +524,7 @@ class EnableBankingItem::Importer
         tx_currency = parse_currency(tx.dig(:transaction_amount, :currency)) || parse_currency(tx[:currency])
         next unless currency.nil? || tx_currency.nil? || tx_currency == currency
 
-        pending_flow_amount(tx)
+        pending_flow_amount(tx, enable_banking_account.iban)
       end
       return flows unless counted_only && AVAILABLE_BALANCE_TYPES.include?(normalize_balance_type(balance[:balance_type]))
 
@@ -554,8 +554,8 @@ class EnableBankingItem::Importer
     # The amount a pending row's entry gets (EnableBankingEntry::Processor#amount_value):
     # outflows positive, inflows negative. An unidentified card hold is an
     # outflow even when the ASPSP labels it CRDT.
-    def pending_flow_amount(tx)
-      amount = signed_transaction_amount(tx)
+    def pending_flow_amount(tx, own_iban = nil)
+      amount = signed_transaction_amount(tx, own_iban)
       return amount unless amount && EnableBankingEntry::Processor.unidentified_hold?(tx)
 
       amount.abs
@@ -712,7 +712,7 @@ class EnableBankingItem::Importer
       return nil if flows.any? { |date, _| date.nil? }
 
       dated = flows.filter_map do |date, tx|
-        [ date, signed_transaction_amount(tx) ] if date >= anchor_date && date <= Date.current
+        [ date, signed_transaction_amount(tx, enable_banking_account.iban) ] if date >= anchor_date && date <= Date.current
       end
       # An unparseable amount makes the expected balance unknowable: abstain.
       return nil if dated.any? { |_, amount| amount.nil? }
@@ -775,10 +775,10 @@ class EnableBankingItem::Importer
 
     # Same sign convention as EnableBankingEntry::Processor#amount_value:
     # DBIT (outflow) positive, CRDT (inflow) negative.
-    def signed_transaction_amount(tx)
+    def signed_transaction_amount(tx, own_iban = nil)
       amount = tx.dig(:transaction_amount, :amount) || tx[:amount]
       absolute = BigDecimal(amount.to_s).abs
-      tx[:credit_debit_indicator] == "CRDT" ? -absolute : absolute
+      EnableBankingEntry::Processor.direction(tx, own_iban) == "CRDT" ? -absolute : absolute
     rescue ArgumentError, TypeError
       nil
     end
@@ -1518,8 +1518,8 @@ class EnableBankingItem::Importer
       return if account.blank? || superseded_rows.empty?
 
       processor = EnableBankingEntry::Processor
-      old_ids = existing_transactions.zip(processor.external_ids_for(existing_transactions, account: account)).to_h
-      new_ids = next_snapshot.zip(processor.external_ids_for(next_snapshot, account: account)).to_h
+      old_ids = existing_transactions.zip(processor.external_ids_for(existing_transactions, account: account, own_iban: enable_banking_account.iban)).to_h
+      new_ids = next_snapshot.zip(processor.external_ids_for(next_snapshot, account: account, own_iban: enable_banking_account.iban)).to_h
 
       renames = content_pairs(superseded_rows, fetched_rows, old_ids, new_ids).filter_map do |old_row, new_row|
         old_id = old_ids[old_row]
