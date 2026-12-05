@@ -98,6 +98,8 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
   test "an unknown madhab falls back to the profile" do
     sign_in @admin
     Zakat::Calculator.expects(:new).with(@admin, as_of: Date.current, madhab: nil, overrides: {}).returns(stub(result: Zakat::Result.sample))
+    # The comparison card adds the other preset (the sample result is Shafi'i).
+    Zakat::Calculator.expects(:new).with(@admin, as_of: Date.current, madhab: "hanafi", overrides: {}).returns(stub(result: Zakat::Result.sample))
 
     get zakat_url(madhab: "maliki")
 
