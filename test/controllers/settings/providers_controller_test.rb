@@ -885,6 +885,46 @@ class Settings::ProvidersControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Query ID/i, response.body)
   end
 
+  # A bond is valued from positionValue, proceeds and tradeMoney, costed from
+  # costBasisMoney and named from description, and a position's lot rows are told
+  # from its summary row by levelOfDetail. A query without these fields imports,
+  # but with worse prices or names.
+  test "GET connect_form lists the Flex Query fields the import reads" do
+    get connect_form_settings_providers_path(provider_key: "ibkr")
+
+    assert_response :success
+    open_positions = I18n.t("settings.providers.ibkr_panel.sections.open_positions_fields")
+    trades = I18n.t("settings.providers.ibkr_panel.sections.trades_fields")
+
+    [ "Position Value", "Cost Basis Money", "Mark Price", "Level of Detail" ].each do |field|
+      assert_includes open_positions, field
+      assert_includes response.body, field
+    end
+    [ "Description", "Proceeds", "Trade Money", "TradePrice", "Quantity" ].each do |field|
+      assert_includes trades, field
+      assert_includes response.body, field
+    end
+    assert_includes I18n.t("settings.providers.ibkr_panel.sections.open_positions_options"), "Summary only"
+  end
+
+  # Read as the app resolves them, for every locale: a checklist is not always
+  # in the same file, and a locale can translate only some of its lines.
+  test "every locale's Flex Query checklist lists the fields the import reads" do
+    I18n.available_locales.each do |locale|
+      checklist = %i[open_positions_fields trades_fields open_positions_options].index_with do |key|
+        I18n.t("settings.providers.ibkr_panel.sections.#{key}", locale: locale)
+      end
+
+      [ "Position Value", "Cost Basis Money", "Description", "Level of Detail" ].each do |field|
+        assert_includes checklist[:open_positions_fields], field, "#{locale} open positions"
+      end
+      [ "Description", "Proceeds", "Trade Money" ].each do |field|
+        assert_includes checklist[:trades_fields], field, "#{locale} trades"
+      end
+      assert_includes checklist[:open_positions_options], "Lot", "#{locale} open positions options"
+    end
+  end
+
   test "GET connect_form does not render stored provider credentials" do
     coinstats = families(:dylan_family).coinstats_items.create!(name: "CoinStats", api_key: "cs-stored-key-91b0")
     indexa = indexa_capital_items(:configured_with_token)
