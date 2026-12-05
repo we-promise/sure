@@ -66,7 +66,7 @@ fr:
         interest_not_paid_by: "%{amount}, non réglé intégralement au plus tard le %{date}"
         interest_if_not_paid: "%{amount} si le relevé n'est pas réglé intégralement"
         interest_residual: "%{amount}, intérêts résiduels d'un relevé précédent non réglé intégralement"
-        monthly_rate_label: Taux mensuel
+        daily_rate_label: Taux journalier
         multi_currency_unavailable: Ce relevé additionne des opérations enregistrées dans plusieurs devises, qui ne peuvent pas être totalisées ici sans un taux pour chacune d'elles. Les soldes sont laissés vides plutôt qu'estimés.
         no_cycle_description: 'Indiquez le jour où votre relevé est arrêté et le jour où le paiement est dû : cet onglet affichera alors le montant de votre dernier relevé et ce qui s''accumule pour le prochain. Une carte liée les renseigne généralement pour vous.'
         no_cycle_title: Aucun cycle de relevé défini
