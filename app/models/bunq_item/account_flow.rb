@@ -48,9 +48,12 @@ class BunqItem::AccountFlow < ProviderItem::AccountFlow
     )
   end
 
-  # The wizard opens on the accounts a sync imported, so opening it asks for one.
+  # The wizard opens on the accounts a sync imported, so opening it asks for one —
+  # but only once there is a connection to ask through. Without one the kit's own
+  # guards answer (no credentials, no selection) with the JSON the dialog expects;
+  # discovering first would raise NoApiTokenError past them.
   def preload_payload
-    import_accounts_from_api
+    import_accounts_from_api if item&.credentials_configured?
     super
   end
 
@@ -103,10 +106,16 @@ class BunqItem::AccountFlow < ProviderItem::AccountFlow
       end
     end
 
-    # fetch_accounts already leaves linked accounts out, and a bunq account has no
-    # `account_id` column for the kit's default query to pluck.
-    def unlinked_available_accounts
-      accounts
+    # The kit's default implementation plucks `<table>.account_id`, which bunq does
+    # not have: its linked Sure account lives on account_providers, and
+    # `bunq_account_id` is bunq's own identifier. The cached list is filtered
+    # again here, so an account linked while a cached payload was still fresh is
+    # not offered a second time.
+    def unlinked_accounts(accounts)
+      return [] if accounts.empty?
+
+      linked_ids = item.provider_accounts.joins(:account_provider).pluck(:id).map(&:to_s)
+      accounts.reject { |account| linked_ids.include?(account.with_indifferent_access[:id].to_s) }
     end
 
     def upsert_provider_account!(account_id, _account_data)
