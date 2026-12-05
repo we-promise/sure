@@ -23,7 +23,7 @@ require_relative "../family/family_generator"
 #   - Models for items, accounts, and provided concern
 #   - Family::<Name>Connectable, included in Family, for the family's items
 #   - Adapter class with Provider::Configurable (credentials stored globally in settings table)
-#     and declares_connection, without a settings panel
+#     and declares_connection, without a settings panel and off /accounts
 #
 # Key difference from provider:family:
 #   - Credentials stored in `settings` table (global, shared by all families)
@@ -90,15 +90,6 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
       template "global_provided_concern.rb.tt", provided_concern_path
       say "Created Provided concern: #{provided_concern_path}", :green
     end
-
-    # Create Family Connectable concern
-    connectable_concern_path = "app/models/family/#{file_name}_connectable.rb"
-    if File.exist?(connectable_concern_path)
-      say "Connectable concern already exists: #{connectable_concern_path}", :skip
-    else
-      template "global_connectable_concern.rb.tt", connectable_concern_path
-      say "Created Connectable concern: #{connectable_concern_path}", :green
-    end
   end
 
   def create_adapter
@@ -115,9 +106,17 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
   end
 
   # The adapter's declaration names Family's has_many for the items, which
-  # ProviderConnectionStatus and /accounts read.
+  # ProviderConnectionStatus reads, so Family gets it unless both are skipped.
   def update_family_model
-    return if options[:skip_models]
+    return if options[:skip_models] && options[:skip_adapter]
+
+    connectable_concern_path = "app/models/family/#{file_name}_connectable.rb"
+    if File.exist?(connectable_concern_path)
+      say "Connectable concern already exists: #{connectable_concern_path}", :skip
+    else
+      template "global_connectable_concern.rb.tt", connectable_concern_path
+      say "Created Connectable concern: #{connectable_concern_path}", :green
+    end
 
     family_model_path = "app/models/family.rb"
     return unless File.exist?(family_model_path)
@@ -125,7 +124,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
     content = File.read(family_model_path)
     connectable_module = "#{class_name}Connectable"
 
-    if content.include?(connectable_module)
+    if Provider::FamilyGenerator.family_includes?(content, connectable_module)
       say "Family model already includes #{connectable_module}", :skip
     elsif (updated = Provider::FamilyGenerator.include_in_family(content, connectable_module))
       File.write(family_model_path, updated) unless options[:pretend]
@@ -190,6 +189,9 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
     say "     The connection has no family settings panel, like Plaid's. Add \"#{file_name}\" to the"
     say "     providers exempt from a family panel (declared - %w[...]) in"
     say "     test/controllers/settings/providers_controller_test.rb"
+    say "     It is off /accounts too (lists: { accounts_index: nil }), so add it to the"
+    say "     providers exempt from /accounts (- %w[financekit]) in"
+    say "     test/controllers/accounts_controller_test.rb"
     say ""
     say "  5. Configure credentials:"
     say "     Visit /settings/providers (self-hosted mode only)"

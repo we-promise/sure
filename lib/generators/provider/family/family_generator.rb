@@ -210,7 +210,7 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     connectable_module = "#{class_name}Connectable"
 
     # Check if already included
-    if content.include?(connectable_module)
+    if self.class.family_includes?(content, connectable_module)
       say "Family model already includes #{connectable_module}", :skip
     elsif (updated = self.class.include_in_family(content, connectable_module))
       write_file(family_model_path, updated)
@@ -218,6 +218,12 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
     else
       say "Could not find class declaration in Family model, please add manually: include #{connectable_module}", :yellow
     end
+  end
+
+  # True when the Family model's source names connectable_module itself, not only
+  # a longer module ending in it (IndexaCapitalConnectable is not CapitalConnectable).
+  def self.family_includes?(content, connectable_module)
+    content.match?(/\b#{Regexp.escape(connectable_module)}\b/)
   end
 
   # The Family model's source with `include <connectable_module>` on a new line after

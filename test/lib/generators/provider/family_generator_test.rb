@@ -793,6 +793,19 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     end
   end
 
+  # Family already includes EnableBankingConnectable, which is not BankingConnectable.
+  test "includes a concern whose name ends another Family include" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "banking" ]).update_family_model } }
+
+      assert_includes File.read(File.join(dir, path)), "  include BankingConnectable\n"
+    end
+  end
+
   test "reserved item columns exclude family but include family_id" do
     # family is created by t.references :family as family_id, so a field named family is
     # not a collision and must not be rejected.

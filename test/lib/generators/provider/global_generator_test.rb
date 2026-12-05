@@ -35,21 +35,22 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
 
   # Runs the whole generator in dir, against a copy of the app's Family model made
   # on the first run, and returns what it printed.
-  def run_generator(dir, *options)
+  def run_generator(dir, *options, name: "acmeglobal")
     family_path = File.join(dir, "app/models/family.rb")
     FileUtils.mkdir_p(File.dirname(family_path))
     FileUtils.cp(Rails.root.join("app/models/family.rb"), family_path) unless File.exist?(family_path)
-    capture_io { Dir.chdir(dir) { Provider::GlobalGenerator.start([ "acmeglobal", "api_key:string:secret", *options ], destination_root: dir) } }.first
+    capture_io { Dir.chdir(dir) { Provider::GlobalGenerator.start([ name, "api_key:string:secret", *options ], destination_root: dir) } }.first
   end
 
   def generated(dir, path)
     File.read(File.join(dir, path))
   end
 
-  # ProviderConnectionStatus, /accounts and Provider::Metadata read every account
-  # provider from its adapter's declares_connection. Global credentials live in the
-  # instance-wide settings, so, like Plaid, the connection has no family panel.
-  test "the generated adapter declares its connection and metadata without a settings panel" do
+  # ProviderConnectionStatus and Provider::Metadata read every account provider from
+  # its adapter's declares_connection. Global credentials live in the instance-wide
+  # settings, so, like Plaid, the connection has no family panel, and the generator
+  # writes no /accounts section, so the connection stays off /accounts.
+  test "the generated adapter declares its connection and metadata, off /accounts and without a panel" do
     Dir.mktmpdir do |dir|
       run_generator(dir)
       adapter = generated(dir, "app/models/provider/acmeglobal_adapter.rb")
@@ -57,7 +58,8 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
 
       assert declaration, "the generated adapter does not declare its connection"
       assert_includes declaration, %(declares_connection key: "acmeglobal", name: "Acmeglobal",\n)
-      assert_no_match(/panel:|lists:/, declaration)
+      assert_no_match(/panel:/, declaration)
+      assert_includes declaration, "lists: { accounts_index: nil }"
       metadata = eval(declaration[/metadata: (\{.*\})/, 1])
       %i[region kinds maturity logo_text].each { |field| assert metadata[field].present?, "metadata has no #{field}" }
     end
@@ -78,12 +80,32 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     end
   end
 
-  # Without the models there is no concern to include, and Family would fail to load.
-  test "--skip-models leaves Family alone" do
+  # The adapter's declaration names the has_many, so Family gets it whenever the
+  # adapter is written, even with the models skipped.
+  test "--skip-models still gives Family the has_many the adapter declares" do
     Dir.mktmpdir do |dir|
       run_generator(dir, "--skip-models")
 
+      assert_includes generated(dir, "app/models/family.rb"), "  include AcmeglobalConnectable\n"
+      assert_includes generated(dir, "app/models/family/acmeglobal_connectable.rb"), "has_many :acmeglobal_items, dependent: :destroy\n"
+    end
+  end
+
+  test "--skip-models with --skip-adapter leaves Family alone" do
+    Dir.mktmpdir do |dir|
+      run_generator(dir, "--skip-models", "--skip-adapter")
+
       assert_equal Rails.root.join("app/models/family.rb").read, generated(dir, "app/models/family.rb")
+      assert_not File.exist?(File.join(dir, "app/models/family/acmeglobal_connectable.rb"))
+    end
+  end
+
+  # Family already includes IndexaCapitalConnectable, which is not CapitalConnectable.
+  test "includes a concern whose name ends another Family include" do
+    Dir.mktmpdir do |dir|
+      run_generator(dir, name: "capital")
+
+      assert_includes generated(dir, "app/models/family.rb"), "  include CapitalConnectable\n"
     end
   end
 
@@ -97,12 +119,13 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
 
       assert_includes output, "test/controllers/settings/providers_controller_test.rb"
       assert_includes output, %(Add "acmeglobal" to the\n     providers exempt from a family panel)
+      assert_includes output, "test/controllers/accounts_controller_test.rb"
     end
   end
 
   # What the connection lists read, run on the generated code against its own
-  # migrated tables (rolled back with the test): ProviderConnectionStatus and the
-  # /accounts query reach the family's items through the declared association.
+  # migrated tables (rolled back with the test): ProviderConnectionStatus reaches
+  # the family's items through the declared association, and /accounts skips them.
   test "a generated global provider's connection is listed through its declaration" do
     providers = ProviderConnectionStatus::PROVIDERS
     Dir.mktmpdir do |dir|
@@ -131,7 +154,8 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
       family = family_class.find(families(:dylan_family).id)
       item = AcmeglobalItem.create!(family_id: family.id, name: "Acme connection")
 
-      assert_equal [ item ], declaration[:lists][:accounts_index].call(family.public_send(declaration[:association])).to_a
+      assert_nil declaration[:lists][:accounts_index]
+      assert_equal [ item ], family.public_send(declaration[:association]).to_a
       ProviderConnectionStatus.send(:remove_const, :PROVIDERS)
       ProviderConnectionStatus.const_set(:PROVIDERS, [ declaration ])
       assert_equal [ [ "acmeglobal", item.id ] ], ProviderConnectionStatus.for_family(family).map { |status| status.values_at(:provider, :id) }
