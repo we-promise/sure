@@ -9,6 +9,8 @@ class HoldingsController < ApplicationController
     # Every row shows its average cost; load them together, not per row.
     @current_holdings = @account.current_holdings.includes(:security).to_a
     Holding.preload_avg_costs(@current_holdings)
+    ActiveRecord::Associations::Preloader.new(records: [ @account ], associations: { logo_attachment: :blob }).call
+    @current_holdings.each { |holding| holding.association(:account).target = @account }
     @trade_republic_categories = trade_republic_categories_for(@account)
   end
 
@@ -204,6 +206,7 @@ class HoldingsController < ApplicationController
       @holding = Current.family.holdings
                    .joins(:account)
                    .merge(Account.accessible_by(Current.user))
+                   .includes(account: { logo_attachment: :blob })
                    .find(params[:id])
     end
 
