@@ -10,7 +10,7 @@ class CreditCard < ApplicationRecord
   StatementSummary = Data.define(
     :balance, :remaining, :charges, :credits, :payments_applied, :accrued, :adjustments, :statement_gap,
     :due_date, :last_due_date, :next_close, :status, :scheduled_payment,
-    :estimated_interest, :residual_interest, :daily_rate, :minimum
+    :estimated_interest, :residual_interest, :daily_rate, :minimum, :next_due_date, :forecast
   ) do
     # A payment since the close has cleared part, not all, of the statement.
     def partly_paid?
@@ -277,30 +277,38 @@ class CreditCard < ApplicationRecord
   end
 
   # The interest the cycle that opened after `last_close` has accrued through
-  # `as_of`, or through the cycle's own close once that has passed. Each day
-  # charges its balance at the daily rate of the card's basis: a charge counts
-  # from the day it posts, a payment or other credit from the day after, and a
-  # day in credit charges nothing. Each day is charged at the APR in force on
-  # it, so an intro rate's expiry splits the cycle. The days are summed and
-  # rounded once.
+  # `as_of`, what it will have accrued by `accrue_to` (each capped at the
+  # cycle's own close), and the cycle's grace (see cycle_grace; nil for a
+  # cycle with no days yet). Each day charges its balance at the daily
+  # rate of the card's basis: a charge counts from the day it posts, a
+  # payment or other credit from the day after, and a day in credit charges
+  # nothing. Each day is charged at the APR in force on it, so an intro
+  # rate's expiry splits the cycle. The days are summed and rounded once.
   #
   # Nothing accrues when the statement that closed on `last_close`, and the
   # one before it, were each paid in full by their due dates: after a carried
   # statement, issuers charge residual interest for one more cycle. An earlier
   # statement that cannot be read counts as not carried. Until the statement
-  # is paid, the figure shows what the cycle is accruing, which is what it
+  # is paid, the figures show what the cycle is accruing, which is what it
   # costs if the payment misses that date.
+  #
+  # Both read only the entries and balance records up to `as_of`: a payment
+  # dated later has not been made, so it neither waives the interest nor
+  # lowers the balance, and the days after `as_of` keep that day's balance.
   #
   # nil without an APR, when an entry is in another currency, or when the
   # balance records have not been built yet, end before an entry up to the
   # cycle's last day, or are missing behind a printed balance.
-  def cycle_interest_money(last_close:, as_of: Date.current)
+  def cycle_interest(last_close:, as_of:, accrue_to: as_of)
     return nil if apr.blank? || !statement_cycle_configured?
 
     currency = account.currency
     first_day = last_close + 1
-    last_day = [ as_of, close_after(last_close) ].min
-    return Money.new(0, currency) if last_day < first_day
+    cycle_close = close_after(last_close)
+    last_day = [ as_of, cycle_close ].min
+    accrue_last_day = [ accrue_to, cycle_close ].min
+    zero = Money.new(0, currency)
+    return [ zero, zero, nil ] if accrue_last_day < first_day
 
     scoped = account.entries.excluding_pending.excluding_split_parents
     return nil unless all_in_currency?(scoped.where(date: ..last_day), currency)
@@ -308,13 +316,15 @@ class CreditCard < ApplicationRecord
 
     grace = cycle_grace(scoped, last_close, last_day)
     return nil if grace.nil?
-    return Money.new(0, currency) if grace == :grace
+    return [ zero, zero, grace ] if grace == :grace
 
-    rated_balance_days = cycle_rated_balance_days(scoped, first_day, last_day)
+    rated_balance_days = cycle_rated_balance_days(scoped, first_day, last_day, accrue_last_day)
     return nil if rated_balance_days.nil?
 
-    interest = rated_balance_days / 100 / DAY_COUNT_BASES.fetch(day_count_convention)
-    Money.new(interest.round(Money::Currency.new(currency).default_precision || 2), currency)
+    precision = Money::Currency.new(currency).default_precision || 2
+    rated_balance_days.map do |days|
+      Money.new((days / 100 / DAY_COUNT_BASES.fetch(day_count_convention)).round(precision), currency)
+    end + [ grace ]
   end
 
   # One read of the statement cycle for the Overview tab. The view needs the
@@ -332,6 +342,10 @@ class CreditCard < ApplicationRecord
     credits = ledger[:credits]
     remaining = statement_remaining(balance, credits)
     last_due_date = payment_due_date_for(last_close)
+    accrued = accrued_after_bill_settlement(ledger)
+    next_close = next_statement_close_date(as_of: as_of)
+    interest = cycle_interest(last_close: last_close, as_of: as_of, accrue_to: next_close)
+    residual = interest&.last == :residual
 
     StatementSummary.new(
       balance: balance,
@@ -339,21 +353,38 @@ class CreditCard < ApplicationRecord
       charges: ledger[:charges],
       credits: credits,
       payments_applied: payments_applied_to_open_cycle(ledger),
-      accrued: accrued_after_bill_settlement(ledger),
+      accrued: accrued,
       adjustments: ledger[:adjustments],
       statement_gap: ledger[:statement_gap],
       due_date: statement_due_date(last_due_date, remaining, as_of),
       last_due_date: last_due_date,
-      next_close: next_statement_close_date(as_of: as_of),
+      next_close: next_close,
       status: statement_status(balance: balance, remaining: remaining, due_date: last_due_date, as_of: as_of),
       scheduled_payment: next_scheduled_payment(as_of: as_of, viewer: viewer),
-      estimated_interest: cycle_interest_money(last_close: last_close, as_of: as_of),
-      residual_interest: residual_interest?(last_close: last_close, as_of: as_of),
+      estimated_interest: interest&.first,
+      residual_interest: residual,
       daily_rate: daily_rate(on: as_of),
-      minimum: minimum_payment_for(balance, as_of: as_of)
+      minimum: minimum_payment_for(balance, as_of: as_of),
+      next_due_date: payment_due_date_for(next_close),
+      forecast: next_statement_forecast(remaining, accrued, interest&.second)
     )
   ensure
     @statement_lookups = nil
+  end
+
+  # Whether paying the closed bill in full by its due date keeps the open
+  # cycle's purchases free of interest, and so is worth telling the
+  # cardholder: there is an APR above zero on `as_of` or by the next close (an
+  # intro rate can end mid-cycle), something is owed, that bill's due date is
+  # still ahead, and the cycle does not accrue residual interest from an
+  # earlier carried statement however this one is paid. Unknown interest
+  # leaves the residual case unknown too, so no promise.
+  def grace_applies?(summary, as_of:)
+    return false if summary.estimated_interest.nil? || summary.residual_interest
+    return false unless summary.remaining&.positive?
+    return false unless summary.due_date.present? && summary.due_date == summary.last_due_date && summary.due_date >= as_of
+
+    effective_apr(on: as_of)&.positive? || effective_apr(on: summary.next_close)&.positive? || false
   end
 
   # Takes the closed balance when the caller already has it, so the Overview
@@ -501,6 +532,19 @@ class CreditCard < ApplicationRecord
       Money.new([ balance.amount + credits.amount, 0 ].max, balance.currency)
     end
 
+    # What the statement building now will come to if nothing more is charged:
+    # what is still owed on the closed bill, what has been charged since, and
+    # the `interest` the open cycle adds by its close (none without an APR).
+    # nil when any part is unknown.
+    def next_statement_forecast(remaining, accrued, interest)
+      return nil if remaining.nil? || accrued.nil?
+
+      interest = Money.new(0, account.currency) if apr.blank?
+      return nil if interest.nil?
+
+      remaining + accrued + interest
+    end
+
     # Once the closed bill is settled, its due date is no longer the next one
     # the cardholder has to meet. Keep an unpaid bill's date in place even when
     # it has passed, so the Overview still says it is overdue.
@@ -589,14 +633,6 @@ class CreditCard < ApplicationRecord
       scoped.where(date: ..last_day).where("entries.date > ?", latest).exists?
     end
 
-    def residual_interest?(last_close:, as_of:)
-      return false if apr.blank?
-
-      last_day = [ as_of, close_after(last_close) ].min
-      scoped = account.entries.excluding_pending.excluding_split_parents
-      cycle_grace(scoped, last_close, last_day) == :residual
-    end
-
     # Whether the statement that closed on `close` was paid in full by its due
     # date, which is what grace on the next cycle's purchases turns on. Unlike
     # statement_settled?, a payment after the due date does not count. Without
@@ -621,9 +657,11 @@ class CreditCard < ApplicationRecord
     # balance already includes the credits posted that day; on a card they are
     # its inflows, so adding them back gives the balance a payment does not
     # reduce until the next day. A day without a record keeps the last one's
-    # end balance. nil when there are entries, or a printed balance at the
-    # close, but no balance records yet.
-    def cycle_rated_balance_days(scoped, first_day, last_day)
+    # end balance, and so does every day after `last_day` up to `accrue_to`.
+    # Returns the sums through `last_day` and through `accrue_to`. nil when
+    # there are entries, or a printed balance at the close, but no balance
+    # records yet.
+    def cycle_rated_balance_days(scoped, first_day, last_day, accrue_to = last_day)
       records = account.balances
         .where(currency: account.currency, date: first_day..last_day)
         .pluck(:date, :end_balance, :cash_inflows)
@@ -637,14 +675,16 @@ class CreditCard < ApplicationRecord
         # A printed balance is owed, but nothing says how it moved day by day.
         return nil if printed_closing_balance(first_day - 1)&.positive?
 
-        return scoped.where(date: ..last_day).none? ? 0 : nil
+        return scoped.where(date: ..last_day).none? ? [ 0, 0 ] : nil
       end
 
       # The same gap when the records start part-way through the cycle.
       return nil if carried.nil? && !records.key?(first_day) && printed_closing_balance(first_day - 1)&.positive?
 
       carried ||= 0
-      (first_day..last_day).sum do |date|
+      through_last_day = 0
+      through_accrue_to = 0
+      (first_day..accrue_to).each do |date|
         balance = if (record = records[date])
           _, end_balance, inflows = record
           carried = end_balance
@@ -652,8 +692,11 @@ class CreditCard < ApplicationRecord
         else
           [ carried, 0 ].max
         end
-        balance * (effective_apr(on: date) || 0)
+        rated = balance * (effective_apr(on: date) || 0)
+        through_last_day += rated if date <= last_day
+        through_accrue_to += rated
       end
+      [ through_last_day, through_accrue_to ]
     end
 
     def statement_settled?(as_of: Date.current)
