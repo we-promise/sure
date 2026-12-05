@@ -176,7 +176,7 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
 
   test "a scanned receipt's photo is shown on its purchase" do
     scan = receipt_scans(:processing)
-    scan.files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
+    scan.file.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
     purchase = Purchase.create!(family: @user.family, user: @user, source: :receipt, status: :unmatched, receipt_scan: scan)
 
     get purchase_url(purchase)
