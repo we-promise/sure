@@ -82,8 +82,8 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
       kind = one_time_kind(params["one_time"], transaction)
       return kind if error_response?(kind)
 
-      # Same nested path as the web toggle, so the kind is locked against
-      # provider syncs with the rest of the saved attributes.
+      # Same nested path as the web toggle, so the kind is locked with the
+      # other saved attributes and immediate rules see the change.
       entry_attrs[:entryable_attributes] ||= { id: entry.entryable_id }
       entry_attrs[:entryable_attributes][:kind] = kind
     end
@@ -97,9 +97,23 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     return error("no_changes", "Provide at least one field to update.") if no_changes?(entry_attrs, params)
 
     rule_input = entry.rule_input_snapshot
+    ineligible = nil
 
     Entry.transaction do
+      if params.key?("one_time")
+        # A transfer confirmed since the check above sets this leg's kind; read
+        # it again under the row lock so a transfer leg is never overwritten.
+        transaction.lock!
+        ineligible = one_time_kind(params["one_time"], transaction)
+        raise ActiveRecord::Rollback if error_response?(ineligible)
+
+        kind_changed = transaction.kind != entry_attrs[:entryable_attributes][:kind]
+      end
+
       entry.update!(entry_attrs)
+      # Before the tag saves below, which replace the transaction's
+      # saved_changes and would leave the kind and category unlocked.
+      entry.lock_saved_attributes!
 
       if params.key?("tag_ids")
         transaction.tag_ids = tag_ids
@@ -107,9 +121,15 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
         transaction.lock_attr!(:tag_ids)
       end
 
+      # Provider imports reclassify the kind whatever its lock (a transfer
+      # flag becomes funds_movement) unless the entry is user-modified, as the
+      # web toggle marks it.
+      entry.mark_user_modified! if kind_changed
+
       entry.sync_account_later
-      entry.lock_saved_attributes!
     end
+
+    return ineligible if error_response?(ineligible)
 
     entry.apply_immediate_rules_later(changed_from: rule_input)
 
@@ -147,6 +167,13 @@ class Assistant::Function::UpdateTransaction < Assistant::Function
     def one_time_kind(value, transaction)
       unless value == true || value == false
         return error("invalid_one_time", "one_time must be true or false.")
+      end
+
+      if transaction.entry.split_parent?
+        return error(
+          "split_parent",
+          "Split transactions cannot be marked one-time: their totals come from the split parts, which take the kind the transaction has when it is split. Remove the split, mark it one-time, then split it again."
+        )
       end
 
       unless transaction.standard? || transaction.one_time?
