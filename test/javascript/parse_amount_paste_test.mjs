@@ -230,6 +230,39 @@ describe("parseAmountPaste", () => {
     })
   })
 
+  describe("dot-grouped whole amounts in decimal fields", () => {
+    // Two or more dots with no comma can only be grouping when "." is not the
+    // field's decimal separator, so the amount is read whole instead of being
+    // cut at the second dot by the float fallback.
+    const eur = { separator: ",", precision: 2 }
+    const usd = { separator: ".", precision: 2 }
+
+    it('parses "1.234.567" as 1234567', () => {
+      assert.equal(parseAmountPaste("1.234.567", eur), 1234567)
+    })
+
+    it('parses "-€1.234.567" as -1234567', () => {
+      assert.equal(parseAmountPaste("-€1.234.567", eur), -1234567)
+    })
+
+    it("leaves uneven dot groups to the browser instead of truncating them", () => {
+      assert.equal(parseAmountPaste("1.234.56", eur), null)
+      assert.equal(parseAmountPaste("1.23.456", eur), null)
+    })
+
+    it("leaves multi-dot pastes to the browser in dot-decimal fields", () => {
+      assert.equal(parseAmountPaste("1.234.567", usd), null)
+      assert.equal(parseAmountPaste("1.234.56", usd), null)
+    })
+
+    it("handles long multi-dot input with a trailing comma in linear time", () => {
+      const start = performance.now()
+      const result = parseAmountPaste(`1${".".repeat(2000)},00`, eur)
+      assert.equal(result, 1)
+      assert.ok(performance.now() - start < 500)
+    })
+  })
+
   describe("rejects multi-cell pastes rather than joining them", () => {
     it('rejects "100\\t200"', () => {
       assert.equal(parseAmountPaste("100\t200"), null)
