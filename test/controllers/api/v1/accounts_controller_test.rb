@@ -477,6 +477,35 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_not_equal "ZKB", account.institution_name
   end
 
+  test "rejects a blank exclude_from_reports" do
+    account = accounts(:depository)
+
+    [ nil, "" ].each do |value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: { exclude_from_reports: value } },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :unprocessable_entity, "exclude_from_reports=#{value.inspect}"
+      assert_equal "validation_failed", JSON.parse(response.body)["error"]
+    end
+    assert_not account.reload.exclude_from_reports?
+  end
+
+  test "rejects an account param that is not an object with editable fields" do
+    account = accounts(:depository)
+
+    [ "invalid", [ { name: "Main" } ], { balance: 1 } ].each do |value|
+      patch "/api/v1/accounts/#{account.id}",
+            params: { account: value },
+            headers: api_headers(read_write_key),
+            as: :json
+
+      assert_response :bad_request, "account=#{value.inspect}"
+    end
+    assert_not_equal "Main", account.reload.name
+  end
+
   test "ignores fields the endpoint does not edit" do
     account = accounts(:depository)
     original_balance = account.balance

@@ -178,26 +178,43 @@ RSpec.describe 'API V1 Accounts', type: :request do
                   'Setting institution_domain fetches the institution\'s icon unless a logo is uploaded in the same request. ' \
                   'To upload a logo (PNG, JPEG, GIF, WebP or ICO, at most 1 MB), send the request as multipart/form-data with the file in account[logo]. ' \
                   'Edited fields are locked, so a provider sync does not overwrite them. Requires the read_write scope and full access to the account.'
-      consumes 'application/json'
+      consumes 'application/json', 'multipart/form-data'
       produces 'application/json'
 
-      let(:id) { checking_account.id }
+      account_fields = {
+        name: { type: :string },
+        institution_name: { type: :string, nullable: true },
+        institution_domain: { type: :string, nullable: true, description: 'Host of the institution\'s website; a URL is reduced to its host.' },
+        exclude_from_reports: { type: :boolean }
+      }
 
-      parameter name: :body, in: :body, required: true, schema: {
-        type: :object,
-        required: %w[account],
-        properties: {
-          account: {
-            type: :object,
-            properties: {
-              name: { type: :string },
-              institution_name: { type: :string, nullable: true },
-              institution_domain: { type: :string, nullable: true, description: 'Host of the institution\'s website; a URL is reduced to its host.' },
-              exclude_from_reports: { type: :boolean }
+      metadata[:operation][:requestBody] = {
+        required: true,
+        content: {
+          'application/json' => {
+            schema: {
+              type: :object,
+              required: %w[account],
+              properties: {
+                account: { type: :object, properties: account_fields }
+              }
+            }
+          },
+          # Form fields are named individually, which is how Rails reads nested params.
+          'multipart/form-data' => {
+            schema: {
+              type: :object,
+              properties: account_fields.transform_keys { |field| "account[#{field}]" }.merge(
+                'account[logo]' => { type: :string, format: :binary, description: 'PNG, JPEG, GIF, WebP or ICO, at most 1 MB.' }
+              )
             }
           }
         }
       }
+
+      let(:id) { checking_account.id }
+
+      parameter name: :body, in: :body, required: false
 
       let(:body) do
         {

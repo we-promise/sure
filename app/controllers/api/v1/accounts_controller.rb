@@ -5,7 +5,7 @@ class Api::V1::AccountsController < Api::V1::BaseController
 
   # Ensure proper scope authorization for read access
   before_action :ensure_read_scope, only: %i[index show]
-  before_action -> { authorize_scope!(:write) }, only: :update
+  before_action :ensure_write_scope, only: :update
   # The typed readers raise a 422 that the catch-all rescues below would turn
   # into a 500, so they run here.
   before_action :set_search, only: %i[index show]
@@ -31,22 +31,13 @@ class Api::V1::AccountsController < Api::V1::BaseController
   end
 
   def show
-    unless valid_uuid?(params[:id])
-      render json: {
-        error: "not_found",
-        message: "Account not found"
-      }, status: :not_found
-      return
-    end
+    return render_account_not_found unless valid_uuid?(params[:id])
 
     @account = accounts_scope.find(params[:id])
 
     render :show
   rescue ActiveRecord::RecordNotFound
-    render json: {
-      error: "not_found",
-      message: "Account not found"
-    }, status: :not_found
+    render_account_not_found
   rescue => e
     Rails.logger.error "AccountsController#show error: #{e.message}"
     Rails.logger.error e.backtrace.join("\n")
@@ -98,9 +89,13 @@ class Api::V1::AccountsController < Api::V1::BaseController
 
   private
 
+    def ensure_write_scope
+      authorize_scope!(:write)
+    end
+
     def account_update_params
-      @account_update_params ||= params.require(:account).permit(
-        :name, :institution_name, :institution_domain, :exclude_from_reports, :logo
+      @account_update_params ||= params.expect(
+        account: [ :name, :institution_name, :institution_domain, :exclude_from_reports, :logo ]
       )
     end
 
