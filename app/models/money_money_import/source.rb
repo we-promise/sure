@@ -28,7 +28,7 @@ class MoneyMoneyImport::Source
     raise StatementRejected, "source only accepts SELECT statements" unless sql.match?(READ_ONLY_STATEMENT)
 
     stdout, stderr, status = execute(script(sql))
-    raise WrongPassword, failure_message(stderr) unless status.success?
+    raise failure(sql, stderr) unless status.success?
 
     parse_csv(stdout)
   end
@@ -69,6 +69,29 @@ class MoneyMoneyImport::Source
       raise Error, "#{BINARY} is not installed in this environment"
     rescue Timeout::Error
       raise Error, "reading the database timed out after #{TIMEOUT_SECONDS}s"
+    end
+
+    # A wrong passphrase and a statement the database refuses both end as a
+    # nonzero exit, so the message decides which one this was. Only the first is
+    # worth asking the person to retype.
+    def failure(sql, stderr)
+      message = failure_message(stderr)
+      return WrongPassword.new(message) if passphrase_failure?(message)
+
+      DebugLogEntry.capture(
+        category: "import",
+        level: "error",
+        message: "MoneyMoney database query failed: #{message}",
+        source: self.class.name,
+        metadata: { statement: sql.to_s.strip[0, 200], error: message }
+      )
+      StatementRejected.new(message)
+    end
+
+    # What sqlcipher says when the key did not open the database, or when it did
+    # not say anything useful.
+    def passphrase_failure?(message)
+      message.empty? || message.match?(/encrypted|not a database|unable to open database/i)
     end
 
     # sqlcipher's own message; it never echoes the key.
