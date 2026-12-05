@@ -57,12 +57,20 @@ Decided on 2026-12-04.
 - The user isn't asked for a Hijri date. The app finds the first date the user's net zakatable wealth reached nisab, using the dates it already has for each account.
 - Balance history can't be trusted on its own. An account counts as 0 before its first balance row, opening balances default to two years back, and the history can use a future exchange rate (see "Hawl from balance history is unreliable" in [MERGED_FINDINGS.md](MERGED_FINDINGS.md)). The app therefore shows the date it found, and the user confirms or changes it.
 - The app converts that date to Hijri on its own and counts to the Hijri anniversary. A solar year shortchanges the poor ([en/49483](https://www.islamweb.net/en/fatwa/49483/)).
+- The Hijri calendar is Umm al-Qura, from a table of month start dates in the code. Dates outside the table are a gap, not a guess.
 - When the anniversary month has no day 30, the hawl ends on that month's last day, the 29th. This is an app convention, not a fiqh ruling, and it still needs a scholar's confirmation.
 - If net wealth drops below nisab during the year, the hawl breaks and starts again once nisab is reached ([en/151353](https://www.islamweb.net/en/fatwa/151353/), [[AR] 364963](https://www.islamweb.net/ar/fatwa/364963/)).
+- A day the app can't value (no metal price, no exchange rate, an account with no history or an unknown kind) can't prove the hawl, so the start date the app proposes comes after it, and the gap is shown. A start date the user enters is trusted on such days; only a drop below nisab that real data shows is reported.
 - Money gained during the year is paid with the rest on the anniversary: the user pays on everything held that day ([en/49483](https://www.islamweb.net/en/fatwa/49483/), [[AR] 140040](https://www.islamweb.net/ar/fatwa/140040/)).
 - Nisab and wealth are checked on the anniversary, not on the day the user pays. Once the hawl completes, the zakah is a debt ([[AR] 140241](https://www.islamweb.net/ar/fatwa/140241/)), and a late payment never cancels it ([[AR] 288091](https://www.islamweb.net/ar/fatwa/288091/)). A nisab that rises after the anniversary changes nothing.
 - Exception for gold held as gold (`savings_gold`): the zakah owed is 2.5% of the grams. If it is paid late in cash, the value uses the gold price on the payment day, not the anniversary ([[AR] 140241](https://www.islamweb.net/ar/fatwa/140241/), following al-Dardir).
-- If the start date is day 30 and that month has only 29 days in the anniversary year, the anniversary is the last day of the month. This is an app convention, not a fiqh ruling: it never delays the zakah, moves the date by at most one day, and the user can override the date. It still needs a scholar's confirmation.
+
+### Nisab
+
+- Gold and silver prices are the XAU/XAG exchange rates, per troy ounce (divide by 31.1034768 for grams), converted to the family currency, the same currency the net wealth uses.
+- A price may be up to 5 days older than the date (weekends and holidays have none). A price dated after the date is never used.
+- The page never fetches prices; a background import downloads the history. A missing price makes the estimate incomplete, never 0, and there is no manual price.
+- The nisab is the lower of the two values (see Rulings profiles); both values, the one used, and each price's date are shown.
 
 ### Rulings profiles
 
