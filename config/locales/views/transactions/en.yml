@@ -86,7 +86,7 @@ en:
       nip: Tax ID (NIP)
       open_match: Open
       reasons:
-        ai_unavailable: The receipt could not be read because receipt scanning is not set up. Fill in the transaction yourself.
+        ai_unavailable: None of the AI models set up could read this receipt. Fill in the transaction yourself.
         currency_mismatch: The receipt is in a different currency than the account, so it was not matched to a bank transaction.
         duplicate_receipt: Another receipt on this account already records this payment.
         future_date: The date read from the receipt is in the future.
