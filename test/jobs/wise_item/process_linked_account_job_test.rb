@@ -144,6 +144,7 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
         WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
       end
     end
+    assert_equal "linking", DebugLogEntry.order(:created_at).last.metadata["stage"]
   end
 
   test "a sync_later failure after a processing failure is logged for support, not raised" do
@@ -195,6 +196,7 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert_equal "wise", log.provider_key
     assert_equal @gbp.account_provider, log.account_provider
     assert_equal "StandardError", log.metadata["error_class"]
+    assert_equal "processing", log.metadata["stage"]
     assert_equal 1, @gbp.current_account.syncs.count, "recalculated, as on success"
   end
 
@@ -202,6 +204,16 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     WiseAccount::Processor.any_instance.stubs(:process).raises(ActiveRecord::Deadlocked)
 
     assert_no_difference [ "DebugLogEntry.count", -> { @gbp.current_account.syncs.count } ] do
+      assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
+        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+      end
+    end
+  end
+
+  test "retries a deadlock scheduling the recalculation" do
+    Account.any_instance.expects(:sync_later).once.raises(ActiveRecord::Deadlocked)
+
+    assert_no_difference "DebugLogEntry.count" do
       assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
         WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
       end

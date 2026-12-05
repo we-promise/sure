@@ -40,7 +40,7 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
       provider_key: "wise",
       family: wise_account.wise_item&.family,
       account_provider: wise_account.account_provider,
-      metadata: { wise_item_id: wise_account.wise_item_id, wise_account_id: wise_account.id, error_class: e.class.name }
+      metadata: { wise_item_id: wise_account.wise_item_id, wise_account_id: wise_account.id, stage: stage, error_class: e.class.name }
     )
     recalculate(wise_account, account) if stage == :processing
   else
@@ -51,6 +51,8 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
 
     def recalculate(wise_account, account)
       account.sync_later
+    rescue ActiveRecord::Deadlocked
+      raise # retried (ApplicationJob)
     rescue => e
       Rails.logger.error("#{self.class.name} - Failed to schedule sync for account #{account.id}: #{e.class} - #{e.message}")
       DebugLogEntry.capture(
