@@ -5,6 +5,11 @@
 # manual price on the same day beats the provider's), USD prices are converted
 # with the stored USD rate for that day, and the nisab is grams x price for the
 # profile's metal, or the lower of gold and silver when the profile says so.
+#
+# Nothing is ever priced from the future: a day before the first stored price,
+# or before the first USD exchange rate, has no point, so the result shows
+# "calculation pending" instead of borrowing a later price. A price older than
+# STALE_AFTER_DAYS on the day it is used is flagged as stale.
 class Zakat::NisabSeries
   STALE_AFTER_DAYS = 7
   PROVIDER_CURRENCY = "USD".freeze
@@ -86,7 +91,9 @@ class Zakat::NisabSeries
           current = dates[pointer]
           pointer += 1
         end
-        priced_on = current || dates.first
+        next unless current # no price on or before this day: never look ahead
+
+        priced_on = current
         price, source = quotes.fetch(priced_on)
         series[day] = { price: price, source: source, priced_on: priced_on }
       end
@@ -131,8 +138,8 @@ class Zakat::NisabSeries
         .map { |date, rate| [ date, BigDecimal(rate.to_s) ] }
     end
 
+    # The latest rate on or before the date; a later rate is never used.
     def rate_on(rates, date)
-      before = rates.reverse.find { |d, _| d <= date }
-      (before || rates.first)&.last
+      rates.reverse.find { |d, _| d <= date }&.last
     end
 end

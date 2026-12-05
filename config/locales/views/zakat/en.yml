@@ -79,6 +79,9 @@ en:
         saved: Account treatment saved
         reset: Account back to the automatic treatment
     metal_prices:
+      refresh:
+        queued: Refreshing gold and silver prices. Reload in a moment.
+        fresh: Prices are already current.
       create:
         saved: Price saved
       destroy:
@@ -158,6 +161,13 @@ en:
         other: "%{count} days left"
       meter_label: Zakatable wealth against the nisab
       meter_text: "%{percent}% of the nisab"
+      nisab_ratio: "%{percent}% of the nisab"
+      nisab_multiple: "%{multiple}× the nisab"
+      nisab_pending: Nisab pending
+      pending: Calculation pending
+      hawl_progress: Hawl progress
+      hawl_days: "Day %{elapsed} of %{total}"
+      hawl_complete: Hawl complete
       of_nisab: "%{percent}% of nisab"
       of_nisab_short: of the nisab
       default_profile: "Default profile — choose your madhab in Settings"
@@ -238,7 +248,7 @@ en:
         save: Save
     monthly:
       title: Month by month
-      subtitle: Your zakatable wealth at the end of each month, the nisab that day, and the zakat it would carry.
+      subtitle: "Your zakatable wealth at the end of each month, the nisab that day, and the zakat that wealth would carry if a hawl completed then. These are estimates, not monthly amounts owed: zakat is due once a year, so do not add them up."
       month: Month
       wealth: Wealth
       nisab: Nisab
@@ -252,13 +262,37 @@ en:
       paid: Paid
       outstanding: Still owed
     prices:
-      title: Nisab and prices
+      title: Gold, silver and the nisab
+      as_of: "Prices for %{date}"
+      refresh: Refresh prices
       basis: Basis
       weight: Weight
       grams: "%{grams} g of %{metal}"
       per_gram: Price per gram
+      per_gram_of: "%{metal} per gram"
+      nisab_of: "Nisab in %{metal}"
+      applied: applied
+      applied_nisab: Applied nisab
+      not_counted: not used by this profile
       source: Source
-      missing: No price yet. Prices are fetched daily; you can add one by hand.
+      priced_on: Price date
+      last_updated: Last updated
+      converted: " (from %{from})"
+      details: How the nisab is calculated
+      formula: "%{grams} g × %{price} per gram = %{nisab}"
+      ounce_conversion: "Source price %{price} per troy ounce ÷ 31.1034768 g = %{per_gram} per gram"
+      purity: "Entered for %{percent} pure metal; converted to the price of pure metal."
+      observed_at: "Provider timestamp: %{time}"
+      policy: "Each day uses the latest price on or before it, never a later one. A price more than %{days} days older than the day it values is marked stale. With no price at all, the calculation stays pending; it is never treated as zero."
+      stale: "This price is %{days} days old. Refresh prices or enter today’s price by hand."
+      pending: No price on or before this date yet.
+      pending_short: Pending
+      missing: No gold or silver price on or before this date yet, so the calculation is pending. Prices are fetched in the background; you can also enter one by hand.
+      kinds:
+        live: Live
+        cached: Cached
+        historical: Historical
+        manual: Manual
       manual: Enter a price by hand
       manual_help: "In %{currency}. A price you enter wins over the fetched price for that day."
       sources:

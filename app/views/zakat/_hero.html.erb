@@ -2,8 +2,12 @@
     here is read from the backend result; nothing is calculated in the view
     beyond formatting and the progress ratio. %>
 <% hawl = result.last_completed_hawl || result.current_hawl %>
+<% hawl_is_current = hawl.present? && result.last_completed_hawl.nil? %>
 <% nisab_value = result.nisab&.value.to_d %>
-<% percent = nisab_value.positive? ? (result.zakatable_wealth.to_d / nisab_value * 100).round : 0 %>
+<%# The ring stops at 100%; the number below it is the real ratio (300% = 3x the nisab). %>
+<% percent = nisab_value.positive? ? (result.zakatable_wealth.to_d / nisab_value * 100).round : nil %>
+<% hawl_days = hawl ? [ (hawl.due_on - hawl.started_on).to_i, 1 ].max : nil %>
+<% hawl_elapsed = hawl ? [ [ (result.as_of - hawl.started_on).to_i, 0 ].max, hawl_days ].min : nil %>
 <%= render DS::Card.new(class: "gap-5") do %>
   <div class="flex flex-col @3xl:flex-row gap-6 @3xl:items-center">
     <div class="flex-1 min-w-0 space-y-4">
@@ -20,7 +24,11 @@
 
       <div>
         <p class="text-sm text-secondary"><%= t("zakat.hero.label.#{result.status}") %></p>
-        <p class="text-3xl font-semibold text-primary tabular-nums privacy-sensitive mt-1"><%= zakat_money(result.headline_amount, result.currency) %></p>
+        <% if result.status == :no_prices %>
+          <p class="text-3xl font-semibold text-primary mt-1"><%= t("zakat.hero.pending") %></p>
+        <% else %>
+          <p class="text-3xl font-semibold text-primary tabular-nums privacy-sensitive mt-1"><%= zakat_money(result.headline_amount, result.currency) %></p>
+        <% end %>
         <p class="text-sm text-secondary mt-2 max-w-xl">
           <%= t("zakat.hero.explain.#{result.status}",
                 rate: number_to_percentage(result.rate * 100, precision: 3, strip_insignificant_zeros: true),
@@ -38,10 +46,18 @@
     </div>
 
     <div class="shrink-0 flex flex-col items-center gap-1">
-      <%= render DS::ProgressRing.new(percent: percent, size: 96, stroke_width: 8,
-                                      tone: (percent >= 100 ? :success : :neutral),
-                                      label: t("zakat.hero.meter_text", percent: percent)) %>
-      <span class="text-xs text-secondary"><%= t("zakat.hero.of_nisab_short") %></span>
+      <% if percent %>
+        <%= render DS::ProgressRing.new(percent: [ percent, 100 ].min, size: 96, stroke_width: 8,
+                                        tone: (percent >= 100 ? :success : :neutral),
+                                        label: t("zakat.hero.meter_text", percent: percent)) %>
+        <span class="text-sm font-medium text-primary tabular-nums privacy-sensitive"><%= t("zakat.hero.nisab_ratio", percent: number_with_delimiter(percent)) %></span>
+        <% if percent >= 200 %>
+          <span class="text-xs text-secondary tabular-nums privacy-sensitive"><%= t("zakat.hero.nisab_multiple", multiple: number_with_precision(percent / 100.0, precision: 1, strip_insignificant_zeros: true)) %></span>
+        <% end %>
+      <% else %>
+        <%= render DS::ProgressRing.new(percent: 0, size: 96, stroke_width: 8, tone: :neutral, label: t("zakat.hero.pending")) %>
+        <span class="text-xs text-secondary"><%= t("zakat.hero.nisab_pending") %></span>
+      <% end %>
     </div>
   </div>
 
@@ -67,11 +83,24 @@
       <dd class="font-medium text-primary mt-1"><%= hawl ? format_date(hawl.due_on, :long) : "—" %></dd>
       <dd class="text-xs text-secondary">
         <%= zakat_hijri(hawl&.due_on) %>
-        <% if result.days_until_due&.positive? %>
+        <% if hawl_is_current && result.days_until_due&.positive? %>
           · <%= t("zakat.hero.days_left", count: result.days_until_due) %>
         <% end %>
       </dd>
     </div>
   </dl>
+
+  <% if hawl %>
+    <div class="space-y-1">
+      <div class="flex items-center justify-between text-xs">
+        <span class="text-secondary"><%= t("zakat.hero.hawl_progress") %></span>
+        <span class="text-primary tabular-nums"><%= hawl_is_current ? t("zakat.hero.hawl_days", elapsed: hawl_elapsed, total: hawl_days) : t("zakat.hero.hawl_complete") %></span>
+      </div>
+      <div class="h-1.5 w-full rounded-full bg-surface-inset overflow-hidden" role="progressbar" aria-label="<%= t("zakat.hero.hawl_progress") %>"
+           aria-valuemin="0" aria-valuemax="<%= hawl_days %>" aria-valuenow="<%= hawl_is_current ? hawl_elapsed : hawl_days %>">
+        <div class="h-full rounded-full bg-inverse" style="width: <%= hawl_is_current ? (hawl_elapsed * 100.0 / hawl_days).round(1) : 100 %>%"></div>
+      </div>
+    </div>
+  <% end %>
   <p class="text-xs text-secondary"><%= t("zakat.hero.as_of", date: format_date(result.as_of, :long)) %></p>
 <% end %>

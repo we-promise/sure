@@ -20,6 +20,12 @@ module ZakatHelper
     STATUS_TONES.fetch(status.to_sym, :neutral)
   end
 
+  PRICE_KIND_TONES = { live: :success, cached: :warning, historical: :info, manual: :neutral }.freeze
+
+  def zakat_price_kind_tone(kind)
+    PRICE_KIND_TONES.fetch(kind&.to_sym, :neutral)
+  end
+
   def zakat_percent(fraction)
     number_to_percentage(fraction.to_d * 100, precision: 0, strip_insignificant_zeros: true)
   end

@@ -19,8 +19,8 @@ class ZakatMetalPrice < ApplicationRecord
   end
 
   # Daily price series for a metal over [start_date, end_date], carrying the
-  # last known price forward (and back-filling the first days from the earliest
-  # price after start). Returns { date => PriceQuote }, where a quote records
+  # last known price forward. Days before the first price have no quote: a
+  # price is never taken from after the day it values. Returns { date => PriceQuote }, where a quote records
   # which stored row priced that day so receipts can show source and age.
   PriceQuote = Data.define(:date, :price_per_gram, :currency, :source, :priced_on) do
     def stale_days = (date - priced_on).to_i.abs
@@ -38,7 +38,6 @@ class ZakatMetalPrice < ApplicationRecord
     return {} if by_date.empty?
 
     dates = by_date.keys.sort
-    earliest = dates.first
     series = {}
     pointer = 0
     current = nil
@@ -48,7 +47,9 @@ class ZakatMetalPrice < ApplicationRecord
         current = dates[pointer]
         pointer += 1
       end
-      priced_on = current || earliest
+      next unless current
+
+      priced_on = current
       price, source = by_date.fetch(priced_on)
       series[day] = PriceQuote.new(date: day, price_per_gram: price, currency: currency, source: source, priced_on: priced_on)
     end

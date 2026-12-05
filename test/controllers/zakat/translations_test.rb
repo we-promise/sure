@@ -17,6 +17,11 @@ class Zakat::TranslationsTest < ActionDispatch::IntegrationTest
     [ zakat_url, lens_zakat_url, rules_zakat_url, zakat_settings_url, zakat_settings_url(onboarding: true), zakat_metal_prices_url ].each do |url|
       get url
 
+      if url == zakat_metal_prices_url
+        assert_redirected_to zakat_settings_path
+        follow_redirect!
+      end
+
       assert_response :success, url
       assert_no_match(/translation[ _]missing/, response.body, url)
     end

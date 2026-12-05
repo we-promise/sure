@@ -14,6 +14,40 @@
 # - The password comes from ZAKAT_QA_PASSWORD; if it is not set a random one
 #   is generated and printed once. No password is stored in the code.
 namespace :zakat do
+  # Live smoke test of the two price providers (network). Writes nothing; the
+  # automated suite stubs these calls and never reaches the network.
+  desc "Check the live gold/silver price providers (gold-api.com, Frankfurter) and print what they return"
+  task prices_smoke: :environment do
+    ok = true
+    gold_api = Provider::GoldApi.new
+    { "XAU" => "gold", "XAG" => "silver" }.each do |symbol, metal|
+      response = gold_api.fetch_spot(symbol: symbol)
+      if response.success?
+        q = response.data
+        per_gram = (q.price_per_ounce / Zakat::Profile::TROY_OUNCE_GRAMS).round(4)
+        puts "gold-api    #{metal.ljust(6)} #{q.symbol} #{q.currency} #{q.price_per_ounce}/troy oz = #{per_gram}/g  updatedAt=#{q.updated_at&.iso8601} max-age=#{q.max_age.inspect}"
+      else
+        ok = false
+        puts "gold-api    #{metal.ljust(6)} FAILED #{response.error&.failure_code}: #{response.error&.message}"
+      end
+    end
+
+    frankfurter = Provider::Frankfurter.new
+    { "XAU" => "gold", "XAG" => "silver" }.each do |symbol, metal|
+      response = frankfurter.fetch_exchange_rates(from: symbol, to: "USD", start_date: Date.current - 7, end_date: Date.current)
+      if response.success? && response.data.any?
+        last = response.data.last
+        puts "frankfurter #{metal.ljust(6)} #{response.data.size} days, #{last.date} #{symbol}->USD #{last.rate}/troy oz = #{(BigDecimal(last.rate.to_s) / Zakat::Profile::TROY_OUNCE_GRAMS).round(4)}/g"
+      else
+        ok = false
+        puts "frankfurter #{metal.ljust(6)} FAILED #{response.error&.message || "no data"}"
+      end
+    end
+
+    abort "zakat:prices_smoke FAILED" unless ok
+    puts "zakat:prices_smoke OK"
+  end
+
   desc "Create or refresh the isolated zakat QA demo (synthetic families and users). Uses ZAKAT_QA_PASSWORD or prints a generated one."
   task qa_demo: :environment do
     abort "zakat:qa_demo refuses to run in production." if Rails.env.production?
@@ -35,7 +69,7 @@ class ZakatQaDemo
   QA_TAG = "[Zakat QA]".freeze
   AS_OF = Date.new(2026, 12, 1)
   HISTORY_FROM = Date.new(2025, 6, 1) # more than one lunar year before AS_OF
-  PRICES_FROM = Date.new(2024, 1, 1)
+  PRICES_FROM = Date.new(2024, 1, 1)  # fixed family prices every day from here to AS_OF
   GOLD_PER_GRAM = BigDecimal("100")   # synthetic: 85 g gold nisab = 8,500
   SILVER_PER_GRAM = BigDecimal("1")   # synthetic: 595 g silver nisab = 595
 
@@ -125,11 +159,21 @@ class ZakatQaDemo
       user
     end
 
+    # One family price per day from PRICES_FROM to AS_OF. Each day takes the
+    # latest price on or before it and a family price wins on its own date, so
+    # live or reference provider prices can never change the QA results. The
+    # upsert keeps re-runs from adding rows.
     def metal_prices!(family)
-      { "gold" => GOLD_PER_GRAM, "silver" => SILVER_PER_GRAM }.each do |metal, price|
-        ZakatMetalPrice.find_or_initialize_by(family: family, metal: metal, currency: "USD", date: PRICES_FROM)
-          .update!(price_per_gram: price, source: ZakatMetalPrice::MANUAL_SOURCE)
+      now = Time.current
+      rows = { "gold" => GOLD_PER_GRAM, "silver" => SILVER_PER_GRAM }.flat_map do |metal, price|
+        (PRICES_FROM..AS_OF).map do |date|
+          { family_id: family.id, metal: metal, currency: "USD", date: date, price_per_gram: price,
+            source: ZakatMetalPrice::MANUAL_SOURCE, original_price: price, original_unit: "gram", purity: 1,
+            fetched_at: now, created_at: now, updated_at: now }
+        end
       end
+      ZakatMetalPrice.upsert_all(rows, unique_by: :index_zakat_metal_prices_manual_unique,
+                                       update_only: %i[price_per_gram source original_price original_unit purity])
     end
 
     def cash_account!(user, name, amount)

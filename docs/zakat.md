@@ -61,9 +61,12 @@ metal prices (Frankfurter, gold-api, manual) ─► daily nisab N(d)
    - debts are deducted as the madhab says.
 
    W(d) = Σ max(value, 0) × weight × ownership − debt deductions.
-4. **Nisab.** The nisab is 85 g of gold or 595 g of silver (87.48 g / 612.36 g
-   for Hanafis), or the lower of the two. It is priced daily. A price older
-   than 7 days is flagged as stale.
+4. **Nisab.** The weight and the metal come from the profile (and the user's
+   overrides in Settings): 85 g of gold or 595 g of silver by default, 87.48 g
+   / 612.36 g for Hanafis, and gold, silver, or the lower of the two as the
+   profile says. Gold nisab = gold price per gram × gold grams; silver nisab =
+   silver price per gram × silver grams. It is priced daily from the latest
+   price on or before each day (see "Gold and silver prices" below).
 5. **Hawl.** `Zakat::HawlDetector` walks the days.
    - A hawl starts the day wealth reaches the nisab and completes on the same
      Hijri date a year later (354–355 days), or 365 days on a solar year at
@@ -108,19 +111,67 @@ moved, and which import or edited entries moved them.
 that every rule has text in both languages and at least one source, and that
 every profile answers every topic with a known option.
 
-## External data
+## Gold and silver prices
 
-| Source | Use | Key |
-|---|---|---|
-| Frankfurter v2 (already Sure's default FX provider) | Daily XAU and XAG reference prices since 1999, in any currency; price per gram = price per troy ounce ÷ 31.1034768 | none |
-| gold-api.com | Today's live spot price, when Frankfurter has not published yet | none; `GOLD_API_URL` overrides the host |
-| Manual entry | A price per gram or per ounce, at any purity (21K = 21/24 pure); it overrides the fetched price for that day | n/a |
+| Source | Use | Key | Stored as |
+|---|---|---|---|
+| gold-api.com (`/price/XAU`, `/price/XAG`) | Live spot price for today, refreshed every 5 minutes | none; `GOLD_API_URL` overrides the host | `source = gold_api` |
+| Frankfurter v2 (`/v2/rates?base=XAU&quotes=USD`), already Sure's default FX provider | Daily reference price for every past day (hawl window, monthly figures, past years), daily since 1999 | none; `FRANKFURTER_URL` | `source = frankfurter` |
+| Manual entry | A price per gram or per troy ounce at a purity (21K = 21/24 pure), for one date | n/a | `source = manual`, `family_id` set |
 
-`ZakatMetalPricesSyncJob` runs daily at 06:30 (registered at Sidekiq startup by
-`config/initializers/zakat.rb`, so `config/schedule.yml` is unchanged) for USD
-and for every family currency in use. The first visit, and the first save of
-settings, backfill the history in the background. USD rows are converted with
-Sure's stored exchange rates when a family uses another currency.
+**Units.** Both providers quote one troy ounce of pure metal in the requested
+currency (Frankfurter's `XAU→USD 3,643.10` is dollars per ounce, not ounces
+per dollar). Price per gram = price per troy ounce ÷ 31.1034768, kept to six
+decimals with BigDecimal; amounts are rounded to cents only where they are
+shown or compared with a balance.
+
+**Traceability.** Every row of `zakat_metal_prices` keeps the metal, the date
+it prices, the price per gram, the price as the source gave it
+(`original_price`, `original_unit`), the currency, the source, the purity
+(manual prices), the provider timestamp (`provider_observed_at`, gold-api's
+`updatedAt`) and when Sure fetched or saved it (`fetched_at`).
+
+**Live and reference prices stay apart.** A live quote is written for today
+only and replaces only an earlier live quote. When the reference price for a
+day is published it replaces that day's live quote; a live quote never
+replaces a reference price, and syncs never touch a family's manual prices.
+
+**Refreshing.** Pages never call a provider; they read stored rows.
+- `ZakatLiveMetalPricesJob` runs every 5 minutes (`ZAKAT_LIVE_PRICES_CRON`);
+  `ZakatMetalPricesSyncJob` refreshes recent reference days daily at 06:30.
+  Both are registered at Sidekiq startup by `config/initializers/zakat.rb`, so
+  `config/schedule.yml` is unchanged.
+- A refresh is skipped while the last one is fresh: a Redis key lives for the
+  provider's `Cache-Control: max-age` and at least 60 seconds. "Refresh prices"
+  on the page enqueues at most one refresh a minute.
+- Runs never overlap (Postgres advisory lock). Requests time out after 10 s
+  (5 s to connect) and are retried at most twice with exponential backoff on
+  429, 5xx and dropped connections; a failure is logged and the stored prices
+  stay in use.
+- The first visit in a currency, and the first save of settings, backfill the
+  look-back window (up to three years and a month) once, guarded in Redis.
+- Only the metal symbol and currency are sent to a provider. No balance,
+  account or user data leaves Sure.
+
+**Currencies.** Prices are fetched in the family's currency where the provider
+supports it. Otherwise USD prices are converted with Sure's stored USD rate
+dated on or before the price day; a later rate is never used.
+
+**Missing and stale prices.**
+1. Each day uses the latest price on or before it, never a later one.
+2. The page shows the price date and source, and whether it is live, cached
+   (live but not refreshed in 15 minutes), historical or manual.
+3. A price more than 7 days older than the day it values is marked stale, with
+   a warning.
+4. A price can be entered by hand with its date, unit, currency and purity.
+5. With no price on or before the date, the result is "Calculation pending",
+   never zero, and a background fetch is requested.
+
+**QA demo prices** are fixed family prices for every day from 2024-01-01 to
+2026-12-01, so live and reference prices cannot change the QA results.
+
+`bin/rails zakat:prices_smoke` calls both providers for real and prints what
+they return; it writes nothing. The automated tests stub every provider call.
 
 We looked at these sources and did not use them:
 
@@ -204,8 +255,8 @@ should go to a scholar. The page says this on every screen.
 | Engine | `app/models/zakat/{dataset,daily_balances,account_treatment,nisab_series,hawl_detector,calculator,result,line_item,payment_ledger,fx,hijri}.rb` |
 | In kind | `app/models/zakat/{crops,livestock,in_kind}.rb` |
 | Lens, what-if, changes | `app/models/zakat/{lens,scenario,change_tracker}.rb` |
-| Prices | `app/models/provider/gold_api.rb`, `app/models/zakat/metal_price_sync.rb`, `app/jobs/zakat_metal_prices_sync_job.rb` |
-| Storage | `db/migrate/20261204120000_create_zakat_tables.rb`, `app/models/zakat_*.rb` |
+| Prices | `app/models/provider/gold_api.rb`, `app/models/zakat/{metal_price_sync,price_board,nisab_series}.rb`, `app/jobs/zakat_{metal_prices_sync,live_metal_prices}_job.rb`, `app/views/zakat/_prices.html.erb` |
+| Storage | `db/migrate/2026120*_*zakat*.rb`, `app/models/zakat_*.rb` |
 | Web | `app/controllers/zakat_controller.rb`, `app/controllers/zakat/*`, `app/views/zakat/*`, `app/helpers/zakat_helper.rb`, `app/javascript/controllers/zakat_*` |
 | API and assistant | `app/controllers/api/v1/zakat_controller.rb`, `app/models/assistant/function/*zakat*` |
 | Tests | `test/models/zakat/*`, `test/controllers/zakat*`, `test/controllers/api/v1/zakat_controller_test.rb`, `test/models/assistant/function/zakat_tools_test.rb`, `spec/requests/api/v1/zakat_spec.rb` |

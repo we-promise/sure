@@ -28,7 +28,7 @@ class Zakat::SettingsController < Zakat::BaseController
     @profile_record.onboarded_at ||= Time.current
 
     if save_profile(@profile_record)
-      ZakatMetalPricesSyncJob.perform_later(Current.family.primary_currency_code, backfill: true) if first_time
+      ZakatMetalPricesSyncJob.request_backfill(Current.family.primary_currency_code) if first_time
       redirect_to zakat_path, notice: t(".saved")
     else
       redirect_to zakat_settings_path, alert: @profile_record.errors.full_messages.to_sentence

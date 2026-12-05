@@ -278,7 +278,8 @@ class Zakat::Calculator
           wealth: round(wealth),
           nisab: n && round(n),
           above_nisab: n ? wealth >= n : nil,
-          zakat_if_due: n && wealth >= n ? round(wealth * profile.rate) : 0,
+          # nil when there is no price for that day: unknown, not zero.
+          zakat_if_due: n.nil? ? nil : (wealth >= n ? round(wealth * profile.rate) : 0),
           paid: round(dataset.payment_ledger.total_between(month_end.beginning_of_month, month_end))
         }
       end

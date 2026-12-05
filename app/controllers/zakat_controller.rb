@@ -17,6 +17,8 @@ class ZakatController < ApplicationController
       format.html do
         @change = Zakat::ChangeTracker.new(user: Current.user, result: @result).track!
         @in_kind = Zakat::InKind.new(user: Current.user, profile: @profile, as_of: @dataset.as_of)
+        @price_board = Zakat::PriceBoard.new(family: Current.family, profile: @profile, nisab_series: @dataset.nisab_for(@profile),
+                                             as_of: @dataset.as_of, currency: @dataset.currency, applied_nisab: @result.nisab)
         @breadcrumbs = [ [ t("zakat.show.title"), nil ] ]
       end
       format.json { render json: @result.as_json.merge(in_kind: Zakat::InKind.new(user: Current.user, profile: @profile, as_of: @dataset.as_of).as_json) }
@@ -51,13 +53,11 @@ class ZakatController < ApplicationController
       date && date <= Date.current ? date : Date.current
     end
 
-    # Prices are fetched in the background; the page shows a "fetching prices"
-    # state and the next visit has them.
+    # Prices are fetched in the background; the page shows "calculation
+    # pending" and the next visit has them. A Redis guard (not Rails.cache,
+    # which is a null store in development) enqueues at most one backfill per
+    # currency every few minutes.
     def request_metal_prices
-      key = "zakat_metal_backfill:#{@dataset.currency}"
-      return if Rails.cache.read(key)
-
-      Rails.cache.write(key, true, expires_in: 10.minutes)
-      ZakatMetalPricesSyncJob.perform_later(@dataset.currency, backfill: true)
+      ZakatMetalPricesSyncJob.request_backfill(@dataset.currency)
     end
 end

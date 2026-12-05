@@ -20,7 +20,7 @@
       </div>
       <div class="space-y-4">
         <%= render "zakat/payments", result: @result, dataset: @dataset %>
-        <%= render "zakat/prices", result: @result, profile: @profile %>
+        <%= render "zakat/prices", result: @result, profile: @profile, board: @price_board %>
         <%= render "zakat/in_kind", in_kind: @in_kind, currency: @result.currency %>
       </div>
     </div>
