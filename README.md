@@ -120,6 +120,8 @@ Render expects each button target branch to have a `render.yaml` at the reposito
 
 [![Deploy on Hostim](https://hostim.dev/img/deploy-button.svg)](https://console.hostim.dev/dashboard?preview=1&modal=1&template=sure)
 
+[![Deploy on Appdonia](https://appdonia.com/images/badges/deploy-on-appdonia.svg)](https://appdonia.com/self-host/sure)
+
 ## License and Trademarks
 
 Maybe and Sure are both distributed under
