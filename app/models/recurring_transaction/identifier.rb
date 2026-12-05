@@ -372,27 +372,42 @@ class RecurringTransaction
       # PriceChangeDetector), and so is the due day once the user has pinned
       # the schedule.
       def update_claimed_series(recurring, pattern)
+        entries = pattern[:entries]
+        completed = false
+        unless recurring.ends_never?
+          # A later charge with the same identity is not another installment.
+          schedule = recurring.schedule
+          completed = schedule.first_occurrence_after(recurring.last_occurrence_date).nil?
+          entries = entries.select { |entry| schedule.matches_day?(entry.date) }
+        end
+        return if entries.empty?
+
+        amounts = entries.map(&:amount)
+        # Older payments leaving the lookback must not reduce a completed plan’s count.
+        last_occurrence_date = completed ? recurring.last_occurrence_date : entries.max_by(&:date).date
+        occurrence_count = completed ? recurring.occurrence_count : entries.size
+        expected_day = calculate_expected_day(entries.map { |entry| entry.date.day })
         claimed_series_ids << recurring.id
         # A detected day shift lands before the date math, so the persisted
         # next_expected_date agrees with the regenerated occurrences instead
         # of keeping the old day for a cycle.
-        recurring.last_occurrence_date = pattern[:last_occurrence_date]
+        recurring.last_occurrence_date = last_occurrence_date
         unless recurring.schedule_pinned?
-          recurring.expected_day_of_month = pattern[:expected_day_of_month]
-          sync_monthly_rule_day(recurring, pattern[:expected_day_of_month])
+          recurring.expected_day_of_month = expected_day
+          sync_monthly_rule_day(recurring, expected_day)
         end
 
         recurring.update!(
-          last_occurrence_date: pattern[:last_occurrence_date],
-          next_expected_date: recurring.calculate_next_expected_date(pattern[:last_occurrence_date]),
-          occurrence_count: pattern[:occurrence_count],
-          expected_amount_min: pattern[:expected_amount_min],
-          expected_amount_max: pattern[:expected_amount_max],
-          expected_amount_avg: pattern[:expected_amount_avg]
+          last_occurrence_date: last_occurrence_date,
+          next_expected_date: recurring.calculate_next_expected_date(last_occurrence_date),
+          occurrence_count: occurrence_count,
+          expected_amount_min: amounts.min,
+          expected_amount_max: amounts.max,
+          expected_amount_avg: amounts.sum / amounts.size
         )
 
         if fillable_category?(recurring)
-          classification = Classifier.classify(name: pattern[:name] || pattern[:entries].first.name, entries: pattern[:entries])
+          classification = Classifier.classify(name: pattern[:name] || entries.first.name, entries: entries)
           fill_blank_category(recurring, classification.category_id)
         end
       end
