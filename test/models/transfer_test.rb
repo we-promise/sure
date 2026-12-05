@@ -440,6 +440,19 @@ class TransferTest < ActiveSupport::TestCase
     assert transfer.has_fees?
   end
 
+  private
+
+    def with_relinking_linkers(names)
+      previous = Transfer.send(:remove_const, :RELINKING_LINKER_NAMES)
+      Transfer.const_set(:RELINKING_LINKER_NAMES, names.freeze)
+      yield
+    ensure
+      Transfer.send(:remove_const, :RELINKING_LINKER_NAMES)
+      Transfer.const_set(:RELINKING_LINKER_NAMES, previous)
+    end
+
+    public
+
   test "has_destination_fee? returns true when destination fee present" do
     transfer = transfers(:one)
     entry = accounts(:credit_card).entries.create!(name: "Fee", date: Date.current, amount: 5, currency: "USD", entryable: Transaction.new(kind: "standard"))
@@ -459,6 +472,25 @@ class TransferTest < ActiveSupport::TestCase
     entry2 = accounts(:credit_card).entries.create!(name: "Fee", date: Date.current, amount: 2, currency: "USD", entryable: Transaction.new(kind: "standard"))
     transfer.fee_transactions << entry1.entryable << entry2.entryable
     assert_equal 5, transfer.total_fee
+  end
+
+  # A link a provider's sync makes again on its own is rejected instead of being
+  # destroyed, so removing it sticks.
+  test "a transfer is rejected instead of destroyed when a listed provider relinks it" do
+    assert_includes Transfer::RELINKING_LINKER_NAMES, "WiseItem::InterbalanceLinker"
+    assert_equal [ WiseItem::InterbalanceLinker ], Transfer.relinking_linkers
+  end
+
+  # The list holds names, so a process that never loaded the linker class still
+  # answers correctly instead of destroying a link the next sync recreates.
+  test "a linker name the process has not loaded is resolved when asked" do
+    with_relinking_linkers(%w[NotLoadedYet::Linker WiseItem::InterbalanceLinker]) do
+      assert_equal [ WiseItem::InterbalanceLinker ], Transfer.relinking_linkers
+    end
+  end
+
+  test "a transfer no listed provider relinks is destroyed as before" do
+    assert_not transfers(:one).relinked_by_provider_sync?
   end
 
   test "with_edit_lock raises Removed for a transfer deleted meanwhile" do

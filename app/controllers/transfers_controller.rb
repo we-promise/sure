@@ -153,9 +153,9 @@ class TransfersController < ApplicationController
   def destroy
     return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
 
-    # A link the Wise sync makes again on its own is rejected instead, so it
+    # A link a provider's sync makes again on its own is rejected instead, so it
     # stays removed.
-    WiseItem::InterbalanceLinker.relinks?(@transfer) ? @transfer.reject! : @transfer.destroy!
+    @transfer.relinked_by_provider_sync? ? @transfer.reject! : @transfer.destroy!
     redirect_back_or_to transactions_url, notice: t(".success")
   end
 
