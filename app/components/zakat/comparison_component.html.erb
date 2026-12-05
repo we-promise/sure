@@ -32,6 +32,9 @@
       <%= t("zakat.show.comparison.difference", amount: difference.format, madhab: t("zakat.show.madhabs.#{higher_madhab}")) %>
     <% end %>
   </p>
+  <% if deferred_advance %>
+    <p class="mt-1 text-xs text-secondary privacy-sensitive"><%= t("zakat.show.comparison.timing", amount: deferred_advance.format) %></p>
+  <% end %>
   <div class="mt-2 flex flex-wrap items-center gap-1 text-xs text-secondary">
     <span><%= t("zakat.show.comparison.why") %></span>
     <% rule_ids.each do |rule_id| %>

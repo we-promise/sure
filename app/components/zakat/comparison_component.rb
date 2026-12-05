@@ -33,6 +33,13 @@ class Zakat::ComparisonComponent < ApplicationComponent
     hanafi.zakat_due.amount > shafii.zakat_due.amount ? :hanafi : :shafii
   end
 
+  # Under Shafi'i, money that arrived during the year is not forgiven: its zakat
+  # falls due once that money completes its own year, so the gap is mostly timing.
+  def deferred_advance
+    advance = shafii.zakat_advance
+    advance if higher_madhab == :hanafi && advance.amount.positive?
+  end
+
   def rule_ids
     DIFFERING_RULES
   end

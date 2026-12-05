@@ -63,7 +63,8 @@ en:
         shown: Shown
         view: View
         same: Both schools give the same answer here.
-        difference: The two schools differ by %{amount}; %{madhab} asks for more.
+        difference: Due now, the two schools differ by %{amount}; %{madhab} asks for more now.
+        timing: Under Shafi'i, %{amount} of that is not dropped. It falls due as each sum that arrived during the year completes its own year, unless it is spent first; paying it now is an allowed early payment.
         why: 'They part ways on:'
       setup:
         title: Get your figure ready
