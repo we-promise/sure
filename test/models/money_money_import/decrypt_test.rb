@@ -11,6 +11,12 @@ require "test_helper"
 # sqlcipher must be installed (Dockerfile installs it; `nix shell nixpkgs#sqlcipher`
 # locally). This is the test the stubbed SourceTest cannot replace: the "ok"
 # preamble bug only appears against the real binary.
+#
+# The decryption checks pass on any encrypted MoneyMoney database; the end-to-end
+# test additionally needs a database with bookings, at least one category that has
+# both a rule and budget userdata, a rule that converts, and enough categories
+# (40+) to exercise the conversion counters. The everyday database from
+# MoneyMoney's own folder has all of that; a hand-made minimal export may not.
 class MoneyMoneyImport::DecryptTest < ActiveSupport::TestCase
   def database_path = ENV["MONEY_MONEY_TEST_DB"]
   def password_file = ENV["MONEY_MONEY_TEST_PASSWORD_FILE"]
@@ -58,9 +64,15 @@ class MoneyMoneyImport::DecryptTest < ActiveSupport::TestCase
   end
 
 
+  # `SELECT 1` never touches an encrypted page, so it could succeed with the wrong
+  # key and fail for a reason that has nothing to do with the passphrase. Reading
+  # a real table proves the key was used.
   test "a wrong passphrase is a WrongPassword, not a CSV crash" do
+    assert_operator source.rows("SELECT count(*) AS n FROM transactions").first["n"].to_i, :>, 0,
+      "the right passphrase reads encrypted pages"
+
     assert_raises(MoneyMoneyImport::Source::WrongPassword) do
-      source(password: "definitely-not-the-passphrase").rows("SELECT 1 AS n")
+      source(password: "definitely-not-the-passphrase").rows("SELECT count(*) AS n FROM transactions")
     end
   end
 

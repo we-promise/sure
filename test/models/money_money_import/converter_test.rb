@@ -797,6 +797,126 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
       "the period's budget is reused, not duplicated"
   end
 
+  # The IBAN is proof of identity; a prior upload's target for the same row id is
+  # only a memory. The wizard preselected the older target even when an account
+  # owned the IBAN.
+  test "an iban owner is preselected before an earlier target of the same row" do
+    owner = @family.accounts.create!(
+      name: "Sparkonto", currency: "EUR", balance: 0,
+      notes: "IBAN NL58BUNQ2070945626", accountable: Depository.new
+    )
+    other = @family.accounts.create!(
+      name: "Old destination", currency: "EUR", balance: 0, accountable: Depository.new
+    )
+    records = [ money_money_account("mm-account-1", "Savings", "NL58BUNQ2070945626") ]
+
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+    mapping.update!(mappable: other)
+
+    second = @family.imports.create!(type: "MoneyMoneyImport")
+    second.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    second.prepare_account_mappings!
+
+    assert_equal owner, second.account_mappings.find_by!(key: "mm-account-1").mappable
+  end
+
+  # A replacement database can put another account under the same MoneyMoney row
+  # id; the decision and target made for the old one must not carry over.
+  test "a replacement upload that changes an account's iban drops its decision" do
+    old_account = @family.accounts.create!(
+      name: "Old", currency: "EUR", balance: 0,
+      notes: "IBAN NL58BUNQ2070945626", accountable: Depository.new
+    )
+    @import.update!(raw_file_str: [ money_money_account("mm-account-1", "Savings", "NL58BUNQ2070945626") ]
+      .map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+    @import.apply_account_choices!(
+      { mapping.id => { disposition: "link", target_id: old_account.id.to_s } },
+      target_accounts: @family.accounts, require_disposition: true
+    )
+    assert @import.publishable?
+
+    new_account = @family.accounts.create!(
+      name: "New", currency: "EUR", balance: 0,
+      notes: "IBAN DE75500105175417674467", accountable: Depository.new
+    )
+    replacement = @family.imports.create!(type: "MoneyMoneyImport")
+    replacement.update!(raw_file_str: [ money_money_account("mm-account-1", "Savings", "DE75500105175417674467") ]
+      .map(&:to_json).join("\n"))
+    replacement.prepare_account_mappings!
+
+    replaced = replacement.account_mappings.find_by!(key: "mm-account-1")
+    assert_equal new_account, replaced.mappable, "the new IBAN owner is suggested"
+    assert_nil replaced.choices["disposition"], "the old decision is not reused"
+    refute replacement.publishable?, "the person has to decide again"
+  end
+
+  # Two MoneyMoney rows with one IBAN that no account owns yet would create it
+  # twice, so they are a duplicate among themselves.
+  test "two rows chosen as new for one iban are refused" do
+    records = [
+      money_money_account("mm-account-1", "Savings", "AT611904300234573201"),
+      money_money_account("mm-account-2", "Sparen", "AT61 1904 3002 3457 3201")
+    ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+
+    choices = @import.account_mappings.each_with_object({}) do |mapping, hash|
+      hash[mapping.id] = { disposition: "new", target_id: "" }
+    end
+
+    error = assert_raises(ActiveRecord::RecordInvalid) do
+      @import.apply_account_choices!(
+        choices, target_accounts: @family.accounts, require_disposition: true
+      )
+    end
+    assert_match(/already exists/, error.message)
+  end
+
+  # The save step can be right and the publish still wrong: another import may
+  # have created the account for this IBAN in between.
+  test "publishing rechecks the iban against accounts created since" do
+    records = [ money_money_account("mm-account-1", "Girokonto ING", "DE75500105175417674467") ]
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+    @import.apply_account_choices!(
+      { mapping.id => { disposition: "new", target_id: "" } },
+      target_accounts: @family.accounts, require_disposition: true
+    )
+    assert @import.publishable?
+
+    @family.accounts.create!(
+      name: "Girokonto", currency: "EUR", balance: 0,
+      notes: "IBAN DE75500105175417674467", accountable: Depository.new
+    )
+
+    error = assert_raises(ActiveRecord::RecordInvalid) { @import.import! }
+    assert_match(/already exists/, error.message)
+    assert_empty @family.accounts.where(name: "Girokonto ING"), "nothing was created"
+  end
+
+  # The account a "new" decision creates carries the IBAN in its notes, and must
+  # not be reported as its own conflict.
+  test "the account an import created is not listed as its own iban conflict" do
+    record = money_money_account("mm-account-1", "Girokonto", "DE75500105175417674467")
+    record["data"]["notes"] = "IBAN DE75 5001 0517 5417 6744 67"
+    @import.update!(raw_file_str: [ record ].map(&:to_json).join("\n"))
+    @import.prepare_account_mappings!
+    mapping = @import.account_mappings.find_by!(key: "mm-account-1")
+    @import.apply_account_choices!(
+      { mapping.id => { disposition: "new", target_id: "" } },
+      target_accounts: @family.accounts, require_disposition: true
+    )
+
+    @import.import!
+
+    assert_empty @import.reload.summary["iban_conflicts"]
+  end
+
   test "a liability balance flips sign, an asset balance does not" do
     rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
     rows[:accounts] = [

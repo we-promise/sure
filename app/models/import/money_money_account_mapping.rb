@@ -38,6 +38,18 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
 
     # The destination an earlier import of the same family chose for this
     # MoneyMoney account, so a fresh upload does not start from nothing.
+    # The mapping an earlier import of the same family wrote for this source
+    # account, so a replacement upload can compare the account it described then
+    # with the one it describes now.
+    def previous_mapping_for(import, key)
+      where(key: key)
+        .joins(:import)
+        .where(imports: { family_id: import.family_id })
+        .where.not(id: nil)
+        .order("imports.created_at DESC", :id)
+        .first
+    end
+
     def previous_target_for(import, key)
       where(key: key, mappable_type: "Account")
         .joins(:import)
@@ -158,12 +170,14 @@ class Import::MoneyMoneyAccountMapping < Import::Mapping
     target.nil?
   end
 
-  # Every account that already owns this IBAN. Two owners are as undecidable as
-  # none for a suggestion, but they are still a duplicate to refuse.
+  # Every account that already owns this IBAN, not counting the one this import
+  # created for this row: a "new" decision writes the IBAN into the new account's
+  # notes, and the summary would then report the account as its own conflict.
   def iban_owners
     return @iban_owners if defined?(@iban_owners)
 
     @iban_owners = self.class.accounts_with_iban(import, iban)
+      .reject { |account| import&.id.present? && account.import_id == import.id }
   end
 
   # The account that already owns this IBAN, when exactly one does. Two owners

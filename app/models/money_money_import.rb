@@ -133,6 +133,18 @@ class MoneyMoneyImport < Import
       accounts.each do |record|
         data = record["data"]
         mapping = account_mappings.find_or_initialize_by(key: data["id"])
+        # The row keeps its MoneyMoney id across uploads, but a replacement database
+        # can put a different account under it. A decision and a target made for
+        # the old account must not carry over to the new one.
+        # A fresh upload has no stored choices yet: what the earlier upload said
+        # about this row id is on its mapping, not on this one.
+        earlier = Import::MoneyMoneyAccountMapping.previous_mapping_for(self, data["id"])
+        previous_iban = Import::MoneyMoneyAccountMapping.normalize_iban(
+          earlier&.choices&.dig("iban") || mapping.choices["iban"]
+        )
+        incoming_iban = Import::MoneyMoneyAccountMapping.normalize_iban(data["iban"])
+        other_account = previous_iban.present? && incoming_iban.present? && previous_iban != incoming_iban
+
         mapping.choices = {
           "name" => data["name"],
           # The identity of the account, so the wizard can compare it with what
@@ -141,11 +153,18 @@ class MoneyMoneyImport < Import
           "account_number" => data["account_number"],
           "bic" => data["bic"]
         }
-        mapping.mappable ||= Import::MoneyMoneyAccountMapping.previous_target_for(self, data["id"])
+        if other_account
+          mapping.mappable = nil
+          mapping.choices = mapping.choices.merge("disposition" => nil, "target" => nil)
+        end
         # An IBAN match is proof that these are the same account, so it is safe
-        # to preselect it. A name match is only a suggestion the person still
-        # has to see, and stays in the wizard for them to accept.
+        # to preselect it — and it is the better proof than the earlier target of
+        # a row id. A name match is only a suggestion the person still has to
+        # see, and stays in the wizard for them to accept.
         mapping.mappable ||= mapping.iban_target
+        # The earlier target described the account this row id used to be, so it
+        # is only a suggestion while the row still describes that account.
+        mapping.mappable ||= Import::MoneyMoneyAccountMapping.previous_target_for(self, data["id"]) unless other_account
         mapping.save!
       end
     end
@@ -223,14 +242,13 @@ class MoneyMoneyImport < Import
   # The person meant to link to the account that already owns it, so the
   # conflict is reported by name — and nothing is written until it is resolved.
   def reject_duplicate_new_accounts!(decisions)
-    conflicting = decisions.select do |mapping, disposition, _target|
-      disposition == "new" && mapping.iban_owners.any?
-    end
+    new_mappings = decisions.select { |_mapping, disposition, _target| disposition == "new" }.map(&:first)
+    conflicting = new_account_conflicts(new_mappings)
     return if conflicting.empty?
 
-    described = conflicting.map do |mapping, _disposition, _target|
+    described = conflicting.map do |mapping, twin_name|
       I18n.t("money_money_import.errors.iban_conflict_row",
-        account: mapping.account_name, name: mapping.iban_owners.first.name, iban: mapping.iban,
+        account: mapping.account_name, name: twin_name, iban: mapping.iban,
         default: "%{account} would duplicate %{name} (IBAN %{iban})")
     end
     rejected = conflicting.first.first
@@ -238,6 +256,23 @@ class MoneyMoneyImport < Import
       conflicts: described.to_sentence,
       default: "An account with this IBAN already exists: %{conflicts}. Link to it instead of creating a second account."))
     raise ActiveRecord::RecordInvalid, rejected
+  end
+
+  # [mapping, the name it would duplicate]: an IBAN an account already owns, or
+  # another row of this import chosen for creation with the same IBAN. Both are
+  # the duplicate this wizard exists to prevent.
+  def new_account_conflicts(mappings)
+    new_mappings = mappings.select { |mapping| mapping.disposition == "new" }
+
+    new_mappings.filter_map do |mapping|
+      owner = mapping.iban_conflict
+      next [ mapping, owner.name ] if owner
+
+      twin = new_mappings.find do |other|
+        !other.equal?(mapping) && mapping.iban.present? && other.iban == mapping.iban
+      end
+      next [ mapping, twin.account_name ] if twin
+    end
   end
 
   # MoneyMoney accounts the person pointed at an account the family already
@@ -297,6 +332,14 @@ class MoneyMoneyImport < Import
   def import!
     return if data_committed?
 
+    # The save step is not the only gate: two imports can both save a "new" row
+    # for one IBAN before either publishes, and the first to publish makes the
+    # second one a duplicate. The owner is re-read here, right before the accounts
+    # are created.
+    reject_duplicate_new_accounts!(
+      ordered_account_mappings.map { |mapping| [ mapping, mapping.disposition, mapping.target ] }
+    )
+
     transaction do
       imported = Family::DataImporter.new(
         family, raw_file_str,
@@ -354,7 +397,7 @@ class MoneyMoneyImport < Import
       # (1 050 instead of 950) in the cache every report reads. A liability keeps
       # the raw sum: there a positive amount is debt.
       balance = account.entries.excluding_split_parents.sum do |entry|
-        if entry.entryable.is_a?(Valuation) || account.classification != "asset"
+        if entry.entryable_type == "Valuation" || account.classification != "asset"
           entry.amount
         else
           -entry.amount
