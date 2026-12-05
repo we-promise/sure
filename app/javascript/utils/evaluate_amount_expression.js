@@ -120,7 +120,7 @@ export function isGroupedWholeNumberText(text) {
 
 // Reads an unsigned digit string with a dot or comma in it as a grouped
 // whole number, or returns null when it is not exactly that shape.
-export function parseGroupedWholeNumber(input) {
+export function parseGroupedWholeNumber(input, limit) {
   let digits = input
   // A zero cents part ("1.500.000,00", "1500.00") is still a whole amount, as
   // long as its separator is not the grouping one.
@@ -132,12 +132,12 @@ export function parseGroupedWholeNumber(input) {
     if (/^\d{1,3}$/.test(digits)) return null
     if (/^\d+$/.test(digits)) {
       const plain = Number.parseInt(digits, 10)
-      return plain <= MAX_AMOUNT ? plain : null
+      return plain <= amountLimit(limit) ? plain : null
     }
   }
   if (!WHOLE_NUMBER_GROUPED.test(digits) && !WHOLE_NUMBER_INDIAN_GROUPED.test(digits)) return null
   const value = Number.parseInt(digits.replace(/[^\d]/g, ""), 10)
-  return Number.isFinite(value) && value <= MAX_AMOUNT ? value : null
+  return Number.isFinite(value) && value <= amountLimit(limit) ? value : null
 }
 
 function hasBalancedParentheses(text) {
@@ -611,15 +611,6 @@ export function formatFixedAmount(amount, precision) {
   return roundDecimalText(amount < 0 ? `-${text}` : text, precision)
 }
 
-// A plain number rounded to `precision` decimals on its text, as dot text;
-// null for anything that is not a plain number. A field that keeps 18
-// decimals rounds what was typed, since a JS number keeps only about 16
-// significant digits.
-export function fixedPlainNumberText(text, precision) {
-  const plain = plainNumberText(text)
-  return plain === null ? null : roundDecimalText(plain, precision)
-}
-
 // The text a field with `precision` decimals (null: unrounded) submits for
 // exact dot text, rounded on its digits: a pasted literal longer than a typed
 // number ("0.00499999999999999999999999999999999") still rounds to 0.00.
@@ -720,11 +711,12 @@ export function amountBoundViolation(amount, { min, max, precision = null, raw, 
   return null
 }
 
-// Whether exact dot text is past the largest amount a field reads, so text a
-// paste would write is text the field reads again.
-export function exceedsAmountLimit(text) {
+// Whether exact dot text is past the largest amount a field reads (its
+// `limit`, see amountLimit), so text a paste would write is text the field
+// reads again.
+export function exceedsAmountLimit(text, limit) {
   const magnitude = decimalOf(text.replace(/^-/, ""))
-  return compareDecimals(magnitude, decimalOf(boundText(MAX_AMOUNT))) > 0
+  return compareDecimals(magnitude, decimalOf(boundText(amountLimit(limit)))) > 0
 }
 
 // A bound (a JS number from the field's min/max) as plain dot text.

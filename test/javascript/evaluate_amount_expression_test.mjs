@@ -11,7 +11,6 @@ const MODULE_URL = new URL(
 const {
   default: evaluateAmountExpression,
   amountBoundViolation,
-  fixedPlainNumberText,
   formatFixedAmount,
   formatAmountForDisplay,
   fixedAmountText,
@@ -25,6 +24,8 @@ const {
   decimalOutputText,
   submittedAmountText,
   unroundedDecimalText,
+  parseGroupedWholeNumber,
+  exceedsAmountLimit,
   readTypedAmount,
 } = await import(MODULE_URL)
 
@@ -894,25 +895,6 @@ describe("long quantity tokens", () => {
   })
 })
 
-describe("fixedPlainNumberText", () => {
-  it("pads and rounds the typed text without a JS number", () => {
-    assert.equal(fixedPlainNumberText("0.1", 18), "0.100000000000000000")
-    assert.equal(fixedPlainNumberText("0,123456789012345678", 18), "0.123456789012345678")
-    assert.equal(fixedPlainNumberText("0.1234567890123456789", 18), "0.123456789012345679")
-    assert.equal(fixedPlainNumberText("12.5", 2), "12.50")
-    assert.equal(fixedPlainNumberText("1.005", 2), "1.01")
-    assert.equal(fixedPlainNumberText("-1.005", 2), "-1.01")
-    assert.equal(fixedPlainNumberText("-0.001", 2), "0.00")
-    assert.equal(fixedPlainNumberText("37.5", 0), "38")
-  })
-
-  it("is null for anything but a plain number", () => {
-    assert.equal(fixedPlainNumberText("12+4", 2), null)
-    assert.equal(fixedPlainNumberText("1.234,56", 2), null)
-    assert.equal(fixedPlainNumberText("", 2), null)
-  })
-})
-
 describe("isAmountExpression", () => {
   it("is true for operands joined by an operator", () => {
     assert.equal(isAmountExpression("12.50+4.30"), true)
@@ -977,7 +959,7 @@ describe("formatFixedAmount", () => {
   })
 
   it("rounds a plain number and the same value typed as an expression alike", () => {
-    assert.equal(fixedPlainNumberText("2.675", 2), "2.68")
+    assert.equal(decimalOutputText("2.675", 2), "2.68")
     assert.equal(formatFixedAmount(evaluateAmountExpression("2,675+0"), 2), "2.68")
     assert.equal(formatAmountForDisplay(12.505 + 4.3, 2, "12,505+4,3"), "16,81")
   })
@@ -1060,7 +1042,7 @@ describe("leading separator and exponent", () => {
     assert.equal(evaluateAmountExpression("12+.5"), 12.5)
     assert.equal(plainNumberText(".5"), "0.5")
     assert.equal(plainNumberText("-,25"), "-0.25")
-    assert.equal(fixedPlainNumberText(".005", 2), "0.01")
+    assert.equal(decimalOutputText("0.005", 2), "0.01")
   })
 
   it("still rejects a bare separator and exponent notation", () => {
@@ -1266,5 +1248,15 @@ describe("the field's own output is valid input", () => {
     assert.deepEqual(readTypedAmount("-(-25)"), { value: 25, text: "25" })
     assert.deepEqual(readTypedAmount("100/3"), { value: 100 / 3, text: null })
     assert.equal(readTypedAmount("12+"), null)
+  })
+})
+
+describe("a raised limit on the paste path", () => {
+  it("reads grouped thousands up to the field's limit", () => {
+    assert.equal(parseGroupedWholeNumber("100,000,000,000,000"), null)
+    assert.equal(parseGroupedWholeNumber("100,000,000,000,000", 9007199254740991), 100000000000000)
+    assert.equal(exceedsAmountLimit("100000000000000"), true)
+    assert.equal(exceedsAmountLimit("100000000000000", 9007199254740991), false)
+    assert.equal(exceedsAmountLimit("-99999999999999.0001"), true)
   })
 })
