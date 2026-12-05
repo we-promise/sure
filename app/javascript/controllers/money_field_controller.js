@@ -7,6 +7,7 @@ import evaluateAmountExpression, {
   formatAmountForDisplay,
   submittedAmountText,
   hasWholeNumberGrouping,
+  plainNumberText,
   isAmountExpression,
   normalizeOperators,
   precisionFromStep,
@@ -94,6 +95,11 @@ export default class extends Controller {
     this.canonicalizeForSubmit = this.canonicalizeForSubmit.bind(this);
     this.form?.addEventListener("formdata", this.canonicalizeForSubmit);
 
+    // The server writes a saved number with a dot, which a submit without
+    // JavaScript reads right ("12,50" would be saved as 12); it is shown
+    // here with the separator the field reads.
+    this.#showWithSeparator();
+
     // The field is a plain text input (not type="number"), so nothing else
     // stops a second decimal separator from being typed — and an amount
     // evaluateAmountExpression rejects (more than one comma/dot) is left
@@ -157,6 +163,13 @@ export default class extends Controller {
     clearTimeout(this.hintTimer);
     window.visualViewport?.removeEventListener("resize", this.updateKeyboardInset);
     window.visualViewport?.removeEventListener("scroll", this.updateKeyboardInset);
+  }
+
+  #showWithSeparator() {
+    const text = this.amountTarget.value;
+    if (this.separatorValue === "," && /^\s*-?\d+\.\d+\s*$/.test(text)) {
+      this.amountTarget.value = text.replace(".", ",");
+    }
   }
 
   updateKeyboardInset() {
@@ -245,11 +258,13 @@ export default class extends Controller {
     // expression; anything else typed or dropped in is not entered at all.
     // The operator glyphs (×, ÷, −) and the letter x are entered as the
     // operator they mean, never dropped: dropping the × or x from "12×4" or
-    // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)").
+    // "12x4" would leave the amount 124. Parentheses group ("2*(3+4)"). For
+    // the same reason an exponent marker (e) is entered as typed, so "1e3"
+    // shows as invalid instead of being saved as 13.
     const typedOrDropped = ["insertText", "insertFromDrop"].includes(event.inputType);
     const raw = event.data ?? event.dataTransfer?.getData("text/plain") ?? "";
     const inserted = normalizeOperators(raw);
-    if (typedOrDropped && /[^\d.,+\-*/\s()]/.test(inserted)) {
+    if (typedOrDropped && /[^\d.,+\-*/\seE()]/.test(inserted)) {
       event.preventDefault();
       this.#showHint(this.rejectedCharacterHintValue);
       return;
@@ -545,7 +560,13 @@ export default class extends Controller {
       return;
     }
 
-    const formatted = formatAmountForDisplay(result, precision, raw, this.#readOptions());
+    // An unrounded field keeps a plain number as typed (see #submittedText).
+    const formatted =
+      precision === null && plainNumberText(raw) !== null
+        ? raw
+        : precision !== null
+          ? this.#withRawSeparator(submittedAmountText(result, precision, raw, this.#readOptions()), raw)
+          : formatAmountForDisplay(result, precision, raw, this.#readOptions());
     // Leaving a field without editing it is not a change: an auto-submitting
     // field listening for "change" must not save on a plain blur. A paste
     // left its change for this blur (see pasteAmount), so that one is sent.
@@ -875,7 +896,26 @@ export default class extends Controller {
     const canonical = this.#submittedText();
     if (canonical === null) return;
 
-    event.formData.set(this.amountTarget.name, canonical);
+    const name = this.amountTarget.name;
+    if (!name.includes("[]")) {
+      event.formData.set(name, canonical);
+      return;
+    }
+
+    // A row field named as an array ("rate_changes[][rate]") shares its name
+    // with every other row, and set() would collapse them all into one entry.
+    // Only this field's own entry is replaced, in place, because the server
+    // groups the rows by the order of their entries.
+    const position = [...this.form.elements]
+      .filter((element) => element.name === name && !element.matches(":disabled"))
+      .indexOf(this.amountTarget);
+    const entries = [...event.formData.entries()];
+    for (const key of new Set(entries.map(([key]) => key))) event.formData.delete(key);
+    let seen = 0;
+    for (const [key, value] of entries) {
+      const own = key === name && seen++ === position;
+      event.formData.append(key, own ? canonical : value);
+    }
   }
 
   // The amount this field submits as a number, or null when the text is
@@ -884,6 +924,10 @@ export default class extends Controller {
   submittedAmount() {
     const canonical = this.#submittedText();
     return canonical === null ? null : Number(canonical);
+  }
+
+  #withRawSeparator(text, raw) {
+    return raw.includes(",") ? text.replace(".", ",") : text;
   }
 
   #submittedText() {
@@ -899,7 +943,6 @@ export default class extends Controller {
     const precision = this.#submitPrecision();
     const result = evaluateAmountExpression(raw, this.#readOptions());
     if (result === null) return null;
-
     // The same text the bound check and the preview use (submittedAmountText).
     return submittedAmountText(result, precision, raw, this.#readOptions());
   }
@@ -931,7 +974,21 @@ export default class extends Controller {
     if (this.#currencyPending() && this.#editedSinceSwitch()) {
       return { precision: null, delimiter: "" };
     }
-    return { precision: this.#fieldPrecision(), delimiter: this.delimiterValue };
+    return {
+      precision: this.#fieldPrecision(),
+      delimiter: this.delimiterValue,
+      limit: this.#limit(),
+    };
+  }
+
+  // The largest magnitude the field's bounds allow. Amounts of money keep
+  // the parser's own cap; a quantity field (decimal_field) may go higher.
+  #limit() {
+    const bounds = [
+      this.hasMinValue ? this.minValue : 0,
+      this.hasMaxValue ? this.maxValue : 0,
+    ].filter(Number.isFinite);
+    return Math.max(0, ...bounds.map(Math.abs));
   }
 
   #pasteReadsBothWays(text) {

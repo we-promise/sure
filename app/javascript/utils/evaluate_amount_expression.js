@@ -17,17 +17,20 @@ export function normalizeOperators(value) {
 }
 
 // A valid number token: an optional sign, then a digit, then any run of
-// digits/dot/comma. Anything else (letters, an empty token, a bare sign) is
-// not a number, so the whole input is rejected rather than silently parsed
-// to 0. This is a coarse character-class check only — parseTypedNumber below
-// still validates that at most one separator is present.
-const NUMBER = /^[+-]?\d[\d.,]*$/
+// digits/dot/comma, or a separator followed by digits (".5", as a number
+// input accepted it). Anything else (letters, an empty token, a bare sign,
+// exponent notation) is not a number, so the whole input is rejected
+// rather than silently parsed to 0. This is a coarse character-class check
+// only — parseTypedNumber below still validates that at most one separator
+// is present.
+const NUMBER = /^[+-]?(?:\d[\d.,]*|[.,]\d+)$/
 
 // A sane upper bound on how long a single number token can be. Nothing
 // resembling a real amount needs more than this; without a cap a
 // pathological typed string (thousands of digits) would still be handed to
-// the regexes and Number.parseFloat for no legitimate reason.
-const MAX_TOKEN_LENGTH = 32
+// the regexes and Number.parseFloat for no legitimate reason. 40 covers a
+// full decimal(34,18) share quantity with its sign and decimal point.
+const MAX_TOKEN_LENGTH = 40
 
 // Matches the old type="number" field's min/max attributes (dropped when the
 // field became a text input, see the PR that introduced this file) — the
@@ -36,6 +39,15 @@ const MAX_TOKEN_LENGTH = 32
 // on the final result, so neither a single huge typed number nor an
 // expression that multiplies its way past this bound reaches the server.
 const MAX_AMOUNT = 99999999999999
+
+// A field that is not an amount of money (a share quantity, see
+// decimal_field) can allow more through `limit`, up to the largest integer
+// a JavaScript number holds exactly. A lower limit never applies: the field's
+// own max is checked separately (amountBoundViolation), with its own message.
+function amountLimit(limit) {
+  if (!Number.isFinite(limit)) return MAX_AMOUNT
+  return Math.min(Math.max(MAX_AMOUNT, Math.abs(limit)), Number.MAX_SAFE_INTEGER)
+}
 
 // Parses one number token typed by hand into this field (as opposed to one
 // pasted in from a bank statement — see parse_amount_paste.js/
@@ -108,7 +120,7 @@ export function isGroupedWholeNumberText(text) {
 
 // Reads an unsigned digit string with a dot or comma in it as a grouped
 // whole number, or returns null when it is not exactly that shape.
-export function parseGroupedWholeNumber(input) {
+export function parseGroupedWholeNumber(input, limit) {
   let digits = input
   // A zero cents part ("1.500.000,00", "1500.00") is still a whole amount, as
   // long as its separator is not the grouping one.
@@ -120,12 +132,12 @@ export function parseGroupedWholeNumber(input) {
     if (/^\d{1,3}$/.test(digits)) return null
     if (/^\d+$/.test(digits)) {
       const plain = Number.parseInt(digits, 10)
-      return plain <= MAX_AMOUNT ? plain : null
+      return plain <= amountLimit(limit) ? plain : null
     }
   }
   if (!WHOLE_NUMBER_GROUPED.test(digits) && !WHOLE_NUMBER_INDIAN_GROUPED.test(digits)) return null
   const value = Number.parseInt(digits.replace(/[^\d]/g, ""), 10)
-  return Number.isFinite(value) && value <= MAX_AMOUNT ? value : null
+  return Number.isFinite(value) && value <= amountLimit(limit) ? value : null
 }
 
 function hasBalancedParentheses(text) {
@@ -162,7 +174,7 @@ export function hasWholeNumberGrouping(value) {
 
 // A typed number as its value and its exact decimal text (dot, no grouping),
 // or null when the token is not a number this field reads.
-function parseTypedNumber(token, { separator, precision } = {}) {
+function parseTypedNumber(token, { separator, precision, limit } = {}) {
   if (token.length > MAX_TOKEN_LENGTH) return null
 
   const negative = token.startsWith("-")
@@ -185,14 +197,15 @@ function parseTypedNumber(token, { separator, precision } = {}) {
     const decimalChar = separators[0]
     if (separator && decimalChar !== separator) return null
 
-    const shape = decimalChar === "." ? /^\d+\.\d*$/ : /^\d+,\d*$/
+    // "12.", "12.5" and ".5" (as a number input accepted it), not a bare ".".
+    const shape = decimalChar === "." ? /^(?:\d+\.\d*|\.\d+)$/ : /^(?:\d+,\d*|,\d+)$/
     if (!shape.test(unsigned)) return null
 
     normalized = unsigned.replace(decimalChar, ".")
   }
 
   const value = Number.parseFloat(normalized)
-  if (!Number.isFinite(value) || Math.abs(value) > MAX_AMOUNT) return null
+  if (!Number.isFinite(value) || Math.abs(value) > amountLimit(limit)) return null
 
   return { value: negative ? -value : value, text: `${negative ? "-" : ""}${normalized}` }
 }
@@ -387,7 +400,7 @@ function evaluateFlat(trimmed, options, groups, factor = false) {
     result = add(result, additive[i] === "+" ? values[i + 1] : negate(values[i + 1]))
   }
 
-  if (!Number.isFinite(result.value) || Math.abs(result.value) > MAX_AMOUNT) return null
+  if (!Number.isFinite(result.value) || Math.abs(result.value) > amountLimit(options.limit)) return null
 
   return result
 }
@@ -552,16 +565,20 @@ export function formatUnroundedAmount(amount) {
   return fixed.includes(".") ? fixed.replace(/0+$/, "").replace(/\.$/, "") : fixed
 }
 
-const PLAIN_NUMBER = /^([+-]?)(\d+)(?:[.,](\d+))?$/
+const PLAIN_NUMBER = /^([+-]?)(\d*)(?:[.,](\d+))?$/
 
 // A single plain number ("0.123456789012345678", "12,5") as dot text, or null
-// for anything else (an expression, grouping).
+// for anything else (an expression, grouping). An unrounded field submits
+// such text as typed rather than through a JS number, which keeps only about
+// 16 significant digits, so a share quantity with 18 decimals is not shortened.
 export function plainNumberText(text) {
   const match = typeof text === "string" ? text.trim().match(PLAIN_NUMBER) : null
-  if (!match) return null
+  if (!match || (match[2] === "" && match[3] === undefined)) return null
 
   const sign = match[1] === "-" ? "-" : ""
-  return match[3] === undefined ? `${sign}${match[2]}` : `${sign}${match[2]}.${match[3]}`
+  // ".5" is 0.5.
+  const whole = match[2] === "" ? "0" : match[2]
+  return match[3] === undefined ? `${sign}${whole}` : `${sign}${whole}.${match[3]}`
 }
 
 // Rounds a plain number's text to `precision` decimals, digit by digit, so
@@ -592,13 +609,6 @@ export function formatFixedAmount(amount, precision) {
 
   const text = plainDecimalText(Math.abs(amount))
   return roundDecimalText(amount < 0 ? `-${text}` : text, precision)
-}
-
-// A plain number rounded to `precision` decimals on its text, as dot text;
-// null for anything that is not a plain number.
-export function fixedPlainNumberText(text, precision) {
-  const plain = plainNumberText(text)
-  return plain === null ? null : roundDecimalText(plain, precision)
 }
 
 // The text a field with `precision` decimals (null: unrounded) submits for
@@ -701,11 +711,12 @@ export function amountBoundViolation(amount, { min, max, precision = null, raw, 
   return null
 }
 
-// Whether exact dot text is past the largest amount a field reads, so text a
-// paste would write is text the field reads again.
-export function exceedsAmountLimit(text) {
+// Whether exact dot text is past the largest amount a field reads (its
+// `limit`, see amountLimit), so text a paste would write is text the field
+// reads again.
+export function exceedsAmountLimit(text, limit) {
   const magnitude = decimalOf(text.replace(/^-/, ""))
-  return compareDecimals(magnitude, decimalOf(boundText(MAX_AMOUNT))) > 0
+  return compareDecimals(magnitude, decimalOf(boundText(amountLimit(limit)))) > 0
 }
 
 // A bound (a JS number from the field's min/max) as plain dot text.

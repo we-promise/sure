@@ -99,9 +99,12 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   test "letters and exponents are never read, typed or pasted" do
     visit new_transaction_path
     amount = find(AMOUNT)
-    amount.send_keys "1e"
-    assert_selector(AMOUNT) { |input| input.value == "1" }
-    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    # An exponent marker is entered as typed here, so "1e3" shows as invalid
+    # instead of being read as 13 or 1000.
+    amount.send_keys "1e3", :tab
+    assert_selector(AMOUNT) { |input| input.value == "1e3" }
+    assert_selector "[data-money-field-target='hint']", exact_text: "Not a valid amount"
+    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
 
     [ "1e3", "1E-7", "12abc" ].each do |text|
       amount.fill_in with: ""

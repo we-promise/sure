@@ -1,0 +1,25 @@
+<%# locals: (key:, label:, settings:, disabled: false, attrs: {}) %>
+<%# The number input of one Settings → Classifier row; min and max come from
+    Family::BayesSettings::RANGES. A whole number (an Integer default) stays a
+    number input, in the decimal fields' frame (a form field) so whole and
+    decimal settings line up; a decimal setting is a decimal_field, so a
+    comma decimal is kept. %>
+<% range = Family::BayesSettings::RANGES[key] %>
+<% if Family::BayesSettings::DEFAULTS[key].is_a?(Integer) %>
+  <div class="form-field w-36 shrink-0">
+    <div class="form-field__body">
+      <%= number_field_tag "bayes_settings[#{key}]", settings.public_send(key),
+                           id: nil, disabled: disabled, autocomplete: "off",
+                           class: "form-field__input", aria: { label: label },
+                           data: { auto_submit_form_target: "auto" }, min: range&.min, max: range&.max, **attrs %>
+    </div>
+  </div>
+<% else %>
+  <%= fields :bayes_settings, builder: StyledFormBuilder do |number_form| %>
+    <%= number_form.decimal_field key,
+          value: settings.public_send(key), id: nil, autocomplete: "off", disabled: disabled,
+          label: label, label_class: "sr-only", aria: { label: label },
+          container_class: "w-36 shrink-0", auto_submit: true,
+          min: range&.min, max: range&.max, **attrs %>
+  <% end %>
+<% end %>
