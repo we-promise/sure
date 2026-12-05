@@ -250,6 +250,14 @@ class BunqAccount::Transactions::Processor
       }
     end
 
+    # BigDecimal#to_s writes 9.99 as "0.999e1"; the metadata is read by people and by
+    # other code as a plain decimal string.
+    def decimal_string(amount)
+      return nil if amount.nil?
+
+      amount.is_a?(BigDecimal) ? amount.to_s("F") : amount.to_s
+    end
+
     def counterparty(data)
       @counterparties ||= {}
       @counterparties[data[:id]] ||= (data[:counterparty_alias].is_a?(Hash) ? data[:counterparty_alias] : {})
@@ -277,7 +285,7 @@ class BunqAccount::Transactions::Processor
       {
         "account_currency" => account.currency,
         "fx_from" => currency,
-        "fx_amount" => parse_transaction_amount(data)&.abs&.to_s,
+        "fx_amount" => decimal_string(parse_transaction_amount(data)&.abs),
         "fx_date" => date&.iso8601
       }.compact
     end

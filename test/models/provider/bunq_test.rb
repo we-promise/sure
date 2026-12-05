@@ -163,6 +163,24 @@ class Provider::BunqTest < ActiveSupport::TestCase
     assert_equal "2", @calls.last[:query][:older_id]
   end
 
+  # A window larger than the page limit would be stored as a partial snapshot and
+  # reported successful, and the next sync starts after the watermark.
+  test "refuses a window larger than the page limit instead of truncating it" do
+    @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+    page = ->(older_id) {
+      paginated_response(
+        { "Payment" => { "id" => 1, "created" => Date.current.iso8601, "amount" => { "value" => "-1.00", "currency" => "EUR" } } },
+        { "older_url" => "/v1/user/18221791/monetary-account/1/payment?count=200&older_id=#{older_id}" }
+      )
+    }
+
+    stub_bunq("user/18221791/monetary-account/1/payment" => [ page.call(9), page.call(8) ]) do
+      assert_raises(Provider::Bunq::HistoryTruncatedError) do
+        Provider::Bunq.new(@item).list_payments("1", max_pages: 2)
+      end
+    end
+  end
+
   test "retries a rate-limited request with the backoff bunq asked for" do
     @item.update!(session_token: "session-token", bunq_user_id: "18221791")
 

@@ -15,7 +15,8 @@ class BunqItem::Syncer
 
     # Phase 1: Import data from provider API
     sync.update!(status_text: I18n.t("bunq_items.sync.status.importing")) if sync.respond_to?(:status_text)
-    bunq_item.import_latest_bunq_data(sync: sync)
+    import_result = bunq_item.import_latest_bunq_data(sync: sync)
+    sync_errors.concat(import_errors(import_result))
 
     # Phase 2: Collect setup statistics
     finalize_setup_counts(sync)
@@ -40,11 +41,14 @@ class BunqItem::Syncer
 
       # Phase 4: Schedule balance calculations
       sync.update!(status_text: I18n.t("bunq_items.sync.status.calculating")) if sync.respond_to?(:status_text)
-      bunq_item.schedule_account_syncs(
+      schedule_results = bunq_item.schedule_account_syncs(
         parent_sync: sync,
         window_start_date: sync.window_start_date,
         window_end_date: sync.window_end_date
       )
+      # A balance job that could not be queued leaves that account's figures stale;
+      # the sync must say so rather than report a clean run.
+      sync_errors.concat(schedule_errors(schedule_results))
 
       # Phase 5: Collect statistics
       account_ids = linked_bunq_accounts.filter_map { |pa| pa.current_account&.id }
@@ -89,6 +93,27 @@ class BunqItem::Syncer
             message: I18n.t("bunq_items.syncer.account_processing_failed",
                             name: result[:name] || result[:bunq_account_id]),
             category: "account_processing_error"
+          }
+        end
+    end
+
+    # Whatever the provider calls left behind: a payment fetch that failed, an account
+    # whose bookings could not be imported.
+    def import_errors(result)
+      return [] unless result.is_a?(Hash)
+
+      Array(result[:errors]).map do |entry|
+        { message: entry[:message] || entry["message"], category: "import_error" }
+      end
+    end
+
+    def schedule_errors(results)
+      Array(results)
+        .select { |result| result.is_a?(Hash) && result[:success] == false }
+        .map do |result|
+          {
+            message: I18n.t("bunq_items.syncer.account_sync_failed"),
+            category: "account_sync_error"
           }
         end
     end

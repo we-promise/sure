@@ -47,6 +47,16 @@ class BunqAccount < ProviderAccount
     {}
   end
 
+  # bunq reports a credit card or loan balance as what is owed, negative; Sure keeps a
+  # liability's debt positive. The setup flow uses this as the account's opening
+  # balance, so the sign has to match what the payments processor books.
+  LIABILITY_ACCOUNTABLE_TYPES = %w[CreditCard Loan OtherLiability].freeze
+
+  def balance_for(accountable_type)
+    balance = super
+    LIABILITY_ACCOUNTABLE_TYPES.include?(accountable_type.to_s) ? -balance.to_d : balance
+  end
+
   # Scopes
   scope :with_linked, -> { joins(:account_provider) }
   scope :without_linked, -> { left_joins(:account_provider).where(account_providers: { id: nil }) }

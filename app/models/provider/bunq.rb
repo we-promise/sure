@@ -55,7 +55,7 @@ class Provider::Bunq
   # and the docs ask for exponential backoff on top: repeated 429s extend the window.
   # https://doc.bunq.com/basics/rate-limits
   MAX_RATE_LIMIT_ATTEMPTS = 3
-  MAX_RATE_LIMIT_WAIT = 60
+  MAX_RETRY_BACKOFF = 30
 
   # One sync must not walk an unbounded history. 50 pages of 200 payments is well
   # past the 90-day window the importer asks for.
@@ -88,6 +88,10 @@ class Provider::Bunq
   # A standard API key answers 403 from an IP the installation was not created on.
   # No retry can fix that, so it surfaces as its own error with its own guidance.
   class IpNotWhitelistedError < Error; end
+
+  # The page limit was reached with pages left: the window is larger than one import
+  # can read, so nothing is stored rather than a partial history that looks complete.
+  class HistoryTruncatedError < Error; end
 
   attr_reader :item
 
@@ -140,17 +144,43 @@ class Provider::Bunq
       payments = []
       older_id = nil
 
+      pages_read = 0
+      # Set when paging stops for a reason of its own (the window ended, or bunq has
+      # nothing older); left alone when the page budget is what ran out.
+      stopped_early = false
       max_pages.times do
         collection = get_page(path, older_id: older_id)
         page = collection.fetch("items", [])
-        break if page.empty?
+        if page.empty?
+          stopped_early = true
+          break
+        end
 
+        pages_read += 1
         payments.concat(page)
-        break if since && page.none? { |payment| payment_date(payment)&.>=(since) }
+        # The window ends here, so the pages bunq still has are older than it.
+        if since && page.none? { |payment| payment_date(payment)&.>=(since) }
+          stopped_early = true
+          break
+        end
 
         older_id = collection.dig("pagination", "older_id") ||
           older_id_from(collection.dig("pagination", "older_url"))
-        break if older_id.blank?
+        if older_id.blank?
+          stopped_early = true
+          break
+        end
+      end
+
+      # Running out of pages while bunq still has older ones means this window is
+      # incomplete. Returning it would store a partial snapshot and report the sync
+      # as successful, and the next sync starts after the watermark, so those
+      # payments would never be requested.
+      if !stopped_early && older_id.present?
+        raise HistoryTruncatedError.new(
+          "bunq has more than #{pages_read * PAGE_SIZE} payments in this window; import a shorter range",
+          :history_truncated
+        )
       end
 
       payments
@@ -162,16 +192,24 @@ class Provider::Bunq
     ensure_installation!
     ensure_device_server!
 
+    # The key this handshake is made with: a person can save a new key while the
+    # request is in flight, and the session that comes back belongs to the old one.
+    requested_key = item.api_key
     payload = api_request(
       :post,
       "session-server",
-      body: { secret: item.api_key },
+      body: { secret: requested_key },
       auth: :installation,
       signed: true
     )
 
     user_id = session_user_id(payload)
     raise Error.new("bunq session response carried no user object", :unexpected_response) if user_id.blank?
+
+    if item.reload.api_key != requested_key
+      # Storing it would pin a session made with a key that is no longer configured.
+      raise ConfigurationError.new("the bunq API key changed while the session was opened", :stale_credentials)
+    end
 
     item.update!(
       session_token: wrapper(payload, "Token")&.dig("token"),
@@ -273,11 +311,12 @@ class Provider::Bunq
       payload = response_payload(response, path: path)
       payload
     rescue RateLimitError => e
-      # The wait doubles per attempt, because a repeated 429 means the window bunq
-      # measured is longer than the one wait lasted.
       raise if attempt >= MAX_RATE_LIMIT_ATTEMPTS - 1
 
-      sleep([ e.retry_after * (2**attempt), MAX_RATE_LIMIT_WAIT ].min)
+      # The server's own delay is honoured as given — shortening it retries before
+      # bunq said it would accept a call, which only extends the window. Only the
+      # extra backoff a repeated 429 earns is capped.
+      sleep(e.retry_after + [ (2**attempt) - 1, MAX_RETRY_BACKOFF ].min)
       api_request(method, path, query: query, body: body, auth: auth, signed: signed, attempt: attempt + 1)
     end
 
@@ -353,7 +392,9 @@ class Provider::Bunq
     def capture_request_error(response, message, path:)
       DebugLogEntry.capture(
         category: "provider_sync_error",
-        level: response.code >= 500 || response.code == 401 ? :error : :warning,
+        # :warn, not :warning — DebugLogEntry::LEVELS is %w[debug info warn error], and
+        # a level outside it is rejected when the entry is written.
+        level: response.code >= 500 || response.code == 401 ? :error : :warn,
         message: "bunq request failed: #{message}",
         source: self.class.name,
         provider_key: "bunq",
