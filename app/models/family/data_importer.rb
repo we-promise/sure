@@ -1199,6 +1199,14 @@ class Family::DataImporter
               next
             end
 
+            # A part the person reconciled is theirs: replacing the split deletes
+            # the parts and `Entry#split!` creates fresh ones, which do not carry
+            # the reconciliation the person recorded.
+            if entry.child_entries.any? { |child| !child.unreconciled? }
+              increment_summary("Transaction", :skipped)
+              next
+            end
+
             entry.unsplit!
           end
 
@@ -1272,10 +1280,24 @@ class Family::DataImporter
 
       # The id lives on the transaction's extra, which carries its own GIN
       # index; the entry only links to it.
-      account.entries
+      scope = account.entries
         .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id " \
                "AND entries.entryable_type = 'Transaction'")
-        .find_by("transactions.extra @> ?", { moneymoney: { transaction_id: source_id.to_s } }.to_json)
+        .where("transactions.extra @> ?", { moneymoney: { transaction_id: source_id.to_s } }.to_json)
+
+      # A row id is unique only inside one MoneyMoney database, and two databases
+      # linked to the same account can both hold row 12. The fields the source
+      # states have to agree too, or a booking of the other database would be
+      # adopted and the real one never imported.
+      if data["date"].present?
+        scope = scope.where(date: Date.parse(data["date"].to_s))
+      end
+      if data["amount"].present?
+        scope = scope.where(amount: data["amount"].to_d,
+                            currency: data["currency"].presence || account.currency)
+      end
+
+      scope.first
     end
 
     # Same account, day, amount and currency — the fields every source agrees
@@ -1885,8 +1907,25 @@ class Family::DataImporter
         rule = mapped_record(:rules, old_id, @family.rules, record_type: "Rule")
         # A second import of the same source: a rule of the same name is the one
         # this record describes, so its conditions and actions are refreshed
-        # instead of adding a second copy of every MoneyMoney rule.
-        rule ||= @family.rules.find_by(name: data["name"]) if @match_existing && data["name"].present?
+        # instead of adding a second copy of every MoneyMoney rule. A rule this
+        # import has no mapping for is only reused when it already says exactly
+        # what the export says: rules carry no source marker, so anything else of
+        # the same name is the person's own and must not be overwritten.
+        unmapped_rule = nil
+        if rule.nil? && @match_existing && data["name"].present?
+          candidate = @family.rules.find_by(name: data["name"])
+          if candidate && rule_replay?(candidate, data)
+            rule = candidate
+          else
+            unmapped_rule = candidate
+          end
+        end
+
+        if unmapped_rule
+          # A same-name rule from another source keeps its conditions and actions.
+          increment_summary("Rule", :skipped)
+          next
+        end
         created = rule.blank?
         rule ||= @family.rules.build
 
@@ -1988,6 +2027,57 @@ class Family::DataImporter
         reordered = current.dup
         slots.each_with_index { |slot, index| reordered[slot] = ids[index] }
         layout.reorder_group!(group, reordered) unless reordered == current
+      end
+    end
+
+    # Whether an unmapped same-name rule already says exactly what this record
+    # says, i.e. it is a replay of the same source rather than the person's own
+    # rule that happens to share the name.
+    def rule_replay?(rule, data)
+      return false unless rule.resource_type == (data["resource_type"] || "transaction")
+      return false unless rule.active == !!data["active"]
+      return false unless rule.stop_processing == !!data["stop_processing"]
+
+      condition_signature(rule.conditions) == condition_signature(data["conditions"] || []) &&
+        rule_actions_match?(rule, data)
+    end
+
+    # The source-facing shape of a condition tree, ignoring ids and timestamps:
+    # condition_type/operator/value, with `sub_conditions` kept as a tree.
+    def condition_signature(conditions)
+      Array(conditions).map do |condition|
+        if condition.respond_to?(:attributes)
+          signature = condition.attributes.slice("condition_type", "operator", "value")
+          children = condition.respond_to?(:sub_conditions) ? condition.sub_conditions : nil
+          signature["sub_conditions"] = condition_signature(children) if children.present?
+          signature
+        else
+          hash = condition.to_h.stringify_keys
+          signature = hash.slice("condition_type", "operator", "value")
+          sub = hash["sub_conditions"]
+          signature["sub_conditions"] = condition_signature(sub) if sub.present?
+          signature
+        end
+      end
+    end
+
+    # A category action stores the category id, while the export names the
+    # category; compare the names.
+    def rule_actions_match?(rule, data)
+      imported = Array(data["actions"])
+      stored = rule.actions.to_a
+      return false unless stored.size == imported.size
+
+      stored.all? do |action|
+        expected = imported.find { |candidate| candidate["action_type"] == action.action_type }
+        next false if expected.nil?
+
+        stored_value = action.value.to_s
+        if action.action_type == "set_transaction_category"
+          stored_value = Category.find_by(id: stored_value)&.name.to_s
+        end
+
+        stored_value == expected["value"].to_s
       end
     end
 
