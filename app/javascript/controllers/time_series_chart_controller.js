@@ -22,6 +22,7 @@ export default class extends Controller {
 
   _d3SvgMemo = null;
   _d3GroupMemo = null;
+  _d3YScaleMemo = null;
   _d3Tooltip = null;
   _d3InitialContainerWidth = 0;
   _d3InitialContainerHeight = 0;
@@ -112,6 +113,8 @@ export default class extends Controller {
   }
 
   _draw() {
+    this._d3YScaleMemo = null;
+
     // Guard against unmeasurable dimensions (e.g., when the container is
     // collapsed or not yet rendered). A hidden container measures 0x0, and the
     // ResizeObserver re-installs the chart as soon as layout gives it a real
@@ -169,6 +172,8 @@ export default class extends Controller {
   }
 
   _drawChart() {
+    if (this._referenceLine) this._drawReferenceLine();
+
     this._drawTrendline();
 
     if (this.useLabelsValue) {
@@ -202,6 +207,42 @@ export default class extends Controller {
       // "no change", consistent across light and dark (#2137).
       .attr("stroke-width", this._isFlatSeries ? 1 : this.strokeWidthValue)
       .attr("stroke-opacity", this._isFlatSeries ? 0.4 : 1);
+  }
+
+  // A fixed level drawn across the chart, such as a card's credit limit. The
+  // band between its threshold and the line is tinted only when the payload
+  // says the balance has reached the threshold.
+  get _referenceLine() {
+    return this.dataValue.reference_line || null;
+  }
+
+  _drawReferenceLine() {
+    const ref = this._referenceLine;
+    const y = this._d3YScale(ref.value);
+
+    if (ref.tinted) {
+      // The threshold is not in the y-domain, so it can fall below the plot.
+      const yThreshold = Math.min(this._d3YScale(ref.threshold), this._d3ContainerHeight);
+      this._d3Group
+        .append("rect")
+        .attr("data-chart-reference", "band")
+        .attr("x", 0)
+        .attr("y", Math.min(y, yThreshold))
+        .attr("width", this._d3ContainerWidth)
+        .attr("height", Math.abs(yThreshold - y))
+        .style("fill", `var(${ref.token})`)
+        .style("opacity", ref.band_opacity);
+    }
+
+    this._d3Group
+      .append("line")
+      .attr("data-chart-reference", "line")
+      .attr("x1", 0)
+      .attr("x2", this._d3ContainerWidth)
+      .attr("y1", y)
+      .attr("y2", y)
+      .attr("stroke", `var(${ref.token})`)
+      .attr("stroke-width", 1);
   }
 
   get _isFlatSeries() {
@@ -989,9 +1030,18 @@ export default class extends Controller {
       .domain(d3.extent(this._normalDataPoints, (d) => d.date));
   }
 
+  // Built once per draw: the line generator reads it for every point.
   get _d3YScale() {
-    const dataMin = d3.min(this._normalDataPoints, this._getDatumValue);
-    const dataMax = d3.max(this._normalDataPoints, this._getDatumValue);
+    this._d3YScaleMemo ??= this._buildYScale();
+    return this._d3YScaleMemo;
+  }
+
+  _buildYScale() {
+    // A reference line joins the domain, so it is always on the chart.
+    const values = this._normalDataPoints.map(this._getDatumValue);
+    if (this._referenceLine) values.push(this._referenceLine.value);
+    const dataMin = d3.min(values);
+    const dataMax = d3.max(values);
 
     // All values identical: fall back to a fixed pad so the line sits centered.
     if (dataMin === dataMax) {
