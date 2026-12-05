@@ -928,6 +928,13 @@ class Entry < ApplicationRecord
       unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
     end
 
+    # The vests whose income or taxes are among these entries, destroyed with
+    # all their parts. Deleting or reverting an import takes them, whichever
+    # import brought the vest in, so no vest is left without a part it linked.
+    def destroy_vests_of!(entries)
+      where(id: entries.where.not(vest_entry_id: nil).select(:vest_entry_id)).each(&:destroy!)
+    end
+
     # lock_for_bulk_update!, after first locking the transfers the entries'
     # transactions are legs of. Transfer#destroy! and confirm! lock the
     # transfer before its legs, so a delete, vest save, or import that may
