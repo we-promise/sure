@@ -1,10 +1,10 @@
 # frozen_string_literal: true
 
 class BunqItem < ProviderItem
+  # ProviderDisconnectable refuses a `discard` disposition this connection cannot
+  # honour instead of silently retaining the data it was asked to remove; unlinking
+  # itself is the kit's, through ProviderItem.
   include Provided, Encryptable, DestroyableLater, ProviderDisconnectable
-  # bunq's own unlinking, which refuses a `discard` disposition it cannot honour
-  # instead of silently retaining the data it was asked to remove.
-  include BunqItem::Unlinking
 
   # Set to true once this provider implements removal of the data it imported, so
   # a client may disconnect with disposition "discard". Left false until then:
