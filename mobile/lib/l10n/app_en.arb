@@ -1341,7 +1341,7 @@
   "receiptChooseFromGallery": "Choose from gallery",
   "@receiptChooseFromGallery": { "description": "Button that picks receipt photos from the photo library." },
 
-  "receiptMaxPhotos": "Up to {count} photos of one receipt",
+  "receiptMaxPhotos": "Up to {count} photos of one receipt. The first one is read; the others are attached to the transaction.",
   "@receiptMaxPhotos": {
     "description": "Hint under the receipt photos explaining the photo limit.",
     "placeholders": { "count": { "type": "int" } }

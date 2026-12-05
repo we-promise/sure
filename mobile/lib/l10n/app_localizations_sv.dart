@@ -1422,7 +1422,7 @@ class AppLocalizationsSv extends AppLocalizations {
 
   @override
   String receiptMaxPhotos(int count) {
-    return 'Up to $count photos of one receipt';
+    return 'Up to $count photos of one receipt. The first one is read; the others are attached to the transaction.';
   }
 
   @override
