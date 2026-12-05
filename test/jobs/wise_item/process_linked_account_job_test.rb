@@ -189,6 +189,18 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert_equal %w[processing], DebugLogEntry.where(source: WiseItem::ProcessLinkedAccountJob.name).map { |log| log.metadata["stage"] }
   end
 
+  # Through the linker itself: a deadlock linking one pair is retried with
+  # the job, and the account is not recalculated over the unlinked pair.
+  test "retries a deadlock in the linker without recalculating the account" do
+    Transfer.any_instance.stubs(:confirm!).raises(ActiveRecord::Deadlocked)
+
+    assert_no_difference [ "DebugLogEntry.count", "Transfer.count", -> { @gbp.current_account.syncs.count } ] do
+      assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
+        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+      end
+    end
+  end
+
   # The account sync's transfer matching must not see legs the linker has
   # not linked, so a linking failure leaves them for the next connection sync,
   # which links before it recalculates.
