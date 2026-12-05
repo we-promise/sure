@@ -1,9 +1,9 @@
-# The zakat hub: summary, hawl timeline, receipt, monthly view, the madhab
-# lens and the rule catalog. Every figure is computed on request from
-# balances; see Zakat::Calculator.
+# The zakat hub: summary, hawl timeline, receipt, monthly view and the rule
+# catalog. Every figure is computed on request from balances; see
+# Zakat::Calculator.
 class ZakatController < ApplicationController
   before_action :require_preview_features!
-  before_action :set_dataset, only: %i[show lens]
+  before_action :set_dataset, only: :show
 
   def show
     @profile_record = ZakatProfile.find_by(user: Current.user)
@@ -22,15 +22,6 @@ class ZakatController < ApplicationController
         @breadcrumbs = [ [ t("zakat.show.title"), nil ] ]
       end
       format.json { render json: @result.as_json.merge(in_kind: Zakat::InKind.new(user: Current.user, profile: @profile, as_of: @dataset.as_of).as_json) }
-    end
-  end
-
-  def lens
-    @lens = Zakat::Lens.new(@dataset)
-
-    respond_to do |format|
-      format.html { @breadcrumbs = [ [ t("zakat.show.title"), zakat_path ], [ t("zakat.lens.title"), nil ] ] }
-      format.json { render json: @lens.as_json }
     end
   end
 

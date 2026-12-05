@@ -52,12 +52,12 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
     assert_match "Default profile", response.body
   end
 
-  test "lens and rules pages render" do
+  test "rules page renders and the madhab lens page is gone" do
     ZakatProfile.create!(user: @user, madhab: "maliki", onboarded_at: Time.current)
 
-    get lens_zakat_url
-    assert_response :success
-    assert_select "article", minimum: 5
+    assert_not respond_to?(:lens_zakat_url)
+    get "/zakat/lens"
+    assert_response :not_found
 
     get rules_zakat_url
     assert_response :success

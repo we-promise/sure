@@ -14,7 +14,7 @@ class Zakat::TranslationsTest < ActionDispatch::IntegrationTest
   end
 
   test "no zakat page has a missing translation" do
-    [ zakat_url, lens_zakat_url, rules_zakat_url, zakat_settings_url, zakat_settings_url(onboarding: true), zakat_metal_prices_url ].each do |url|
+    [ zakat_url, rules_zakat_url, zakat_settings_url, zakat_settings_url(onboarding: true), zakat_metal_prices_url ].each do |url|
       get url
 
       if url == zakat_metal_prices_url

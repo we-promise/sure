@@ -7,18 +7,6 @@ en:
         title: Add an account to see your zakat
         body: Zakat is worked out from your account balances, so it needs at least one account that counts in your finances.
         cta: Add an account
-    lens:
-      title: Madhab lens
-      intro: The same records under each school's rulings. Schools differ on the nisab, the hawl, debts, jewelry, shares and more; the table below shows exactly where.
-      spread: "The highest and lowest amounts are %{amount} apart."
-      yours: Yours
-      wealth: Zakatable wealth
-      nisab: Nisab
-      due_on: Due
-      adopt: Use this madhab
-      differences: Where the schools differ
-      differences_help: Highlighted cells differ from the most common answer. Each cell links to its rule and sources.
-      topic: Question
     rules:
       title: Rules and sources
       intro: Every ruling the calculation can apply, the schools that hold it and where it comes from. The rule applied to you is marked; change it in Settings.
@@ -125,7 +113,6 @@ en:
       sections: Zakat sections
       nav:
         overview: Overview
-        lens: Madhab lens
         rules: Rules
         settings: Settings
       disclaimer: These figures are calculated from your records to help you; they are not a fatwa. Rulings marked as needing verification, and any case you are unsure of, are best taken to a scholar you trust.

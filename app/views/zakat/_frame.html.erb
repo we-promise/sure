@@ -1,7 +1,7 @@
 <%# Shared shell for every zakat page, built like Sure's other preview pages
     (Plan, Portfolio): title, preview pill, Hijri date and a section switcher.
     English only. Usage: render layout: "zakat/frame", locals: { title: ... } do ... end %>
-<% sections = [ [ :overview, zakat_path ], [ :lens, lens_zakat_path ], [ :rules, rules_zakat_path ], [ :settings, zakat_settings_path ] ] %>
+<% sections = [ [ :overview, zakat_path ], [ :rules, rules_zakat_path ], [ :settings, zakat_settings_path ] ] %>
 <div class="@container space-y-6 pb-6 lg:pb-12">
   <header class="flex flex-wrap items-end justify-between gap-4">
     <div class="min-w-0">

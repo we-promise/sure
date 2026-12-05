@@ -4,7 +4,6 @@
 # of these paths exist in config/routes.rb, so nothing original is shadowed.
 Rails.application.routes.append do
   resource :zakat, only: :show, controller: "zakat" do
-    get :lens
     get :rules
   end
 

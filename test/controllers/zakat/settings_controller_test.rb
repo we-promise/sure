@@ -34,7 +34,7 @@ class Zakat::SettingsControllerTest < ActionDispatch::IntegrationTest
     assert profile.onboarded?
   end
 
-  test "adopting a madhab from the lens keeps the other choices" do
+  test "changing only the madhab keeps the other choices" do
     ZakatProfile.create!(user: @user, madhab: "hanafi", overrides: { "jewelry" => "exempt" })
 
     patch zakat_settings_url, params: { zakat_profile: { madhab: "maliki" } }

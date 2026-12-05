@@ -84,7 +84,8 @@ byte-identical to upstream. The patches for 1 and 2 are also kept in
   "Skip for now" saves Contemporary as `skipped_default`, which is not treated
   as a choice.
 - **Changing later:** Zakat Settings, any time. Picking a school (there or
-  "Use this madhab" on the lens) is explicit. Changing school keeps rule
+  at signup) is explicit. The Madhab lens comparison page was removed from the
+  web UI at the user's request; the API and assistant comparison remain. Changing school keeps rule
   overrides; clearing them is a separate button with a confirmation.
 - **Preview gate:** all zakat pages, settings and the API still require
   preview features, exactly as before. Nothing turns preview on for anyone

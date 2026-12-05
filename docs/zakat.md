@@ -15,7 +15,6 @@ The feature is gated behind preview features (Settings → Preferences).
 | Page | Path | What it answers |
 |---|---|---|
 | Overview | `/zakat` | Status (due, paid, hawl in progress, below nisab, waiting for prices); the amount; why it is that amount; the Hijri start and due dates of the hawl; a chart of wealth against the nisab; the account-by-account receipt; month-by-month figures; past years; payments; the price behind the nisab; harvests and livestock |
-| Madhab lens | `/zakat/lens` | The same records under all five profiles, the spread between the highest and lowest amounts, and a table of the rulings that differ |
 | Rules | `/zakat/rules` | The full rule catalog: every ruling, which schools hold it, its sources, and which one applies to the user |
 | Settings | `/zakat/settings` | Choice of madhab, per-ruling overrides, numeric parameters (nisab grams, shares and pension percentages), the category or tag that marks payments, and a known hawl start date |
 
@@ -204,7 +203,7 @@ Four read-only tools are offered with the other preview tools (chat and MCP):
 |---|---|
 | `get_zakat` | The same result as the page |
 | `explain_zakat_rule` | A ruling, its alternatives, the schools that hold each one, and sources |
-| `compare_zakat_madhabs` | The lens |
+| `compare_zakat_madhabs` | The same records under all five profiles (the comparison page was removed from the web UI; this tool and `GET /api/v1/zakat/lens` remain) |
 | `simulate_zakat` | What if, without saving: another madhab, other rulings, or hypothetical holdings such as "if I bought 2,000 of gold" |
 
 `simulate_zakat` uses `Zakat::Scenario`, which weighs a hypothetical holding
