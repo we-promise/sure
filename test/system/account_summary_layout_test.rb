@@ -57,17 +57,15 @@ class AccountSummaryLayoutTest < ApplicationSystemTestCase
         within_active_tab("overview") do
           assert_summary_grid(phone ? 1 : 3, {
             "Original Loan Amount" => aud(1_250_000),
-            "Total Cost" => schedule.total_paid.format,
-            "Original Payoff Date" => payoff_date
-          })
+            "Total Cost" => schedule.total_paid.format
+          }, dates: { "Original Payoff Date" => payoff_date })
         end
 
         within chart_selector(account) do
           assert_selector "[data-controller='loan-payoff-chart'] svg"
           grid = assert_summary_grid(phone ? 1 : 2, {
-            "Projected payoff" => payoff_date,
             "Interest saved" => aud(0)
-          })
+          }, dates: { "Projected payoff" => payoff_date })
           note = grid.find("p", exact_text: I18n.t("UI.account.chart.loan.projection_basis"))
           assert_full_width_note(note, grid)
         end
@@ -76,9 +74,8 @@ class AccountSummaryLayoutTest < ApplicationSystemTestCase
         within_active_tab("schedule") do
           assert_summary_grid(phone ? 1 : 4, {
             "Total Interest" => schedule.total_interest.format,
-            "Total Cost" => schedule.total_paid.format,
-            "Forecasted Payoff Date" => payoff_date
-          })
+            "Total Cost" => schedule.total_paid.format
+          }, dates: { "Forecasted Payoff Date" => payoff_date })
         end
       end
     end
@@ -104,9 +101,22 @@ class AccountSummaryLayoutTest < ApplicationSystemTestCase
   private
 
     def at_each_width
+      browser = page.driver.browser
       VIEWPORTS.each do |width, dimensions|
-        page.current_window.resize_to(*dimensions)
+        emulate_phone = width == :phone && browser.respond_to?(:execute_cdp)
+        if emulate_phone
+          # Chrome clamps the native window before it reaches the phone width.
+          browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: dimensions.first, height: dimensions.last,
+                              deviceScaleFactor: 1, mobile: false)
+        else
+          page.current_window.resize_to(*dimensions)
+        end
+        if width == :phone
+          assert_equal dimensions.first, page.evaluate_script("window.innerWidth"), "Expected the phone viewport width"
+        end
         yield width
+      ensure
+        browser.execute_cdp("Emulation.clearDeviceMetricsOverride") if emulate_phone
       end
     end
 
@@ -149,15 +159,22 @@ class AccountSummaryLayoutTest < ApplicationSystemTestCase
       end
     end
 
-    def assert_summary_grid(columns, figures)
-      figures.each do |title, expected|
+    def assert_summary_grid(columns, amounts, dates: {})
+      viewport_width = page.evaluate_script("window.innerWidth")
+      amounts.merge(dates).each do |title, expected|
         heading = find("h4", exact_text: title)
-        value = heading.find(:xpath, "..").find(".text-xl", text: expected, visible: true)
+        money = amounts.key?(title)
+        text_match = money ? { exact_text: expected } : { text: expected }
+        value = heading.find(:xpath, "..").find(".text-xl", **text_match, visible: true)
         assert value.evaluate_script("this.clientWidth > 0 && this.scrollWidth <= this.clientWidth"),
-               "Expected #{title} (#{value.text}) to fit its card at #{page.evaluate_script('window.innerWidth')}px"
+               "Expected #{title} (#{value.text}) to fit its card at #{viewport_width}px"
+        if money && viewport_width == VIEWPORTS[:phone].first
+          assert value.evaluate_script("this.scrollHeight <= Math.ceil(parseFloat(getComputedStyle(this).lineHeight))"),
+                 "Expected #{title} (#{value.text}) to stay on one line at #{viewport_width}px"
+        end
       end
 
-      grid = find("h4", exact_text: figures.keys.first).find(:xpath, "../..")
+      grid = find("h4", exact_text: amounts.keys.first).find(:xpath, "../..")
       assert_grid_columns(grid, columns)
       grid
     end
