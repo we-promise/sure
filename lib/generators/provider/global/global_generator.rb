@@ -190,7 +190,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
     say "     providers exempt from a family panel (declared - %w[...]) in"
     say "     test/controllers/settings/providers_controller_test.rb"
     say "     It is off /accounts too (lists: { accounts_index: nil }), so add it to the"
-    say "     providers exempt from /accounts (- %w[financekit]) in"
+    say "     providers exempt from /accounts (- %w[...]) in"
     say "     test/controllers/accounts_controller_test.rb"
     say ""
     say "  5. Configure credentials:"

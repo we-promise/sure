@@ -158,7 +158,7 @@ This single command generates:
 - Simpler implementation (fewer files generated)
 - The connection has no family settings panel, so add the provider to the panel
   exemptions (`declared - %w[...]`) in `test/controllers/settings/providers_controller_test.rb`,
-  and, while it is off `/accounts`, to the `- %w[financekit]` exemptions in
+  and, while it is off `/accounts`, to the `- %w[...]` exemptions in
   `test/controllers/accounts_controller_test.rb`
 
 ---
