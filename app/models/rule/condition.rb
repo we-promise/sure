@@ -1,4 +1,6 @@
 class Rule::Condition < ApplicationRecord
+  include Rule::PickerValue
+
   SUPPORTED_CONDITION_TYPES = (Rule::Registry::TransactionResource.condition_filter_keys + [ "compound" ]).freeze
 
   LEGACY_CONDITION_TYPE_ALIASES = {
@@ -96,6 +98,10 @@ class Rule::Condition < ApplicationRecord
 
   def options
     rule.option_list([ :condition, condition_type ]) { filter.options }
+  end
+
+  def picker_records
+    rule.option_list([ :condition_picker, condition_type ]) { filter.picker_records }
   end
 
   def operators

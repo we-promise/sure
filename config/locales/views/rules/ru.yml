@@ -12,6 +12,9 @@ ru:
       condition:
         value_placeholder: Введите значение
   rules:
+    value_picker:
+      unavailable: Недоступно
+      merchant_prompt: Выберите продавца
     actions:
       value_placeholder: Введите значение
       to_label: на

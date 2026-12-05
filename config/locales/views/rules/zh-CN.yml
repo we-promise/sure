@@ -1,6 +1,9 @@
 ---
 zh-CN:
   rules:
+    value_picker:
+      unavailable: 不可用
+      merchant_prompt: 选择商户
     no_action: 无操作
     no_condition: 无条件
     notification_baseline_timed_out: 此规则仍处于关闭状态。检查它已匹配的历史交易耗时过长，若不进行检查，将会就所有这些匹配交易发送通知邮件。请简化其条件，然后重新开启。

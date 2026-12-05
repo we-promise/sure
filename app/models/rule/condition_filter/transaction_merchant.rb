@@ -7,6 +7,14 @@ class Rule::ConditionFilter::TransactionMerchant < Rule::ConditionFilter
     family.available_merchants_for(Current.user).alphabetically.pluck(:name, :id)
   end
 
+  def picker
+    :merchant
+  end
+
+  def picker_records
+    family.available_merchants_for(Current.user).with_attached_logo.alphabetically.to_a
+  end
+
   def prepare(scope)
     scope.left_joins(:merchant)
   end

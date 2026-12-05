@@ -1,6 +1,9 @@
 ---
 de:
   rules:
+    value_picker:
+      unavailable: Nicht verfügbar
+      merchant_prompt: Händler auswählen
     no_action: Keine Aktion
     no_condition: Keine Bedingung
     action_executors:
