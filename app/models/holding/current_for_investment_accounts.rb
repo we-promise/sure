@@ -6,14 +6,23 @@ class Holding::CurrentForInvestmentAccounts
   # subquery is limited to the requested accounts so its cost follows them,
   # not the whole table. Accounts without provider holdings likewise take each
   # security's latest row in one DISTINCT ON pass, not one lookup per row.
+  #
+  # A provider that closed every position it held is left out, rows and
+  # import day both (Holding::CLOSED_PROVIDER_IDS_SQL): its zero rows would
+  # otherwise make the day it closed the account's latest import day and
+  # hide another provider's positions imported earlier. The rows are the
+  # whole rule here: reading the SimpleFIN payloads as well, as
+  # Account#current_holdings does, would cost the page a query.
   CURRENT_HOLDINGS_SQL = <<~SQL.squish.freeze
     (
       holdings.account_provider_id IS NOT NULL
+      AND holdings.account_provider_id NOT IN (#{Holding::CLOSED_PROVIDER_IDS_SQL})
       AND (holdings.account_id, holdings.updated_at::date) IN (
         SELECT provider_holdings.account_id, MAX(provider_holdings.updated_at::date)
         FROM holdings provider_holdings
         WHERE provider_holdings.account_id IN (:account_ids)
           AND provider_holdings.account_provider_id IS NOT NULL
+          AND provider_holdings.account_provider_id NOT IN (#{Holding::CLOSED_PROVIDER_IDS_SQL})
         GROUP BY provider_holdings.account_id
       )
     ) OR holdings.id IN (

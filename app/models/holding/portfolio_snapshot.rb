@@ -45,10 +45,8 @@ class Holding::PortfolioSnapshot
     end
 
     def latest_holdings_scope
-      if (provider_snapshot_date = account.latest_provider_holdings_snapshot_date)
-        account.holdings
-          .where.not(account_provider_id: nil)
-          .where(date: provider_snapshot_date)
+      if account.holdings.where.not(account_provider_id: nil).exists?
+        account.current_provider_holdings
       else
         account.holdings
           .select("DISTINCT ON (security_id) holdings.*")
