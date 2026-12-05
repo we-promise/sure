@@ -77,7 +77,7 @@ module ActiveRecordEncryptionConfig
   # older, narrower version back into "not complete" until they re-run the
   # task - otherwise the legacy-plaintext fallback would get disabled for
   # models the install's last backfill never actually covered.
-  CURRENT_BACKFILL_VERSION = 13
+  CURRENT_BACKFILL_VERSION = 15
 
   # Single source of truth for which models/fields security:backfill_encryption
   # covers, keyed by the same symbol the task's `results` hash uses. Model
@@ -115,6 +115,7 @@ module ActiveRecordEncryptionConfig
     akahu_items: [ "AkahuItem", %i[app_token user_token raw_payload raw_institution_payload] ],
     binance_items: [ "BinanceItem", %i[api_key api_secret raw_payload] ],
     brex_items: [ "BrexItem", %i[token raw_payload raw_institution_payload] ],
+    bunq_items: [ "BunqItem", %i[api_key private_key installation_token session_token raw_payload raw_institution_payload] ],
     coinbase_items: [ "CoinbaseItem", %i[api_key api_secret raw_payload raw_institution_payload] ],
     coinspot_items: [ "CoinspotItem", %i[api_key api_secret raw_payload] ],
     coinstats_items: [ "CoinstatsItem", %i[api_key raw_payload raw_institution_payload] ],
@@ -140,6 +141,7 @@ module ActiveRecordEncryptionConfig
     enable_banking_accounts: [ "EnableBankingAccount", %i[raw_payload raw_transactions_payload iban] ],
     truelayer_accounts: [ "TruelayerAccount", %i[raw_payload raw_transactions_payload] ],
     fio_accounts: [ "FioAccount", %i[raw_payload raw_transactions_payload iban] ],
+    bunq_accounts: [ "BunqAccount", %i[raw_payload raw_transactions_payload account_number] ],
     snaptrade_accounts: [ "SnaptradeAccount", %i[raw_payload raw_transactions_payload raw_holdings_payload raw_activities_payload raw_balances_payload account_number] ],
     coinbase_accounts: [ "CoinbaseAccount", %i[raw_payload raw_transactions_payload] ],
     coinspot_accounts: [ "CoinspotAccount", %i[raw_payload raw_transactions_payload] ],

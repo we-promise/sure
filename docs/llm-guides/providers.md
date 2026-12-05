@@ -62,6 +62,29 @@ SimpleFIN additionally stores `extra["simplefin"]["fx_from"]` when transaction a
 account currencies differ, and `fx_date` from the transacted date with posted-date
 fallback. Preserve these namespaced fields and the existing conversion behavior.
 
+bunq has no pending or held payments in its feed: a payment appears once it is booked,
+so the provider writes no `pending` flag, is absent from `PENDING_PROVIDERS`, and never
+badges an entry as pending (draft, scheduled and unsettled card authorisations are not
+imported at all). Its `Payment` objects carry the amount in the payment's own currency,
+which may differ from the monetary account's: the entry keeps that currency (the amount
+is only honest in it) and stores `account_currency`, `fx_from`, `fx_amount` and `fx_date`
+inside the `bunq` namespace, which the provider replaces wholesale on every sync via
+`replace_extra_namespaces: ["bunq"]`. bunq has no merchant *object* and no merchant id,
+but its `counterparty_alias` carries a display name, a country, a
+`merchant_category_code` and a bunq-hosted avatar. The display name becomes a
+`ProviderMerchant` with `source: "bunq"` — without a logo, since a payment documents no
+website and Brandfetch needs one — and the entry name combines it with the description
+the way SimpleFIN and Plaid do. A payment to another account of the same connection is a
+self-transfer: it gets no merchant, keeps the description alone, and its two legs are
+linked as one confirmed Transfer by
+[`BunqItem::SelfTransferLinker`](../../app/models/bunq_item/self_transfer_linker.rb) once
+both have been imported — same day, mirrored amount and currency, each leg's counterparty
+IBAN pointing at the other. The counterparty IBAN makes that knowledge rather than a
+guess from amount and date, so the pair is confirmed instead of suggested. The linker
+runs on every sync because the peer account may only be imported later, and a pair a
+person rejected or removed is never linked again — removing a link the sync owns rejects
+the pair rather than merely destroying it.
+
 Pending inclusion is provider- and layer-specific:
 
 - **SimpleFIN:** the [initializer](../../config/initializers/simplefin.rb) defaults
