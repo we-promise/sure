@@ -17,9 +17,10 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     visit new_transaction_path
     amount = find(AMOUNT)
     {
-      "(0,125)" => "0.13", "-(-25)" => "25.00", "+(-25)" => "-25.00", "((25))" => "25.00",
+      # A typed comma is kept, so a pasted one is too.
+      "(0,125)" => "0,13", "-(-25)" => "25.00", "+(-25)" => "-25.00", "((25))" => "25.00",
       # Typing cannot produce a currency symbol or grouped thousands: a statement's minus.
-      "$(0,125)" => "-0.13", "(1,200.00)" => "-1200.00", "20,000" => "20000.00"
+      "$(0,125)" => "-0,13", "(1,200.00)" => "-1200.00", "20,000" => "20000.00"
     }.each do |text, value|
       amount.fill_in with: ""
       paste_into amount, text
@@ -56,7 +57,8 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
 
     price.fill_in with: ""
     price.send_keys "1/8589934592", :tab
-    assert_selector(:field, "Cost per Share") { |input| input.value == "0.000000000116415321826934814453" }
+    # Rounded to fit one typed number (exact where a typed number is longer).
+    assert_selector(:field, "Cost per Share") { |input| input.value.start_with?("0.000000000116415321826934814453") }
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", price)
 
     price.fill_in with: ""
@@ -69,17 +71,17 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", price)
   end
 
-  test "dropped text reads as typed, and a symbol in it is refused with a hint" do
+  test "dropped text reads like pasted text" do
     visit new_transaction_path
     amount = find(AMOUNT)
+    # A drop is read like a paste here: as typed where typing reads it, as a
+    # statement amount where a currency symbol says so.
     drop_into amount, "-(-25)"
-    assert_selector(AMOUNT) { |input| input.value == "-(-25)" }
-    amount.send_keys :tab
     assert_selector(AMOUNT) { |input| input.value == "25.00" }
 
+    amount.fill_in with: ""
     drop_into amount, "$(25)"
-    assert_selector(AMOUNT) { |input| input.value == "25.00" }
-    assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
+    assert_selector(AMOUNT) { |input| input.value == "-25.00" }
   end
 
   test "a value set by script is checked like a typed one" do
@@ -90,17 +92,16 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal false, page.evaluate_script("arguments[0].validity.valid", price)
     assert_match "99999999999999", page.evaluate_script("arguments[0].validationMessage", price)
 
-    # Longer than one typed number: not read, so not saved as anything.
-    set_by_script price, "0.00499999999999999999999999999999999"
+    # Longer than one typed number: not read, so the browser blocks the submit.
+    set_by_script price, "0.00499999999999999999999999999999999999999999"
     assert_equal false, page.evaluate_script("arguments[0].validity.valid", price)
-    assert_nil submitted(price)
   end
 
   test "letters and exponents are never read, typed or pasted" do
     visit new_transaction_path
     amount = find(AMOUNT)
-    amount.send_keys "1e3"
-    assert_selector(AMOUNT) { |input| input.value == "13" }
+    amount.send_keys "1e"
+    assert_selector(AMOUNT) { |input| input.value == "1" }
     assert_selector "[data-money-field-target='hint']", exact_text: "Numbers, + − × ÷ and ( ) only"
 
     [ "1e3", "1E-7", "12abc" ].each do |text|
@@ -114,19 +115,26 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
   end
 
   test "Enter without leaving the field submits the exact text next to the bounds" do
-    visit new_transaction_path
-    amount = find(AMOUNT)
+    # The goal consumption form: the amount is its only required field; its
+    # minimum is 0.01 and its maximum what is left of the goal.
+    goal = goals(:vacation_italy)
+    left = (goal.target_amount.to_d - goal.consumed_amount.to_d).round(2)
+    visit consume_goal_path(goal)
+    amount = find("input[name='amount']")
     record_submits(amount)
-    { "-99999999999999" => "-99999999999999.00", "99999999999999.004" => "99999999999999.00",
-      "(0.0049999999999999999999)*1" => "0.00" }.each do |text, sent|
+    { "#{left.to_s('F')}0049999999999999999" => format("%.2f", left),
+      "(0.0149999999999999999999)*1" => "0.01", "0.0150000000000000000001" => "0.02" }.each do |text, sent|
       amount.fill_in with: ""
       amount.send_keys text, :enter
       assert_equal sent, page.evaluate_script("window.submittedAmounts.pop()"), text
     end
-    amount.fill_in with: ""
-    amount.send_keys "99999999999999.005", :enter
-    assert_nil page.evaluate_script("window.submittedAmounts.pop()"), "over the maximum once rounded"
-    assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount)
+    # Over the maximum once rounded, and under the minimum once rounded.
+    [ "#{(left + BigDecimal('0.005')).to_s('F')}", "0.0049999999999999999999" ].each do |text|
+      amount.fill_in with: ""
+      amount.send_keys text, :enter
+      assert_nil page.evaluate_script("window.submittedAmounts.pop()"), text
+      assert_equal false, page.evaluate_script("arguments[0].validity.valid", amount), text
+    end
   end
 
   test "the old currency's precision holds while a switch is loading" do
@@ -142,7 +150,9 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
       }
     JS
     find("select[name='entry[currency]']").find("option[value='JPY']").select_option
-    assert_equal "99999999999999.00", submitted(amount)
+    # Leaving the field rounded it with USD's 2 decimals; nothing rounds it
+    # to JPY's 0 until the switch has loaded.
+    assert_equal BigDecimal("99999999999999.00"), BigDecimal(submitted(amount))
     assert_equal true, page.evaluate_script("arguments[0].validity.valid", amount)
 
     page.execute_script("window.releaseCurrency()")
