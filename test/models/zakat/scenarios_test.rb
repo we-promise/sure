@@ -1,0 +1,40 @@
+require "test_helper"
+
+# The demo households must give the numbers the documentation promises.
+class Zakat::ScenariosTest < ActiveSupport::TestCase
+  setup do
+    @rows = Zakat::Scenarios.create_all!
+  end
+
+  def result(number, madhab)
+    User.find_by!(email: "scenario#{number}@zakat.local").zakat_result(madhab: madhab)
+  end
+
+  test "creates six households with their own login" do
+    assert_equal 6, @rows.size
+    assert_equal 6, User.where("email LIKE ?", "scenario%@zakat.local").count
+  end
+
+  test "scenario 1: a dip below nisab is ignored by Hanafi and restarts the Shafi'i year" do
+    assert_equal BigDecimal("1250"), result(1, "hanafi").zakat_due.amount
+    assert_equal :hawl_running, result(1, "shafii").status
+  end
+
+  test "scenario 3: growing wealth is 1,500 for Hanafi and 1,000 plus 500 early for Shafi'i" do
+    assert_equal BigDecimal("1500"), result(3, "hanafi").zakat_due.amount
+    shafii = result(3, "shafii")
+    assert_equal BigDecimal("1000"), shafii.zakat_due.amount
+    assert_equal BigDecimal("500"), shafii.zakat_advance.amount
+  end
+
+  test "scenario 5: a card debt removes Hanafi zakat but not Shafi'i" do
+    assert_equal :below_nisab, result(5, "hanafi").status
+    assert_equal BigDecimal("1250"), result(5, "shafii").zakat_due.amount
+  end
+
+  test "running it again rebuilds instead of duplicating" do
+    Zakat::Scenarios.create_all!
+
+    assert_equal 6, User.where("email LIKE ?", "scenario%@zakat.local").count
+  end
+end

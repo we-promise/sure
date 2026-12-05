@@ -415,6 +415,15 @@ link, it is cited by name in `config/zakat/rules.yml`.
 - AAOIFI Shari'ah Standard No. 35 (Zakah), cited through secondary summaries. R1
   and R3 also have a direct source; R15 (funds) rests on it alone.
 
+**Not yet checked against the original text:** Palestinian Supreme Fatwa Council
+decision 163/2 (2018) (R27); Jordanian General Iftaa Department fatwas 525 (R10),
+2898 (R19) and 2951 (money received during the year); AAOIFI Standard No. 35. The
+rulings themselves are also given by linked sources (R27: IslamQA 410219; R10:
+SeekersGuidance and IslamicPortal; R19: Ibn Baz 11970), but these decision numbers
+should be confirmed before relying on them. Checked: Dar al-Ifta fatwa 8124 (linked)
+and the International Islamic Fiqh Academy resolutions on shares (28) and rental
+property (1985).
+
 **Classical references**
 - Sahih al-Bukhari and Sunan Abi Dawud, Book of Zakat (rate, passing of the year,
   paying early).
