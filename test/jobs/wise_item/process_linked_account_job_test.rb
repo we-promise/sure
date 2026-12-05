@@ -119,18 +119,38 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
   end
 
   # The processor commits its rows one by one, so a raise after booking leaves
-  # entries that only an account sync materialises into balances.
-  test "recalculates the account when processing fails after booking its transactions" do
+  # entries that only an account sync materialises into balances. As in the
+  # connection's sync, the legs are linked before that sync's transfer
+  # matching sees them.
+  test "links and recalculates the account when processing fails after booking its transactions" do
     # The processor loads its own Account, so the stub covers every instance.
     Account.any_instance.stubs(:update!).raises(ActiveRecord::StatementInvalid, "statement timeout")
 
     assert_difference "DebugLogEntry.count", 1 do
       assert_difference -> { @gbp.current_account.syncs.count }, 1 do
-        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+        assert_difference -> { Transfer.where(inflow_transaction_id: @inflow.entryable_id).count }, 1 do
+          WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+        end
       end
     end
 
-    assert @gbp.current_account.entries.exists?(external_id: "wise_interbalance_9000000106_outflow")
+    outflow = @gbp.current_account.entries.find_by!(external_id: "wise_interbalance_9000000106_outflow")
+    transfer = Transfer.find_by!(inflow_transaction_id: @inflow.entryable_id)
+    assert_equal outflow.entryable_id, transfer.outflow_transaction_id
+    assert transfer.confirmed?
+    assert_equal "processing", DebugLogEntry.order(:created_at).last.metadata["stage"]
+  end
+
+  test "does not recalculate the account when processing and then linking fail" do
+    WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
+    WiseItem.any_instance.stubs(:link_jar_transfers!).raises(StandardError, "bang")
+
+    assert_difference "DebugLogEntry.count", 2 do
+      assert_no_difference -> { @gbp.current_account.syncs.count } do
+        WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
+      end
+    end
+    assert_equal %w[processing linking], DebugLogEntry.order(:created_at).last(2).map { |log| log.metadata["stage"] }
   end
 
   # The account sync's transfer matching must not see legs the linker has

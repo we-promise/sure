@@ -20,7 +20,16 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
     # stored payload is booked as a sync books it, but nothing is deleted:
     # only the sync that imported the payload knows whether it is complete.
     stage = :processing
-    WiseAccount::Processor.new(wise_account, import_complete: false).process
+    begin
+      WiseAccount::Processor.new(wise_account, import_complete: false).process
+    rescue ActiveRecord::Deadlocked
+      raise # retried (ApplicationJob)
+    rescue => e
+      # Rows the processor committed before the raise stay, so they are
+      # linked and the account recalculated as on success, as the
+      # connection's sync does after a failed balance.
+      log_failure(wise_account, stage, e)
+    end
     # Once the new legs are committed, and before the account sync's
     # transfer matching sees them.
     stage = :linking
@@ -29,26 +38,28 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
     raise # retried (ApplicationJob)
   rescue => e
     # The next sync processes the balance anyway, so this is logged rather
-    # than retried. Rows the processor committed before the raise stay, so
-    # the account is recalculated as on success; after a linking failure it
-    # is not, since its transfer matching would see unlinked legs.
-    Rails.logger.error("#{self.class.name} - Failed to process wise_account #{wise_account.id}: #{e.class} - #{e.message}")
-    DebugLogEntry.capture(
-      category: "provider_sync_error",
-      level: "error",
-      message: "#{self.class.name} - Failed to process a newly linked Wise balance",
-      source: self.class.name,
-      provider_key: "wise",
-      family: wise_account.wise_item&.family,
-      account_provider: wise_account.account_provider,
-      metadata: { wise_item_id: wise_account.wise_item_id, wise_account_id: wise_account.id, stage: stage, error_class: e.class.name }
-    )
-    recalculate(wise_account, account) if stage == :processing
+    # than retried. The account is not recalculated, since its transfer
+    # matching would see unlinked legs.
+    log_failure(wise_account, stage, e)
   else
     recalculate(wise_account, account)
   end
 
   private
+
+    def log_failure(wise_account, stage, e)
+      Rails.logger.error("#{self.class.name} - Failed to process wise_account #{wise_account.id}: #{e.class} - #{e.message}")
+      DebugLogEntry.capture(
+        category: "provider_sync_error",
+        level: "error",
+        message: "#{self.class.name} - Failed to process a newly linked Wise balance",
+        source: self.class.name,
+        provider_key: "wise",
+        family: wise_account.wise_item&.family,
+        account_provider: wise_account.account_provider,
+        metadata: { wise_item_id: wise_account.wise_item_id, wise_account_id: wise_account.id, stage: stage, error_class: e.class.name }
+      )
+    end
 
     def recalculate(wise_account, account)
       account.sync_later
