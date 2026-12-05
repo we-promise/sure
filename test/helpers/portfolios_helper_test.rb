@@ -47,6 +47,22 @@ class PortfoliosHelperTest < ActionView::TestCase
       assert_includes hint, @period.comparison_label
       assert_match(/3 accounts/, hint)
     end
+
+    test "an account left out for an unpriced transfer out is named apart from one with no rate" do
+      label = @period.comparison_label
+
+      assert_equal label, kpi_hint(label, 0, 0)
+      assert_equal "#{label} · excludes 1 account with an unpriced transfer out", kpi_hint(label, 0, 1)
+      assert_equal "#{label} · excludes 1 account with no exchange rate · excludes 2 accounts with an unpriced transfer out",
+                   kpi_hint(label, 1, 2)
+    end
+
+    test "the unpriced transfer out reason reads in German" do
+      I18n.with_locale(:de) do
+        assert_equal "Zeitraum · 1 Konto mit unbewertetem ausgehendem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 1)
+        assert_equal "Zeitraum · 3 Konten mit unbewertetem ausgehendem Depotübertrag ausgeschlossen", kpi_hint("Zeitraum", 0, 3)
+      end
+    end
   end
 
   class KpiPartialHintsTest < ActionView::TestCase

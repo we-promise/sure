@@ -167,6 +167,7 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
     totals = @statement.totals(period: period)
     @statement.expects(:period_return_trend).with(period: period).returns(trend)
     @statement.expects(:period_return_unconvertible_count).with(period: period).returns(2)
+    @statement.expects(:period_return_unpriced_count).with(period: period).returns(1)
     # net_contributions reads totals for the same period, hence at least once.
     @statement.expects(:totals).with(period: period).at_least_once.returns(totals)
 
@@ -175,6 +176,7 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     assert_same trend, kpis[:period_return]
     assert_equal 2, kpis[:period_return_unconvertible]
+    assert_equal 1, kpis[:period_return_unpriced]
     assert_equal totals.total_income, kpis[:income]
     assert_equal @statement.net_contributions(period: period), kpis[:net_contributions]
     assert_equal @statement.value_series(period: period).values.size, sections["value_chart"][:locals][:series].values.size
@@ -186,7 +188,8 @@ class Portfolio::SectionRegistryTest < ActiveSupport::TestCase
 
     assert_equal @statement.portfolio_value_money, kpis[:value]
     assert_equal %i[value value_unconvertible day_change day_change_coverage unrealized unrealized_missing_cost_basis
-                    unrealized_unconvertible period_return period_return_unconvertible net_contributions income], kpis.keys
+                    unrealized_unconvertible period_return period_return_unconvertible period_return_unpriced
+                    net_contributions income], kpis.keys
   end
 
   # A balance the database holds as NULL (validations keep it out of forms,

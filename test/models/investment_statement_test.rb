@@ -885,6 +885,176 @@ class InvestmentStatementTest < ActiveSupport::TestCase
     arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
 
     assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unpriced_count(period: opening_positions_period)
+  end
+
+  # B opens holding 10 units, sells 5 at 110 and journals 5 out at price 0,
+  # leaving the row Holding::ForwardCalculator writes when the journal's zero
+  # is the day's only price: qty 0 at 0. What B opened holding is unknown, so
+  # B is left out and counted, and A's 200 stands alone.
+  test "period_return_trend leaves out an account whose first row journals out units at a zero-priced holding" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 0, amount: 0, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 550, currency: "USD",
+                              cash_inflows: 550, non_cash_outflows: 550, net_market_flows: 550)
+
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+    assert_equal 1, @statement.period_return_unpriced_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # As above with no holdings row left, beside a buy of another security that
+  # gains 50. B is left out, so its 50 is not counted and A's 200 stands alone.
+  test "period_return_trend leaves out an account whose first row journals out unpriced units with no holdings row" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    bought = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: bought, qty: 10, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: bought, date: Date.new(2026, 3, 10), qty: 10, price: 105, amount: 1_050, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 1_600, currency: "USD",
+                              start_cash_balance: 1_000, cash_inflows: 550, cash_outflows: 1_000,
+                              non_cash_inflows: 1_000, non_cash_outflows: 550, net_market_flows: 600)
+
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+    assert_equal 1, @statement.period_return_unpriced_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unconvertible_count(period: opening_positions_period)
+  end
+
+  # A journal out priced on the trade, on a holdings row priced at 0: the row's
+  # zero values it, not the trade's price, so what B opened holding is unknown.
+  test "period_return_trend leaves out an account whose first row journals out priced units at a zero-priced holding" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    arriving.entries.create!(
+      name: "Journal", date: Date.new(2026, 3, 10), amount: 0, currency: "USD",
+      entryable: Trade.new(security: security, qty: -5, price: 110, currency: "USD", investment_activity_label: "Transfer")
+    )
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 0, amount: 0, currency: "USD")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 550, currency: "USD",
+                              cash_inflows: 550, non_cash_outflows: 550, net_market_flows: 550)
+
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+    assert_equal 1, @statement.period_return_unpriced_count(period: opening_positions_period)
+  end
+
+  # An account left out for want of a rate is counted there only, so the hint
+  # names it once even when its opening is unknown as well.
+  test "period_return_unpriced_count leaves out an account already counted as unconvertible" do
+    _held, arriving = opening_positions_accounts
+    security = create_portfolio_security
+    priced_in_euros = create_portfolio_security
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+    create_portfolio_trade(account: arriving, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 0, amount: 0, currency: "USD")
+    create_portfolio_trade(account: arriving, security: priced_in_euros, qty: 1, price: 100, date: Date.new(2026, 3, 10))
+    arriving.holdings.create!(security: priced_in_euros, date: Date.new(2026, 3, 10), qty: 1, price: 110,
+                              amount: 110, currency: "EUR")
+    arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 660, currency: "USD",
+                              start_cash_balance: 100, cash_inflows: 550, cash_outflows: 100,
+                              non_cash_inflows: 100, non_cash_outflows: 550, net_market_flows: 560)
+
+    assert_equal 1, @statement.period_return_unconvertible_count(period: opening_positions_period)
+    assert_equal 0, @statement.period_return_unpriced_count(period: opening_positions_period)
+    assert_equal 10_200, @statement.period_return_trend(period: opening_positions_period).current.amount
+  end
+
+  # Each shape a journal out on a first row can take that leaves what opened
+  # known: priced by its holdings row, priced on the trade, beside a larger
+  # buy, a journal in, and a zero-priced sale that is no journal.
+  test "period_return_trend keeps an account whose first-row journal out is valued or nets to a buy" do
+    cases = {
+      "priced by its holdings row" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+        account.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: 110, amount: 0, currency: "USD")
+      },
+      "priced on the trade" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 110, date: Date.new(2026, 3, 10))
+        account.entries.create!(
+          name: "Journal", date: Date.new(2026, 3, 10), amount: 0, currency: "USD",
+          entryable: Trade.new(security: security, qty: -5, price: 110, currency: "USD", investment_activity_label: "Transfer")
+        )
+      },
+      "beside a larger buy" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: 10, price: 100, date: Date.new(2026, 3, 10))
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+      },
+      "a journal in at a zero-priced holding" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: 5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+        account.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 5, price: 0, amount: 0, currency: "USD")
+      },
+      "a zero-priced sale" => lambda { |account, security|
+        create_portfolio_trade(account: account, security: security, qty: -5, price: 0, date: Date.new(2026, 3, 10))
+      }
+    }
+
+    cases.each do |name, build|
+      account = create_investment_account(balance: 0)
+      build.call(account, create_portfolio_security)
+      account.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
+
+      statement = InvestmentStatement.new(@family, user: nil)
+
+      assert_equal 0, statement.period_return_unpriced_count(period: opening_positions_period), name
+      account.destroy!
+    end
+  end
+
+  # The two readers of a first-row journal out at price 0 decide alike whether
+  # what opened is known: Portfolio::DailyReturns marks the opening's
+  # contribution incomplete, and period_return_trend leaves the account out.
+  # The journal is internal, so DailyReturns has no other reason to flag it.
+  test "period_return_trend and the daily returns agree on whether a zero-priced journal out leaves an opening unknown" do
+    cases = {
+      "no holdings row" => [ nil, -5, 0, true ],
+      "a holdings row at price 0" => [ 0, -5, 0, true ],
+      "a holdings row at price 110" => [ 110, -5, 0, false ],
+      "net units bought" => [ nil, 10, 0, false ],
+      "a buy netting the journal to zero" => [ nil, 5, 0, false ],
+      "priced on the trade with no holdings row" => [ nil, -5, 110, false ],
+      "priced on the trade, a holdings row at price 0" => [ 0, -5, 110, true ],
+      # Not a journal: a Transfer-labelled trade carrying cash, and one moving no units.
+      "a holdings row at price 0, the transfer carrying cash" => [ 0, -5, 0, false, -550 ],
+      "a holdings row at price 0, the transfer moving no units" => [ 0, -5, 0, false, 0, 0 ]
+    }
+
+    cases.each do |name, (holding_price, other_qty, journal_price, unknown, journal_amount, journal_qty)|
+      security = create_portfolio_security
+      arriving = create_investment_account(balance: 0)
+      held = create_investment_account(balance: 1_550)
+      held.balances.create!(date: Date.new(2026, 2, 28), balance: 1_000, currency: "USD", start_non_cash_balance: 1_000)
+      held.balances.create!(date: Date.new(2026, 3, 10), balance: 1_550, currency: "USD",
+                            start_non_cash_balance: 1_000, net_market_flows: 550)
+      create_portfolio_trade(account: held, security: security, qty: 5, price: 0, label: "Transfer", date: Date.new(2026, 3, 10))
+      held.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 5, price: 110, amount: 550, currency: "USD")
+
+      create_portfolio_trade(account: arriving, security: security, qty: other_qty, price: 110, date: Date.new(2026, 3, 10))
+      arriving.entries.create!(
+        name: "Journal", date: Date.new(2026, 3, 10), amount: journal_amount || 0, currency: "USD",
+        entryable: Trade.new(security: security, qty: journal_qty || -5, price: journal_price, currency: "USD", investment_activity_label: "Transfer")
+      )
+      unless holding_price.nil?
+        arriving.holdings.create!(security: security, date: Date.new(2026, 3, 10), qty: 0, price: holding_price,
+                                  amount: 0, currency: "USD")
+      end
+      arriving.balances.create!(date: Date.new(2026, 3, 10), balance: 0, currency: "USD")
+
+      statement = InvestmentStatement.new(@family, user: nil)
+      left_out = statement.period_return_unpriced_count(period: opening_positions_period) == 1
+      daily = Portfolio::DailyReturns.new(account_ids: [ arriving.id, held.id ], currency: "USD", period: opening_positions_period)
+      short = daily.rows.find { |row| row.date == Date.new(2026, 3, 10) }.contribution_journal_unpriced
+
+      assert_equal unknown, left_out, "period_return_trend, #{name}"
+      assert_equal unknown, short, "daily returns, #{name}"
+      arriving.destroy!
+      held.destroy!
+    end
   end
 
   # The traded units are priced in the holding's currency; with no rate from

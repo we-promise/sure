@@ -944,6 +944,116 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
     refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_rate_missing
   end
 
+  # 10 held at an arrival's open: 5 sold at 110 and 5 journalled to a
+  # selected account at price 0, with no holdings row left that day. The
+  # journalled units count in the day's net sale but add no value, so what
+  # opened is short of them, and nothing else marks it: the journal is
+  # internal, so its own flow is no contribution.
+  test "an internal zero-priced journal out with no holdings row on an arrival's first row makes contributions incomplete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 5)
+    sell_trade account: arriving, date: @day_two, qty: 5, price: 110
+    security_journal account: arriving, date: @day_two, qty: -5
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 550, market_flow: 550, sold: 550
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  # The row Holding::ForwardCalculator writes when the journal's zero is the
+  # day's only price: the emptied position at qty 0, priced at 0. The sale and
+  # the journal are both valued at it.
+  test "an internal zero-priced journal out with a holdings row at price 0 on an arrival's first row makes contributions incomplete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 5)
+    sell_trade account: arriving, date: @day_two, qty: 5, price: 110
+    security_journal account: arriving, date: @day_two, qty: -5, price: 0
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 550, market_flow: 550, sold: 550
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  test "an internal zero-priced journal out of a whole position at price 0 on an arrival's first row makes contributions incomplete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 10)
+    security_journal account: arriving, date: @day_two, qty: -10, price: 0
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 0
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  test "an internal journal out priced by its holdings row on an arrival's first row leaves contributions complete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 5)
+    sell_trade account: arriving, date: @day_two, qty: 5, price: 110
+    security_journal account: arriving, date: @day_two, qty: -5, price: 110
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 550, market_flow: 550, sold: 550
+
+    refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  test "an internal journal out priced on the trade on an arrival's first row leaves contributions complete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 5)
+    sell_trade account: arriving, date: @day_two, qty: 5, price: 110
+    arriving.entries.create!(
+      name: "Journal", date: @day_two, amount: 0, currency: "USD",
+      entryable: Trade.new(security: security_under_test, qty: -5, price: 110, currency: "USD",
+                           investment_activity_label: "Transfer")
+    )
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 550, market_flow: 550, sold: 550
+
+    refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  # The row's zero values the journal, not the trade's price.
+  test "an internal journal out priced on the trade with a holdings row at price 0 on an arrival's first row makes contributions incomplete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 5)
+    sell_trade account: arriving, date: @day_two, qty: 5, price: 110
+    arriving.entries.create!(
+      name: "Journal", date: @day_two, amount: 0, currency: "USD",
+      entryable: Trade.new(security: security_under_test, qty: -5, price: 110, currency: "USD",
+                           investment_activity_label: "Transfer")
+    )
+    arriving.holdings.create!(security: security_under_test, date: @day_two, qty: 0, price: 0, amount: 0, currency: "USD")
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 550, market_flow: 550, sold: 550
+
+    assert daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  # More bought than journalled out: nothing left on net, so nothing opened.
+  test "an internal zero-priced journal out beside a larger buy on an arrival's first row leaves contributions complete" do
+    arriving = create_portfolio_account(family: @family)
+    journal_into_held_account(qty: 5)
+    buy_trade account: arriving, date: @day_two, qty: 10, price: 100
+    security_journal account: arriving, date: @day_two, qty: -5
+    lay_balance account: arriving, date: @day_two, opening: 1_000, closing: 0, market_flow: -1_000, bought: 1_000
+
+    refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  test "an internal zero-priced journal in on an arrival's first row leaves contributions complete" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000, start_non_cash: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 450, market_flow: -550, start_non_cash: 1_000
+    security_journal account: @account, date: @day_two, qty: -5, price: 110
+    security_journal account: arriving, date: @day_two, qty: 5, price: 0
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 0
+
+    refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
+  # A sale at price 0 is no journal: it keeps its own price.
+  test "a zero-priced sale with no holdings row on an arrival's first row leaves contributions complete" do
+    arriving = create_portfolio_account(family: @family)
+    lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000
+    lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000
+    sell_trade account: arriving, date: @day_two, qty: 5, price: 0
+    lay_balance account: arriving, date: @day_two, opening: 0, closing: 0
+
+    refute daily_returns(account_ids: [ @account.id, arriving.id ]).rows.last.contribution_journal_unpriced
+  end
+
   # A journal from outside, unpriced on its own day, carried to the first row
   # it is priced on, which is the arrival's first row: it is an external flow
   # there (carried_journals_by_date), so it is not also an arrival.
@@ -3205,6 +3315,15 @@ class Portfolio::DailyReturnsTest < ActiveSupport::TestCase
   end
 
   private
+    # The other leg of an internal journal out of an arriving account on day
+    # two: `qty` units land in @account, priced at 110 there.
+    def journal_into_held_account(qty:)
+      lay_balance account: @account, date: @day_one, opening: 1_000, closing: 1_000, start_non_cash: 1_000
+      lay_balance account: @account, date: @day_two, opening: 1_000, closing: 1_000 + qty * 110,
+                  market_flow: qty * 110, start_non_cash: 1_000
+      security_journal account: @account, date: @day_two, qty: qty, price: 110
+    end
+
     def daily_returns(account_ids: [ @account.id ], start_date: @day_one, end_date: @day_two, currency: @family.currency)
       Portfolio::DailyReturns.new(
         account_ids: account_ids,

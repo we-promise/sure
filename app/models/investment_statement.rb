@@ -374,13 +374,23 @@ class InvestmentStatement
     period_return_unconvertible_account_ids(period).length
   end
 
+  # How many investment accounts #period_return_trend leaves out of the
+  # period because what a first row opened holding is unknown: a journal out
+  # with nothing to price it that day. One already counted by
+  # #period_return_unconvertible_count is not counted again.
+  def period_return_unpriced_count(period: Period.current_month)
+    (period_return_unpriced_journal_account_ids(period) - period_return_unconvertible_account_ids(period)).length
+  end
+
   # An account with a balance in a currency that has no rate into the family
   # currency is left out of both legs, so the start value and the flows cover
-  # the same accounts. #period_return_unconvertible_count says how many were
-  # left out, so a caller can show the figure as partial.
+  # the same accounts, and so is one whose opening is unknown.
+  # #period_return_unconvertible_count and #period_return_unpriced_count say
+  # how many were left out, so a caller can show the figure as partial.
   def period_return_trend(period: Period.current_month)
     currency = family.currency
-    account_ids = investment_account_ids - period_return_unconvertible_account_ids(period)
+    account_ids = investment_account_ids - period_return_unconvertible_account_ids(period) -
+                  period_return_unpriced_journal_account_ids(period)
     return nil if account_ids.empty?
 
     # An account's first-ever row that opens with nothing in
@@ -1277,6 +1287,24 @@ class InvestmentStatement
       )
     end
 
+    # Accounts whose first row journals units out with nothing to price them
+    # that day (`unpriced_journal`, #period_return_opening_trades_sql):
+    # those units count in what the day moved at no value, so what the row
+    # opened holding is short of them.
+    def period_return_unpriced_journal_account_ids(period)
+      @period_return_unpriced_journal_account_ids ||= {}
+      @period_return_unpriced_journal_account_ids[period.date_range] ||= ActiveRecord::Base.connection.select_values(
+        splice_opening_trade_rate(ActiveRecord::Base.sanitize_sql_array([
+          <<~SQL.squish,
+            SELECT DISTINCT ot.account_id
+            FROM (#{period_return_opening_trades_sql}) ot
+            WHERE ot.unpriced_journal
+          SQL
+          { account_ids: investment_account_ids, start_date: period.date_range.begin, end_date: period.date_range.end }
+        ]))
+      )
+    end
+
     OPENING_TRADE_RATE_MARKER = "/* opening_trade_stored_rate */".freeze
 
     # The entry's stored rate, spliced after sanitize_sql_array (see
@@ -1311,7 +1339,10 @@ class InvestmentStatement
     # it stores one (`stored_rate`; an account with one that is not positive
     # is left out, see #period_return_unconvertible_trade_account_ids), else
     # at the table's. A buy with no holdings row is not valued itself, only
-    # offsets that day's sales of the same security. Binds :account_ids,
+    # offsets that day's sales of the same security. `unpriced_journal` marks
+    # a journal out with nothing to price it that day (no holdings row and no
+    # price on the trade, or a row at 0), whose units are valued at nothing (see
+    # #period_return_unpriced_journal_account_ids). Binds :account_ids,
     # :start_date and :end_date; the caller splices the stored rate in with
     # #splice_opening_trade_rate.
     def period_return_opening_trades_sql
@@ -1322,7 +1353,8 @@ class InvestmentStatement
                END AS local_value,
                CASE WHEN h.price IS NOT NULL THEN h.currency ELSE COALESCE(e.currency, a.currency) END AS price_currency,
                CASE WHEN h.price IS NULL AND COALESCE(e.currency, a.currency) <> a.currency
-                    THEN #{OPENING_TRADE_RATE_MARKER} END AS stored_rate
+                    THEN #{OPENING_TRADE_RATE_MARKER} END AS stored_rate,
+               #{Portfolio::DailyReturns.unpriced_journal_out_sql(entry: "e", trade: "t", holding: "h", unheld_day: "unheld_day")} AS unpriced_journal
         FROM balances b
         JOIN accounts a ON a.id = b.account_id
         JOIN entries e ON e.account_id = b.account_id AND e.date = b.date AND e.entryable_type = 'Trade'

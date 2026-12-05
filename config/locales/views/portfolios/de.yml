@@ -41,6 +41,9 @@ de:
       unconvertible_accounts:
         one: 1 Konto ohne Wechselkurs ausgeschlossen
         other: "%{count} Konten ohne Wechselkurs ausgeschlossen"
+      unpriced_journal_accounts:
+        one: 1 Konto mit unbewertetem ausgehendem Depotübertrag ausgeschlossen
+        other: "%{count} Konten mit unbewertetem ausgehendem Depotübertrag ausgeschlossen"
       unrealized_missing_cost_basis:
         one: 1 Position ohne Kostenbasis ausgeschlossen
         other: "%{count} Positionen ohne Kostenbasis ausgeschlossen"
