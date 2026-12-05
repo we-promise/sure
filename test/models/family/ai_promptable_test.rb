@@ -32,7 +32,7 @@ class Family::AiPromptableTest < ActiveSupport::TestCase
     end
     with_ai_route_prompts("categorize_transactions", "detect_merchants") do
       assert_not_includes @family.ai_prompt_default(:categorize_transactions), '{"categorizations":'
-      assert_not_includes @family.ai_prompt_default(:detect_merchants), '{"merchants":'
+      assert_includes @family.ai_prompt_default(:detect_merchants), "Example 1 (known business)"
     end
     use_no_ai
     assert_equal RubyLLM.render_prompt("categorize_transactions/instructions"), @family.ai_prompt_default(:categorize_transactions)
