@@ -1308,13 +1308,21 @@ class Family::DataImporter
         return invalid_record!("Trade", "vest_part_transaction_ids", twice)
       end
 
+      income_linked = false
       parts = Array(transaction_ids).filter_map do |old_id|
         new_id = mapped_id(:transactions, old_id, record_type: "Trade", required: false)
         part = vest.account.entries.find_by(entryable_type: "Transaction", entryable_id: new_id) if new_id
-        # A transfer leg can't also be a vest part, as Transfer refuses the reverse.
-        part = nil if part&.transaction&.transfer
+        # A transfer leg can't also be a vest part, as Transfer refuses the reverse,
+        # and a split's entries can't be either, as splitting refuses a vest part.
+        part = nil if part&.transaction&.transfer || part&.split_child? || part&.split_parent?
         # The vest's screen shows only its income and taxes, so another label would hide the part.
-        part = nil unless part&.transaction&.investment_activity_label.in?([ Trade::VestForm::INCOME_LABEL, Trade::VestForm::TAX_LABEL ])
+        label = part&.transaction&.investment_activity_label
+        part = nil unless label.in?([ Trade::VestForm::INCOME_LABEL, Trade::VestForm::TAX_LABEL ])
+        # A vest has one income, the one its screen shows; a second would be hidden.
+        if part && label == Trade::VestForm::INCOME_LABEL
+          part = nil if income_linked
+          income_linked = true
+        end
         part || invalid_record!("Trade", "vest_part_transaction_ids", old_id)
       end
 

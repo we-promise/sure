@@ -777,7 +777,12 @@ class Entry < ApplicationRecord
     self.class.transaction do
       # Read the vest link as committed: an import may have linked this entry
       # to a vest since it was loaded, and the checks and the delete both use it.
-      lock! if persisted?
+      # The locks go transactions first, then entries, as a split, bulk edit or
+      # vest save takes them; a vest locks its parts too, as its save does.
+      if persisted?
+        self.class.lock_for_bulk_update!([ id, *(vest_parts.ids if trade? && entryable.vest?) ])
+        reload
+      end
       raise VestPartDeletionError, VEST_PART_DELETION_MESSAGES.fetch(vest_part_role) if vest_entry_id? && !vest_write
       refuse_while_vest_part_transferred! if vest_entry_id? || (trade? && entryable.vest?)
       next destroy! unless split_parent?

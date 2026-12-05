@@ -1847,6 +1847,38 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     end
   end
 
+  test "a file that links a second income to a vest is refused" do
+    records = vest_export.split("\n").map { |line| JSON.parse(line) }
+    tax = records.find { |record| record["type"] == "Transaction" && record["data"]["investment_activity_label"] == Trade::VestForm::TAX_LABEL }
+    tax["data"]["investment_activity_label"] = Trade::VestForm::INCOME_LABEL
+    session = @family.import_sessions.create!(expected_chunks: 1)
+
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, records.map(&:to_json).join("\n"), import_session: session).import!
+    end
+  end
+
+  test "a file that links a split or one of its lines to a vest is refused" do
+    [ :parent, :line ].each do |linked|
+      records = vest_export.split("\n").map { |line| JSON.parse(line) }
+      tax = records.find { |record| record["type"] == "Transaction" && record["data"]["investment_activity_label"] == Trade::VestForm::TAX_LABEL }
+      half = (BigDecimal(tax["data"]["amount"]) / 2).to_s("F")
+      tax["data"]["split_lines"] = [
+        { id: "tax-line-1", amount: half, name: "Federal", investment_activity_label: Trade::VestForm::TAX_LABEL },
+        { id: "tax-line-2", amount: half, name: "State", investment_activity_label: Trade::VestForm::TAX_LABEL }
+      ]
+      if linked == :line
+        vest = records.find { |record| record["type"] == "Trade" && record.dig("data", "vest_part_transaction_ids").present? }
+        vest["data"]["vest_part_transaction_ids"] = vest["data"]["vest_part_transaction_ids"].map { |id| id == tax["data"]["id"] ? "tax-line-1" : id }
+      end
+      session = Family.create!(name: "Split #{linked}", currency: "USD", locale: "en", date_format: "%Y-%m-%d").import_sessions.create!(expected_chunks: 1)
+
+      assert_raises(Family::DataImporter::InvalidRecordError, "linked the split's #{linked}") do
+        Family::DataImporter.new(session.family, records.map(&:to_json).join("\n"), import_session: session).import!
+      end
+    end
+  end
+
   test "a split line's activity label is restored" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },

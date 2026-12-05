@@ -515,6 +515,21 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     end
   end
 
+  test "deleting a vest locks its parts' transactions before any entry, as saving it does" do
+    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    vest = Entry.find(form.entry.id)
+
+    locks = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { locks << payload[:sql] if payload[:sql].include?("FOR UPDATE") }, "sql.active_record") do
+      assert_difference -> { @account.entries.count }, -3 do
+        vest.destroy_unless_split_part_transferred!
+      end
+    end
+
+    assert_match(/FROM "transactions"/, locks.first, locks.join("\n"))
+  end
+
   test "a vest needs shares, a price, and an investment account" do
     assert_not vest_form(vested_qty: 0, price: 10).save
     assert_not vest_form(vested_qty: 10, price: "").save
