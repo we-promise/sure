@@ -66,6 +66,12 @@ test("a form submission that fails on the network is left to the browser", async
   await assert.rejects(respond(handlers, { method: "POST" }), failure);
 });
 
+test("a navigation that fails on the network is left to the browser when the offline page is not cached", async () => {
+  const failure = new TypeError("Failed to fetch");
+  const handlers = worker({ network: failure, cached: false });
+  await assert.rejects(respond(handlers), failure);
+});
+
 test("the app's own responses, error pages included, pass through", async () => {
   for (const status of [200, 404, 422, 500, 501, 505]) {
     const response = { status };
@@ -91,29 +97,37 @@ test("non-navigation requests are left to the browser", async () => {
 async function offlinePage({ onLine }) {
   const html = await readFile(new URL("../../public/offline.html", import.meta.url), "utf8");
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
-  const timers = [];
+  const clock = { now: 0, nextId: 1, timers: [] };
+  const listeners = new Map();
   const state = { reloads: 0 };
+  const navigator = { onLine };
   const window = {
-    addEventListener: () => {},
+    addEventListener: (name, handler) => listeners.set(name, handler),
     location: { reload: () => { state.reloads += 1; } },
   };
-  const setTimeout = (callback, delay) => timers.push({ callback, delay, at: delay });
-  const setInterval = (callback, delay) => timers.push({ callback, delay, at: delay, repeat: true });
-  vm.runInNewContext(script, { window, navigator: { onLine }, setInterval, setTimeout });
+  const setTimeout = (callback, delay) => {
+    const id = clock.nextId++;
+    clock.timers.push({ id, callback, delay, at: clock.now + delay });
+    return id;
+  };
+  const clearTimeout = (id) => {
+    clock.timers = clock.timers.filter((timer) => timer.id !== id);
+  };
+  vm.runInNewContext(script, { window, navigator, setTimeout, clearTimeout });
 
   const tick = (ms) => {
-    for (const timer of [...timers]) {
-      while (timer.at <= ms) {
-        timer.callback();
-        if (!timer.repeat) {
-          timers.splice(timers.indexOf(timer), 1);
-          break;
-        }
-        timer.at += timer.delay;
-      }
+    const until = clock.now + ms;
+    for (;;) {
+      const due = clock.timers.filter((timer) => timer.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      clock.timers.splice(clock.timers.indexOf(due), 1);
+      clock.now = due.at;
+      due.callback();
     }
+    clock.now = until;
   };
-  return { timers, state, tick };
+  const fire = (name, event = {}) => listeners.get(name)?.(event);
+  return { timers: clock.timers, state, tick, fire, navigator };
 }
 
 test("the offline page retries on a timer while the device is online", async () => {
@@ -133,10 +147,53 @@ test("the offline page retries once, leaving a slow retry to finish", async () =
   assert.equal(state.reloads, 1);
 });
 
-test("the offline page does not retry on a timer while the device is offline", async () => {
-  const { state, tick } = await offlinePage({ onLine: false });
+// The 'online' event is not reliable on every platform, so the timer keeps
+// checking while the device reports it is offline.
+test("the offline page keeps checking while offline and retries once back online", async () => {
+  const { state, tick, navigator } = await offlinePage({ onLine: false });
   tick(60_000);
   assert.equal(state.reloads, 0);
+  navigator.onLine = true;
+  tick(15_000);
+  assert.equal(state.reloads, 1);
+});
+
+test("the offline page reloads once when the device comes back online near a timed retry", async () => {
+  const { state, tick, fire } = await offlinePage({ onLine: true });
+  tick(14_500);
+  fire("online");
+  tick(60_000);
+  assert.equal(state.reloads, 1);
+});
+
+test("the offline page reloads once when the device comes back online after a timed retry", async () => {
+  const { state, tick, fire } = await offlinePage({ onLine: true });
+  tick(15_000);
+  fire("online");
+  tick(60_000);
+  assert.equal(state.reloads, 1);
+});
+
+test("the offline page restored with a retry pending keeps a single timer", async () => {
+  const { state, tick, fire } = await offlinePage({ onLine: true });
+  tick(14_000);
+  fire("pageshow", { persisted: true });
+  tick(1_000);
+  assert.equal(state.reloads, 0);
+  tick(14_000);
+  assert.equal(state.reloads, 1);
+});
+
+// A page restored from the back/forward cache keeps its stopped timer.
+test("the offline page retries again when restored from the back/forward cache", async () => {
+  const { state, tick, fire } = await offlinePage({ onLine: true });
+  tick(15_000);
+  fire("pageshow", { persisted: false });
+  tick(60_000);
+  assert.equal(state.reloads, 1);
+  fire("pageshow", { persisted: true });
+  tick(15_000);
+  assert.equal(state.reloads, 2);
 });
 
 // Runs the worker's install and activate steps against a recording cache

@@ -110,21 +110,45 @@
   </div>
 
   <script>
-    // Automatically reload when connection is restored
-    window.addEventListener('online', function() {
-      setTimeout(function() {
-        window.location.reload();
-      }, 1000);
-    });
+    var reloading = false;
+    var retryTimer = null;
+
+    function reload() {
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    }
 
     // The server may come back while the device stays online, which fires no
-    // event, so retry on a timer too. Once only: a second reload would cancel
-    // a slow retry, and a retry that fails loads this page again.
-    setTimeout(function() {
-      if (navigator.onLine) {
-        window.location.reload();
+    // event, so retry on a timer too, and keep checking while offline in case
+    // no 'online' event arrives. One retry at a time: a second reload would
+    // cancel a slow one, and a retry that fails loads this page again.
+    function scheduleRetry() {
+      retryTimer = setTimeout(function() {
+        if (navigator.onLine) {
+          reload();
+        } else {
+          scheduleRetry();
+        }
+      }, 15000);
+    }
+
+    // Automatically reload when connection is restored
+    window.addEventListener('online', function() {
+      setTimeout(reload, 1000);
+    });
+
+    // A page restored from the back/forward cache may already have reloaded,
+    // which stopped its retries; start them again with one timer.
+    window.addEventListener('pageshow', function(event) {
+      if (event.persisted) {
+        reloading = false;
+        clearTimeout(retryTimer);
+        scheduleRetry();
       }
-    }, 15000);
+    });
+
+    scheduleRetry();
   </script>
 </body>
 </html>

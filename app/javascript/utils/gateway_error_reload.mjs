@@ -21,8 +21,9 @@ export function installGatewayErrorReload(document, window) {
     visitUrl = null;
   });
   document.addEventListener("turbo:fetch-request-error", (event) => {
-    if (event.target !== document.documentElement) return;
-    if (withoutHash(event.detail.request.url.href) !== visitUrl) return;
+    const requestUrl = event.detail?.request?.url;
+    if (event.target !== document.documentElement || !requestUrl) return;
+    if (withoutHash(requestUrl.href) !== visitUrl) return;
     visitUrl = null;
   });
 
