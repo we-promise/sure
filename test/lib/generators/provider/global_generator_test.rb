@@ -113,6 +113,20 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
     assert_nil Provider::FamilyGenerator.include_in_family("module Family\nend\n", "AcmeglobalConnectable")
   end
 
+  test "the summary does not claim the Family include it could not add" do
+    Dir.mktmpdir do |dir|
+      family_path = File.join(dir, "app/models/family.rb")
+      FileUtils.mkdir_p(File.dirname(family_path))
+      File.write(family_path, "module Family\nend\n")
+
+      output = run_generator(dir)
+
+      assert_includes output, "please add manually: include AcmeglobalConnectable"
+      assert_includes output, "- app/models/family/acmeglobal_connectable.rb\n"
+      assert_not_includes output, "(included in Family)"
+    end
+  end
+
   test "the summary says to exempt the provider from the family panel test" do
     Dir.mktmpdir do |dir|
       output = run_generator(dir)

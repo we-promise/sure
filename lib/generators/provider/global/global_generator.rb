@@ -145,7 +145,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
     say "     - app/models/#{file_name}_item.rb"
     say "     - app/models/#{file_name}_account.rb"
     say "     - app/models/#{file_name}_item/provided.rb"
-    say "     - app/models/family/#{file_name}_connectable.rb (included in Family)"
+    say "     - app/models/family/#{file_name}_connectable.rb"
     say "  🔌 Adapter: app/models/provider/#{file_name}_adapter.rb"
 
     if parsed_fields.any?
