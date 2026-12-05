@@ -1,11 +1,12 @@
 class Holding::ForwardCalculator
   include Holding::TradeCalculatorHelpers
 
-  attr_reader :account
+  attr_reader :account, :as_of_date
 
   def initialize(account, security_ids: nil)
     @account = account
     @security_ids = security_ids
+    @as_of_date = Date.current
     # The lots of each security, which also give the weighted-average cost
     # basis, relieving sells so the figure stays correct after a position is
     # fully sold and repurchased.
@@ -14,6 +15,7 @@ class Holding::ForwardCalculator
     # acquired at a price nothing here knows, and averaging the purchases alone
     # would apply their price to units that never cost it.
     @transferred_security_ids = Set.new
+    seed_opening_lots
   end
 
   # Every lot of each security, once #calculate has run.
@@ -36,7 +38,7 @@ class Holding::ForwardCalculator
       next_portfolio = {}
       holdings = []
 
-      account.start_date.upto(Date.current).each do |date|
+      account.start_date.upto(as_of_date).each do |date|
         trades = portfolio_cache.get_trades(date: date)
         next_portfolio = apply_trades(apply_splits(current_portfolio, date), trades)
         holdings.concat(build_holdings(next_portfolio, date))
@@ -49,7 +51,7 @@ class Holding::ForwardCalculator
 
   private
     def portfolio_cache
-      @portfolio_cache ||= Holding::PortfolioCache.new(account, security_ids: @security_ids)
+      @portfolio_cache ||= Holding::PortfolioCache.new(account, security_ids: @security_ids, as_of_date: as_of_date)
     end
 
     def empty_portfolio
@@ -160,5 +162,27 @@ class Holding::ForwardCalculator
       return @lot_books[security_id].unknown_cost? if account.cost_basis_fifo?
 
       @transferred_security_ids.include?(security_id) || @lot_books[security_id].unpriced?
+    end
+
+    def opening_lots
+      scope = account.holding_lots.opening.where.not(clamped: true)
+      scope = scope.where(security_id: @security_ids) if @security_ids
+      scope.where("COALESCE(original_quantity, qty) > 0")
+    end
+
+    def seed_opening_lots
+      origin = account.start_date - 1
+      opening_lots.each do |lot|
+        orig_qty = lot.original_quantity || lot.qty
+        as_of = lot.original_quantity_as_of || as_of_date
+        initial_qty = if as_of < origin
+          factor = portfolio_cache.split_factor_between(lot.security_id, as_of, origin)
+          factor == 1 ? orig_qty : Security::Split.scale(orig_qty, factor)
+        else
+          factor = portfolio_cache.split_factor_between(lot.security_id, origin, as_of)
+          factor == 1 ? orig_qty : Security::Split.unscale(orig_qty, factor)
+        end
+        @lot_books[lot.security_id].add_unknown(initial_qty, original_qty: initial_qty)
+      end
     end
 end
