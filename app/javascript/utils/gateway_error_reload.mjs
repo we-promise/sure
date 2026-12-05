@@ -17,11 +17,14 @@ export function installGatewayErrorReload(document, window) {
   document.addEventListener("turbo:visit", (event) => {
     visitUrl = withoutHash(event.detail.url);
   });
-  for (const name of ["turbo:load", "turbo:fetch-request-error"]) {
-    document.addEventListener(name, () => {
-      visitUrl = null;
-    });
-  }
+  document.addEventListener("turbo:load", () => {
+    visitUrl = null;
+  });
+  document.addEventListener("turbo:fetch-request-error", (event) => {
+    if (event.target !== document.documentElement) return;
+    if (withoutHash(event.detail.request.url.href) !== visitUrl) return;
+    visitUrl = null;
+  });
 
   document.addEventListener("turbo:before-fetch-response", (event) => {
     const fetchResponse = event.detail?.fetchResponse;

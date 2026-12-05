@@ -50,8 +50,9 @@ self.addEventListener('fetch', (event) => {
         }
         return response;
       }).catch((error) => {
-        // Only show offline page for network errors
-        if (error.name === 'TypeError' || !navigator.onLine) {
+        // Only show offline page for network errors, and not for a form
+        // submission, for the same reason as above
+        if (event.request.method === 'GET' && (error.name === 'TypeError' || !navigator.onLine)) {
           return caches.match('/offline.html');
         }
         throw error;

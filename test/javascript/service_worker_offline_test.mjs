@@ -58,6 +58,14 @@ test("a navigation that fails on the network still shows the offline page", asyn
   assert.equal(await respond(handlers), OFFLINE_PAGE);
 });
 
+// A form submission whose connection drops may already have reached the
+// server, and the offline page's retries would submit it again.
+test("a form submission that fails on the network is left to the browser", async () => {
+  const failure = new TypeError("Failed to fetch");
+  const handlers = worker({ network: failure });
+  await assert.rejects(respond(handlers, { method: "POST" }), failure);
+});
+
 test("the app's own responses, error pages included, pass through", async () => {
   for (const status of [200, 404, 422, 500, 501, 505]) {
     const response = { status };
@@ -77,7 +85,9 @@ test("non-navigation requests are left to the browser", async () => {
   assert.equal(await respond(handlers, { mode: "cors", url: "https://sure.example/accounts.json" }), undefined);
 });
 
-// Runs the offline page's inline script against a stubbed window.
+// Runs the offline page's inline script against a stubbed window and a fake
+// clock. A reload only starts a navigation: the page and its timers stay
+// until a response arrives, which `tick` never delivers.
 async function offlinePage({ onLine }) {
   const html = await readFile(new URL("../../public/offline.html", import.meta.url), "utf8");
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -87,22 +97,45 @@ async function offlinePage({ onLine }) {
     addEventListener: () => {},
     location: { reload: () => { state.reloads += 1; } },
   };
-  const setInterval = (callback, delay) => timers.push({ callback, delay });
-  vm.runInNewContext(script, { window, navigator: { onLine }, setInterval, setTimeout: () => {} });
-  return { timers, state };
+  const setTimeout = (callback, delay) => timers.push({ callback, delay, at: delay });
+  const setInterval = (callback, delay) => timers.push({ callback, delay, at: delay, repeat: true });
+  vm.runInNewContext(script, { window, navigator: { onLine }, setInterval, setTimeout });
+
+  const tick = (ms) => {
+    for (const timer of [...timers]) {
+      while (timer.at <= ms) {
+        timer.callback();
+        if (!timer.repeat) {
+          timers.splice(timers.indexOf(timer), 1);
+          break;
+        }
+        timer.at += timer.delay;
+      }
+    }
+  };
+  return { timers, state, tick };
 }
 
 test("the offline page retries on a timer while the device is online", async () => {
-  const { timers, state } = await offlinePage({ onLine: true });
+  const { timers, state, tick } = await offlinePage({ onLine: true });
   assert.equal(timers.length, 1);
-  assert.ok(timers[0].delay >= 10_000 && timers[0].delay <= 15_000, `retry every ${timers[0].delay}ms`);
-  timers[0].callback();
+  assert.ok(timers[0].delay >= 10_000 && timers[0].delay <= 15_000, `retry after ${timers[0].delay}ms`);
+  tick(15_000);
+  assert.equal(state.reloads, 1);
+});
+
+// A second reload would cancel a retry that is slow to answer, so a server
+// that always takes longer than the delay could never load. The next retry
+// is scheduled by the offline page that the failed retry loads.
+test("the offline page retries once, leaving a slow retry to finish", async () => {
+  const { state, tick } = await offlinePage({ onLine: true });
+  tick(60_000);
   assert.equal(state.reloads, 1);
 });
 
 test("the offline page does not retry on a timer while the device is offline", async () => {
-  const { timers, state } = await offlinePage({ onLine: false });
-  timers.forEach((timer) => timer.callback());
+  const { state, tick } = await offlinePage({ onLine: false });
+  tick(60_000);
   assert.equal(state.reloads, 0);
 });
 

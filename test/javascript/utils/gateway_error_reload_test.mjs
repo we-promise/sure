@@ -81,12 +81,33 @@ test("a request for another URL during a visit is left to Turbo", () => {
 });
 
 test("a finished or failed visit no longer counts", () => {
-  for (const end of ["turbo:load", "turbo:fetch-request-error"]) {
+  const ends = {
+    "turbo:load": {},
+    "turbo:fetch-request-error": { detail: { request: { url: new URL(url) } } },
+  };
+  for (const [name, event] of Object.entries(ends)) {
     const { fire, respond, window } = page();
     fire("turbo:visit", { detail: { url } });
-    fire(end, {});
-    assert.equal(respond(503), false, end);
-    assert.equal(window.location.href, "https://sure.example/", end);
+    fire(name, event);
+    assert.equal(respond(503), false, name);
+    assert.equal(window.location.href, "https://sure.example/", name);
+  }
+});
+
+// A lazy frame or a form can fail on the network while a visit is in flight.
+// Turbo dispatches that error on the frame or form, or on <html> once the
+// element has left the page.
+test("another request's network error leaves the visit in flight", () => {
+  const failures = {
+    "on its own element": { target: {}, detail: { request: { url: new URL(url) } } },
+    "on <html> for another URL": { detail: { request: { url: new URL("https://sure.example/chats") } } },
+  };
+  for (const [label, event] of Object.entries(failures)) {
+    const { fire, respond, window } = page();
+    fire("turbo:visit", { detail: { url } });
+    fire("turbo:fetch-request-error", event);
+    assert.equal(respond(503), true, label);
+    assert.equal(window.location.href, url, label);
   }
 });
 

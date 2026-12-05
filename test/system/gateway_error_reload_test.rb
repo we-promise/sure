@@ -41,6 +41,7 @@ class GatewayErrorReloadTest < ApplicationSystemTestCase
   test "a Drive visit answered with the app's own 500 is left to Turbo" do
     visit root_path
     execute_script("window.keptAcrossVisits = true")
+    execute_script("Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true })")
     TransactionsController.any_instance.stubs(:index).raises(AppFailure)
 
     click_link "Transactions"
