@@ -8,9 +8,12 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   INSTITUTION = "Hidden Bank 941".freeze
 
   # institution: the card names the connection's institution in its header.
+  # setup_with_linked: the card prompts an admin to set up unlinked accounts
+  #   even once some are linked; the others prompt only before any is.
   # setup_counts: the setup prompt's description counts the connection's accounts.
   PROVIDERS = {
     akahu: {
+      setup_with_linked: true,
       institution: true,
       setup_counts: true,
       item: -> {
@@ -20,6 +23,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       provider_account: ->(item, index) { item.akahu_accounts.create!(name: "Akahu #{index}", account_id: "acc_counts_#{index}", currency: "NZD") }
     },
     binance: {
+      setup_with_linked: true,
       institution: false,
       setup_counts: false,
       item: -> { binance_items(:one).tap { |item| item.binance_accounts.destroy_all } },
@@ -64,15 +68,19 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     end
 
     # An admin is not shared every account either, so an admin shown part of
-    # the connection gets no connection-wide counts, the setup prompt's included.
+    # the connection gets no connection-wide counts, the setup prompt's included,
+    # but keeps the prompt itself.
     test "#{key}: an admin shown one of two linked accounts gets no connection counts" do
       item, shared, _hidden = build_connection(provider, linked: 2, unlinked: 1)
 
       details = render_card(key, item, user: :family_admin, visible: [ shared ])
 
       assert_equal(
-        { header_summary: false, status: true, institution: false, counts: false, names: false, setup_counts: false },
-        details.slice(:header_summary, :status, :institution, :counts, :names, :setup_counts)
+        {
+          header_summary: false, status: true, institution: false, counts: false, names: false,
+          setup: provider.fetch(:setup_with_linked, false), setup_counts: false
+        },
+        details.slice(:header_summary, :status, :institution, :counts, :names, :setup, :setup_counts)
       )
     end
 
