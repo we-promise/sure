@@ -8,10 +8,16 @@ class CreateReceiptScans < ActiveRecord::Migration[8.1]
       t.string :status, null: false, default: "processing"
       t.jsonb :review_reasons, null: false, default: []
       t.text :error
+      # The way the receipt was read and the model that answered (Ai::PdfReading::Remembered).
+      t.string :read_with
+      t.string :read_model
+      t.jsonb :extraction_checks
 
       t.timestamps
     end
 
     add_index :receipt_scans, %i[family_id created_at]
+    add_index :receipt_scans, %i[account_id read_model updated_at], where: "read_with IS NOT NULL",
+                                                                    name: "index_receipt_scans_on_account_and_read_model"
   end
 end
