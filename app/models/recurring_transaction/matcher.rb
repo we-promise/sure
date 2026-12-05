@@ -128,10 +128,11 @@ class RecurringTransaction
           .includes(:entryable)
           .find { |entry| !entry.transaction.refund? && repair_identity?(series, entry) }
 
-        if replacement
-          RecurringTransaction::Allocator.new(allocation.recurring_occurrence)
-            .reattach_orphan!(allocation, replacement)
-        end
+        next unless replacement
+
+        allocator = RecurringTransaction::Allocator.new(allocation.recurring_occurrence)
+        allocator.reattach_orphan!(allocation, replacement)
+        allocator.categorize_reattached!(allocation)
       rescue ActiveRecord::RecordInvalid => error
         # A candidate classified as a refund between selection and update is
         # not a reason to abort the repair run; the next run will not select it.
