@@ -163,7 +163,6 @@ en:
       days_remaining:
         one: 1 day left in this zakat year
         other: "%{count} days left in this zakat year"
-      estimate_note: This is an estimate, not a fatwa. Ask a qualified scholar about your own case.
       madhabs:
         shafii: Shafi'i
         hanafi: Hanafi
