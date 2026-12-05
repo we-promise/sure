@@ -117,6 +117,7 @@ module Assistant
         Function::UpdateRule,
         Function::ApplyRule,
         Function::UpdateTransaction,
+        Function::CreateTransactionAttachmentUpload,
         Function::CreateTransaction,
         Function::DeleteTransaction,
         Function::GetTransferMatchCandidates,

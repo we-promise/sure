@@ -1071,6 +1071,7 @@ Rails.application.routes.draw do
 
   # MCP server endpoint for external AI assistants (JSON-RPC 2.0)
   post "mcp", to: "mcp#handle"
+  post "mcp/attachment-uploads/:token", to: "mcp_attachment_uploads#create", as: :transaction_attachment_upload
   match "mcp", to: "mcp#method_not_allowed", via: %i[get delete]
 
   # Reveal health status on /up that returns 200 if the app boots with no exceptions, otherwise 500.
