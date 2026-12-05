@@ -31,4 +31,15 @@ class DS::LinkTest < ViewComponent::TestCase
     assert_includes classes, "items-center"
     assert_includes classes, "justify-center"
   end
+
+  test "a subtle link is medium-weight primary text without the link color or button padding" do
+    render_inline(DS::Link.new(href: "/", text: "Aug 2026", variant: :subtle))
+
+    classes = page.find("a", text: "Aug 2026")[:class].split
+    assert_includes classes, "text-primary"
+    assert_includes classes, "font-medium"
+    assert_includes classes, "hover:underline"
+    refute_includes classes, "text-link"
+    refute_includes classes, "px-3"
+  end
 end
