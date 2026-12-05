@@ -135,7 +135,9 @@
         <% if Current.user&.admin? && unlinked_count > 0 %>
           <div class="p-4 flex flex-col gap-3 items-center justify-center">
             <p class="text-primary font-medium text-sm"><%= t(".setup_needed") %></p>
-            <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% if all_accounts_visible %>
+              <p class="text-secondary text-sm"><%= t(".setup_description", linked: linked_count, total: total_count) %></p>
+            <% end %>
             <%= render DS::Link.new(
               text: t(".setup_action"),
               icon: "settings",
