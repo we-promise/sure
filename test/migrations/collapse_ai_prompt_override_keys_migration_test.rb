@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require Rails.root.join("db/migrate/20261106130000_collapse_ai_prompt_override_keys")
+require Rails.root.join("db/migrate/20261205005000_consolidate_ai_plumbing")
 
 class CollapseAiPromptOverrideKeysMigrationTest < ActiveSupport::TestCase
   setup do
@@ -11,7 +11,7 @@ class CollapseAiPromptOverrideKeysMigrationTest < ActiveSupport::TestCase
   def overrides!(hash) = @family.update_columns(ai_prompt_overrides: hash)
 
   def run_migration(direction = :up)
-    ActiveRecord::Migration.suppress_messages { CollapseAiPromptOverrideKeys.new.public_send(direction) }
+    ActiveRecord::Migration.suppress_messages { ConsolidateAiPlumbing::CollapseAiPromptOverrideKeys.new.public_send(direction) }
     @family.reload.ai_prompt_overrides
   end
 
@@ -22,7 +22,7 @@ class CollapseAiPromptOverrideKeysMigrationTest < ActiveSupport::TestCase
     ]))
   end
 
-  def dropped = DebugLogEntry.where(family: @family, category: CollapseAiPromptOverrideKeys::DROPPED_CATEGORY)
+  def dropped = DebugLogEntry.where(family: @family, category: ConsolidateAiPlumbing::CollapseAiPromptOverrideKeys::DROPPED_CATEGORY)
 
   test "one override per provider becomes the feature's override" do
     overrides!("categorizer_anthropic" => "Sort carefully", "merchant_openai" => "Find shops", "chat_system" => "Be terse")
