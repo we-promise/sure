@@ -112,4 +112,114 @@ class Assistant::Function::UpdateTransactionTest < ActiveSupport::TestCase
     assert_equal true, result[:success]
     assert_no_enqueued_jobs(only: ApplyImmediateRulesJob)
   end
+
+  test "marks a transaction one-time and back to regular" do
+    assert @transaction.standard?
+
+    result = @function.call("id" => @transaction.id, "one_time" => true)
+
+    assert_equal true, result[:success]
+    assert_equal "one_time", result[:transaction][:kind]
+    assert @transaction.reload.one_time?
+
+    result = @function.call("id" => @transaction.id, "one_time" => false)
+
+    assert_equal true, result[:success]
+    assert_equal "standard", result[:transaction][:kind]
+    assert @transaction.reload.standard?
+  end
+
+  test "marking one-time keeps category, notes and tags" do
+    tag = tags(:one)
+
+    result = @function.call(
+      "id" => @transaction.id,
+      "one_time" => true,
+      "notes" => "Hospital bill",
+      "tag_ids" => [ tag.id ]
+    )
+
+    assert_equal true, result[:success]
+
+    @transaction.reload
+    assert @transaction.one_time?
+    assert_equal categories(:food_and_drink), @transaction.category
+    assert_equal "Hospital bill", @transaction.entry.notes
+    assert_equal [ tag.id ], @transaction.tag_ids
+  end
+
+  test "locks the kind when tags are set in the same call" do
+    result = @function.call("id" => @transaction.id, "one_time" => true, "tag_ids" => [ tags(:one).id ])
+
+    assert_equal true, result[:success]
+    @transaction.reload
+    assert @transaction.locked?(:kind)
+    assert @transaction.locked?(:tag_ids)
+  end
+
+  test "marks the entry user-modified when the kind changes, so syncs keep it" do
+    assert_not @transaction.entry.user_modified?
+
+    @function.call("id" => @transaction.id, "notes" => "Just a note")
+    assert_not @transaction.entry.reload.user_modified?
+
+    @function.call("id" => @transaction.id, "one_time" => true)
+    assert @transaction.entry.reload.user_modified?
+  end
+
+  test "does not mark split transactions one-time" do
+    @transaction.entry.split!([
+      { name: "Part one", amount: @transaction.entry.amount / 2, category_id: nil },
+      { name: "Part two", amount: @transaction.entry.amount - (@transaction.entry.amount / 2), category_id: nil }
+    ])
+
+    result = @function.call("id" => @transaction.id, "one_time" => true)
+
+    assert_equal false, result[:success]
+    assert_equal "split_parent", result[:error]
+    assert @transaction.reload.standard?
+  end
+
+  test "re-checks the kind under the row lock before marking one-time" do
+    stale = Transaction.find(@transaction.id)
+    Transaction.where(id: @transaction.id).update_all(kind: "funds_movement")
+    @function.stubs(:find_transaction).returns(stale)
+
+    result = @function.call("id" => @transaction.id, "one_time" => true)
+
+    assert_equal false, result[:success]
+    assert_equal "not_one_time_eligible", result[:error]
+    assert @transaction.reload.funds_movement?
+  end
+
+  test "does not mark transfer legs one-time" do
+    @transaction.update!(kind: "funds_movement")
+
+    result = @function.call("id" => @transaction.id, "one_time" => true)
+
+    assert_equal false, result[:success]
+    assert_equal "not_one_time_eligible", result[:error]
+    assert @transaction.reload.funds_movement?
+  end
+
+  test "rejects a non-boolean one_time" do
+    result = @function.call("id" => @transaction.id, "one_time" => "yes")
+
+    assert_equal false, result[:success]
+    assert_equal "invalid_one_time", result[:error]
+    assert @transaction.reload.standard?
+  end
+
+  test "does not let read-write collaborators change one-time" do
+    transaction = transactions(:transfer_in)
+    transaction.update!(kind: "standard")
+    transaction.entry.account.account_shares.find_by!(user: users(:family_member)).update!(permission: "read_write")
+    function = Assistant::Function::UpdateTransaction.new(users(:family_member))
+
+    result = function.call("id" => transaction.id, "one_time" => true)
+
+    assert_equal false, result[:success]
+    assert_equal "not_authorized", result[:error]
+    assert transaction.reload.standard?
+  end
 end
