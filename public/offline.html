@@ -99,7 +99,7 @@
     <img src="/logo-offline.svg" alt="Logo" class="logo">
 
     <h1>We're experiencing <br/> technical difficulties</h1>
-    <p>It looks like you're offline or we can't reach our servers right now. Please check your connection and try again.</p>
+    <p>It looks like you're offline or the server can't be reached right now. This page tries again every 15 seconds, or you can reload it now.</p>
 
     <button class="reload-button" onclick="window.location.reload()">
       <svg class="reload-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -116,6 +116,14 @@
         window.location.reload();
       }, 1000);
     });
+
+    // The server may come back while the device stays online, which fires no
+    // event, so retry on a timer too.
+    setInterval(function() {
+      if (navigator.onLine) {
+        window.location.reload();
+      }
+    }, 15000);
   </script>
 </body>
 </html>

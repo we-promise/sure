@@ -67,3 +67,32 @@ test("non-navigation requests are left to the browser", async () => {
   const handlers = worker({ network: { status: 503 } });
   assert.equal(await respond(handlers, { mode: "cors", url: "https://sure.example/accounts.json" }), undefined);
 });
+
+// Runs the offline page's inline script against a stubbed window.
+async function offlinePage({ onLine }) {
+  const html = await readFile(new URL("../../public/offline.html", import.meta.url), "utf8");
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const timers = [];
+  const state = { reloads: 0 };
+  const window = {
+    addEventListener: () => {},
+    location: { reload: () => { state.reloads += 1; } },
+  };
+  const setInterval = (callback, delay) => timers.push({ callback, delay });
+  vm.runInNewContext(script, { window, navigator: { onLine }, setInterval, setTimeout: () => {} });
+  return { timers, state };
+}
+
+test("the offline page retries on a timer while the device is online", async () => {
+  const { timers, state } = await offlinePage({ onLine: true });
+  assert.equal(timers.length, 1);
+  assert.ok(timers[0].delay >= 10_000 && timers[0].delay <= 15_000, `retry every ${timers[0].delay}ms`);
+  timers[0].callback();
+  assert.equal(state.reloads, 1);
+});
+
+test("the offline page does not retry on a timer while the device is offline", async () => {
+  const { timers, state } = await offlinePage({ onLine: false });
+  timers.forEach((timer) => timer.callback());
+  assert.equal(state.reloads, 0);
+});
