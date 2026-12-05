@@ -12,9 +12,13 @@ import { Controller } from "@hotwired/stimulus";
 export default class extends Controller {
   static values = {
     autoRefreshDelay: { type: Number, default: 500 },
+    // The resume prompt reuses this toast but refreshes only on a tap.
+    autoRefresh: { type: Boolean, default: true },
   };
 
   connect() {
+    if (!this.autoRefreshValue) return;
+
     // A page fetch after the toast (e.g. the account page's refresh stream) already re-renders
     // the page. Frame, form and prefetch fetches target their own element, so they don't count.
     this._onFetch = (event) => {
