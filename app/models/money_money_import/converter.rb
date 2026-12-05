@@ -437,10 +437,19 @@ class MoneyMoneyImport::Converter
       name.present? && own_account_names.include?(name.downcase)
     end
 
-    # Whether a counterparty value is an account number at all. A wallet is keyed
-    # by an email or handle, which identifies nothing about our own accounts.
+    # Whether a counterparty value is an account number at all: digits, or an IBAN.
+    # A wallet is keyed by an email or handle ("user123@example.com"), which
+    # identifies nothing about our own accounts. Counting any three digits as an
+    # account number made `own_account?` treat such a wallet as foreign and skip
+    # the account-name check it should have fallen back to.
+    ACCOUNT_NUMBER = /\A[A-Za-z0-9]+\z/
+
     def account_identifier?(value)
-      value.to_s.match?(/\d{3}/)
+      text = value.to_s.strip
+
+      # An account number is letters and digits — "DE111", "111", an IBAN — while a
+      # wallet's email or handle carries the punctuation that gives it away.
+      text.match?(ACCOUNT_NUMBER) && text.scan(/\d/).size >= 3
     end
 
     def own_account_names
@@ -550,7 +559,10 @@ class MoneyMoneyImport::Converter
               "stop_processing" => true,
               "conditions" => conditions,
               "actions" => [
-                { "action_type" => "set_transaction_category", "value" => row["name"] }
+                # The category record this import creates for the same source
+                # category, by the name it was created under: a blank source name
+                # left the action empty, so the rule never categorised anything.
+                { "action_type" => "set_transaction_category", "value" => category_name(row) }
               ]
             }
           }
