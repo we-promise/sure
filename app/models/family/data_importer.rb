@@ -1425,8 +1425,12 @@ class Family::DataImporter
     # batch and not to the answer: a page of already-claimed bookings used to end
     # the search, so an adoptable candidate behind them became a duplicate.
     def unmatched_candidates(account, data)
-      return [] if importable_split_rows(data).any?
       return [] if data["date"].blank? || data["amount"].blank?
+
+      # A booking the source splits can still match a bank entry the provider
+      # synced as one amount: adopting that entry and splitting it is how the two
+      # halves stop being counted twice. A split parent is never a candidate
+      # (`excluding_split_parents`), so the parts are left alone.
 
       candidates = account.entries
         .where(entryable_type: "Transaction", parent_entry_id: nil)

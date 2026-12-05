@@ -299,6 +299,14 @@ class MoneyMoneyImport < Import
     ordered_account_mappings.select(&:ignore?).map(&:key)
   end
 
+  # Existing accounts this import writes into: the destinations the person linked.
+  # They live on the MoneyMoney mapping rows, not on the generic import mappings,
+  # so the publish-time write-access check cannot see them on its own. Accounts the
+  # import created are excluded there (they are not pre-existing).
+  def preexisting_target_account_ids
+    account_mappings.where.not(mappable_id: nil).pluck(:mappable_id)
+  end
+
   # What this import stamps on the rows it creates, so `Import#revert` can tell
   # them apart from the bank's rows it merely wrote into and matched.
   def created_entry_source
