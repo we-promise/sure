@@ -43,7 +43,7 @@
     <% end %>
 
     <%
-      financial_tool_types = %w[MintImport ActualImport YnabImport MonarchImport QifImport SureImport DocumentImport PdfImport]
+      financial_tool_types = %w[MintImport ActualImport YnabImport MonarchImport MediolanumImport RevolutImport QifImport SureImport DocumentImport PdfImport]
       import_type = params[:type].presence || @pending_import&.type
       active_tab = import_type.present? && !import_type.in?(financial_tool_types) ? "raw_data" : "financial_tools"
     %>
@@ -146,6 +146,26 @@
                 type: "MonarchImport",
                 image: "monarch-logo.png",
                 label: t(".import_monarch"),
+                enabled: true %>
+            <% end %>
+
+            <% if params[:type].nil? || params[:type] == "MediolanumImport" %>
+              <%= render "imports/import_option",
+                type: "MediolanumImport",
+                icon_name: "landmark",
+                icon_bg_class: "bg-red-500/5",
+                icon_text_class: "text-red-500",
+                label: t(".import_mediolanum"),
+                enabled: true %>
+            <% end %>
+
+            <% if params[:type].nil? || params[:type] == "RevolutImport" %>
+              <%= render "imports/import_option",
+                type: "RevolutImport",
+                icon_name: "wallet-cards",
+                icon_bg_class: "bg-violet-500/5",
+                icon_text_class: "text-violet-500",
+                label: t(".import_revolut"),
                 enabled: true %>
             <% end %>
 

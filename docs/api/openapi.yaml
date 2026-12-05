@@ -2513,6 +2513,8 @@ components:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
+          - RevolutImport
           - CategoryImport
           - RuleImport
           - MerchantImport
@@ -2603,6 +2605,8 @@ components:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
+          - RevolutImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -2662,6 +2666,8 @@ components:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
+          - RevolutImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -8341,6 +8347,8 @@ paths:
           - MintImport
           - ActualImport
           - YnabImport
+          - MediolanumImport
+          - RevolutImport
           - MonarchImport
           - CategoryImport
           - RuleImport
@@ -8421,6 +8429,8 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
+                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -8546,6 +8556,8 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
+                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -8813,6 +8825,8 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
+                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
@@ -8927,6 +8941,8 @@ paths:
                   - MintImport
                   - ActualImport
                   - YnabImport
+                  - MediolanumImport
+                  - RevolutImport
                   - CategoryImport
                   - RuleImport
                   - MerchantImport
