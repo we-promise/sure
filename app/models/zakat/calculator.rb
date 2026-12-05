@@ -36,13 +36,7 @@ class Zakat::Calculator
     clean
   end
 
-  def what_if?
-    @overrides.any?
-  end
-
   def result
-    return compute if what_if?
-
     Rails.cache.fetch(cache_key, expires_in: 1.hour) { compute }
   end
 
@@ -103,9 +97,17 @@ class Zakat::Calculator
       prices_version = Zakat::MetalPrice.where(family_id: [ nil, @family.id ]).maximum(:updated_at).to_i
       @family.build_cache_key(
         [ "zakat_v2", @user.id, @as_of, @policy.key, I18n.locale, @profile.updated_at.to_i,
-          settings_version, payments_version, prices_version ].join("_"),
+          settings_version, payments_version, prices_version, overrides_digest ].join("_"),
         invalidate_on_data_updates: true
       )
+    end
+
+    # What-if results are cached under their own key, so trying the same change
+    # twice is instant and never mixes with the saved result.
+    def overrides_digest
+      return "saved" if @overrides.empty?
+
+      Digest::SHA256.hexdigest(@overrides.sort.map { |key, value| "#{key}=#{value}" }.join("&")).first(16)
     end
 
     def items_for(entries, values, date)

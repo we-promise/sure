@@ -128,6 +128,21 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
     assert_includes shafii.lines.map(&:account_name), I18n.t("zakat.what_if.extra_amount")
   end
 
+  test "what if: results are cached apart from the saved result" do
+    account = private_account(owner: @admin)
+    set_balance(account, @as_of - 200, 10_000)
+    only_accounts(account)
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+
+    saved = Zakat::Calculator.new(@admin, as_of: @as_of, madhab: "hanafi").result
+    what_if = Zakat::Calculator.new(@admin, as_of: @as_of, madhab: "hanafi", overrides: { extra_amount: "10000" }).result
+    again = Zakat::Calculator.new(@admin, as_of: @as_of, madhab: "hanafi").result
+
+    assert_equal BigDecimal("250"), saved.zakat_due.amount
+    assert_equal BigDecimal("500"), what_if.zakat_due.amount
+    assert_equal saved.zakat_due, again.zakat_due
+  end
+
   test "what if: a gregorian year uses the solar rate without saving it" do
     account = private_account(owner: @admin)
     set_balance(account, @as_of - 400, 10_000)
