@@ -445,7 +445,7 @@ describe("paste and typing agree on every text typing reads", () => {
 
   it("returns the exact digits of a literal longer than a typed number", () => {
     const literal = "0.00499999999999999999999999999999999"
-    assert.deepEqual(readAmountPaste(literal, FIELDS.USD.paste), { value: 0.005, text: literal })
+    assert.deepEqual(readAmountPaste(literal, FIELDS.USD.paste), { value: 0.005, text: literal, decimal: "." })
     assert.equal(readAmountPaste("-$1,234.5600", FIELDS.USD.paste).text, "-1234.5600")
     assert.equal(readAmountPaste("(1 234,50)", FIELDS.EUR.paste).text, "-1234.50")
   })
@@ -458,6 +458,20 @@ describe("paste and typing agree on every text typing reads", () => {
         assert.equal(readAmountPaste(text, { ...paste, read: typed }), null, `${name} pasted ${text}`)
       }
     }
+  })
+
+  it("keeps the decimal point a paste was written with", () => {
+    assert.equal(readAmountPaste("12,505", { ...FIELDS.EUR.paste, read: FIELDS.EUR.typed }).decimal, ",")
+    assert.equal(readAmountPaste("1.234,56", FIELDS.EUR.paste).decimal, ",")
+    assert.equal(readAmountPaste("$1,234.56", FIELDS.USD.paste).decimal, ".")
+    assert.equal(readAmountPaste("1500", FIELDS.USD.paste).decimal, ".")
+  })
+
+  it("leaves a statement amount past the largest amount to the browser", () => {
+    for (const text of ["$123456789012345678", "1,234,567,890,123,456.50", "(100,000,000,000,000)"]) {
+      assert.equal(readAmountPaste(text, FIELDS.USD.paste), null, text)
+    }
+    assert.equal(readAmountPaste("$99,999,999,999,999", FIELDS.USD.paste).text, "99999999999999")
   })
 
   it("leaves an expression to the browser", () => {
