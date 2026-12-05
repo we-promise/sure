@@ -369,6 +369,7 @@ en:
         invalid_jev_endpoint: Jev Endpoint must be an http or https URL. Use http only for a server on your own network.
         unsupported_jev_endpoint: Jev endpoint must be an http(s) URL ending in /v1/systemone (TypeSafe, or a server speaking its protocol) or /alpha/decisions (Jev through OpenRouter).
         invalid_categorization_rate: "%{field} must be a number between 0 and 1."
+        web_push_key_mismatch: The browser push keys do not form a matching pair. Paste both keys from a single pair.
         scheduler_sync_failed: Settings saved, but failed to update the sync schedule. Please try again or check the server logs.
       generate_web_push_keys:
         success: Browser notification keys generated. Open Preferences and select "Enable this device" to turn on notifications.

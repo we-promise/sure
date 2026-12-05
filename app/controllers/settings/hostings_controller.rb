@@ -608,35 +608,64 @@ class Settings::HostingsController < ApplicationController
     end
 
     def update_web_push_settings
+      new_public = web_push_pending_value(:web_push_vapid_public_key, env_var: "WEB_PUSH_VAPID_PUBLIC_KEY")
+      new_private = web_push_pending_value(:web_push_vapid_private_key, env_var: "WEB_PUSH_VAPID_PRIVATE_KEY", masked: true)
+      new_subject = web_push_pending_value(:web_push_vapid_subject, env_var: "WEB_PUSH_VAPID_SUBJECT")
+
+      # The form auto-submits on blur, so each pasted key arrives in its own
+      # request. A stale tab can therefore pair its edited key with a key
+      # another tab (or admin) saved since. Reject any result whose public key
+      # is not the one derived from the private key, whatever request mix
+      # produced it. Clearing one side is allowed: push just ends up
+      # unconfigured, as before.
+      effective_public = new_public == :skip ? Setting.web_push_vapid_public_key : new_public
+      effective_private = new_private == :skip ? Setting.web_push_vapid_private_key : new_private
+      if effective_public.present? && effective_private.present? &&
+         web_push_derived_public_key(effective_private) != effective_public.to_s.delete("=")
+        raise Setting::ValidationError, t(".web_push_key_mismatch")
+      end
+
       # One transaction, as in generate_web_push_keys, so two concurrent saves
       # cannot interleave between the key writes and store a mismatched pair.
       Setting.transaction do
-        if hosting_params.key?(:web_push_vapid_public_key) && ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].blank?
-          submitted = hosting_params[:web_push_vapid_public_key].to_s.strip.presence
-          # The form echoes the public key it was rendered with. A value equal to
-          # it was not edited, so an older tab must not overwrite a pair that was
-          # regenerated since (that would leave the public key unmatched to the private key).
-          unchanged = hosting_params.key?(:web_push_vapid_public_key_rendered) &&
-                      submitted == hosting_params[:web_push_vapid_public_key_rendered].to_s.strip.presence
-          Setting.web_push_vapid_public_key = submitted unless unchanged
-        end
-
-        if hosting_params.key?(:web_push_vapid_subject) && ENV["WEB_PUSH_VAPID_SUBJECT"].blank?
-          submitted = hosting_params[:web_push_vapid_subject].to_s.strip.presence
-          # Same rendered-echo guard as the public key: an unedited subject from
-          # a stale tab must not clear a subject generated since.
-          unchanged = hosting_params.key?(:web_push_vapid_subject_rendered) &&
-                      submitted == hosting_params[:web_push_vapid_subject_rendered].to_s.strip.presence
-          Setting.web_push_vapid_subject = submitted unless unchanged
-        end
-
-        if ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].blank?
-          update_encrypted_setting(:web_push_vapid_private_key, rendered_key: :web_push_vapid_private_key_rendered)
-        end
+        Setting.web_push_vapid_public_key = new_public unless new_public == :skip
+        Setting.web_push_vapid_subject = new_subject unless new_subject == :skip
+        Setting.web_push_vapid_private_key = new_private unless new_private == :skip
       end
     end
 
-    def update_encrypted_setting(param_key, rendered_key: nil)
+    # The value a web push field should be written with, or :skip when the
+    # submission leaves the stored value alone: param absent, locked by its
+    # ENV var, the masked placeholder, or unchanged from what the form was
+    # rendered with (a stale tab must not overwrite or blank a value set
+    # since). "********" is the placeholder rendered for an existing
+    # encrypted key; a blank that differs from it is an intentional clear.
+    def web_push_pending_value(param_key, env_var:, masked: false)
+      return :skip unless hosting_params.key?(param_key) && ENV[env_var].blank?
+      value = hosting_params[param_key].to_s.strip
+      return :skip if masked && value == "********"
+
+      rendered_key = :"#{param_key}_rendered"
+      if hosting_params.key?(rendered_key)
+        return :skip if value.presence == hosting_params[rendered_key].to_s.strip.presence
+      end
+
+      value.presence
+    end
+
+    # The base64url p256 public key derived from a base64url private key,
+    # padding stripped; nil when the private key is malformed, which the pair
+    # check treats as not matching.
+    def web_push_derived_public_key(private_key)
+      group = OpenSSL::PKey::EC::Group.new("prime256v1")
+      scalar = OpenSSL::BN.new(Base64.urlsafe_decode64(private_key.to_s), 2)
+      point = group.generator.mul(scalar)
+      Base64.urlsafe_encode64(point.to_octet_string(:uncompressed), padding: false)
+    rescue ArgumentError, OpenSSL::PKey::EC::Error, OpenSSL::BNError
+      nil
+    end
+
+    def update_encrypted_setting(param_key)
       return unless hosting_params.key?(param_key)
       value = hosting_params[param_key].to_s.strip
 
@@ -644,15 +673,6 @@ class Settings::HostingsController < ApplicationController
       # means "leave the stored value untouched". A blank submission, however,
       # is an explicit request to clear the key, so persist nil in that case.
       return if value == "********"
-
-      # When the form echoes the value it rendered with, an unchanged submission
-      # was not edited: a stale tab rendered before the key existed submits the
-      # blank it was rendered with, which must not clear a key generated since.
-      # An intentional clear differs from the rendered "********", so it still
-      # goes through.
-      if rendered_key && hosting_params.key?(rendered_key)
-        return if value.presence == hosting_params[rendered_key].to_s.strip.presence
-      end
 
       Setting.public_send(:"#{param_key}=", value.presence)
     end

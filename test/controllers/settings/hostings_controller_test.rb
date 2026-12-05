@@ -650,6 +650,69 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a pasted pair whose keys do not match is rejected" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_private_key: key_b.private_key
+      } }
+
+      assert_response :unprocessable_entity
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a private key from a stale form cannot be paired with a key saved since" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      # Admin A pastes a public key; each blur saves in its own request.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_public_key_rendered: ""
+      } }
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key
+
+      # Another tab regenerates the pair before A's private key blur lands.
+      post generate_web_push_keys_settings_hosting_url
+      new_public = Setting.web_push_vapid_public_key
+      new_private = Setting.web_push_vapid_private_key
+      assert_not_equal key_a.public_key, new_public
+
+      # A's stale form submits its edited private key; its unchanged public
+      # key is skipped by the rendered-value guard, so only the pair check
+      # can stop the mismatch.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: key_a.public_key,
+        web_push_vapid_public_key_rendered: key_a.public_key,
+        web_push_vapid_private_key: key_a.private_key,
+        web_push_vapid_private_key_rendered: ""
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal new_public, Setting.web_push_vapid_public_key
+      assert_equal new_private, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a malformed private key is rejected" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      stored_private = Setting.web_push_vapid_private_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: "not-a-real-key",
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal stored_private, Setting.web_push_vapid_private_key
+    end
+  end
+
   test "a stale blank subject does not clear a generated subject" do
     with_self_hosting do
       post generate_web_push_keys_settings_hosting_url
