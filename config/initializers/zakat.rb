@@ -16,6 +16,7 @@ Rails.application.routes.append do
     resources :payments, only: %i[create destroy]
     resources :harvests, only: %i[create destroy]
     resources :herds, only: %i[create destroy]
+    resources :metal_holdings, only: %i[create destroy]
   end
 
   namespace :api do

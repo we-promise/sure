@@ -55,7 +55,9 @@ class Zakat::Dataset
       floor = as_of - LOOKBACK_DAYS
       earliest = earliest_balance_date || as_of
       override = profile_record&.hawl_start_override
-      candidates = [ earliest, override ].compact
+      # Gold or silver with no acquired date has been owned all along.
+      held_since = metal_holdings.map { |holding| holding.acquired_on || floor }.min
+      candidates = [ earliest, override, held_since ].compact
       [ candidates.min, floor ].max.then { |d| [ d, as_of ].min }
     end
   end
@@ -72,6 +74,11 @@ class Zakat::Dataset
     return nil unless account.disabled?
 
     (account.disabled_at || account.updated_at).to_date - 1
+  end
+
+  # Gold and silver the user entered by weight (ZakatMetalHolding).
+  def metal_holdings
+    @metal_holdings ||= ZakatMetalHolding.where(user: user).ordered.to_a
   end
 
   def payment_ledger
@@ -103,6 +110,8 @@ class Zakat::Dataset
       profile_record&.updated_at&.to_i,
       ZakatAccountSetting.where(user: user).maximum(:updated_at)&.to_i,
       ZakatPayment.where(user: user).maximum(:updated_at)&.to_i,
+      ZakatMetalHolding.where(user: user).maximum(:updated_at)&.to_i,
+      ZakatMetalHolding.where(user: user).count,
       ZakatMetalPrice.visible_to(family).maximum(:updated_at)&.to_i,
       ExchangeRate.updated_at_version
     ].join(":")

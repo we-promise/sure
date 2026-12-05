@@ -101,7 +101,7 @@ class Zakat::Calculator
     end
 
     def status_for(due_open:, outstanding:, current:, at_nisab:, nisab_point:)
-      return :no_accounts if dataset.accounts.empty?
+      return :no_accounts if dataset.accounts.empty? && dataset.metal_holdings.empty?
       return :no_prices if nisab_point.nil?
       return :due if due_open && outstanding.positive?
       return :paid if due_open
@@ -112,11 +112,62 @@ class Zakat::Calculator
     # ---- daily wealth ---------------------------------------------------
 
     def wealth_on(day)
-      dataset.accounts.sum(BigDecimal("0")) do |account|
+      accounts = dataset.accounts.sum(BigDecimal("0")) do |account|
         row = row_for(account, day)
         next BigDecimal("0") unless row&.rate
 
         contribution(account, row)[:zakatable]
+      end
+      accounts + holdings_on(day)
+    end
+
+    # ---- gold and silver entered by weight --------------------------------
+
+    def holdings_on(day)
+      dataset.metal_holdings.sum(BigDecimal("0")) { |holding| holding_parts(holding, day)[:zakatable] }
+    end
+
+    # Value = grams x purity x price per gram of pure metal on or before day.
+    def holding_parts(holding, day)
+      weight = Zakat::AccountTreatment.weight_for(holding.treatment, profile)
+      price = holding.owned_on?(day) ? nisab.price_on(holding.metal, day)&.dig(:price) : nil
+      value = price ? holding.pure_grams * BigDecimal(price.to_s) : nil
+      { value: value, price: price, weight: weight, zakatable: (value || 0) * weight }
+    end
+
+    def holding_line_items(day)
+      dataset.metal_holdings.map do |holding|
+        parts = holding_parts(holding, day)
+        topic = Zakat::AccountTreatment::TOPICS.fetch(holding.treatment)
+        item_warnings = []
+        if !holding.owned_on?(day)
+          item_warnings << "acquired_later"
+        elsif parts[:price].nil?
+          item_warnings << "no_price"
+        end
+
+        Zakat::LineItem.new(
+          account_id: "metal_holding:#{holding.id}",
+          account_name: holding.label,
+          accountable_type: "ZakatMetalHolding",
+          subtype: holding.metal,
+          kind: :asset,
+          treatment: holding.treatment,
+          default_treatment: true,
+          needs_review: false,
+          rule: profile.rule_for(topic),
+          native_amount: nil,
+          native_currency: dataset.currency,
+          fx_rate: nil,
+          value: parts[:value] && round(parts[:value]),
+          cash_value: nil,
+          weight: parts[:weight],
+          ownership: BigDecimal("1"),
+          zakatable: round(parts[:zakatable]),
+          zakat: round(parts[:zakatable] * profile.rate),
+          custom: profile.custom?(topic),
+          warnings: item_warnings
+        )
       end
     end
 
@@ -171,7 +222,7 @@ class Zakat::Calculator
     # ---- line items -----------------------------------------------------
 
     def line_items_on(day, warnings)
-      dataset.accounts.filter_map do |account|
+      account_items = dataset.accounts.filter_map do |account|
         treatment = dataset.treatment_for(account)
         row = row_for(account, day)
         item_warnings = []
@@ -219,6 +270,7 @@ class Zakat::Calculator
           warnings: item_warnings
         )
       end
+      account_items + holding_line_items(day)
     end
 
     # ---- history ----------------------------------------------------------

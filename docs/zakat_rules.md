@@ -55,6 +55,12 @@ Settings → "Rules".
 7. **In kind:** crops at 10% rain-fed, 5% irrigated at cost, 7.5% mixed, with
    each madhab's nisab (five awsuq) and list of crops; livestock on the
    classical sheep, cattle and camel schedules.
+8. **Gold and silver entered by weight** ("Gold and silver" on the zakat
+   page): grams × purity (24k = 99.9%, 21k = 87.5%, sterling = 92.5%, …) ×
+   that day's price per gram of pure metal. Bars and coins held as savings
+   count in full; jewelry follows the madhab's jewelry ruling (zakatable for
+   Hanafis, exempt for the majority). The amount is added to the account
+   balances every day, so it counts toward the nisab and the hawl.
 
 ### Gold and silver prices
 
@@ -110,6 +116,10 @@ cited). The main ones:
 - History goes back at most three years and a month. A hawl that started
   before the first recorded balance cannot be detected.
 - Spot prices are per troy ounce of pure (24k) metal.
+- Gold or silver entered without a date acquired is treated as owned for the
+  whole look-back (three years and a month), so earlier unpaid years show up.
+  A date acquired starts counting it from that day. The weight and purity are
+  the user's own figures; making charges and gemstones are not valued.
 
 ## 4. Known limits
 

@@ -1,0 +1,54 @@
+<%# Gold and silver the user owns, entered by weight. They are added to
+    zakatable wealth each day at weight x purity x that day's price. %>
+<% nisab = dataset.nisab_for(profile) %>
+<section class="bg-container rounded-xl shadow-border-xs p-5 space-y-4" id="zakat-metal-holdings">
+  <div>
+    <h2 class="text-base font-semibold text-primary"><%= t("zakat.metal_holdings.title") %></h2>
+    <p class="text-xs text-secondary"><%= t("zakat.metal_holdings.subtitle") %></p>
+  </div>
+
+  <% if dataset.metal_holdings.any? %>
+    <ul class="space-y-2">
+      <% dataset.metal_holdings.each do |holding| %>
+        <% price = nisab.price_on(holding.metal, dataset.as_of)&.dig(:price) %>
+        <% value = price && holding.pure_grams * BigDecimal(price.to_s) %>
+        <% counted = Zakat::AccountTreatment.weight_for(holding.treatment, profile).positive? %>
+        <li class="bg-surface-inset rounded-lg p-3 text-sm space-y-1">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-medium text-primary truncate"><%= holding.label %></span>
+            <%= render DS::Pill.new(label: t("zakat.metal_holdings.purposes.#{holding.purpose}"), tone: (counted ? :warning : :neutral), marker: false, size: :sm) %>
+          </div>
+          <p class="text-secondary tabular-nums">
+            <%= t("zakat.metal_holdings.pure", grams: number_with_precision(holding.pure_grams, precision: 2, delimiter: ","), metal: t("zakat.metal_holdings.metals.#{holding.metal}")) %>
+            · <span class="privacy-sensitive"><%= value ? t("zakat.metal_holdings.value_today", value: zakat_money(value, dataset.currency)) : t("zakat.metal_holdings.no_price") %></span>
+          </p>
+          <p class="text-xs text-secondary">
+            <%= counted ? t("zakat.metal_holdings.counted") : t("zakat.metal_holdings.not_counted") %>
+            <% if holding.acquired_on %> · <%= t("zakat.metal_holdings.since", date: format_date(holding.acquired_on)) %><% end %>
+          </p>
+          <div class="flex flex-wrap items-center gap-1">
+            <%= zakat_rule_link(profile.rule_for(Zakat::AccountTreatment::TOPICS.fetch(holding.treatment)).id) %>
+            <%= render DS::Button.new(variant: :icon, icon: "trash-2", size: :sm, href: zakat_metal_holding_path(holding), method: :delete,
+                  confirm: CustomConfirm.for_resource_deletion(t("zakat.metal_holdings.holding")), "aria-label": t("zakat.metal_holdings.delete"), class: "ms-auto") %>
+          </div>
+        </li>
+      <% end %>
+    </ul>
+  <% else %>
+    <p class="text-sm text-secondary"><%= t("zakat.metal_holdings.empty") %></p>
+  <% end %>
+
+  <%= render DS::Disclosure.new(title: t("zakat.metal_holdings.add"), open: dataset.metal_holdings.empty?) do %>
+    <%= styled_form_with model: ZakatMetalHolding.new(metal: "gold", purpose: "investment"), url: zakat_metal_holdings_path, class: "space-y-2 mt-2" do |f| %>
+      <%= f.select :metal, ZakatMetalHolding::METALS.map { |m| [ t("zakat.metal_holdings.metals.#{m}"), m ] }, { label: t("zakat.metal_holdings.form.metal") } %>
+      <%= f.number_field :grams, label: t("zakat.metal_holdings.form.grams"), required: true, min: 0.001, step: "0.001" %>
+      <%= f.select :purity_option,
+            grouped_options_for_select(ZakatMetalHolding::PURITIES.map { |metal, options| [ t("zakat.metal_holdings.metals.#{metal}"), options.keys.map { |key| [ t("zakat.metal_holdings.purities.#{key}"), key ] } ] }, "k21"),
+            { label: t("zakat.metal_holdings.form.purity"), help_text: t("zakat.metal_holdings.form.purity_help") } %>
+      <%= f.select :purpose, ZakatMetalHolding::PURPOSES.map { |p| [ t("zakat.metal_holdings.purposes.#{p}"), p ] }, { label: t("zakat.metal_holdings.form.purpose") } %>
+      <%= f.date_field :acquired_on, label: t("zakat.metal_holdings.form.acquired_on"), max: Date.current, help_text: t("zakat.metal_holdings.form.acquired_help") %>
+      <%= f.text_field :name, label: t("zakat.metal_holdings.form.name"), placeholder: t("zakat.metal_holdings.form.name_placeholder") %>
+      <%= f.submit t("zakat.metal_holdings.form.save") %>
+    <% end %>
+  <% end %>
+</section>

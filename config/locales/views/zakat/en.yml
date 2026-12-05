@@ -108,6 +108,51 @@ en:
         saved: Herd added
       destroy:
         deleted: Herd removed
+    metal_holdings:
+      title: Gold and silver
+      subtitle: Bars, coins and jewelry you own, entered by weight. Valued each day at the gold or silver price.
+      empty: No gold or silver added yet.
+      add: Add gold or silver
+      holding: gold or silver
+      delete: Remove
+      pure: "%{grams} g pure %{metal}"
+      value_today: "Worth %{value} today"
+      no_price: No price yet
+      counted: Counted in your zakat
+      not_counted: Not counted under your madhab
+      since: "Owned since %{date}"
+      metals:
+        gold: Gold
+        silver: Silver
+      purposes:
+        investment: Savings (bars, coins)
+        jewelry: Jewelry worn
+      purities:
+        k24: 24 karat (99.9%)
+        k22: 22 karat (91.7%)
+        k21: 21 karat (87.5%)
+        k18: 18 karat (75%)
+        k14: 14 karat (58.3%)
+        s999: Fine silver 999
+        s958: Britannia 958
+        s925: Sterling 925
+        s900: Coin silver 900
+        s800: Silver 800
+      form:
+        metal: Metal
+        grams: Weight in grams
+        purity: Purity
+        purity_help: Pick a karat for gold or a fineness for silver. Only the pure metal is valued.
+        purpose: Held as
+        acquired_on: Date acquired
+        acquired_help: Optional. Leave blank if you have owned it for more than a year.
+        name: Name
+        name_placeholder: Wedding set, 10 g coins
+        save: Add
+      create:
+        saved: Gold or silver added
+      destroy:
+        deleted: Gold or silver removed
     frame:
       today: "Today is %{gregorian} · %{hijri} AH"
       sections: Zakat sections
@@ -199,6 +244,8 @@ en:
       negative_balance: Negative balance
       loan_due_unknown: Amount due this year unknown
       shared_account: Shared, not counted
+      acquired_later: Acquired later, not counted that day
+      no_price: No metal price
     treatments:
       cash: Cash and savings
       investment_gold: Gold and silver held as savings

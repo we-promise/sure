@@ -14,7 +14,7 @@ The feature is gated behind preview features (Settings → Preferences).
 
 | Page | Path | What it answers |
 |---|---|---|
-| Overview | `/zakat` | Status (due, paid, hawl in progress, below nisab, waiting for prices); the amount; why it is that amount; the Hijri start and due dates of the hawl; a chart of wealth against the nisab; the account-by-account receipt; month-by-month figures; past years; payments; the price behind the nisab; harvests and livestock |
+| Overview | `/zakat` | Status (due, paid, hawl in progress, below nisab, waiting for prices); the amount; why it is that amount; the Hijri start and due dates of the hawl; a chart of wealth against the nisab; the account-by-account receipt; month-by-month figures; past years; payments; the price behind the nisab; gold and silver entered by weight (metal, grams, karat or fineness, savings or jewelry, date acquired); harvests and livestock |
 | Rules | `/zakat/rules` | The full rule catalog: every ruling, which schools hold it, its sources, and which one applies to the user |
 | Settings | `/zakat/settings` | Choice of madhab, per-ruling overrides, numeric parameters (nisab grams, shares and pension percentages), the category or tag that marks payments, and a known hawl start date |
 
@@ -253,6 +253,7 @@ should go to a scholar. The page says this on every screen.
 | Rules and profiles | `config/zakat/*.yml`, `app/models/zakat/rulebook.rb`, `app/models/zakat/profile.rb` |
 | Engine | `app/models/zakat/{dataset,daily_balances,account_treatment,nisab_series,hawl_detector,calculator,result,line_item,payment_ledger,fx,hijri}.rb` |
 | In kind | `app/models/zakat/{crops,livestock,in_kind}.rb` |
+| Gold and silver by weight | `app/models/zakat_metal_holding.rb`, `app/controllers/zakat/metal_holdings_controller.rb`, `app/views/zakat/_metal_holdings.html.erb`, `holding_parts` in `app/models/zakat/calculator.rb` |
 | Lens, what-if, changes | `app/models/zakat/{lens,scenario,change_tracker}.rb` |
 | Prices | `app/models/provider/gold_api.rb`, `app/models/zakat/{metal_price_sync,price_board,nisab_series}.rb`, `app/jobs/zakat_{metal_prices_sync,live_metal_prices}_job.rb`, `app/views/zakat/_prices.html.erb` |
 | Storage | `db/migrate/2026120*_*zakat*.rb`, `app/models/zakat_*.rb` |

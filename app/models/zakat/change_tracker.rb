@@ -38,7 +38,8 @@ class Zakat::ChangeTracker
         next if (after - before).abs < 0.01
 
         account = Account.find_by(id: account_id)
-        { account_id: account_id, name: account&.name, before: before, after: after, delta: (after - before).round(2) }
+        name = account&.name || result.line_items.find { |item| item.account_id.to_s == account_id }&.account_name
+        { account_id: account_id, name: name, before: before, after: after, delta: (after - before).round(2) }
       end
 
       Change.new(
