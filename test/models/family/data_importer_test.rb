@@ -1816,6 +1816,32 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert @family.entries.where(entryable_type: "Transaction", amount: 300).exists?, "the tax is unlinked, not deleted"
   end
 
+  test "a replayed vest locks itself and the parts it had, as deleting it does, before writing" do
+    export = vest_export
+    session = @family.import_sessions.create!(expected_chunks: 2)
+    Family::DataImporter.new(@family, export, import_session: session).import!
+    vest = @family.entries.find_by!(entryable_type: "Trade")
+    income, (tax, *) = Trade::VestForm.parts_of(vest)
+    income_old_id = export.split("\n").map { |line| JSON.parse(line) }
+      .find { |record| record["type"] == "Transaction" && record["data"]["investment_activity_label"] == Trade::VestForm::INCOME_LABEL }["data"]["id"]
+
+    locks = []
+    record = ->(*, payload) do
+      next unless payload[:sql].include?("FOR UPDATE")
+      binds = payload[:type_casted_binds]
+      locks << [ payload[:sql][/FROM "(\w+)"/, 1], binds.respond_to?(:call) ? binds.call : binds ]
+    end
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
+      Family::DataImporter.new(@family, edit_trades(export) { |data| data["vest_part_transaction_ids"] = [ income_old_id ] }, import_session: session).import!
+    end
+
+    vest_lock = locks.index { |table, binds| table == "entries" && binds.include?(vest.id) }
+    assert vest_lock, locks.inspect
+    assert_empty [ income.id, tax.id ] - locks[vest_lock].last, "the parts it had, dropped or kept, lock with it"
+    assert_equal %w[transfers transactions], locks[vest_lock - 2, 2].map(&:first), "transfers, then transactions, first"
+    assert_nil tax.reload.vest_entry_id
+  end
+
   test "a replayed vest doesn't link a transaction that has become a transfer leg" do
     export = vest_export
     session = @family.import_sessions.create!(expected_chunks: 2)

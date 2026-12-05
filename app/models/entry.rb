@@ -777,10 +777,10 @@ class Entry < ApplicationRecord
     self.class.transaction do
       # Read the vest link as committed: an import may have linked this entry
       # to a vest since it was loaded, and the checks and the delete both use it.
-      # The locks go transactions first, then entries, as a split, bulk edit or
-      # vest save takes them; a vest locks its parts too, as its save does.
+      # The locks go transfers, transactions, then entries, as a transfer's
+      # removal, a split, or a vest save takes them; a vest locks its parts too.
       if persisted?
-        self.class.lock_for_bulk_update!([ id, *(vest_parts.ids if trade? && entryable.vest?) ])
+        self.class.lock_with_transfers!([ id, *(vest_parts.ids if trade? && entryable.vest?) ])
         reload
       end
       raise VestPartDeletionError, VEST_PART_DELETION_MESSAGES.fetch(vest_part_role) if vest_entry_id? && !vest_write
@@ -926,6 +926,17 @@ class Entry < ApplicationRecord
       transaction_ids = unscoped.where(id: ids, entryable_type: "Transaction").distinct.pluck(:entryable_id)
       Transaction.where(id: transaction_ids).order(:id).lock.pluck(:id)
       unscoped.where(id: ids).reorder(:id).lock("FOR UPDATE OF entries").to_a
+    end
+
+    # lock_for_bulk_update!, after first locking the transfers the entries'
+    # transactions are legs of. Transfer#destroy! and confirm! lock the
+    # transfer before its legs, so a delete, vest save, or import that may
+    # remove a leg's transfer takes them in that order too.
+    def lock_with_transfers!(entry_ids)
+      transaction_ids = unscoped.where(id: Array.wrap(entry_ids).compact, entryable_type: "Transaction").select(:entryable_id)
+      Transfer.where(inflow_transaction_id: transaction_ids).or(Transfer.where(outflow_transaction_id: transaction_ids))
+        .order(:id).lock.pluck(:id)
+      lock_for_bulk_update!(entry_ids)
     end
 
     # Sets the manual reconciliation status for every transaction on the

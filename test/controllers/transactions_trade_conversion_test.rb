@@ -190,6 +190,28 @@ class TransactionsTradeConversionTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a vest link made during security lookup stops the conversion" do
+    form = Trade::VestForm.new(account: accounts(:investment), date: Date.current, manual_ticker: "AAPL", vested_qty: 10, units_withheld: 3, price: 10)
+    assert form.save, form.errors.full_messages.to_sentence
+    entry = create_transaction(account: accounts(:investment))
+    security = securities(:aapl)
+    Security.expects(:find_by).with do |attributes|
+      if attributes == { id: security.id }
+        Entry.where(id: entry.id).update_all(vest_entry_id: form.entry.id)
+        true
+      end
+    end.returns(security)
+
+    assert_no_difference "Trade.count" do
+      post create_trade_from_transaction_transaction_url(entry.transaction), params: {
+        security_id: security.id, qty: 2, price: 50, investment_activity_label: "Buy"
+      }
+    end
+    assert_redirected_to transactions_path
+    assert_equal I18n.t("transactions.convert_to_trade.errors.vest_part"), flash[:alert]
+    assert_not entry.reload.excluded?
+  end
+
   test "inferred conversion values use an amount edited before the source lock" do
     [ @account, accounts(:investment) ].each do |account|
       [ { qty: 2 }, { price: 50 } ].each do |trade_params|

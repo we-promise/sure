@@ -23,10 +23,11 @@ class Trade::VestForm
   BLANK_TAX_LINES = 5
 
   # id is the tax entry the line was read from, so a saved line updates that
-  # entry whatever lines around it were cleared. amount_invalid is a typed
-  # amount that isn't a number, kept apart so the line still counts as filled.
-  TaxLine = Data.define(:id, :name, :category_id, :amount, :amount_invalid) do
-    def initialize(id: nil, name: "", category_id: nil, amount: nil, amount_invalid: false) = super
+  # entry whatever lines around it were cleared. amount_text is a typed
+  # amount that isn't a number, kept as typed so the form shows it again and
+  # the line still counts as filled.
+  TaxLine = Data.define(:id, :name, :category_id, :amount, :amount_text) do
+    def initialize(id: nil, name: "", category_id: nil, amount: nil, amount_text: nil) = super
   end
 
   attr_accessor :account, :date, :ticker, :manual_ticker, :vested_qty, :units_withheld, :price,
@@ -101,7 +102,7 @@ class Trade::VestForm
       amount = BigDecimal(line[:amount].to_s.strip, exception: false) if line[:amount].present?
       amount = nil unless amount&.finite?
       TaxLine.new(id: line[:id].presence, name: line[:name].to_s.strip, category_id: line[:category_id].presence,
-                  amount: amount, amount_invalid: line[:amount].present? && amount.nil?)
+                  amount: amount, amount_text: (line[:amount].to_s if line[:amount].present? && amount.nil?))
     end
   end
 
@@ -176,9 +177,9 @@ class Trade::VestForm
     Entry.transaction do
       # A tax-only save doesn't update the vest row, so lock it: a second save
       # of the same vest waits here and then reads the first save's taxes. The
-      # parts are locked with it, in the order a bulk edit takes them.
+      # parts are locked with it, in the order deleting them takes them.
       if entry
-        Entry.lock_for_bulk_update!([ entry.id, *entry.vest_parts.ids ])
+        Entry.lock_with_transfers!([ entry.id, *entry.vest_parts.ids ])
         entry.reload
       end
       income, old_taxes = entry ? self.class.parts_of(entry) : [ nil, [] ]
@@ -271,7 +272,7 @@ class Trade::VestForm
     end
 
     def blank_line?(line)
-      line.name.blank? && line.category_id.blank? && line.amount.nil? && !line.amount_invalid
+      line.name.blank? && line.category_id.blank? && line.amount.nil? && line.amount_text.nil?
     end
 
     def account_holds_investments

@@ -232,6 +232,9 @@ module Family::AutoTransferMatchable
     # rolls back only the failed statement, leaving the outer transaction healthy.
     def find_or_create_transfer!(match)
       Transfer.transaction(requires_new: true) do
+        # The key-share lock the insert takes anyway, taken before validation so
+        # a vest link committed since the candidate query is read and refused.
+        Transaction.where(id: [ match.inflow_transaction_id, match.outflow_transaction_id ]).order(:id).lock("FOR KEY SHARE").pluck(:id)
         Transfer.find_or_create_by!(
           inflow_transaction_id: match.inflow_transaction_id,
           outflow_transaction_id: match.outflow_transaction_id,
@@ -244,6 +247,9 @@ module Family::AutoTransferMatchable
       # caller skips rather than marking a transaction with no Transfer behind it.
       existing_transfer(match)
     rescue ActiveRecord::RecordInvalid => e
+      # A leg was linked to a vest after the candidate query ran: skip only this pair.
+      return if e.record.errors.of_kind?(:base, :vest_part)
+
       # The same race surfaces through the per-column uniqueness validation. Re-raise
       # anything that is not a :taken on the transfer's transaction ids...
       raise unless %i[inflow_transaction_id outflow_transaction_id].any? { |attr| e.record.errors.of_kind?(attr, :taken) }

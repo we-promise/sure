@@ -266,6 +266,7 @@ class Trade::VestFormTest < ActiveSupport::TestCase
 
       assert_not form.save, amount
       assert_includes form.errors[:base], I18n.t("vests.form.tax_amount_required")
+      assert_equal amount, form.tax_lines.first.amount_text, "kept as typed for the form shown again"
     end
     assert vest_form(vested_qty: 10, price: 25, tax_lines: [ { name: "Federal", amount: "0" } ]).save, "zero is an amount"
   end
@@ -279,8 +280,8 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_not vest.update(entryable_attributes: { id: vest.entryable_id, qty: 80 })
     assert_not income.update(amount: -900)
     assert_not tax.update(date: 1.day.ago.to_date)
-    assert_not income.update(entryable_attributes: { id: income.entryable_id, investment_activity_label: "Other" })
-    # Reloaded so the refused quantity above isn't what refuses this one.
+    # Reloaded so the refused amount or quantity above isn't what refuses these.
+    assert_not income.reload.update(entryable_attributes: { id: income.entryable_id, investment_activity_label: "Other" })
     assert_not vest.reload.update(entryable_attributes: { id: vest.entryable_id, investment_activity_label: "Buy" })
     assert_not vest.trade.reload.update(fee: 5)
     assert_not vest.trade.reload.update(security: securities(:msft))
@@ -515,19 +516,25 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     end
   end
 
-  test "deleting a vest locks its parts' transactions before any entry, as saving it does" do
+  test "deleting a vest locks its parts' transfers, then both parts' transactions, before any entry" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     assert form.save, form.errors.full_messages.to_sentence
     vest = Entry.find(form.entry.id)
+    part_transaction_ids = vest.vest_parts.pluck(:entryable_id)
 
     locks = []
-    ActiveSupport::Notifications.subscribed(->(*, payload) { locks << payload[:sql] if payload[:sql].include?("FOR UPDATE") }, "sql.active_record") do
+    record = ->(*, payload) { locks << payload if payload[:sql].include?("FOR UPDATE") }
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
       assert_difference -> { @account.entries.count }, -3 do
         vest.destroy_unless_split_part_transferred!
       end
     end
 
-    assert_match(/FROM "transactions"/, locks.first, locks.join("\n"))
+    tables = locks.map { |payload| payload[:sql][/FROM "(\w+)"/, 1] }
+    assert_equal %w[transfers transactions entries], tables.first(3), tables.join(", ")
+    binds = locks.second[:type_casted_binds]
+    binds = binds.call if binds.respond_to?(:call)
+    assert_equal part_transaction_ids.sort, binds.sort, "both parts' transactions lock before the first entry"
   end
 
   test "a vest needs shares, a price, and an investment account" do

@@ -1255,6 +1255,7 @@ class Family::DataImporter
         )
 
         entry = session_imported_entry(account, "Trade", old_id)
+        lock_vest_and_parts!(entry, account, data["vest_part_transaction_ids"]) if data.key?("vest_part_transaction_ids")
         trade = entry&.entryable if entry&.entryable.is_a?(Trade)
         created = trade.blank?
 
@@ -1293,6 +1294,16 @@ class Family::DataImporter
       end
 
       import_lot_sources(records, imported)
+    end
+
+    # Locks the vest, the parts it has, and the transactions the file lists for
+    # it, in the order deleting the vest takes them. A delete or transfer match
+    # at the same time waits, and import_vest_parts reads the parts as committed.
+    def lock_vest_and_parts!(entry, account, transaction_ids)
+      listed = Array(transaction_ids).filter_map { |old_id| mapped_id(:transactions, old_id, record_type: "Trade", required: false) }
+      part_ids = account.entries.where(entryable_type: "Transaction", entryable_id: listed).ids
+      Entry.lock_with_transfers!([ entry&.id, *entry&.vest_parts&.ids, *part_ids ])
+      entry&.reload
     end
 
     # A vest's income and taxes are Transactions the export writes ahead of

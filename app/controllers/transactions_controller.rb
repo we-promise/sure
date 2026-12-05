@@ -403,8 +403,9 @@ class TransactionsController < ApplicationController
       # Entry#transaction is its delegated transaction record, so use an
       # explicit DB transaction rather than ActiveRecord's instance with_lock.
       @entry.lock!
-      if @entry.excluded?
-        flash[:alert] = t("transactions.convert_to_trade.errors.already_converted")
+      # Checked again as committed: an import may have linked it to a vest meanwhile.
+      if @entry.excluded? || @entry.vest_entry_id?
+        flash[:alert] = t("transactions.convert_to_trade.errors.#{@entry.excluded? ? 'already_converted' : 'vest_part'}")
         redirect_back_or_to transactions_path
         next
       end

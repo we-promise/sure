@@ -99,6 +99,31 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert Transfer.exists?(inflow_transaction_id: good_in.entryable_id, outflow_transaction_id: good_out.entryable_id)
   end
 
+  test "a leg linked to a vest after the candidate query is skipped, keeping the other matches" do
+    outflow_entry = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
+    inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
+    good_out = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 700)
+    good_in = create_transaction(date: Date.current, account: @credit_card, amount: -700)
+
+    # An import links the inflow to a vest between the candidate query and the insert.
+    vest_id = entries(:trade).id
+    original = Transfer.method(:find_or_create_by!)
+    Transfer.singleton_class.send(:define_method, :find_or_create_by!) do |attributes|
+      Entry.where(id: inflow_entry.id).update_all(vest_entry_id: vest_id) if attributes[:inflow_transaction_id] == inflow_entry.entryable_id
+      original.call(attributes)
+    end
+
+    begin
+      assert_nothing_raised { @family.auto_match_transfers! }
+    ensure
+      Transfer.singleton_class.send(:remove_method, :find_or_create_by!)
+    end
+
+    assert_nil inflow_entry.transaction.reload.transfer
+    assert_nil outflow_entry.transaction.reload.transfer
+    assert Transfer.exists?(inflow_transaction_id: good_in.entryable_id, outflow_transaction_id: good_out.entryable_id)
+  end
+
   test "a :taken on one column from a different pairing is skipped, not marked" do
     outflow_entry = create_transaction(date: 1.day.ago.to_date, account: @depository, amount: 500)
     inflow_entry = create_transaction(date: Date.current, account: @credit_card, amount: -500)
