@@ -24,6 +24,15 @@ class Fitr::CalculatorTest < ActiveSupport::TestCase
     assert_equal "ILS", season.currency
   end
 
+  test "the breakdown: people, amount per person and their product" do
+    season = open_season("food", people: 5, quantity_per_person: "2.5", unit: "kg", cash_per_person: "10", currency: "ILS")
+    calculator = Fitr::Calculator.new(season)
+
+    assert_equal [ 5, BigDecimal("2.5"), BigDecimal("12.5") ], [ calculator.people_count, calculator.per_person, calculator.required ]
+    assert_equal BigDecimal("30.015"), Fitr::Calculator.required_for(BigDecimal("10.005"), 3), "kept exact; rounding is for display"
+    assert_nil Fitr::Calculator.required_for(nil, 3)
+  end
+
   test "partial, complete and over payments" do
     season = open_season("cash", people: 5, cash_per_person: "10", currency: "ILS")
 

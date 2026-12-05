@@ -1,12 +1,17 @@
 <%# locals: (person:) %>
 <%= styled_form_with model: person, url: person.persisted? ? fitr_person_path(person) : fitr_people_path,
                      data: { turbo_frame: :_top }, class: "space-y-4" do |f| %>
-  <% if person.errors.any? %>
-    <%= render DS::Alert.new(message: person.errors.full_messages.to_sentence, variant: :error) %>
+  <% if (messages = fitr_form_errors(person, %i[name relationship])).any? %>
+    <%= render DS::Alert.new(message: messages.to_sentence, variant: :error) %>
   <% end %>
 
-  <%= f.text_field :name, label: t(".name"), required: true, autofocus: true %>
-  <%= f.select :relationship, fitr_relationship_options, { label: t(".relationship"), include_blank: t(".relationship_prompt") }, { required: true } %>
+  <%= fitr_field(person, :name) do %>
+    <%= f.text_field :name, label: t(".name"), required: true, autofocus: true, aria: fitr_field_aria(person, :name) %>
+  <% end %>
+  <%= fitr_field(person, :relationship) do %>
+    <%= f.select :relationship, fitr_relationship_options, { label: t(".relationship"), include_blank: t(".relationship_prompt") },
+                 { required: true, aria: fitr_field_aria(person, :relationship) } %>
+  <% end %>
 
   <%= render "fitr/checkbox_row", field: f.check_box(:active, class: "checkbox checkbox--light mt-0.5"),
                                   label: t(".active"), hint: t(".active_hint") %>

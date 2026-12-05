@@ -73,6 +73,26 @@ class FitrSeason < ApplicationRecord
   # The amount per person in the season's unit or currency.
   def per_person = food? ? quantity_per_person : cash_per_person
 
+  # Why the season's rate copy can't be paid with this method, or nil when it
+  # can: food needs a quantity and unit; cash needs an amount and currency
+  # and, for a verified reference, that reference's permission.
+  def giving_method_unavailable_reason(method)
+    case method.to_s
+    when "food"
+      :no_food_quantity if quantity_per_person.nil? || unit.nil?
+    when "cash"
+      if cash_per_person.nil? || currency.nil?
+        :no_cash_amount
+      elsif verified? && reference&.cash_permitted != true
+        :cash_not_permitted
+      end
+    else
+      :unknown_method
+    end
+  end
+
+  def giving_method_available?(method) = giving_method_unavailable_reason(method).nil?
+
   def reference = Fitr::References.find(reference_key)
 
   private

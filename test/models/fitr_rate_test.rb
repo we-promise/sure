@@ -30,6 +30,19 @@ class FitrRateTest < ActiveSupport::TestCase
     end
   end
 
+  test "amounts must fit their column's precision instead of being rounded or overflowing" do
+    assert build_rate(quantity_per_person: "2.125", unit: "kg").valid?
+    assert build_rate(cash_per_person: "10.0005", currency: "ILS").valid?
+
+    too_precise = build_rate(quantity_per_person: "2.1255", unit: "kg")
+    assert too_precise.invalid?
+    assert too_precise.errors.added?(:quantity_per_person, :too_precise, count: 3)
+
+    assert build_rate(cash_per_person: "10.00005", currency: "ILS").tap(&:validate).errors.added?(:cash_per_person, :too_precise, count: 4)
+    assert build_rate(quantity_per_person: "1000000000", unit: "kg").tap(&:validate).errors.added?(:quantity_per_person, :less_than, count: 10**9)
+    assert build_rate(cash_per_person: "1e15", currency: "ILS").tap(&:validate).errors.added?(:cash_per_person, :less_than, count: 10**15)
+  end
+
   test "units are kg or g only" do
     assert build_rate(quantity_per_person: "2.5", unit: "lb").invalid?
     assert build_rate(quantity_per_person: "2.5").invalid?

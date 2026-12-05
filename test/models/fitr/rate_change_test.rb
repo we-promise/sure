@@ -36,6 +36,21 @@ class Fitr::RateChangeTest < ActiveSupport::TestCase
     assert second.changed?
   end
 
+  test "offers cash only where the source has an amount and, if verified, permits it" do
+    both = @user.fitr_rates.new(region: "PS", hijri_year: 1448, quantity_per_person: "2.5", unit: "kg", cash_per_person: "10", currency: "ILS")
+    food_only = @user.fitr_rates.new(region: "PS", hijri_year: 1448, quantity_per_person: "2.5", unit: "kg")
+    entry = Fitr::References::Entry.new(
+      key: "ps-1448", region: "PS", hijri_year: 1448, food_type: nil, quantity_per_person: BigDecimal("2.5"), unit: "kg",
+      cash_per_person: BigDecimal("12"), currency: "ILS", cash_permitted: false,
+      source_url: "https://www.islamweb.net/en/fatwa/1", reference_on: Date.new(2026, 1, 1), supports: "test"
+    )
+
+    assert_equal %w[food cash], Fitr::RateChange.methods_for(both)
+    assert_equal %w[food], Fitr::RateChange.methods_for(food_only)
+    assert_equal %w[food], Fitr::RateChange.methods_for(entry)
+    assert_equal %w[food cash], Fitr::RateChange.methods_for(entry.with(cash_permitted: true))
+  end
+
   test "a user-provided rate needs the confirmation" do
     rate = @user.fitr_rates.create!(region: "PS", hijri_year: 1448, cash_per_person: "10", currency: "ILS")
 

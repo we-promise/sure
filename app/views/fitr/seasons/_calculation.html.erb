@@ -1,0 +1,68 @@
+<%# locals: (season:, calculator:, method_switch:) %>
+<% per_person = calculator.per_person %>
+<% required = calculator.required %>
+<% unit = (season.unit if season.food?) %>
+<% currency = (season.currency if season.cash?) %>
+<section class="space-y-3" aria-labelledby="fitr-season-<%= season.id %>-calculation"
+         data-fitr-section="calculation" data-fitr-method="<%= season.giving_method %>">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 id="fitr-season-<%= season.id %>-calculation" class="text-sm font-medium text-primary"><%= t(".title") %></h3>
+    <% if method_switch.errors.none? %>
+      <%= render DS::Link.new(text: t(".switch.#{method_switch.giving_method}"),
+                              href: edit_fitr_season_method_change_path(season, giving_method: method_switch.giving_method),
+                              variant: :ghost, icon: "arrow-left-right", data: { fitr_switch: method_switch.giving_method }) %>
+    <% end %>
+  </div>
+
+  <p class="text-lg font-medium text-primary privacy-sensitive" data-fitr-breakdown>
+    <%= t(".formula", people: t(".people", count: calculator.people_count),
+                      per_person: fitr_amount(per_person, unit: unit, currency: currency),
+                      required: fitr_amount(required, unit: unit, currency: currency)) %>
+  </p>
+
+  <dl class="space-y-2">
+    <%= render DS::DetailRow.new(label: t(".method"), value: t("fitr.giving_methods.#{season.giving_method}")) %>
+    <% if season.food? && season.food_type.present? %>
+      <%= render DS::DetailRow.new(label: t(".food_type"), value: season.food_type) %>
+    <% end %>
+    <%= render DS::DetailRow.new(label: t(".per_person"), value: fitr_amount(per_person, unit: unit, currency: currency),
+                                 value_class: "privacy-sensitive") %>
+    <% if currency %>
+      <%= render DS::DetailRow.new(label: t(".currency"), value: currency_label(currency), data: { fitr_currency: currency }) %>
+    <% else %>
+      <%= render DS::DetailRow.new(label: t(".unit"), value: t("fitr.units.#{unit}"), data: { fitr_unit: unit }) %>
+    <% end %>
+    <%= render DS::DetailRow.new(label: t(".people_label"), value: calculator.people_count.to_s) %>
+    <%= render DS::DetailRow.new(label: t(".required"), value: fitr_amount(required, unit: unit, currency: currency),
+                                 value_class: "font-medium privacy-sensitive", data: { fitr_required: required.to_s }) %>
+    <%= render DS::DetailRow.new(label: t(".origin"), align: :center, data: { fitr_origin: season.origin }) do |row| %>
+      <% row.with_value do %>
+        <%= render DS::Pill.new(label: t("fitr.origins.#{season.origin}"), tone: season.verified? ? :success : :warning, marker: false) %>
+      <% end %>
+    <% end %>
+    <%= render DS::DetailRow.new(label: t(".source")) do |row| %>
+      <% row.with_value do %>
+        <% if season.source_url.present? %>
+          <%= render DS::Link.new(text: fitr_source_label(season.source_url), href: season.source_url, variant: :default, target: "_blank") %>
+        <% else %>
+          <%= t("fitr.none") %>
+        <% end %>
+      <% end %>
+    <% end %>
+    <%= render DS::DetailRow.new(label: t(".reference_on"), value: season.reference_on ? l(season.reference_on, format: :long) : t("fitr.none")) %>
+  </dl>
+
+  <% if currency && (fitr_rounded_for_display?(per_person, currency) || fitr_rounded_for_display?(required, currency)) %>
+    <p class="text-xs text-secondary" data-fitr-rounded>
+      <%= t(".rounded", count: fitr_minor_unit_places(currency), currency: currency) %>
+    </p>
+  <% end %>
+
+  <% if method_switch.errors.any? %>
+    <p class="text-xs text-secondary" data-fitr-method-unavailable><%= method_switch.errors.full_messages.to_sentence %></p>
+  <% end %>
+
+  <% if season.user_provided? %>
+    <%= render DS::Alert.new(message: t("fitr.user_provided"), variant: :warning) %>
+  <% end %>
+</section>

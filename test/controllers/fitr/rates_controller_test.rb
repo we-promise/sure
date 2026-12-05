@@ -92,6 +92,37 @@ class Fitr::RatesControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "shows each invalid amount, unit and currency under its own field" do
+    cases = {
+      { quantity_per_person: "-1", unit: "kg" } => [ :quantity_per_person, "Quantity per person must be greater than 0" ],
+      { quantity_per_person: "0", unit: "kg" } => [ :quantity_per_person, "Quantity per person must be greater than 0" ],
+      { quantity_per_person: "NaN", unit: "kg" } => [ :quantity_per_person, /Quantity per person must be a finite number/ ],
+      { quantity_per_person: "abc", unit: "kg" } => [ :quantity_per_person, "Quantity per person is not a number" ],
+      { quantity_per_person: "2.5555", unit: "kg" } => [ :quantity_per_person, "Quantity per person can have at most 3 decimal places" ],
+      { quantity_per_person: "2.5", unit: "lb" } => [ :unit, "Unit is not included in the list" ],
+      { cash_per_person: "10", currency: "" } => [ :currency, "Currency can't be blank" ],
+      { cash_per_person: "10.00001", currency: "ILS" } => [ :cash_per_person, "Cash per person can have at most 4 decimal places" ],
+      { cash_per_person: "1e20", currency: "ILS" } => [ :cash_per_person, "Cash per person must be less than 1000000000000000" ]
+    }
+
+    cases.each do |attributes, (field, message)|
+      assert_no_difference -> { FitrRate.count }, attributes.inspect do
+        post fitr_rates_path, params: { fitr_rate: { region: "PS", hijri_year: "1448", **attributes } }
+      end
+
+      assert_response :unprocessable_entity
+      assert_select "[data-fitr-error=?]", field.to_s, text: message
+    end
+  end
+
+  test "a rate with neither food nor cash shows the reason above the form" do
+    post fitr_rates_path, params: { fitr_rate: { region: "PS", hijri_year: "1448", quantity_per_person: "", cash_per_person: "" } }
+
+    assert_response :unprocessable_entity
+    assert_select "[data-fitr-error]", count: 0
+    assert_select "div", text: /#{Regexp.escape(I18n.t("activerecord.errors.models.fitr_rate.attributes.base.food_or_cash_required"))}/
+  end
+
   test "edits and updates a rate" do
     rate = @user.fitr_rates.create!(region: "PS", hijri_year: 1448, cash_per_person: "10", currency: "ILS")
 

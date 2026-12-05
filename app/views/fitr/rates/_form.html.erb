@@ -1,38 +1,61 @@
 <%# locals: (rate:) %>
+<% fields = %i[region hijri_year food_type quantity_per_person unit cash_per_person currency source_url reference_on notes] %>
 <%= styled_form_with model: rate, url: rate.persisted? ? fitr_rate_path(rate) : fitr_rates_path,
                      data: { turbo_frame: :_top }, class: "space-y-4" do |f| %>
   <%= render DS::Alert.new(message: t("fitr.user_provided"), variant: :warning) %>
 
-  <% if rate.errors.any? %>
-    <%= render DS::Alert.new(message: rate.errors.full_messages.to_sentence, variant: :error) %>
+  <% if (messages = fitr_form_errors(rate, fields)).any? %>
+    <%= render DS::Alert.new(message: messages.to_sentence, variant: :error) %>
   <% end %>
 
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-    <%= f.collection_select :region, country_options, :last, :first, { label: t(".region"), searchable: true, include_blank: t(".region_prompt") }, { required: true } %>
-    <%= f.number_field :hijri_year, label: t(".hijri_year"), required: true, min: 1, step: 1 %>
+    <%= fitr_field(rate, :region) do %>
+      <%= f.collection_select :region, country_options, :last, :first, { label: t(".region"), searchable: true, include_blank: t(".region_prompt") }, { required: true } %>
+    <% end %>
+    <%= fitr_field(rate, :hijri_year) do %>
+      <%= f.number_field :hijri_year, label: t(".hijri_year"), required: true, min: 1, step: 1, aria: fitr_field_aria(rate, :hijri_year) %>
+    <% end %>
   </div>
 
   <fieldset class="space-y-3">
     <legend class="text-sm font-medium text-primary"><%= t(".food_legend") %></legend>
-    <%= f.text_field :food_type, label: t(".food_type"), placeholder: t(".food_type_placeholder") %>
+    <%= fitr_field(rate, :food_type) do %>
+      <%= f.text_field :food_type, label: t(".food_type"), placeholder: t(".food_type_placeholder"), aria: fitr_field_aria(rate, :food_type) %>
+    <% end %>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <%= f.number_field :quantity_per_person, label: t(".quantity_per_person"), min: 0.001, step: 0.001 %>
-      <%= f.select :unit, Fitr::Units::ALL.map { |unit| [ t("fitr.units.#{unit}"), unit ] }, { label: t(".unit") } %>
+      <%= fitr_field(rate, :quantity_per_person) do %>
+        <%= f.number_field :quantity_per_person, label: t(".quantity_per_person"), min: 0.001, step: 0.001,
+                                                 aria: fitr_field_aria(rate, :quantity_per_person) %>
+      <% end %>
+      <%= fitr_field(rate, :unit) do %>
+        <%= f.select :unit, Fitr::Units::ALL.map { |unit| [ t("fitr.units.#{unit}"), unit ] }, { label: t(".unit") }, { aria: fitr_field_aria(rate, :unit) } %>
+      <% end %>
     </div>
   </fieldset>
 
   <fieldset class="space-y-3">
     <legend class="text-sm font-medium text-primary"><%= t(".cash_legend") %></legend>
     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-      <%= f.number_field :cash_per_person, label: t(".cash_per_person"), min: 0.0001, step: 0.0001 %>
-      <%= f.collection_select :currency, fitr_currency_options, :last, :first, { label: t(".currency"), searchable: true, include_blank: t(".currency_prompt") } %>
+      <%= fitr_field(rate, :cash_per_person) do %>
+        <%= f.number_field :cash_per_person, label: t(".cash_per_person"), min: 0.0001, step: 0.0001,
+                                             aria: fitr_field_aria(rate, :cash_per_person) %>
+      <% end %>
+      <%= fitr_field(rate, :currency) do %>
+        <%= f.collection_select :currency, fitr_currency_options, :last, :first, { label: t(".currency"), searchable: true, include_blank: t(".currency_prompt") } %>
+      <% end %>
     </div>
   </fieldset>
   <p class="text-xs text-secondary"><%= t(".food_or_cash_hint") %></p>
 
-  <%= f.url_field :source_url, label: t(".source_url"), placeholder: "https://" %>
-  <%= f.date_field :reference_on, label: t(".reference_on") %>
-  <%= f.text_area :notes, label: t(".notes"), rows: 3 %>
+  <%= fitr_field(rate, :source_url) do %>
+    <%= f.url_field :source_url, label: t(".source_url"), placeholder: "https://", aria: fitr_field_aria(rate, :source_url) %>
+  <% end %>
+  <%= fitr_field(rate, :reference_on) do %>
+    <%= f.date_field :reference_on, label: t(".reference_on"), aria: fitr_field_aria(rate, :reference_on) %>
+  <% end %>
+  <%= fitr_field(rate, :notes) do %>
+    <%= f.text_area :notes, label: t(".notes"), rows: 3, aria: fitr_field_aria(rate, :notes) %>
+  <% end %>
 
   <div class="flex justify-end gap-2">
     <%= render DS::Button.new(text: t("shared.cancel"), variant: :secondary, data: { action: "DS--dialog#close" }) %>

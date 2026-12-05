@@ -7,6 +7,22 @@ en:
       cash: Cash
       food: Food
     hijri_year: "%{year} AH"
+    method_changes:
+      edit:
+        back: Back to the season
+        confirm:
+          body: The season's method and required amount will change. The season keeps its own rate copy.
+          button: Switch method
+          title: Switch this season's method?
+        confirm_unverified: I understand this value is user-provided and want to use it for this season.
+        review_description: The values come from this season's own rate copy. Nothing changes until you confirm.
+        review_title: Switch to %{method}
+        submit: Switch method
+        subtitle: A season is paid in food or in cash, never both.
+        table: Method change
+        title: Season %{year}
+      update:
+        updated: Method changed to %{method}.
     nav:
       label: Zakat al-Fitr
       overview: Overview
@@ -130,6 +146,29 @@ en:
       self: Self
       spouse: Spouse
     seasons:
+      calculation:
+        currency: Currency
+        food_type: Food
+        formula: "%{people} × %{per_person} = %{required}"
+        method: Pay in
+        origin: Origin
+        people:
+          one: 1 person
+          other: "%{count} people"
+        people_label: People
+        per_person: Per person
+        reference_on: Reference date
+        required: Required
+        rounded:
+          one: Cash amounts are shown rounded half up to 1 decimal place, the smallest unit of %{currency}.
+          other: Cash amounts are shown rounded half up to %{count} decimal places, the smallest unit of %{currency}.
+          zero: Cash amounts are shown rounded half up to whole %{currency}.
+        source: Source
+        switch:
+          cash: Pay in cash instead
+          food: Give food instead
+        title: Calculation
+        unit: Unit
       create:
         created: Season started.
         year_unavailable: A season can only be started for the current Hijri year, or the next one once this year's Eid has passed.
@@ -154,20 +193,20 @@ en:
         title: Seasons
       rate_form:
         add_rate: Add rate
-        cash_not_permitted: cash not permitted
+        cash_option: 'Cash: %{amount} per person'
         choose_region: Choose region
         description: Rates for %{region} and %{year} only.
-        method: Pay in
+        food_option: 'Food: %{amount} per person'
         none_offered: There are no rates for %{region} in %{year} yet. Add one in Settings.
+        options: Rate and method
+        options_hint: A season is paid in food or in cash, never both. Cash is listed only where the rate has a cash amount and its source permits it.
         rate_hint: 'User-provided · source: %{source}'
-        rate_label: 'Food: %{food} · Cash: %{cash}'
         reference_hint: 'Verified: Islamweb · %{source}'
-        reference_label: 'Food: %{food} · Cash: %{cash}'
+        reference_hint_no_cash: 'Verified: Islamweb · %{source} · this source doesn''t permit paying in cash'
         region_missing: Choose your region in Settings before applying a rate.
         replace_title: Change the rate
         review: Review
         review_hint: You'll see the change before anything is saved.
-        source: Rate
         title: Apply a rate
       review:
         after: After
@@ -190,23 +229,16 @@ en:
       season:
         apply_rate: Apply a rate
         change_people: Change people
-        food_type: Food
-        method: Method
         no_people: Nobody is in this season.
         no_rate: No rate applied yet
         open: Open season
-        origin: Origin
         people:
           one: 1 person
           other: "%{count} people"
         people_changed_at: People changed on %{time}.
-        per_person: Per person
         person: "%{name} (%{relationship})"
         rate: Rate
         rate_changed_at: Rate changed on %{time}.
-        reference_on: Reference date
-        required: Required
-        source: Source
         states:
           draft: Draft
           open: Open

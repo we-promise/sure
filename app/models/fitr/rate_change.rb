@@ -6,9 +6,26 @@
 class Fitr::RateChange
   include ActiveModel::Validations
 
-  # One side of the change, as the season would calculate it.
+  # One side of a change, as the season would calculate it.
   Terms = Data.define(:giving_method, :origin, :food_type, :per_person, :unit, :currency, :source_url,
-                      :reference_on, :required)
+                      :reference_on, :required) do
+    # rate is a season, a FitrRate or a Fitr::References::Entry.
+    def self.for(rate, giving_method:, origin:, people:)
+      food = giving_method == "food"
+      per_person = food ? rate.quantity_per_person : rate.cash_per_person
+      new(
+        giving_method: giving_method,
+        origin: origin,
+        food_type: rate.food_type,
+        per_person: per_person,
+        unit: (rate.unit if food),
+        currency: (rate.currency unless food),
+        source_url: rate.source_url,
+        reference_on: rate.reference_on,
+        required: Fitr::Calculator.required_for(per_person, people)
+      )
+    end
+  end
 
   attr_reader :season, :source, :giving_method, :region
 
@@ -30,6 +47,15 @@ class Fitr::RateChange
     return FitrRate.none if region.nil?
 
     season.user.fitr_rates.for_season(region: region, hijri_year: season.hijri_year).order(:created_at)
+  end
+
+  # The methods a source can be applied with: food when it has a quantity;
+  # cash when it has an amount and, for a verified reference, permits cash.
+  def self.methods_for(source)
+    methods = []
+    methods << "food" if source.food?
+    methods << "cash" if source.cash? && (source.is_a?(FitrRate) || source.cash_permitted == true)
+    methods
   end
 
   # source is a FitrRate or a Fitr::References::Entry; region is the user's.
@@ -79,19 +105,7 @@ class Fitr::RateChange
 
   private
     def terms(method, origin, rate)
-      food = method == "food"
-      per_person = food ? rate.quantity_per_person : rate.cash_per_person
-      Terms.new(
-        giving_method: method,
-        origin: origin,
-        food_type: rate.food_type,
-        per_person: per_person,
-        unit: (rate.unit if food),
-        currency: (rate.currency unless food),
-        source_url: rate.source_url,
-        reference_on: rate.reference_on,
-        required: per_person && per_person * season.season_people.size
-      )
+      Terms.for(rate, giving_method: method, origin: origin, people: season.season_people.size)
     end
 
     def source_offered
@@ -103,10 +117,8 @@ class Fitr::RateChange
 
     def method_available
       case giving_method
-      when "food"
-        errors.add(:giving_method, :food_unavailable) unless source.food?
-      when "cash"
-        errors.add(:giving_method, :cash_unavailable) unless source.cash? && (user_provided? || source.cash_permitted)
+      when "food", "cash"
+        errors.add(:giving_method, :"#{giving_method}_unavailable") unless self.class.methods_for(source).include?(giving_method)
       else
         errors.add(:giving_method, :inclusion)
       end

@@ -6,6 +6,17 @@ en:
         giving_method: Method
     errors:
       models:
+        fitr/method_change:
+          attributes:
+            base:
+              cash_not_permitted: Cash isn't offered, because the Islamweb source for this season's rate doesn't permit paying in cash.
+              no_cash_amount: Cash isn't offered, because this season's rate has no cash amount.
+              no_food_quantity: Food isn't offered, because this season's rate has no food quantity.
+              no_rate: Apply a rate to this season first.
+              payments_exist: This season has payments, so its method can't change.
+              unchanged: The season already uses this method.
+              unknown_method: Choose food or cash.
+              unverified_not_confirmed: Confirm that you understand this value is user-provided before switching.
         fitr/people_change:
           attributes:
             base:

@@ -46,7 +46,7 @@ class Fitr::PeopleChange
     end
 
     def required_for(count)
-      season.per_person * count if season.rate_applied?
+      Fitr::Calculator.required_for(season.per_person, count) if season.rate_applied?
     end
 
     def people_available

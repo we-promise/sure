@@ -34,9 +34,55 @@ module FitrHelper
   # A quantity in kg or g, or a cash amount in its currency.
   def fitr_amount(value, unit: nil, currency: nil)
     return t("fitr.none") if value.nil?
-    return format_money(Money.new(value, currency)) if currency
+    return format_money(Money.new(fitr_minor_unit_round(value, currency), currency)) if currency
 
-    t("fitr.quantity", quantity: number_with_precision(value, precision: 3, strip_insignificant_zeros: true), unit: unit)
+    t("fitr.quantity", quantity: fitr_quantity_number(value), unit: unit)
+  end
+
+  # Quantities are stored to three places and shown without trailing zeros:
+  # 12.5, 12,500.
+  def fitr_quantity_number(value)
+    number_with_precision(value, precision: 3, strip_insignificant_zeros: true, delimiter: t("number.format.delimiter"))
+  end
+
+  # Cash is stored to four places and shown rounded half up to the
+  # currency's minor unit: two places for ILS, none for JPY, three for KWD.
+  def fitr_minor_unit_round(value, currency)
+    value.to_d.round(fitr_minor_unit_places(currency), BigDecimal::ROUND_HALF_UP)
+  end
+
+  def fitr_minor_unit_places(currency) = Money::Currency.new(currency).default_precision
+
+  # Whether showing a cash value rounds it, so the page can say so.
+  def fitr_rounded_for_display?(value, currency)
+    !value.nil? && !currency.nil? && fitr_minor_unit_round(value, currency) != value
+  end
+
+  # A form field with its own errors under it. The block renders the field;
+  # pass it fitr_field_aria so the input points at those errors.
+  def fitr_field(record, attribute, &block)
+    tag.div(class: "space-y-1") { safe_join([ capture(&block), fitr_field_error(record, attribute) ]) }
+  end
+
+  # A field's own errors, shown under it on a form.
+  def fitr_field_error(record, attribute)
+    messages = record.errors.full_messages_for(attribute)
+    return if messages.empty?
+
+    tag.p(messages.to_sentence, id: fitr_field_error_id(record, attribute), class: "text-xs text-destructive px-1",
+                                data: { fitr_error: attribute })
+  end
+
+  # Attributes that mark a field invalid and point it at its errors.
+  def fitr_field_aria(record, attribute)
+    return {} if record.errors[attribute].empty?
+
+    { invalid: true, describedby: fitr_field_error_id(record, attribute) }
+  end
+
+  # Errors that have no field of their own on the form, for the alert above it.
+  def fitr_form_errors(record, fields)
+    record.errors.reject { |error| fields.include?(error.attribute) }.map(&:full_message)
   end
 
   # The host of a source link, which says more than "Source" in a list.
@@ -57,24 +103,32 @@ module FitrHelper
     fitr_amount(record.cash_per_person, currency: record.currency)
   end
 
-  def fitr_per_person(season)
-    season.food? ? fitr_amount(season.quantity_per_person, unit: season.unit) : fitr_amount(season.cash_per_person, currency: season.currency)
-  end
-
   def fitr_required(season, value)
     season.food? ? fitr_amount(value, unit: season.unit) : fitr_amount(value, currency: season.currency)
   end
 
-  # The rate source ticked on a season's rate form: the one being reviewed,
-  # else the one the season has.
-  def fitr_selected_source(season)
-    params[:source].presence ||
-      (season.reference_key && "reference:#{season.reference_key}") ||
-      (season.fitr_rate_id && "rate:#{season.fitr_rate_id}")
+  # The option ticked on a season's rate form: the one being reviewed, else
+  # the season's own source and method.
+  def fitr_selected_rate_option(season, change)
+    return fitr_rate_option_value(change.giving_method, fitr_source_key(change.source)) if change
+
+    source = (season.reference_key && "reference:#{season.reference_key}") || (season.fitr_rate_id && "rate:#{season.fitr_rate_id}")
+    fitr_rate_option_value(season.giving_method, source) if source && season.giving_method
   end
 
-  def fitr_selected_method(season)
-    params[:giving_method].presence || season.giving_method || "food"
+  # One option per source and method the source can be applied with; cash
+  # only where the source has an amount and, if verified, permits it.
+  def fitr_rate_options(references, rates)
+    (references.to_a + rates.to_a).flat_map do |source|
+      Fitr::RateChange.methods_for(source).map do |method|
+        {
+          value: fitr_rate_option_value(method, fitr_source_key(source)),
+          method: method,
+          label: t("fitr.seasons.rate_form.#{method}_option", amount: method == "food" ? fitr_food(source) : fitr_cash(source)),
+          hint: fitr_rate_option_hint(source)
+        }
+      end
+    end
   end
 
   FITR_TERMS = %i[giving_method per_person food_type origin source reference_on required].freeze
@@ -89,6 +143,22 @@ module FitrHelper
   end
 
   private
+    def fitr_field_error_id(record, attribute) = "#{record.model_name.param_key}_#{attribute}_error"
+
+    def fitr_rate_option_value(method, source_key) = "#{method}|#{source_key}"
+
+    def fitr_source_key(source)
+      source.is_a?(FitrRate) ? "rate:#{source.id}" : "reference:#{source.key}"
+    end
+
+    def fitr_rate_option_hint(source)
+      host = source.source_url.present? ? fitr_source_label(source.source_url) : t("fitr.none")
+      return t("fitr.seasons.rate_form.rate_hint", source: host) if source.is_a?(FitrRate)
+
+      key = source.cash? && !source.cash_permitted ? "reference_hint_no_cash" : "reference_hint"
+      t("fitr.seasons.rate_form.#{key}", source: host)
+    end
+
     def fitr_term(terms, key)
       case key
       when :giving_method then t("fitr.giving_methods.#{terms.giving_method}", default: t("fitr.none"))

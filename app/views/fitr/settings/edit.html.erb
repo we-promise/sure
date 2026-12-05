@@ -2,18 +2,22 @@
   <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle")) %>
   <% dialog.with_body do %>
     <%= styled_form_with model: @setting, url: fitr_setting_path, method: :patch, data: { turbo_frame: :_top }, class: "space-y-4" do |f| %>
-      <% if @setting.errors.any? %>
-        <%= render DS::Alert.new(message: @setting.errors.full_messages.to_sentence, variant: :error) %>
+      <% if (messages = fitr_form_errors(@setting, %i[region currency])).any? %>
+        <%= render DS::Alert.new(message: messages.to_sentence, variant: :error) %>
       <% end %>
 
-      <%= f.collection_select :region, country_options, :last, :first,
-            { label: t(".region"), searchable: true, include_blank: t(".region_prompt"), selected: @setting.region || @suggestion.region } %>
+      <%= fitr_field(@setting, :region) do %>
+        <%= f.collection_select :region, country_options, :last, :first,
+              { label: t(".region"), searchable: true, include_blank: t(".region_prompt"), selected: @setting.region || @suggestion.region } %>
+      <% end %>
       <% if @setting.region.nil? && @suggestion.region %>
         <p class="text-xs text-secondary px-1" data-fitr-suggestion="region"><%= t(".region_suggestion", region: fitr_region_label(@suggestion.region)) %></p>
       <% end %>
 
-      <%= f.collection_select :currency, fitr_currency_options, :last, :first,
-            { label: t(".currency"), searchable: true, include_blank: t(".currency_prompt"), selected: @setting.currency || @suggestion.currency } %>
+      <%= fitr_field(@setting, :currency) do %>
+        <%= f.collection_select :currency, fitr_currency_options, :last, :first,
+              { label: t(".currency"), searchable: true, include_blank: t(".currency_prompt"), selected: @setting.currency || @suggestion.currency } %>
+      <% end %>
       <p class="text-xs text-secondary px-1"><%= t(".currency_hint") %></p>
 
       <div class="flex justify-end gap-2">

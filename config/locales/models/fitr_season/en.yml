@@ -31,5 +31,6 @@ en:
               other_year: is for another Hijri year
               unknown: is not a verified reference
           not_finite: must be a finite number
+          too_precise: can have at most %{count} decimal places
     models:
       fitr_season: Zakat al-Fitr season

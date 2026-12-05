@@ -1,7 +1,7 @@
 # Zakat al-Fitr seasons: the overview of the current one, the list, one
-# season with its rate, starting a season and applying a rate. Applying or
-# replacing a rate is reviewed first (show with a chosen source), then
-# confirmed (update).
+# season with its rate and calculation, starting a season and applying a
+# rate. Applying or replacing a rate is reviewed first (show with a chosen
+# source and method), then confirmed (update).
 class Fitr::SeasonsController < Fitr::BaseController
   before_action :set_season, only: %i[show update]
 
@@ -11,7 +11,10 @@ class Fitr::SeasonsController < Fitr::BaseController
 
     seasons = Current.user.fitr_seasons
     @season = seasons.find_by(hijri_year: @year.upcoming) || seasons.find_by(hijri_year: @year.current)
-    @calculator = Fitr::Calculator.new(@season) if @season
+    if @season
+      @calculator = Fitr::Calculator.new(@season)
+      @method_switch = method_switch
+    end
     @start_year = @year.upcoming unless @season&.hijri_year == @year.upcoming
     @people = Current.user.fitr_people.active.order(Arel.sql("lower(name)")) if @start_year
   end
@@ -22,10 +25,12 @@ class Fitr::SeasonsController < Fitr::BaseController
 
   def show
     @calculator = Fitr::Calculator.new(@season)
+    @method_switch = method_switch
     @region = fitr_setting.region
     @references = Fitr::RateChange.offered_references(@season, region: @region)
     @rates = Fitr::RateChange.offered_rates(@season, region: @region)
-    return if params[:source].blank?
+    @source_key = source_key
+    return if @source_key.blank?
 
     @change = rate_change
     @change_valid = @change.valid?
@@ -48,7 +53,8 @@ class Fitr::SeasonsController < Fitr::BaseController
   # Applies the reviewed rate; without the review's confirmation it goes back
   # to the review.
   def update
-    params.require(:source)
+    raise ActionController::ParameterMissing, :source if source_key.blank?
+
     change = rate_change
     return redirect_to(review_path) unless params[:confirmed] == "1"
 
@@ -74,11 +80,29 @@ class Fitr::SeasonsController < Fitr::BaseController
                                     unverified_confirmed: params[:unverified_confirmed] == "1")
     end
 
+    # The switch to the other method on the season's own rate copy; nil
+    # while no rate is applied.
+    def method_switch
+      return unless @season.rate_applied?
+
+      Fitr::MethodChange.new(@season, giving_method: Fitr::MethodChange.other_method(@season)).tap(&:validate)
+    end
+
+    # The rate form offers one option per source and method, as
+    # "<method>|<source>"; the review passes source and giving_method apart.
+    def rate_option
+      @rate_option ||= params[:rate_option].to_s.split("|", 2)
+    end
+
     # "rate:<id>" for one of the user's rates, "reference:<key>" for a
     # verified Islamweb reference.
+    def source_key
+      params[:source].presence || rate_option.last.presence
+    end
+
     def rate_source
       @rate_source ||= begin
-        kind, id = params[:source].to_s.split(":", 2)
+        kind, id = source_key.to_s.split(":", 2)
         case kind
         when "rate" then Current.user.fitr_rates.find(id)
         when "reference" then Fitr::References.find(id) || raise(ActiveRecord::RecordNotFound)
@@ -88,10 +112,11 @@ class Fitr::SeasonsController < Fitr::BaseController
     end
 
     def giving_method
-      params[:giving_method].presence || @season.giving_method || (rate_source.food? ? "food" : "cash")
+      params[:giving_method].presence || rate_option.first.presence || @season.giving_method ||
+        (rate_source.food? ? "food" : "cash")
     end
 
     def review_path
-      fitr_season_path(@season, source: params[:source], giving_method: giving_method, anchor: "review")
+      fitr_season_path(@season, source: source_key, giving_method: giving_method, anchor: "review")
     end
 end

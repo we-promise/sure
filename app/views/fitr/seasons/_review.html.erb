@@ -1,4 +1,4 @@
-<%# locals: (season:, change:, valid:) %>
+<%# locals: (season:, change:, valid:, source_key:) %>
 <%= render DS::Card.new(id: "review", class: "gap-4", data: { fitr_section: "review" }) do %>
   <div>
     <h2 class="text-lg font-medium text-primary"><%= change.replacing? ? t(".replace_title") : t(".title") %></h2>
@@ -23,7 +23,7 @@
     <% end %>
 
     <%= styled_form_with url: fitr_season_path(season), method: :patch, class: "space-y-4" do %>
-      <%= hidden_field_tag :source, params[:source], id: nil %>
+      <%= hidden_field_tag :source, source_key, id: nil %>
       <%= hidden_field_tag :giving_method, change.giving_method, id: nil %>
       <%= hidden_field_tag :confirmed, "1", id: nil %>
       <% if change.user_provided? %>

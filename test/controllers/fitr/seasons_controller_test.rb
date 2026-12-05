@@ -174,9 +174,10 @@ class Fitr::SeasonsControllerTest < ActionDispatch::IntegrationTest
     get fitr_season_path(season)
 
     assert_response :success
-    assert_select "input[name=source][value=?]", "rate:#{offered.id}"
+    assert_select "input[name=rate_option][value=?]", "cash|rate:#{offered.id}"
+    assert_select "input[name=rate_option][value=?]", "food|rate:#{offered.id}", count: 0
     [ other_region, other_year, others ].each do |rate|
-      assert_select "input[name=source][value=?]", "rate:#{rate.id}", count: 0
+      assert_select "input[name=rate_option][value=?]", "cash|rate:#{rate.id}", count: 0
     end
   end
 
@@ -187,7 +188,7 @@ class Fitr::SeasonsControllerTest < ActionDispatch::IntegrationTest
     get fitr_season_path(season)
 
     assert_response :success
-    assert_select "input[name=source]", count: 0
+    assert_select "input[name=rate_option]", count: 0
     assert_select "a[href=?]", edit_fitr_setting_path
   end
 
@@ -336,7 +337,8 @@ class Fitr::SeasonsControllerTest < ActionDispatch::IntegrationTest
     season = season_with_people(2)
 
     get fitr_season_path(season)
-    assert_select "input[name=source][value='reference:ps-1448-test']"
+    assert_select "input[name=rate_option][value='food|reference:ps-1448-test']"
+    assert_select "input[name=rate_option][value='cash|reference:ps-1448-test']", count: 0, message: "the source doesn't permit cash"
 
     get fitr_season_path(season, source: "reference:ps-1448-test", giving_method: "food")
     assert_select "[data-fitr-section=review]" do
@@ -354,6 +356,127 @@ class Fitr::SeasonsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "ps-1448-test", season.reference_key
     assert_nil season.unverified_confirmed_at
     assert_equal BigDecimal("5"), Fitr::Calculator.new(season).required
+  end
+
+  test "the overview shows the food calculation: people × quantity per person" do
+    open_season(5, "food", food_type: "Rice", quantity_per_person: "2.5", unit: "kg")
+
+    travel_to BEFORE_EID do
+      get fitr_root_path
+    end
+
+    assert_response :success
+    assert_select "[data-fitr-season='1448'] [data-fitr-section=calculation][data-fitr-method=food]" do
+      assert_select "[data-fitr-breakdown]", text: "5 people × 2.5 kg = 12.5 kg"
+      assert_select "[data-fitr-unit=kg] dd", text: I18n.t("fitr.units.kg")
+      assert_select "[data-fitr-required='12.5'] dd", text: "12.5 kg"
+      assert_select "[data-fitr-origin=user_provided] dd", text: I18n.t("fitr.origins.user_provided")
+      assert_select "div", text: /#{Regexp.escape(I18n.t("fitr.user_provided"))}/
+      assert_select "[data-fitr-rounded]", count: 0
+    end
+  end
+
+  test "the season page shows the cash calculation in the season's currency" do
+    season = open_season(5, "cash", cash_per_person: "10", currency: "ILS", source_url: "https://example.org/rate",
+                                    reference_on: "2026-12-01")
+
+    get fitr_season_path(season)
+
+    assert_select "[data-fitr-section=calculation][data-fitr-method=cash]" do
+      assert_select "[data-fitr-breakdown]", text: "5 people × ₪10.00 = ₪50.00"
+      assert_select "[data-fitr-currency=ILS] dd", text: "Israeli New Sheqel (ILS)"
+      assert_select "[data-fitr-required='50.0'] dd", text: "₪50.00"
+      assert_select "a[href='https://example.org/rate']", text: /example\.org/
+      assert_select "dd", text: I18n.l(Date.new(2026, 12, 1), format: :long)
+      assert_select "[data-fitr-rounded]", count: 0
+    end
+  end
+
+  test "cash is shown rounded half up to the currency's minor unit" do
+    {
+      "ILS" => [ 3, "10.005", "3 people × ₪10.01 = ₪30.02" ],
+      "JPY" => [ 1, "333.5", "1 person × ¥334 = ¥334" ],
+      "KWD" => [ 2, "1.2345", "2 people × د.ك1.235 = د.ك2.469" ]
+    }.each do |currency, (people, per_person, breakdown)|
+      FitrSeason.where(user: @user).destroy_all
+      season = open_season(people, "cash", cash_per_person: per_person, currency: currency)
+
+      get fitr_season_path(season)
+
+      assert_select "[data-fitr-breakdown]", text: breakdown
+      assert_select "[data-fitr-rounded]", count: 1
+    end
+  end
+
+  test "grams are shown as grams" do
+    season = open_season(5, "food", quantity_per_person: "2500", unit: "g")
+
+    get fitr_season_path(season)
+
+    assert_select "[data-fitr-breakdown]", text: "5 people × 2,500 g = 12,500 g"
+    assert_select "[data-fitr-unit=g]"
+  end
+
+  test "cash is offered only when the season's rate has a cash amount" do
+    food_only = open_season(1, "food", quantity_per_person: "2.5", unit: "kg")
+
+    get fitr_season_path(food_only)
+    assert_select "[data-fitr-switch]", count: 0
+    assert_select "[data-fitr-method-unavailable]",
+                  text: I18n.t("activemodel.errors.models.fitr/method_change.attributes.base.no_cash_amount")
+
+    FitrSeason.where(user: @user).destroy_all
+    both = open_season(1, "food", quantity_per_person: "2.5", unit: "kg", cash_per_person: "10", currency: "ILS")
+
+    get fitr_season_path(both)
+    assert_select "a[data-fitr-switch=cash][href=?]", edit_fitr_season_method_change_path(both, giving_method: "cash")
+    assert_select "[data-fitr-method-unavailable]", count: 0
+  end
+
+  test "cash is not offered when the verified Islamweb source doesn't permit it" do
+    stub_reference(cash_permitted: false)
+    @user.create_fitr_setting!(region: "PS")
+    season = season_with_people(2)
+    season.copy_reference(Fitr::References.find("ps-1448-test"), giving_method: "food")
+    season.update!(state: "open")
+
+    get fitr_season_path(season)
+
+    assert_select "[data-fitr-origin=verified] dd", text: I18n.t("fitr.origins.verified")
+    assert_select "[data-fitr-switch]", count: 0
+    assert_select "[data-fitr-method-unavailable]",
+                  text: I18n.t("activemodel.errors.models.fitr/method_change.attributes.base.cash_not_permitted")
+  end
+
+  test "the method can't be switched once payments exist" do
+    season = open_season(1, "food", quantity_per_person: "2.5", unit: "kg", cash_per_person: "10", currency: "ILS")
+    season.payments.create!(quantity: "1", unit: "kg", paid_on: Date.current)
+
+    get fitr_season_path(season)
+
+    assert_select "[data-fitr-switch]", count: 0
+    assert_select "[data-fitr-method-unavailable]",
+                  text: I18n.t("activemodel.errors.models.fitr/method_change.attributes.base.payments_exist")
+  end
+
+  test "the rate form offers each source once per method it allows and reviews the chosen one" do
+    @user.create_fitr_setting!(region: "PS")
+    season = season_with_people(2)
+    rate = @user.fitr_rates.create!(region: "PS", hijri_year: 1448, quantity_per_person: "2.5", unit: "kg",
+                                    cash_per_person: "10", currency: "ILS")
+
+    get fitr_season_path(season)
+    assert_select "input[name=rate_option][value=?][data-fitr-method=food]", "food|rate:#{rate.id}"
+    assert_select "input[name=rate_option][value=?][data-fitr-method=cash]", "cash|rate:#{rate.id}"
+
+    get fitr_season_path(season, rate_option: "cash|rate:#{rate.id}")
+
+    assert_select "input[name=rate_option][value=?][checked]", "cash|rate:#{rate.id}"
+    assert_select "[data-fitr-section=review]" do
+      assert_select "td", text: "₪20.00"
+      assert_select "input[type=hidden][name=source][value=?]", "rate:#{rate.id}"
+      assert_select "input[type=hidden][name=giving_method][value=cash]"
+    end
   end
 
   test "editing and deleting people, rates and settings later leaves the season's numbers unchanged" do
@@ -389,5 +512,23 @@ class Fitr::SeasonsControllerTest < ActionDispatch::IntegrationTest
     def season_with_people(count)
       ids = Array.new(count) { |index| @user.fitr_people.create!(name: "Person #{index}", relationship: "other").id }
       FitrSeason.start(user: @user, hijri_year: 1448, person_ids: ids, eid_expected_on: Date.new(2027, 3, 9))
+    end
+
+    def open_season(people, giving_method, **rate_attributes)
+      season = season_with_people(people)
+      rate = @user.fitr_rates.create!(region: "PS", hijri_year: 1448, **rate_attributes)
+      season.copy_user_rate(rate, giving_method: giving_method, confirmed_at: Time.current)
+      season.update!(state: "open")
+      season
+    end
+
+    def stub_reference(cash_permitted:)
+      Fitr::References.stubs(:default).returns(Fitr::References.new("references" => {
+        "ps-1448-test" => {
+          "region" => "PS", "hijri_year" => 1448, "food_type" => "Wheat", "quantity_per_person" => "2.5", "unit" => "kg",
+          "cash_per_person" => "12", "currency" => "ILS", "cash_permitted" => cash_permitted,
+          "source_url" => "https://www.islamweb.net/ar/fatwa/0", "reference_on" => "2026-12-01", "supports" => "Test entry"
+        }
+      }))
     end
 end

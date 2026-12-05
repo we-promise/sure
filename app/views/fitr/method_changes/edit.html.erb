@@ -1,0 +1,40 @@
+<div class="@container space-y-6 pb-6 lg:pb-12">
+  <%= render "fitr/header", title: t(".title", year: fitr_hijri_year(@season.hijri_year)), subtitle: t(".subtitle") %>
+
+  <%= render DS::Card.new(id: "review", class: "gap-4", data: { fitr_section: "method_review" }) do %>
+    <div>
+      <h2 class="text-lg font-medium text-primary"><%= t(".review_title", method: t("fitr.giving_methods.#{@change.giving_method}", default: t("fitr.none"))) %></h2>
+      <p class="text-sm text-secondary"><%= t(".review_description") %></p>
+    </div>
+
+    <% if @change_valid %>
+      <%= render DS::Table.new(rows: fitr_rate_change_rows(@change), inset: true, label: t(".table")) do |table| %>
+        <% table.with_column(t("fitr.seasons.review.item")) { |row| row[:label] } %>
+        <% table.with_column(t("fitr.seasons.review.now")) { |row| row[:before] } %>
+        <% table.with_column(t("fitr.seasons.review.after")) { |row| row[:after] } %>
+      <% end %>
+
+      <%= styled_form_with url: fitr_season_method_change_path(@season), method: :patch, class: "space-y-4" do %>
+        <%= hidden_field_tag :giving_method, @change.giving_method, id: nil %>
+        <%= hidden_field_tag :confirmed, "1", id: nil %>
+        <% if @change.user_provided? %>
+          <%= render DS::Alert.new(message: t("fitr.user_provided"), variant: :warning) %>
+          <%= render "fitr/checkbox_row",
+                field: check_box_tag(:unverified_confirmed, "1", false, required: true, class: "checkbox checkbox--light mt-0.5"),
+                label: t(".confirm_unverified") %>
+        <% end %>
+        <div class="flex justify-end gap-2">
+          <%= render DS::Link.new(text: t("shared.cancel"), href: fitr_season_path(@season), variant: :secondary) %>
+          <%= render DS::Button.new(text: t(".submit"), type: :submit,
+                                    confirm: CustomConfirm.new(title: t(".confirm.title"), body: t(".confirm.body"),
+                                                               btn_text: t(".confirm.button"))) %>
+        </div>
+      <% end %>
+    <% else %>
+      <%= render DS::Alert.new(message: @change.errors.full_messages.to_sentence, variant: :error) %>
+      <div>
+        <%= render DS::Link.new(text: t(".back"), href: fitr_season_path(@season), variant: :secondary, icon: "arrow-left") %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

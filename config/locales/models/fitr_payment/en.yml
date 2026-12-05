@@ -20,5 +20,6 @@ en:
             currency:
               season_currency: must be the season's currency
           not_finite: must be a finite number
+          too_precise: can have at most %{count} decimal places
     models:
       fitr_payment: Zakat al-Fitr payment

@@ -43,6 +43,7 @@ class Fitr::SettingsControllerTest < ActionDispatch::IntegrationTest
     patch fitr_setting_path, params: { fitr_setting: { region: "ZZ" } }
 
     assert_response :unprocessable_entity
+    assert_select "[data-fitr-error=region]", text: "Region is invalid"
     assert_nil @user.reload.fitr_setting.region
   end
 

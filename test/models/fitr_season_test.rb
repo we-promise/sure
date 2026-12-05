@@ -167,6 +167,27 @@ class FitrSeasonTest < ActiveSupport::TestCase
                  [ season.reference_key, season.region, season.per_person, season.unit, season.food_type, season.unverified_confirmed_at ]
   end
 
+  test "offers a method only where its rate copy allows it" do
+    season = FitrSeason.new(user: @user, hijri_year: 1448, state: "open")
+    season.copy_user_rate(create_rate(quantity_per_person: "2.5", unit: "kg"), giving_method: "food", confirmed_at: Time.current)
+
+    assert season.giving_method_available?("food")
+    assert_equal :no_cash_amount, season.giving_method_unavailable_reason("cash")
+    assert_equal :unknown_method, season.giving_method_unavailable_reason("dates")
+
+    season.copy_user_rate(create_rate(cash_per_person: "10", currency: "ILS"), giving_method: "cash", confirmed_at: Time.current)
+    assert season.giving_method_available?("cash")
+    assert_equal :no_food_quantity, season.giving_method_unavailable_reason("food")
+
+    entry = reference(quantity_per_person: BigDecimal("2.5"), unit: "kg", cash_permitted: false)
+    Fitr::References.stubs(:find).with("ps-1447").returns(entry)
+    season.copy_reference(entry, giving_method: "food")
+    assert_equal :cash_not_permitted, season.giving_method_unavailable_reason("cash")
+
+    Fitr::References.stubs(:find).with("ps-1447").returns(entry.with(cash_permitted: true))
+    assert season.giving_method_available?("cash")
+  end
+
   private
     def create_rate(**attributes)
       FitrRate.create!(user: @user, region: "PS", hijri_year: 1448, **attributes)

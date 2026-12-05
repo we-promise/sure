@@ -9,12 +9,26 @@ class Fitr::Calculator
     @season = season
   end
 
+  # People × amount per person. Every required amount, here and in the
+  # reviews of a change, comes from this.
+  def self.required_for(per_person, people)
+    per_person * people unless per_person.nil?
+  end
+
   # Selected people × amount per person, in the season's unit or currency;
   # nil while no rate is applied.
   def required
     return unless season.rate_applied?
 
-    season.per_person * season.season_people.to_a.count(&:persisted?)
+    self.class.required_for(per_person, people_count)
+  end
+
+  def people_count = season.season_people.to_a.count(&:persisted?)
+
+  # The amount per person in the season's unit or currency; nil while no rate
+  # is applied.
+  def per_person
+    season.per_person if season.rate_applied?
   end
 
   def paid

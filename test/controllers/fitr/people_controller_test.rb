@@ -60,6 +60,9 @@ class Fitr::PeopleControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :unprocessable_entity
+    assert_select "[data-fitr-error=name]", text: /Name can't be blank/
+    assert_select "input[name='fitr_person[name]'][aria-invalid=true][aria-describedby=fitr_person_name_error]"
+    assert_select "[data-fitr-error=relationship]"
   end
 
   test "updates a person, including making them inactive" do

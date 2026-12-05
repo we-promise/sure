@@ -1,4 +1,4 @@
-<%# locals: (season:, calculator:, link: false) %>
+<%# locals: (season:, calculator:, method_switch:, link: false) %>
 <%= render DS::Card.new(class: "gap-4", data: { fitr_season: season.hijri_year }) do %>
   <div class="flex flex-wrap items-start justify-between gap-2">
     <div class="flex items-center gap-2">
@@ -12,34 +12,15 @@
 
   <dl class="space-y-2">
     <%= render "fitr/seasons/eid", eid_on: season.eid_expected_on %>
-    <% if season.rate_applied? %>
-      <%= render DS::DetailRow.new(label: t(".method"), value: t("fitr.giving_methods.#{season.giving_method}")) %>
-      <%= render DS::DetailRow.new(label: t(".per_person"), value: fitr_per_person(season)) %>
-      <% if season.food? && season.food_type.present? %>
-        <%= render DS::DetailRow.new(label: t(".food_type"), value: season.food_type) %>
-      <% end %>
-      <%= render DS::DetailRow.new(label: t(".origin"), value: t("fitr.origins.#{season.origin}"), data: { fitr_origin: season.origin }) %>
-      <%= render DS::DetailRow.new(label: t(".source")) do |row| %>
-        <% row.with_value do %>
-          <% if season.source_url.present? %>
-            <%= render DS::Link.new(text: fitr_source_label(season.source_url), href: season.source_url, variant: :default, target: "_blank") %>
-          <% else %>
-            <%= t("fitr.none") %>
-          <% end %>
-        <% end %>
-      <% end %>
-      <%= render DS::DetailRow.new(label: t(".reference_on"), value: season.reference_on ? l(season.reference_on, format: :long) : t("fitr.none")) %>
-      <%= render DS::DetailRow.new(label: t(".required"), value: fitr_required(season, calculator.required),
-                                   value_class: "font-medium privacy-sensitive", data: { fitr_required: calculator.required.to_s }) %>
-    <% else %>
+    <% unless season.rate_applied? %>
       <%= render DS::DetailRow.new(label: t(".rate"), value: t(".no_rate")) %>
     <% end %>
   </dl>
 
   <p class="text-xs text-secondary"><%= t("fitr.eid_caveat") %></p>
 
-  <% if season.user_provided? %>
-    <%= render DS::Alert.new(message: t("fitr.user_provided"), variant: :warning) %>
+  <% if season.rate_applied? %>
+    <%= render "fitr/seasons/calculation", season: season, calculator: calculator, method_switch: method_switch %>
   <% end %>
 
   <section class="space-y-2" aria-labelledby="fitr-season-<%= season.id %>-people">

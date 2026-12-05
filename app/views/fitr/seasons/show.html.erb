@@ -1,9 +1,10 @@
 <div class="@container space-y-6 pb-6 lg:pb-12">
   <%= render "fitr/header", title: t(".title", year: fitr_hijri_year(@season.hijri_year)), subtitle: t(".subtitle") %>
 
-  <%= render "fitr/seasons/season", season: @season, calculator: @calculator %>
-  <%= render "fitr/seasons/rate_form", season: @season, region: @region, references: @references, rates: @rates %>
+  <%= render "fitr/seasons/season", season: @season, calculator: @calculator, method_switch: @method_switch %>
+  <%= render "fitr/seasons/rate_form", season: @season, region: @region, references: @references, rates: @rates,
+                                       selected: fitr_selected_rate_option(@season, @change) %>
   <% if @change %>
-    <%= render "fitr/seasons/review", season: @season, change: @change, valid: @change_valid %>
+    <%= render "fitr/seasons/review", season: @season, change: @change, valid: @change_valid, source_key: @source_key %>
   <% end %>
 </div>
