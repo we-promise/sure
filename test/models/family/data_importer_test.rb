@@ -72,6 +72,55 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal [ [ Date.new(2026, 1, 1), BigDecimal("6.5") ] ], loan.variable_rates
   end
 
+  test "imports a credit card without a minimum floor it would refuse" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-floor", name: "Negative Floor", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "2", minimum_payment_floor: "-5" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    card = @family.accounts.find_by!(name: "Negative Floor").accountable
+    assert_nil card.minimum_payment_floor
+    assert_equal BigDecimal("2"), card.minimum_payment_percent
+  end
+
+  test "imports a credit card without a minimum floor or percentage beyond their bounds" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-huge-floor", name: "Huge Floor", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "2", minimum_payment_floor: "100000000", apr: "19.9" } } },
+      { type: "Account", data: { id: "card-huge-percent", name: "Huge Percent", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "150", minimum_payment_floor: "20" } } },
+      { type: "Account", data: { id: "card-top-percent", name: "Top Percent", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment_percent: "100", minimum_payment_floor: "99999999.99" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    huge_floor = @family.accounts.find_by!(name: "Huge Floor").accountable
+    assert_nil huge_floor.minimum_payment_floor
+    assert_equal BigDecimal("2"), huge_floor.minimum_payment_percent
+    assert_equal BigDecimal("19.9"), huge_floor.apr
+    huge_percent = @family.accounts.find_by!(name: "Huge Percent").accountable
+    assert_nil huge_percent.minimum_payment_percent
+    assert_equal BigDecimal("20"), huge_percent.minimum_payment_floor
+    top = @family.accounts.find_by!(name: "Top Percent").accountable
+    assert_equal BigDecimal("100"), top.minimum_payment_percent
+    assert_equal BigDecimal("99999999.99"), top.minimum_payment_floor
+  end
+
+  test "imports a credit card without a minimum payment it would refuse" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-negative-minimum", name: "Negative Minimum", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "-5", apr: "19.9" } } },
+      { type: "Account", data: { id: "card-huge-minimum", name: "Huge Minimum", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "100000000" } } },
+      { type: "Account", data: { id: "card-top-minimum", name: "Top Minimum", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "99999999.99" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    negative = @family.accounts.find_by!(name: "Negative Minimum").accountable
+    assert_nil negative.minimum_payment
+    assert_equal BigDecimal("19.9"), negative.apr
+    assert_nil @family.accounts.find_by!(name: "Huge Minimum").accountable.minimum_payment
+    assert_equal BigDecimal("99999999.99"), @family.accounts.find_by!(name: "Top Minimum").accountable.minimum_payment
+  end
+
   test "round trips credit card details through full export" do
     source_family = Family.create!(name: "Source Card Family", currency: "EUR", locale: "en", date_format: "%Y-%m-%d")
     source_family.accounts.create!(
@@ -86,6 +135,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
         available_credit: 2_650,
         credit_limit: 3_000,
         due_days_after_close: 14,
+        minimum_payment_percent: 2,
+        minimum_payment_floor: 20,
         due_day: 5,
         statement_close_day: 20,
         expiration_date: Date.new(2029, 8, 31),
@@ -102,6 +153,8 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2650"), card.available_credit
     assert_equal BigDecimal("3000"), card.credit_limit
     assert_equal 14, card.due_days_after_close
+    assert_equal BigDecimal("2"), card.minimum_payment_percent
+    assert_equal BigDecimal("20"), card.minimum_payment_floor
     assert_equal 5, card.due_day
     assert_equal 20, card.statement_close_day
     assert_equal Date.new(2029, 8, 31), card.expiration_date
@@ -218,9 +271,9 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     # The decimal cast keeps 99999999.99 here; the validation reads the string
     # through Float and rounds it to 100000000.
     ndjson = build_ndjson([
-      { type: "Account", data: { id: "card-high", name: "High Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994999999", available_credit: "99999999.994999999", apr: "99999999.994999999", annual_fee: "99999999.994999999", due_day: 15 } } },
-      { type: "Account", data: { id: "card-low", name: "Low Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-99999999.994999999", apr: "-99999999.994999999", annual_fee: "-99999999.994999999" } } },
-      { type: "Account", data: { id: "card-short", name: "Short Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994", available_credit: "-99999999.994", apr: "99999999.994", annual_fee: "99999999.994" } } }
+      { type: "Account", data: { id: "card-high", name: "High Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994999999", available_credit: "99999999.994999999", apr: "99999999.994999999", annual_fee: "99999999.994999999", minimum_payment: "99999999.994999999", minimum_payment_floor: "99999999.994999999", minimum_payment_percent: "100.004999999999999", due_day: 15 } } },
+      { type: "Account", data: { id: "card-low", name: "Low Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", available_credit: "-99999999.994999999", apr: "-99999999.994999999", annual_fee: "-99999999.994999999", minimum_payment: "-0.004999999999999999999", minimum_payment_floor: "-0.004999999999999999999", minimum_payment_percent: "-0.004999999999999999999" } } },
+      { type: "Account", data: { id: "card-short", name: "Short Precision Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", credit_limit: "99999999.994", available_credit: "-99999999.994", apr: "99999999.994", annual_fee: "99999999.994", minimum_payment: "99999999.994", minimum_payment_floor: "99999999.994", minimum_payment_percent: "100.004" } } }
     ])
 
     Family::DataImporter.new(@family, ndjson).import!
@@ -230,18 +283,27 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_nil high.available_credit
     assert_nil high.apr
     assert_nil high.annual_fee
+    assert_nil high.minimum_payment
+    assert_nil high.minimum_payment_floor
+    assert_nil high.minimum_payment_percent
     assert_equal 15, high.due_day
 
     low = @family.accounts.find_by!(name: "Low Precision Card").accountable
     assert_nil low.available_credit
     assert_nil low.apr
     assert_nil low.annual_fee
+    assert_nil low.minimum_payment
+    assert_nil low.minimum_payment_floor
+    assert_nil low.minimum_payment_percent
 
     short = @family.accounts.find_by!(name: "Short Precision Card").accountable
     assert_equal BigDecimal("99999999.99"), short.credit_limit
     assert_equal BigDecimal("-99999999.99"), short.available_credit
     assert_equal BigDecimal("99999999.99"), short.apr
     assert_equal BigDecimal("99999999.99"), short.annual_fee
+    assert_equal BigDecimal("99999999.99"), short.minimum_payment
+    assert_equal BigDecimal("99999999.99"), short.minimum_payment_floor
+    assert_equal BigDecimal("100"), short.minimum_payment_percent
   end
 
   test "imports a credit card without a numeric detail it cannot read as a number" do
@@ -264,6 +326,25 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal BigDecimal("5900"), numeric.available_credit
     assert_equal BigDecimal("19.9"), numeric.apr
     assert_equal BigDecimal("95"), numeric.annual_fee
+  end
+
+  test "imports a credit card without a minimum payment detail it cannot read as a number" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "card-text-minimum", name: "Text Minimum Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "abc", minimum_payment_percent: "abc", minimum_payment_floor: "abc" } } },
+      { type: "Account", data: { id: "card-numeric-minimum", name: "Numeric Minimum Card", balance: "100", currency: "USD", accountable_type: "CreditCard", accountable: { subtype: "credit_card", minimum_payment: "35", minimum_payment_percent: "2.5", minimum_payment_floor: "25" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    text = @family.accounts.find_by!(name: "Text Minimum Card").accountable
+    assert_nil text.minimum_payment
+    assert_nil text.minimum_payment_percent
+    assert_nil text.minimum_payment_floor
+
+    numeric = @family.accounts.find_by!(name: "Numeric Minimum Card").accountable
+    assert_equal BigDecimal("35"), numeric.minimum_payment
+    assert_equal BigDecimal("2.5"), numeric.minimum_payment_percent
+    assert_equal BigDecimal("25"), numeric.minimum_payment_floor
   end
 
   test "imports a credit card without a numeric detail that is not a finite number" do
