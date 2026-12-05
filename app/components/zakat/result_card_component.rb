@@ -31,6 +31,16 @@ class Zakat::ResultCardComponent < ApplicationComponent
     result.paid_total.amount.positive?
   end
 
+  # How far through the current year we are; nil when there is no running year.
+  def hawl_progress
+    return unless result.status == :hawl_running && result.hawl_start && result.hawl_end && result.as_of
+
+    total = (result.hawl_end - result.hawl_start).to_f
+    return unless total.positive?
+
+    ((result.as_of - result.hawl_start) / total * 100).round.clamp(0, 100)
+  end
+
   def nisab_gap
     return nil unless result.status == :below_nisab && result.nisab&.amount
 

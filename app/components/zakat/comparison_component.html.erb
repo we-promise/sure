@@ -1,0 +1,41 @@
+<%= render DS::Card.new(id: "zakat_comparison") do %>
+  <div class="flex items-center gap-2">
+    <%= icon("columns-2", size: "sm") %>
+    <h2 class="text-base font-medium text-primary"><%= t("zakat.show.comparison.title") %></h2>
+  </div>
+  <p class="text-xs text-secondary mt-1 mb-3"><%= t("zakat.show.comparison.description") %></p>
+
+  <div class="grid gap-3 sm:grid-cols-2">
+    <% { shafii: shafii, hanafi: hanafi }.each do |madhab, result| %>
+      <div class="rounded-lg p-3 <%= madhab == current ? "bg-container-inset border border-primary" : "bg-container-inset" %>">
+        <div class="flex items-center justify-between gap-2">
+          <p class="text-sm font-medium text-primary"><%= t("zakat.show.madhabs.#{madhab}") %></p>
+          <% if madhab == current %>
+            <%= render DS::Pill.new(label: t("zakat.show.comparison.shown"), tone: :info, marker: false) %>
+          <% else %>
+            <%= render DS::Link.new(text: t("zakat.show.comparison.view"), href: preview_path(madhab), variant: :ghost, size: :sm) %>
+          <% end %>
+        </div>
+        <p class="mt-2 text-2xl font-medium text-primary tabular-nums privacy-sensitive"><%= result.zakat_due.format %></p>
+        <p class="text-xs text-secondary"><%= t("zakat.show.statuses.#{result.status}") %></p>
+        <% if result.zakat_advance.amount.positive? %>
+          <p class="text-xs text-secondary mt-1 privacy-sensitive"><%= t("zakat.show.advance", amount: result.zakat_advance.format) %></p>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+
+  <p class="mt-3 text-sm text-primary privacy-sensitive">
+    <% if same? %>
+      <%= t("zakat.show.comparison.same") %>
+    <% else %>
+      <%= t("zakat.show.comparison.difference", amount: difference.format, madhab: t("zakat.show.madhabs.#{higher_madhab}")) %>
+    <% end %>
+  </p>
+  <div class="mt-2 flex flex-wrap items-center gap-1 text-xs text-secondary">
+    <span><%= t("zakat.show.comparison.why") %></span>
+    <% rule_ids.each do |rule_id| %>
+      <%= render Zakat::RuleBadgeComponent.new(rule_id: rule_id) %>
+    <% end %>
+  </div>
+<% end %>

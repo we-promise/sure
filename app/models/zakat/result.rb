@@ -27,7 +27,7 @@ class Zakat::Result
                            :ownership_pct, :zakatable, :counted, :rule_id, :note)
   Warning = Data.define(:code, :rule_id, :account_id)
   Point = Data.define(:date, :base, :nisab)
-  Month = Data.define(:month, :base, :estimated_zakat, :above_nisab)
+  Month = Data.define(:month, :base, :estimated_zakat, :above_nisab, :balance_history_available)
 
   def due? = status == :due
   def running? = status == :hawl_running
@@ -87,7 +87,8 @@ class Zakat::Result
       monthly: (0..11).map do |m|
         month_base = 15_000 + m * 350
         Month.new(month: (as_of << (11 - m)).end_of_month, base: money.(month_base),
-                  estimated_zakat: money.((month_base * rate).round(2)), above_nisab: true)
+                  estimated_zakat: money.((month_base * rate).round(2)), above_nisab: true,
+                  balance_history_available: true)
       end
     )
   end

@@ -1,0 +1,24 @@
+<%= render DS::Card.new(id: "zakat_setup") do %>
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex items-center gap-2">
+      <%= icon("list-checks", size: "sm") %>
+      <h2 class="text-base font-medium text-primary"><%= t("zakat.show.setup.title") %></h2>
+    </div>
+    <%= render DS::Pill.new(label: t("zakat.show.setup.progress", done: completed_count, total: steps.size), tone: :info, marker: false) %>
+  </div>
+  <ul class="mt-3 divide-y divide-primary text-sm">
+    <% steps.each do |step| %>
+      <li class="flex flex-wrap items-center justify-between gap-2 py-2">
+        <span class="inline-flex items-center gap-2 text-primary">
+          <%= icon(step.complete ? "circle-check" : "circle", size: "sm", color: step.complete ? "success" : "default") %>
+          <%= t("zakat.show.setup.steps.#{step.key}") %>
+        </span>
+        <% if step.complete %>
+          <span class="text-secondary"><%= t("zakat.show.setup.done") %></span>
+        <% else %>
+          <%= render DS::Link.new(text: t("zakat.show.setup.actions.#{step.key}"), href: step.path, frame: step.frame, variant: :outline, size: :sm) %>
+        <% end %>
+      </li>
+    <% end %>
+  </ul>
+<% end %>

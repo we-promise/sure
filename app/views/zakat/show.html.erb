@@ -18,6 +18,8 @@
     <%= render DS::Alert.new(message: t(".what_if.active"), variant: :info) %>
   <% end %>
 
+  <%= render Zakat::SetupChecklistComponent.new(result: @result, profile: @profile) %>
+
   <div class="grid gap-4 xl:grid-cols-3">
     <div class="xl:col-span-2">
       <%= render Zakat::ResultCardComponent.new(result: @result, profile: @profile) %>
@@ -25,6 +27,7 @@
     <%= render Zakat::NisabPanelComponent.new(nisab: @result.nisab, base: @result.base) %>
   </div>
 
+  <%= render Zakat::ComparisonComponent.new(results: @comparison, current: @result.madhab, what_if: @what_if) %>
   <%= render Zakat::ChangesComponent.new(explanation: @explanation) %>
   <%= render Zakat::WarningsComponent.new(result: @result) %>
   <%= render Zakat::HawlChartComponent.new(result: @result) %>
@@ -79,6 +82,14 @@
       <% end %>
     <% end %>
   </div>
+
+  <%= render DS::Disclosure.new(title: t(".limits.title"), variant: :card) do %>
+    <ul class="list-disc space-y-1 ps-5 text-sm text-secondary">
+      <% %w[schools crops business weak_debts interest calendar].each do |key| %>
+        <li><%= t(".limits.items.#{key}") %></li>
+      <% end %>
+    </ul>
+  <% end %>
 
   <div class="flex flex-wrap gap-2">
     <%= render DS::Link.new(text: t(".prices"), href: zakat_metal_prices_path, variant: :ghost, icon: "coins") %>

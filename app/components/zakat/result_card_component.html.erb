@@ -27,14 +27,19 @@
   </div>
 
   <% if result.hawl_start && result.hawl_end %>
-    <div class="mt-4 grid gap-1 text-sm">
-      <p class="text-primary">
-        <%= t("zakat.show.result.hawl", start: l(result.hawl_start, format: :long), end: l(result.hawl_end, format: :long)) %>
-        <span class="text-secondary" data-controller="zakat-hijri-date" data-zakat-hijri-date-date-value="<%= result.hawl_end.iso8601 %>"></span>
-      </p>
-      <% if result.days_remaining %>
-        <p class="text-secondary"><%= t(result.status.in?(%i[due paid]) ? "zakat.show.next_year_days" : "zakat.show.days_remaining", count: result.days_remaining) %></p>
+    <div class="mt-4 flex items-center gap-4">
+      <% if hawl_progress %>
+        <%= render DS::ProgressRing.new(percent: hawl_progress, size: 56, tone: :success, label: t("zakat.show.result.hawl_progress")) %>
       <% end %>
+      <div class="grid gap-1 text-sm">
+        <p class="text-primary">
+          <%= t("zakat.show.result.hawl", start: l(result.hawl_start, format: :long), end: l(result.hawl_end, format: :long)) %>
+          <span class="text-secondary" data-controller="zakat-hijri-date" data-zakat-hijri-date-date-value="<%= result.hawl_end.iso8601 %>"></span>
+        </p>
+        <% if result.days_remaining %>
+          <p class="text-secondary"><%= t(result.status.in?(%i[due paid]) ? "zakat.show.next_year_days" : "zakat.show.days_remaining", count: result.days_remaining) %></p>
+        <% end %>
+      </div>
     </div>
   <% end %>
 

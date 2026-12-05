@@ -104,6 +104,16 @@ class Zakat::CalculatorTest < ActiveSupport::TestCase
     assert_includes codes, :missing_history
   end
 
+  test "months before the first recorded balance are marked as having no records" do
+    account = private_account(owner: @admin)
+    set_balance(account, @as_of - 100, 10_000)
+    only_accounts(account)
+
+    monthly = Zakat::Calculator.new(@admin, as_of: @as_of).compute.monthly
+    assert_not monthly.first.balance_history_available
+    assert monthly.last.balance_history_available
+  end
+
   test "what if: extra savings today raise the Hanafi amount and the Shafi'i advance" do
     account = private_account(owner: @admin)
     set_balance(account, @as_of - 200, 10_000)

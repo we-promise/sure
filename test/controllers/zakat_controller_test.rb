@@ -30,6 +30,15 @@ class ZakatControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#zakat_result"
     assert_select "[data-testid=zakat-due]"
+    assert_select "#zakat_comparison"
+  end
+
+  test "lists the setup steps until they are all done" do
+    sign_in @member
+
+    get zakat_url
+
+    assert_select "#zakat_setup"
   end
 
   test "renders for a user with no zakat settings yet" do

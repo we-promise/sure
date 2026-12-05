@@ -57,6 +57,35 @@ en:
       destroy:
         deleted: Payment deleted
     show:
+      comparison:
+        title: Both schools on your records
+        description: The same accounts and dates, worked out under each preset.
+        shown: Shown
+        view: View
+        same: Both schools give the same answer here.
+        difference: The two schools differ by %{amount}; %{madhab} asks for more.
+        why: 'They part ways on:'
+      setup:
+        title: Get your figure ready
+        progress: "%{done} of %{total} done"
+        done: Done
+        steps:
+          profile: Choose your school and settings
+          price: Add a gold price
+          accounts: Classify every account
+        actions:
+          profile: Open settings
+          price: Add a price
+          accounts: Classify
+      limits:
+        title: What this page does not cover
+        items:
+          schools: Only the Shafi'i and Hanafi schools; Maliki and Hanbali are not modelled.
+          crops: Crops, fruit, livestock, minerals and zakat al-fitr.
+          business: Full business zakat; trade goods count at the value you enter.
+          weak_debts: Zakat for past years on a doubtful debt once it is repaid.
+          interest: Separating bank interest to give it away.
+          calendar: Moon sighting; the year is a fixed 354 days.
       title: Zakat
       setup_needed: Pick your madhab and settings so the estimate follows your choices. Until then the Shafi'i preset with the gold nisab is used.
       setup: Set up zakat
@@ -119,6 +148,7 @@ en:
       warnings_title: Things to check
       fix: Fix
       result:
+        hawl_progress: Share of the zakat year that has passed
         preset: "%{madhab} preset · rate %{rate}"
         headline:
           due: Zakat due for the year that ended
@@ -192,6 +222,7 @@ en:
         above: Above
         below: Below
         zakat: Estimated zakat
+        no_history: No records yet
       next_year_days:
         one: The next zakat year ends tomorrow.
         other: The next zakat year ends in %{count} days.

@@ -6,6 +6,7 @@ class ZakatController < ApplicationController
     @madhab = params[:madhab].presence_in(Zakat::Profile::MADHABS)
     @what_if = Zakat::Calculator.clean_overrides(what_if_params)
     @result = Current.user.zakat_result(madhab: @madhab, overrides: @what_if)
+    @comparison = comparison_results
 
     # Previews and what-if runs are not the user's answer, so they are not kept.
     if @madhab.nil? && @what_if.empty? && @result.status != :needs_price
@@ -18,6 +19,14 @@ class ZakatController < ApplicationController
   end
 
   private
+    # The other preset on the same records, for the side-by-side card.
+    def comparison_results
+      Zakat::Profile::MADHABS.to_h do |madhab|
+        result = madhab == @result.madhab.to_s ? @result : Current.user.zakat_result(madhab: madhab, overrides: @what_if)
+        [ madhab.to_sym, result ]
+      end
+    end
+
     def goal_accounts
       Account.accessible_by(Current.user).visible
              .where(accountable_type: Goal::FUNDABLE_ACCOUNT_TYPES).order(:name).to_a

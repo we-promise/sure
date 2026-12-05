@@ -50,6 +50,7 @@ class Zakat::Calculator
     entries = Zakat::AccountScope.new(@user).entries
     ledger = Zakat::DailyLedger.new(entries.map(&:account), start_date: start_date, end_date: @as_of, currency: @currency)
     values = ledger.values
+    @first_balance_date = ledger.first_dates.values.compact.min
     @nisab = Zakat::NisabSeries.new(family: @family, currency: @currency, dates: ledger.dates)
     valuation = Zakat::Valuation.new(policy: @policy, long_debt_policy: @profile.long_debt_policy,
                                      stocks_method: @profile.stocks_method,
@@ -101,7 +102,7 @@ class Zakat::Calculator
       payments_version = @user.zakat_payments.maximum(:updated_at).to_i
       prices_version = Zakat::MetalPrice.where(family_id: [ nil, @family.id ]).maximum(:updated_at).to_i
       @family.build_cache_key(
-        [ "zakat", @user.id, @as_of, @policy.key, I18n.locale, @profile.updated_at.to_i,
+        [ "zakat_v2", @user.id, @as_of, @policy.key, I18n.locale, @profile.updated_at.to_i,
           settings_version, payments_version, prices_version ].join("_"),
         invalidate_on_data_updates: true
       )
@@ -271,7 +272,8 @@ class Zakat::Calculator
         above = nisab.present? && dv.base >= nisab
         Zakat::Result::Month.new(month: month_end, base: money(dv.base),
                                  estimated_zakat: money(above ? (dv.base * @profile.rate).round(2) : 0),
-                                 above_nisab: above)
+                                 above_nisab: above,
+                                 balance_history_available: @first_balance_date.present? && month_end >= @first_balance_date)
       end.reverse
     end
 
