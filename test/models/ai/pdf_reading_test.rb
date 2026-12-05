@@ -397,7 +397,7 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
 
     with_reading_routes(text_model) { reader.read }
 
-    assert_match "part of the document", requests.sole.input
+    assert_match "(page 1, part of the document)", requests.sole.input, "with no total, since page 2 isn't among the units"
     assert_no_match "the whole document", requests.sole.input
   end
 

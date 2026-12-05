@@ -57,6 +57,8 @@ module Ai::PdfReading::Pages
       pages = first == last ? "page #{first}" : "pages #{first}-#{last}"
       return "#{pages}, the whole document" if @all_pages && items.size == @document_units.size
 
-      "#{pages} of #{@document_units.filter_map(&:last_page).max}, part of the document"
+      # The total is only known when every page is among the units.
+      total = " of #{@document_units.filter_map(&:last_page).max}" if @all_pages
+      "#{pages}#{total}, part of the document"
     end
 end

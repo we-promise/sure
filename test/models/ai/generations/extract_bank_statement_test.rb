@@ -161,6 +161,10 @@ class Ai::Generations::ExtractBankStatementTest < ActiveSupport::TestCase
     january[:statement_period] = { start_date: "2026-01-01", end_date: "2026-01-31" }
     assert_equal "2025-12-28", Ai::Generations::ExtractBankStatement.statement(january)[:transactions].sole[:date]
 
+    malformed = value([ [ "14-02-xx", -1.0 ] ])   # Date.parse would fill in the current month
+    malformed[:statement_period] = { start_date: "2026-12-20", end_date: "2027-01-10" }
+    assert_nil Ai::Generations::ExtractBankStatement.statement(malformed)[:transactions].sole[:date]
+
     december = value([ [ "--01-03", -1.0 ], [ "--01-20", -2.0 ] ])
     december[:statement_period] = { start_date: "2026-12-01", end_date: "2026-12-31" }
     assert_equal [ "2027-01-03", nil ], Ai::Generations::ExtractBankStatement.statement(december)[:transactions].map { _1[:date] }

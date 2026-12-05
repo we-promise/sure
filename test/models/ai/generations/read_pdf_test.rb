@@ -38,7 +38,7 @@ class Ai::Generations::ReadPdfTest < ActiveSupport::TestCase
 
     generation(units, all_pages: false).call(batches: 1)
 
-    assert_match "(pages 1-3 of 3, part of the document)", requests.sole.input, "so a count of the rows read isn't saved as the statement's"
+    assert_match "(pages 1-3, part of the document)", requests.sole.input, "so a count of the rows read isn't saved as the statement's"
   end
 
   test "page images are rendered and sent for the batch's own pages only, even when they aren't contiguous" do

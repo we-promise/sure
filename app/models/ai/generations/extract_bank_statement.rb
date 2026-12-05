@@ -210,8 +210,15 @@ class Ai::Generations::ExtractBankStatement < Ai::Generation
       # unresolved; inside the year, the period window catches it.
       def in_year(string, year)
         month_day = string.match(/\A(?:--|[XY?]{4}-)?(\d\d)-(\d\d)\z/i)
-        date = month_day ? Date.new(year, month_day[1].to_i, month_day[2].to_i) : Date.parse("#{string} #{year}")
-        date if date.year == year
+        date = month_day ? Date.new(year, month_day[1].to_i, month_day[2].to_i) : parse_month_day(string, year)
+        date if date&.year == year
+      end
+
+      # "14-02-xx" parses as the 14th of the current month: a parse that found no month or no
+      # day didn't read what was printed.
+      def parse_month_day(string, year)
+        text = "#{string} #{year}"
+        Date.parse(text) if Date._parse(text).values_at(:mon, :mday).all?
       end
 
       def period_bounds(period) = [ period&.[](:start_date), period&.[](:end_date) ].filter_map { normal_date(_1) }.map { Date.iso8601(_1) }
