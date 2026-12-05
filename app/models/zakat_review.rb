@@ -3,6 +3,11 @@ class ZakatReview < ApplicationRecord
 
   LEGACY_METHOD = "jo-shafii-1"
   METHOD = "jo-shafii-2"
+  ACCOUNT_TREATMENTS = {
+    "Depository" => %w[cash rent].freeze,
+    "Investment" => %w[cash].freeze,
+    "Property" => %w[home rental trade].freeze
+  }.freeze
   SOURCES = {
     cash: "https://aliftaa.jo/fatwa/3092/",
     gold: "https://aliftaa.jo/fatwa/4327/",

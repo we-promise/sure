@@ -131,7 +131,7 @@ class ZakatReview::Hawl
         @issues |= [ :transfer ]
         apply_cash(entry, account, wallet, previous, unknown: true)
       else
-        apply_cash(entry, account, wallet, previous, unknown: entry.kind == :refund)
+        apply_cash(entry, account, wallet, previous, unknown: %i[refund trade_proceeds].include?(entry.kind))
       end
     end
 

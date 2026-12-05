@@ -15,7 +15,8 @@ class ZakatReviewsController < ApplicationController
     if params[:from].present?
       prior = ZakatReview.where(user: Current.user).find(params[:from])
       prior.authorized_accounts(Current.user)
-      @answers = prior.answers.except("confirmed", "fifo_confirmed", "calendar_confirmed", "metal_quote")
+      @answers = prior.answers.except("confirmed", "fifo_confirmed", "calendar_confirmed", "metal_quote").deep_dup
+      @answers.fetch("accounts", {}).each_value { |input| input.delete("cash_available") }
       prior.answers.dig("metal_quote", "metals")&.each do |metal|
         @answers.delete("#{metal}_price")
       end
@@ -43,7 +44,8 @@ class ZakatReviewsController < ApplicationController
     raise ActionController::ParameterMissing, :accounts unless selections.is_a?(ActionController::Parameters)
     @answers["accounts"] = selections.each_pair.filter_map do |id, fields|
       next unless fields.is_a?(ActionController::Parameters) && fields[:kind].present?
-      input = fields.permit(:kind, :share, :recent, :opening_lots, :acquisition_dates, :spending_sources, :ownership_changed).to_h
+      input = fields.permit(:kind, :share, :recent, :opening_lots, :acquisition_dates, :spending_sources,
+        :ownership_changed, :cash_available).to_h
       input.delete("recent") if %w[cash rent].include?(input["kind"])
       [ id, input ]
     end.to_h
@@ -94,6 +96,7 @@ class ZakatReviewsController < ApplicationController
     end
 
     def load_accounts
-      @accounts = Current.user.accessible_accounts.historical.where(accountable_type: %w[Depository Property]).alphabetically
+      @accounts = Current.user.accessible_accounts.historical
+        .where(accountable_type: ZakatReview::ACCOUNT_TREATMENTS.keys).alphabetically
     end
 end

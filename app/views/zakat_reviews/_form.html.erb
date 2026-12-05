@@ -61,8 +61,14 @@
               <% else %>
                 <label class="flex items-start gap-3 text-sm sm:col-span-2"><%= line.check_box :ownership_changed, { checked: input["ownership_changed"] == "1", class: "form-field__checkbox mt-1 shrink-0" } %><span><%= t("zakat.hawl.ownership_changed") %></span></label>
               <% end %>
+              <% if account.investment? %>
+                <div class="flex items-start gap-3 sm:col-span-2">
+                  <%= line.toggle :cash_available, checked: input["cash_available"] == "1" %>
+                  <%= line.label :cash_available, t("zakat.brokerage_confirmation"), class: "text-sm" %>
+                </div>
+              <% end %>
             </div>
-            <% if account.accountable_type == "Depository" %>
+            <% unless account.accountable_type == "Property" %>
               <%= render "hawl_corrections", line: line, account: account, input: input, hawl: @report&.hawl %>
             <% end %>
           <% end %>

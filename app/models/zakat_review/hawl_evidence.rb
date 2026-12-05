@@ -40,7 +40,7 @@ class ZakatReview::HawlEvidence
   def acquisition_dates(account_id, entries)
     records(@accounts.dig(account_id, "acquisition_dates")).to_h do |reference, day|
       entry = entries[entry_reference(reference)]
-      raise Invalid unless entry && entry.amount.negative? && %i[cash refund].include?(entry.kind)
+      raise Invalid unless entry && entry.amount.negative? && %i[cash refund trade_proceeds].include?(entry.kind)
       [ entry.id, parse_date(day, latest: entry.date) ]
     end
   end

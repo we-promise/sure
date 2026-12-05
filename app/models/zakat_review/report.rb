@@ -34,6 +34,11 @@ class ZakatReview::Report
     # Include balance history in the confirmation. Equal closing balances can conceal a past dip.
     history = Balance.where(account_id: accounts.map(&:id), date: (review.assessment_date - 355)..review.assessment_date)
       .order(:account_id, :date, :currency).pluck(:account_id, :date, :currency, :end_balance, :end_cash_balance)
+    # Investment accounts contribute their cash history. Share prices cannot change that history.
+    investment_ids = accounts.select(&:investment?).map(&:id).to_set
+    history.map! do |account_id, date, currency, total, cash|
+      [ account_id, date, currency, investment_ids.include?(account_id) ? nil : total, cash ]
+    end
     inputs = [ rows.map { |row| row.except(:name) }, history ]
     inputs << [ hawl&.revision, canonical_answers ] unless legacy?
     @revision = Digest::SHA256.hexdigest(inputs.to_json)
@@ -118,15 +123,16 @@ class ZakatReview::Report
 
     def add_account(account, input)
       kind = input["kind"]
-      allowed = case account.accountable_type
-      when "Property" then %w[home rental trade]
-      when "Depository" then %w[cash rent]
-      else []
-      end
+      allowed = ZakatReview::ACCOUNT_TREATMENTS.fetch(account.accountable_type, [])
       return issue(:purpose, account.name) unless allowed.include?(kind)
       row = { id: account.id, name: account.name, kind: kind, currency: account.currency }
       @rows << row
       return if %w[home rental].include?(kind)
+
+      if account.investment?
+        issue(:brokerage_availability, account.name) unless input["cash_available"] == "1"
+        issue(:brokerage_hawl, account.name) if legacy? && input["recent"].blank?
+      end
 
       share = number(input["share"], positive: true)
       raise InvalidAmount if share > 100
