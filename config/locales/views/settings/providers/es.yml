@@ -211,15 +211,15 @@ es:
         callback_url_instruction: Para la URL de retorno (callback), utiliza %{callback_url}.
         connection_error: Error de conexión
         step_1_html: Ve a %{link} y consigue tus credenciales de desarrollador.
-        step_2: Elige tu país y pega abajo el Application ID y el certificado de cliente.
+        step_2: Elige tu país y pega abajo el Application ID y la clave privada.
         step_3: Guarda y luego usa Añadir conexión para vincular tu banco.
         config_locked_title: Configuración bloqueada
         config_locked_message: Desconecta todos los bancos vinculados antes de cambiar estas credenciales.
         application_id_label: Application ID
         application_id_placeholder_new: Introduce el Application ID
         application_id_placeholder_update: Introduce un nuevo ID para actualizarlo
-        client_certificate_label: Certificado de cliente (con clave privada)
-        keep_client_certificate_hint: "Déjalo en blanco para conservar el certificado actual"
+        client_certificate_label: Clave privada (.pem)
+        keep_client_certificate_hint: "Déjalo en blanco para conservar la clave privada actual"
         save_and_connect: Guardar y conectar
         update_connection: Actualizar conexión
         connected_bank: Banco conectado
@@ -245,8 +245,6 @@ es:
         api_key_label: API Key
         api_key_placeholder_new: Pega aquí la clave API
         api_key_placeholder_update: Introduce una nueva clave API para actualizarla
-        base_url_label: URL base (opcional)
-        base_url_placeholder: https://lunchflow.app/api/v1 (predeterminada)
         sync_start_date_label: Importar transacciones desde
         sync_start_date_help: Déjalo en blanco para importar todo lo que tenga Lunch Flow. Si adelantas la fecha, el periodo que falta se importa en la próxima sincronización. Si la retrasas, no afecta a las transacciones ya importadas.
         save_and_connect: Guardar y conectar
