@@ -83,6 +83,22 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
     assert_equal [ "Albert Heijn" ], ProviderMerchant.where(source: "bunq").pluck(:name)
   end
 
+  # A P2P payment is a person, not a shop: bunq labels the alias of another bunq user,
+  # and that name must not land in the family's shared merchant list.
+  test "a payment to a private person names the entry but creates no merchant" do
+    account = link
+    @bunq_account.update!(raw_transactions_payload: [
+      payment(counterparty_name: "Sidsel", label_user: { "display_name" => "Sidsel" })
+    ])
+
+    BunqAccount::Transactions::Processor.new(@bunq_account).process
+
+    entry = account.reload.entries.sole
+    assert_equal "Sidsel - Groceries", entry.name, "the person still names the entry"
+    assert_nil entry.transaction.merchant
+    assert_empty ProviderMerchant.where(source: "bunq")
+  end
+
   test "creates a merchant for a light bunq.me alias" do
     account = link
     @bunq_account.update!(raw_transactions_payload: [ payment(counterparty_name: "Sidsel", is_light: true) ])
@@ -365,7 +381,13 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
 
     def payment(id: 26_174_613, value: "-12.50", currency: "EUR", description: "Groceries",
                 counterparty_name: "ALBERT HEIJN", counterparty_iban: "NL00INGB0000000000",
-                is_light: false)
+                is_light: false, label_user: nil)
+      alias_payload = {
+        "iban" => counterparty_iban,
+        "display_name" => counterparty_name,
+        "is_light" => is_light
+      }
+      alias_payload["label_user"] = label_user if label_user
       {
         "id" => id,
         "created" => "2026-11-20 09:16:50.008916",
@@ -376,11 +398,7 @@ class BunqAccount::Transactions::ProcessorTest < ActiveSupport::TestCase
         "type" => "BUNQ",
         "sub_type" => "PAYMENT",
         "merchant_reference" => nil,
-        "counterparty_alias" => {
-          "iban" => counterparty_iban,
-          "display_name" => counterparty_name,
-          "is_light" => is_light
-        },
+        "counterparty_alias" => alias_payload,
         "balance_after_mutation" => { "value" => "1487.75", "currency" => "EUR" }
       }
     end
