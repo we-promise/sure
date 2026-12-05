@@ -4,7 +4,7 @@ class SimplefinItemViewTest < ActionView::TestCase
   # Outside the accounts index nothing preloads the latest sync, so each read
   # of the card's sync stats is a query (the link-existing-account stream
   # renders the card this way).
-  test "the card looks up its latest sync once when nothing is preloaded" do
+  test "the card reads its own latest sync once when nothing is preloaded" do
     item = SimplefinItem.create!(family: families(:dylan_family), name: "Conn", access_url: "https://example.com/access")
     sfa = item.simplefin_accounts.create!(name: "Checking", account_id: "sf_1", account_type: "depository", currency: "USD", current_balance: 0)
     AccountProvider.create!(account: accounts(:depository), provider: sfa)

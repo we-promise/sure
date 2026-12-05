@@ -3,7 +3,7 @@ require "test_helper"
 class EnableBankingItemViewTest < ActionView::TestCase
   # Outside the accounts index nothing preloads the latest sync, so each read
   # of it is a query (the link-existing-account stream renders the card this way).
-  test "the card looks up its latest sync once when nothing is preloaded" do
+  test "the card reads its own latest sync once when nothing is preloaded" do
     item = EnableBankingItem.create!(family: families(:dylan_family), name: "EB", country_code: "FI", application_id: "app", client_certificate: "cert")
     item.syncs.create!(status: "failed", error: "The bank refused the session", sync_stats: { "total_accounts" => 1 })
 
