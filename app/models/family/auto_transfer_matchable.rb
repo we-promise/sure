@@ -145,6 +145,11 @@ module Family::AutoTransferMatchable
         next
       end
 
+      # Read under the lock: switching the setting takes the same lock
+      # (#update_transfer_match_confirmation!), so a switch made while this
+      # family was loaded, or during a long sync, is seen here.
+      confirm_first = self.class.where(id: id).pick(:require_transfer_match_confirmation)
+
       # Exclude already matched transfers. Cross-currency FX-tolerance matching is
       # restricted to provider-linked accounts ONLY on this automatic path -- a
       # coincidental amount/FX-rate match applied here has no human reviewing it
@@ -181,18 +186,64 @@ module Family::AutoTransferMatchable
 
         # Skip this candidate when the transfer for this exact pair was not created
         # (a concurrent sync claimed one of the transactions for a different pairing).
-        # A created transfer stays pending and leaves the transaction kinds untouched
-        # until the user confirms it (Transfer#confirm!).
         transfer = find_or_create_transfer!(match)
         next unless transfer
 
-        created_transfers << transfer if transfer.previously_new_record?
+        if transfer.previously_new_record?
+          # A new match stays pending. Its legs take the transfer kinds right
+          # away, so budgets and reports leave it out of income and spending,
+          # unless the family confirms matches first or the user gave a leg a
+          # kind of their own (Transfer#match_may_set_kinds?), which the match
+          # must not overwrite before the user confirms it. A kind a provider
+          # gave a leg is recorded and comes back if the match is undone.
+          transfer.apply_kinds! if !confirm_first && transfer.match_may_set_kinds?
+          created_transfers << transfer
+        end
         used_transaction_ids << match.inflow_transaction_id
         used_transaction_ids << match.outflow_transaction_id
       end
     end
 
     sync_principal_only_loan_accounts(created_transfers)
+  end
+
+  # Switches whether pending auto-matches wait for the user's confirmation
+  # before their legs take transfer kinds, and brings the pending matches in
+  # line: those the match gave kinds lose them when confirmation becomes
+  # required, and those still at the standard kind take them when it no
+  # longer is. A pending transfer imported with kinds of its own keeps them.
+  def update_transfer_match_confirmation!(required)
+    Family.transaction do
+      # Waits for a running auto-match, which would otherwise keep creating
+      # matches under the old setting after this one has brought the existing
+      # matches in line.
+      wait_for_auto_match_transfers_lock!
+      update!(require_transfer_match_confirmation: required)
+
+      pending_transfer_matches.find_each do |transfer|
+        # Locked and re-read, so a match confirmed since the batch was loaded
+        # keeps its kinds.
+        transfer.with_lock do
+          next unless transfer.pending?
+
+          if required
+            transfer.reset_kinds! if transfer.match_kinds_applied?
+          elsif transfer.match_may_apply_kinds?
+            transfer.apply_kinds!
+          end
+        end
+      end
+    end
+  end
+
+  # Pending transfers between this family's transactions.
+  def pending_transfer_matches
+    family_transaction_ids = transactions.select(:id)
+
+    Transfer.pending
+      .where(inflow_transaction_id: family_transaction_ids)
+      .where(outflow_transaction_id: family_transaction_ids)
+      .includes(inflow_transaction: { entry: :account }, outflow_transaction: { entry: :account })
   end
 
   private
@@ -212,13 +263,25 @@ module Family::AutoTransferMatchable
 
     # True when this transaction now holds the family's auto-match lock.
     def lock_auto_match_transfers!
-      key = Digest::SHA1.hexdigest("auto_match_transfers:#{id}").to_i(16) % (2**63)
       locked = self.class.connection.exec_query(
         "SELECT pg_try_advisory_xact_lock($1) AS locked",
         "Auto Match Transfers Lock",
-        [ ActiveRecord::Relation::QueryAttribute.new("key", key, ActiveRecord::Type::BigInteger.new) ]
+        [ auto_match_transfers_lock_key ]
       ).rows.first&.first
       ActiveModel::Type::Boolean.new.cast(locked)
+    end
+
+    def wait_for_auto_match_transfers_lock!
+      self.class.connection.exec_query(
+        "SELECT pg_advisory_xact_lock($1)",
+        "Auto Match Transfers Lock",
+        [ auto_match_transfers_lock_key ]
+      )
+    end
+
+    def auto_match_transfers_lock_key
+      key = Digest::SHA1.hexdigest("auto_match_transfers:#{id}").to_i(16) % (2**63)
+      ActiveRecord::Relation::QueryAttribute.new("key", key, ActiveRecord::Type::BigInteger.new)
     end
 
     # A principal-only loan replays a linked transfer as principal. The balance
@@ -390,8 +453,8 @@ module Family::AutoTransferMatchable
         inflow.amount.negative? && inflow.amount == -outflow.amount
     end
 
-    # A genuine auto-match suggestion (both legs still "standard", as
-    # AutoMatchesController#cleanup_pending_auto_matches! defines it) that is
+    # A genuine auto-match suggestion (Transfer#match_suggestion?: the match
+    # gave the legs their kinds, or both legs are still "standard") that is
     # pending, whose legs are in different currencies and that carries no fee or
     # notes (the user's additions would be destroyed with it), for the transfer at
     # `transfers_alias`.
@@ -413,8 +476,10 @@ module Family::AutoTransferMatchable
             )
             WHERE
               displaced_inflows.id = #{transfers_alias}.inflow_transaction_id AND
-              displaced_inflows.kind = 'standard' AND
-              displaced_outflows.kind = 'standard' AND
+              (
+                #{transfers_alias}.match_kinds_applied OR
+                (displaced_inflows.kind = 'standard' AND displaced_outflows.kind = 'standard')
+              ) AND
               displaced_inflow_entries.currency <> displaced_outflow_entries.currency
           ) AND
           NOT EXISTS (

@@ -60,6 +60,18 @@ class IncomeStatement::AccountSankeyTest < ActiveSupport::TestCase
     assert_balanced result
   end
 
+  test "a pending match that gave its legs the transfer kinds is drawn as a flow between the accounts" do
+    transaction(@checking, -1000, @salary)
+    transaction(@card, 250, @shopping)
+    transfer = create_transfer(from_account: @checking, to_account: @card, amount: 250, date: @month + 5)
+    transfer.update_columns(status: "pending", match_kinds_applied: true)
+    result = graph
+
+    assert_link result, "account_#{@checking.id}", "account_#{@card.id}", "250.0"
+    assert_nil node(result, "deficit_node")
+    assert_balanced result
+  end
+
   test "only the transferred part of a shortfall is drawn, the rest still comes from Deficit" do
     transaction(@checking, -1000, @salary)
     transaction(@card, 250, @shopping)
