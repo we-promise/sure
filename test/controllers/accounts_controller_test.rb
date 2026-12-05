@@ -121,11 +121,14 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_empty lookups, "per-connection sync lookups for #{lookups.tally}"
 
-    # The same count sees the lookups once the preload is skipped, so the
-    # empty result above is not a count that can never match.
+    # The same count sees a connection's own lookup once the preload is skipped,
+    # so the empty result above is not a count that can never match.
     AccountsController.any_instance.stubs(:preload_latest_sync_metadata_for_index!)
+    item = plaid_items(:one)
+    lookups_without_preload = per_connection_sync_lookups_on_index
 
-    assert_operator per_connection_sync_lookups_on_index.size, :>, 0
+    assert lookups_without_preload.any? { |binds| binds.include?(item.id) && binds.include?("PlaidItem") },
+      "no lookup for #{item.id} in #{lookups_without_preload.tally}"
   end
 
   test "index counts an Enable Banking connection's latest sync error in its summary" do
