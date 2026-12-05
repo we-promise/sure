@@ -29,7 +29,7 @@ const source = (await readFile(SOURCE_URL, "utf8"))
 
 const { default: evaluateAmountExpression } = await import(EVALUATE_AMOUNT_EXPRESSION_URL)
 
-const { default: parseAmountPaste, readAmountPaste } = await import(
+const { default: parseAmountPaste, readAmountPaste, typingReads } = await import(
   `data:text/javascript;base64,${Buffer.from(source).toString("base64")}`
 )
 
@@ -621,7 +621,7 @@ describe("paste and typing agree on every text typing reads", () => {
 
   it("returns the exact digits of a literal longer than a typed number", () => {
     const literal = "0.00499999999999999999999999999999999"
-    assert.deepEqual(readAmountPaste(literal, FIELDS.USD.paste), { value: 0.005, text: literal })
+    assert.deepEqual(readAmountPaste(literal, FIELDS.USD.paste), { value: 0.005, text: literal, decimal: "." })
     assert.equal(readAmountPaste("-$1,234.5600", FIELDS.USD.paste).text, "-1234.5600")
     assert.equal(readAmountPaste("(1 234,50)", FIELDS.EUR.paste).text, "-1234.50")
   })
@@ -636,9 +636,45 @@ describe("paste and typing agree on every text typing reads", () => {
     }
   })
 
+  it("keeps the decimal point a paste was written with", () => {
+    assert.equal(readAmountPaste("12,505", { ...FIELDS.EUR.paste, read: FIELDS.EUR.typed }).decimal, ",")
+    assert.equal(readAmountPaste("1.234,56", FIELDS.EUR.paste).decimal, ",")
+    assert.equal(readAmountPaste("$1,234.56", FIELDS.USD.paste).decimal, ".")
+    assert.equal(readAmountPaste("1500", FIELDS.USD.paste).decimal, ".")
+  })
+
+  it("leaves a statement amount past the largest amount to the browser", () => {
+    for (const text of ["$123456789012345678", "1,234,567,890,123,456.50", "(100,000,000,000,000)"]) {
+      assert.equal(readAmountPaste(text, FIELDS.USD.paste), null, text)
+    }
+    assert.equal(readAmountPaste("$99,999,999,999,999", FIELDS.USD.paste).text, "99999999999999")
+  })
+
   it("leaves an expression to the browser", () => {
     for (const text of ["12+4", "(25)+(3)", "2*(3+4)", "12x4", "-(12-4)"]) {
       assert.equal(readAmountPaste(text, FIELDS.USD.paste), null, text)
     }
+  })
+})
+
+describe("a field's raised limit on the paste path", () => {
+  it("pastes grouped thousands a share quantity field types", () => {
+    const quantity = { precision: null, read: { precision: null, delimiter: "", limit: 9007199254740991 } }
+    assert.equal(readAmountPaste("100,000,000,000,000", quantity).text, "100000000000000")
+    assert.equal(readAmountPaste("100000000000000", quantity).value, 100000000000000)
+    assert.equal(readAmountPaste("100,000,000,000,000", { precision: null }), null)
+  })
+})
+
+describe("a statement paste refused with two minuses", () => {
+  it("is one typing would read otherwise, so the field refuses it outright", () => {
+    const usd = { separator: ".", precision: 2, read: { precision: 2, delimiter: "," } }
+    for (const text of ["-(1,200)", "(-1,200)", "-$(1,200)"]) {
+      assert.equal(readAmountPaste(text, usd), null, text)
+    }
+    assert.equal(typingReads("-(1,200)", usd), true)
+    assert.equal(typingReads("(-1,200)", usd), true)
+    assert.equal(typingReads("-$(1,200)", usd), false)
+    assert.equal(typingReads("12+4", usd), false)
   })
 })

@@ -120,7 +120,7 @@ export function isGroupedWholeNumberText(text) {
 
 // Reads an unsigned digit string with a dot or comma in it as a grouped
 // whole number, or returns null when it is not exactly that shape.
-export function parseGroupedWholeNumber(input) {
+export function parseGroupedWholeNumber(input, limit) {
   let digits = input
   // A zero cents part ("1.500.000,00", "1500.00") is still a whole amount, as
   // long as its separator is not the grouping one.
@@ -132,12 +132,12 @@ export function parseGroupedWholeNumber(input) {
     if (/^\d{1,3}$/.test(digits)) return null
     if (/^\d+$/.test(digits)) {
       const plain = Number.parseInt(digits, 10)
-      return plain <= MAX_AMOUNT ? plain : null
+      return plain <= amountLimit(limit) ? plain : null
     }
   }
   if (!WHOLE_NUMBER_GROUPED.test(digits) && !WHOLE_NUMBER_INDIAN_GROUPED.test(digits)) return null
   const value = Number.parseInt(digits.replace(/[^\d]/g, ""), 10)
-  return Number.isFinite(value) && value <= MAX_AMOUNT ? value : null
+  return Number.isFinite(value) && value <= amountLimit(limit) ? value : null
 }
 
 function hasBalancedParentheses(text) {
@@ -611,22 +611,6 @@ export function formatFixedAmount(amount, precision) {
   return roundDecimalText(amount < 0 ? `-${text}` : text, precision)
 }
 
-// A plain number rounded to `precision` decimals on its text, as dot text;
-// null for anything that is not a plain number. A field that keeps 18
-// decimals rounds what was typed, since a JS number keeps only about 16
-// significant digits.
-export function fixedPlainNumberText(text, precision) {
-  const plain = plainNumberText(text)
-  return plain === null ? null : roundDecimalText(plain, precision)
-}
-
-// The amount at `precision` decimals as dot text, rounded on the exact value
-// of what was typed: text with more digits than a JS number keeps
-// ("1.00499999999999999999999" reads as 1.005) still rounds to 1.00, and so
-// does the same text in a group or an expression that does no more than
-// carry it ("(1.00499…)", "1.00499…+0"). Pass the options the text was read
-// with (its delimiter, its precision for grouping); text it cannot read
-// exactly (a repeating division) rounds through its parsed value.
 // The text a field with `precision` decimals (null: unrounded) submits for
 // exact dot text, rounded on its digits: a pasted literal longer than a typed
 // number ("0.00499999999999999999999999999999999") still rounds to 0.00.
@@ -645,6 +629,13 @@ export function submittedAmountText(amount, precision, raw, options = {}) {
     : fixedAmountText(amount, precision, raw, options)
 }
 
+// The amount at `precision` decimals as dot text, rounded on the exact value
+// of what was typed: text with more digits than a JS number keeps
+// ("1.00499999999999999999999" reads as 1.005) still rounds to 1.00, and so
+// does the same text in a group or an expression that does no more than
+// carry it ("(1.00499…)", "1.00499…+0"). Pass the options the text was read
+// with (its delimiter, its precision for grouping); text it cannot read
+// exactly (a repeating division) rounds through its parsed value.
 export function fixedAmountText(amount, precision, raw, options = {}) {
   const exact = typeof raw === "string" ? exactAmountText(raw, options) : null
   return exact !== null && Number(exact) === amount
@@ -718,6 +709,14 @@ export function amountBoundViolation(amount, { min, max, precision = null, raw, 
   if (Number.isFinite(min) && compareDecimals(submitted, decimalOf(boundText(min))) < 0) return "min"
   if (Number.isFinite(max) && compareDecimals(submitted, decimalOf(boundText(max))) > 0) return "max"
   return null
+}
+
+// Whether exact dot text is past the largest amount a field reads (its
+// `limit`, see amountLimit), so text a paste would write is text the field
+// reads again.
+export function exceedsAmountLimit(text, limit) {
+  const magnitude = decimalOf(text.replace(/^-/, ""))
+  return compareDecimals(magnitude, decimalOf(boundText(amountLimit(limit)))) > 0
 }
 
 // A bound (a JS number from the field's min/max) as plain dot text.

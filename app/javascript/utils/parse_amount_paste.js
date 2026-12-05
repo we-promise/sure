@@ -1,4 +1,5 @@
 import {
+  exceedsAmountLimit,
   isGroupedWholeNumberText,
   normalizeOperators,
   parseGroupedWholeNumber,
@@ -45,14 +46,14 @@ const SPACE = /[\u0020\u00a0\u202f]/
 // such a shape does not group properly ("1.50.000", "1,5.25", "1 2 3"), and
 // undefined for a shape this does not settle: no separator, or one separator
 // once ("12,50", "1,234").
-function readGroupedText(number) {
+function readGroupedText(number, limit) {
   const separators = number.match(/[.,]/g) ?? []
   const kinds = new Set(separators)
   const spaced = SPACE.test(number)
   if (!spaced && separators.length <= 1) return undefined
 
   if (kinds.size === 1 && separators.length > 1) {
-    const whole = parseGroupedWholeNumber(number)
+    const whole = parseGroupedWholeNumber(number, limit)
     return whole === null ? null : String(whole)
   }
 
@@ -107,7 +108,7 @@ export function readAmountPaste(text, options = {}) {
   const typedBrackets = options.typedGroups !== false || !/[()]/.test(trimmed)
   if (typedBrackets && !readsAsGrouping(trimmed, options)) {
     const typed = readTypedAmount(trimmed, options.read ?? { precision })
-    if (typed) return typed
+    if (typed) return { ...typed, decimal: trimmed.includes(",") ? "," : "." }
   }
 
   let rest = trimmed
@@ -139,21 +140,31 @@ export function readAmountPaste(text, options = {}) {
   // is left to the browser instead of being rounded.
   let plain
   if (precision === 0 && /[.,]/.test(match[2])) {
-    const whole = parseGroupedWholeNumber(match[2])
+    const whole = parseGroupedWholeNumber(match[2], options.read?.limit)
     if (whole === null) return null
     plain = String(whole)
   } else {
-    const grouped = readGroupedText(match[2])
+    const grouped = readGroupedText(match[2], options.read?.limit)
     if (grouped === null) return null
     plain = grouped ?? statementDecimalText(match[2], separator)
     if (plain === null) return null
   }
 
+  // Past the largest amount the field reads, the written text would not read
+  // again; such a paste is left to the browser, which shows it as invalid.
   const value = Number(plain)
-  if (!Number.isFinite(value)) return null
+  if (!Number.isFinite(value) || exceedsAmountLimit(plain, options.read?.limit)) return null
   return negative && value !== 0
-    ? { value: -value, text: `-${plain}` }
-    : { value: value === 0 ? 0 : value, text: plain }
+    ? { value: -value, text: `-${plain}`, decimal: statementDecimal(match[2], plain) }
+    : { value: value === 0 ? 0 : value, text: plain, decimal: statementDecimal(match[2], plain) }
+}
+
+// The decimal point a statement number was written with ("," in "1.234,56"),
+// so the field can show the amount with it, as it keeps a typed comma.
+function statementDecimal(number, plain) {
+  if (!plain.includes(".")) return null
+  const fraction = plain.split(".")[1]
+  return number.endsWith(`,${fraction}`) ? "," : "."
 }
 
 // The one shape typing and the currency read differently: a single separator
@@ -169,6 +180,15 @@ function readsAsGrouping(text, { separator, precision } = {}) {
     const char = number.match(/[.,]/)[0]
     return separator ? char !== separator : char === ","
   })
+}
+
+// Whether typing would read the text as a single amount: a paste the reader
+// above refuses (a grouped number with two minuses, "-(1,200)") must then be
+// refused outright, not left to the browser, where typing would read it with
+// another meaning (-1.2).
+export function typingReads(text, options = {}) {
+  const trimmed = typeof text === "string" ? text.replace(/[\u2212\u2013]/g, "-").trim() : ""
+  return trimmed !== "" && !hasBinaryOperator(trimmed) && readTypedAmount(trimmed, options.read ?? {}) !== null
 }
 
 // A binary operator: one that follows a digit or a closing parenthesis. A
