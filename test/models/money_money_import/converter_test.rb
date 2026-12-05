@@ -439,6 +439,31 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert(ids.all? { |id| id.to_s.start_with?("mm-") })
   end
 
+  # A rule whose category has no name: the action used to keep the blank source
+  # name, which Sure resolves to no category at all.
+  test "a rule for an unnamed category assigns the category the import creates" do
+    rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
+    rows[:rules] = [
+      { "rowid" => 9, "name" => "", "rules" => '"Shop"', "sort" => 1, "group_name" => "Living" }
+    ]
+    records = MoneyMoneyImport::Converter.new(
+      MoneyMoneyImport::ConverterTest::FakeSource.new(rows)
+    ).records
+    rule = records.find { |record| record["type"] == "Rule" }
+
+    assert_equal "(ohne Kategorie)", rule["data"]["actions"].first["value"]
+  end
+
+  # A wallet is keyed by an email; "user123@example.com" is not an account number,
+  # so the payee/account-name check has to decide whether it is our own account.
+  test "a wallet email is not mistaken for an account number" do
+    converter = @converter
+
+    assert_not converter.send(:account_identifier?, "user123@example.com")
+    assert converter.send(:account_identifier?, "DE75500105175417674467")
+    assert converter.send(:account_identifier?, "111")
+  end
+
   test "a category with no name still gets one Sure will accept" do
     unnamed = @by_type["Category"].find { |r| r["data"]["id"] == "mm-category-3" }
 
