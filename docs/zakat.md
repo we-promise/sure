@@ -221,8 +221,8 @@ with the same `AccountTreatment.weight_for` as a real account.
 - Credit cards and other liabilities owe their whole balance now. A loan
   deducts only the next 12 months' payments under the contemporary profile, and
   the user enters that amount.
-- A payment counts as zakat when it is recorded on the zakat page, or when it
-  is an outflow with the chosen category or tag. Transfers, pending
+- A payment counts as zakat when it is recorded on the zakat page (matching
+  transactions by category or tag was removed). Transfers, pending
   transactions and split parents are excluded.
 - History goes back at most three years and a month. A hawl that started before
   the first recorded balance is seen only if the user enters its start date.
