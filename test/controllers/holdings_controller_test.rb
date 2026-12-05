@@ -271,6 +271,22 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "manual", @holding.cost_basis_source
   end
 
+  # Unlocking the latest row also releases the position's earlier locks, so the
+  # confirmation must say so before the user loses a figure set on another date.
+  test "unlock confirmation says earlier locks on the position are released too" do
+    @holding.update!(cost_basis: 50.0, cost_basis_source: "manual", cost_basis_locked: true)
+
+    { en: /earlier date/, nl: /eerdere datum/ }.each do |locale, earlier_locks|
+      users(:family_admin).update!(locale: locale.to_s)
+
+      get holding_path(@holding)
+
+      button = css_select("form[action='#{unlock_cost_basis_holding_path(@holding)}'] [data-turbo-confirm]").first
+      assert button, "the unlock button carries a confirmation"
+      assert_match earlier_locks, JSON.parse(button["data-turbo-confirm"])["body"]
+    end
+  end
+
   test "reset_security restores the provider security and confirms it" do
     @holding.account.update!(plaid_account: plaid_accounts(:one))
     @holding.update!(security: securities(:msft), provider_security: securities(:aapl), security_locked: true)
