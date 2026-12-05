@@ -529,7 +529,9 @@ class Account::ChartableTest < ActiveSupport::TestCase
     day_one = Date.new(2026, 3, 2)
     account = create_portfolio_account(family: families(:empty))
     account.stubs(:linked?).returns(true)
-    lay_balance account: account, date: day_one, opening: 0, closing: 600, cash_flow: 500, market_flow: 100
+    buy_trade account: account, date: day_one, qty: 5, price: 100
+    holding_snapshot account: account, date: day_one, qty: 5, price: 120, cost_basis: nil
+    lay_balance account: account, date: day_one, opening: 0, closing: 600, cash_flow: 500, market_flow: 100, bought: 500
     lay_balance account: account, date: day_one + 1, opening: 600, closing: 900, cash_flow: 300
     provider_deposit account: account, date: day_one, amount: 500
     deposit account: account, date: day_one + 1, amount: 300
@@ -553,7 +555,7 @@ class Account::ChartableTest < ActiveSupport::TestCase
     account.stubs(:linked?).returns(true)
     account.set_opening_anchor_balance(balance: 1_000, date: day_one)
     account.balances.delete_all
-    lay_balance account: account, date: day_one, opening: 1_000, closing: 1_600, cash_flow: 500, market_flow: 100
+    lay_balance account: account, date: day_one, opening: 1_000, closing: 1_600, cash_flow: 500, market_flow: 100, start_non_cash: 1_000
     lay_balance account: account, date: day_one + 1, opening: 1_600, closing: 1_900, cash_flow: 300
     provider_deposit account: account, date: day_one, amount: 500
     deposit account: account, date: day_one + 1, amount: 300
@@ -579,7 +581,7 @@ class Account::ChartableTest < ActiveSupport::TestCase
     account.stubs(:linked?).returns(true)
     account.set_opening_anchor_balance(balance: 1_000, date: day_one)
     account.balances.delete_all
-    lay_balance account: account, date: day_one, opening: 1_000, closing: 1_000, cash_flow: 500, market_flow: -500
+    lay_balance account: account, date: day_one, opening: 1_000, closing: 1_000, cash_flow: 500, market_flow: -500, start_non_cash: 1_000
     lay_balance account: account, date: day_one + 1, opening: 1_000, closing: 1_300, cash_flow: 300
     provider_deposit account: account, date: day_one, amount: 500
     deposit account: account, date: day_one + 1, amount: 300
@@ -696,7 +698,9 @@ class Account::ChartableTest < ActiveSupport::TestCase
     day_one = Date.new(2026, 3, 2)
     account = create_portfolio_account(family: families(:empty))
     account.stubs(:linked?).returns(true)
-    lay_balance account: account, date: day_one + 2, opening: 0, closing: 600, cash_flow: 500, market_flow: 100
+    buy_trade account: account, date: day_one + 2, qty: 5, price: 100
+    holding_snapshot account: account, date: day_one + 2, qty: 5, price: 120, cost_basis: nil
+    lay_balance account: account, date: day_one + 2, opening: 0, closing: 600, cash_flow: 500, market_flow: 100, bought: 500
     lay_balance account: account, date: day_one + 10, opening: 600, closing: 900, cash_flow: 300
     provider_deposit account: account, date: day_one + 2, amount: 500
     deposit account: account, date: day_one + 10, amount: 300
