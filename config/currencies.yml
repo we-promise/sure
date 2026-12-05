@@ -908,6 +908,20 @@ eth:
   delimiter: ","
   default_format: "%u%n"
   default_precision: 8
+xno:
+  name: Nano
+  priority: 100
+  iso_code: XNO
+  iso_numeric: ""
+  html_code: "&#x04FE;"
+  symbol: "Ӿ"
+  minor_unit: Raw
+  minor_unit_conversion: 1000000000000000000000000000000
+  smallest_denomination: 1
+  separator: "."
+  delimiter: ","
+  default_format: "%u%n"
+  default_precision: 6
 jep:
   name: Jersey Pound
   priority: 100
