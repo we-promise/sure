@@ -320,6 +320,8 @@ fr:
         reserve: "Une réserve maintient un solde cible : il n'y a pas d'échéance à projeter."
         reached: Vous avez atteint l'objectif. Aucune projection nécessaire.
         today_marker: Aujourd'hui
+        target_label: "Objectif · %{amount}"
+        shortfall_label: "Il manque %{amount}"
         tooltip_projected: 'Projeté : %{amount}'
         tooltip_saved: 'Épargné : %{amount}'
         tooltip_target_relation: "%{percent}% de la cible de %{target}"

@@ -162,6 +162,8 @@ it:
         on_track_html: Al tuo ritmo attuale, raggiungerai questo obiettivo intorno al <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: "Grafico di proiezione per %{name}"
         today_marker: Oggi
+        target_label: "Obiettivo · %{amount}"
+        shortfall_label: "Mancano %{amount}"
         tooltip_projected: "Proiettato: %{amount}"
         tooltip_saved: "Risparmiato: %{amount}"
         tooltip_target_relation: "%{percent}%% di %{target} obiettivo"

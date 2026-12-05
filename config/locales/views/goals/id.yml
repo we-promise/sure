@@ -210,6 +210,8 @@ id:
         on_track_html: Pada laju saat ini, Anda akan mencapai target ini sekitar <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: "Grafik proyeksi untuk %{name}"
         today_marker: Hari ini
+        target_label: "Target · %{amount}"
+        shortfall_label: "Kurang %{amount}"
         tooltip_projected: "Diproyeksikan: %{amount}"
         tooltip_saved: "Tersimpan: %{amount}"
         tooltip_target_relation: "%{percent}% dari target %{target}"

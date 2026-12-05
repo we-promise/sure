@@ -294,6 +294,8 @@ de:
         on_track_html: Bei deinem aktuellen Tempo erreichst du dieses Ziel um den <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         reached: Ziel erreicht. Eine Hochrechnung erübrigt sich.
         today_marker: Heute
+        target_label: "Ziel · %{amount}"
+        shortfall_label: "Es fehlen %{amount}"
         tooltip_projected: 'Hochgerechnet: %{amount}'
         tooltip_saved: 'Gespart: %{amount}'
         tooltip_target_relation: "%{percent} % von %{target} Ziel"

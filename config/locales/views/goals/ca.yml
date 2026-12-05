@@ -196,6 +196,8 @@ ca:
         on_track_html: Al ritme actual, assoliràs aquest objectiu cap al <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: Gràfic de projecció de %{name}
         today_marker: Avui
+        target_label: "Objectiu · %{amount}"
+        shortfall_label: "Falten %{amount}"
         tooltip_projected: 'Projectat: %{amount}'
         tooltip_saved: 'Estalviat: %{amount}'
         tooltip_target_relation: '%{percent}% de l''objectiu de %{target}'
