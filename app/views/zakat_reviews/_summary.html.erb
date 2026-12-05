@@ -1,0 +1,35 @@
+<%# locals: (report:, changed:, preview: false) %>
+<% currency = report.review.currency %>
+<% amounts = report.cash_summary %>
+<%= render DS::Card.new(class: "@container min-w-0 gap-3", aria: { labelledby: "zakat-estimate-heading" }, data: { zakat_reveal_target: "panel" }) do %>
+  <div class="grid min-w-0 items-stretch gap-4 @xl:grid-cols-3">
+    <div class="<%= class_names("min-w-0 rounded-lg border p-4", changed ? "border-warning/20 bg-warning/10" : "border-success/20 bg-success/10") %>">
+      <h2 id="zakat-estimate-heading" class="text-sm font-medium text-primary"><%= t(changed ? "zakat.provisional" : (preview ? "zakat.hawl.estimate" : "zakat.total")) %></h2>
+      <p class="<%= class_names("mt-2 text-3xl font-semibold tabular-nums wrap-anywhere privacy-sensitive 2xl:text-4xl", changed ? "text-primary" : "text-success") %>">
+        <bdi dir="ltr"><%= zakat_money(report.calculation.total, currency) %></bdi>
+      </p>
+    </div>
+
+    <dl class="grid min-w-0 grid-cols-2 items-center divide-x divide-subdued @xl:col-span-2">
+      <% amounts.each do |key, amount| %>
+        <div class="min-w-0 px-3 py-2 sm:px-5">
+          <dt class="text-sm font-medium text-secondary"><%= t("zakat.metrics.#{key}") %></dt>
+          <dd class="mt-2 text-lg font-semibold tabular-nums text-primary wrap-anywhere privacy-sensitive sm:text-2xl">
+            <bdi dir="ltr"><%= zakat_money(amount, currency) %></bdi>
+          </dd>
+        </div>
+      <% end %>
+    </dl>
+  </div>
+
+  <dl class="flex flex-wrap gap-x-6 gap-y-2 border-t border-primary pt-3 text-sm">
+    <div class="flex flex-wrap items-baseline gap-x-2">
+      <dt class="text-secondary"><%= t("zakat.metrics.nisab") %></dt>
+      <dd class="font-medium tabular-nums privacy-sensitive"><bdi dir="ltr"><%= zakat_money(report.calculation.gold_threshold, currency) %></bdi></dd>
+    </div>
+    <div class="flex flex-wrap items-baseline gap-x-2">
+      <dt class="text-secondary"><%= t("zakat.metrics.rate") %></dt>
+      <dd class="font-medium tabular-nums"><bdi><%= number_to_percentage(ZakatReview::Calculation::RATE * 100, precision: 1, significant: false) %></bdi></dd>
+    </div>
+  </dl>
+<% end %>

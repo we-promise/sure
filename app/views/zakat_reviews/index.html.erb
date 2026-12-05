@@ -1,16 +1,32 @@
-<section class="mx-auto w-full max-w-3xl space-y-5 p-1">
-  <header class="flex flex-wrap items-center justify-between gap-3">
-    <h1 class="text-2xl font-medium text-primary"><%= t("zakat.title") %></h1>
-    <%= render DS::Link.new(text: t("zakat.start"), href: new_zakat_review_path, variant: :primary, icon: "plus") unless Current.user.guest? %>
+<%= render "workspace" %>
+<section class="mx-auto w-full min-w-0 max-w-5xl space-y-5 pb-8">
+  <header class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/20 bg-success/10 p-4 sm:p-5">
+    <div class="flex items-center gap-3">
+      <%= icon "calculator", color: :success %>
+      <h1 class="text-3xl font-semibold text-primary"><%= t("zakat.title") %></h1>
+    </div>
+    <% unless Current.user.guest? %>
+      <%= render DS::Link.new(text: t("zakat.start"), href: new_zakat_review_path(locale: locale_from_param), variant: :primary, icon: "plus") %>
+    <% end %>
   </header>
-  <p class="text-secondary text-sm"><%= t("zakat.method") %></p>
-  <% if @reviews.empty? %>
-    <%= render DS::Alert.new(message: t("zakat.empty")) %>
-  <% else %>
-    <ul class="divide-y divide-primary rounded-xl bg-container px-4 shadow-border-xs">
-      <% @reviews.each do |review| %>
-        <li class="py-3"><%= link_to t("zakat.dated", date: l(review.assessment_date)), zakat_review_path(review), class: "font-medium text-primary underline" %></li>
+
+  <section class="min-w-0 space-y-3" aria-labelledby="zakat-saved-heading">
+    <h2 id="zakat-saved-heading" class="text-lg font-semibold text-primary"><%= t("zakat.saved_reviews") %></h2>
+    <% if @reviews.empty? %>
+      <%= render DS::Alert.new(message: t("zakat.empty")) %>
+    <% else %>
+      <%= render DS::Table.new(rows: @reviews, inset: true, label: t("zakat.saved_reviews")) do |table| %>
+        <% table.with_column(t("zakat.date"), row_header: true, align: I18n.locale == :ar ? :right : :left) do |review| %>
+          <%= link_to zakat_review_path(review, locale: locale_from_param), class: "text-primary underline decoration-subdued underline-offset-4 hover:decoration-current focus-ring rounded-sm" do %>
+            <%= tag.time l(review.assessment_date, format: :long), datetime: review.assessment_date.iso8601 %>
+          <% end %>
+        <% end %>
+        <% table.with_column(t("zakat.saved_on"), align: I18n.locale == :ar ? :right : :left, class: "text-secondary") do |review| %>
+          <%= tag.time l(review.created_at.to_date), datetime: review.created_at.to_date.iso8601 %>
+        <% end %>
       <% end %>
-    </ul>
-  <% end %>
+    <% end %>
+  </section>
+
+  <%= render "method" %>
 </section>

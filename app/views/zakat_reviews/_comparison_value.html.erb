@@ -1,0 +1,6 @@
+<%# locals: (amount:, currency:, missing:) %>
+<% if amount.nil? %>
+  <span class="text-xs font-normal text-secondary"><%= missing %></span>
+<% else %>
+  <bdi dir="ltr" class="privacy-sensitive"><%= zakat_money(amount, currency) %></bdi>
+<% end %>

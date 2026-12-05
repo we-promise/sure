@@ -1,0 +1,21 @@
+<%# locals: (report:) %>
+<% rows = zakat_comparison_rows(report) %>
+<% currency = report.review.currency %>
+<%= render DS::Card.new(id: "zakat-comparison", class: "min-w-0 scroll-mt-24 gap-4", aria: { labelledby: "zakat-comparison-heading" }) do %>
+  <%= render "section_heading", title: t("zakat.comparison.title"), id: "zakat-comparison-heading", icon_name: "history" %>
+
+  <%= render DS::Table.new(rows: rows, inset: true, label: t("zakat.comparison.title"),
+      class: "max-sm:[&_th]:px-2 max-sm:[&_td]:px-2 max-sm:[&_th]:whitespace-normal",
+      row_class: ->(row) { "bg-container-inset font-semibold" if row[:key] == "estimate" }) do |table| %>
+    <% table.with_column(t("zakat.comparison.measure"), row_header: true, align: I18n.locale == :ar ? :right : :left) do |row| %>
+      <%= t("zakat.metrics.#{row[:key]}") %>
+    <% end %>
+    <% table.with_column(t("zakat.comparison.before"), numeric: true) do |row| %>
+      <%= render "comparison_value", amount: row[:before], currency: currency, missing: t("zakat.comparison.not_saved") %>
+    <% end %>
+    <% table.with_column(t("zakat.comparison.after"), numeric: true) do |row| %>
+      <%= render "comparison_value", amount: row[:after], currency: currency, missing: t("zakat.comparison.unavailable") %>
+    <% end %>
+  <% end %>
+
+<% end %>

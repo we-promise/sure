@@ -1,19 +1,25 @@
 <% if (hawl = report.hawl) %>
   <% currency = report.review.currency %>
-  <section class="min-w-0 space-y-3 rounded-xl bg-container p-4 shadow-border-xs" aria-labelledby="hawl-heading">
-    <h2 id="hawl-heading" class="font-medium text-primary"><%= t("zakat.hawl.title") %></h2>
+  <%= render DS::Card.new(id: "zakat-hawl", class: "min-w-0 scroll-mt-24 gap-4", aria: { labelledby: "hawl-heading" }) do %>
+    <%= render "section_heading", title: t("zakat.hawl.title"), id: "hawl-heading", icon_name: "calendar-clock" %>
     <p class="text-sm text-secondary"><%= t("zakat.hawl.nisab.#{hawl.nisab_status}") %>
       <% if hawl.verified_since %><%= t("zakat.hawl.verified_since", date: l(hawl.verified_since)) %><% end %>
     </p>
     <% if hawl.rows.values.all? { |row| row[:rate] || row[:owned].zero? } %>
       <% totals = %i[owned mature pending unknown].to_h { |status| [status, hawl.rows.values.sum { |row| row[status] * (row[:rate] || 0) }] } %>
-      <dl class="grid gap-3 sm:grid-cols-2">
+      <dl class="grid grid-cols-2 gap-4 border-y border-primary py-4 lg:grid-cols-4">
         <% totals.each do |status, amount| %>
           <div class="min-w-0">
             <dt class="text-sm text-secondary" id="hawl-total-<%= status %>"><%= t("zakat.hawl.status.#{status}") %></dt>
-            <dd class="tabular-nums privacy-sensitive"><bdi><%= zakat_money(amount, currency) %></bdi>
+            <dd class="mt-1 font-semibold tabular-nums wrap-anywhere privacy-sensitive"><bdi><%= zakat_money(amount, currency) %></bdi>
               <% if status != :owned && totals[:owned].positive? %>
-                <meter value="<%= amount.to_f %>" max="<%= totals[:owned].to_f %>" class="block w-full" aria-labelledby="hawl-total-<%= status %>"></meter>
+                <% meter_color = {
+                  mature: "[&::-webkit-meter-optimum-value]:bg-success [&::-moz-meter-bar]:bg-success",
+                  pending: "[&::-webkit-meter-optimum-value]:bg-info [&::-moz-meter-bar]:bg-info",
+                  unknown: "[&::-webkit-meter-optimum-value]:bg-warning [&::-moz-meter-bar]:bg-warning"
+                }.fetch(status) %>
+                <meter value="<%= amount.to_f %>" max="<%= totals[:owned].to_f %>"
+                  class="<%= class_names("mt-2 block w-full", meter_color) %>" aria-labelledby="hawl-total-<%= status %>"></meter>
               <% end %>
             </dd>
           </div>
@@ -43,5 +49,5 @@
     <% end %>
     <% if hawl.fifo_used %><p class="text-sm text-secondary"><%= t("zakat.hawl.fifo_help") %></p><% end %>
     <p class="text-sm text-secondary"><%= t("zakat.hawl.calendar_help") %></p>
-  </section>
+  <% end %>
 <% end %>

@@ -48,6 +48,7 @@ class ZakatReviewsTest < ApplicationSystemTestCase
     visit zakat_review_path(review)
     page.execute_script("document.documentElement.dataset.theme = 'dark'")
     assert_selector "html[dir=rtl][data-theme=dark]"
+    find("#zakat-hawl-details > summary").click
     assert_selector "#hawl-heading", text: I18n.t("zakat.hawl.title", locale: :ar)
     assert evaluate_script("document.querySelector('#hawl-heading').parentElement.scrollWidth <= document.querySelector('#hawl-heading').parentElement.clientWidth")
   end

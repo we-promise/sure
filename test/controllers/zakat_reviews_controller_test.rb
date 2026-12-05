@@ -22,6 +22,9 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
   test "saves a dated review, then reports a correction without changing the saved total" do
     get new_zakat_review_path
     assert_response :success
+    assert_select "#zakat-confirm-heading"
+    assert_select "[data-app-layout-target='leftSidebar']", count: 0
+    assert_select "[data-app-layout-target='rightSidebar']", count: 0
     assert_select "select[name=?]", "accounts[#{@account.id}][kind]"
     assert_select "input[name=?]", "accounts[#{@account.id}][recent]", count: 0
     analyze
@@ -30,8 +33,14 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
     review = ZakatReview.find_by!(user: @user)
     assert_equal 225, review.snapshot.fetch("total").to_d
+    assert_equal 9000, review.snapshot.dig("cash_summary", "cash").to_d
+    assert_equal 9000, review.snapshot.dig("cash_summary", "mature_cash").to_d
     get zakat_review_path(review)
     assert_select "h2", text: I18n.t("zakat.total")
+    assert_select "#zakat-comparison-heading", count: 0
+    get zakat_review_path(review, locale: "ar")
+    assert_select "section[aria-labelledby=zakat-estimate-heading] dd bdi", text: "2.5%"
+    assert_select "#zakat-breakdown table tbody tr", count: 1
     add_transaction(@date - 1, 700, "Backdated expense")
     @balance.update!(start_cash_balance: 8300, balance: 8300)
     get zakat_review_path(review)
@@ -39,7 +48,15 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.headers.fetch("Cache-Control"), "no-store"
     assert_select "meta[name=turbo-cache-control][content=no-cache]"
     assert_select "h2", text: I18n.t("zakat.provisional")
+    assert_select "h2#zakat-comparison-heading", text: I18n.t("zakat.comparison.title")
+    assert_select "section[aria-labelledby=zakat-comparison-heading] table tbody tr", count: 3
+    assert_select "section[aria-labelledby=zakat-comparison-heading] td bdi", text: /8,300/
     assert_equal 225, review.reload.snapshot.fetch("total").to_d
+    assert_equal 9000, review.snapshot.dig("cash_summary", "cash").to_d
+
+    review.update!(snapshot: review.snapshot.except("cash_summary"))
+    get zakat_review_path(review)
+    assert_select "section[aria-labelledby=zakat-comparison-heading] td", text: I18n.t("zakat.comparison.not_saved"), count: 2
   end
 
   test "preserves the hawl of cash transferred into a trading account" do

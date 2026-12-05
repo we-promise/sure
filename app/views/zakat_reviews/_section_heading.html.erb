@@ -1,0 +1,7 @@
+<%# locals: (title:, icon_name:, id:) %>
+<header class="flex items-center gap-2">
+  <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-info/10 text-info" aria-hidden="true">
+    <%= icon icon_name, size: "sm", color: :current %>
+  </span>
+  <h2 id="<%= id %>" class="text-lg font-semibold text-primary"><%= title %></h2>
+</header>
