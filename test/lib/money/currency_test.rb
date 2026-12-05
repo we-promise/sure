@@ -52,4 +52,15 @@ class Money::CurrencyTest < ActiveSupport::TestCase
     expected_step = 1.0 / (10 ** eth.default_precision)
     assert_equal expected_step, eth.step
   end
+
+  test "nano uses raw native scale" do
+    xno = Money::Currency.new(:xno)
+    assert_equal "Nano", xno.name
+    assert_equal "XNO", xno.iso_code
+    assert_equal "Ӿ", xno.symbol
+    assert_equal "Raw", xno.minor_unit
+    assert_equal 10**30, xno.minor_unit_conversion
+    assert_equal 6, xno.default_precision
+    assert_equal 0.000001, xno.step
+  end
 end
