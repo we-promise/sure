@@ -110,14 +110,20 @@ async function offlinePage({ onLine }) {
   };
   const fetch = (url, options) =>
     new Promise((resolve, reject) => {
-      probes.push({
+      const probe = {
         url,
         options,
+        aborted: false,
         answer: (status) => resolve({ status }),
         fail: () => reject(new TypeError("Failed to fetch")),
+      };
+      options?.signal?.addEventListener("abort", () => {
+        probe.aborted = true;
+        reject(new DOMException("Aborted", "AbortError"));
       });
+      probes.push(probe);
     });
-  vm.runInNewContext(script, { window, navigator, setTimeout, fetch });
+  vm.runInNewContext(script, { window, navigator, setTimeout, fetch, AbortController });
 
   const tick = (ms) => {
     const until = clock.now + ms;
@@ -143,7 +149,8 @@ test("the offline page probes the server in the background every 15 seconds", as
   tick(15_000);
   assert.equal(probes.length, 1);
   assert.equal(probes[0].url, "https://sure.example/accounts");
-  assert.deepEqual({ ...probes[0].options }, { cache: "no-store", credentials: "same-origin" });
+  assert.equal(probes[0].options.cache, "no-store");
+  assert.equal(probes[0].options.credentials, "same-origin");
   assert.equal(state.reloads, 0);
 });
 
@@ -162,6 +169,7 @@ test("the offline page stays while the probe gets a gateway error or no answer",
   }
 });
 
+// A probe just got an answer, so the reload finishes well inside a minute.
 test("the offline page reloads once the probe gets the app's own answer", async () => {
   for (const status of [200, 404, 500]) {
     const { probes, state, tick, settle } = await offlinePage({ onLine: true });
@@ -169,19 +177,48 @@ test("the offline page reloads once the probe gets the app's own answer", async 
     probes[0].answer(status);
     await settle();
     assert.equal(state.reloads, 1, `status ${status}`);
-    tick(60_000);
+    tick(59_000);
     assert.equal(probes.length, 1, `status ${status}: no probe while the reload loads`);
     assert.equal(state.reloads, 1, `status ${status}`);
   }
 });
 
+// The user can stop a reload, or the browser can drop it, leaving this page
+// in place with no pageshow to start probing again.
+test("the offline page probes again when a reload has not left it after a minute", async () => {
+  const { probes, tick, settle } = await offlinePage({ onLine: true });
+  tick(15_000);
+  probes[0].answer(200);
+  await settle();
+  tick(59_000);
+  assert.equal(probes.length, 1);
+  tick(15_000);
+  assert.equal(probes.length, 2);
+});
+
 test("the offline page runs one probe at a time", async () => {
+  const { probes, state, tick, fire, settle } = await offlinePage({ onLine: true });
+  tick(15_000);
+  fire("online");
+  assert.equal(probes.length, 1);
+  probes[0].answer(200);
+  await settle();
+  assert.equal(state.reloads, 1);
+});
+
+// A probe that never answers would otherwise block every later one.
+test("the offline page abandons a probe after 10 seconds and probes again", async () => {
   const { probes, state, tick, settle } = await offlinePage({ onLine: true });
   tick(15_000);
-  tick(30_000);
-  assert.equal(probes.length, 1);
+  tick(9_999);
+  assert.equal(probes[0].aborted, false);
+  tick(1);
+  assert.equal(probes[0].aborted, true);
+  await settle();
   assert.equal(state.reloads, 0);
-  probes[0].answer(200);
+  tick(5_000);
+  assert.equal(probes.length, 2);
+  probes[1].answer(200);
   await settle();
   assert.equal(state.reloads, 1);
 });
