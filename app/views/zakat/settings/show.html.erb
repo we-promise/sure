@@ -1,16 +1,16 @@
-<%= render layout: "zakat/frame", locals: { title: t(".title") } do %>
+<%= render layout: "zakat/frame", locals: { title: t("zakat.settings.show.title") } do %>
   <% locale = "en" %>
   <% current = @profile_record.madhab.presence || Zakat::Profile::DEFAULT_MADHAB %>
   <% profile = @profile_record.to_profile %>
 
   <% if @onboarding %>
     <section class="bg-container rounded-xl shadow-border-xs p-5 space-y-2">
-      <h2 class="text-lg font-medium text-primary"><%= t(".welcome.title") %></h2>
-      <p class="text-sm text-secondary max-w-2xl"><%= t(".welcome.body") %></p>
+      <h2 class="text-lg font-medium text-primary"><%= t("zakat.settings.show.welcome.title") %></h2>
+      <p class="text-sm text-secondary max-w-2xl"><%= t("zakat.settings.show.welcome.body") %></p>
       <div class="flex flex-wrap items-center gap-3">
-        <%= render DS::Button.new(text: t(".skip"), variant: :outline, size: :sm,
+        <%= render DS::Button.new(text: t("zakat.settings.show.skip"), variant: :outline, size: :sm,
               href: zakat_settings_path, method: :patch, params: { skip: "1" }) %>
-        <span class="text-xs text-secondary"><%= t(".skip_help") %></span>
+        <span class="text-xs text-secondary"><%= t("zakat.settings.show.skip_help") %></span>
       </div>
     </section>
   <% end %>
@@ -18,21 +18,21 @@
   <%= styled_form_with model: @profile_record, url: zakat_settings_path, method: :patch, class: "space-y-5" do |f| %>
     <section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3">
       <div>
-        <h2 class="text-base font-semibold text-primary"><%= t(".madhab.title") %></h2>
-        <p class="text-xs text-secondary"><%= t(".madhab.help") %></p>
+        <h2 class="text-base font-semibold text-primary"><%= t("zakat.settings.show.madhab.title") %></h2>
+        <p class="text-xs text-secondary"><%= t("zakat.settings.show.madhab.help") %></p>
         <% if @profile_record.persisted? && @profile_record.overrides.any? %>
-          <p class="text-xs text-secondary mt-1"><%= t(".madhab_change_note") %></p>
+          <p class="text-xs text-secondary mt-1"><%= t("zakat.settings.show.madhab_change_note") %></p>
         <% end %>
       </div>
       <fieldset class="grid grid-cols-1 @2xl:grid-cols-3 @5xl:grid-cols-5 gap-3">
-        <legend class="sr-only"><%= t(".madhab.title") %></legend>
+        <legend class="sr-only"><%= t("zakat.settings.show.madhab.title") %></legend>
         <% @rulebook.madhabs.each do |madhab| %>
           <label class="bg-surface-inset rounded-lg p-4 cursor-pointer space-y-1 border border-transparent has-[:checked]:border-primary block">
             <span class="flex items-center gap-2">
               <%= f.radio_button :madhab, madhab, checked: current == madhab %>
               <span class="font-medium text-primary"><%= @rulebook.madhab_label(madhab, locale) %></span>
             </span>
-            <span class="block text-xs text-secondary"><%= t(".madhab.descriptions.#{madhab}") %></span>
+            <span class="block text-xs text-secondary"><%= t("zakat.settings.show.madhab.descriptions.#{madhab}") %></span>
           </label>
         <% end %>
       </fieldset>
@@ -40,15 +40,15 @@
 
     <section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3">
       <div>
-        <h2 class="text-base font-semibold text-primary"><%= t(".overrides.title") %></h2>
-        <p class="text-xs text-secondary"><%= t(".overrides.help") %></p>
+        <h2 class="text-base font-semibold text-primary"><%= t("zakat.settings.show.overrides.title") %></h2>
+        <p class="text-xs text-secondary"><%= t("zakat.settings.show.overrides.help") %></p>
       </div>
       <div class="grid grid-cols-1 @3xl:grid-cols-2 gap-3">
         <%= f.fields_for :overrides do |o| %>
           <% @rulebook.contested_topics.each do |topic| %>
             <%= o.select topic,
                   @rulebook.options_for(topic).map { |option| [ "#{@rulebook.rule_for(topic, option).title(locale)} (#{@rulebook.rule_for(topic, option).id})", option ] },
-                  { label: @rulebook.topic_label(topic, locale), selected: @profile_record.overrides[topic], include_blank: t(".overrides.follow", value: profile.with_madhab(current).rule_for(topic).title(locale)) } %>
+                  { label: @rulebook.topic_label(topic, locale), selected: @profile_record.overrides[topic], include_blank: t("zakat.settings.show.overrides.follow", value: profile.with_madhab(current).rule_for(topic).title(locale)) } %>
           <% end %>
         <% end %>
       </div>
@@ -56,13 +56,13 @@
 
     <section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3">
       <div>
-        <h2 class="text-base font-semibold text-primary"><%= t(".params.title") %></h2>
-        <p class="text-xs text-secondary"><%= t(".params.help") %></p>
+        <h2 class="text-base font-semibold text-primary"><%= t("zakat.settings.show.params.title") %></h2>
+        <p class="text-xs text-secondary"><%= t("zakat.settings.show.params.help") %></p>
       </div>
       <div class="grid grid-cols-1 @2xl:grid-cols-2 @5xl:grid-cols-4 gap-3">
         <%= f.fields_for :param_overrides do |p| %>
           <% Zakat::Profile::NUMERIC_PARAMS.each do |param| %>
-            <%= p.number_field param, label: t(".params.labels.#{param}"), step: "0.01", min: 0, value: @profile_record.param_overrides[param],
+            <%= p.number_field param, label: t("zakat.settings.show.params.labels.#{param}"), step: "0.01", min: 0, value: @profile_record.param_overrides[param],
                   placeholder: Zakat::Profile.new(madhab: current).param(param).to_s("F") %>
           <% end %>
         <% end %>
@@ -71,27 +71,27 @@
 
     <section class="bg-container rounded-xl shadow-border-xs p-5 space-y-3" id="payments">
       <div>
-        <h2 class="text-base font-semibold text-primary"><%= t(".tracking.title") %></h2>
-        <p class="text-xs text-secondary"><%= t(".tracking.help") %></p>
+        <h2 class="text-base font-semibold text-primary"><%= t("zakat.settings.show.tracking.title") %></h2>
+        <p class="text-xs text-secondary"><%= t("zakat.settings.show.tracking.help") %></p>
       </div>
       <div class="grid grid-cols-1 @2xl:grid-cols-3 gap-3">
-        <%= f.collection_select :payment_category_id, @categories, :id, :name, { label: t(".tracking.category"), include_blank: t(".tracking.none") } %>
-        <%= f.collection_select :payment_tag_id, @tags, :id, :name, { label: t(".tracking.tag"), include_blank: t(".tracking.none") } %>
-        <%= f.date_field :hawl_start_override, label: t(".tracking.hawl_start"), max: Date.current, help_text: t(".tracking.hawl_start_help") %>
+        <%= f.collection_select :payment_category_id, @categories, :id, :name, { label: t("zakat.settings.show.tracking.category"), include_blank: t("zakat.settings.show.tracking.none") } %>
+        <%= f.collection_select :payment_tag_id, @tags, :id, :name, { label: t("zakat.settings.show.tracking.tag"), include_blank: t("zakat.settings.show.tracking.none") } %>
+        <%= f.date_field :hawl_start_override, label: t("zakat.settings.show.tracking.hawl_start"), max: Date.current, help_text: t("zakat.settings.show.tracking.hawl_start_help") %>
       </div>
     </section>
 
     <%= hidden_field_tag :explicit_choice, "1" %>
     <div class="flex justify-end">
-      <div class="w-full @xl:w-64"><%= f.submit t(".save") %></div>
+      <div class="w-full @xl:w-64"><%= f.submit t("zakat.settings.show.save") %></div>
     </div>
   <% end %>
 
   <% if @profile_record.persisted? && (@profile_record.overrides.any? || @profile_record.param_overrides.any?) %>
     <div class="flex justify-end">
-      <%= render DS::Button.new(text: t(".reset_overrides"), variant: :outline_destructive, size: :sm,
+      <%= render DS::Button.new(text: t("zakat.settings.show.reset_overrides"), variant: :outline_destructive, size: :sm,
             href: zakat_settings_path, method: :patch, params: { reset_overrides: "1" },
-            confirm: t(".reset_overrides_confirm")) %>
+            confirm: t("zakat.settings.show.reset_overrides_confirm")) %>
     </div>
   <% end %>
 <% end %>

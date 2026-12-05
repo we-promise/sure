@@ -1,12 +1,12 @@
-<%= render layout: "zakat/frame", locals: { title: t(".title") } do %>
+<%= render layout: "zakat/frame", locals: { title: t("zakat.rules.title") } do %>
   <% profile = ZakatProfile.find_by(user: Current.user)&.to_profile || Zakat::Profile.new(madhab: Zakat::Profile::DEFAULT_MADHAB) %>
   <% locale = "en" %>
   <section class="bg-container rounded-xl shadow-border-xs p-5 space-y-2">
-    <p class="text-sm text-primary max-w-3xl"><%= t(".intro") %></p>
-    <p class="text-xs text-secondary"><%= t(".count", rules: @rulebook.rules.size, topics: @rulebook.topic_keys.size, sources: @rulebook.sources.size) %></p>
+    <p class="text-sm text-primary max-w-3xl"><%= t("zakat.rules.intro") %></p>
+    <p class="text-xs text-secondary"><%= t("zakat.rules.count", rules: @rulebook.rules.size, topics: @rulebook.topic_keys.size, sources: @rulebook.sources.size) %></p>
   </section>
 
-  <nav class="flex flex-wrap gap-2" aria-label="<%= t(".topics") %>">
+  <nav class="flex flex-wrap gap-2" aria-label="<%= t("zakat.rules.topics") %>">
     <% @rulebook.topic_keys.each do |topic| %>
       <%= link_to @rulebook.topic_label(topic, locale), "#topic-#{topic}", class: "inline-flex items-center gap-1 rounded-full border border-secondary px-2.5 py-1 text-secondary hover:text-primary text-xs" %>
     <% end %>
@@ -18,7 +18,7 @@
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h2 class="text-base font-semibold text-primary"><%= @rulebook.topic_label(topic, locale) %></h2>
           <% if @rulebook.contested_topics.include?(topic) %>
-            <%= render DS::Pill.new(label: t(".contested"), tone: :warning, marker: false, size: :sm) %>
+            <%= render DS::Pill.new(label: t("zakat.rules.contested"), tone: :warning, marker: false, size: :sm) %>
           <% end %>
         </div>
         <div class="grid grid-cols-1 @3xl:grid-cols-2 gap-3">
@@ -28,14 +28,14 @@
             <article id="rule-<%= rule.id %>" class="bg-surface-inset rounded-lg p-4 space-y-2 scroll-mt-6 <%= "ring-2 ring-warning/50" if chosen %>">
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-mono text-xs text-secondary"><%= rule.id %></span>
-                <% if chosen %><%= render DS::Pill.new(label: t(".applied"), tone: :warning, marker: false, size: :sm) %><% end %>
-                <% unless rule.verified? %><%= render DS::Pill.new(label: t(".unverified"), tone: :neutral, marker: false, size: :sm) %><% end %>
+                <% if chosen %><%= render DS::Pill.new(label: t("zakat.rules.applied"), tone: :warning, marker: false, size: :sm) %><% end %>
+                <% unless rule.verified? %><%= render DS::Pill.new(label: t("zakat.rules.unverified"), tone: :neutral, marker: false, size: :sm) %><% end %>
               </div>
               <h3 class="font-medium text-primary"><%= rule.title(locale) %></h3>
               <p class="text-sm text-secondary"><%= rule.ruling(locale) %></p>
               <% if rule.held_by.any? %>
                 <p class="text-xs text-secondary">
-                  <span class="font-medium"><%= t(".held_by") %></span>
+                  <span class="font-medium"><%= t("zakat.rules.held_by") %></span>
                   <%= rule.held_by.map { |holder| @rulebook.profiles.key?(holder) ? @rulebook.madhab_label(holder, locale) : holder }.to_sentence %>
                 </p>
               <% end %>
