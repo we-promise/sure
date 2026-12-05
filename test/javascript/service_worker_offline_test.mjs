@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import vm from "node:vm";
+
+const source = await readFile(
+  new URL("../../app/views/pwa/service-worker.js", import.meta.url),
+  "utf8",
+);
+
+const OFFLINE_PAGE = { offline: true };
+
+// Loads the worker with a network that answers `network` and a cache that
+// holds the offline page unless `cached` is false.
+function worker({ network, cached = true }) {
+  const handlers = new Map();
+  const self = {
+    location: { origin: "https://sure.example" },
+    addEventListener: (name, handler) => handlers.set(name, handler),
+  };
+  const caches = {
+    match: async (request) => (cached && request === "/offline.html" ? OFFLINE_PAGE : undefined),
+  };
+  const fetch = async () => {
+    if (network instanceof Error) throw network;
+    return network;
+  };
+  vm.runInNewContext(source, { self, URL, caches, fetch, navigator: { onLine: true } });
+  return handlers;
+}
+
+// Returns what the worker answers with, or undefined when it lets the
+// browser handle the request itself.
+async function respond(handlers, { mode = "navigate", url = "https://sure.example/accounts" } = {}) {
+  let answer;
+  handlers.get("fetch")({ request: { mode, url }, respondWith: (promise) => { answer = promise; } });
+  return answer && (await answer);
+}
+
+test("a navigation the gateway cannot serve shows the offline page", async () => {
+  for (const status of [502, 503, 504]) {
+    const handlers = worker({ network: { status } });
+    assert.equal(await respond(handlers), OFFLINE_PAGE, `status ${status}`);
+  }
+});
+
+test("a navigation that fails on the network still shows the offline page", async () => {
+  const handlers = worker({ network: new TypeError("Failed to fetch") });
+  assert.equal(await respond(handlers), OFFLINE_PAGE);
+});
+
+test("the app's own responses, error pages included, pass through", async () => {
+  for (const status of [200, 404, 422, 500, 501, 505]) {
+    const response = { status };
+    const handlers = worker({ network: response });
+    assert.equal(await respond(handlers), response, `status ${status}`);
+  }
+});
+
+test("a gateway error passes through when the offline page is not cached", async () => {
+  const response = { status: 503 };
+  const handlers = worker({ network: response, cached: false });
+  assert.equal(await respond(handlers), response);
+});
+
+test("non-navigation requests are left to the browser", async () => {
+  const handlers = worker({ network: { status: 503 } });
+  assert.equal(await respond(handlers, { mode: "cors", url: "https://sure.example/accounts.json" }), undefined);
+});

@@ -3,6 +3,9 @@ const OFFLINE_ASSETS = [
   '/offline.html',
   '/logo-offline.svg'
 ];
+// A proxy in front of the app answers these while it is down or restarting.
+// An installed app has no browser controls to retry from that proxy's page.
+const GATEWAY_ERROR_STATUSES = [502, 503, 504];
 
 // Install event - cache the offline page and assets
 self.addEventListener('install', (event) => {
@@ -33,12 +36,17 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Fetch event - serve offline page when network fails
+// Fetch event - serve offline page when the network or a gateway fails
 self.addEventListener('fetch', (event) => {
   // Handle navigation requests (page loads)
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch((error) => {
+      fetch(event.request).then((response) => {
+        if (GATEWAY_ERROR_STATUSES.includes(response.status)) {
+          return caches.match('/offline.html').then((offline) => offline || response);
+        }
+        return response;
+      }).catch((error) => {
         // Only show offline page for network errors
         if (error.name === 'TypeError' || !navigator.onLine) {
           return caches.match('/offline.html');
