@@ -91,7 +91,7 @@ class Purchase < ApplicationRecord
       end
     return [] unless allowed
 
-    (receipt_scan ? receipt_scan.files : receipt_files).attachments.includes(:blob).to_a
+    receipt_scan ? Array(receipt_scan.file_attachment) : receipt_files.attachments.includes(:blob).to_a
   end
 
   # One of this purchase's amounts as Money, or nil when there's no amount or its currency is one

@@ -209,7 +209,8 @@ class ReceiptScan::Processor
       metadata = {
         "endpoint" => @route&.model&.endpoint&.name,
         "model" => @route&.model&.name,
-        "prompt" => @route&.prompt.presence || Ai::Generations::ExtractReceipt.prompt_key,
+        "prompt" => @route&.prompt.presence || Ai::Generations::ScanReceipt.prompt_key,
+        "read_with" => @generation&.outcome&.way&.to_s,
         "extracted_at" => Time.current.iso8601,
         "raw_output" => extraction.to_h.as_json,
         "validation" => problems

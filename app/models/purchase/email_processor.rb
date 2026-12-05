@@ -12,7 +12,7 @@ class Purchase::EmailProcessor
   ai_feature :extract_purchase
 
   # Failures that the attachments may have caused: the email is read once more from its text.
-  TEXT_ONLY_RETRY = [ Ai::Error::Refused, Ai::Error::InvalidOutput, Ai::Error::ContextTooLong, Pdf::PageImages::Error ].freeze
+  TEXT_ONLY_RETRY = [ Ai::Error::Refused, Ai::Error::InvalidOutput, Ai::Error::ContextTooLong, DocumentFile::Error ].freeze
 
   # By id alone: a family transfer moves the purchase while it waits, and it is read in its new
   # family rather than left processing. The run's ids are the purchases the mailbox queued.

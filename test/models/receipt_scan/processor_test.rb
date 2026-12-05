@@ -699,7 +699,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal @date, purchase.ordered_on
     assert_equal "gpt-4.1-mini", purchase.ai_metadata["model"]
     assert_equal "openai", purchase.ai_metadata["endpoint"]
-    assert_equal "extract_receipt", purchase.ai_metadata["prompt"]
+    assert_equal "scan_receipt", purchase.ai_metadata["prompt"]
     assert_equal "Corner Grocer", purchase.ai_metadata.dig("raw_output", "merchant")
   end
 
