@@ -104,6 +104,22 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_equal @import.complete? || @import.failed? || @import.revert_failed?, import_data["status_detail"]["terminal"]
   end
 
+  test "lists a cancelled import by status and reports it as terminal" do
+    cancelled = @family.imports.create!(
+      type: "TransactionImport",
+      status: "cancelled",
+      raw_file_str: "date,amount,name\n01/01/2024,10.00,Cancelled"
+    )
+
+    get api_v1_imports_url(status: "cancelled"), headers: api_headers(@api_key)
+
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal [ cancelled.id ], json["data"].map { _1["id"] }
+    assert_equal "cancelled", json["data"].first["status"]
+    assert json["data"].first["status_detail"]["terminal"]
+  end
+
   test "filters imports by status and type" do
     get api_v1_imports_url, params: { status: "complete", type: "PdfImport" }, headers: api_headers(@api_key)
 
@@ -1451,6 +1467,34 @@ class Api::V1::ImportsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     json_response = JSON.parse(response.body)
     assert_equal "importing", json_response["data"]["status"]
+  end
+
+  test "returns the saved import when auto-publish cannot be enqueued" do
+    csv_content = "date,amount,name\n2023-01-01,-10.00,Test Transaction"
+    ImportJob.stubs(:perform_later).raises(StandardError, "queue offline")
+
+    assert_difference("Import.count") do
+      post api_v1_imports_url,
+           params: {
+             raw_file_content: csv_content,
+             date_col_label: "date",
+             amount_col_label: "amount",
+             name_col_label: "name",
+             account_id: @account.id,
+             date_format: "%Y-%m-%d",
+             publish: "true"
+           },
+           headers: api_headers(@api_key)
+    end
+
+    assert_response :internal_server_error
+    json_response = JSON.parse(response.body)
+    assert_equal "publish_failed", json_response["error"]
+    assert_match(/could not be queued/, json_response["message"])
+
+    import = Import.find(json_response["import_id"])
+    assert_equal 1, import.rows.count, "the saved rows are still available on retry"
+    assert_equal "pending", import.status
   end
 
   test "publish accepts a JSON boolean and 1 as true" do
