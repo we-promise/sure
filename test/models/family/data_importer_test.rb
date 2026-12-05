@@ -2369,6 +2369,43 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "standard", transfer.outflow_transaction.reload.kind
   end
 
+  test "imports the kinds a pending match's legs had before the match, so rejecting restores them" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "checking", name: "Checking", balance: "1000", currency: "USD", accountable_type: "Depository" } },
+      { type: "Account", data: { id: "savings", name: "Savings", balance: "2500", currency: "USD", accountable_type: "Depository" } },
+      { type: "Transaction", data: { id: "pending-outflow", account_id: "checking", date: "2024-01-15", amount: "100.00", name: "Pending outflow", currency: "USD", kind: "funds_movement" } },
+      { type: "Transaction", data: { id: "pending-inflow", account_id: "savings", date: "2024-01-15", amount: "-100.00", name: "Pending inflow", currency: "USD", kind: "funds_movement" } },
+      { type: "Transfer", data: { id: "transfer-1", inflow_transaction_id: "pending-inflow", outflow_transaction_id: "pending-outflow", status: "pending", match_kinds_applied: true, kinds_before_match: { inflow: "standard", outflow: "cc_payment" } } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    transfer = Transfer.joins(inflow_transaction: :entry).find_by!(entries: { name: "Pending inflow" })
+    assert_equal({ "inflow" => "standard", "outflow" => "cc_payment" }, transfer.kinds_before_match)
+
+    transfer.reject!
+
+    assert_equal "standard", transfer.inflow_transaction.reload.kind
+    assert_equal "cc_payment", transfer.outflow_transaction.reload.kind
+  end
+
+  test "gives a pending match exported by a family that confirms matches first its kinds" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "checking", name: "Checking", balance: "1000", currency: "USD", accountable_type: "Depository" } },
+      { type: "Account", data: { id: "savings", name: "Savings", balance: "2500", currency: "USD", accountable_type: "Depository" } },
+      { type: "Transaction", data: { id: "pending-outflow", account_id: "checking", date: "2024-01-15", amount: "100.00", name: "Pending outflow", currency: "USD", kind: "standard" } },
+      { type: "Transaction", data: { id: "pending-inflow", account_id: "savings", date: "2024-01-15", amount: "-100.00", name: "Pending inflow", currency: "USD", kind: "standard" } },
+      { type: "Transfer", data: { id: "transfer-1", inflow_transaction_id: "pending-inflow", outflow_transaction_id: "pending-outflow", status: "pending", match_kinds_applied: false } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    transfer = Transfer.joins(inflow_transaction: :entry).find_by!(entries: { name: "Pending inflow" })
+    assert transfer.match_kinds_applied?
+    assert_equal "funds_movement", transfer.inflow_transaction.reload.kind
+    assert_equal "funds_movement", transfer.outflow_transaction.reload.kind
+  end
+
   test "clears the match flag of an existing pending transfer the export says the match did not set" do
     transfer_data = { id: "transfer-1", inflow_transaction_id: "pending-inflow", outflow_transaction_id: "pending-outflow", status: "pending" }
     ndjson = build_ndjson([

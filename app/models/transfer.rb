@@ -8,6 +8,9 @@ class Transfer < ApplicationRecord
 
   enum :status, { pending: "pending", confirmed: "confirmed" }
 
+  # Transfers whose legs carry the transfer kinds, as #kinds_applied? decides.
+  scope :with_kinds_applied, -> { confirmed.or(pending.where(match_kinds_applied: true)) }
+
   validates :inflow_transaction_id, uniqueness: true
   validates :outflow_transaction_id, uniqueness: true
 
@@ -255,7 +258,11 @@ class Transfer < ApplicationRecord
   # account (matching Transfer::Creator), the inflow funds_movement, and an
   # uncategorized contribution into an investment account the Investment
   # Contributions category. A pending transfer records that the match set
-  # them, so unlinking it later takes them off again.
+  # them, and the kinds the legs had before (a provider marks many card
+  # payments cc_payment), so unlinking it later gives each leg its own kind
+  # back. Both are written without validations: a pending match whose leg
+  # dates were edited apart since it was created must still take or lose its
+  # kinds.
   def apply_kinds!
     outflow_kind = Transfer.kind_for_account(to_account, from_account: from_account)
     outflow_attrs = { kind: outflow_kind }
@@ -265,10 +272,13 @@ class Transfer < ApplicationRecord
       outflow_attrs[:category] = category if category.present?
     end
 
+    record_match = pending? && !match_kinds_applied?
+    kinds_before = { "inflow" => inflow_transaction.kind, "outflow" => outflow_transaction.kind }
+
     Transfer.transaction do
       inflow_transaction.update!(kind: "funds_movement")
       outflow_transaction.update!(outflow_attrs)
-      update!(match_kinds_applied: true) if pending? && !match_kinds_applied?
+      update_columns(match_kinds_applied: true, kinds_before_match: kinds_before) if record_match
     end
 
     # The legs just stopped being ordinary transactions, so a bill suggestion
@@ -296,14 +306,23 @@ class Transfer < ApplicationRecord
     [ inflow_transaction, outflow_transaction ].all? { |transaction| transaction.kind == "standard" }
   end
 
+  # Whether switching the setting or restoring kinds may give a pending
+  # transfer the match's kinds: both legs are still standard, as a match the
+  # user must confirm first leaves them, and neither kind is locked. A pending
+  # transfer with kinds of its own predates the match and keeps them.
+  def match_may_apply_kinds?
+    standard_legs? && match_may_set_kinds?
+  end
+
   # The inverse of #apply_kinds! for a pending match whose family starts
-  # confirming matches first: legs with a transfer kind go back to standard.
+  # confirming matches first: legs with a transfer kind go back to the kind
+  # they had before the match.
   def reset_kinds!
     Transfer.transaction do
       [ inflow_transaction, outflow_transaction ].each do |transaction|
-        transaction.update!(standard_kind_attributes(transaction)) if transaction.transfer?
+        transaction.update!(match_reset_attributes(transaction)) if transaction.transfer?
       end
-      update!(match_kinds_applied: false)
+      update_columns(match_kinds_applied: false, kinds_before_match: nil)
     end
   end
 
@@ -351,13 +370,23 @@ class Transfer < ApplicationRecord
 
     # The standard kind for a leg, and no Investment Contributions category
     # where #apply_kinds! gave it one; any other category stays.
-    def standard_kind_attributes(transaction)
-      attrs = { kind: "standard" }
-      if transaction.kind == "investment_contribution" && transaction.category &&
+    # What a leg goes back to when the kinds the match gave it come off: the
+    # kind it had before the match (standard when unknown), without the
+    # Investment Contributions category the match gave a contribution.
+    def match_reset_attributes(transaction)
+      kind = kind_before_match(transaction)
+      attrs = { kind: kind }
+      if transaction.kind == "investment_contribution" && kind != "investment_contribution" && transaction.category &&
           Category.all_investment_contributions_names.include?(transaction.category.name)
         attrs[:category] = nil
       end
       attrs
+    end
+
+    def kind_before_match(transaction)
+      role = transaction.id == inflow_transaction_id ? "inflow" : "outflow"
+      kind = kinds_before_match.is_a?(Hash) ? kinds_before_match[role] : nil
+      Transaction.kinds.key?(kind) ? kind : "standard"
     end
 
     # Gives each surviving transaction back its standalone state. When the
@@ -373,7 +402,7 @@ class Transfer < ApplicationRecord
           # A pending transfer whose kinds the match did not set (see
           # #kinds_applied?) leaves them alone: they predate the match.
           if transaction.transfer? && kinds_applied?
-            transaction.update!(match_kinds_applied? ? standard_kind_attributes(transaction) : { kind: "standard" })
+            transaction.update!(match_kinds_applied? ? match_reset_attributes(transaction) : { kind: "standard" })
             # A kind locked by update_investment_contribution! belonged to this transfer.
             transaction.unlock_attr!(:kind) if transaction.locked?(:kind)
           end

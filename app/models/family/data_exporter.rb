@@ -475,6 +475,7 @@ class Family::DataExporter
             notes: transfer.notes,
             investment_contribution: transfer.investment_contribution_choice,
             match_kinds_applied: transfer.match_kinds_applied,
+            kinds_before_match: transfer.kinds_before_match,
             created_at: transfer.created_at,
             updated_at: transfer.updated_at
           }

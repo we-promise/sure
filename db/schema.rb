@@ -2994,6 +2994,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_100200) do
     t.decimal "amount", precision: 19, scale: 4, default: "0.0", null: false
     t.datetime "created_at", null: false
     t.uuid "inflow_transaction_id", null: false
+    t.jsonb "kinds_before_match"
     t.boolean "match_kinds_applied", default: false, null: false
     t.text "notes"
     t.uuid "outflow_transaction_id", null: false

@@ -1,7 +1,7 @@
 <%# locals: (id:, param:, label:, description:, checked:, submit_value:) %>
 <%= render DS::Card.new do %>
-  <div class="flex items-center justify-between">
-    <div>
+  <div class="flex items-center justify-between gap-x-4">
+    <div class="min-w-0">
       <p class="text-sm font-medium text-primary"><%= label %></p>
       <p class="text-xs text-secondary"><%= description %></p>
       <% unless Current.user.admin? %>
@@ -17,7 +17,8 @@
     ) %>
     <% if Current.user.admin? %>
       <%= form_with url: update_settings_auto_matches_path, method: :patch, data: { turbo_frame: "_top", controller: "auto-submit-form" } do |f| %>
-        <%= f.hidden_field param, value: submit_value %>
+        <%# id: nil keeps the toggle's label pointing at the toggle, not at this field. %>
+        <%= f.hidden_field param, value: submit_value, id: nil %>
         <%= toggle %>
       <% end %>
     <% else %>
