@@ -44,8 +44,11 @@ es:
         balance_carried_label: Saldo aplazado
         charges: Cargos
         estimated_interest_label: Intereses estimados
+        interest_if_not_paid_by: "%{amount} si no se paga por completo a más tardar el %{date}"
+        interest_not_paid_by: "%{amount}, no pagado por completo a más tardar el %{date}"
+        interest_if_not_paid: "%{amount} si el extracto no se paga por completo"
+        interest_residual: "%{amount}, intereses residuales de un extracto anterior no pagado por completo"
         monthly_rate_label: Tipo mensual
-        per_month: "%{amount}/mes"
         closes_on: El próximo extracto cierra el %{date}
         credit_toward_next: Crédito para el próximo extracto
         due_on: Vence el %{date}
