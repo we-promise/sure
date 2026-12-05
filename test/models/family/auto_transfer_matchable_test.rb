@@ -128,6 +128,21 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert_not Transfer.exists?(inflow_transaction_id: far_inflow.entryable_id)
   end
 
+  test "matching from a date matches in full when a chain is too long to follow" do
+    on_or_after = 6.days.ago.to_date
+    new_outflow = create_transaction(date: on_or_after, account: @depository, amount: 500)
+    close_inflow = create_transaction(date: on_or_after - 3, account: @credit_card, amount: -500)
+    old_outflow = create_transaction(date: on_or_after - 5, account: @depository, amount: 500)
+    old_inflow = create_transaction(date: on_or_after - 5, account: @credit_card, amount: -500)
+
+    with_window_max_steps(1) do
+      @family.auto_match_transfers!(account: @depository, on_or_after: on_or_after)
+    end
+
+    assert Transfer.exists?(inflow_transaction_id: close_inflow.entryable_id, outflow_transaction_id: new_outflow.entryable_id)
+    assert Transfer.exists?(inflow_transaction_id: old_inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id), "the full match also takes the older pair"
+  end
+
   # A full match pairs the inflow with the closer older outflow first, so a
   # match from a date must not pair it with the newer outflow instead.
   test "matching from a date leaves a leg to a closer exact pair before the date" do
@@ -1864,6 +1879,16 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
       guess = Transfer.find_by!(inflow_transaction_id: coincidental_inflow.entryable_id, outflow_transaction_id: outflow.entryable_id)
       assert guess.pending?
       [ outflow, guess ]
+    end
+
+    def with_window_max_steps(steps)
+      original = Family::AutoTransferMatchable::AUTO_MATCH_WINDOW_MAX_STEPS
+      Family::AutoTransferMatchable.send(:remove_const, :AUTO_MATCH_WINDOW_MAX_STEPS)
+      Family::AutoTransferMatchable.const_set(:AUTO_MATCH_WINDOW_MAX_STEPS, steps)
+      yield
+    ensure
+      Family::AutoTransferMatchable.send(:remove_const, :AUTO_MATCH_WINDOW_MAX_STEPS)
+      Family::AutoTransferMatchable.const_set(:AUTO_MATCH_WINDOW_MAX_STEPS, original)
     end
 
     # Whether the automatic path's candidate query offers this exact pair.

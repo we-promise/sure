@@ -29,6 +29,10 @@ module Family::AutoTransferMatchable
   AUTO_MATCH_RETRY_WAIT = 1.minute
   AUTO_MATCH_RETRY_GUARD_TTL = 50.seconds
 
+  # A match from a date follows chains of shared legs this many steps out
+  # (one query each) before it matches the whole history instead.
+  AUTO_MATCH_WINDOW_MAX_STEPS = 5
+
   # Read at call time rather than frozen into a constant at boot, so a bad value falls back
   # instead of raising inside every sync: Family::Syncer and Account::Syncer both call
   # auto_match_transfers! without a tolerance of their own.
@@ -184,6 +188,11 @@ module Family::AutoTransferMatchable
       if on_or_after
         window_pairs = candidates.map { |candidate| transfer_match_legs(candidate) }.to_set
         candidates = transfer_match_candidates_around(candidates, match_options)
+        # A chain too long to follow is matched in full instead.
+        unless candidates
+          window_pairs = nil
+          candidates = transfer_match_candidates(**match_options).to_a
+        end
       end
 
       candidates.each do |match|
@@ -245,18 +254,20 @@ module Family::AutoTransferMatchable
     # pair), and a full match would take it first. Whether it does depends in
     # turn on the pairs sharing its other leg, so this follows shared legs
     # until no new leg turns up and returns every pair reached, the window's
-    # own included, in the order a full match takes them.
+    # own included, in the order a full match takes them. Each step is one
+    # query, so after AUTO_MATCH_WINDOW_MAX_STEPS it gives up and returns nil.
     def transfer_match_candidates_around(candidates, match_options)
       leg_ids = candidates.flat_map { |candidate| transfer_match_legs(candidate) }.to_set
       return candidates if leg_ids.empty?
 
-      loop do
+      AUTO_MATCH_WINDOW_MAX_STEPS.times do
         candidates = transfer_match_candidates(**match_options, transaction_ids: leg_ids.to_a).to_a
         reached = leg_ids | candidates.flat_map { |candidate| transfer_match_legs(candidate) }
         return candidates if reached.size == leg_ids.size
 
         leg_ids = reached
       end
+      nil
     end
 
     def transfer_match_legs(candidate)
