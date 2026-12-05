@@ -1,0 +1,66 @@
+# Render blueprint for Sure with the zakat feature (free plans).
+#
+# One web service runs the app and, beside it, a Sidekiq worker (free plans
+# have no separate background worker). Postgres and Redis (Key Value) are
+# free instances. Secrets marked `sync: false` are asked for when the
+# blueprint is created in the Render dashboard; they are never stored here.
+#
+# After the first deploy, for "Sign in with Google" add
+#   https://<your-service>.onrender.com/auth/google_oauth2/callback
+# as an authorized redirect URI of the Google OAuth client.
+databases:
+  - name: sure-db
+    plan: free
+    databaseName: sure_production
+    user: sure
+
+services:
+  - type: keyvalue
+    name: sure-redis
+    plan: free
+    maxmemoryPolicy: noeviction # Sidekiq must not lose jobs
+    ipAllowList: [] # reachable only from services in this account
+
+  - type: web
+    name: sure-zakat
+    runtime: docker
+    plan: free
+    repo: https://github.com/mahmoudazeezeh/sure
+    branch: feature/zakat
+    dockerfilePath: ./Dockerfile
+    dockerCommand: bash -c "./bin/rails db:prepare && (bundle exec sidekiq &) && exec ./bin/rails server"
+    healthCheckPath: /up
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sure-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: sure-redis
+          property: connectionString
+      - key: SECRET_KEY_BASE
+        generateValue: true
+      - key: SELF_HOSTED
+        value: "true"
+      - key: ONBOARDING_STATE
+        value: open
+      - key: RAILS_MAX_THREADS
+        value: "3"
+      - key: WEB_CONCURRENCY
+        value: "0"
+      - key: RAILS_LOG_TO_STDOUT
+        value: "true"
+      # AI assistant (Gemini through its OpenAI-compatible endpoint).
+      - key: OPENAI_URI_BASE
+        value: https://generativelanguage.googleapis.com/v1beta/openai
+      - key: OPENAI_MODEL
+        value: gemini-3.5-flash
+      - key: OPENAI_ACCESS_TOKEN
+        sync: false
+      # Sign in with Google.
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
