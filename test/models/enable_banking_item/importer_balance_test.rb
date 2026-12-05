@@ -1286,6 +1286,75 @@ class EnableBankingItem::ImporterBalanceTest < ActiveSupport::TestCase
     end
   end
 
+  # STET deferred-debit cards (BPCE): the current cycle's debt is only in a
+  # negative ITAV, next to the previous cycle's closed PRCD.
+  test "fetch_and_update_balance replaces a stale previously closed balance on a credit card with a newer negative available balance" do
+    link_account(CreditCard.create!)
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        {
+          name: "Encours",
+          balance_type: "ITAV",
+          reference_date: "2026-03-31",
+          balance_amount: { amount: "-120.50", currency: "EUR" }
+        },
+        {
+          name: "Dernier encours prélevé",
+          balance_type: "PRCD",
+          reference_date: "2026-02-28",
+          balance_amount: { amount: "-1500.00", currency: "EUR" }
+        }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("-120.50"), @enable_banking_account.reload.current_balance
+  end
+
+  test "fetch_and_update_balance reads a credit card's available balance as negative from its DBIT indicator" do
+    link_account(CreditCard.create!)
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "1500.00", currency: "EUR" }, credit_debit_indicator: "DBIT" },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "120.50", currency: "EUR" }, credit_debit_indicator: "DBIT" }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("-120.50"), @enable_banking_account.reload.current_balance
+  end
+
+  test "fetch_and_update_balance leaves a credit card's same-day non-negative available balance out of the tiebreak" do
+    link_account(CreditCard.create!)
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "900.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "-100.00", currency: "EUR" } }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("-100.00"), @enable_banking_account.reload.current_balance
+  end
+
+  test "fetch_and_update_balance keeps a stale previously closed balance on a credit card over a newer zero available balance" do
+    link_account(CreditCard.create!)
+    @mock_provider.stubs(:get_account_balances).returns(
+      balances: [
+        { balance_type: "PRCD", reference_date: "2026-02-28", balance_amount: { amount: "-1500.00", currency: "EUR" } },
+        { balance_type: "ITAV", reference_date: "2026-03-31", balance_amount: { amount: "0.00", currency: "EUR" } }
+      ]
+    )
+
+    assert @importer.send(:fetch_and_update_balance, @enable_banking_account)
+
+    assert_equal BigDecimal("-1500.00"), @enable_banking_account.reload.current_balance
+  end
+
   private
 
     def link_account(accountable)

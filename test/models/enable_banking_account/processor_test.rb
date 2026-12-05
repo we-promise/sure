@@ -270,6 +270,31 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
     assert_not recent.reload.excluded?
   end
 
+  test "a deferred-debit card purchase stays pending until a whole statement cycle has passed" do
+    cycle_days = EnableBankingEntry::Processor::DEFERRED_DEBIT_CYCLE_DAYS
+    in_cycle = create_pending_entry(external_id: "eb_othr_in_cycle", date: 20.days.ago.to_date, amount: 44, deferred_debit: true)
+    past_cycle = create_pending_entry(external_id: "eb_othr_past_cycle", date: (cycle_days + 2).days.ago.to_date, amount: 45, deferred_debit: true)
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_not in_cycle.reload.excluded?
+    assert past_cycle.reload.excluded?
+    assert past_cycle.auto_excluded_pending?
+  end
+
+  test "a deferred-debit card purchase is not reconciled against an earlier cycle's booking of the same amount" do
+    # The statement closing the day after books an older purchase of the same amount.
+    purchase = create_pending_entry(external_id: "eb_othr_next_cycle", date: 3.days.ago.to_date, amount: 4.5, deferred_debit: true)
+    create_booked_entry(external_id: "eb_statement_purchase", date: 2.days.ago.to_date, amount: 4.5)
+    hold = create_pending_entry(external_id: "eb_hold_settled", date: 3.days.ago.to_date, amount: 12)
+    create_booked_entry(external_id: "eb_hold_booked", date: 2.days.ago.to_date, amount: 12)
+
+    EnableBankingAccount::Processor.new(@enable_banking_account).process
+
+    assert_not purchase.reload.excluded?
+    assert hold.reload.excluded?, "an ordinary pending is still reconciled against its booked twin"
+  end
+
   test "an automatically excluded pending is re-activated when the same id is delivered as booked" do
     stale = create_pending_entry(external_id: "eb_hold", date: 10.days.ago.to_date, amount: 80)
     EnableBankingAccount::Processor.new(@enable_banking_account).process
@@ -393,11 +418,20 @@ class EnableBankingAccount::ProcessorTest < ActiveSupport::TestCase
       AccountProvider.create!(account: account, provider: @enable_banking_account)
     end
 
-    def create_pending_entry(external_id:, date:, amount:)
+    def create_pending_entry(external_id:, date:, amount:, deferred_debit: false)
+      eb_extra = { "pending" => true }
+      eb_extra["deferred_debit"] = true if deferred_debit
       @account.entries.create!(
         name: "Pending #{external_id}", date: date, amount: amount, currency: @account.currency,
         external_id: external_id, source: "enable_banking",
-        entryable: Transaction.new(extra: { "enable_banking" => { "pending" => true } })
+        entryable: Transaction.new(extra: { "enable_banking" => eb_extra })
+      )
+    end
+
+    def create_booked_entry(external_id:, date:, amount:)
+      @account.entries.create!(
+        name: "Booked #{external_id}", date: date, amount: amount, currency: @account.currency,
+        external_id: external_id, source: "enable_banking", entryable: Transaction.new
       )
     end
 end

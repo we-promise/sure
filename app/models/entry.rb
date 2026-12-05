@@ -263,9 +263,10 @@ class Entry < ApplicationRecord
   # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
   #   so an import that later books the same bank id can re-activate the entry
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
+  # @param entries [ActiveRecord::Relation] The account's entries to consider (default: all)
   # @return [Integer] Number of entries excluded
-  def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
-    stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
+  def self.auto_exclude_stale_pending(account:, days: 8, mark: false, entries: account.entries)
+    stale_entries = entries.stale_pending(days: days).where(excluded: false)
     count = stale_entries.count
 
     if count > 0
@@ -308,14 +309,15 @@ class Entry < ApplicationRecord
   # @param dry_run [Boolean] If true, only report what would be done without making changes
   # @param date_window [Integer] Days to search forward for posted matches (default: 8)
   # @param amount_tolerance [Float] Percentage difference allowed for fuzzy matching (default: 0.25)
+  # @param entries [ActiveRecord::Relation] The entries whose pending ones are checked (default: all)
   # @return [Hash] Stats about what was reconciled
-  def self.reconcile_pending_duplicates(account: nil, dry_run: false, date_window: 8, amount_tolerance: 0.25)
+  def self.reconcile_pending_duplicates(account: nil, dry_run: false, date_window: 8, amount_tolerance: 0.25, entries: Entry.all)
     stats = { checked: 0, reconciled: 0, details: [] }
 
     not_pending_sql = Transaction.not_pending_sql
 
     # Get pending entries to check
-    scope = Entry.pending.where(excluded: false)
+    scope = entries.pending.where(excluded: false)
     scope = scope.where(account: account) if account
 
     scope.includes(:account, :entryable).find_each do |pending_entry|
