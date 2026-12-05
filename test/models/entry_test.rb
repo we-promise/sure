@@ -23,6 +23,39 @@ class EntryTest < ActiveSupport::TestCase
     assert_equal entry_ids.sort.reverse, Entry.where(id: entry_ids).reverse_chronological.pluck(:id)
   end
 
+  test "same-day ordering uses time when present and keeps entries without one last" do
+    account = accounts(:depository)
+    date = Date.new(2026, 5, 5)
+
+    early = create_transaction(account: account, name: "Early", date: date, time: "07:15")
+    late = create_transaction(account: account, name: "Late", date: date, time: "18:30")
+    unknown = create_transaction(account: account, name: "Unknown", date: date)
+
+    scope = Entry.where(id: [ early.id, late.id, unknown.id ])
+
+    assert_equal [ early.id, late.id, unknown.id ], scope.chronological.pluck(:id)
+    assert_equal [ late.id, early.id, unknown.id ], scope.reverse_chronological.pluck(:id)
+  end
+
+  test "split children inherit the parent's time" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, name: "Split parent", amount: 100, date: Date.new(2026, 5, 5), time: "14:35")
+
+    children = parent.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+
+    assert_equal %w[14:35:00 14:35:00], children.map { |child| child.time.strftime("%H:%M:%S") }
+  end
+
+  test "changing a split parent's time keeps its children in step" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, name: "Split parent", amount: 100, date: Date.new(2026, 5, 5), time: "10:00")
+    children = parent.split!([ { name: "Part 1", amount: 60 }, { name: "Part 2", amount: 40 } ])
+
+    parent.update!(time: "15:00")
+
+    assert_equal %w[15:00:00 15:00:00], children.map { |child| child.reload.time.strftime("%H:%M:%S") }
+  end
+
   test "an entryable preloaded from its entry reads that entry without a query" do
     entry = create_transaction(account: accounts(:depository), name: "Preloaded", date: Date.new(2026, 5, 5))
 
