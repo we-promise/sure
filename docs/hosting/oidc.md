@@ -119,6 +119,11 @@ production:
   - The login form is visible with a note: "Local login is restricted to administrators."
   - Successful override logins are logged in the Rails logs.
 
+- `AUTH_SSO_AUTO_REDIRECT` (default: `false`)
+  - When `true`, the login page starts the SSO flow by itself instead of showing a single "Sign in with…" button.
+  - It only applies when the login page has no email/password form (`AUTH_LOCAL_LOGIN_ENABLED=false` and `AUTH_LOCAL_ADMIN_OVERRIDE_ENABLED=false`) and exactly one SSO provider is configured.
+  - After a logout or a failed sign-in, the login page is shown as usual, so users can stay signed out and see the error.
+
 ### 3.3 JIT user creation
 
 - `AUTH_JIT_MODE` (default: `create_and_link`)
