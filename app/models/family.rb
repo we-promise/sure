@@ -728,20 +728,23 @@ class Family < ApplicationRecord
 
   # Used for invalidating entry related aggregation queries
   def entries_cache_version
-    "#{entries.count}-#{entries.maximum(:updated_at)&.to_f || 0}-#{categories_version}"
+    count, max_at = entries_count_and_max_updated_at
+    "#{count}-#{max_at&.to_f || 0}-#{categories_version}"
   end
 
   # Used for caches keyed on entries (e.g. the transactions index's
   # uncategorized count). Counts capture deletions, and full-precision
   # timestamps distinguish updates within the same second.
   def entries_version
-    "#{entries.count}-#{entries.maximum(:updated_at)&.to_f}-#{categories_version}"
+    count, max_at = entries_count_and_max_updated_at
+    "#{count}-#{max_at&.to_f}-#{categories_version}"
   end
 
   # Category deletion can nullify a late assignment without touching its
   # entry; category metadata also affects cached entry results.
   def categories_version
-    "#{categories.count}-#{categories.maximum(:updated_at)&.to_f || 0}"
+    count, max_at = categories.pick(Arel.sql("count(*)"), Arel.sql('max("categories"."updated_at")'))
+    "#{count}-#{max_at&.to_f || 0}"
   end
 
   # Tag changes write taggings without touching their entries, so caches
@@ -768,7 +771,8 @@ class Family < ApplicationRecord
   # transactions index's projected recurring list). See #entries_version for
   # why .count is included alongside the timestamp.
   def recurring_transactions_version
-    "#{recurring_transactions.count}-#{recurring_transactions.maximum(:updated_at)&.to_f}"
+    count, max_at = recurring_transactions.pick(Arel.sql("count(*)"), Arel.sql('max("recurring_transactions"."updated_at")'))
+    "#{count}-#{max_at&.to_f}"
   end
 
   # Used for invalidating caches whose results depend on which accounts are
@@ -869,30 +873,52 @@ class Family < ApplicationRecord
   private_constant :INVALID_TIMEZONE_LOG_INTERVAL
 
   private
+    # One scan of the family's entries instead of two separate aggregates.
+    def entries_count_and_max_updated_at
+      entries.pick(Arel.sql("count(*)"), Arel.sql('max("entries"."updated_at")'))
+    end
+
     # Currencies of the given visible accounts' balances, and of each
-    # account's holdings on its latest holding date.
+    # account's holdings on its latest holding date. Cached; see
+    # #exchange_rate_currencies_cache_key.
     def currencies_held_now(scope)
-      account_ids = self.accounts.visible.where(id: scope.select(:id)).select(:id)
-      latest = Holding.where(account_id: account_ids).group(:account_id).select("account_id, MAX(date) AS date")
-      (
-        Account.where(id: account_ids).distinct.pluck(:currency) +
-          Holding.joins("JOIN (#{latest.to_sql}) latest ON latest.account_id = holdings.account_id AND latest.date = holdings.date")
-            .distinct.pluck(:currency)
-      ).compact.uniq
+      account_ids = self.accounts.visible.where(id: scope.select(:id)).pluck(:id).sort
+      Rails.cache.fetch(exchange_rate_currencies_cache_key("currencies_held_now", account_ids), expires_in: 24.hours) do
+        latest = Holding.where(account_id: account_ids).group(:account_id).select("account_id, MAX(date) AS date")
+        (
+          Account.where(id: account_ids).distinct.pluck(:currency) +
+            Holding.joins("JOIN (#{latest.to_sql}) latest ON latest.account_id = holdings.account_id AND latest.date = holdings.date")
+              .distinct.pluck(:currency)
+        ).compact.uniq
+      end
     end
 
     # Currencies used by the given accounts that are visible, by their entries,
     # their trades and their holdings. Memoised per scope, so repeated reads in
-    # one render share one set of queries.
+    # one render share one set of queries, and cached across requests; see
+    # #exchange_rate_currencies_cache_key.
     def currencies_in_use(scope)
       account_ids = self.accounts.visible.where(id: scope.select(:id)).pluck(:id).sort
       @currencies_in_use ||= {}
-      @currencies_in_use[account_ids] ||= (
-        Account.where(id: account_ids).distinct.pluck(:currency) +
-          Entry.where(account_id: account_ids).distinct.pluck(:currency) +
-          Trade.joins(:entry).where(entries: { account_id: account_ids }).distinct.pluck("trades.currency") +
-          Holding.where(account_id: account_ids).distinct.pluck(:currency)
-      ).compact.uniq
+      @currencies_in_use[account_ids] ||= Rails.cache.fetch(exchange_rate_currencies_cache_key("currencies_in_use", account_ids), expires_in: 24.hours) do
+        (
+          Account.where(id: account_ids).distinct.pluck(:currency) +
+            Entry.where(account_id: account_ids).distinct.pluck(:currency) +
+            Trade.joins(:entry).where(entries: { account_id: account_ids }).distinct.pluck("trades.currency") +
+            Holding.where(account_id: account_ids).distinct.pluck(:currency)
+        ).compact.uniq
+      end
+    end
+
+    # The lists change when entries, holdings or accounts do. Entries and
+    # holdings change through syncs, so the key moves on any sync activity,
+    # not only completion: a sync that fails still lets a newly used currency
+    # through. build_cache_key adds account changes, and the account ids keep
+    # members who see different accounts apart. Each move leaves the old key
+    # behind; the 24-hour expiry bounds how long such a key lives, not how
+    # many there are.
+    def exchange_rate_currencies_cache_key(name, account_ids)
+      build_cache_key("#{name}_#{latest_sync_activity_at&.to_f}_#{Digest::SHA256.hexdigest(account_ids.join(","))}")
     end
 
     def log_invalid_timezone_once

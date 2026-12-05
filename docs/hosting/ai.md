@@ -1230,7 +1230,7 @@ Rates are USD per million tokens at the Standard tier. The source coverage is:
 | Gemini 4 Argon | $2 / $10 | October 2026: launch promotional pricing through November 30, 2026 ($4 / $20 standard starting December 1, 2026) |
 | GPT-6.1 Sol | $2 / $10 | September 29, 2026: launch pricing |
 | GPT-6 Sol | $2 / $10 | September 22, 2026: launch pricing |
-| GPT-5.6 Sol | $4 / $20 | August 21, 2026: price reduction; promotion available at least through November 21, 2026 |
+| GPT-5.6 Sol | $5 / $30 | Current Standard rates verified December 4, 2026; prior $4 / $20 promotion was available at least through November 21. Exact transition date not established. |
 | GPT-5.6 Terra | $2 / $12 | July 30, 2026: price reduction |
 | GPT-5.6 Luna | $0.20 / $1.20 | July 30, 2026: price reduction |
 | Claude Opus 4.7 | $5 / $25 | April 16, 2026: published launch rate; corrects Sure's erroneous $15 / $75 |
@@ -1244,6 +1244,11 @@ For other listed rates, the latest price-change date was **not established**;
 their current prices were verified on October 17. Google's pricing page lists
 launch promotional pricing for Gemini 4 Argon ($2.00 / $10.00) through November 30, 2026,
 and Gemini 3.8, 3.7, and 3.6 Flash through December 31, 2026.
+
+GPT-5.6 Sol was separately rechecked on December 4 against its
+[official model page](https://developers.openai.com/api/docs/models/gpt-5.6-sol):
+$5 / $30 per million input/output tokens, or $10 / $45 above 272,000 input tokens.
+This targeted check does not advance the complete-table `verified_on` date.
 
 #### Context tiers and estimate limits
 
@@ -1667,7 +1672,7 @@ OPENAI_ACCESS_TOKEN=sk-proj-...
 Use PostgreSQL's pgvector extension for fully local document search. All data stays on your infrastructure.
 
 **Requirements:**
-- Use the `pgvector/pgvector:pg16-trixie` Docker image instead of `postgres:16` (drop-in replacement)
+- Use the `pgvector/pgvector:pg18-trixie` Docker image instead of `postgres:18` (drop-in replacement: both are PostgreSQL 18 images and share the `/var/lib/postgresql` volume layout; to move an existing PostgreSQL 16 database, see [PostgreSQL major version upgrades](docker.md#postgresql-major-version-upgrades))
 - An embedding model served via an OpenAI-compatible `/v1/embeddings` endpoint (e.g. Ollama with `mxbai-embed-large`)
 - Run the migration with `VECTOR_STORE_PROVIDER=pgvector` to create the `vector_store_chunks` table
 

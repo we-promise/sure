@@ -90,6 +90,13 @@ class Import < ApplicationRecord
 
   scope :ordered, -> { order(created_at: :desc) }
   scope :ordered_by_sequence, -> { order(:sequence, :created_at) }
+  # The imports +user+ may view. A statement-backed import is as private as its
+  # statement; any other import is visible to the whole family.
+  scope :viewable_by, ->(user) {
+    family_imports = where(family_id: user.family_id)
+    family_imports.where(account_statement_id: nil)
+      .or(family_imports.where(account_statement_id: AccountStatement.viewable_by(user).select(:id)))
+  }
 
   enum :status, {
     pending: "pending",
@@ -189,12 +196,19 @@ class Import < ApplicationRecord
 
     def parse_csv_str(csv_str, col_sep: ",")
       CSV.parse(
-        (csv_str || "").strip,
+        normalize_line_endings(csv_str).strip,
         headers: true,
         col_sep: col_sep,
         converters: [ ->(str) { str&.strip } ],
         liberal_parsing: true
       )
+    end
+
+    # Ruby's CSV auto-detects the row separator from the first newline it sees
+    # (ignoring quotes), so files mixing LF and CRLF (e.g. a quoted multi-line
+    # header followed by CRLF rows) fail to parse. Normalize to LF first.
+    def normalize_line_endings(csv_str)
+      (csv_str || "").gsub(/\r\n?/, "\n")
     end
 
     # Attempts to identify the best-matching date format from a list of candidates
@@ -403,12 +417,12 @@ class Import < ApplicationRecord
         ticker: csv_value(row, ticker_col_label, "ticker").to_s,
         exchange_operating_mic: csv_value(row, exchange_operating_mic_col_label, "exchange_operating_mic").to_s,
         price: sanitize_number(csv_value(row, price_col_label, "price")).to_s,
-        amount: sanitize_number(csv_value(row, amount_col_label, "amount", "balance")).to_s,
+        amount: sanitize_number(csv_value(row, amount_col_label, *csv_fallback_headers(:amount, "amount", "balance")), parentheses_negative: amount_type_strategy != "custom_column").to_s,
         currency: (csv_value(row, currency_col_label, "currency") || default_currency).to_s,
         name: (csv_value(row, name_col_label, "name") || default_row_name).to_s,
         category: csv_value(row, category_col_label, "category").to_s,
         tags: csv_value(row, tags_col_label, "tags").to_s,
-        entity_type: csv_value(row, entity_type_col_label, "entity_type", "account_type", "type").to_s,
+        entity_type: csv_value(row, entity_type_col_label, *csv_fallback_headers(:entity_type, "entity_type", "account_type", "type")).to_s,
         notes: csv_value(row, notes_col_label, "notes").to_s
       }
     end
@@ -494,10 +508,9 @@ class Import < ApplicationRecord
     FAMILY_CONFIG_TYPES.include?(type)
   end
 
-  # A statement-backed import is as private as its statement; any other import
-  # is visible to the whole family.
+  # The viewable_by scope's rule for a single import.
   def viewable_by?(user)
-    account_statement.blank? || account_statement.viewable_by?(user)
+    user.present? && self.class.viewable_by(user).exists?(id)
   end
 
   # Guests may view family configuration but not change it, so they may only
@@ -658,6 +671,11 @@ class Import < ApplicationRecord
       account&.currency || family.currency
     end
 
+    # Headers tried when a mapped column's cell is blank. Subclasses can narrow them.
+    def csv_fallback_headers(_field, *headers)
+      headers
+    end
+
     def csv_value(row, label, *aliases)
       return if label.blank?
 
@@ -725,7 +743,10 @@ class Import < ApplicationRecord
     #
     # @param value [String, nil] the raw cell value from the CSV
     # @return [String] a normalized number like "1234.56", or "" if invalid
-    def sanitize_number(value)
+    # parentheses_negative: read accounting notation, "(1,234.56)", as a negative
+    # amount. Only pass it for a column that is itself the signed value; magnitude
+    # columns (custom-column type strategy, YNAB Inflow/Outflow) stay unsigned.
+    def sanitize_number(value, parentheses_negative: false)
       return "" if value.nil?
 
       format = NUMBER_FORMATS[number_format]
@@ -733,6 +754,13 @@ class Import < ApplicationRecord
 
       # First, normalize spaces and remove any characters that aren't numbers, delimiters, separators, or minus signs
       sanitized = value.to_s.strip
+
+      # Accounting notation, "(1,234.56)" or "($1,234.56)", means a negative amount
+      negative = false
+      if parentheses_negative && (wrapped = sanitized.match(/\A[^\d()\-]*\(([^()]*)\)[^\d()\-]*\z/))
+        negative = true
+        sanitized = wrapped[1].strip
+      end
 
       # Handle French/Scandinavian format specially
       if format[:delimiter] == " "
@@ -768,6 +796,8 @@ class Import < ApplicationRecord
       unless sanitized =~ /\A-?\d+\.?\d*\z/
         return ""
       end
+
+      sanitized = "-#{sanitized}" if negative && !sanitized.start_with?("-") && !sanitized.to_d.zero?
 
       sanitized
     end

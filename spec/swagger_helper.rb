@@ -2,6 +2,19 @@
 
 require 'rails_helper'
 
+API_PER_PAGE_DESCRIPTION = 'Items per page (default: 25, max: 100; larger values are capped at 100)'
+
+# A write flag read by Api::V1::BaseController#boolean_filter_param: a JSON
+# boolean or null (read as absent), 1 or 0, or one of those four spelled as a
+# string in any case with surrounding spaces. Merge in the flag's description.
+API_STRICT_FLAG_SCHEMA = {
+  anyOf: [
+    { type: :boolean, nullable: true },
+    { type: :integer, enum: [ 0, 1 ] },
+    { type: :string, pattern: '^\s*([Tt][Rr][Uu][Ee]|[Ff][Aa][Ll][Ss][Ee]|[01])\s*$' }
+  ]
+}.freeze
+
 RSpec.configure do |config|
   config.openapi_root = Rails.root.join('docs', 'api').to_s
   reset_count_keys = Family::FinancialDataReset::STATUS_COUNT_KEYS.map(&:to_s)
@@ -1907,7 +1920,7 @@ RSpec.configure do |config|
           },
           SecurityPrice: {
             type: :object,
-            required: %w[id date price price_amount currency provisional security created_at updated_at],
+            required: %w[id date price price_amount currency provisional carried_forward security created_at updated_at],
             properties: {
               id: { type: :string, format: :uuid },
               date: { type: :string, format: :date },
@@ -1915,6 +1928,7 @@ RSpec.configure do |config|
               price_amount: { type: :string, description: 'Exact decimal security price' },
               currency: { type: :string },
               provisional: { type: :boolean },
+              carried_forward: { type: :boolean, description: 'The price repeats an earlier one: no quote was available for this date. A non-provisional price stored before this field was added reads false even when it repeats an earlier one' },
               security: {
                 type: :object,
                 required: %w[id ticker],
