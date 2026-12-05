@@ -316,9 +316,13 @@ class Holding::PortfolioCache
       end
 
       # After the loop: the split lookup reads every security in the cache.
-      earlier = latest_db_prices_before(account.start_date, unpriced_trades_by_security_id.keys)
-      unpriced_trades_by_security_id.each do |security_id, trades|
-        price_unpriced_trade_days(security_id, trades, earlier: earlier[security_id])
+      # A security has days to price when it has trades at no price, or a day
+      # whose price is the zero of the trade booking a recorded split.
+      unpriced_security_ids = unpriced_trades_by_security_id.keys |
+        @security_cache.keys.select { |security_id| recorded_split_zero_dates(security_id).any? }
+      earlier = latest_db_prices_before(account.start_date, unpriced_security_ids)
+      unpriced_security_ids.each do |security_id|
+        price_unpriced_trade_days(security_id, unpriced_trades_by_security_id[security_id] || [], earlier: earlier[security_id])
       end
       @security_cache.each_key { |security_id| reprice_holding_source(security_id) }
     end
@@ -362,13 +366,18 @@ class Holding::PortfolioCache
     # there is taken rather than passed over: a position the provider prices
     # at nothing is worthless, and a split booked as a trade at no price
     # leaves the prices beyond it in other shares, by a ratio nothing here
-    # knows. The day keeps a price, so the calculators still give it a holding
-    # with the moved quantity. A security with no price at all keeps the
-    # trade's zero.
+    # knows. A day whose price would be the zero of the trade booking a
+    # recorded split (see #recorded_split_zero?) is priced the same way,
+    # whether or not an unpriced trade shares it: by a priced trade or
+    # provider snapshot that day, else by the nearest price, carried across
+    # the split by its recorded ratio. The day keeps a price, so the
+    # calculators still give it a holding with the moved quantity. A security
+    # with no price at all keeps the trade's zero.
     def price_unpriced_trade_days(security_id, trades, earlier: nil)
       cached = @security_cache[security_id]
       prices_by_date = cached[:prices_by_date]
-      unpriced_days = trades.group_by(&:date).reject { |date, _| prices_by_date.key?(date) }
+      trades_by_date = trades.group_by(&:date)
+      unpriced_days = trades_by_date.keys.reject { |date| prices_by_date.key?(date) } | recorded_split_zero_dates(security_id)
       return if unpriced_days.empty?
 
       # Observed prices only, zeros included: the unpriced trades' own and
@@ -387,7 +396,7 @@ class Holding::PortfolioCache
       candidates = prices_by_date.each_with_object({}) do |(date, entry), kept|
         next if entry.source == "holding" && cached[:calculated_holding_dates].include?(date)
 
-        if entry.source == "trade" && !entry.price.price.positive? && cached[:barrier_dates].include?(date) && split_recorded_on?(security_id, date)
+        if recorded_split_zero?(security_id, date, entry)
           provider = cached[:prices_by_date_and_source][[ date, "holding" ]]
           provider = nil if cached[:calculated_holding_dates].include?(date)
           replacement = cached[:priced_trade_on_barrier][date] || provider
@@ -402,10 +411,11 @@ class Holding::PortfolioCache
       end
       known = candidates.sort_by(&:first)
 
-      unpriced_days.each do |date, day_trades|
+      unpriced_days.each do |date|
         filled = nearest_known_price(cached[:security], known, date, barrier_dates: cached[:barrier_dates]) ||
+          prices_by_date[date] ||
           PriceWithPriority.new(
-            price: Security::Price.new(security: cached[:security], price: 0, currency: day_trades.first.entryable.currency, date: date),
+            price: Security::Price.new(security: cached[:security], price: 0, currency: trades_by_date[date].first.entryable.currency, date: date),
             priority: 2,
             source: "trade"
           )
@@ -435,6 +445,20 @@ class Holding::PortfolioCache
 
     def split_recorded_on?(security_id, date)
       all_splits.any? { |split| split.security_id == security_id && split.ex_date == date }
+    end
+
+    # Whether a day's price is the zero of a trade that might be a split, on a
+    # day a split is recorded. It is no price: the recorded ratio carries the
+    # prices on either side across it.
+    def recorded_split_zero?(security_id, date, entry)
+      entry.source == "trade" && !entry.price.price.positive? &&
+        @security_cache[security_id][:barrier_dates].include?(date) && split_recorded_on?(security_id, date)
+    end
+
+    # The days whose price is such a zero.
+    def recorded_split_zero_dates(security_id)
+      cached = @security_cache[security_id]
+      cached[:barrier_dates].select { |date| recorded_split_zero?(security_id, date, cached[:prices_by_date][date]) }.to_a
     end
 
     # The latest stored price of each security before `date`.

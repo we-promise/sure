@@ -437,6 +437,21 @@ class Holding::ForwardCalculatorTest < ActiveSupport::TestCase
     assert_equal 1000, today.amount, "the position is worth what it was worth before the split"
   end
 
+  # A broker can book a split as a trade at no price. Its zero is not what the
+  # shares were worth, so the days from the ex-date to the next quote take the
+  # last price, carried across the recorded split.
+  test "a recorded split booked as a trade at no price is valued at the price carried across it" do
+    security = Security.create!(ticker: "BOOK", name: "Booked Split")
+    Security::Price.create!(security: security, date: 5.days.ago.to_date, price: 100)
+    create_trade(security, qty: 10, date: 5.days.ago.to_date, price: 100, account: @account)
+    add_split(security, ex_date: 2.days.ago.to_date, numerator: 2, denominator: 1)
+    booking = create_trade(security, qty: 10, date: 2.days.ago.to_date, price: 0, account: @account)
+    booking.entryable.update!(investment_activity_label: "Other")
+
+    assert_equal 50, holding_on(security, 2.days.ago.to_date).price
+    assert_equal 50, holding_on(security, 1.day.ago.to_date).price, "carried until the next quote"
+  end
+
   # Security::Split.scale used to keep more precision than the qty column can
   # hold, so a position sold down to the last share the column can express kept
   # about 3e-31 of a share. The forward calculator decides a liquidation by an
