@@ -1,4 +1,5 @@
 import {
+  exceedsAmountLimit,
   isGroupedWholeNumberText,
   normalizeOperators,
   parseGroupedWholeNumber,
@@ -102,7 +103,7 @@ export function readAmountPaste(text, options = {}) {
   if (hasBinaryOperator(trimmed)) return null
   if (!readsAsGrouping(trimmed, options)) {
     const typed = readTypedAmount(trimmed, options.read ?? { precision })
-    if (typed) return typed
+    if (typed) return { ...typed, decimal: trimmed.includes(",") ? "," : "." }
   }
 
   let rest = trimmed
@@ -141,11 +142,21 @@ export function readAmountPaste(text, options = {}) {
     if (plain === null) return null
   }
 
+  // Past the largest amount the field reads, the written text would not read
+  // again; such a paste is left to the browser, which shows it as invalid.
   const value = Number(plain)
-  if (!Number.isFinite(value)) return null
+  if (!Number.isFinite(value) || exceedsAmountLimit(plain)) return null
   return negative && value !== 0
-    ? { value: -value, text: `-${plain}` }
-    : { value: value === 0 ? 0 : value, text: plain }
+    ? { value: -value, text: `-${plain}`, decimal: statementDecimal(match[2], plain) }
+    : { value: value === 0 ? 0 : value, text: plain, decimal: statementDecimal(match[2], plain) }
+}
+
+// The decimal point a statement number was written with ("," in "1.234,56"),
+// so the field can show the amount with it, as it keeps a typed comma.
+function statementDecimal(number, plain) {
+  if (!plain.includes(".")) return null
+  const fraction = plain.split(".")[1]
+  return number.endsWith(`,${fraction}`) ? "," : "."
 }
 
 // The one shape typing and the currency read differently: a single separator

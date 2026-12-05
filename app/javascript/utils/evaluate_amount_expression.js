@@ -620,13 +620,6 @@ export function fixedPlainNumberText(text, precision) {
   return plain === null ? null : roundDecimalText(plain, precision)
 }
 
-// The amount at `precision` decimals as dot text, rounded on the exact value
-// of what was typed: text with more digits than a JS number keeps
-// ("1.00499999999999999999999" reads as 1.005) still rounds to 1.00, and so
-// does the same text in a group or an expression that does no more than
-// carry it ("(1.00499…)", "1.00499…+0"). Pass the options the text was read
-// with (its delimiter, its precision for grouping); text it cannot read
-// exactly (a repeating division) rounds through its parsed value.
 // The text a field with `precision` decimals (null: unrounded) submits for
 // exact dot text, rounded on its digits: a pasted literal longer than a typed
 // number ("0.00499999999999999999999999999999999") still rounds to 0.00.
@@ -645,6 +638,13 @@ export function submittedAmountText(amount, precision, raw, options = {}) {
     : fixedAmountText(amount, precision, raw, options)
 }
 
+// The amount at `precision` decimals as dot text, rounded on the exact value
+// of what was typed: text with more digits than a JS number keeps
+// ("1.00499999999999999999999" reads as 1.005) still rounds to 1.00, and so
+// does the same text in a group or an expression that does no more than
+// carry it ("(1.00499…)", "1.00499…+0"). Pass the options the text was read
+// with (its delimiter, its precision for grouping); text it cannot read
+// exactly (a repeating division) rounds through its parsed value.
 export function fixedAmountText(amount, precision, raw, options = {}) {
   const exact = typeof raw === "string" ? exactAmountText(raw, options) : null
   return exact !== null && Number(exact) === amount
@@ -718,6 +718,13 @@ export function amountBoundViolation(amount, { min, max, precision = null, raw, 
   if (Number.isFinite(min) && compareDecimals(submitted, decimalOf(boundText(min))) < 0) return "min"
   if (Number.isFinite(max) && compareDecimals(submitted, decimalOf(boundText(max))) > 0) return "max"
   return null
+}
+
+// Whether exact dot text is past the largest amount a field reads, so text a
+// paste would write is text the field reads again.
+export function exceedsAmountLimit(text) {
+  const magnitude = decimalOf(text.replace(/^-/, ""))
+  return compareDecimals(magnitude, decimalOf(boundText(MAX_AMOUNT))) > 0
 }
 
 // A bound (a JS number from the field's min/max) as plain dot text.
