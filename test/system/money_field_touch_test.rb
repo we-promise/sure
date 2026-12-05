@@ -2,7 +2,8 @@ require "application_system_test_case"
 
 # The operator row on a phone: real touch input (Chrome DevTools
 # Input.dispatchTouchEvent) on a 320px wide touch screen, the narrowest the
-# layout supports. The row holds + − × ÷ ( ) and =, and must fit on one line.
+# layout supports. The row is a bar docked across the screen above the
+# keyboard; it holds + − × ÷ ( ) and =, and must fit on one line.
 class MoneyFieldTouchTest < ApplicationSystemTestCase
   AMOUNT = "[data-money-field-target='amount']".freeze
   PREVIEW = "[data-money-field-target='preview']".freeze
@@ -28,7 +29,7 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
     Capybara.current_session.driver.quit
   end
 
-  test "the operator row fits a 320px screen on one line, with touch-sized buttons" do
+  test "the docked operator row fits a 320px screen on one line, with touch-sized buttons" do
     tap_on AMOUNT
     tap_on "button[aria-label='Show calculator']"
     assert_selector "[data-money-field-target='operators'][data-expanded]"
@@ -36,13 +37,14 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
 
     layout = page.evaluate_script(<<~JS)
       (() => {
-        const field = document.querySelector("#{AMOUNT}").closest("[data-controller='money-field']").getBoundingClientRect()
+        const bar = document.querySelector("[data-money-field-target='operators']").getBoundingClientRect()
         const buttons = #{OPERATOR_LABELS.to_json}.map((label) =>
           document.querySelector(`button[aria-label='${label}']`).getBoundingClientRect())
         return {
           pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
           rows: new Set(buttons.map((r) => Math.round(r.top))).size,
-          inside: buttons.every((r) => r.left >= field.left - 0.5 && r.right <= field.right + 0.5),
+          inside: buttons.every((r) => r.left >= bar.left - 0.5 && r.right <= bar.right + 0.5),
+          barWidth: bar.width,
           minWidth: Math.min(...buttons.map((r) => r.width)),
           minHeight: Math.min(...buttons.map((r) => r.height))
         }
@@ -50,7 +52,8 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
     JS
     assert_operator layout["pageOverflow"], :<=, 0, "no horizontal page scroll"
     assert_equal 1, layout["rows"], "all seven buttons on one line"
-    assert layout["inside"], "every button inside the field"
+    assert layout["inside"], "every button inside the bar"
+    assert_in_delta 320, layout["barWidth"], 1, "the bar spans the screen"
     assert_operator layout["minWidth"], :>=, 24
     assert_operator layout["minHeight"], :>=, 44
   end
@@ -71,7 +74,10 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
 
     tap_on "button[aria-label='Calculate']"
     assert_selector(AMOUNT) { |input| input.value == "2*(3+4" }
-    assert_selector HINT, exact_text: "Close the bracket"
+    # The bar stays open with the result line on top of it.
+    within("[data-money-field-target='operators'][data-expanded]") do
+      assert_selector HINT, exact_text: "Close the bracket"
+    end
     assert_selector PREVIEW, text: "", exact_text: true, visible: :all
 
     tap_on "button[aria-label='Close bracket']"
@@ -89,7 +95,9 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
     assert_selector(AMOUNT) { |input| input.value == "12+" }
 
     tap_on find("h1, h2, h3", text: "New transaction")
-    assert_selector HINT, exact_text: "Finish the expression"
+    # The bar closes; the hint stays in the field.
+    assert_no_selector "[data-money-field-target='operators'][data-expanded]", visible: :all
+    within(first("[data-controller='money-field']")) { assert_selector HINT, exact_text: "Finish the expression" }
     assert_selector(AMOUNT) { |input| input.value == "12+" }
     assert_selector "#{AMOUNT}:invalid"
   end
