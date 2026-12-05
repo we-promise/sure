@@ -169,5 +169,109 @@ RSpec.describe 'API V1 Accounts', type: :request do
         run_test!
       end
     end
+
+    patch 'Update an account' do
+      tags 'Accounts'
+      security [ { apiKeyAuth: [] } ]
+      description 'Updates the account details the account form edits: name, institution, report exclusion and icon. ' \
+                  'Balance, currency and account type are not changed through this endpoint. ' \
+                  'Setting institution_domain fetches the institution\'s icon unless a logo is uploaded in the same request. ' \
+                  'To upload a logo (PNG, JPEG, GIF, WebP or ICO, at most 1 MB), send the request as multipart/form-data with the file in account[logo]. ' \
+                  'Edited fields are locked, so a provider sync does not overwrite them. Requires the read_write scope and full access to the account.'
+      consumes 'application/json', 'multipart/form-data'
+      produces 'application/json'
+
+      account_fields = {
+        name: { type: :string },
+        institution_name: { type: :string, nullable: true },
+        institution_domain: { type: :string, nullable: true, description: 'Host of the institution\'s website; a URL is reduced to its host.' },
+        exclude_from_reports: { type: :boolean }
+      }
+
+      metadata[:operation][:requestBody] = {
+        required: true,
+        content: {
+          'application/json' => {
+            schema: {
+              type: :object,
+              required: %w[account],
+              properties: {
+                account: { type: :object, minProperties: 1, properties: account_fields }
+              }
+            }
+          },
+          # Form fields are named individually, which is how Rails reads nested params.
+          'multipart/form-data' => {
+            schema: {
+              type: :object,
+              minProperties: 1,
+              properties: account_fields.transform_keys { |field| "account[#{field}]" }.merge(
+                'account[logo]' => { type: :string, format: :binary, description: 'PNG, JPEG, GIF, WebP or ICO, at most 1 MB.' }
+              )
+            }
+          }
+        }
+      }
+
+      let(:id) { checking_account.id }
+
+      parameter name: :body, in: :body, required: false
+
+      let(:body) do
+        {
+          account: {
+            name: 'Everyday Checking',
+            institution_name: 'Example Bank',
+            institution_domain: 'example.com'
+          }
+        }
+      end
+
+      response '200', 'account updated' do
+        schema '$ref' => '#/components/schemas/AccountDetail'
+
+        run_test!
+      end
+
+      response '401', 'unauthorized' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:'X-Api-Key') { nil }
+
+        run_test!
+      end
+
+      response '403', 'insufficient scope' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:'X-Api-Key') do
+          ApiKey.create!(
+            user: user,
+            name: 'Read Only Docs Key',
+            key: ApiKey.generate_secure_key,
+            scopes: %w[read],
+            source: 'mobile'
+          ).plain_key
+        end
+
+        run_test!
+      end
+
+      response '404', 'account not found' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:id) { SecureRandom.uuid }
+
+        run_test!
+      end
+
+      response '422', 'validation failed' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:body) { { account: { name: '' } } }
+
+        run_test!
+      end
+    end
   end
 end
