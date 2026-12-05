@@ -6,13 +6,18 @@ class Zakat::ScenariosTest < ActiveSupport::TestCase
     @rows = Zakat::Scenarios.create_all!
   end
 
+  # Emails are encrypted, so look each login up instead of using LIKE.
+  def scenario_users
+    (1..6).filter_map { |n| User.find_by(email: "scenario#{n}@zakat.local") }
+  end
+
   def result(number, madhab)
     User.find_by!(email: "scenario#{number}@zakat.local").zakat_result(madhab: madhab)
   end
 
   test "creates six households with their own login" do
     assert_equal 6, @rows.size
-    assert_equal 6, User.where("email LIKE ?", "scenario%@zakat.local").count
+    assert_equal 6, scenario_users.size
   end
 
   test "scenario 1: a dip below nisab is ignored by Hanafi and restarts the Shafi'i year" do
@@ -33,8 +38,10 @@ class Zakat::ScenariosTest < ActiveSupport::TestCase
   end
 
   test "running it again rebuilds instead of duplicating" do
+    first_ids = scenario_users.map(&:id)
     Zakat::Scenarios.create_all!
 
-    assert_equal 6, User.where("email LIKE ?", "scenario%@zakat.local").count
+    assert_equal 6, scenario_users.size
+    assert_empty first_ids & scenario_users.map(&:id)
   end
 end
