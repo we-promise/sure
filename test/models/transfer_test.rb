@@ -461,6 +461,27 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal 5, transfer.total_fee
   end
 
+  # A link a provider's sync makes again on its own is rejected instead of being
+  # destroyed, so removing it sticks. The provider registers its linker, so the
+  # controller does not have to name every provider.
+  test "a transfer is rejected instead of destroyed when a registered provider relinks it" do
+    transfer = transfers(:one)
+    linker = Class.new do
+      def self.relinks?(_transfer) = true
+    end
+
+    Transfer.register_relinking_linker(linker)
+
+    assert transfer.relinked_by_provider_sync?
+    assert_includes Transfer.relinking_linkers, linker
+  ensure
+    Transfer.relinking_linkers.delete(linker)
+  end
+
+  test "a transfer no registered provider relinks is destroyed as before" do
+    assert_not transfers(:one).relinked_by_provider_sync?
+  end
+
   test "with_edit_lock raises Removed for a transfer deleted meanwhile" do
     transfer = transfers(:one)
     Transfer.where(id: transfer.id).delete_all

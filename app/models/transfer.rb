@@ -218,6 +218,24 @@ class Transfer < ApplicationRecord
     end
   end
 
+  # Provider syncs that recreate a link they made themselves. A link a person
+  # removes is rejected rather than destroyed when its provider would make it again
+  # on the next sync: destroying it is undone by the next sync, rejecting it sticks.
+  # A provider registers its linker from its own file, so this list is the only place
+  # that has to know about them.
+  def self.relinking_linkers
+    @relinking_linkers ||= []
+  end
+
+  def self.register_relinking_linker(linker)
+    relinking_linkers << linker unless relinking_linkers.include?(linker)
+  end
+
+  # Whether removing this transfer has to reject it instead of destroying it.
+  def relinked_by_provider_sync?
+    self.class.relinking_linkers.any? { |linker| linker.relinks?(self) }
+  end
+
   # Auto-matched transfers start out pending and leave both transactions as
   # they were, so an unconfirmed suggestion never moves budgets or reports.
   # The transfer kinds (and the Investment Contributions category) only apply
