@@ -151,6 +151,28 @@ class HoldingLotDisposalTest < ActiveSupport::TestCase
     end
   end
 
+  test "a vest's sale for taxes that names no lot sells from the vest's lot under fifo, forward and reverse" do
+    travel_to TODAY do
+      %i[forward reverse].each do |strategy|
+        setup_account(method: "fifo")
+        @security = priced_security("VST#{strategy.to_s[0]}", 30)
+        trade(@security, 60, 12, 2)
+        vest = trade(@security, 40, 20, 4)
+        sale = trade(@security, -30, 25, 6)
+        # Recorded under average, which names no lot, before the switch to fifo.
+        sale.update_columns(vest_entry_id: vest.id)
+        if strategy == :reverse
+          link_account
+          @account.holdings.create!(security: @security, date: d(10), qty: 70, price: 30, amount: 2100, currency: "USD",
+            account_provider: @account_provider)
+        end
+        materialize(strategy)
+
+        assert_equal 150, gain(sale), "#{strategy}: from the vest's $20 lot, not the older $12 one"
+      end
+    end
+  end
+
   test "naming a lot larger than its open qty consumes the rest by the account method" do
     travel_to TODAY do
       setup_account(method: "fifo")
