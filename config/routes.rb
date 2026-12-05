@@ -515,6 +515,14 @@ Rails.application.routes.draw do
     end
   end
 
+  # Chooses between Zakat al-Mal (/zakah) and Zakat al-Fitr (/zakah/fitr).
+  get "zakah/home", to: "zakah_home#show", as: :zakah_home
+
+  # Zakat al-Fitr, behind the same gates as /zakah.
+  scope "zakah/fitr", module: :fitr, as: :fitr do
+    root "seasons#current"
+  end
+
   resources :budgets, only: %i[index show edit update], param: :month_year do
     post :copy_previous, on: :member
     get :picker, on: :collection

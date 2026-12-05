@@ -43,6 +43,10 @@ class User < ApplicationRecord
   has_many :budget_shares_received, class_name: "BudgetShare", foreign_key: :viewer_id, inverse_of: :viewer, dependent: :destroy
   has_one :zakah_setting, dependent: :destroy
   has_many :zakah_account_settings, dependent: :destroy
+  has_one :fitr_setting, dependent: :destroy
+  has_many :fitr_seasons, dependent: :destroy
+  has_many :fitr_people, dependent: :destroy
+  has_many :fitr_rates, dependent: :destroy
   accepts_nested_attributes_for :family, update_only: true
 
   MFA_BACKUP_CODE_COUNT = 8

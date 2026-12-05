@@ -1,0 +1,14 @@
+---
+en:
+  zakah_home:
+    show:
+      fitr:
+        description: Track Zakat al-Fitr for the people in your household, paid in food or in cash.
+        open: Open Zakat al-Fitr
+        title: Zakat al-Fitr
+      mal:
+        description: Estimate the zakah on your wealth, step by step from your assets to the result.
+        open: Open Zakat al-Mal
+        title: Zakat al-Mal
+      subtitle: Choose which zakah to work on.
+      title: Zakah

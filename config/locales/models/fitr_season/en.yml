@@ -1,0 +1,34 @@
+---
+en:
+  activerecord:
+    attributes:
+      fitr_season:
+        cash_per_person: Cash per person
+        currency: Currency
+        giving_method: Method
+        hijri_year: Hijri year
+        quantity_per_person: Quantity per person
+        rate: Rate
+        reference_key: Reference
+        region: Region
+        unit: Unit
+        unverified_confirmed_at: Confirmation
+    errors:
+      models:
+        fitr_season:
+          attributes:
+            base:
+              incomplete_rate: An open season needs a complete rate for its method.
+            giving_method:
+              cash_not_permitted: can't be cash, because this reference doesn't permit paying in cash
+            rate:
+              other_region: is for another region
+              other_user: is not yours
+              other_year: is for another Hijri year
+            reference_key:
+              other_region: is for another region
+              other_year: is for another Hijri year
+              unknown: is not a verified reference
+          not_finite: must be a finite number
+    models:
+      fitr_season: Zakat al-Fitr season

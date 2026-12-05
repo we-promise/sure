@@ -1,0 +1,9 @@
+---
+en:
+  activerecord:
+    attributes:
+      fitr_setting:
+        currency: Currency
+        region: Region
+    models:
+      fitr_setting: Zakat al-Fitr setting

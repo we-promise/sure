@@ -1,0 +1,24 @@
+---
+en:
+  activerecord:
+    attributes:
+      fitr_rate:
+        cash_per_person: Cash per person
+        currency: Currency
+        food_type: Food
+        hijri_year: Hijri year
+        notes: Notes
+        quantity_per_person: Quantity per person
+        reference_on: Reference date
+        region: Region
+        source_url: Source
+        unit: Unit
+    errors:
+      models:
+        fitr_rate:
+          attributes:
+            base:
+              food_or_cash_required: Enter a food quantity, a cash amount, or both.
+          not_finite: must be a finite number
+    models:
+      fitr_rate: Zakat al-Fitr rate

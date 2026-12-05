@@ -1,0 +1,10 @@
+---
+en:
+  activerecord:
+    attributes:
+      fitr_person:
+        active: Active
+        name: Name
+        relationship: Relationship
+    models:
+      fitr_person: Person

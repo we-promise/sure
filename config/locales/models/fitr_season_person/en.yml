@@ -1,0 +1,17 @@
+---
+en:
+  activerecord:
+    attributes:
+      fitr_season_person:
+        name: Name
+        person: Person
+        relationship: Relationship
+    errors:
+      models:
+        fitr_season_person:
+          attributes:
+            person:
+              inactive: is inactive and can't join a new season
+              other_user: is not yours
+    models:
+      fitr_season_person: Season person

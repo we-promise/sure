@@ -1,0 +1,24 @@
+---
+en:
+  activerecord:
+    attributes:
+      fitr_payment:
+        amount: Amount
+        currency: Currency
+        notes: Notes
+        paid_on: Paid on
+        quantity: Quantity
+        recipient: Recipient
+        unit: Unit
+    errors:
+      models:
+        fitr_payment:
+          attributes:
+            base:
+              food_or_cash: Enter either a food quantity or a cash amount, not both.
+              method_mismatch: This payment doesn't match the season's method.
+            currency:
+              season_currency: must be the season's currency
+          not_finite: must be a finite number
+    models:
+      fitr_payment: Zakat al-Fitr payment

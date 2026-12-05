@@ -299,7 +299,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    assert_select "a[href=?]", zakah_path, count: 0
+    assert_select "a[href=?]", zakah_home_path, count: 0
   end
 
   test "the nav has no Zakah entry until zakah is turned on" do
@@ -308,7 +308,7 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
     get root_path
 
     assert_response :success
-    assert_select "a[href=?]", zakah_path, count: 0
+    assert_select "a[href=?]", zakah_home_path, count: 0
   end
 
   test "the nav shows Zakah under Portfolio, desktop only, with the preview dot" do
@@ -318,12 +318,12 @@ class ZakahControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     desktop = css_select("nav > ul > li > a").map { |link| link["href"] }
-    assert_includes desktop.each_cons(2).to_a, [ portfolio_path, zakah_path ]
-    assert_select "nav > ul > li > a[href=?]", zakah_path do
+    assert_includes desktop.each_cons(2).to_a, [ portfolio_path, zakah_home_path ]
+    assert_select "nav > ul > li > a[href=?]", zakah_home_path do
       assert_select "p", text: I18n.t("layouts.application.nav.zakah")
       assert_select "span[role=img][title=?]", I18n.t("shared.preview")
     end
-    assert_select "nav[data-viewport-target=bottomNav] a[href=?]", zakah_path, count: 0
+    assert_select "nav[data-viewport-target=bottomNav] a[href=?]", zakah_home_path, count: 0
   end
 
   private

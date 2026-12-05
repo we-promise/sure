@@ -176,17 +176,18 @@ module ApplicationHelper
     )
   end
 
-  # The Zakah page, under Portfolio. Only for users who turned it on in
-  # Preferences, and preview-gated on top: hidden without the flag,
-  # violet-dotted with it. Desktop-only like Portfolio, since the bottom bar
-  # is full.
+  # The Zakah entry, under Portfolio: opens the screen that chooses Zakat
+  # al-Mal or Zakat al-Fitr, and stays active on every /zakah page. Only for
+  # users who turned it on in Preferences, and preview-gated on top: hidden
+  # without the flag, violet-dotted with it. Desktop-only like Portfolio,
+  # since the bottom bar is full.
   def zakah_nav_item
     return nil unless Current.user&.zakah_enabled?
 
     preview_gated_nav_item(
       {
         name: t("layouts.application.nav.zakah"),
-        path: zakah_path,
+        path: zakah_home_path,
         icon: "hand-coins",
         icon_custom: false,
         active: page_active?(zakah_path),

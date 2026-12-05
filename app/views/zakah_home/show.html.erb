@@ -1,0 +1,24 @@
+<div class="@container space-y-6 pb-6 lg:pb-12">
+  <header>
+    <div class="flex items-center gap-2">
+      <h1 class="text-2xl font-semibold text-primary"><%= t(".title") %></h1>
+      <%= render DS::Pill.new(label: t("shared.preview"), size: :md) %>
+    </div>
+    <p class="text-sm text-secondary mt-1"><%= t(".subtitle") %></p>
+  </header>
+
+  <div class="grid grid-cols-1 @3xl:grid-cols-2 gap-4 items-stretch">
+    <% [ [ "mal", zakah_path, "hand-coins" ], [ "fitr", fitr_root_path, "users" ] ].each do |kind, path, icon_key| %>
+      <%= render DS::Card.new(data: { zakah_home_card: kind }) do %>
+        <div class="flex items-center gap-2 mb-2">
+          <%= icon(icon_key, size: "sm") %>
+          <h2 class="text-sm font-medium text-primary"><%= t(".#{kind}.title") %></h2>
+        </div>
+        <p class="text-sm text-secondary flex-1"><%= t(".#{kind}.description") %></p>
+        <div class="mt-4">
+          <%= render DS::Link.new(text: t(".#{kind}.open"), href: path, variant: "secondary", icon: "arrow-right", icon_position: :right) %>
+        </div>
+      <% end %>
+    <% end %>
+  </div>
+</div>

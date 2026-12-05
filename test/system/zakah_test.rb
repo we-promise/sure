@@ -23,9 +23,10 @@ class ZakahTest < ApplicationSystemTestCase
     assert @user.zakah_enabled?
 
     visit root_path
-    nav_link = find("nav > ul > li:has(> a[href='#{portfolio_path}']) + li > a[href='#{zakah_path}']",
+    nav_link = find("nav > ul > li:has(> a[href='#{portfolio_path}']) + li > a[href='#{zakah_home_path}']",
                     text: I18n.t("layouts.application.nav.zakah"))
     nav_link.click
+    within("[data-zakah-home-card=mal]") { click_link I18n.t("zakah_home.show.mal.open") }
 
     assert_selector "h1", text: I18n.t("zakah.show.title")
     assert_equal STEPS, rendered_steps

@@ -1,0 +1,10 @@
+---
+en:
+  fitr:
+    seasons:
+      current:
+        back: Back to Zakah
+        coming_soon:
+          description: Tracking Zakat al-Fitr for your household is being built and isn't available yet.
+          title: Coming soon
+        title: Zakat al-Fitr

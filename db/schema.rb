@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_05_120000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pgcrypto"
@@ -1107,6 +1107,117 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
     t.datetime "updated_at", null: false
     t.index ["family_id"], name: "index_fio_items_on_family_id"
     t.index ["status"], name: "index_fio_items_on_status"
+  end
+
+  create_table "fitr_payments", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "fitr_season_id", null: false
+    t.decimal "quantity", precision: 12, scale: 3
+    t.string "unit"
+    t.decimal "amount", precision: 19, scale: 4
+    t.string "currency"
+    t.date "paid_on", null: false
+    t.string "recipient"
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["fitr_season_id"], name: "index_fitr_payments_on_fitr_season_id"
+    t.check_constraint "quantity IS NOT NULL AND quantity > 0::numeric AND quantity <> 'NaN'::numeric AND unit IS NOT NULL AND (unit::text = ANY (ARRAY['kg'::character varying, 'g'::character varying]::text[])) AND amount IS NULL AND currency IS NULL OR amount IS NOT NULL AND amount > 0::numeric AND amount <> 'NaN'::numeric AND currency IS NOT NULL AND currency::text ~ '^[A-Z]{3}$'::text AND quantity IS NULL AND unit IS NULL", name: "chk_fitr_payments_food_or_cash"
+  end
+
+  create_table "fitr_people", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "name", null: false
+    t.string "relationship", null: false
+    t.boolean "active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_fitr_people_on_user_id"
+    t.check_constraint "btrim(name::text) <> ''::text", name: "chk_fitr_people_name"
+    t.check_constraint "relationship::text = ANY (ARRAY['self'::character varying, 'spouse'::character varying, 'child'::character varying, 'dependent'::character varying, 'other'::character varying]::text[])", name: "chk_fitr_people_relationship"
+  end
+
+  create_table "fitr_rates", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "region", null: false
+    t.integer "hijri_year", null: false
+    t.string "food_type"
+    t.decimal "quantity_per_person", precision: 12, scale: 3
+    t.string "unit"
+    t.decimal "cash_per_person", precision: 19, scale: 4
+    t.string "currency"
+    t.string "source_url"
+    t.date "reference_on"
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "region", "hijri_year"], name: "index_fitr_rates_on_user_id_and_region_and_hijri_year"
+    t.check_constraint "cash_per_person IS NULL AND currency IS NULL OR cash_per_person IS NOT NULL AND cash_per_person > 0::numeric AND cash_per_person <> 'NaN'::numeric AND currency IS NOT NULL AND currency::text ~ '^[A-Z]{3}$'::text", name: "chk_fitr_rates_cash"
+    t.check_constraint "hijri_year > 0", name: "chk_fitr_rates_hijri_year"
+    t.check_constraint "quantity_per_person IS NOT NULL OR cash_per_person IS NOT NULL", name: "chk_fitr_rates_food_or_cash"
+    t.check_constraint "quantity_per_person IS NULL AND unit IS NULL OR quantity_per_person IS NOT NULL AND quantity_per_person > 0::numeric AND quantity_per_person <> 'NaN'::numeric AND unit IS NOT NULL AND (unit::text = ANY (ARRAY['kg'::character varying, 'g'::character varying]::text[]))", name: "chk_fitr_rates_food"
+    t.check_constraint "region::text ~ '^[A-Z]{2}$'::text", name: "chk_fitr_rates_region"
+  end
+
+  create_table "fitr_season_people", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "fitr_season_id", null: false
+    t.uuid "fitr_person_id"
+    t.string "name", null: false
+    t.string "relationship", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["fitr_person_id"], name: "index_fitr_season_people_on_fitr_person_id"
+    t.index ["fitr_season_id", "fitr_person_id"], name: "index_fitr_season_people_on_fitr_season_id_and_fitr_person_id", unique: true
+    t.check_constraint "btrim(name::text) <> ''::text", name: "chk_fitr_season_people_name"
+    t.check_constraint "relationship::text = ANY (ARRAY['self'::character varying, 'spouse'::character varying, 'child'::character varying, 'dependent'::character varying, 'other'::character varying]::text[])", name: "chk_fitr_season_people_relationship"
+  end
+
+  create_table "fitr_seasons", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.integer "hijri_year", null: false
+    t.string "state", default: "draft", null: false
+    t.string "giving_method"
+    t.string "region"
+    t.string "origin"
+    t.string "reference_key"
+    t.uuid "fitr_rate_id"
+    t.string "food_type"
+    t.decimal "quantity_per_person", precision: 12, scale: 3
+    t.string "unit"
+    t.decimal "cash_per_person", precision: 19, scale: 4
+    t.string "currency"
+    t.string "source_url"
+    t.date "reference_on"
+    t.datetime "unverified_confirmed_at"
+    t.date "eid_expected_on"
+    t.datetime "rate_changed_at"
+    t.datetime "people_changed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["fitr_rate_id"], name: "index_fitr_seasons_on_fitr_rate_id"
+    t.index ["user_id", "hijri_year"], name: "index_fitr_seasons_on_user_id_and_hijri_year", unique: true
+    t.check_constraint "cash_per_person > 0::numeric AND cash_per_person <> 'NaN'::numeric", name: "chk_fitr_seasons_cash_per_person"
+    t.check_constraint "currency::text ~ '^[A-Z]{3}$'::text", name: "chk_fitr_seasons_currency"
+    t.check_constraint "giving_method::text = ANY (ARRAY['food'::character varying, 'cash'::character varying]::text[])", name: "chk_fitr_seasons_giving_method"
+    t.check_constraint "hijri_year > 0", name: "chk_fitr_seasons_hijri_year"
+    t.check_constraint "origin::text <> 'user_provided'::text OR unverified_confirmed_at IS NOT NULL", name: "chk_fitr_seasons_user_provided_confirmed"
+    t.check_constraint "origin::text <> 'verified'::text OR reference_key IS NOT NULL", name: "chk_fitr_seasons_verified_reference"
+    t.check_constraint "origin::text = ANY (ARRAY['verified'::character varying, 'user_provided'::character varying]::text[])", name: "chk_fitr_seasons_origin"
+    t.check_constraint "quantity_per_person > 0::numeric AND quantity_per_person <> 'NaN'::numeric", name: "chk_fitr_seasons_quantity_per_person"
+    t.check_constraint "region::text ~ '^[A-Z]{2}$'::text", name: "chk_fitr_seasons_region"
+    t.check_constraint "state::text <> 'open'::text OR region IS NOT NULL AND origin IS NOT NULL AND giving_method IS NOT NULL AND (giving_method::text = 'food'::text AND quantity_per_person IS NOT NULL AND unit IS NOT NULL OR giving_method::text = 'cash'::text AND cash_per_person IS NOT NULL AND currency IS NOT NULL)", name: "chk_fitr_seasons_open_rate"
+    t.check_constraint "state::text = ANY (ARRAY['draft'::character varying, 'open'::character varying]::text[])", name: "chk_fitr_seasons_state"
+    t.check_constraint "unit::text = ANY (ARRAY['kg'::character varying, 'g'::character varying]::text[])", name: "chk_fitr_seasons_unit"
+  end
+
+  create_table "fitr_settings", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.uuid "user_id", null: false
+    t.string "region"
+    t.string "currency"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_fitr_settings_on_user_id", unique: true
+    t.check_constraint "currency::text ~ '^[A-Z]{3}$'::text", name: "chk_fitr_settings_currency"
+    t.check_constraint "region::text ~ '^[A-Z]{2}$'::text", name: "chk_fitr_settings_region"
   end
 
   create_table "goal_accounts", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -3275,6 +3386,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_04_120000) do
   add_foreign_key "financekit_transactions", "financekit_accounts", on_delete: :nullify
   add_foreign_key "fio_accounts", "fio_items"
   add_foreign_key "fio_items", "families"
+  add_foreign_key "fitr_payments", "fitr_seasons", on_delete: :cascade
+  add_foreign_key "fitr_people", "users", on_delete: :cascade
+  add_foreign_key "fitr_rates", "users", on_delete: :cascade
+  add_foreign_key "fitr_season_people", "fitr_people", on_delete: :nullify
+  add_foreign_key "fitr_season_people", "fitr_seasons", on_delete: :cascade
+  add_foreign_key "fitr_seasons", "fitr_rates", on_delete: :nullify
+  add_foreign_key "fitr_seasons", "users", on_delete: :cascade
+  add_foreign_key "fitr_settings", "users", on_delete: :cascade
   add_foreign_key "goal_accounts", "accounts", on_delete: :restrict
   add_foreign_key "goal_accounts", "goals", on_delete: :cascade
   add_foreign_key "goal_pledges", "accounts", on_delete: :restrict

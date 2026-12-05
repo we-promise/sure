@@ -1,0 +1,16 @@
+# Verified Islamweb references for Zakat al-Fitr, read by Fitr::References.
+#
+# Islamweb only: every entry cites an https://www.islamweb.net page. An entry
+# is added only after its fatwa has been read and the owner has approved it;
+# one fatwa is never treated as a universal position. Each entry is keyed by a
+# stable reference key and has:
+#
+#   region: ISO country code, e.g. PS
+#   hijri_year: e.g. 1448
+#   food_type, quantity_per_person, unit (kg or g): when the source gives a food amount
+#   cash_per_person, currency: when the source gives a cash amount
+#   cash_permitted: true or false, whether the source permits paying in cash
+#   source_url: the islamweb.net page
+#   reference_on: the date the page was read, YYYY-MM-DD
+#   supports: the exact point the fatwa supports
+references: {}
