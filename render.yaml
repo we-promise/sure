@@ -47,9 +47,11 @@ services:
       - key: ONBOARDING_STATE
         value: open
       - key: RAILS_MAX_THREADS
-        value: "3"
+        value: "2"
       - key: WEB_CONCURRENCY
         value: "0"
+      - key: ACTIVE_JOB_ASYNC
+        value: "true"
       - key: RAILS_LOG_TO_STDOUT
         value: "true"
       # AI assistant (Gemini through its OpenAI-compatible endpoint).

@@ -1,7 +1,6 @@
 #!/bin/bash -e
-# Start command for the Render blueprint (render.yaml): prepare the database,
-# run Sidekiq in the background (free plans have no separate worker), then
-# the web server in the foreground.
+# Start command for the Render blueprint (render.yaml). The free plan has
+# 512 MB, too little for Puma and Sidekiq side by side, so background jobs
+# run inside Puma (ACTIVE_JOB_ASYNC, config/initializers/render_async_jobs.rb).
 ./bin/rails db:prepare
-bundle exec sidekiq &
 exec ./bin/rails server
