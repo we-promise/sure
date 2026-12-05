@@ -68,7 +68,8 @@ en:
     # Root keys the provider kit falls back to when a flow has no connection to
     # work with. Kept next to the flow's own so a missing one is visible here.
     no_api_token: "Bunq is not connected yet. Add an API key first."
-    no_credentials_configured: "Please configure your Bunq credentials first in Provider Settings."
+    no_credentials_configured: >-
+      Configure your Bunq credentials first in Provider Settings.
     select_connection: "Choose the Bunq connection to use."
     unexpected_error: >-
       Something went wrong while talking to Bunq. Try again.
@@ -203,12 +204,14 @@ en:
         Something went wrong while talking to Bunq. Try again.
       api_error: "API error: %{message}"
       cancel: "Cancel"
-      configure_name_in_provider: "Cannot import - please configure account name in Bunq"
+      configure_name_in_provider: >-
+        Cannot import: configure the account name in Bunq
       description: "Select the accounts you want to link to your %{product_name} account."
       link_accounts: "Link selected accounts"
       no_accounts_found: "No accounts found. Please check your API key configuration."
       no_api_key: "Bunq API key is not configured. Please configure it in Settings."
-      no_credentials_configured: "Please configure your Bunq credentials first in Provider Settings."
+      no_credentials_configured: >-
+        Configure your Bunq credentials first in Provider Settings.
       no_name_placeholder: "(No name)"
       title: "Select Bunq Accounts"
 
@@ -220,7 +223,8 @@ en:
       balance_label: "Balance:"
       cancel: "Cancel"
       cancel_button: "Cancel"
-      configure_name_in_provider: "Cannot import - please configure account name in Bunq"
+      configure_name_in_provider: >-
+        Cannot import: configure the account name in Bunq
       connect_hint: "Connect a Bunq account to enable automatic syncing."
       description: "Select a Bunq account to link with this account. Transactions will be synced and deduplicated automatically."
       header: "Link with Bunq"
@@ -231,7 +235,8 @@ en:
       no_accounts: "No unlinked Bunq accounts found."
       no_accounts_found: "No Bunq accounts found. Please check your API key configuration."
       no_api_key: "Bunq API key is not configured. Please configure it in Settings."
-      no_credentials_configured: "Please configure your Bunq credentials first in Provider Settings."
+      no_credentials_configured: >-
+        Configure your Bunq credentials first in Provider Settings.
       no_name_placeholder: "(No name)"
       settings_link: "Go to Provider Settings"
       subtitle: "Choose a Bunq account"
@@ -326,4 +331,5 @@ en:
 
     # Preload accounts
     preload_accounts:
-      no_credentials_configured: "Please configure your Bunq credentials first in Provider Settings."
+      no_credentials_configured: >-
+        Configure your Bunq credentials first in Provider Settings.
