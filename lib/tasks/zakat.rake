@@ -10,7 +10,7 @@
 #   nothing is duplicated and amounts are not doubled.
 # - Every price and date is fixed; nothing depends on today's market. Open the
 #   pages with ?as_of=2026-12-01 to see the documented values (see
-#   docs/zakat_integration.md, "QA demo").
+#   docs/zakat.md, "QA demo and expected values").
 # - The password comes from ZAKAT_QA_PASSWORD; if it is not set a random one
 #   is generated and printed once. No password is stored in the code.
 namespace :zakat do
