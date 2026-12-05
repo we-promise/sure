@@ -71,6 +71,7 @@ class Fitr::ReferencesTest < ActiveSupport::TestCase
     )
 
     assert_equal [ "ps-1448" ], refs.for(region: "PS", hijri_year: 1448).map(&:key)
+    assert_equal [ "ps-1448", "ps-1447" ], refs.for_region("PS").map(&:key)
   end
 
   private

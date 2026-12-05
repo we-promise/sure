@@ -1,0 +1,25 @@
+<div class="@container space-y-6 pb-6 lg:pb-12">
+  <%= render "fitr/header", title: t(".title"), subtitle: t(".subtitle") %>
+
+  <% if @seasons.any? %>
+    <%= render DS::Table.new(rows: @seasons, label: t(".title")) do |table| %>
+      <% table.with_column(t(".hijri_year")) do |season| %>
+        <%= link_to fitr_hijri_year(season.hijri_year), fitr_season_path(season), class: "text-primary font-medium hover:underline" %>
+      <% end %>
+      <% table.with_column(t(".state")) { |season| t("fitr.seasons.season.states.#{season.state}") } %>
+      <% table.with_column(t(".people"), numeric: true) { |season| season.season_people.size.to_s } %>
+      <% table.with_column(t(".method")) { |season| season.giving_method ? t("fitr.giving_methods.#{season.giving_method}") : t("fitr.none") } %>
+      <% table.with_column(t(".required"), numeric: true, class: "privacy-sensitive") do |season| %>
+        <%= season.rate_applied? ? fitr_required(season, Fitr::Calculator.new(season).required) : t("fitr.none") %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <%= render DS::Card.new do %>
+      <%= render DS::EmptyState.new(icon: "calendar", title: t(".empty.title"), description: t(".empty.description")) do |empty_state| %>
+        <% empty_state.with_action do %>
+          <%= render DS::Link.new(text: t(".empty.action"), href: fitr_root_path, variant: :primary) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

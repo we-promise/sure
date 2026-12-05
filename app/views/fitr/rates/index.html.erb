@@ -1,0 +1,81 @@
+<div class="@container space-y-6 pb-6 lg:pb-12">
+  <%= render "fitr/header", title: t(".title"), subtitle: t(".subtitle") %>
+
+  <%= render DS::Card.new(class: "gap-3", data: { fitr_section: "setting" }) do %>
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-medium text-primary"><%= t(".setting.title") %></h2>
+        <p class="text-sm text-secondary"><%= t(".setting.description") %></p>
+      </div>
+      <%= render DS::Link.new(text: t(".setting.edit"), href: edit_fitr_setting_path, variant: :secondary, icon: "pencil", frame: :modal) %>
+    </div>
+    <dl class="space-y-2">
+      <%= render DS::DetailRow.new(label: t(".setting.region"), value: fitr_region_label(@setting.region)) %>
+      <%= render DS::DetailRow.new(label: t(".setting.currency"), value: @setting.currency || t("fitr.not_set")) %>
+    </dl>
+    <% if @setting.region.nil? %>
+      <%= render DS::Alert.new(message: t(".setting.region_missing"), variant: :warning) %>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Card.new(class: "gap-3", data: { fitr_section: "references" }) do %>
+    <div>
+      <h2 class="text-lg font-medium text-primary"><%= t(".references.title") %></h2>
+      <p class="text-sm text-secondary"><%= t(".references.description") %></p>
+    </div>
+    <% if @references.any? %>
+      <%= render DS::Table.new(rows: @references, inset: true, label: t(".references.title")) do |table| %>
+        <% table.with_column(t(".hijri_year")) { |entry| fitr_hijri_year(entry.hijri_year) } %>
+        <% table.with_column(t(".food")) { |entry| fitr_food(entry) } %>
+        <% table.with_column(t(".cash")) { |entry| entry.cash_permitted ? fitr_cash(entry) : t(".references.cash_not_permitted") } %>
+        <% table.with_column(t(".source")) do |entry| %>
+          <%= render DS::Link.new(text: t(".references.source"), href: entry.source_url, variant: :default, target: "_blank") %>
+          <p class="text-xs text-secondary"><%= entry.supports %></p>
+        <% end %>
+      <% end %>
+    <% else %>
+      <%= render DS::Note.new do %>
+        <p><%= t(".references.empty") %></p>
+      <% end %>
+    <% end %>
+  <% end %>
+
+  <%= render DS::Card.new(class: "gap-3", data: { fitr_section: "rates" }) do %>
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-medium text-primary"><%= t(".rates.title") %></h2>
+        <p class="text-sm text-secondary"><%= t(".rates.description") %></p>
+      </div>
+      <%= render DS::Link.new(text: t(".rates.new"), href: new_fitr_rate_path, variant: :primary, icon: "plus", frame: :modal) %>
+    </div>
+    <%= render DS::Alert.new(message: t("fitr.user_provided"), variant: :warning) %>
+    <% if @rates.any? %>
+      <%= render DS::Table.new(rows: @rates, inset: true, label: t(".rates.title")) do |table| %>
+        <% table.with_column(t(".region")) { |rate| fitr_region_label(rate.region) } %>
+        <% table.with_column(t(".hijri_year")) { |rate| fitr_hijri_year(rate.hijri_year) } %>
+        <% table.with_column(t(".food")) { |rate| fitr_food(rate) } %>
+        <% table.with_column(t(".cash")) { |rate| fitr_cash(rate) } %>
+        <% table.with_column(t(".source")) do |rate| %>
+          <% if rate.source_url.present? %>
+            <%= render DS::Link.new(text: fitr_source_label(rate.source_url), href: rate.source_url, variant: :default, target: "_blank") %>
+          <% else %>
+            <span class="text-secondary"><%= t("fitr.none") %></span>
+          <% end %>
+          <% if rate.reference_on %>
+            <p class="text-xs text-secondary"><%= l(rate.reference_on, format: :long) %></p>
+          <% end %>
+        <% end %>
+        <% table.with_column(t(".actions"), align: :right) do |rate| %>
+          <%= render DS::Menu.new do |menu| %>
+            <% menu.with_item(variant: "link", text: t(".edit"), href: edit_fitr_rate_path(rate), icon: "pencil", frame: :modal) %>
+            <% menu.with_item(variant: "button", text: t(".delete"), href: fitr_rate_path(rate), icon: "trash-2", method: :delete, destructive: true,
+                              confirm: CustomConfirm.new(destructive: true, title: t(".delete_confirm.title"),
+                                                         body: t(".delete_confirm.body"), btn_text: t(".delete_confirm.button"))) %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% else %>
+      <%= render DS::EmptyState.new(icon: "scale", title: t(".rates.empty.title"), description: t(".rates.empty.description")) %>
+    <% end %>
+  <% end %>
+</div>

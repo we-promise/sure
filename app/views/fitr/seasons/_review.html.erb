@@ -1,0 +1,47 @@
+<%# locals: (season:, change:, valid:) %>
+<%= render DS::Card.new(id: "review", class: "gap-4", data: { fitr_section: "review" }) do %>
+  <div>
+    <h2 class="text-lg font-medium text-primary"><%= change.replacing? ? t(".replace_title") : t(".title") %></h2>
+    <p class="text-sm text-secondary"><%= change.replacing? ? t(".replace_description") : t(".description") %></p>
+  </div>
+
+  <%= render DS::Table.new(rows: fitr_rate_change_rows(change), inset: true, label: t(".table")) do |table| %>
+    <% table.with_column(t(".item")) { |row| row[:label] } %>
+    <% if change.replacing? %>
+      <% table.with_column(t(".now")) { |row| row[:before] } %>
+    <% end %>
+    <% table.with_column(change.replacing? ? t(".after") : t(".value")) { |row| row[:after] } %>
+  <% end %>
+
+  <% if !valid %>
+    <%= render DS::Alert.new(message: change.errors.full_messages.to_sentence, variant: :error) %>
+  <% else %>
+    <% if change.replacing? && !change.changed? %>
+      <%= render DS::Note.new do %>
+        <p><%= t(".unchanged") %></p>
+      <% end %>
+    <% end %>
+
+    <%= styled_form_with url: fitr_season_path(season), method: :patch, class: "space-y-4" do %>
+      <%= hidden_field_tag :source, params[:source], id: nil %>
+      <%= hidden_field_tag :giving_method, change.giving_method, id: nil %>
+      <%= hidden_field_tag :confirmed, "1", id: nil %>
+      <% if change.user_provided? %>
+        <%= render DS::Alert.new(message: t("fitr.user_provided"), variant: :warning) %>
+        <%= render "fitr/checkbox_row",
+              field: check_box_tag(:unverified_confirmed, "1", false, required: true, class: "checkbox checkbox--light mt-0.5"),
+              label: t(".confirm_unverified") %>
+      <% end %>
+      <div class="flex justify-end gap-2">
+        <%= render DS::Link.new(text: t("shared.cancel"), href: fitr_season_path(season), variant: :secondary) %>
+        <% if change.replacing? %>
+          <%= render DS::Button.new(text: t(".replace"), type: :submit,
+                                    confirm: CustomConfirm.new(title: t(".replace_confirm.title"), body: t(".replace_confirm.body"),
+                                                               btn_text: t(".replace_confirm.button"))) %>
+        <% else %>
+          <%= render DS::Button.new(text: t(".apply"), type: :submit) %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

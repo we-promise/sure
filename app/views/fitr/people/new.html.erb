@@ -1,0 +1,6 @@
+<%= render DS::Dialog.new(disable_frame: !turbo_frame_request?) do |dialog| %>
+  <% dialog.with_header(title: t(".title")) %>
+  <% dialog.with_body do %>
+    <%= render "form", person: @person %>
+  <% end %>
+<% end %>

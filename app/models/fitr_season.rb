@@ -27,12 +27,35 @@ class FitrSeason < ApplicationRecord
   validate :rate_matches_season, if: -> { rate && (will_save_change_to_fitr_rate_id? || will_save_change_to_hijri_year?) }
   validate :reference_matches_season, if: :reference_check_needed?
 
+  # A new season with copies of the chosen people, who must be the user's
+  # active people. Returns the season, saved or carrying errors.
+  def self.start(user:, hijri_year:, person_ids:, eid_expected_on:)
+    season = new(user: user, hijri_year: hijri_year, eid_expected_on: eid_expected_on)
+    ids = Array(person_ids).compact_blank.uniq
+    people = user.fitr_people.active.where(id: ids).order(:name).to_a
+    if people.size != ids.size
+      season.errors.add(:base, :unavailable_people)
+      return season
+    end
+
+    people.each { |person| season.add_person(person) }
+    season.save
+    season
+  end
+
   # Copies a user-provided rate onto the season. confirmed_at records the
   # user's explicit confirmation that the value is not verified by Islamweb.
   def copy_user_rate(rate, giving_method:, confirmed_at:)
     assign_attributes(rate.attributes.slice(*RATE_COPY))
     assign_attributes(rate: rate, giving_method: giving_method, origin: "user_provided", reference_key: nil,
                       unverified_confirmed_at: confirmed_at)
+  end
+
+  # Copies a verified Islamweb reference onto the season.
+  def copy_reference(entry, giving_method:)
+    assign_attributes(RATE_COPY.index_with { |name| entry.public_send(name) })
+    assign_attributes(rate: nil, giving_method: giving_method, origin: "verified", reference_key: entry.key,
+                      unverified_confirmed_at: nil)
   end
 
   # Joins a person to the season with a copy of their name and relationship.

@@ -1,0 +1,10 @@
+<%# locals: (field:, label:, hint: nil) %>
+<label class="flex items-start gap-2.5 px-3 py-2 rounded-lg cursor-pointer hover:bg-container-inset-hover text-sm text-primary">
+  <%= field %>
+  <span>
+    <span class="block"><%= label %></span>
+    <% if hint %>
+      <span class="block text-xs text-secondary"><%= hint %></span>
+    <% end %>
+  </span>
+</label>

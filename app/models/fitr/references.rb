@@ -48,6 +48,10 @@ class Fitr::References
     all.select { |entry| entry.region == region && entry.hijri_year == hijri_year }
   end
 
+  def for_region(region)
+    all.select { |entry| entry.region == region }.sort_by { |entry| -entry.hijri_year }
+  end
+
   private
     def build(key, attributes)
       invalid!(key, "must be a mapping") unless attributes.is_a?(Hash)

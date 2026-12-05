@@ -1,0 +1,55 @@
+<%# locals: (season:, region:, references:, rates:) %>
+<%= render DS::Card.new(id: "rate", class: "gap-4", data: { fitr_section: "rate" }) do %>
+  <div>
+    <h2 class="text-lg font-medium text-primary"><%= season.rate_applied? ? t(".replace_title") : t(".title") %></h2>
+    <p class="text-sm text-secondary"><%= t(".description", region: fitr_region_label(region), year: fitr_hijri_year(season.hijri_year)) %></p>
+  </div>
+
+  <% if region.nil? %>
+    <%= render DS::Alert.new(message: t(".region_missing"), variant: :warning) %>
+    <div>
+      <%= render DS::Link.new(text: t(".choose_region"), href: edit_fitr_setting_path, variant: :secondary, frame: :modal) %>
+    </div>
+  <% elsif references.empty? && rates.empty? %>
+    <%= render DS::Note.new do %>
+      <p><%= t(".none_offered", region: fitr_region_label(region), year: fitr_hijri_year(season.hijri_year)) %></p>
+    <% end %>
+    <div>
+      <%= render DS::Link.new(text: t(".add_rate"), href: new_fitr_rate_path, variant: :secondary, icon: "plus", frame: :modal) %>
+    </div>
+  <% else %>
+    <%= styled_form_with url: fitr_season_path(season, anchor: "review"), method: :get, class: "space-y-4" do %>
+      <fieldset class="space-y-1">
+        <legend class="text-sm font-medium text-primary mb-1"><%= t(".source") %></legend>
+        <% references.each do |entry| %>
+          <% value = "reference:#{entry.key}" %>
+          <%= render "fitr/checkbox_row",
+                field: radio_button_tag(:source, value, fitr_selected_source(season) == value, class: "form-field__radio mt-0.5", required: true),
+                label: t(".reference_label", food: fitr_food(entry), cash: entry.cash_permitted ? fitr_cash(entry) : t(".cash_not_permitted")),
+                hint: t(".reference_hint", source: fitr_source_label(entry.source_url)) %>
+        <% end %>
+        <% rates.each do |rate| %>
+          <% value = "rate:#{rate.id}" %>
+          <%= render "fitr/checkbox_row",
+                field: radio_button_tag(:source, value, fitr_selected_source(season) == value, class: "form-field__radio mt-0.5", required: true),
+                label: t(".rate_label", food: fitr_food(rate), cash: fitr_cash(rate)),
+                hint: t(".rate_hint", source: rate.source_url.present? ? fitr_source_label(rate.source_url) : t("fitr.none")) %>
+        <% end %>
+      </fieldset>
+
+      <fieldset class="space-y-1">
+        <legend class="text-sm font-medium text-primary mb-1"><%= t(".method") %></legend>
+        <% FitrSeason.giving_methods.each_key do |method| %>
+          <%= render "fitr/checkbox_row",
+                field: radio_button_tag(:giving_method, method, fitr_selected_method(season) == method, class: "form-field__radio mt-0.5"),
+                label: t("fitr.giving_methods.#{method}") %>
+        <% end %>
+      </fieldset>
+
+      <p class="text-xs text-secondary"><%= t(".review_hint") %></p>
+      <div class="flex justify-end">
+        <%= render DS::Button.new(text: t(".review"), type: :submit) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

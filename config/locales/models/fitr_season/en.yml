@@ -19,6 +19,7 @@ en:
           attributes:
             base:
               incomplete_rate: An open season needs a complete rate for its method.
+              unavailable_people: Only your active people can join a new season.
             giving_method:
               cash_not_permitted: can't be cash, because this reference doesn't permit paying in cash
             rate:

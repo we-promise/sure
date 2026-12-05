@@ -1,0 +1,33 @@
+<div class="@container space-y-6 pb-6 lg:pb-12">
+  <%= render "fitr/header", title: t(".title"), subtitle: t(".subtitle") %>
+
+  <div class="flex justify-end">
+    <%= render DS::Link.new(text: t(".new"), href: new_fitr_person_path, variant: :primary, icon: "plus", frame: :modal) %>
+  </div>
+
+  <% if @people.any? %>
+    <%= render DS::Table.new(rows: @people, label: t(".title")) do |table| %>
+      <% table.with_column(t(".name")) { |person| person.name } %>
+      <% table.with_column(t(".relationship")) { |person| fitr_relationship_label(person.relationship) } %>
+      <% table.with_column(t(".status")) do |person| %>
+        <%= render DS::Pill.new(label: person.active? ? t(".active") : t(".inactive"), tone: person.active? ? :success : :neutral, marker: false) %>
+      <% end %>
+      <% table.with_column(t(".actions"), align: :right) do |person| %>
+        <%= render DS::Menu.new do |menu| %>
+          <% menu.with_item(variant: "link", text: t(".edit"), href: edit_fitr_person_path(person), icon: "pencil", frame: :modal) %>
+          <% menu.with_item(variant: "button", text: t(".delete"), href: fitr_person_path(person), icon: "trash-2", method: :delete, destructive: true,
+                            confirm: CustomConfirm.new(destructive: true, title: t(".delete_confirm.title", name: person.name),
+                                                       body: t(".delete_confirm.body"), btn_text: t(".delete_confirm.button"))) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% else %>
+    <%= render DS::Card.new do %>
+      <%= render DS::EmptyState.new(icon: "users", title: t(".empty.title"), description: t(".empty.description")) do |empty_state| %>
+        <% empty_state.with_action do %>
+          <%= render DS::Link.new(text: t(".new"), href: new_fitr_person_path, variant: :primary, icon: "plus", frame: :modal) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

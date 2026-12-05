@@ -1,10 +1,278 @@
 ---
 en:
   fitr:
+    eid_caveat: Expected per the Umm al-Qura calendar; the actual Eid may differ with local moon sighting.
+    food_with_type: "%{amount} of %{food_type}"
+    giving_methods:
+      cash: Cash
+      food: Food
+    hijri_year: "%{year} AH"
+    nav:
+      label: Zakat al-Fitr
+      overview: Overview
+      people: People
+      seasons: Seasons
+      settings: Settings
+    none: "—"
+    not_set: Not set
+    origins:
+      user_provided: User-provided
+      verified: 'Verified: Islamweb'
+    people:
+      create:
+        created: Person added.
+      destroy:
+        deleted: Person deleted. Seasons they were in keep their name.
+      edit:
+        subtitle: Seasons already started keep the name and relationship they were given.
+        title: Edit person
+      form:
+        active: Active
+        active_hint: Active people are ticked for a new season and can join one. Inactive people stay in past seasons.
+        name: Name
+        relationship: Relationship
+        relationship_prompt: Choose a relationship
+        save: Save person
+      index:
+        actions: Actions
+        active: Active
+        delete: Delete
+        delete_confirm:
+          body: Seasons they were in keep their name and relationship. This can't be undone.
+          button: Delete person
+          title: Delete %{name}?
+        edit: Edit
+        empty:
+          description: Add the people you give Zakat al-Fitr for, starting with yourself.
+          title: No people yet
+        inactive: Inactive
+        name: Name
+        new: Add person
+        relationship: Relationship
+        status: Status
+        subtitle: The people you give Zakat al-Fitr for.
+        title: People
+      new:
+        title: Add person
+      update:
+        updated: Person updated.
+    quantity: "%{quantity} %{unit}"
+    rates:
+      create:
+        created: Rate added.
+      destroy:
+        deleted: Rate deleted. Seasons that used it keep their copy.
+      edit:
+        subtitle: Seasons that already use this rate keep their own copy.
+        title: Edit rate
+      form:
+        cash_legend: Cash
+        cash_per_person: Amount per person
+        currency: Currency
+        currency_prompt: Choose a currency
+        food_legend: Food
+        food_or_cash_hint: Enter a food quantity, a cash amount, or both.
+        food_type: Food
+        food_type_placeholder: e.g. rice, wheat or dates
+        hijri_year: Hijri year
+        notes: Notes
+        quantity_per_person: Quantity per person
+        reference_on: Reference date
+        region: Region
+        region_prompt: Choose a region
+        save: Save rate
+        source_url: Source link
+        unit: Unit
+      index:
+        actions: Actions
+        cash: Cash
+        delete: Delete
+        delete_confirm:
+          body: Seasons that used this rate keep their own copy. This can't be undone.
+          button: Delete rate
+          title: Delete this rate?
+        edit: Edit
+        food: Food
+        hijri_year: Hijri year
+        rates:
+          description: Your own amounts for a region and Hijri year, for when no verified reference exists.
+          empty:
+            description: Add the amount per person for your region and this year's Hijri year.
+            title: No rates yet
+          new: Add rate
+          title: Your rates
+        references:
+          cash_not_permitted: Not permitted by this source
+          description: Amounts from Islamweb fatwas, each for one region and Hijri year, with its source.
+          empty: There are no verified Islamweb references for your region yet.
+          source: Islamweb
+          title: Verified references
+        region: Region
+        setting:
+          currency: Currency
+          description: Only rates for your region are offered for your seasons.
+          edit: Edit
+          region: Region
+          region_missing: Choose your region before applying a rate to a season.
+          title: Region and currency
+        source: Source
+        subtitle: Your region, verified references and your own rates.
+        title: Settings
+      new:
+        subtitle: Your own amount for one region and Hijri year.
+        title: Add rate
+      update:
+        updated: Rate updated.
+    relationships:
+      child: Child
+      dependent: Dependent
+      other: Other
+      self: Self
+      spouse: Spouse
     seasons:
+      create:
+        created: Season started.
+        year_unavailable: A season can only be started for the current Hijri year, or the next one once this year's Eid has passed.
       current:
-        back: Back to Zakah
-        coming_soon:
-          description: Tracking Zakat al-Fitr for your household is being built and isn't available yet.
-          title: Coming soon
+        outside_table: Today is outside the Umm al-Qura table, so the current Hijri year isn't known and no season can be started.
+        subtitle: This year's season, who it's for and the amount required.
         title: Zakat al-Fitr
+      eid:
+        label: Expected Eid al-Fitr
+        outside_table: Unknown; this year is outside the Umm al-Qura table
+      index:
+        empty:
+          action: Go to overview
+          description: Start this year's season from the overview.
+          title: No seasons yet
+        hijri_year: Hijri year
+        method: Method
+        people: People
+        required: Required
+        state: State
+        subtitle: Every season you've started.
+        title: Seasons
+      rate_form:
+        add_rate: Add rate
+        cash_not_permitted: cash not permitted
+        choose_region: Choose region
+        description: Rates for %{region} and %{year} only.
+        method: Pay in
+        none_offered: There are no rates for %{region} in %{year} yet. Add one in Settings.
+        rate_hint: 'User-provided · source: %{source}'
+        rate_label: 'Food: %{food} · Cash: %{cash}'
+        reference_hint: 'Verified: Islamweb · %{source}'
+        reference_label: 'Food: %{food} · Cash: %{cash}'
+        region_missing: Choose your region in Settings before applying a rate.
+        replace_title: Change the rate
+        review: Review
+        review_hint: You'll see the change before anything is saved.
+        source: Rate
+        title: Apply a rate
+      review:
+        after: After
+        apply: Apply rate
+        confirm_unverified: I understand this value is user-provided and want to use it for this season.
+        description: This copies the rate into the season. Later edits to the rate won't change it.
+        item: Item
+        now: Now
+        replace: Change rate
+        replace_confirm:
+          body: The season's rate and required amount will change to the new values.
+          button: Change rate
+          title: Change this season's rate?
+        replace_description: The season keeps its current rate until you confirm.
+        replace_title: Review the change
+        table: Rate change
+        title: Review the rate
+        unchanged: The new rate is the same as the current one.
+        value: Value
+      season:
+        apply_rate: Apply a rate
+        change_people: Change people
+        food_type: Food
+        method: Method
+        no_people: Nobody is in this season.
+        no_rate: No rate applied yet
+        open: Open season
+        origin: Origin
+        people:
+          one: 1 person
+          other: "%{count} people"
+        people_changed_at: People changed on %{time}.
+        per_person: Per person
+        person: "%{name} (%{relationship})"
+        rate: Rate
+        rate_changed_at: Rate changed on %{time}.
+        reference_on: Reference date
+        required: Required
+        source: Source
+        states:
+          draft: Draft
+          open: Open
+        title: Season %{year}
+      show:
+        subtitle: The season keeps its own copy of its rate and people.
+        title: Season %{year}
+      start:
+        add_people: Add people
+        description: Everyone active is ticked. Untick anyone you don't give for this year.
+        no_people: You haven't added anyone yet. You can start the season and add people later.
+        passed_description: Start the season for %{year}. Everyone active is ticked; untick anyone you don't give for.
+        passed_title: Eid al-Fitr %{year} has passed
+        people: People
+        people_hint: Only active people can join a new season.
+        submit: Start season %{year}
+        title: No season for %{year} yet
+      update:
+        applied: Rate applied.
+        replaced: Rate changed.
+    selections:
+      edit:
+        addable: Add people
+        confirm: Confirm change
+        confirm_dialog:
+          body: People who leave are removed from this season; people who join get a copy of their name and relationship.
+          button: Change people
+          title: Change this season's people?
+        in_season: In this season
+        inactive_hint: Inactive people can't join a season.
+        joining: Joining
+        leaving: Leaving
+        none_addable: Everyone active is already in this season.
+        nobody: Nobody is in this season.
+        required: Required
+        required_change: "%{before} → %{after}"
+        review: Review change
+        review_description: Nothing changes until you confirm.
+        review_title: Review the change
+        subtitle: Tick who this season is for.
+        title: People in %{year}
+        unlinked: "%{relationship} · deleted from your people; kept in this season"
+      update:
+        updated: People changed.
+    settings:
+      edit:
+        currency: Currency
+        currency_hint: Used as the starting currency for new rates.
+        currency_prompt: Choose a currency
+        region: Region
+        region_prompt: Choose a region
+        region_suggestion: Suggested from your family's country (%{region}). Nothing is saved until you save.
+        save: Save
+        subtitle: Only rates for your region are offered for your seasons. Seasons you've started keep their own rate.
+        title: Region and currency
+      update:
+        saved: Region and currency saved.
+    terms:
+      food_type: Food
+      giving_method: Method
+      origin: Origin
+      per_person: Per person
+      reference_on: Reference date
+      required: Required
+      source: Source
+    units:
+      g: Grams (g)
+      kg: Kilograms (kg)
+    user_provided: 'User-provided: not verified by Islamweb and not an official ruling in this app'

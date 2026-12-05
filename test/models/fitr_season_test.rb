@@ -130,6 +130,43 @@ class FitrSeasonTest < ActiveSupport::TestCase
     assert season.valid?
   end
 
+  test "starts with copies of the chosen active people" do
+    amina = @user.fitr_people.create!(name: "Amina", relationship: "self")
+    @user.fitr_people.create!(name: "Yusuf", relationship: "child")
+
+    season = FitrSeason.start(user: @user, hijri_year: 1448, person_ids: [ "", amina.id ], eid_expected_on: Date.new(2027, 3, 9))
+
+    assert season.persisted?
+    assert season.state_draft?
+    assert_equal Date.new(2027, 3, 9), season.eid_expected_on
+    assert_equal [ [ amina.id, "Amina", "self" ] ], season.season_people.map { |sp| [ sp.fitr_person_id, sp.name, sp.relationship ] }
+  end
+
+  test "doesn't start with inactive or another user's people" do
+    inactive = @user.fitr_people.create!(name: "Former", relationship: "other", active: false)
+    others = users(:empty).fitr_people.create!(name: "Not yours", relationship: "self")
+
+    [ inactive, others ].each do |person|
+      season = FitrSeason.start(user: @user, hijri_year: 1448, person_ids: [ person.id ], eid_expected_on: nil)
+
+      assert_not season.persisted?
+      assert season.errors.added?(:base, :unavailable_people)
+    end
+  end
+
+  test "copies a verified reference" do
+    season = FitrSeason.new(user: @user, hijri_year: 1448, state: "open")
+    entry = reference(food_type: "Wheat", quantity_per_person: BigDecimal("2.5"), unit: "kg")
+    Fitr::References.stubs(:find).with("ps-1447").returns(entry)
+
+    season.copy_reference(entry, giving_method: "food")
+
+    assert season.valid?, season.errors.full_messages.to_sentence
+    assert season.verified?
+    assert_equal [ "ps-1447", "PS", BigDecimal("2.5"), "kg", "Wheat", nil ],
+                 [ season.reference_key, season.region, season.per_person, season.unit, season.food_type, season.unverified_confirmed_at ]
+  end
+
   private
     def create_rate(**attributes)
       FitrRate.create!(user: @user, region: "PS", hijri_year: 1448, **attributes)

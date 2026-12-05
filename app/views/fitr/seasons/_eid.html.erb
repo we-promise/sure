@@ -1,0 +1,2 @@
+<%# locals: (eid_on:) %>
+<%= render DS::DetailRow.new(label: t(".label"), value: eid_on ? l(eid_on, format: :long) : t(".outside_table"), data: { fitr_eid: eid_on&.iso8601 }) %>

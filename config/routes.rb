@@ -521,6 +521,12 @@ Rails.application.routes.draw do
   # Zakat al-Fitr, behind the same gates as /zakah.
   scope "zakah/fitr", module: :fitr, as: :fitr do
     root "seasons#current"
+    resources :people, except: :show
+    resources :rates, except: :show
+    resource :setting, only: %i[edit update]
+    resources :seasons, only: %i[index show create update] do
+      resource :selection, only: %i[edit update]
+    end
   end
 
   resources :budgets, only: %i[index show edit update], param: :month_year do

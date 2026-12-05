@@ -1,0 +1,24 @@
+---
+en:
+  activemodel:
+    attributes:
+      fitr/rate_change:
+        giving_method: Method
+    errors:
+      models:
+        fitr/people_change:
+          attributes:
+            base:
+              unavailable_people: Only your active people can be added, and only people in this season can stay.
+              unchanged: Nothing would change. Tick or untick someone first.
+        fitr/rate_change:
+          attributes:
+            base:
+              other_region: This rate is for another region. Only rates for your region can be applied.
+              other_year: This rate is for another Hijri year. A season's rate must be from the same Hijri year.
+              payments_mismatch: This season has payments, so its method and currency can't change.
+              region_missing: Choose your region in Settings before applying a rate.
+              unverified_not_confirmed: Confirm that you understand this value is user-provided before applying it.
+            giving_method:
+              cash_unavailable: can't be cash with this rate
+              food_unavailable: can't be food with this rate

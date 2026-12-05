@@ -1,0 +1,76 @@
+<div class="@container space-y-6 pb-6 lg:pb-12">
+  <%= render "fitr/header", title: t(".title", year: fitr_hijri_year(@season.hijri_year)), subtitle: t(".subtitle") %>
+
+  <%= render DS::Card.new(class: "gap-4", data: { fitr_section: "selection" }) do %>
+    <%= styled_form_with url: edit_fitr_season_selection_path(@season, anchor: "review"), method: :get, class: "space-y-4" do %>
+      <%= hidden_field_tag :review, "1", id: nil %>
+      <fieldset class="space-y-1">
+        <legend class="text-sm font-medium text-primary mb-1"><%= t(".in_season") %></legend>
+        <% if @season_people.any? %>
+          <% @season_people.each do |season_person| %>
+            <%= render "fitr/checkbox_row",
+                  field: check_box_tag("keep_ids[]", season_person.id, @keep_ids.include?(season_person.id), id: "keep_#{season_person.id}", class: "checkbox checkbox--light mt-0.5"),
+                  label: season_person.name,
+                  hint: season_person.fitr_person_id ? fitr_relationship_label(season_person.relationship) : t(".unlinked", relationship: fitr_relationship_label(season_person.relationship)) %>
+          <% end %>
+        <% else %>
+          <p class="text-sm text-secondary"><%= t(".nobody") %></p>
+        <% end %>
+      </fieldset>
+
+      <fieldset class="space-y-1">
+        <legend class="text-sm font-medium text-primary mb-1"><%= t(".addable") %></legend>
+        <% if @addable_people.any? %>
+          <% @addable_people.each do |person| %>
+            <%= render "fitr/checkbox_row",
+                  field: check_box_tag("add_ids[]", person.id, @add_ids.include?(person.id), id: "add_#{person.id}", class: "checkbox checkbox--light mt-0.5"),
+                  label: person.name, hint: fitr_relationship_label(person.relationship) %>
+          <% end %>
+        <% else %>
+          <p class="text-sm text-secondary"><%= t(".none_addable") %></p>
+        <% end %>
+        <p class="text-xs text-secondary"><%= t(".inactive_hint") %></p>
+      </fieldset>
+
+      <div class="flex justify-end gap-2">
+        <%= render DS::Link.new(text: t("shared.cancel"), href: fitr_season_path(@season), variant: :secondary) %>
+        <%= render DS::Button.new(text: t(".review"), type: :submit) %>
+      </div>
+    <% end %>
+  <% end %>
+
+  <% if @change %>
+    <%= render DS::Card.new(id: "review", class: "gap-4", data: { fitr_section: "review" }) do %>
+      <div>
+        <h2 class="text-lg font-medium text-primary"><%= t(".review_title") %></h2>
+        <p class="text-sm text-secondary"><%= t(".review_description") %></p>
+      </div>
+      <dl class="space-y-2">
+        <%= render DS::DetailRow.new(label: t(".joining"), value: @change.added.map(&:name).to_sentence.presence || t("fitr.none"), data: { fitr_joining: true }) %>
+        <%= render DS::DetailRow.new(label: t(".leaving"), value: @change.removed.map(&:name).to_sentence.presence || t("fitr.none"), data: { fitr_leaving: true }) %>
+        <% if @season.rate_applied? %>
+          <%= render DS::DetailRow.new(label: t(".required"),
+                                       value: t(".required_change", before: fitr_required(@season, @change.required_before), after: fitr_required(@season, @change.required_after)),
+                                       value_class: "privacy-sensitive") %>
+        <% end %>
+      </dl>
+
+      <% if @change_valid %>
+        <%= styled_form_with url: fitr_season_selection_path(@season), method: :patch, class: "flex justify-end gap-2" do %>
+          <% @keep_ids.each do |id| %>
+            <%= hidden_field_tag "keep_ids[]", id, id: nil %>
+          <% end %>
+          <% @add_ids.each do |id| %>
+            <%= hidden_field_tag "add_ids[]", id, id: nil %>
+          <% end %>
+          <%= hidden_field_tag :confirmed, "1", id: nil %>
+          <%= render DS::Button.new(text: t(".confirm"), type: :submit,
+                                    confirm: CustomConfirm.new(title: t(".confirm_dialog.title"), body: t(".confirm_dialog.body"),
+                                                               btn_text: t(".confirm_dialog.button"))) %>
+        <% end %>
+      <% else %>
+        <%= render DS::Alert.new(message: @change.errors.full_messages.to_sentence, variant: :error) %>
+      <% end %>
+    <% end %>
+  <% end %>
+</div>

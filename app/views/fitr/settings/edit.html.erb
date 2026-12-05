@@ -1,0 +1,25 @@
+<%= render DS::Dialog.new(disable_frame: !turbo_frame_request?) do |dialog| %>
+  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle")) %>
+  <% dialog.with_body do %>
+    <%= styled_form_with model: @setting, url: fitr_setting_path, method: :patch, data: { turbo_frame: :_top }, class: "space-y-4" do |f| %>
+      <% if @setting.errors.any? %>
+        <%= render DS::Alert.new(message: @setting.errors.full_messages.to_sentence, variant: :error) %>
+      <% end %>
+
+      <%= f.collection_select :region, country_options, :last, :first,
+            { label: t(".region"), searchable: true, include_blank: t(".region_prompt"), selected: @setting.region || @suggestion.region } %>
+      <% if @setting.region.nil? && @suggestion.region %>
+        <p class="text-xs text-secondary px-1" data-fitr-suggestion="region"><%= t(".region_suggestion", region: fitr_region_label(@suggestion.region)) %></p>
+      <% end %>
+
+      <%= f.collection_select :currency, fitr_currency_options, :last, :first,
+            { label: t(".currency"), searchable: true, include_blank: t(".currency_prompt"), selected: @setting.currency || @suggestion.currency } %>
+      <p class="text-xs text-secondary px-1"><%= t(".currency_hint") %></p>
+
+      <div class="flex justify-end gap-2">
+        <%= render DS::Button.new(text: t("shared.cancel"), variant: :secondary, data: { action: "DS--dialog#close" }) %>
+        <%= render DS::Button.new(text: t(".save"), type: :submit) %>
+      </div>
+    <% end %>
+  <% end %>
+<% end %>

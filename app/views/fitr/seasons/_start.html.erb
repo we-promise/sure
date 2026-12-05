@@ -1,0 +1,38 @@
+<%# locals: (hijri_year:, eid_on:, people:, eid_passed:) %>
+<%= render DS::Card.new(class: "gap-4", data: { fitr_start: hijri_year }) do %>
+  <div>
+    <h2 class="text-lg font-medium text-primary">
+      <%= eid_passed ? t(".passed_title", year: fitr_hijri_year(hijri_year - 1)) : t(".title", year: fitr_hijri_year(hijri_year)) %>
+    </h2>
+    <p class="text-sm text-secondary">
+      <%= eid_passed ? t(".passed_description", year: fitr_hijri_year(hijri_year)) : t(".description") %>
+    </p>
+  </div>
+
+  <dl>
+    <%= render "fitr/seasons/eid", eid_on: eid_on %>
+  </dl>
+  <p class="text-xs text-secondary"><%= t("fitr.eid_caveat") %></p>
+
+  <%= styled_form_with scope: :fitr_season, url: fitr_seasons_path, class: "space-y-3" do |f| %>
+    <%= f.hidden_field :hijri_year, value: hijri_year %>
+    <%= hidden_field_tag "fitr_season[person_ids][]", "", id: nil %>
+    <fieldset class="space-y-1">
+      <legend class="text-sm font-medium text-primary mb-1"><%= t(".people") %></legend>
+      <% if people.any? %>
+        <p class="text-xs text-secondary"><%= t(".people_hint") %></p>
+        <% people.each do |person| %>
+          <%= render "fitr/checkbox_row",
+                field: check_box_tag("fitr_season[person_ids][]", person.id, true, id: "fitr_season_person_#{person.id}", class: "checkbox checkbox--light mt-0.5"),
+                label: person.name, hint: fitr_relationship_label(person.relationship) %>
+        <% end %>
+      <% else %>
+        <p class="text-sm text-secondary"><%= t(".no_people") %></p>
+        <%= render DS::Link.new(text: t(".add_people"), href: fitr_people_path, variant: :secondary, icon: "users") %>
+      <% end %>
+    </fieldset>
+    <div class="flex justify-end">
+      <%= render DS::Button.new(text: t(".submit", year: fitr_hijri_year(hijri_year)), type: :submit, icon: "plus") %>
+    </div>
+  <% end %>
+<% end %>

@@ -1,0 +1,18 @@
+<%# locals: (person:) %>
+<%= styled_form_with model: person, url: person.persisted? ? fitr_person_path(person) : fitr_people_path,
+                     data: { turbo_frame: :_top }, class: "space-y-4" do |f| %>
+  <% if person.errors.any? %>
+    <%= render DS::Alert.new(message: person.errors.full_messages.to_sentence, variant: :error) %>
+  <% end %>
+
+  <%= f.text_field :name, label: t(".name"), required: true, autofocus: true %>
+  <%= f.select :relationship, fitr_relationship_options, { label: t(".relationship"), include_blank: t(".relationship_prompt") }, { required: true } %>
+
+  <%= render "fitr/checkbox_row", field: f.check_box(:active, class: "checkbox checkbox--light mt-0.5"),
+                                  label: t(".active"), hint: t(".active_hint") %>
+
+  <div class="flex justify-end gap-2">
+    <%= render DS::Button.new(text: t("shared.cancel"), variant: :secondary, data: { action: "DS--dialog#close" }) %>
+    <%= render DS::Button.new(text: t(".save"), type: :submit) %>
+  </div>
+<% end %>

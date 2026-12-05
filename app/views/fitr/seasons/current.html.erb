@@ -1,16 +1,15 @@
 <div class="@container space-y-6 pb-6 lg:pb-12">
-  <header>
-    <div class="flex items-center gap-2">
-      <h1 class="text-2xl font-semibold text-primary"><%= t(".title") %></h1>
-      <%= render DS::Pill.new(label: t("shared.preview"), size: :md) %>
-    </div>
-  </header>
+  <%= render "fitr/header", title: t(".title"), subtitle: t(".subtitle") %>
 
-  <%= render DS::Card.new do %>
-    <%= render DS::EmptyState.new(icon: "users", title: t(".coming_soon.title"), description: t(".coming_soon.description")) do |empty_state| %>
-      <% empty_state.with_action do %>
-        <%= render DS::Link.new(text: t(".back"), href: zakah_home_path, variant: "secondary", icon: "arrow-left") %>
-      <% end %>
+  <% if @year.current.nil? %>
+    <%= render DS::Alert.new(message: t(".outside_table"), variant: :warning) %>
+  <% else %>
+    <% if @season %>
+      <%= render "fitr/seasons/season", season: @season, calculator: @calculator, link: true %>
+    <% end %>
+    <% if @start_year %>
+      <%= render "fitr/seasons/start", hijri_year: @start_year, eid_on: @year.expected_eid_on(@start_year),
+                                       people: @people, eid_passed: @year.eid_passed? %>
     <% end %>
   <% end %>
 </div>

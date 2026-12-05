@@ -1,0 +1,19 @@
+<%# locals: (title:, subtitle: nil) %>
+<header class="space-y-4">
+  <div>
+    <div class="flex items-center gap-2">
+      <h1 class="text-2xl font-semibold text-primary"><%= title %></h1>
+      <%= render DS::Pill.new(label: t("shared.preview"), size: :md) %>
+    </div>
+    <% if subtitle %>
+      <p class="text-sm text-secondary mt-1"><%= subtitle %></p>
+    <% end %>
+  </div>
+  <nav aria-label="<%= t("fitr.nav.label") %>" class="flex flex-wrap gap-2">
+    <% fitr_nav_items.each do |key, path| %>
+      <% active = current_page?(path) %>
+      <%= render DS::Link.new(text: t("fitr.nav.#{key}"), href: path, variant: active ? :secondary : :ghost,
+                              aria: { current: ("page" if active) }) %>
+    <% end %>
+  </nav>
+</header>
