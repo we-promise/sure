@@ -5,10 +5,17 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     @user.update!(preferences: @user.preferences.to_h.merge("preview_features_enabled" => true))
     sign_in @user
-    @account = accounts(:depository)
+    @account = @user.family.accounts.create!(name: "Hawl checking", owner: @user, currency: "USD", balance: 9000,
+      accountable: Depository.new, status: "active")
     @date = Date.new(2024, 6, 1)
+    @opening = Date.new(2023, 5, 1)
+    @account.entries.create!(date: @opening, name: "Opening cash", amount: 0, currency: "USD",
+      entryable: Valuation.new(kind: "opening_anchor"))
+    add_transaction(@opening + 1, -9000, "Original wages")
     @balance = @account.balances.create!(date: @date, currency: "USD", balance: 9000, start_cash_balance: 9000)
-    @params = { assessment_date: @date.iso8601, review: { gold_price: "100", quote_source: "Dated dealer receipt", confirmed: "1" },
+    @params = { assessment_date: @date.iso8601, review: { gold_price: "100", quote_source: "Dated dealer receipt", confirmed: "1",
+      historical_ceiling: "100", historical_source: "Verified daily price series", historical_start: @opening.iso8601,
+      historical_end: @date.iso8601, cash_pool_complete: "1" },
       accounts: { @account.id => { kind: "cash", share: "100" } } }
   end
 
@@ -16,9 +23,16 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     get new_zakat_review_path
     assert_response :success
     assert_select "select[name=?]", "accounts[#{@account.id}][kind]"
+    assert_select "input[name=?]", "accounts[#{@account.id}][recent]", count: 0
+    analyze
+    @params[:accounts][@account.id][:recent] = "8000" # A derived amount supplied by a client has no effect.
+    analyze
     assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
     review = ZakatReview.find_by!(user: @user)
     assert_equal 225, review.snapshot.fetch("total").to_d
+    get zakat_review_path(review)
+    assert_select "h2", text: I18n.t("zakat.total")
+    add_transaction(@date - 1, 700, "Backdated expense")
     @balance.update!(start_cash_balance: 8300, balance: 8300)
     get zakat_review_path(review)
     assert_response :success
@@ -28,56 +42,80 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 225, review.reload.snapshot.fetch("total").to_d
   end
 
-  test "pools the dated brokerage cash with bank cash and ignores securities values" do
-    brokerage = accounts(:investment)
+  test "preserves the hawl of cash transferred into a trading account" do
+    brokerage, closing = include_brokerage
     @balance.update!(start_cash_balance: 8000, balance: 8000)
-    brokerage_balance = brokerage.balances.create!(date: @date, currency: "USD", balance: 11000,
-      start_cash_balance: 1000, start_non_cash_balance: 10000)
-    @params[:accounts][brokerage.id] = { kind: "cash", share: "100", recent: "0", cash_available: "1" }
+    debit = add_transaction(@date - 1, 1000, "Transfer to brokerage")
+    credit = add_transaction(@date, -1000, "Transfer from checking", account: brokerage)
+    Transfer.create!(outflow_transaction: debit.entryable, inflow_transaction: credit.entryable, status: "confirmed")
 
-    get new_zakat_review_path, params: { locale: :ar }
+    get new_zakat_review_path(locale: :ar)
     assert_response :success
     assert_select "select[name=?]", "accounts[#{brokerage.id}][kind]" do
       assert_select "option[value=cash]", text: I18n.t("zakat.brokerage_cash", locale: :ar)
     end
+    assert_select "input[role=switch][name=?]", "accounts[#{brokerage.id}][cash_available]"
+    assert_select "input[name=?]", "accounts[#{brokerage.id}][recent]", count: 0
 
+    @params[:accounts][brokerage.id].delete(:cash_available)
+    analyze
+    assert_includes response.body, I18n.t("zakat.issues.brokerage_availability", account: brokerage.name)
+    assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_response :unprocessable_entity
+
+    @params[:accounts][brokerage.id][:cash_available] = "1"
+    @params[:accounts][brokerage.id][:recent] = "1000"
+    analyze
     assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
     review = ZakatReview.find_by!(user: @user)
     assert_equal 225, review.snapshot.fetch("total").to_d
     assert_equal 1000, review.snapshot.fetch("balances").fetch(brokerage.id).to_d
+    assert_nil review.answers.dig("accounts", brokerage.id, "recent")
 
-    brokerage_balance.update!(start_non_cash_balance: 12000, balance: 13000)
+    closing.update!(start_non_cash_balance: 12_000, balance: 13_000)
     get zakat_review_path(review)
     assert_response :success
     assert_select "h2", text: I18n.t("zakat.provisional"), count: 0
-
-    brokerage_balance.update!(start_cash_balance: 400, balance: 12400)
-    get zakat_review_path(review)
-    assert_response :success
-    assert_select "h2", text: I18n.t("zakat.provisional")
-    assert_equal 225, review.reload.snapshot.fetch("total").to_d
-
-    get new_zakat_review_path, params: { from: review.id }
-    assert_response :success
-    assert_select "input[type=checkbox][name=?][checked]", "accounts[#{brokerage.id}][cash_available]", count: 0
+    get new_zakat_review_path(from: review.id)
+    assert_select "input[role=switch][name=?][checked]", "accounts[#{brokerage.id}][cash_available]", count: 0
   end
 
-  test "requires confirmation of brokerage cash availability and the amount without a hawl" do
-    brokerage = accounts(:investment)
-    brokerage.balances.create!(date: @date, currency: "USD", balance: 1000, start_cash_balance: 1000)
-    @params[:accounts][brokerage.id] = { kind: "cash", share: "100" }
+  test "starts hawl when a new brokerage deposit first brings the pooled cash to nisab" do
+    brokerage, = include_brokerage
+    @account.entries.find_by!(name: "Original wages").update!(amount: -8000)
+    @balance.update!(start_cash_balance: 8000, balance: 8000)
+    add_transaction(@date, -1000, "New cash deposit", account: brokerage)
+    @params[:review][:historical_prices] = "#{@date - 1},100"
 
+    analyze
+    assert_equal 0, css_select("meter[aria-labelledby=hawl-total-mature]").first["value"].to_d
+    assert_equal 9000, css_select("meter[aria-labelledby=hawl-total-pending]").first["value"].to_d
+    assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_equal 0, ZakatReview.find_by!(user: @user).snapshot.fetch("total").to_d
+  end
+
+  test "incorporates trade cash movements and requires evidence for proceeds" do
+    brokerage, = include_brokerage(opening_cash: 1000, closing_cash: 800)
+    @params[:accounts][brokerage.id][:opening_lots] = "#{@opening},1000"
+    add_trade(brokerage, @date - 4, 400, "Buy")
+    sale = add_trade(brokerage, @date - 2, -200, "Sell")
+    brokerage.entries.create!(date: @date - 1, name: "Portfolio valuation", amount: 15_800, currency: "USD",
+      entryable: Valuation.new(kind: "reconciliation"))
+
+    analyze
+    assert_includes response.body, I18n.t("zakat.issues.hawl_hawl_unknown")
+    refute_includes response.body, I18n.t("zakat.issues.hawl_reconciliation")
     assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
     assert_response :unprocessable_entity
-    assert_includes response.body, I18n.t("zakat.issues.brokerage_availability", account: brokerage.name)
-    assert_includes response.body, I18n.t("zakat.issues.brokerage_hawl", account: brokerage.name)
 
-    @params[:accounts][brokerage.id].merge!(cash_available: "1", recent: "1000")
+    @params[:accounts][brokerage.id][:acquisition_dates] = "#{sale.id},#{sale.date}"
+    analyze
     assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
-    assert_equal 225, ZakatReview.find_by!(user: @user).snapshot.fetch("total").to_d
+    assert_equal 240, ZakatReview.find_by!(user: @user).snapshot.fetch("total").to_d
   end
 
   test "incomplete hawl and missing balance never save a zero estimate" do
+    analyze
     @params[:review][:confirmed] = "0"
     assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
     assert_response :unprocessable_entity
@@ -88,13 +126,8 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "loads localized live prices and saves the signed prices shown in the form" do
+    travel_to @date.in_time_zone.noon
     @user.family.update!(currency: "USD")
-    @balance.update!(date: Date.current, start_cash_balance: 8000, balance: 8000)
-    brokerage = accounts(:investment)
-    brokerage.balances.create!(date: Date.current, currency: "USD", balance: 11000,
-      start_cash_balance: 1000, start_non_cash_balance: 10000)
-    @params[:accounts][brokerage.id] = { kind: "cash", share: "100", recent: "0", cash_available: "1" }
-    @params[:assessment_date] = Date.current.iso8601
     stub_request(:get, ZakatReview::MetalQuote::FEED_URL).to_return(body: {
       unit: "USD per troy ounce", updated: Time.current.iso8601,
       metals: [ { symbol: "XAU", bid: 3110.34768 }, { symbol: "XAG", bid: 31.1034768 } ]
@@ -105,11 +138,13 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame[src=?]", metal_quotes_zakat_reviews_path(locale: :ar)
     get metal_quotes_zakat_reviews_path(locale: :ar)
     assert_response :success
-    assert_select "h2", text: "سعر الصرف:"
+    assert_select "h2", text: I18n.t("zakat.prices.title", locale: :ar)
     assert_select "a[href=?]", ZakatReview::MetalQuote::SOURCE_URL, text: "Data by Standard Bullion"
     token = css_select("input[name='review[metal_quote]']").first["value"]
 
-    @params[:review] = { confirmed: "1", silver_grams: "600", metal_quote: token }
+    @params[:review] = @params[:review].except(:gold_price, :quote_source).merge(silver_grams: "600", metal_quote: token)
+    analyze
+    assert_select "turbo-frame#zakat_metal_prices:not([src]) input[name='review[metal_quote]'][value=?]", token
     assert_difference("ZakatReview.count", 1) { post zakat_reviews_path, params: @params }
     review = ZakatReview.find_by!(user: @user)
     assert_equal 240, review.snapshot.fetch("total").to_d
@@ -135,6 +170,7 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "refuses access to a stored review after its account is no longer visible" do
+    analyze
     post zakat_reviews_path, params: @params
     review = ZakatReview.find_by!(user: @user)
     User.any_instance.stubs(:accessible_accounts).returns(Account.none)
@@ -143,4 +179,90 @@ class ZakatReviewsControllerTest < ActionDispatch::IntegrationTest
     get new_zakat_review_path(from: review.id)
     assert_response :not_found
   end
+
+  test "excludes pending, future, excluded and split-parent entries from imported cash" do
+    add_transaction(@opening + 3, -300, "Posted import")
+    add_transaction(@opening + 3, -300, "Excluded duplicate", excluded: true)
+    add_transaction(@date - 1, -800, "Pending import", extra: { "plaid" => { "pending" => true } })
+    add_transaction(Date.tomorrow, -900, "Scheduled income")
+    parent = add_transaction(@opening + 4, 300, "Split charge", excluded: true)
+    add_transaction(@opening + 4, 200, "Split part one", parent_entry: parent)
+    add_transaction(@opening + 4, 100, "Split part two", parent_entry: parent)
+    analyze
+    assert_select "li", text: /Original wages/
+    refute_includes response.body, "Excluded duplicate"
+    refute_includes response.body, "Pending import"
+    refute_includes response.body, "Scheduled income"
+    @params[:review][:fifo_confirmed] = "1"
+    assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_equal 225, ZakatReview.find_by!(user: @user).snapshot.fetch("total").to_d
+  end
+
+  test "renders analyzed savings in Arabic and English" do
+    analyze
+    assert_select "#hawl-heading", text: I18n.t("zakat.hawl.title", locale: :en)
+    @user.update!(locale: "ar")
+    analyze
+    assert_select "html[dir=rtl]"
+    assert_select "#hawl-heading", text: I18n.t("zakat.hawl.title", locale: :ar)
+    assert_select "meter[aria-labelledby=hawl-total-mature]"
+  end
+
+  test "requires a new confirmation after a history change between analysis and saving" do
+    analyze
+    add_transaction(@date - 20, 200, "Backdated expense")
+    @balance.update!(start_cash_balance: 8800, balance: 8800)
+    assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("zakat.hawl.reconfirm")
+    analyze
+    assert_difference("ZakatReview.count") { post zakat_reviews_path, params: @params }
+    assert_equal 220, ZakatReview.find_by!(user: @user).snapshot.fetch("total").to_d
+  end
+
+  test "preserves legacy reviews and the silver assessment" do
+    answers = { "gold_price" => "100", "quote_source" => "Dated dealer receipt", "confirmed" => "1",
+      "silver_grams" => "700", "silver_recent" => "100", "silver_price" => "2", "accounts" => {
+        @account.id => { "kind" => "cash", "share" => "100", "recent" => "1000" } } }
+    legacy = ZakatReview.new(user: @user, assessment_date: @date, currency: "USD", method_version: ZakatReview::LEGACY_METHOD,
+      answers: answers)
+    report = ZakatReview::Report.new(legacy, @user)
+    assert report.complete?
+    assert_equal 230, report.calculation.total
+    legacy.update!(snapshot: report.snapshot)
+    get zakat_review_path(legacy)
+    assert_response :success
+    assert_select "#hawl-heading", count: 0
+    assert_select "h2", text: I18n.t("zakat.total")
+    assert_equal 230, legacy.reload.snapshot.fetch("total").to_d
+  end
+
+  private
+    def analyze
+      assert_no_difference("ZakatReview.count") { post zakat_reviews_path, params: @params.merge(preview: "1") }
+      assert_response :success
+      @params[:reviewed_revision] = css_select("input[name=reviewed_revision]").first["value"]
+    end
+
+    def include_brokerage(opening_cash: 0, closing_cash: 1000)
+      account = @user.family.accounts.create!(name: "Hawl brokerage", owner: @user, currency: "USD", balance: 10_000 + closing_cash,
+        accountable: Investment.new, status: "active")
+      account.entries.create!(date: @opening, name: "Opening portfolio", amount: 10_000 + opening_cash,
+        currency: "USD", entryable: Valuation.new(kind: "opening_anchor"))
+      account.balances.create!(date: @opening, currency: "USD", balance: 10_000 + opening_cash,
+        start_cash_balance: opening_cash, start_non_cash_balance: 10_000)
+      closing = account.balances.create!(date: @date, currency: "USD", balance: 10_000 + closing_cash,
+        start_cash_balance: closing_cash, start_non_cash_balance: 10_000)
+      @params[:accounts][account.id] = { kind: "cash", share: "100", cash_available: "1" }
+      [ account, closing ]
+    end
+
+    def add_trade(account, date, amount, name)
+      trade = Trade.new(security: securities(:aapl), qty: amount.positive? ? 1 : -1, price: amount.abs, currency: "USD")
+      account.entries.create!(date: date, amount: amount, name: name, currency: "USD", entryable: trade)
+    end
+
+    def add_transaction(date, amount, name, account: @account, extra: {}, **attributes)
+      account.entries.create!(date: date, amount: amount, name: name, currency: "USD", entryable: Transaction.new(extra: extra), **attributes)
+    end
 end

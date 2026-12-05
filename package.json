@@ -19,7 +19,8 @@
 		"format": "biome format --write",
 		"tokens:build": "node bin/tokens.mjs",
 		"tokens:check": "node bin/tokens.mjs && git diff --quiet -- app/assets/tailwind/sure-design-system/_generated.css",
-		"dev": "vite"
+		"dev": "vite",
+		"build": "vite build"
 	},
 	"author": "",
 	"license": "ISC"

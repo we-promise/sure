@@ -1,0 +1,47 @@
+<% if (hawl = report.hawl) %>
+  <% currency = report.review.currency %>
+  <section class="min-w-0 space-y-3 rounded-xl bg-container p-4 shadow-border-xs" aria-labelledby="hawl-heading">
+    <h2 id="hawl-heading" class="font-medium text-primary"><%= t("zakat.hawl.title") %></h2>
+    <p class="text-sm text-secondary"><%= t("zakat.hawl.nisab.#{hawl.nisab_status}") %>
+      <% if hawl.verified_since %><%= t("zakat.hawl.verified_since", date: l(hawl.verified_since)) %><% end %>
+    </p>
+    <% if hawl.rows.values.all? { |row| row[:rate] || row[:owned].zero? } %>
+      <% totals = %i[owned mature pending unknown].to_h { |status| [status, hawl.rows.values.sum { |row| row[status] * (row[:rate] || 0) }] } %>
+      <dl class="grid gap-3 sm:grid-cols-2">
+        <% totals.each do |status, amount| %>
+          <div class="min-w-0">
+            <dt class="text-sm text-secondary" id="hawl-total-<%= status %>"><%= t("zakat.hawl.status.#{status}") %></dt>
+            <dd class="tabular-nums privacy-sensitive"><bdi><%= zakat_money(amount, currency) %></bdi>
+              <% if status != :owned && totals[:owned].positive? %>
+                <meter value="<%= amount.to_f %>" max="<%= totals[:owned].to_f %>" class="block w-full" aria-labelledby="hawl-total-<%= status %>"></meter>
+              <% end %>
+            </dd>
+          </div>
+        <% end %>
+      </dl>
+    <% end %>
+    <% report.rows.each do |row| %>
+      <% next unless (data = hawl.rows[row[:id]]) %>
+      <%= render DS::Disclosure.new(title: row[:name], class: "wrap-anywhere") do %>
+        <p class="mb-2 text-sm text-secondary"><%= t("zakat.hawl.account_share", share: number_with_precision(row[:share], strip_insignificant_zeros: true)) %></p>
+        <% if data[:lots].empty? %><p class="text-sm text-secondary"><%= t("zakat.hawl.no_lots") %></p><% end %>
+        <ul class="divide-y divide-primary">
+          <% data[:lots].each do |lot| %>
+            <li class="space-y-1 py-2 text-sm">
+              <p class="font-medium"><bdi><%= lot.name.presence || t("zakat.hawl.provenance.#{lot.provenance}") %></bdi> · <bdi class="privacy-sensitive"><%= zakat_money(lot.remaining, row[:currency]) %></bdi> · <%= t("zakat.hawl.status.#{lot.status}") %></p>
+              <p class="text-secondary"><span class="privacy-sensitive"><%= t("zakat.hawl.original_amount", amount: zakat_money(lot.original_amount, lot.original_currency)) %></span> · <%= lot.acquired_on ? l(lot.acquired_on) : t("zakat.hawl.unknown_date") %> · <%= t("zakat.hawl.provenance.#{lot.provenance}") %></p>
+              <% if lot.start_on %>
+                <p class="text-secondary"><%= t("zakat.hawl.dates", start: l(lot.start_on), maturity: l(lot.matures_on), progress: lot.progress) %></p>
+              <% end %>
+              <% if lot.transferred %><p class="text-secondary"><%= t("zakat.hawl.transferred") %></p><% end %>
+              <% if lot.in_transit %><p class="text-secondary"><%= t("zakat.hawl.in_transit") %></p><% end %>
+              <% if lot.reference %><code dir="ltr" class="text-xs text-secondary"><%= lot.reference %></code><% end %>
+            </li>
+          <% end %>
+        </ul>
+      <% end %>
+    <% end %>
+    <% if hawl.fifo_used %><p class="text-sm text-secondary"><%= t("zakat.hawl.fifo_help") %></p><% end %>
+    <p class="text-sm text-secondary"><%= t("zakat.hawl.calendar_help") %></p>
+  </section>
+<% end %>

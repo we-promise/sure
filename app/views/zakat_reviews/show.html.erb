@@ -10,6 +10,7 @@
   <% if @changed %>
     <%= render DS::Alert.new(variant: :warning, message: t("zakat.changed", amount: zakat_money(@review.snapshot.fetch("total"), @review.currency))) %>
   <% end %>
+  <%= render "hawl", report: @report %>
   <% if @report.complete? %>
     <div class="rounded-xl bg-container p-5 shadow-border-xs space-y-2">
       <h2 class="text-sm text-secondary"><%= t(@changed ? "zakat.provisional" : "zakat.total") %></h2>
@@ -51,7 +52,7 @@
             <% if row[:transfer] && !row[:transfer].zero? %>
               · <%= t("zakat.transfer_adjustment", amount: zakat_money(row[:transfer], row[:currency])) %>
             <% end %>
-            <% if row[:share] %>
+            <% if row[:share] && row[:rate] %>
               · <%= t("zakat.detail", share: number_with_precision(row[:share], strip_insignificant_zeros: true), rate: number_with_precision(row[:rate], precision: 8, strip_insignificant_zeros: true), amount: zakat_money(row[:mature], row[:currency])) %>
             <% end %>
             <% saved = @review.snapshot.fetch("balances")[row[:id]] %>

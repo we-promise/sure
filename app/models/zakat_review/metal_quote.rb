@@ -31,12 +31,17 @@ class ZakatReview::MetalQuote
       verifier.generate(quote, purpose: :zakat, expires_in: 30.minutes)
     end
 
-    def apply(answers, token:, currency:, date:)
-      return answers unless token.is_a?(String) && token.present? && date == Date.current
+    def verify(token, currency:, date:)
+      return unless token.is_a?(String) && token.present? && date == Date.current
 
       quote = verifier.verified(token, purpose: :zakat)
-      return answers unless quote && quote.values_at("date", "currency") == [ date.iso8601, currency ]
-      return answers unless fresh?(Time.iso8601(quote.fetch("quoted_at")))
+      return unless quote && quote.values_at("date", "currency") == [ date.iso8601, currency ]
+
+      quote if fresh?(Time.iso8601(quote.fetch("quoted_at")))
+    end
+
+    def apply(answers, quote:)
+      return answers unless quote
 
       prices = quote.fetch("prices").select { |metal, _| answers["#{metal}_price"].blank? }
       return answers if prices.empty?

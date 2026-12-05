@@ -68,7 +68,8 @@ class ZakatReview::MetalQuoteTest < ActiveSupport::TestCase
     token = ZakatReview::MetalQuote.sign(ZakatReview::MetalQuote.current(currency: "USD"))
     answers = { "gold_price" => "105", "quote_source" => "Local dealer" }
     apply = ->(value, currency: "USD", date: Date.current) do
-      ZakatReview::MetalQuote.apply(answers, token: value, currency: currency, date: date)
+      quote = ZakatReview::MetalQuote.verify(value, currency: currency, date: date)
+      ZakatReview::MetalQuote.apply(answers, quote: quote)
     end
 
     result = apply.call(token)

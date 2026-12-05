@@ -46,6 +46,13 @@ export default defineConfig({
   appType: "custom",
   publicDir: false,
   plugins: [tailwindcss(), reloadRailsPages()],
+  build: {
+    outDir: resolve(import.meta.dirname, "tmp/vite-build"),
+    emptyOutDir: true,
+    rollupOptions: {
+      input: resolve(app, "assets/tailwind/application.css"),
+    },
+  },
   resolve: {
     alias: [
       {
