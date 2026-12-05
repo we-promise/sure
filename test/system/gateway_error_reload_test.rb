@@ -2,9 +2,13 @@ require "application_system_test_case"
 
 # A proxy's 502/503/504 page reached through a Turbo Drive visit is reloaded
 # as a full page load, which the service worker can answer with the offline
-# page. Here the app itself answers 503, and no service worker runs over
-# plain http, so the test stands in a controller and checks only that the
-# page was loaded in full.
+# page. Here the app itself answers 503. A worker may or may not be active by
+# the time of the click (on localhost it registers after load; over plain
+# http to another host it never does), so the full load shows either the
+# offline page or the app's 503. The stand-in controller makes the reload
+# fire whatever the real worker's state. The test accepts either page and
+# proves the full load by a mark on window that only an in-place render
+# keeps. The worker's own answer is covered in service_worker_offline_test.mjs.
 class GatewayErrorReloadTest < ApplicationSystemTestCase
   class GatewayDown < StandardError; end
   class AppFailure < StandardError; end
@@ -29,7 +33,7 @@ class GatewayErrorReloadTest < ApplicationSystemTestCase
 
     click_link "Transactions"
 
-    assert_text "GatewayDown"
+    assert_text(/GatewayDown|technical difficulties/)
     assert_current_path transactions_path
     assert_nil evaluate_script("window.keptAcrossVisits")
   end
