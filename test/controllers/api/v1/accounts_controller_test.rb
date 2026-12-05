@@ -396,6 +396,25 @@ class Api::V1::AccountsControllerTest < ActionDispatch::IntegrationTest
     assert account.locked?(:name), "an API edit must survive provider syncs"
   end
 
+  test "keeps a lock added after the account was loaded" do
+    account = accounts(:depository)
+    # Stands in for another request committing between the lookup and the save.
+    Api::V1::AccountsController.any_instance.stubs(:require_api_account_permission!).with do |loaded|
+      Account.find(loaded.id).lock_attr!(:name)
+      true
+    end.returns(true)
+
+    patch "/api/v1/accounts/#{account.id}",
+          params: { account: { institution_name: "ZKB" } },
+          headers: api_headers(read_write_key),
+          as: :json
+
+    assert_response :success
+    account.reload
+    assert account.locked?(:name)
+    assert account.locked?(:institution_name)
+  end
+
   test "a new institution domain fetches the account's icon" do
     account = accounts(:depository)
 

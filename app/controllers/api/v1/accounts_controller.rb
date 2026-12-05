@@ -61,17 +61,19 @@ class Api::V1::AccountsController < Api::V1::BaseController
       return render_validation_error("logo must be a file uploaded as multipart/form-data")
     end
 
-    @account.assign_attributes(account_update_params.except(:logo))
-    if logo.present?
-      # Assigned rather than attached, so it is stored only if the save passes.
-      @account.logo = logo
-      # An uploaded logo is meant to be seen, so it takes over from Brandfetch,
-      # and the fetch a new domain would queue must not replace it.
-      @account.logo_selection = :automatic
-      @account.logo_chosen = true
-    end
-
     saved = Account.transaction do
+      # Reloaded under a row lock before assigning: locking attributes rewrites
+      # locked_attributes whole, which would drop a concurrent request's locks.
+      @account.lock!
+      @account.assign_attributes(account_update_params.except(:logo))
+      if logo.present?
+        # Assigned rather than attached, so it is stored only if the save passes.
+        @account.logo = logo
+        # An uploaded logo is meant to be seen, so it takes over from Brandfetch,
+        # and the fetch a new domain would queue must not replace it.
+        @account.logo_selection = :automatic
+        @account.logo_chosen = true
+      end
       next false unless @account.save
 
       # Locks what the save changed, as the account form does, so a provider

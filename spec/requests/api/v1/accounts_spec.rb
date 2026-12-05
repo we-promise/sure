@@ -196,7 +196,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
               type: :object,
               required: %w[account],
               properties: {
-                account: { type: :object, properties: account_fields }
+                account: { type: :object, minProperties: 1, properties: account_fields }
               }
             }
           },
@@ -204,6 +204,7 @@ RSpec.describe 'API V1 Accounts', type: :request do
           'multipart/form-data' => {
             schema: {
               type: :object,
+              minProperties: 1,
               properties: account_fields.transform_keys { |field| "account[#{field}]" }.merge(
                 'account[logo]' => { type: :string, format: :binary, description: 'PNG, JPEG, GIF, WebP or ICO, at most 1 MB.' }
               )

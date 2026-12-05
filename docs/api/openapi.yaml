@@ -5367,6 +5367,7 @@ paths:
               properties:
                 account:
                   type: object
+                  minProperties: 1
                   properties:
                     name:
                       type: string
@@ -5383,6 +5384,7 @@ paths:
           multipart/form-data:
             schema:
               type: object
+              minProperties: 1
               properties:
                 account[name]:
                   type: string
