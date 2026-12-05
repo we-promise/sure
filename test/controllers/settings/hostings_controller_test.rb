@@ -562,7 +562,9 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       } }
 
       assert_equal key.private_key, Setting.web_push_vapid_private_key
-      assert_not_equal key.private_key, Setting.find_by(var: "web_push_vapid_private_key").read_attribute_before_type_cast(:value)
+      # .value strips the YAML encoding, so this fails unless the stored value
+      # is actual ciphertext rather than the plaintext key.
+      assert_not_equal key.private_key, Setting.find_by(var: "web_push_vapid_private_key").value
       assert WebPush::Client.configured?
 
       patch settings_hosting_url, params: { setting: { web_push_vapid_private_key: "********" } }
@@ -614,6 +616,70 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
       } }
 
       assert_equal key.public_key, Setting.web_push_vapid_public_key
+    end
+  end
+
+  test "a stale blank private key does not clear a generated key" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      generated = Setting.web_push_vapid_private_key
+      assert generated.present?
+
+      # A tab rendered before setup echoes the blank its private key field showed.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: "",
+        web_push_vapid_private_key_rendered: ""
+      } }
+
+      assert_equal generated, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "an admin can still clear a stored private key intentionally" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      assert Setting.web_push_vapid_private_key.present?
+
+      # The field rendered the "********" placeholder; clearing it is an edit.
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_private_key: "",
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_nil Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a stale blank subject does not clear a generated subject" do
+    with_self_hosting do
+      post generate_web_push_keys_settings_hosting_url
+      generated_subject = Setting.web_push_vapid_subject
+      assert generated_subject.present?
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_subject: "",
+        web_push_vapid_subject_rendered: ""
+      } }
+
+      assert_equal generated_subject, Setting.web_push_vapid_subject
+    end
+  end
+
+  test "an admin can still edit and clear the subject" do
+    with_self_hosting do
+      Setting.web_push_vapid_subject = "mailto:stored@example.test"
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_subject: "mailto:ops@example.test",
+        web_push_vapid_subject_rendered: "mailto:stored@example.test"
+      } }
+      assert_equal "mailto:ops@example.test", Setting.web_push_vapid_subject
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_subject: "",
+        web_push_vapid_subject_rendered: "mailto:ops@example.test"
+      } }
+      assert_nil Setting.web_push_vapid_subject
     end
   end
 

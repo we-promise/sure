@@ -3,6 +3,7 @@
 <% env_subject = ENV["WEB_PUSH_VAPID_SUBJECT"].present? %>
 <% keys_from_env = env_public || env_private %>
 <% has_keys = Setting.web_push_vapid_public_key.present? || Setting.web_push_vapid_private_key.present? %>
+<% has_private_key = env_private || Setting.web_push_vapid_private_key.present? %>
 
 <div class="space-y-4">
   <div>
@@ -50,13 +51,18 @@
       <% unless env_public %>
         <%= form.hidden_field :web_push_vapid_public_key_rendered, value: Setting.web_push_vapid_public_key %>
       <% end %>
+      <% unless env_private %>
+        <%= form.hidden_field :web_push_vapid_private_key_rendered, value: has_private_key ? "********" : "" %>
+      <% end %>
+      <% unless env_subject %>
+        <%= form.hidden_field :web_push_vapid_subject_rendered, value: Setting.web_push_vapid_subject %>
+      <% end %>
       <%= form.text_field :web_push_vapid_public_key,
                           label: t(".public_key_label"),
                           placeholder: t(".public_key_placeholder"),
                           value: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence || Setting.web_push_vapid_public_key,
                           disabled: env_public,
                           data: { "auto-submit-form-target": "auto" } %>
-      <% has_private_key = env_private || Setting.web_push_vapid_private_key.present? %>
       <%= form.text_field :web_push_vapid_private_key,
                           label: t(".private_key_label"),
                           type: "password",
