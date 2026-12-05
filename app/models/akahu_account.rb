@@ -1,6 +1,10 @@
 class AkahuAccount < ApplicationRecord
   include CurrencyNormalizable, Encryptable
 
+  # Separates the originating Akahu account id from the fund key in synthetic
+  # per-fund accounts derived by AkahuAccount::PortfolioSplitter.
+  SYNTHETIC_ID_SEPARATOR = "::".freeze
+
   AKAHU_ACCOUNT_TYPE_MAP = {
     "CHECKING" => { accountable_type: "Depository", subtype: "checking" },
     "SAVINGS" => { accountable_type: "Depository", subtype: "savings" },
@@ -31,6 +35,23 @@ class AkahuAccount < ApplicationRecord
 
   def current_account
     account
+  end
+
+  # True for per-fund accounts derived from a multi-fund Akahu account. These
+  # have no counterpart at Akahu, so they must never be used for API calls —
+  # requesting transactions for one returns 404 and fails the whole item sync.
+  def synthetic?
+    account_id.to_s.include?(SYNTHETIC_ID_SEPARATOR)
+  end
+
+  # The Akahu account a synthetic per-fund account was derived from.
+  def parent_account_id
+    account_id.to_s.split(SYNTHETIC_ID_SEPARATOR).first if synthetic?
+  end
+
+  # A multi-fund account whose funds are offered as separate accounts.
+  def split_parent?(previous = akahu_item.synthetic_account_payloads)
+    !synthetic? && AkahuAccount::PortfolioSplitter.new(raw_payload, previous: previous).split?
   end
 
   def suggested_account_type

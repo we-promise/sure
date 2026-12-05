@@ -81,10 +81,7 @@ class AkahuItemsController < ApplicationController
     end
 
     @api_error = fetch_akahu_accounts_from_api(@akahu_item)
-    @akahu_accounts = @akahu_item.akahu_accounts
-      .left_joins(:account_provider)
-      .where(account_providers: { id: nil })
-      .order(:name)
+    @akahu_accounts = @akahu_item.linkable_akahu_accounts
 
     render layout: false
   end
@@ -111,9 +108,7 @@ class AkahuItemsController < ApplicationController
     created_accounts = []
 
     ActiveRecord::Base.transaction do
-      akahu_item.akahu_accounts.where(id: selected_ids).find_each do |akahu_account|
-        next if akahu_account.account_provider.present?
-
+      akahu_item.linkable_akahu_accounts.select { |akahu_account| selected_ids.include?(akahu_account.id.to_s) }.each do |akahu_account|
         account = create_account_from_akahu(akahu_account, account_type)
         AccountProvider.create!(account: account, provider: akahu_account)
         created_accounts << account
@@ -144,10 +139,7 @@ class AkahuItemsController < ApplicationController
     end
 
     @api_error = fetch_akahu_accounts_from_api(@akahu_item)
-    @akahu_accounts = @akahu_item.akahu_accounts
-      .left_joins(:account_provider)
-      .where(account_providers: { id: nil })
-      .order(:name)
+    @akahu_accounts = @akahu_item.linkable_akahu_accounts
     @return_to = safe_return_to_path
 
     render layout: false
@@ -174,6 +166,11 @@ class AkahuItemsController < ApplicationController
       return
     end
 
+    unless akahu_item.linkable_akahu_accounts.include?(akahu_account)
+      redirect_to accounts_path, alert: t(".akahu_account_not_linkable")
+      return
+    end
+
     AccountProvider.create!(account: account, provider: akahu_account)
     akahu_item.sync_later
 
@@ -182,10 +179,7 @@ class AkahuItemsController < ApplicationController
 
   def setup_accounts
     @api_error = fetch_akahu_accounts_from_api(@akahu_item)
-    @akahu_accounts = @akahu_item.akahu_accounts
-      .left_joins(:account_provider)
-      .where(account_providers: { id: nil })
-      .order(:name)
+    @akahu_accounts = @akahu_item.linkable_akahu_accounts
     @account_type_options = [
       [ t(".account_types.skip"), "skip" ],
       [ t(".account_types.depository"), "Depository" ],
@@ -202,6 +196,7 @@ class AkahuItemsController < ApplicationController
     account_types = params[:account_types] || {}
     created_accounts = []
     skipped_count = 0
+    linkable_accounts = @akahu_item.linkable_akahu_accounts.index_by { |akahu_account| akahu_account.id.to_s }
 
     ActiveRecord::Base.transaction do
       account_types.each do |akahu_account_id, selected_type|
@@ -212,9 +207,8 @@ class AkahuItemsController < ApplicationController
 
         next unless Provider::AkahuAdapter.supported_account_types.include?(selected_type)
 
-        akahu_account = @akahu_item.akahu_accounts.find_by(id: akahu_account_id)
+        akahu_account = linkable_accounts[akahu_account_id.to_s]
         next unless akahu_account
-        next if akahu_account.account_provider.present?
 
         account = create_account_from_akahu(akahu_account, selected_type)
         AccountProvider.create!(account: account, provider: akahu_account)
@@ -263,7 +257,7 @@ class AkahuItemsController < ApplicationController
       return t("akahu_items.setup_accounts.no_credentials") unless akahu_item.credentials_configured?
 
       provider = akahu_item.akahu_provider
-      accounts = provider.get_accounts
+      accounts = AkahuAccount::PortfolioSplitter.expand(provider.get_accounts, previous: akahu_item.synthetic_account_payloads)
       accounts.each do |account_data|
         account = account_data.with_indifferent_access
         account_id = account[:_id].presence || account[:id].presence

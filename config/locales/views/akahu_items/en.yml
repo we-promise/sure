@@ -87,6 +87,7 @@ en:
       success: "Linked Akahu account to %{account_name}."
       account_already_linked: This account is already linked to a provider.
       akahu_account_already_linked: This Akahu account is already linked.
+      akahu_account_not_linkable: A multi-fund Akahu account is linked as its individual funds, and a fund cannot be linked while its multi-fund account is.
     setup_accounts:
       title: Set Up Akahu Accounts
       subtitle: Choose how each Akahu account should appear in Sure.
