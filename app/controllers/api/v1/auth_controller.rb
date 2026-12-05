@@ -290,11 +290,28 @@ module Api
         return unless cached
 
         email = cached[:email]
+        # JIT creation and invitation redemption trust the IdP's email, so they
+        # require it to be verified.
+        email_verified = email.present? && cached[:email_verified] == true
+
+        unless email_verified
+          SsoAuditLog.log_jit_blocked!(
+            provider: cached[:provider],
+            request: request,
+            reason: "email_not_verified",
+            metadata: { client: "mobile" }
+          )
+          render json: { error: "Your identity provider did not confirm your email address, so no account can be created. Please contact an administrator." }, status: :forbidden
+          return
+        end
 
         # Check for a pending invitation for this email
         invitation = Invitation.pending.find_by(email: email)
 
-        unless invitation.present? || cached[:allow_account_creation]
+        # The cached flag may rest on an invitation that has since been revoked or
+        # used, so without a pending one the JIT policy has to allow it now.
+        unless invitation.present? ||
+            (cached[:allow_account_creation] && !AuthConfig.jit_link_only? && AuthConfig.allowed_oidc_domain?(email))
           render json: { error: "SSO account creation is disabled. Please contact an administrator." }, status: :forbidden
           return
         end
