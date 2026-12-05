@@ -42,8 +42,13 @@ class BunqItem::AccountFlow < ProviderItem::AccountFlow
   def complete_setup!(account_types:, account_subtypes: {})
     linkable_ids = item.provider_accounts.merge(BunqAccount.linkable).pluck(:id).map(&:to_s)
 
+    # An account that became CANCELLED or PENDING_ACCEPTANCE between the form and
+    # the submit cannot be linked. Counting it as "skip" keeps it in the result, so
+    # the person sees a partial setup instead of an unexplained one.
+    rejected = account_types.keys.map(&:to_s) - linkable_ids
+
     super(
-      account_types: account_types.slice(*linkable_ids),
+      account_types: account_types.slice(*linkable_ids).merge(rejected.index_with { "skip" }),
       account_subtypes: account_subtypes.slice(*linkable_ids)
     )
   end

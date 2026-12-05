@@ -40,6 +40,13 @@ class BunqItem::Importer
 
     # Update raw payload on the item
     bunq_item.upsert_bunq_snapshot!(stats)
+
+    # A fetch that failed leaves a hole the next sync would step over: the watermark
+    # moves to now, and the next window starts a week before it. Asking for a full
+    # resync re-reads the whole chosen range instead.
+    request_full_resync! if fetch_failures.any?
+
+    import_result
   rescue Provider::Bunq::AuthenticationError, Provider::Bunq::IpNotWhitelistedError
     # Both need the user: a bad key, or a key that is not permitted from this address.
     # The sync job surfaces the message; nothing is retried here.
@@ -51,6 +58,15 @@ class BunqItem::Importer
 
     def stats
       @stats ||= {}
+    end
+
+    # The booking date of a payment as bunq reported it.
+    def payment_date_of(payment)
+      data = sdk_object_to_hash(payment)
+      created = data[:created] || data["created"]
+      Time.zone.parse(created.to_s)&.to_date
+    rescue ArgumentError, TypeError
+      nil
     end
 
     def persist_stats!
@@ -126,6 +142,12 @@ class BunqItem::Importer
 
         stats["api_requests"] = stats.fetch("api_requests", 0) + 1
 
+        # bunq pages newest-first and the paging stops at the first page with nothing
+        # newer than `since`, so a page can still carry payments older than the window.
+        transactions_data = transactions_data.select do |payment|
+          payment_date_of(payment).nil? || payment_date_of(payment) >= start_date
+        end
+
         if transactions_data.any?
           # The payload is the current snapshot of the sync window, not an
           # append-only log: the processor deduplicates on bunq's payment id, and
@@ -141,6 +163,7 @@ class BunqItem::Importer
         raise
       rescue => e
         Rails.logger.warn "BunqItem::Importer - Failed to fetch transactions: #{e.message}"
+        fetch_failures << { account_id: bunq_account.id, message: e.message }
         register_error(e, context: "transactions", account_id: bunq_account.id)
       end
     end
@@ -150,8 +173,11 @@ class BunqItem::Importer
     # range has been imported, later syncs only walk back a week, floored at the
     # chosen date.
     def calculate_transaction_start_date(bunq_account)
-      existing_count = (bunq_account.raw_transactions_payload || []).size
-      incremental_from = (bunq_item.last_synced_at - 7.days).to_date if existing_count >= 10 && bunq_item.last_synced_at.present?
+      # A stored snapshot means this account has been imported at least once. Its size
+      # is not the test: an incremental window replaces the snapshot with fewer rows,
+      # and reading the size would send the next sync back over the whole history.
+      imported_before = bunq_account.raw_transactions_payload.present?
+      incremental_from = (bunq_item.last_synced_at - 7.days).to_date if imported_before && bunq_item.last_synced_at.present?
 
       user_start = bunq_account.sync_start_date.presence || bunq_item.sync_start_date.presence
       if user_start.present?
@@ -173,6 +199,29 @@ class BunqItem::Importer
         Rails.logger.info "BunqItem::Importer - Pruning #{removed.count} removed accounts"
         removed.destroy_all
       end
+    end
+
+    # What the sync reports about this import: the failures a provider call left,
+    # so the sync's health can carry them instead of swallowing them.
+    def import_result
+      {
+        success: fetch_failures.empty? && stats.fetch("accounts_skipped", 0).zero?,
+        errors: Array(stats["errors"]).map { |entry| { message: entry[:message], category: "import_error" } },
+        fetch_failures: fetch_failures
+      }
+    end
+
+    def fetch_failures
+      @fetch_failures ||= []
+    end
+
+    def request_full_resync!
+      running = sync
+      return if running.nil? || !running.respond_to?(:full_resync_requested)
+
+      running.update!(full_resync_requested: true)
+    rescue ActiveRecord::ActiveRecordError => e
+      Rails.logger.warn "BunqItem::Importer - Could not request a full resync: #{e.message}"
     end
 
     def register_error(error, **context)

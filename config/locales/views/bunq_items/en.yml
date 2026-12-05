@@ -134,6 +134,11 @@ en:
             production: "Production"
             sandbox: "Sandbox"
             custom: "Custom (%{url})"
+        sync_start_date:
+          label: "Import history from"
+          help: >-
+            Only imported once: later syncs read what changed since the
+            last one.
 
     # CRUD success messages
     create:
@@ -254,6 +259,7 @@ en:
       provider_account_already_linked: "This Bunq account is already linked to another account"
       provider_account_not_active: "This Bunq account is not active"
       provider_account_not_found: "Bunq account not found"
+      no_account_specified: "Pick an account to link this bunq account to"
       missing_parameters: "Missing required parameters"
       no_api_token: "Bunq is not connected yet. Add an API key first."
       select_connection: "Choose the Bunq connection to use."
