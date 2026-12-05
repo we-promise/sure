@@ -43,9 +43,8 @@ class WiseItem::InterbalanceLinker
   end
 
   # Removing one of these links rejects it instead of destroying it, so it stays
-  # removed (Transfer.relinking_linkers): the next Wise sync would make it again.
-  Transfer.register_relinking_linker(self)
-
+  # removed: the next Wise sync would make it again. Listed in
+  # Transfer::RELINKING_LINKER_NAMES.
   # Whether the linker links a transfer's legs again on the next sync after
   # a person removes the transfer: one of the links it makes, between two
   # balances of one connection.

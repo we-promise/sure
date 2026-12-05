@@ -440,6 +440,19 @@ class TransferTest < ActiveSupport::TestCase
     assert transfer.has_fees?
   end
 
+  private
+
+    def with_relinking_linkers(names)
+      previous = Transfer.send(:remove_const, :RELINKING_LINKER_NAMES)
+      Transfer.const_set(:RELINKING_LINKER_NAMES, names.freeze)
+      yield
+    ensure
+      Transfer.send(:remove_const, :RELINKING_LINKER_NAMES)
+      Transfer.const_set(:RELINKING_LINKER_NAMES, previous)
+    end
+
+    public
+
   test "has_destination_fee? returns true when destination fee present" do
     transfer = transfers(:one)
     entry = accounts(:credit_card).entries.create!(name: "Fee", date: Date.current, amount: 5, currency: "USD", entryable: Transaction.new(kind: "standard"))
@@ -462,23 +475,21 @@ class TransferTest < ActiveSupport::TestCase
   end
 
   # A link a provider's sync makes again on its own is rejected instead of being
-  # destroyed, so removing it sticks. The provider registers its linker, so the
-  # controller does not have to name every provider.
-  test "a transfer is rejected instead of destroyed when a registered provider relinks it" do
-    transfer = transfers(:one)
-    linker = Class.new do
-      def self.relinks?(_transfer) = true
-    end
-
-    Transfer.register_relinking_linker(linker)
-
-    assert transfer.relinked_by_provider_sync?
-    assert_includes Transfer.relinking_linkers, linker
-  ensure
-    Transfer.relinking_linkers.delete(linker)
+  # destroyed, so removing it sticks.
+  test "a transfer is rejected instead of destroyed when a listed provider relinks it" do
+    assert_includes Transfer::RELINKING_LINKER_NAMES, "WiseItem::InterbalanceLinker"
+    assert_equal [ WiseItem::InterbalanceLinker ], Transfer.relinking_linkers
   end
 
-  test "a transfer no registered provider relinks is destroyed as before" do
+  # The list holds names, so a process that never loaded the linker class still
+  # answers correctly instead of destroying a link the next sync recreates.
+  test "a linker name the process has not loaded is resolved when asked" do
+    with_relinking_linkers(%w[NotLoadedYet::Linker WiseItem::InterbalanceLinker]) do
+      assert_equal [ WiseItem::InterbalanceLinker ], Transfer.relinking_linkers
+    end
+  end
+
+  test "a transfer no listed provider relinks is destroyed as before" do
     assert_not transfers(:one).relinked_by_provider_sync?
   end
 

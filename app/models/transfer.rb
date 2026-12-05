@@ -221,14 +221,16 @@ class Transfer < ApplicationRecord
   # Provider syncs that recreate a link they made themselves. A link a person
   # removes is rejected rather than destroyed when its provider would make it again
   # on the next sync: destroying it is undone by the next sync, rejecting it sticks.
-  # A provider registers its linker from its own file, so this list is the only place
-  # that has to know about them.
-  def self.relinking_linkers
-    @relinking_linkers ||= []
-  end
+  # A provider with own-account linking adds its linker's name here; the class is
+  # resolved when the question is asked, so this list holds no provider constants and
+  # nothing has to be eagerly loaded.
+  RELINKING_LINKER_NAMES = %w[WiseItem::InterbalanceLinker].freeze
 
-  def self.register_relinking_linker(linker)
-    relinking_linkers << linker unless relinking_linkers.include?(linker)
+  # The linkers are named, not held: a process that never loaded a provider's linker
+  # class (development and non-CI tests run lazily) would otherwise find an empty
+  # registry and destroy a link that provider's next sync recreates.
+  def self.relinking_linkers
+    RELINKING_LINKER_NAMES.filter_map(&:safe_constantize)
   end
 
   # Whether removing this transfer has to reject it instead of destroying it.
