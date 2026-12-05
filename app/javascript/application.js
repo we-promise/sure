@@ -2,7 +2,7 @@
 import "@hotwired/turbo-rails";
 import "controllers";
 import HwComboboxController from "controllers/hw_combobox_controller";
-import { gatewayErrorReloadUrl } from "utils/gateway_error_reload";
+import { installGatewayErrorReload } from "utils/gateway_error_reload";
 
 // Fix hotwire_combobox race condition: when typing quickly, a slow response for
 // an early query (e.g. "A") can overwrite the correct results for the final query
@@ -65,13 +65,7 @@ document.addEventListener("turbo:load", ({ detail: { url } }) => {
   }
 });
 
-document.addEventListener("turbo:before-fetch-response", (event) => {
-  const url = gatewayErrorReloadUrl(event, document.documentElement);
-  if (url) {
-    event.preventDefault();
-    window.location.href = url;
-  }
-});
+installGatewayErrorReload(document, window);
 
 Turbo.StreamActions.redirect = function () {
   // Use "replace" to avoid adding form submission to browser history

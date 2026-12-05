@@ -4,13 +4,37 @@ const GATEWAY_ERROR_STATUSES = [502, 503, 504];
 
 // Turbo Drive renders an HTML error response in place, so an installed app
 // would show the proxy's page with no browser controls to retry from. A full
-// page load is a navigation the service worker can answer instead. Returns
-// the URL to load, or null to leave the response to Turbo. Only Drive visits
-// are dispatched on <html>; frames, prefetches and form submissions dispatch
-// on their own element.
-export function gatewayErrorReloadUrl(event, documentElement) {
-  const fetchResponse = event.detail?.fetchResponse;
-  if (event.target !== documentElement || !fetchResponse) return null;
-  if (!GATEWAY_ERROR_STATUSES.includes(fetchResponse.statusCode)) return null;
-  return fetchResponse.location.href;
+// page load is a navigation the service worker can answer instead.
+//
+// Only a Drive visit is reloaded. Turbo dispatches turbo:before-fetch-response
+// on <html> for a visit, but also for a form, frame or link request whose
+// element has left the page, so the response must also be for the visit in
+// flight, recorded from turbo:visit until the visit loads or fails.
+export function installGatewayErrorReload(document, window) {
+  let visitUrl = null;
+
+  document.addEventListener("turbo:visit", (event) => {
+    visitUrl = withoutHash(event.detail.url);
+  });
+  for (const name of ["turbo:load", "turbo:fetch-request-error"]) {
+    document.addEventListener(name, () => {
+      visitUrl = null;
+    });
+  }
+
+  document.addEventListener("turbo:before-fetch-response", (event) => {
+    const fetchResponse = event.detail?.fetchResponse;
+    if (event.target !== document.documentElement || !fetchResponse) return;
+    if (!GATEWAY_ERROR_STATUSES.includes(fetchResponse.statusCode)) return;
+    if (visitUrl === null || withoutHash(fetchResponse.location.href) !== visitUrl) return;
+
+    event.preventDefault();
+    window.location.href = fetchResponse.location.href;
+  });
+}
+
+function withoutHash(url) {
+  const parsed = new URL(url);
+  parsed.hash = "";
+  return parsed.href;
 }

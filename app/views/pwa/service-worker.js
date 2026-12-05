@@ -42,7 +42,9 @@ self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request).then((response) => {
-        if (GATEWAY_ERROR_STATUSES.includes(response.status)) {
+        // Not for a form submission: the offline page reloads itself,
+        // which would submit it again.
+        if (event.request.method === 'GET' && GATEWAY_ERROR_STATUSES.includes(response.status)) {
           return caches.match('/offline.html').then((offline) => offline || response);
         }
         return response;

@@ -31,9 +31,9 @@ function worker({ network, cached = true }) {
 
 // Returns what the worker answers with, or undefined when it lets the
 // browser handle the request itself.
-async function respond(handlers, { mode = "navigate", url = "https://sure.example/accounts" } = {}) {
+async function respond(handlers, { mode = "navigate", method = "GET", url = "https://sure.example/accounts" } = {}) {
   let answer;
-  handlers.get("fetch")({ request: { mode, url }, respondWith: (promise) => { answer = promise; } });
+  handlers.get("fetch")({ request: { mode, method, url }, respondWith: (promise) => { answer = promise; } });
   return answer && (await answer);
 }
 
@@ -41,6 +41,15 @@ test("a navigation the gateway cannot serve shows the offline page", async () =>
   for (const status of [502, 503, 504]) {
     const handlers = worker({ network: { status } });
     assert.equal(await respond(handlers), OFFLINE_PAGE, `status ${status}`);
+  }
+});
+
+// The offline page reloads itself, which would submit a form again.
+test("a form submission the gateway cannot serve passes through", async () => {
+  for (const status of [502, 503, 504]) {
+    const response = { status };
+    const handlers = worker({ network: response });
+    assert.equal(await respond(handlers, { method: "POST" }), response, `status ${status}`);
   }
 });
 
