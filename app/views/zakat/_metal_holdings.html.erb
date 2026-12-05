@@ -19,7 +19,7 @@
             <%= render DS::Pill.new(label: t("zakat.metal_holdings.purposes.#{holding.purpose}"), tone: (counted ? :warning : :neutral), marker: false, size: :sm) %>
           </div>
           <p class="text-secondary tabular-nums">
-            <%= t("zakat.metal_holdings.pure", grams: number_with_precision(holding.pure_grams, precision: 2, delimiter: ","), metal: t("zakat.metal_holdings.metals.#{holding.metal}")) %>
+            <%= t("zakat.metal_holdings.pure", grams: number_with_precision(holding.pure_grams, precision: 2, delimiter: ","), metal: t("zakat.metal_holdings.metals.#{holding.metal}").downcase) %>
             · <span class="privacy-sensitive"><%= value ? t("zakat.metal_holdings.value_today", value: zakat_money(value, dataset.currency)) : t("zakat.metal_holdings.no_price") %></span>
           </p>
           <p class="text-xs text-secondary">
