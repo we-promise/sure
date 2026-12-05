@@ -8,6 +8,7 @@ class WiseItem::ProcessLinkedAccountJob < ApplicationJob
   queue_as :high_priority
 
   def perform(wise_account)
+    stage = :loading
     account = wise_account.current_account
     return unless processable?(wise_account, account)
 

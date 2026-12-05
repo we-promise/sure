@@ -180,6 +180,7 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
     assert_difference "DebugLogEntry.count", 1 do
       assert_nothing_raised { WiseItem::ProcessLinkedAccountJob.perform_now(@gbp) }
     end
+    assert_equal "loading", DebugLogEntry.order(:created_at).last.metadata["stage"]
   end
 
   # The next sync processes the balance anyway, so a failure is logged for
@@ -217,6 +218,15 @@ class WiseItem::ProcessLinkedAccountJobTest < ActiveJob::TestCase
       assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
         WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
       end
+    end
+  end
+
+  test "retries a deadlock scheduling the recalculation after a processing failure" do
+    WiseAccount::Processor.any_instance.stubs(:process).raises(StandardError, "boom")
+    Account.any_instance.expects(:sync_later).once.raises(ActiveRecord::Deadlocked)
+
+    assert_enqueued_with(job: WiseItem::ProcessLinkedAccountJob, args: [ @gbp ]) do
+      WiseItem::ProcessLinkedAccountJob.perform_now(@gbp)
     end
   end
 
