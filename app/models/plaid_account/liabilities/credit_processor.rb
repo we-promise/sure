@@ -8,15 +8,48 @@ class PlaidAccount::Liabilities::CreditProcessor
 
     import_adapter.update_accountable_attributes(
       attributes: {
-        minimum_payment: credit_data.dig("minimum_payment_amount"),
         apr: credit_data.dig("aprs", 0, "apr_percentage")
       }.merge(statement_cycle_attributes),
       source: "plaid"
     )
+
+    write_minimum_payment(credit_data.dig("minimum_payment_amount"))
   end
 
   private
     attr_reader :plaid_account
+
+    # The bank's minimum replaces the stored one, a hand-typed one included, and
+    # is recorded as Plaid's, with the statement date it came with, so a
+    # percentage minimum gives way to it for that statement only.
+    def write_minimum_payment(minimum)
+      return if minimum.nil?
+
+      card = account.accountable
+      # A refused attribute update above leaves its values and errors on the
+      # card; neither is this write's, so the minimum saves on its own.
+      card.restore_attributes
+      card.errors.clear
+      card.enrich_attribute(:minimum_payment, minimum, source: "plaid", ignore_locks: true)
+      if card.errors.empty?
+        # enrich_attribute records nothing for a value the card already holds,
+        # so a minimum that matches Plaid's is recorded as Plaid's here.
+        card.data_enrichments.find_or_initialize_by(attribute_name: "minimum_payment", source: "plaid")
+          .update!(value: minimum, metadata: { "last_statement_issue_date" => credit_data["last_statement_issue_date"] })
+        return
+      end
+
+      DebugLogEntry.capture(
+        category: "provider_sync",
+        level: "warn",
+        message: "Plaid card minimum payment refused by the model",
+        source: self.class.name,
+        provider_key: "plaid",
+        account: account,
+        account_provider: plaid_account.account_provider,
+        metadata: { plaid_account_id: plaid_account.id, minimum_payment: minimum, errors: card.errors.full_messages }
+      )
+    end
 
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)

@@ -45,6 +45,8 @@ nb:
     tabs:
       overview:
         above_minimum: "Denne kontoutskriften kom på %{balance}, over minimumsbeløpet på %{minimum}. Betaler du bare minimumsbeløpet, blir resten stående på kortet med denne effektive renten."
+        unpaid_after_due_date: "%{remaining} av denne kontoutskriften er fortsatt ubetalt og belastes rente med denne effektive renten."
+        unpaid_after_payment: "%{remaining} av denne kontoutskriften er fortsatt ubetalt. Hvis beløpet ikke er betalt i sin helhet innen forfallsdatoen, belastes det rente med denne effektive renten."
         annual_percentage_rate: "Effektiv rente"
         apr: "Effektiv rente"
         balance_carried_label: "Overført saldo"
