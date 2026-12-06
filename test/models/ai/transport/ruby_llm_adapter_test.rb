@@ -34,4 +34,18 @@ class Ai::Transport::RubyLlmAdapterTest < ActiveSupport::TestCase
 
     assert_equal true, context.config.split_think_tags
   end
+
+  # RubyLLM strips one provider's reasoning before another sees it, so each endpoint is a provider
+  # of its own, and each reads its own protocol setting.
+  test "each endpoint chats as a RubyLLM provider of its own, on its own protocol" do
+    local = Ai::Transport.for(ai_endpoint(name: "gpu", base_url: "http://gpu.local:8080/v1"))
+    cloud = Ai::Transport.for(ai_endpoint(name: "openai", preset: :openai, responses_api: true))
+
+    slugs = [ local, cloud ].map { _1.send(:chat_provider) }
+
+    assert_equal %i[sure_gpu sure_openai], slugs
+    assert_equal %w[sure_gpu sure_openai], slugs.map { RubyLLM::Provider.providers.fetch(_1).slug }
+    assert_equal :chat_completions, local.send(:ruby_llm_context).config.sure_gpu_protocol
+    assert_equal :responses, cloud.send(:ruby_llm_context).config.sure_openai_protocol
+  end
 end

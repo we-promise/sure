@@ -18,8 +18,7 @@ class WeeklyCleanupJobTest < ActiveJob::TestCase
     chat = @admin.chats.ordered.first
     assert_equal 1, chat.messages.count
     message = chat.messages.first
-    assert_instance_of AssistantMessage, message
-    assert message.complete?
+    assert_equal "assistant", message.role
     assert_includes message.content, "cleanup"
   end
 

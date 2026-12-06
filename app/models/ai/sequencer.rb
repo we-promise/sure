@@ -145,23 +145,6 @@ module Ai::Sequencer
     gates&.each(&:let_background_in)
   end
 
-  # Temporary, until chat's requests pass Ai::Transport::Instrumenter like every other one's: runs a
-  # chat request holding a place at its model host's gate. The message has been sent, so it ends
-  # the typing hold. Around one request, never a turn, so a tool's own AI call can have the place.
-  # `on_place` gets the seconds the request waited for it; the reply counts as waiting until it returns.
-  def hold_for_chat(endpoint, user:, reply:, on_place:)
-    gate = endpoint && gate_for(endpoint)
-    if gate.nil?
-      on_place.call(0)
-      return yield
-    end
-
-    gate.hold(:interactive, feature: "chat", job: reply, on_place:) do
-      ChatReservation.release([ endpoint ], user:)
-      yield
-    end
-  end
-
   # Refreshes the published state of each gate in use before it expires (Ai::Gate::State::TTL).
   def publish_gates = GATES.each_value { |sized| sized.gate.publish if sized.gate.in_use? }
 

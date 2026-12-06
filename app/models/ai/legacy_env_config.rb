@@ -78,6 +78,29 @@ class Ai::LegacyEnvConfig
     [ ENV["LLM_JSON_MODE"].presence, Setting.openai_json_mode.presence ].find { JSON_MODES.include?(_1) } || "auto"
   end
 
+  # A chat turn's bounds: at most this many rounds of tool calls (ASSISTANT_MAX_TOOL_CALL_ITERATIONS,
+  # default 8), and at most this many seconds (AI_RESPONSE_TIMEOUT, then the setting, default 90,
+  # never under 30).
+  CHAT_TOOL_ROUNDS = 8
+  CHAT_TURN_SECONDS = 90
+  CHAT_MIN_TURN_SECONDS = 30
+
+  def self.chat_tool_rounds = ENV["ASSISTANT_MAX_TOOL_CALL_ITERATIONS"].to_i.then { _1.positive? ? _1 : CHAT_TOOL_ROUNDS }
+
+  def self.chat_turn_seconds
+    configured = [ ENV["AI_RESPONSE_TIMEOUT"], Setting.ai_response_timeout ].map(&:to_i).find(&:positive?) || CHAT_TURN_SECONDS
+    [ configured, CHAT_MIN_TURN_SECONDS ].max
+  end
+
+  # The OPENAI_EXTRA_HEADERS whose values hold {session_id}, filled with a chat's id, for the
+  # OpenAI endpoint's chat requests; the endpoint carries the others.
+  def self.chat_session_headers(endpoint, session_id)
+    return {} unless endpoint.name.in?(%w[openai openai_compatible])
+
+    Provider::Openai.extra_headers.select { |_, value| value.include?("{session_id}") }
+                    .transform_values { |value| value.gsub("{session_id}") { session_id } }
+  end
+
   def self.fingerprint
     [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) } ].hash
   end

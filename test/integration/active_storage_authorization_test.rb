@@ -229,6 +229,21 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "a chat message's file is only its chat user's, even within the family" do
+    message = chats(:one).messages.create!(role: "user", content: "See attached")
+    message.attachments.attach(io: StringIO.new("%PDF-1.4"), filename: "receipt.pdf", content_type: "application/pdf")
+    member = users(:family_member)
+    assert_equal chats(:one).user.family, member.family
+
+    sign_in member
+    get rails_blob_path(message.attachments.first)
+    assert_response :not_found
+
+    sign_in chats(:one).user
+    get rails_blob_path(message.attachments.first)
+    assert_response :redirect
+  end
+
   test "blob authorization denies when any protected attachment is unauthorized" do
     statement_b = AccountStatement.new(
       family: @user_b.family,

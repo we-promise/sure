@@ -44,9 +44,7 @@ Sure/NoAiEnv:
     - "app/models/ai_health.rb"                                 # health page
     - "app/models/ai_health/probe.rb"                           # health probes
     - "app/models/assistant/external.rb"                        # chat
-    - "app/models/assistant/responder.rb"                       # chat
     - "app/models/assistant/token_budget.rb"                    # chat
-    - "app/models/chat.rb"                                      # chat
     - "app/models/family/ai_settings.rb"                        # family settings
     - "app/models/provider/anthropic.rb"                        # chat
     - "app/models/provider/openai.rb"                           # chat

@@ -24,7 +24,7 @@ id:
       start_new_chat: "Mulai obrolan baru"
       edit_chat_title: "Edit judul obrolan"
       delete_chat: "Hapus obrolan"
-    error:
+    status:
       retry: "Coba lagi"
     destroy:
       notice: "Obrolan berhasil dihapus"
@@ -42,10 +42,3 @@ id:
       enable_button: "Aktifkan Obrolan AI"
       disable_note: "Nonaktifkan kapan saja. Ini mengaktifkan AI untuk obrolan, tagihan, dan pencarian dokumen, yang mengirim pesan, transaksi, dan dokumen Anda apa adanya ke penyedia AI instans ini."
       family_note: "Sebagai admin keluarga, ini juga mengaktifkan kategorisasi AI dan deteksi merchant untuk keluarga Anda, yang mengirim nama transaksi, jumlah, dan nama merchant."
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: "Penalaran asisten"
-    tool_calls:
-      tool_calls: "Panggilan Alat"
-      function: "Fungsi:"
-      arguments: "Argumen:"

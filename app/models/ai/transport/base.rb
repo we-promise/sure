@@ -1,6 +1,7 @@
 # The transport interface: `probe` (AiHealth::Probe), `generate` (Ai::Generation), `judge`
-# (Ai::Judgement), `embed` (Ai::Embeddings) and `ocr` (PDF reading), with retries and one `.ai`
-# event per call. A call a transport doesn't implement raises NotImplementedError.
+# (Ai::Judgement), `embed` (Ai::Embeddings), `ocr` (PDF reading) and `converse`
+# (Ai::Conversation), with retries and one `.ai` event per call. A call a transport doesn't
+# implement raises NotImplementedError.
 class Ai::Transport::Base
   # One structured-output request. `failed_ratio` (optional) takes the parsed JSON and returns
   # the share of items the model left blank or missed, for `auto` JSON mode's fallback; nil
@@ -78,6 +79,26 @@ class Ai::Transport::Base
     def to_event = { texts: texts.size, characters: texts.sum(&:size) }
   end
 
+  # One chat turn on a persisted chat (`acts_as_chat`): the model answers what the chat holds,
+  # calling `tools` for at most `rounds` rounds of tool calls, then once more without tools.
+  # `headers` go on every request with the endpoint's own.
+  ConverseRequest = Data.define(:feature, :family, :model, :chat, :instructions, :tools, :rounds, :headers) do
+    def initialize(feature:, model:, chat:, instructions:, tools: [], rounds: nil, headers: {}, family: nil)
+      super(feature: feature.to_sym, family:, model:, chat:, instructions:, tools: Array(tools).freeze, rounds:, headers: headers.to_h)
+    end
+
+    # The `.ai` event records the prompt, the person's last message and the tools offered.
+    def to_event
+      { instructions:, input: chat.messages.where(role: "user").last&.content, tools: tools.map(&:name), rounds: }.compact
+    end
+  end
+
+  # The assistant message that ended the turn (a RubyLLM::Message), its request's usage and why
+  # the model stopped. Each request's usage is also its own `llm_usages` row.
+  ConverseResponse = Data.define(:message, :usage, :finish_reason) do
+    def to_event = { content: message&.content, tool_calls: message&.tool_calls&.size.to_i }
+  end
+
   # `auto` moves on when more than this share of items came back blank or missing.
   BLANK_RATIO_LIMIT = 0.5
   # Health checks a probe can make. Which one AiHealth runs for "is the model up" is the
@@ -144,6 +165,16 @@ class Ai::Transport::Base
     end
   end
 
+  # Runs one chat turn and returns a ConverseResponse, or raises an Ai::Error. A chunk block gets
+  # each streamed chunk. The turn has no attempt budget: Ai::Conversation bounds it, and
+  # nothing is retried here, since chunks may already have reached the person.
+  def converse(request, &on_chunk)
+    Ai::Capsule.check!
+    Ai::CallContext.call(feature: request.feature, model: request.model, family: request.family) do
+      instrument("converse", model: request.model, request: request.to_event) { run_converse(request, &on_chunk) }
+    end
+  end
+
   # How many requests one call may have in flight.
   def parallel_requests = endpoint.parallel_requests || 1
 
@@ -184,6 +215,7 @@ class Ai::Transport::Base
     def run_judge(request) = raise(NotImplementedError, "#{self.class.name} doesn't judge")
     def run_embed(request) = raise(NotImplementedError, "#{self.class.name} doesn't embed")
     def run_ocr(request) = raise(NotImplementedError, "#{self.class.name} doesn't read pages")
+    def run_converse(request) = raise(NotImplementedError, "#{self.class.name} doesn't chat")
 
     # A flat vector for a single text, wrapped; one vector per input text; every component a
     # finite number; the dimensions the model promised. Count them here too: RubyLLM's check
@@ -286,14 +318,14 @@ class Ai::Transport::Base
         result = yield
         payload[:output] = case result
         when Response then result.json
-        when JudgeResponse, EmbedResponse, OcrResponse then result.to_event
+        when JudgeResponse, EmbedResponse, OcrResponse, ConverseResponse then result.to_event
         else result
         end
         payload[:usage] = result.usage if result.respond_to?(:usage)
         if result.is_a?(Response)
           payload[:json_mode] = result.json_mode
         end
-        if result.is_a?(Response) || result.is_a?(OcrResponse)
+        if result.is_a?(Response) || result.is_a?(OcrResponse) || result.is_a?(ConverseResponse)
           payload[:finish_reason] = result.finish_reason&.to_s
         end
         result

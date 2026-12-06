@@ -37,7 +37,7 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should create message with write scope" do
-    assert_difference "UserMessage.count" do
+    assert_difference -> { @chat.messages.where(role: "user").count } do
       post "/api/v1/chats/#{@chat.id}/messages",
         params: { content: "Test message", model: "gpt-4" },
         headers: bearer_auth_header(@write_token)
@@ -47,47 +47,55 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
     response_body = JSON.parse(response.body)
     assert_equal "Test message", response_body["content"]
     assert_equal "user_message", response_body["type"]
+    assert_equal "user", response_body["role"]
     assert_equal "pending", response_body["ai_response_status"]
   end
 
-  test "should enqueue assistant response job" do
-    assert_enqueued_with(job: AssistantResponseJob) do
+  test "the response is the message just sent, not one queued earlier" do
+    @chat.ruby_llm_queued_messages.create!(content: "Left from the last turn")
+
+    post "/api/v1/chats/#{@chat.id}/messages",
+      params: { content: "Test message" },
+      headers: bearer_auth_header(@write_token)
+
+    assert_response :created
+    assert_equal "Test message", JSON.parse(response.body)["content"]
+  end
+
+  test "a blank message is refused" do
+    post "/api/v1/chats/#{@chat.id}/messages",
+      params: { content: "" },
+      headers: bearer_auth_header(@write_token)
+
+    assert_response :unprocessable_entity
+  end
+
+  test "should enqueue the chat's response job" do
+    assert_enqueued_with(job: ChatResponseJob, args: [ @chat ]) do
       post "/api/v1/chats/#{@chat.id}/messages",
         params: { content: "Test message" },
         headers: bearer_auth_header(@write_token)
     end
   end
 
-  test "should retry last assistant message" do
-    skip "Retry functionality needs debugging"
+  test "retry clears a failed reply and asks again" do
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
 
-    # Create an assistant message to retry
-    assistant_message = @chat.messages.create!(
-      type: "AssistantMessage",
-      content: "Previous response",
-      ai_model: "gpt-4"
-    )
-
-    assert_enqueued_with(job: AssistantResponseJob) do
+    assert_enqueued_with(job: ChatResponseJob, args: [ @chat ]) do
       post "/api/v1/chats/#{@chat.id}/messages/retry",
         headers: bearer_auth_header(@write_token)
     end
 
     assert_response :accepted
-    response_body = JSON.parse(response.body)
-    assert response_body["message_id"].present?
+    assert_nil @chat.reload.reply_error
   end
 
-  test "should not retry if no assistant message exists" do
-    # Remove all assistant messages
-    @chat.messages.where(type: "AssistantMessage").destroy_all
-
-    post "/api/v1/chats/#{@chat.id}/messages/retry.json",
-      headers: bearer_auth_header(@write_token)
+  test "retry is refused on an answered chat" do
+    assert_no_enqueued_jobs(only: ChatResponseJob) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: bearer_auth_header(@write_token)
+    end
 
     assert_response :unprocessable_entity
-    response_body = JSON.parse(response.body)
-    assert_equal "No assistant message to retry", response_body["error"]
   end
 
   test "should not access messages in other user's chat" do

@@ -5,26 +5,8 @@ require "test_helper"
 class AiNestedCallTest < ActiveSupport::TestCase
   include ProviderTestHelper
 
-  # Asks for one document search, then answers.
-  class SearchingLlm
-    include Provider::LlmConcept
-
-    attr_reader :holders
-
-    def initialize(respond) = (@respond, @holders = respond, [])
-    def supports_responses_endpoint? = false
-
-    def chat_response(_prompt, streamer:, **)
-      @holders << Ai::Gate.holder
-      if @holders.size == 1
-        request = ChatFunctionRequest.new(id: "1", call_id: "1", function_name: "search_family_files", function_args: { query: "tax return" }.to_json)
-        return @respond.(ChatResponse.new(id: "1", model: "qwen3-8b", messages: [], function_requests: [ request ]))
-      end
-
-      streamer.call(ChatStreamChunk.new(type: "output_text", data: "Found it.", usage: nil))
-      @respond.(ChatResponse.new(id: "2", model: "qwen3-8b", messages: [ ChatMessage.new(id: "2", output_text: "Found it.") ], function_requests: []))
-    end
-  end
+  CHAT_URL = "http://gpu.local:8080/v1/chat/completions".freeze
+  EMBED_URL = "http://gpu.local:8080/v1/embeddings".freeze
 
   # Searches by embedding the query, as Pgvector does.
   class EmbeddingAdapter
@@ -45,90 +27,36 @@ class AiNestedCallTest < ActiveSupport::TestCase
     VectorStore.stubs(:adapter).returns(EmbeddingAdapter.new)
     Family.any_instance.stubs(:vector_store_adapter).returns(EmbeddingAdapter.new)
 
-    @llm = SearchingLlm.new(method(:provider_success_response))
-    Assistant::Builtin.any_instance.stubs(:get_model_provider).returns(@llm)
     @chat = @user.chats.create!(title: "Taxes")
-    @message = UserMessage.create!(chat: @chat, content: "Find my tax return", ai_model: "qwen3-8b")
-    @reply = @chat.messages.find_by!(type: "AssistantMessage")
+    @chat.messages.create!(role: "user", content: "Find my tax return")
+    @holders = []
   end
 
   test "a chat turn whose tool embeds on the chat's own host, with one place, completes" do
+    stub_chat_asking_for_a_search
     nested = nil
-    stub_request(:post, "http://gpu.local:8080/v1/embeddings").to_return do
-      nested = [ Ai::Gate.holder.lane, Ai::Gate.holder.job ]
+    stub_request(:post, EMBED_URL).to_return do
+      nested = [ Ai::Gate.holder.lane, Ai::CallContext.current.correlation_id ]
       { status: 200, headers: { "Content-Type" => "application/json" },
         body: { object: "list", model: "nomic", data: [ { index: 0, embedding: [ 0.1, 0.2, 0.3 ] } ], usage: { prompt_tokens: 2, total_tokens: 2 } }.to_json }
     end
 
-    Timeout.timeout(10) { AssistantResponseJob.perform_now(@message, @reply) }
+    Timeout.timeout(10) { ChatResponseJob.perform_now(@chat) }
 
-    assert_equal "Found it.", @reply.reload.content
-    assert_equal 2, @llm.holders.compact.uniq.size, "each round holds a place of its own"
-    assert_equal [ "reply:#{@reply.id}" ], @llm.holders.map(&:job).uniq, "under the reply's own id"
+    assert_equal "Found it.", @chat.messages.last.content
+    assert_equal 2, @holders.compact.uniq.size, "each request holds a place of its own"
     assert_equal [ :interactive, "chat:#{@chat.id}" ], nested, "the nested call runs in chat's lane, under the chat's correlation id"
     assert_empty Ai::Sequencer.gate_for(@endpoint).holders
   end
 
-  test "a reply's bubble says Thinking as each of its requests gets its place" do
-    stub_request(:post, "http://gpu.local:8080/v1/embeddings").to_return(status: 500)
-    held = []
-    Chat.any_instance.stubs(:broadcast_update).with { |opts| held << [ opts[:html], Ai::Gate.holder.present? ] if opts[:html].is_a?(String) }
-
-    AssistantResponseJob.perform_now(@message, @reply)
-
-    assert_equal [ [ "Thinking ...", false ], [ "Thinking ...", true ], [ "Thinking ...", true ] ], held, "the job's start, then each request"
-  end
-
-  test "the time a chat request waits for its place isn't the reply's" do
-    gate = Ai::Sequencer.gate_for(@endpoint)
-    stub_request(:post, "http://gpu.local:8080/v1/embeddings").to_return(status: 500)
-    released = Queue.new
-    other = Thread.new { gate.hold(:interactive) { released.pop(timeout: 5) } }
-    Timeout.timeout(5) { sleep 0.01 until gate.holders.any? }
-    moved = nil
-    AssistantMessage.any_instance.stubs(:waited!).with { |seconds| moved ||= seconds }
-    reply = Thread.new { AssistantResponseJob.perform_now(@message, @reply) }
-    Timeout.timeout(5) { sleep 0.01 until gate.waiters.any? }
-    sleep 0.3
-    released << true
-    reply.join(10)
-
-    assert_operator moved, :>=, 0.3
-  ensure
-    released << true
-    [ other, reply ].compact.each { _1.join(2) }
-  end
-
-  test "the watchdog doesn't give up on a reply between its place and its time moving" do
-    Sidekiq.stubs(:server?).returns(true)
-    stub_request(:post, "http://gpu.local:8080/v1/embeddings").to_return(status: 500)
-    given_up = []
-    AssistantMessage.any_instance.stubs(:waited!).with do |_seconds|
-      AssistantMessage.where(id: @reply.id).update_all(created_at: 10.minutes.ago, updated_at: 5.minutes.ago)
-      given_up << @chat.handle_undelivered_response!(AssistantMessage.find(@reply.id))
-    end
-
-    AssistantResponseJob.perform_now(@message, @reply)
-
-    assert_equal [ false, false ], given_up, "in either of its requests"
-    assert_equal "Found it.", @reply.reload.content
-  end
-
-  test "a chat request ends its own user's typing hold, and no one else's" do
+  test "a chat turn ends its own user's typing hold, and no one else's" do
     ChatReservation.new([ @endpoint ], lanes: %i[prompt background], user: users(:family_member)).hold!
-    stub_request(:post, "http://gpu.local:8080/v1/embeddings").to_return(status: 500)
+    ChatReservation.new([ @endpoint ], lanes: %i[background], user: @user).hold!
+    stub_chat_answering
 
-    AssistantResponseJob.perform_now(@message, @reply)
+    ChatResponseJob.perform_now(@chat)
 
     assert ChatReservation.held?("gpu.local", :prompt)
-  end
-
-  test "a chat request ends the typing hold on its host" do
-    ChatReservation.new([ @endpoint ], lanes: %i[prompt background], user: users(:family_admin)).hold!
-    stub_request(:post, "http://gpu.local:8080/v1/embeddings").to_return(status: 500)
-
-    AssistantResponseJob.perform_now(@message, @reply)
-
     assert_not ChatReservation.held?("gpu.local", :background)
   end
 
@@ -142,23 +70,27 @@ class AiNestedCallTest < ActiveSupport::TestCase
       end
     end
     Timeout.timeout(5) { sleep 0.01 until gate.holders.any? }
-    stub_request(:post, "http://gpu.local:8080/v1/embeddings").to_return(status: 500)
+    stub_chat_answering
 
-    Timeout.timeout(10) { AssistantResponseJob.perform_now(@message, @reply) }
+    Timeout.timeout(10) { ChatResponseJob.perform_now(@chat) }
 
     assert preempted
-    assert_equal "Found it.", @reply.reload.content
+    assert_equal "Found it.", @chat.messages.last.content
   ensure
     running.kill.join(2)
   end
 
   test "a cloud chat holds no place" do
     use_ai_routes
-    stub_request(:post, "http://embed.local:8081/v1/embeddings").to_return(status: 500)
+    stub_request(:post, "https://api.openai.com/v1/responses").to_return do
+      @holders << Ai::Gate.holder
+      { status: 500, body: "{}" }
+    end
 
-    AssistantResponseJob.perform_now(@message, @reply)
+    ChatResponseJob.perform_now(@chat)
 
-    assert_equal [ nil, nil ], @llm.holders
+    assert_not_empty @holders
+    assert_equal [ nil ], @holders.uniq
   end
 
   test "an external assistant on the local network has no gate: it calls its own models" do
@@ -175,7 +107,7 @@ class AiNestedCallTest < ActiveSupport::TestCase
   test "an external assistant's turn holds background requests off every local host and ends the typing hold" do
     use_ai_routes
     gpu = AiTestHelper.test_config.endpoint(:gpu)
-    ChatReservation.new([ gpu ], lanes: %i[background], user: users(:family_admin)).hold!
+    ChatReservation.new([ gpu ], lanes: %i[background], user: @user).hold!
     @user.family.update!(assistant_type: "external")
     Assistant::External.stubs(configured?: true, allowed_user?: true)
     refused = nil
@@ -191,10 +123,10 @@ class AiNestedCallTest < ActiveSupport::TestCase
     end
     Assistant::External.any_instance.stubs(:build_client).returns(client)
 
-    AssistantResponseJob.perform_now(UserMessage.find(@message.id), @reply)
+    ChatResponseJob.perform_now(@chat)
 
     assert_equal %i[refused refused], refused
-    assert_equal "Hello", @reply.reload.content
+    assert_equal "Hello", @chat.messages.last.content
     assert_equal :ran, Ai::Sequencer.gate_for(gpu).hold(:background) { :ran }, "the turn is over, and the message ended the hold"
   end
 
@@ -210,5 +142,25 @@ class AiNestedCallTest < ActiveSupport::TestCase
       chat = ai_model(name: "qwen3-8b", endpoint:, capabilities: AiTestHelper::LLM_CAPABILITIES)
       embedder = ai_model(name: "nomic", endpoint:, capabilities: %i[embedding], embedding_dimensions: 3)
       Ai::Config.override = AiTestHelper.build_ai_config([ chat, embedder ], { chat: %w[gpu/qwen3-8b], embed: %w[gpu/nomic] }, vector_store_backend: :pgvector)
+    end
+
+    # The model asks for one document search, then answers.
+    def stub_chat_asking_for_a_search
+      search = { index: 0, id: "call_1", type: "function", function: { name: "search_family_files", arguments: { query: "tax return" }.to_json } }
+      stub_chat_replies(sse({ tool_calls: [ search ] }, finish: "tool_calls"), sse({ content: "Found it." }))
+    end
+
+    def stub_chat_answering = stub_chat_replies(sse({ content: "Found it." }))
+
+    def stub_chat_replies(*bodies)
+      stub_request(:post, CHAT_URL).to_return do
+        @holders << Ai::Gate.holder
+        { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: bodies.size > 1 ? bodies.shift : bodies.first }
+      end
+    end
+
+    def sse(delta, finish: "stop")
+      [ { choices: [ { index: 0, delta: } ] }, { choices: [ { index: 0, delta: {}, finish_reason: finish } ] } ]
+        .map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n"
     end
 end

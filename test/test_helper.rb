@@ -73,6 +73,12 @@ module ActiveSupport
     # Run tests in parallel with specified workers
     parallelize(workers: :number_of_processors) unless ENV["DISABLE_PARALLELIZATION"] == "true"
 
+    # A chat's first turn on an empty `ruby_llm_models` writes RubyLLM's whole model registry there
+    # (seconds under load), and each test rolls it back, so a worker's first chat test would spend
+    # its turn's deadline on it. Each worker's database gets it once, as production's does
+    # (what `bin/rails ruby_llm:load_models` does).
+    parallelize_setup { RubyLLM.config.model_registry_store.write(RubyLLM.models) }
+
     # https://github.com/simplecov-ruby/simplecov/issues/718#issuecomment-538201587
     if ENV["COVERAGE"] == "true"
       parallelize_setup do |worker|

@@ -1,0 +1,26 @@
+<%# locals: (message:, text: message.content) %>
+<%# A reply as it streams (`text` is what has arrived) and once saved. A round of tool calls
+    shows the tools it used; a reply still waiting for its first words says so. %>
+
+<div id="<%= dom_id(message) %>">
+  <% if message.thinking_text.present? %>
+    <details id="<%= dom_id(message, :reasoning) %>" class="group mb-2" data-turbo-permanent>
+      <summary class="flex items-center gap-2 cursor-pointer">
+        <p class="text-secondary text-sm"><%= t("messages.assistant.reasoning") %></p>
+        <%= icon("chevron-down", class: "group-open:transform group-open:rotate-180") %>
+      </summary>
+      <div class="prose prose--ai-chat text-secondary"><%= markdown(message.thinking_text) %></div>
+    </details>
+  <% end %>
+
+  <% if text.present? %>
+    <div class="flex items-start gap-3 mb-6">
+      <%= render "chats/ai_avatar" %>
+      <div class="prose prose--ai-chat"><%= markdown(text) %></div>
+    </div>
+  <% elsif (tools = message.tool_names).any? %>
+    <p class="text-xs text-secondary mb-4 ml-11"><%= t("messages.assistant.used_tools", tools: tools.to_sentence) %></p>
+  <% elsif message.finish_reason.nil? %>
+    <%= render "chats/thinking" %>
+  <% end %>
+</div>
