@@ -4002,6 +4002,71 @@ class Family::DataImporterTest < ActiveSupport::TestCase
       "the later chunk's allocation must resolve its occurrence through the persisted mapping"
   end
 
+  test "a round trip keeps each trade's and transaction's activity label" do
+    source = Family.create!(name: "Label Source", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    account = source.accounts.create!(name: "Label Round Trip", accountable: Investment.new, balance: 0, cash_balance: 0, currency: "USD")
+    security = Security.create!(ticker: "LRT#{SecureRandom.hex(3).upcase}", name: "Label Round Trip")
+    create_trade(security, account: account, qty: 2, price: 50, date: 3.days.ago.to_date).trade.update!(investment_activity_label: "Reinvestment")
+    account.entries.create!(date: 2.days.ago.to_date, amount: -100, currency: "USD", name: "Deposit",
+                            entryable: Transaction.new(investment_activity_label: "Contribution"))
+
+    target = Family.create!(name: "Label Target", currency: "USD", locale: "en", date_format: "%Y-%m-%d")
+    Family::DataImporter.new(target, full_export_ndjson(source)).import!
+
+    imported = target.accounts.find_by!(name: "Label Round Trip")
+    assert_equal "Reinvestment", imported.entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
+    assert_equal "Contribution", imported.entries.find_by!(name: "Deposit").transaction.investment_activity_label
+  end
+
+  test "an unknown activity label imports as none" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "USD", investment_activity_label: "Bonus" } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    assert_nil @family.entries.find_by!(name: "Deposit").transaction.investment_activity_label
+  end
+
+  test "a session re-import keeps an activity label the user changed since" do
+    records = [
+      { type: "Account", data: { id: "brokerage", name: "Relabel Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: { id: "txn", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit",
+                                     currency: "USD", investment_activity_label: "Contribution" } },
+      { type: "Trade", data: { id: "trade", account_id: "brokerage", date: "2024-01-15", amount: "100.00", currency: "USD",
+                               ticker: "RLB", qty: "2", price: "50", investment_activity_label: "Buy" } }
+    ]
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+    account = @family.accounts.find_by!(name: "Relabel Brokerage")
+    account.entries.find_by!(name: "Deposit").transaction.update!(investment_activity_label: "Interest")
+    account.entries.find_by!(entryable_type: "Trade").trade.update!(investment_activity_label: "Reinvestment")
+
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+
+    assert_equal "Interest", account.entries.find_by!(name: "Deposit").transaction.investment_activity_label
+    assert_equal "Reinvestment", account.entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
+  end
+
+  test "a split line's activity label is restored" do
+    ndjson = build_ndjson([
+      { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: {
+          id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD",
+          split_lines: [
+            { id: "split-contribution", amount: "-60.00", name: "Contribution", investment_activity_label: "Contribution" },
+            { id: "split-interest", amount: "-40.00", name: "Interest", investment_activity_label: "Interest" }
+          ] } }
+    ])
+
+    Family::DataImporter.new(@family, ndjson).import!
+
+    parent = @family.entries.find_by!(name: "Deposit")
+    assert_equal %w[Contribution Interest], parent.child_entries.order(:amount).map { |child| child.transaction.investment_activity_label }
+  end
+
   private
 
     # A FIFO account's export: 60 bought at $12 with the user's cost of $600,
