@@ -116,6 +116,27 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_equal 1, result[:months_unavailable]
   end
 
+  # The assistant answers from a job, where Current.user is not set: a prior
+  # household month must still count only the accounts the asker can see.
+  test "trend months count only the spending on accounts the member can see" do
+    prior_start = Date.current.beginning_of_month << 1
+    category = @family.categories.create!(name: "Gifts", color: "#123456")
+    budget = Budget.find_or_bootstrap(@family, start_date: prior_start)
+    budget.budget_categories.find_by!(category: category).update!(budgeted_spending: 500)
+    spend = ->(account, amount) do
+      account.entries.create!(name: "Gift", date: prior_start + 2.days, amount: amount, currency: "USD",
+                              entryable: Transaction.new(category: category))
+    end
+    spend.call(accounts(:depository), 100) # shared with the member
+    spend.call(accounts(:connected), 300)  # not shared
+
+    result = Assistant::Function::GetBudget.new(users(:family_member)).call("prior_months" => 1)
+
+    gifts = result[:months].first[:categories].find { |line| line[:name] == "Gifts" }
+    assert_equal "$100.00", gifts[:actual]
+    assert_equal "20.0%", gifts[:percent_spent]
+  end
+
   test "raises on invalid month format" do
     assert_raises(Assistant::Error) do
       @function.call("month" => "not-a-month")
@@ -152,6 +173,15 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
     assert_equal "over_budget", food[:status]
   end
 
+  test "category status is near_limit when spending outside bills fills the line" do
+    assert_equal "near_limit", food_status(spent: 95, bills_paid: 0)
+  end
+
+  # Bills paid early fill the line without using anything up.
+  test "category status is on_track when bills fill the line" do
+    assert_equal "on_track", food_status(spent: 95, bills_paid: 95)
+  end
+
   test "suggested_daily_spending omitted on non-current months" do
     target = Date.current.beginning_of_month << 1
     result = @function.call("month" => target.strftime("%Y-%m"))
@@ -182,4 +212,14 @@ class Assistant::Function::GetBudgetTest < ActiveSupport::TestCase
       assert totals.key?(key), "totals should include #{key}"
     end
   end
+
+  private
+    def food_status(spent:, bills_paid:)
+      budget = Budget.find_or_bootstrap(@family, start_date: Date.current.beginning_of_month, user: @user)
+      budget.budget_categories.find { |bc| bc.category == categories(:food_and_drink) }.update!(budgeted_spending: 100)
+      BudgetCategory.any_instance.stubs(:actual_spending).returns(spent)
+      BudgetCategory.any_instance.stubs(:bills_paid).returns(bills_paid)
+
+      @function.call({})[:months].first[:categories].find { |c| c[:name] == "Food & Drink" }[:status]
+    end
 end

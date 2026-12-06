@@ -29,6 +29,28 @@ class AssistantTest < ActiveSupport::TestCase
     assert_includes guest_classes, Assistant::Function::GetCategories
   end
 
+  test "guest registry leaves out the rule write tools" do
+    guest_classes = Assistant.function_classes(family_guest)
+    admin_classes = Assistant.function_classes(users(:family_admin))
+
+    [
+      Assistant::Function::CreateRule,
+      Assistant::Function::UpdateRule,
+      Assistant::Function::ApplyRule,
+      Assistant::Function::PreviewRule
+    ].each do |fn_class|
+      assert_includes admin_classes, fn_class
+      assert_not_includes guest_classes, fn_class
+    end
+  end
+
+  test "guest registry keeps the rule read tools" do
+    guest_classes = Assistant.function_classes(family_guest)
+
+    assert_includes guest_classes, Assistant::Function::GetRules
+    assert_includes guest_classes, Assistant::Function::GetRuleOptions
+  end
+
   setup do
     @chat = chats(:two)
     @message = @chat.messages.create!(
@@ -665,6 +687,57 @@ class AssistantTest < ActiveSupport::TestCase
     assert_equal "call_abc", tool_call_entry[:tool_calls].first[:id]
     assert_equal "call_abc", tool_result_entry[:tool_call_id]
     assert_not tool_result_entry.key?(:name), "tool messages must not carry the deprecated `name` field"
+  end
+
+
+  # Which built-in provider chat uses (Assistant.builtin_provider), over Provider::Registry's factories.
+  test "Assistant.builtin_provider returns openai by default" do
+    openai = mock("openai")
+    Provider::Registry.stubs(:openai).returns(openai)
+    Provider::Registry.stubs(:anthropic).returns(mock("anthropic"))
+    Setting.stubs(:llm_provider).returns("openai")
+
+    assert_same openai, Assistant.builtin_provider
+  end
+
+  test "Assistant.builtin_provider returns anthropic when selected" do
+    anthropic = mock("anthropic")
+    Provider::Registry.stubs(:openai).returns(mock("openai"))
+    Provider::Registry.stubs(:anthropic).returns(anthropic)
+    Setting.stubs(:llm_provider).returns("anthropic")
+
+    assert_same anthropic, Assistant.builtin_provider
+  end
+
+  test "Assistant.builtin_provider falls back to the configured provider when the selected one is unconfigured" do
+    openai = mock("openai")
+    Provider::Registry.stubs(:openai).returns(openai)
+    Provider::Registry.stubs(:anthropic).returns(nil)
+    Setting.stubs(:llm_provider).returns("anthropic")
+
+    assert_same openai, Assistant.builtin_provider
+  end
+
+  test "Assistant.builtin_provider follows LLM_PROVIDER over a stored choice" do
+    original = Setting.raw_llm_provider
+    Setting.llm_provider = "openai"
+    anthropic = mock("anthropic")
+    Provider::Registry.stubs(:openai).returns(mock("openai"))
+    Provider::Registry.stubs(:anthropic).returns(anthropic)
+
+    with_env_overrides("LLM_PROVIDER" => "anthropic") do
+      assert_same anthropic, Assistant.builtin_provider
+    end
+  ensure
+    Setting.llm_provider = original
+  end
+
+  test "Assistant.builtin_provider returns nil when no provider is configured" do
+    Provider::Registry.stubs(:openai).returns(nil)
+    Provider::Registry.stubs(:anthropic).returns(nil)
+    Setting.stubs(:llm_provider).returns("openai")
+
+    assert_nil Assistant.builtin_provider
   end
 
   private

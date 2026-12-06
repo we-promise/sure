@@ -49,6 +49,7 @@ en:
       to: To
       date: Date
       transfer_amount: Transfer amount
+      transaction: Transaction
       total: Total
       bank_charges: Bank Charges
       source_fee: Source fee
@@ -56,4 +57,6 @@ en:
       category: Category
       uncategorized: Uncategorized
     update:
+      busy: This transfer is being updated elsewhere, so nothing was saved. Please try again.
+      removed: This transfer was replaced or removed, so your changes weren't saved.
       success: Transfer updated

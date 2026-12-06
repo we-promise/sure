@@ -3,9 +3,16 @@ require "test_helper"
 class ImportJobTest < ActiveJob::TestCase
   test "import is published" do
     import = imports(:transaction)
-    import.expects(:publish).once
+    import.expects(:publish).with(publish_token: nil).once
 
     ImportJob.perform_now(import)
+  end
+
+  test "import is published with its claim token" do
+    import = imports(:transaction)
+    import.expects(:publish).with(publish_token: "publish-token").once
+
+    ImportJob.perform_now(import, publish_token: "publish-token")
   end
 
   test "publishing later carries the initiating user into the job" do
@@ -14,7 +21,10 @@ class ImportJobTest < ActiveJob::TestCase
     Current.stubs(:user).returns(user)
     import.stubs(:publishable?).returns(true)
 
-    assert_enqueued_with job: ImportJob, args: [ import, { initiating_user_id: user.id } ] do
+    expected_args = ->(args) do
+      args == [ import, { publish_token: import.reread_token, initiating_user_id: user.id } ]
+    end
+    assert_enqueued_with job: ImportJob, args: expected_args do
       import.publish_later
     end
   end
