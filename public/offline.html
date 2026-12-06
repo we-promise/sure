@@ -113,6 +113,10 @@
     // The statuses the service worker answers with this page.
     var GATEWAY_ERROR_STATUSES = [502, 503, 504];
     var probing = false;
+    // Counts probes. A probe's callbacks act only while it is the latest, so a
+    // cooldown timer or a probe left over from before a back/forward restore
+    // cannot end a newer one.
+    var generation = 0;
 
     // Asks the server for this page in the background, one request at a time,
     // and reloads only for an answer the service worker would not replace
@@ -124,22 +128,24 @@
     function probe() {
       if (probing || !navigator.onLine) return;
       probing = true;
+      var mine = ++generation;
       var controller = new AbortController();
       setTimeout(function() {
         controller.abort();
       }, 10000);
       fetch(window.location.href, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
         .then(function(response) {
+          if (mine !== generation) return;
           if (GATEWAY_ERROR_STATUSES.indexOf(response.status) === -1) {
             window.location.reload();
             setTimeout(function() {
-              probing = false;
+              if (mine === generation) probing = false;
             }, 60000);
           } else {
             probing = false;
           }
         }, function() {
-          probing = false;
+          if (mine === generation) probing = false;
         });
     }
 

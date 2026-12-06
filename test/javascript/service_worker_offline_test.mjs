@@ -258,6 +258,40 @@ test("the offline page probes as soon as it is restored from the back/forward ca
   assert.equal(state.reloads, 2);
 });
 
+// A bfcache restore during a reload's cooldown starts a new cycle; the old
+// cooldown timer resumes and must not end the new one.
+test("a restored page's old cooldown does not end the new one", async () => {
+  const { probes, state, tick, fire, settle } = await offlinePage({ onLine: true });
+  tick(15_000);
+  probes[0].answer(200);
+  await settle();
+  tick(30_000);
+  fire("pageshow", { persisted: true });
+  probes[1].answer(200);
+  await settle();
+  tick(30_000);
+  tick(15_000);
+  assert.equal(probes.length, 2);
+  assert.equal(state.reloads, 2);
+});
+
+// A probe can be in flight when the page enters the back/forward cache and
+// settle after it is restored.
+test("a probe in flight across a back/forward restore does not reset the new probe", async () => {
+  for (const outcome of [503, "network error"]) {
+    const { probes, state, tick, fire, settle } = await offlinePage({ onLine: true });
+    tick(15_000);
+    fire("pageshow", { persisted: true });
+    assert.equal(probes.length, 2, `${outcome}`);
+    if (outcome === "network error") probes[0].fail();
+    else probes[0].answer(outcome);
+    await settle();
+    tick(15_000);
+    assert.equal(probes.length, 2, `${outcome}: the new probe still runs alone`);
+    assert.equal(state.reloads, 0, `${outcome}`);
+  }
+});
+
 // Runs the worker's install and activate steps against a recording cache
 // store that already holds `existing` cache names.
 async function lifecycle(existing) {
