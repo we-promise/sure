@@ -687,7 +687,7 @@ RSpec.describe 'API V1 Trades', type: :request do
         run_test!
       end
 
-      response '422', 'qty or price is not a positive number, or nature is not inflow or outflow' do
+      response '422', "qty or price is not a positive number, nature is not inflow or outflow, or the trade is a vest (a vest's qty, price, amount, date, and label change only on its vest screen)" do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { trade.id }

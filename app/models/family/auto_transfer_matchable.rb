@@ -280,12 +280,20 @@ module Family::AutoTransferMatchable
     # candidates would be silently dropped. Isolating the insert in a savepoint
     # rolls back only the failed statement, leaving the outer transaction healthy.
     def find_or_create_transfer!(match)
+      existing = existing_transfer(match)
+      return existing if existing
+
       Transfer.transaction(requires_new: true) do
         # Rolling back restores any guess already destroyed for this pair.
         if match.match_rank.to_i.zero? && !displace_pending_cross_currency_guesses!(match)
           raise ActiveRecord::Rollback
         end
 
+        # The key-share lock the insert takes anyway, taken before validation so
+        # a vest link committed since the candidate query is read and refused.
+        # After the displacement, which locks transfers before transactions.
+        # A pair that already has its transfer is returned above without it.
+        Transaction.where(id: [ match.inflow_transaction_id, match.outflow_transaction_id ]).order(:id).lock("FOR KEY SHARE").pluck(:id)
         Transfer.find_or_create_by!(
           inflow_transaction_id: match.inflow_transaction_id,
           outflow_transaction_id: match.outflow_transaction_id,
@@ -298,6 +306,9 @@ module Family::AutoTransferMatchable
       # caller skips rather than marking a transaction with no Transfer behind it.
       existing_transfer(match)
     rescue ActiveRecord::RecordInvalid => e
+      # A leg was linked to a vest after the candidate query ran: skip only this pair.
+      return if e.record.errors.of_kind?(:base, :vest_part)
+
       # The same race surfaces through the per-column uniqueness validation. Re-raise
       # anything that is not a :taken on the transfer's transaction ids...
       raise unless %i[inflow_transaction_id outflow_transaction_id].any? { |attr| e.record.errors.of_kind?(attr, :taken) }
@@ -583,6 +594,7 @@ module Family::AutoTransferMatchable
           JOIN entries outflow_candidates ON (
             outflow_candidates.entryable_type = 'Transaction' AND
             outflow_candidates.excluded = FALSE AND
+            outflow_candidates.vest_entry_id IS NULL AND
             outflow_candidates.amount > 0 AND
             outflow_candidates.account_id <> inflow_candidates.account_id AND
             outflow_candidates.date BETWEEN inflow_candidates.date - :date_window AND inflow_candidates.date + :date_window AND
@@ -614,6 +626,7 @@ module Family::AutoTransferMatchable
           WHERE
             inflow_candidates.entryable_type = 'Transaction' AND
             inflow_candidates.excluded = FALSE AND
+            inflow_candidates.vest_entry_id IS NULL AND
             inflow_candidates.amount < 0 AND
             inflow_accounts.family_id = :family_id AND
             outflow_accounts.family_id = :family_id AND
@@ -643,6 +656,7 @@ module Family::AutoTransferMatchable
           JOIN entries outflow_candidates ON (
             outflow_candidates.entryable_type = 'Transaction' AND
             outflow_candidates.excluded = FALSE AND
+            outflow_candidates.vest_entry_id IS NULL AND
             outflow_candidates.amount > 0 AND
             outflow_candidates.account_id <> inflow_candidates.account_id AND
             outflow_candidates.date BETWEEN inflow_candidates.date - :date_window AND inflow_candidates.date + :date_window AND
@@ -699,6 +713,7 @@ module Family::AutoTransferMatchable
           WHERE
             inflow_candidates.entryable_type = 'Transaction' AND
             inflow_candidates.excluded = FALSE AND
+            inflow_candidates.vest_entry_id IS NULL AND
             inflow_candidates.amount < 0 AND
             inflow_accounts.family_id = :family_id AND
             outflow_accounts.family_id = :family_id AND

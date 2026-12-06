@@ -56,6 +56,7 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
       "Sweep In" => "Sweep In",
       "Sweep Out" => "Sweep Out",
       "Transfer" => "Überweisung",
+      "Vest" => "Vesting",
       "Withdrawal" => "Entnahme"
     }
 
@@ -66,6 +67,8 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
 
       assert_equal translation,
                    I18n.t("trades.header.#{key}", locale: :de, fallback: false, default: nil)
+      # A vest opens its own screen, not this header (VestsControllerTest).
+      next if activity_label == Trade::VEST_LABEL
 
       @entry.trade.update!(investment_activity_label: activity_label)
 
@@ -431,6 +434,16 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Entry created", flash[:notice]
     assert_enqueued_with job: SyncJob
     assert_redirected_to account_url(created_entry.account)
+  end
+
+  test "a vest posted to the trade form goes to the vest screen, saving nothing" do
+    assert_no_difference [ "Entry.count", "Trade.count" ] do
+      post trades_url(account_id: @entry.account_id), params: {
+        model: { type: "vest", date: Date.current, ticker: "NVDA (NASDAQ)", qty: 10, price: 10, currency: "USD" }
+      }
+    end
+
+    assert_redirected_to new_vest_path(account_id: @entry.account_id)
   end
 
   test "creates trade sell entry" do
