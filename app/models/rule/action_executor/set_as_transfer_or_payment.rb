@@ -32,9 +32,17 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
       entry = txn.entry
       unless txn.transfer?
         transfer = build_transfer(target_account, entry)
-        Transfer.transaction do
-          transfer.save!
-          transfer.confirm!
+        begin
+          Transfer.transaction do
+            transfer.save!
+            transfer.confirm!
+          end
+        rescue ActiveRecord::RecordInvalid => e
+          # A transaction classified as refund (or a purchase with a linked
+          # refund) racing in after the scope filter can't become a transfer
+          # leg; skip it per-transaction instead of aborting remaining matches.
+          raise unless e.record.errors.of_kind?(:base, :refund_links_present)
+          next
         end
 
         transfer.sync_account_later
