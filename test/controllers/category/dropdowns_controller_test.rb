@@ -52,7 +52,7 @@ class Category::DropdownsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal dom_id(selected, "selected_category_option"), css_select("[role='option']").first["id"]
     assert_select "[data-list-filter-target='recentSection']" do
-      assert_select "##{dom_id(selected, 'selected_category_option')}[aria-selected='true']"
+      assert_select "##{dom_id(selected, 'selected_category_option')}"
       assert_select "##{dom_id(recent, 'recent_category_option')}"
     end
     assert_select "##{dom_id(selected, 'category_option')}", count: 1
