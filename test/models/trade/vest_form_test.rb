@@ -296,7 +296,7 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_not sale.trade.update(qty: -1)
     assert_not sale.trade.reload.update(lot_source_entry_id: nil)
     error = assert_raises(Entry::VestPartDeletionError) { sale.reload.destroy_unless_split_part_transferred! }
-    assert_equal Entry::VEST_PART_DELETION_MESSAGES["sale"], error.message
+    assert_equal I18n.t("activerecord.errors.models.entry.vest_part_deletion.sale"), error.message
     assert Entry.exists?(sale.id)
   end
 
