@@ -13,9 +13,11 @@ id:
       code_already_used: Kode tersebut sudah digunakan. Silakan masukkan kode berikutnya dari aplikasi autentikator Anda.
       invalid_code: Kode verifikasi tidak valid. Silakan coba lagi.
       invalid_password: Kata sandi salah. Silakan coba lagi.
+      setup_failed: "Terjadi kesalahan saat mengaktifkan autentikasi dua faktor. Silakan coba lagi."
     disable:
       invalid_password: Kata sandi salah. Silakan coba lagi.
       success: Autentikasi dua faktor telah dinonaktifkan
+      failure: "Terjadi kesalahan saat menonaktifkan autentikasi dua faktor. Silakan coba lagi."
     new:
       code_label: Kode Verifikasi
       code_placeholder: Masukkan kode 6 digit
@@ -39,9 +41,11 @@ id:
       verify_button: Verifikasi
       webauthn_button: Gunakan passkey atau kunci keamanan
       webauthn_unsupported: Browser ini tidak mendukung passkey atau kunci keamanan.
+      verifying: "Memverifikasi..."
     verify_code:
       invalid_code: Kode autentikasi tidak valid. Silakan coba lagi.
     verify_webauthn:
       invalid_credential: Tidak dapat memverifikasi passkey atau kunci keamanan tersebut. Silakan coba lagi.
     webauthn_options:
       unavailable: Tidak ada passkey atau kunci keamanan yang tersedia untuk akun ini.
+    demo_family_restricted: "Pendaftaran MFA dinonaktifkan untuk keluarga demo bersama agar akses demo tetap tersedia bagi semua orang."

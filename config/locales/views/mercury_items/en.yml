@@ -1,6 +1,7 @@
 ---
 en:
   mercury_items:
+    default_connection_name: Mercury Connection
     api_error:
       title: Mercury Connection Error
       unable_to_connect: Unable to connect to Mercury
@@ -16,6 +17,8 @@ en:
       service_down_label: Service Down
       service_down_desc: Mercury API may be temporarily unavailable
       check_provider_settings: Check Provider Settings
+    errors:
+      unexpected_error: An unexpected error occurred. Please try again later.
     setup_required:
       title: Mercury Setup Required
       api_token_not_configured: API Token Not Configured
@@ -43,6 +46,7 @@ en:
       invalid_account_names:
         one: "Cannot link account with blank name"
         other: "Cannot link %{count} accounts with blank names"
+      invalid_account_type: Unsupported Mercury account type
       link_failed: Failed to link accounts
       no_accounts_selected: Please select at least one account
       no_api_token: Mercury API token not found. Please configure it in Provider Settings.
@@ -101,6 +105,7 @@ en:
       api_error: "API error: %{message}"
       cancel: Cancel
       configure_name_in_mercury: Cannot import - please configure account name in Mercury
+      credit_accounts_temporarily_unavailable: Mercury credit accounts are temporarily unavailable. Please try again.
       description: Select the accounts you want to link to your %{product_name} account.
       link_accounts: Link selected accounts
       no_accounts_found: No accounts found. Please check your API token configuration.
@@ -109,6 +114,7 @@ en:
       no_name_placeholder: "(No name)"
       select_connection: Choose a Mercury connection in Provider Settings.
       title: Select Mercury Accounts
+      unexpected_error: An unexpected error occurred. Please try again later.
     select_existing_account:
       account_already_linked: This account is already linked to a provider
       all_accounts_already_linked: All Mercury accounts are already linked
@@ -118,20 +124,21 @@ en:
       description: Select a Mercury account to link with this account. Transactions will be synced and deduplicated automatically.
       link_account: Link account
       no_account_specified: No account specified
-      no_accounts_found: No Mercury accounts found. Please check your API token configuration.
       no_api_token: Mercury API token is not configured. Please configure it in Settings.
       no_credentials_configured: Please configure your Mercury API token first in Provider Settings.
       no_name_placeholder: "(No name)"
       select_connection: Choose a Mercury connection in Provider Settings.
       title: "Link %{account_name} with Mercury"
+      unexpected_error: An unexpected error occurred. Please try again later.
     link_existing_account:
       account_already_linked: This account is already linked to a provider
       api_error: "API error: %{message}"
       invalid_account_name: Cannot link account with blank name
-      mercury_account_already_linked: This Mercury account is already linked to another account
-      mercury_account_not_found: Mercury account not found
       missing_parameters: Missing required parameters
+      no_account_specified: No account specified
       no_api_token: Mercury API token not found. Please configure it in Provider Settings.
+      provider_account_already_linked: This Mercury account is already linked to another account
+      provider_account_not_found: Mercury account not found
       select_connection: Choose a Mercury connection before linking accounts.
       success: "Successfully linked %{account_name} with Mercury"
     setup_accounts:
@@ -196,14 +203,41 @@ en:
     complete_account_setup:
       all_skipped: "All accounts were skipped. No accounts were created."
       creation_failed: "Failed to create accounts: %{error}"
+      creation_failed_count: "Failed to create %{count} account(s)."
       no_accounts: "No accounts to set up."
+      partial_skipped: "Successfully created %{created_count} account(s); %{skipped_count} account(s) were skipped."
+      partial_success: "Successfully created %{created_count} account(s), but %{failed_count} account(s) failed."
       success: "Successfully created %{count} account(s)."
+      unexpected_error: An unexpected error occurred
+    subtype_select:
+      placeholder:
+        subtype: Select subtype
+        type: Select type
     sync:
       success: Sync started
+    syncer:
+      account_processing_failed:
+        one: "%{count} Mercury account failed while processing."
+        other: "%{count} Mercury accounts failed while processing."
+      account_sync_failed:
+        one: "%{count} Mercury account sync could not be scheduled."
+        other: "%{count} Mercury account syncs could not be scheduled."
+      accounts_failed:
+        one: "%{count} Mercury account failed to import."
+        other: "%{count} Mercury accounts failed to import."
+      accounts_need_setup:
+        one: "%{count} account needs setup..."
+        other: "%{count} accounts need setup..."
+      calculating_balances: Calculating balances...
+      checking_account_configuration: Checking account configuration...
+      credentials_invalid: Invalid Mercury API token or account permissions
+      failed: Sync failed. Please try again or contact support.
+      import_failed: Mercury import failed.
+      import_failed_with_error: "Mercury import failed: %{error}"
+      importing_accounts: Importing accounts from Mercury...
+      processing_transactions: Processing transactions...
+      transactions_failed:
+        one: "%{count} Mercury account had transaction import failures."
+        other: "%{count} Mercury accounts had transaction import failures."
     update:
       success: Mercury connection updated
-    mercury_item_selection_error_payload:
-      select_connection: Choose a Mercury connection before loading accounts.
-    render_mercury_item_selection_failure:
-      select_connection: Choose a Mercury connection in Provider Settings.
-      no_credentials_configured: Please configure your Mercury API token first in Provider Settings.
