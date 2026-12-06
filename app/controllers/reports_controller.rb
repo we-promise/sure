@@ -313,13 +313,13 @@ class ReportsController < ApplicationController
       ].join("|"))
     end
 
-    # The family's settings that change a report's figures or how it reads
-    # (currency is already in family.build_cache_key). Part of the key, not the
-    # version: a build made under other settings is never served.
+    # The family's settings that change a report's figures or how it reads.
+    # Part of the key, not the version: a build made under other settings is
+    # never served, even while its replacement is still being built.
     def report_family_settings_version
       family = Current.family
       Digest::SHA256.hexdigest([
-        family.investment_contributions_as_spending, family.month_start_day, family.date_format,
+        family.currency, family.investment_contributions_as_spending, family.month_start_day, family.date_format,
         family.household_budget_enabled, family.personal_budgets, family.moniker
       ].join("|"))
     end
@@ -569,7 +569,9 @@ class ReportsController < ApplicationController
       # Only calculate if we're looking at current month
       return nil unless @period_type == :monthly && @start_date.beginning_of_month.to_date == Date.current.beginning_of_month.to_date
 
-      budget = Budget.find_or_bootstrap(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
+      # Read only: bootstrapping the budget here would change the data
+      # report_body_version is drawn from, leaving every new build stale.
+      budget = Budget.find_existing(Current.family, start_date: @start_date.beginning_of_month.to_date, user: Current.user)
       return 0 if budget.nil? || budget.allocated_spending.zero?
 
       (budget.actual_spending / budget.allocated_spending * 100).round(1)
