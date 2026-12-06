@@ -20,6 +20,16 @@ class Eval::Runners::Base
     eval_run
   end
 
+  # How the model's requests are split, besides the samples: a recording replays only under the
+  # same context window, output limit and batch size. Nil for a runner that doesn't batch.
+  def batching_key
+    return unless respond_to?(:feature, true) && provider.is_a?(Eval::GenerationClient)
+
+    model = provider.ai_config(feature).routes_for(feature).first.model
+    [ ("w#{model.context_window}" if model.context_window), ("o#{model.max_output_tokens}" if model.max_output_tokens),
+      "b#{model.batch_size}" ].compact.join("-")
+  end
+
   protected
 
     def process_samples
@@ -36,7 +46,7 @@ class Eval::Runners::Base
     # scored over the full dataset is not comparable to one scored over the
     # residual. See Eval::Runners::SampleSplit.
     def samples
-      return eval_run.dataset.samples if split_role.blank?
+      return eval_run.dataset.samples.order(:id) if split_role.blank?
 
       sample_split.for_role(split_role)
     end
