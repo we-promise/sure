@@ -481,6 +481,34 @@ class TransferTest < ActiveSupport::TestCase
     assert_equal [ WiseItem::InterbalanceLinker ], Transfer.relinking_linkers
   end
 
+  # Stands in for a provider's own linker. The list holds names, so this has to be a
+  # real constant for `safe_constantize` to find it.
+  class StubLinker
+    class << self
+      attr_accessor :relinked_transfer_id
+
+      def relinks?(transfer)
+        transfer.id == relinked_transfer_id
+      end
+    end
+  end
+
+  # The question the destroy path asks is the linker's answer, not the list's
+  # contents: a linker that matches this transfer must flip the branch.
+  test "relinked_by_provider_sync? reports what the listed linkers say about this transfer" do
+    transfer = transfers(:one)
+    StubLinker.relinked_transfer_id = nil
+
+    with_relinking_linkers([ "TransferTest::StubLinker" ]) do
+      assert_not transfer.relinked_by_provider_sync?, "a linker that does not match this transfer leaves it destroyable"
+
+      StubLinker.relinked_transfer_id = transfer.id
+      assert transfer.relinked_by_provider_sync?, "a linker that would make this link again has to reject it"
+    end
+  ensure
+    StubLinker.relinked_transfer_id = nil
+  end
+
   # The list holds names, so a process that never loaded the linker class still
   # answers correctly instead of destroying a link the next sync recreates.
   test "a linker name the process has not loaded is resolved when asked" do
