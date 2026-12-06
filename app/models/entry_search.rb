@@ -17,6 +17,8 @@ class EntrySearch
   attribute :merchants, array: true
 
   SEARCH_COLUMNS = %w[entries.name entries.notes].freeze
+  # A plain decimal that fits entries.amount (numeric(19, 4)): no exponent, at most 4 decimals.
+  PLAIN_AMOUNT = /\A[-+]?(?:\d{1,15}(?:\.\d{1,4})?|\.\d{1,4})\z/
 
   attr_reader :family
 
@@ -55,7 +57,12 @@ class EntrySearch
 
       case amount_operator
       when "equal"
-        query = query.where("ABS(ABS(entries.amount) - ?) <= 0.01", amount.to_f.abs)
+        typed = amount.to_s.strip
+        return scope.none unless typed.match?(PLAIN_AMOUNT)
+
+        # Match what the list shows: compare at the decimals typed, and at least to the cent.
+        decimals = [ typed[/\.(\d+)\z/, 1].to_s.length, 2 ].max
+        query = query.where("ROUND(ABS(entries.amount), ?) = ?", decimals, BigDecimal(typed).abs)
       when "less"
         query = query.where("ABS(entries.amount) < ?", amount.to_f.abs)
       when "greater"
