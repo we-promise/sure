@@ -7,16 +7,16 @@ import assert from "node:assert/strict"
 // the module is imported as written. These cases therefore run the shipped
 // parser rather than a copy of it that could drift.
 const SOURCE_URL = new URL(
-  "../../app/javascript/utils/parse_amount_paste.js",
+  "../../app/javascript/utils/parse_amount_paste.mjs",
   import.meta.url,
 )
 const PARSE_LOCALE_FLOAT_URL = new URL(
-  "../../app/javascript/utils/parse_locale_float.js",
+  "../../app/javascript/utils/parse_locale_float.mjs",
   import.meta.url,
 )
 
 const EVALUATE_AMOUNT_EXPRESSION_URL = new URL(
-  "../../app/javascript/utils/evaluate_amount_expression.js",
+  "../../app/javascript/utils/evaluate_amount_expression.mjs",
   import.meta.url,
 )
 

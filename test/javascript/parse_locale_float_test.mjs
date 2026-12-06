@@ -2,7 +2,7 @@ import { describe, it } from "node:test"
 import assert from "node:assert/strict"
 
 // Inline the function to avoid needing a bundler for ESM imports.
-// Must be kept in sync with app/javascript/utils/parse_locale_float.js
+// Must be kept in sync with app/javascript/utils/parse_locale_float.mjs
 function parseLocaleFloat(value, { separator } = {}) {
   if (typeof value !== "string") return Number.parseFloat(value) || 0
 

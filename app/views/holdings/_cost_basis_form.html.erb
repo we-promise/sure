@@ -69,6 +69,6 @@
 
   <div class="flex justify-end gap-2 pt-2">
     <%= render DS::Button.new(text: t("holdings.cost_basis_cell.cancel"), variant: :secondary, data: { action: cancel_action }) %>
-    <%= render DS::Button.new(text: t("holdings.cost_basis_cell.save"), type: "submit") %>
+    <%= render DS::Button.new(text: t("holdings.cost_basis_cell.save"), type: "submit", disabled: true, data: { cost_basis_form_target: "submit" }) %>
   </div>
 <% end %>

@@ -1,11 +1,12 @@
 <%= render DS::Dialog.new do |dialog| %>
   <% dialog.with_header(title: t(".header.title"), subtitle: t(".header.subtitle")) %>
   <% dialog.with_body do %>
+    <% has_candidates = @candidate_entries.any? %>
     <%= styled_form_with(
           url: transaction_transfer_match_path(@entry),
           scope: :transfer_match,
           class: "space-y-8",
-          data: { turbo_frame: :_top }
+          data: { turbo_frame: :_top }.merge(has_candidates ? { controller: "transfer-match" } : {})
         ) do |f| %>
       <section class="space-y-4">
         <div class="space-y-2">
@@ -57,7 +58,7 @@
         </div>
       </section>
 
-      <%= f.submit t(".create_transfer_match") %>
+      <%= f.submit t(".create_transfer_match"), disabled: has_candidates, data: (has_candidates ? { transfer_match_target: "submit" } : {}) %>
     <% end %>
   <% end %>
 <% end %>

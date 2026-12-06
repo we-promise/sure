@@ -176,4 +176,46 @@ class Settings::AiPromptsTest < ApplicationSystemTestCase
     # Section with error remains open with red counter
     assert_selector "[data-controller='ai-prompt-editor'] [data-ai-prompt-editor-target='counter'].text-destructive", text: "20,001 / 20,000"
   end
+
+  test "reconciles textarea edits made before ai-prompt-editor connects" do
+    visit settings_ai_prompts_path
+
+    all("summary").first.click
+    assert_selector "[data-controller='ai-prompt-editor']"
+
+    page.execute_script(%q(document.querySelector("[data-controller='ai-prompt-editor']").removeAttribute("data-controller")))
+    assert_selector "body" do
+      page.evaluate_script(<<~JS)
+        (() => {
+          const editor = document.querySelector("[data-ai-prompt-editor-max-length-value]");
+          return window.Stimulus.getControllerForElementAndIdentifier(editor, "ai-prompt-editor") === null;
+        })()
+      JS
+    end
+
+    page.execute_script(<<~JS)
+      const editor = document.querySelector("[data-ai-prompt-editor-max-length-value]");
+      editor.querySelector("textarea").value = "Pasted before controller connect";
+      editor.setAttribute("data-controller", "ai-prompt-editor");
+    JS
+
+    editor = all("[data-controller='ai-prompt-editor']").first
+    within editor do
+      assert_text "Using your custom prompt"
+      assert_selector "input[type='hidden'][data-ai-prompt-editor-target='prompt'][value='Pasted before controller connect']", visible: :all
+    end
+  end
+
+
+  test "gates save button until ai-prompt-form connects" do
+    visit settings_ai_prompts_path
+
+    assert_selector "button[type='submit'][data-ai-prompt-form-target='submit']:not([disabled])"
+
+    page.execute_script(%q(document.querySelector("[data-controller='ai-prompt-form']").removeAttribute("data-controller")))
+    assert_selector "button[type='submit'][data-ai-prompt-form-target='submit'][disabled]"
+
+    page.execute_script(%q(document.querySelector("[data-ai-prompt-form-storage-key-value]").setAttribute("data-controller", "ai-prompt-form")))
+    assert_selector "button[type='submit'][data-ai-prompt-form-target='submit']:not([disabled])"
+  end
 end

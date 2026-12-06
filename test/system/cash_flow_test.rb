@@ -497,6 +497,39 @@ class CashFlowTest < ApplicationSystemTestCase
     assert_event_count "survey shown", 1
   end
 
+  test "enables Expand when sankey-preview connects after cash-flow finishes loading" do
+    Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
+    sign_in @user
+    visit root_path(start_date: @month.iso8601, end_date: Date.current.iso8601)
+    assert_selector "#cashflow-preview svg .sankey-link"
+    install_posthog_fake
+    assert_event_count "new_sankey_match", 1
+
+    request_count = page.evaluate_script("performance.getEntriesByType('resource').filter(e => e.name.includes('/dashboard/cash_flow?')).length")
+    page.execute_script("document.querySelector('#cashflow-preview').removeAttribute('data-controller')")
+    assert_selector "body" do
+      page.evaluate_script("window.Stimulus.getControllerForElementAndIdentifier(document.querySelector('#cashflow-preview'), 'sankey-preview') === null")
+    end
+
+    page.execute_script(<<~JS)
+      const preview = document.querySelector("#cashflow-preview");
+      preview.querySelector("[data-sankey-preview-target='expandButton']").disabled = true;
+      delete preview.dataset.sankeyComparison;
+      preview.setAttribute("data-controller", "sankey-preview");
+    JS
+
+    assert_selector "#cashflow-preview [data-sankey-preview-target='expandButton']:not([disabled])"
+    assert_selector "#cashflow-preview[data-sankey-comparison='match']"
+    assert_event_count "new_sankey_match", 1
+    assert_equal request_count, page.evaluate_script("performance.getEntriesByType('resource').filter(e => e.name.includes('/dashboard/cash_flow?')).length")
+    within "#cashflow-preview" do
+      click_button "Expand", enable_aria_label: true
+    end
+    within "#cashflow-preview-expanded-dialog[open]" do
+      assert_selector "svg .sankey-link"
+    end
+  end
+
   private
     def activate_node(node, activation)
       case activation

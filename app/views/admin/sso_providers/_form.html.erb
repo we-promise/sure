@@ -96,6 +96,8 @@
         <code class="flex-1 bg-surface px-3 py-2 rounded text-sm text-secondary overflow-x-auto"
               data-admin-sso-form-target="callbackUrl"><%= "#{request.base_url}/auth/#{sso_provider.name.presence || 'PROVIDER_NAME'}/callback" %></code>
         <button type="button"
+                disabled
+                data-admin-sso-form-target="copyButton"
                 data-action="click->admin-sso-form#copyCallback"
                 class="p-2 text-secondary hover:text-primary shrink-0"
                 title="<%= t("admin.sso_providers.form.copy_button") %>">
@@ -179,6 +181,8 @@
         <code class="flex-1 bg-surface px-3 py-2 rounded text-sm text-secondary overflow-x-auto"
               data-admin-sso-form-target="samlCallbackUrl"><%= "#{request.base_url}/auth/#{sso_provider.name.presence || 'PROVIDER_NAME'}/callback" %></code>
         <button type="button"
+                disabled
+                data-admin-sso-form-target="copyButton"
                 data-action="click->admin-sso-form#copySamlCallback"
                 class="p-2 text-secondary hover:text-primary shrink-0"
                 title="<%= t("admin.sso_providers.form.copy_button") %>">

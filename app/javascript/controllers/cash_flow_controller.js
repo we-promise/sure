@@ -108,11 +108,12 @@ export default class extends Controller {
   }
 
   show(state, graph = null) {
+    this.currentState = { state, ready: state === "content", graph };
     for (const name of ["loading", "error", "empty", "content"]) {
       this[`${name}Target`].hidden = name !== state;
     }
     this.dispatch("state", {
-      detail: { state, ready: state === "content", graph },
+      detail: this.currentState,
     });
   }
 }

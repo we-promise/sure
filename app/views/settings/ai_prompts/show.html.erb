@@ -79,7 +79,7 @@
     <% end %>
 
     <div class="flex justify-end">
-      <%= form.submit t(".save") %>
+      <%= form.submit t(".save"), disabled: true, data: { "ai-prompt-form-target": "submit" } %>
     </div>
   <% end %>
 

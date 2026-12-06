@@ -5,13 +5,27 @@ import {
 } from "utils/webauthn";
 
 export default class extends WebauthnController {
-  static targets = ["error", "nickname", "code"];
+  static targets = ["error", "nickname", "code", "submit"];
   static values = {
     optionsUrl: String,
     createUrl: String,
     unsupportedMessage: String,
     errorFallback: String,
   };
+
+  preserveEnabled = (event) => {
+    if (event.detail.attributeName === "disabled") event.preventDefault();
+  };
+
+  submitTargetConnected(button) {
+    button.disabled = false;
+    button.addEventListener("turbo:before-morph-attribute", this.preserveEnabled);
+  }
+
+  submitTargetDisconnected(button) {
+    button.removeEventListener("turbo:before-morph-attribute", this.preserveEnabled);
+    button.disabled = true;
+  }
 
   async register(event) {
     event.preventDefault();

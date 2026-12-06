@@ -141,6 +141,32 @@ class HoldingCostBasisTest < ApplicationSystemTestCase
     assert_equal BigDecimal("20"), @holding.reload.cost_basis
   end
 
+  test "reconciles total cost basis edits made before cost-basis-form connects" do
+    @holding.update!(qty: 10, cost_basis: 5, cost_basis_source: "manual")
+
+    open_cost_basis_editor
+    form = find(per_share_field).ancestor("form")
+    within(form) { assert_selector "button[type='submit']:not([disabled])" }
+
+    page.execute_script(<<~JS, form)
+      const [formEl] = arguments
+      formEl.removeAttribute("data-controller")
+    JS
+    within(form) { assert_selector "button[type='submit'][disabled]" }
+
+    page.execute_script(<<~JS, form, find("##{total_field_id}"))
+      const [formEl, totalInput] = arguments
+      totalInput.value = "250"
+      formEl.setAttribute("data-controller", "cost-basis-form")
+    JS
+
+    within(form) { assert_selector "button[type='submit']:not([disabled])" }
+    assert_field per_share_field_id, with: "25.00"
+
+    save_cost_basis
+    assert_equal BigDecimal("25"), @holding.reload.cost_basis
+  end
+
   test "the drawer editor moves focus in on open and back to the pencil on cancel" do
     open_cost_basis_editor
     assert_equal per_share_field_id, active_element_id

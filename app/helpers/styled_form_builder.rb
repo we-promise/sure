@@ -127,6 +127,7 @@ class StyledFormBuilder < ActionView::Helpers::FormBuilder
       DS::Button.new(
         text: value,
         type: "submit",
+        disabled: options.fetch(:disabled, false),
         data: (options[:data] || {}).merge({ turbo_submits_with: "Submitting..." }),
         full_width: true
       )

@@ -4,7 +4,7 @@ import assert from "node:assert/strict"
 // Runs the shipped module directly, matching the other test/javascript files
 // in this directory.
 const MODULE_URL = new URL(
-  "../../app/javascript/utils/evaluate_amount_expression.js",
+  "../../app/javascript/utils/evaluate_amount_expression.mjs",
   import.meta.url,
 )
 

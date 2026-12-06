@@ -36,8 +36,9 @@
         <%= render DS::Button.new(
           text: t(".download"),
           variant: :secondary,
+          disabled: true,
           class: "flex-1 justify-center",
-          data: { action: "text-download#download" }
+          data: { action: "text-download#download", text_download_target: "button" }
         ) %>
 
         <%= render DS::Link.new(

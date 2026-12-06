@@ -14,13 +14,17 @@ export default class extends Controller {
   };
 
   connect() {
+    if (
+      this.hasTextareaTarget &&
+      this.textareaTarget.value !== this.textareaTarget.defaultValue
+    ) {
+      this.#syncPrompt(this.promptTarget, this.textareaTarget.value);
+    }
     this.updateStatus();
   }
 
   update() {
-    const prompt = this.promptTarget;
-    const value = this.textareaTarget.value;
-    prompt.value = value.trim() === prompt.dataset.default.trim() ? "" : value;
+    this.#syncPrompt(this.promptTarget, this.textareaTarget.value);
     this.updateStatus();
   }
 
@@ -37,7 +41,13 @@ export default class extends Controller {
     const prompt = this.promptTarget;
     prompt.value = "";
     this.textareaTarget.value = prompt.dataset.default;
+    this.textareaTarget.defaultValue = prompt.dataset.default;
     this.updateStatus();
+  }
+
+  #syncPrompt(prompt, value) {
+    prompt.value = value.trim() === prompt.dataset.default.trim() ? "" : value;
+    this.textareaTarget.defaultValue = value;
   }
 
   updateStatus() {

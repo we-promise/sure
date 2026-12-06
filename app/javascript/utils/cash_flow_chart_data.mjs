@@ -50,8 +50,8 @@ export function cashFlowChartData(body) {
     const color = /^#[0-9a-f]{6}$/i.test(node.color)
       ? node.color
       : (FALLBACK_COLORS[node.kind] ?? "var(--color-success)");
-    const value = number(node.value),
-      percentage = number(node.percentage);
+    const value = number(node.value);
+    const percentage = number(node.percentage);
     if (value <= 0 || percentage > 100)
       throw new Error("Invalid cash flow node value");
     return { ...node, value, percentage, color };
@@ -66,8 +66,8 @@ export function cashFlowChartData(body) {
     ) {
       throw new Error("Invalid cash flow link");
     }
-    const value = number(link.value),
-      percentage = number(link.percentage);
+    const value = number(link.value);
+    const percentage = number(link.percentage);
     if (value <= 0 || percentage > 100)
       throw new Error("Invalid cash flow link value");
     return { ...link, value, percentage };

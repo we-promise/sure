@@ -164,7 +164,7 @@ class MfaControllerTest < ActionDispatch::IntegrationTest
     get verify_mfa_path
 
     assert_response :success
-    assert_select "button", text: I18n.t("mfa.verify.webauthn_button")
+    assert_select "button[disabled][data-webauthn-authentication-target='button']", text: I18n.t("mfa.verify.webauthn_button")
     assert_select "[data-webauthn-authentication-error-fallback-value=?]", I18n.t("mfa.verify_webauthn.invalid_credential")
     assert_select "p[data-webauthn-authentication-target='error'][aria-live='assertive'][aria-atomic='true'][aria-hidden='true']"
   end

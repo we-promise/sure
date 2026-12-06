@@ -165,7 +165,8 @@
             params: { country_code: enable_banking_item.country_code },
             form: { data: { action: "submit->enable-banking-country#applyCountry" } },
             variant: :primary,
-            data: { turbo_method: :post, turbo_frame: "modal" }
+            disabled: true,
+            data: { turbo_method: :post, turbo_frame: "modal", enable_banking_country_target: "submit" }
           ) %>
         </div>
       <% end %>

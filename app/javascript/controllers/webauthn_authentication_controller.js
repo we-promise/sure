@@ -5,7 +5,7 @@ import {
 } from "utils/webauthn";
 
 export default class extends WebauthnController {
-  static targets = ["error"];
+  static targets = ["button", "error"];
   static values = {
     optionsUrl: String,
     verifyUrl: String,
@@ -17,11 +17,31 @@ export default class extends WebauthnController {
     conditional: Boolean,
   };
 
+  preserveEnabled = (event) => {
+    if (event.detail.attributeName === "disabled") event.preventDefault();
+  };
+
   connect() {
+    this.authButton = this.hasButtonTarget ? this.buttonTarget : null;
+    if (this.authButton) {
+      this.authButton.disabled = false;
+      this.authButton.addEventListener(
+        "turbo:before-morph-attribute",
+        this.preserveEnabled,
+      );
+    }
     if (this.conditionalValue) this.#startConditionalMediation();
   }
 
   disconnect() {
+    if (this.authButton) {
+      this.authButton.removeEventListener(
+        "turbo:before-morph-attribute",
+        this.preserveEnabled,
+      );
+      this.authButton.disabled = true;
+      this.authButton = null;
+    }
     this.abortConditionalMediation();
   }
 

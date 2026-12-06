@@ -99,7 +99,9 @@ export function sanitizeSelfHostedFeedback(event) {
       allowed.has(key) || (event.event === "survey sent" && /^\$survey_response_[\da-f-]+$/i.test(key)),
     ),
   );
+  // biome-ignore lint/performance/noDelete: strip person-property keys from the serialized PostHog payload
   delete event.$set;
+  // biome-ignore lint/performance/noDelete: strip person-property keys from the serialized PostHog payload
   delete event.$set_once;
   // Use the browser connection IP for PostHog location enrichment.
   event.properties.$geoip_disable = false;
