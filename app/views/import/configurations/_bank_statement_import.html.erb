@@ -1,0 +1,9 @@
+<%# locals: (import:, preconfigured_notice:, amount_notice:, apply_configuration:) %>
+
+<%= render DS::Alert.new(message: preconfigured_notice, variant: :success) %>
+
+<p class="text-xs text-secondary mb-4 mt-4"><%= amount_notice %></p>
+
+<%= styled_form_with model: import, url: import_configuration_path(import), scope: :import, method: :patch, class: "space-y-4" do |form| %>
+  <%= form.submit apply_configuration, disabled: import.complete? %>
+<% end %>

@@ -3,6 +3,8 @@
 module Import::BankStatementCsv
   extend ActiveSupport::Concern
 
+  include Import::PublishesTransactionRows
+
   COMPLETED_STATES = %w[COMPLETED COMPLETATO].to_set.freeze
   CURRENT_PRODUCTS = %w[Attuale Current].to_set.freeze
 
@@ -100,66 +102,5 @@ module Import::BankStatementCsv
         .map(&:strip)
         .find(&:present?)
     end
-
-    # Publish import rows with TransactionImport-style dedup / import_locked.
-    def publish_transaction_rows!
-      transaction do
-        mappings.each(&:create_mappable!)
-
-        new_transactions = []
-        updated_entries = []
-        claimed_entry_ids = Set.new
-
-        rows.each do |row|
-          mapped_account = account || mappings.accounts.mappable_for(row.account)
-          if mapped_account.nil?
-            account_name = row.account.presence || "(blank)"
-            error_message = "Account '#{account_name}' is not mapped to an existing account."
-            errors.add(:base, error_message)
-            raise Import::MappingError, error_message
-          end
-
-          category = mappings.categories.mappable_for(row.category)
-          effective_currency = row.currency.presence || mapped_account.currency.presence || family.currency
-
-          adapter = Account::ProviderImportAdapter.new(mapped_account)
-          duplicate_entry = adapter.find_duplicate_transaction(
-            date: row.date_iso,
-            amount: row.signed_amount,
-            currency: effective_currency,
-            name: row.name,
-            exclude_entry_ids: claimed_entry_ids
-          )
-
-          if duplicate_entry
-            duplicate_entry.transaction.category = category if category.present?
-            duplicate_entry.notes = row.notes if row.notes.present?
-            duplicate_entry.import_locked = true
-            updated_entries << duplicate_entry
-            claimed_entry_ids.add(duplicate_entry.id)
-          else
-            new_transactions << Transaction.new(
-              category: category,
-              entry: Entry.new(
-                account: mapped_account,
-                date: row.date_iso,
-                amount: row.signed_amount,
-                name: row.name,
-                currency: effective_currency,
-                notes: row.notes,
-                import: self,
-                import_locked: true
-              )
-            )
-          end
-        end
-
-        updated_entries.each do |entry|
-          entry.transaction.save!
-          entry.save!
-        end
-
-        Transaction.import!(new_transactions, recursive: true) if new_transactions.any?
-      end
-    end
 end
+
