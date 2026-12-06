@@ -51,7 +51,7 @@
                   <%= render DS::Select.new(
                         form: types,
                         method: provider_account.id,
-                        items: select_items(account_type_options),
+                        items: select_items(account_type_options_for(provider_account)),
                         selected: default_account_type(provider_account),
                         label: setup_t("account_type_label"),
                         scoped_ids: true

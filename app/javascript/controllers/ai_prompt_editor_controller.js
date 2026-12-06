@@ -1,20 +1,12 @@
 import { Controller } from "@hotwired/stimulus";
 
-// Syncs a single textarea with provider hidden inputs. Pre-fills with the
+// Syncs a textarea with its prompt override's hidden input. Pre-fills with the
 // custom override or built-in default. Clears the input when text matches
 // the default to avoid storing duplicate copies.
 export default class extends Controller {
   static outlets = ["confirm-dialog"];
-  static targets = [
-    "textarea",
-    "prompt",
-    "provider",
-    "status",
-    "counter",
-    "reset",
-  ];
+  static targets = ["textarea", "prompt", "status", "counter", "reset"];
   static values = {
-    renderedProvider: String,
     resetConfirm: String,
     statusCustom: String,
     statusDefault: String,
@@ -22,46 +14,17 @@ export default class extends Controller {
   };
 
   connect() {
-    if (!this.hasTextareaTarget) {
-      this.updateStatus();
-      return;
-    }
-
-    const selected = this.selectedPrompt();
-    const rendered =
-      this.#promptForKey(this.renderedProviderValue) || selected;
-
     if (
-      rendered &&
+      this.hasTextareaTarget &&
       this.textareaTarget.value !== this.textareaTarget.defaultValue
     ) {
-      this.#syncPrompt(rendered, this.textareaTarget.value);
-    }
-
-    if (selected && rendered && selected !== rendered) {
-      this.change();
-      return;
-    }
-
-    this.updateStatus();
-  }
-
-  change() {
-    const prompt = this.selectedPrompt();
-    if (!prompt || !this.hasTextareaTarget) return;
-    const text = prompt.value || prompt.dataset.default;
-    this.textareaTarget.value = text;
-    this.textareaTarget.defaultValue = text;
-    if (prompt.dataset.key) {
-      this.renderedProviderValue = prompt.dataset.key;
+      this.#syncPrompt(this.promptTarget, this.textareaTarget.value);
     }
     this.updateStatus();
   }
 
   update() {
-    const prompt = this.selectedPrompt();
-    if (!prompt || !this.hasTextareaTarget) return;
-    this.#syncPrompt(prompt, this.textareaTarget.value);
+    this.#syncPrompt(this.promptTarget, this.textareaTarget.value);
     this.updateStatus();
   }
 
@@ -75,18 +38,11 @@ export default class extends Controller {
 
     if (!confirmed) return;
 
-    const prompt = this.selectedPrompt();
+    const prompt = this.promptTarget;
     prompt.value = "";
     this.textareaTarget.value = prompt.dataset.default;
     this.textareaTarget.defaultValue = prompt.dataset.default;
     this.updateStatus();
-  }
-
-  #promptForKey(key) {
-    if (!key) return null;
-    return (
-      this.promptTargets.find((prompt) => prompt.dataset.key === key) || null
-    );
   }
 
   #syncPrompt(prompt, value) {
@@ -94,20 +50,8 @@ export default class extends Controller {
     this.textareaTarget.defaultValue = value;
   }
 
-  selectedPrompt() {
-    if (this.hasProviderTarget && this.providerTarget.value) {
-      const found = this.promptTargets.find(
-        (prompt) => prompt.dataset.key === this.providerTarget.value,
-      );
-      if (found) return found;
-    }
-    return this.promptTargets[0];
-  }
-
   updateStatus() {
-    const prompt = this.selectedPrompt();
-    if (!prompt) return;
-
+    const prompt = this.promptTarget;
     const customized = (prompt.value || "").trim().length > 0;
 
     if (this.hasStatusTarget) {
