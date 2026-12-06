@@ -304,4 +304,10 @@ class TransactionsHelperTest < ActionView::TestCase
   test "investment_activity_label_name falls back to the stored label when it has no translation" do
     assert_equal "Legacy Label", investment_activity_label_name("Legacy Label")
   end
+
+  test "a receipt line's amount is money in the receipt's currency, or the transaction's" do
+    assert_equal "€30.00", receipt_item_amount({ "amount" => "30.0" }, receipt: { "currency" => "EUR" }, fallback_currency: "USD")
+    assert_equal "$30.00", receipt_item_amount({ "amount" => 30.0 }, receipt: { "currency" => "XXQ" }, fallback_currency: "USD")
+    assert_nil receipt_item_amount({ "amount" => nil }, receipt: {}, fallback_currency: "USD")
+  end
 end
