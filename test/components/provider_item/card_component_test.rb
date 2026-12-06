@@ -178,6 +178,12 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_includes html, "Brex Operating sync 941 failed"
   end
 
+  test "the card decides the viewer's rule once per render" do
+    ProviderItem::CardComponent.expects(:whole_connection_visible?).once.returns(false)
+
+    render_card_with_account_sync_error(user: :family_member, visible: :linked)
+  end
+
   test "an admin gets the error from an account's sync" do
     assert_includes render_card_with_account_sync_error(user: :family_admin, visible: :all), "Brex Card sync 941 failed"
   end

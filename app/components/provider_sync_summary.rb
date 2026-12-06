@@ -19,7 +19,7 @@
 #   ) %>
 #
 class ProviderSyncSummary < ViewComponent::Base
-  attr_reader :stats, :provider_item, :institutions_count, :activities_pending, :show_account_details, :show_account_counts
+  attr_reader :stats, :provider_item, :institutions_count, :activities_pending, :show_account_details, :show_account_counts, :connection_errors
 
   # @param stats [Hash] The sync statistics hash from sync.sync_stats
   # @param provider_item [Object] The provider item (must respond to last_synced_at)
@@ -33,21 +33,29 @@ class ProviderSyncSummary < ViewComponent::Base
   #   account counts. False hides the Accounts section and the sync's figures
   #   (transactions, holdings, trades and health), which are totals over every
   #   account; only a rate limit still shows.
-  def initialize(stats:, provider_item:, institutions_count: nil, activities_pending: false, show_account_details: true, show_account_counts: true)
+  # @param connection_errors [Array<String>] The connection's own sync errors,
+  #   which belong to no account: every viewer gets them, in place of the
+  #   stats' errors.
+  def initialize(stats:, provider_item:, institutions_count: nil, activities_pending: false, show_account_details: true, show_account_counts: true, connection_errors: [])
     @stats = stats || {}
     @provider_item = provider_item
     @institutions_count = institutions_count
     @activities_pending = activities_pending
     @show_account_details = show_account_details
     @show_account_counts = show_account_counts
+    @connection_errors = connection_errors
   end
 
   def activities_pending?
     @activities_pending
   end
 
+  # A viewer who may not see the counts gets the panel only when it has
+  # something else to show them.
   def render?
-    stats.present?
+    return false unless stats.present? || connection_errors.any?
+
+    show_account_counts || rate_limited? || activities_pending? || connection_errors.any?
   end
 
   # Account statistics
@@ -159,7 +167,7 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def total_errors
-    stats["total_errors"].to_i
+    connection_errors.any? ? connection_errors.size : stats["total_errors"].to_i
   end
 
   def import_started?
@@ -167,10 +175,11 @@ class ProviderSyncSummary < ViewComponent::Base
   end
 
   def has_errors?
-    show_account_counts && total_errors > 0
+    connection_errors.any? || (show_account_counts && total_errors > 0)
   end
 
   def error_details
+    return connection_errors.map { |message| { "message" => message } } if connection_errors.any?
     return [] unless show_account_details
     stats["errors"] || []
   end

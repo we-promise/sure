@@ -48,16 +48,41 @@ class ProviderSyncSummaryTest < ActiveSupport::TestCase
     stats = STATS.except("rate_limited_at")
     health = I18n.t("provider_sync_summary.health.title")
 
-    assert_not_includes render_summary(stats, show_account_counts: false), health
+    assert_not_includes render_summary(stats, show_account_counts: false, activities_pending: true), health
     assert_includes render_summary(stats, show_account_counts: true), health
   end
 
+  # The connection's own sync error belongs to no account, so every viewer gets
+  # it, in place of the stats' errors; those stay hidden from a partial viewer.
+  test "every viewer gets the connection's own errors" do
+    stats = { "tx_seen" => 1, "total_errors" => 2, "errors" => [ { "message" => "Account 941 failed" }, { "message" => "Account 942 failed" } ] }
+    own = { connection_errors: [ "Bank session 941 expired" ] }
+    errors = ->(count) { I18n.t("provider_sync_summary.health.errors", count: count) }
+
+    partial = render_summary(stats, show_account_counts: false, **own)
+    admin = render_summary(stats, show_account_counts: true, **own)
+
+    assert_equal [ true, true, false ], [ partial.include?("Bank session 941 expired"), partial.include?(errors.call(1)), partial.include?("Account 941 failed") ]
+    assert_equal [ true, true, false ], [ admin.include?("Bank session 941 expired"), admin.include?(errors.call(1)), admin.include?(errors.call(2)) ]
+  end
+
+  # A partial viewer would get an empty panel: no counts, and nothing else to show.
+  test "a viewer who may not see the connection's counts gets no summary when it would be empty" do
+    stats = STATS.except("rate_limited_at")
+
+    assert_equal "", render_summary(stats, show_account_counts: false).strip
+    assert_not_equal "", render_summary(stats, show_account_counts: true).strip
+    assert_not_equal "", render_summary(stats, show_account_counts: false, activities_pending: true).strip
+    assert_not_equal "", render_summary(stats, show_account_counts: false, connection_errors: [ "Bank session 941 expired" ]).strip
+    assert_not_equal "", render_summary({}, show_account_counts: false, connection_errors: [ "Bank session 941 expired" ]).strip
+  end
+
   private
-    def render_summary(stats, show_account_counts:, activities_pending: false)
+    def render_summary(stats, show_account_counts:, activities_pending: false, connection_errors: [])
       item = Struct.new(:last_synced_at).new(1.hour.ago)
       ApplicationController.render(
         ProviderSyncSummary.new(
-          stats: stats, provider_item: item, activities_pending: activities_pending,
+          stats: stats, provider_item: item, activities_pending: activities_pending, connection_errors: connection_errors,
           show_account_details: show_account_counts, show_account_counts: show_account_counts
         ),
         layout: false

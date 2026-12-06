@@ -109,7 +109,7 @@
     <% end %>
 
     <%# Health section - its figures only for a viewer who may see the counts %>
-    <% if show_account_counts || rate_limited? %>
+    <% if show_account_counts || rate_limited? || has_errors? %>
     <div>
       <h4 class="text-primary font-medium mb-1"><%= t("provider_sync_summary.health.title") %></h4>
       <div class="flex flex-col gap-1">

@@ -336,6 +336,14 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     end
   end
 
+  # Enable Banking shows its connection's own sync error in the sync summary.
+  test "enable_banking: a member shown one of two accounts gets the connection's own sync error" do
+    item, shared, = build_connection(PROVIDERS[:enable_banking], linked: 2, unlinked: 0)
+    item.syncs.ordered.first.update!(status: "failed", error: ITEM_SYNC_ERROR)
+
+    assert_includes render_html(:enable_banking, item, user: :family_member, visible: [ shared ]), ITEM_SYNC_ERROR
+  end
+
   # SimpleFIN's status line counts transactions across every linked account.
   test "simplefin: only a viewer of the whole connection gets the stale pending count" do
     item, _shared, hidden = build_connection(PROVIDERS[:simplefin], linked: 2, unlinked: 0)
