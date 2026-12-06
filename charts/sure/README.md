@@ -193,6 +193,7 @@ simplefin:
 - The chart configures credentials via `spec.bootstrap.initdb.secret` rather than `managed.roles`. The operator expects the referenced Secret to contain `username` and `password` keys (configurable via values).
 - This chart generates the application DB Secret when `cnpg.cluster.secret.enabled=true` using the keys defined at `cnpg.cluster.secret.usernameKey` (default `username`) and `cnpg.cluster.secret.passwordKey` (default `password`). If you use an existing Secret (`cnpg.cluster.existingSecret`), ensure it contains these keys. The Cluster CR references the Secret by name and maps the keys accordingly.
 - If the CNPG operator is already installed cluster‑wide, you may set `cnpg.enabled=false` and keep `cnpg.cluster.enabled=true`. The chart will still render the `Cluster` CR and compute the in‑cluster `DATABASE_URL`.
+- The PostgreSQL version follows the CNPG operator's default image unless you set `cnpg.cluster.imageName` (the operator this chart installs defaults to PostgreSQL 18). Pin it if you don't want an operator upgrade to change the version. Changing the major version of an existing cluster is a PostgreSQL major upgrade: follow the CloudNativePG upgrade docs and take a backup first.
 - For backups, CNPG requires `spec.backup.method` to be explicit (for example `volumeSnapshot` or `barmanObjectStore`). This chart will infer `method: volumeSnapshot` if a `backup.volumeSnapshot` block is present.
   - For snapshot backups, `backup.volumeSnapshot.className` must be set (the chart will fail the render if it is missing).
   - The CNPG `spec.backup` schema does not support keys like `ttl` or `volumeSnapshot.enabled`; this chart strips those keys to avoid CRD warnings.
@@ -533,6 +534,8 @@ ingress:
     - hosts: [finance.example.com]
       secretName: finance-tls
 ```
+
+To refuse requests for any other `Host`, set `ALLOWED_HOSTS` under `rails.extraEnv` to every ingress host. The probes call `/up`, which the check skips. With Pipelock enabled, MCP requests reach the app under the chart's service name, the release fullname (`sure` for a release named `sure`) or the host in `pipelock.mcpProxy.upstream`, so list that name too or every MCP call through Pipelock gets a 403. `ALLOWED_ORIGINS` and the rest are described in [Restricting who can reach your instance](../../docs/hosting/docker.md#restricting-who-can-reach-your-instance).
 
 ## Boot-required secrets
 
