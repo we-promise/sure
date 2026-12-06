@@ -101,6 +101,20 @@ class RecurringTransaction
     # permanent identity) and the weekend-adjusted date it is actually due.
     Pair = Data.define(:original_due_on, :due_on)
 
+    # The raw scheduled date an observed payment matches, or nil.
+    def matched_occurrence_date(date)
+      rules.flat_map { |rule|
+        next [] if rule.frequency == "weekly" && (rule.weekday || anchor_date&.wday).nil?
+
+        tolerance = rule.frequency == "weekly" ? 0 : DAY_MATCH_TOLERANCE
+        matching_pairs_near(rule, date, tolerance)
+      }.min_by { |pair|
+        original_distance = (pair.original_due_on - date).abs
+        distance = [ original_distance, (pair.due_on - date).abs ].min
+        [ distance, original_distance, pair.original_due_on ]
+      }&.original_due_on
+    end
+
     # Every occurrence whose due date falls in the range, as (original, due)
     # pairs. Occurrence rows key on the original, so identity survives weekend
     # adjustment and rule edits that do not move the raw date.
@@ -199,24 +213,22 @@ class RecurringTransaction
           weekday = rule.weekday || anchor_date&.wday
           return true if weekday.nil?
 
-          rule_occurrence_near?(rule.with(weekday: weekday), date, 0)
+          matching_pairs_near(rule.with(weekday: weekday), date, 0).any?
         else
-          rule_occurrence_near?(rule, date, DAY_MATCH_TOLERANCE)
+          matching_pairs_near(rule, date, DAY_MATCH_TOLERANCE).any?
         end
       end
 
-      # True when one of the rule's occurrences is observable within
-      # `tolerance` days of `date`: on its raw scheduled day (the occurrence's
-      # identity, where a payment can still post) or on its weekend-adjusted
-      # due day. Occurrences the end conditions remove match nothing, and a
-      # skipped-weekend occurrence does not exist at all.
-      def rule_occurrence_near?(rule, date, tolerance)
+      # Matching uses both the raw identity and the weekend-adjusted due day.
+      # End conditions and skipped weekends remove occurrences from both lookups.
+      def matching_pairs_near(rule, date, tolerance)
         window = tolerance + WEEKEND_MARGIN
-        raw_occurrences(rule, date - window, date + window).any? do |original|
+        raw_occurrences(rule, date - window, date + window).filter_map do |original|
           due = adjust_for_weekend(original)
-          next false if due.nil? || past_end_date?(due) || beyond_occurrence_count?(original)
+          next if due.nil? || past_end_date?(due) || beyond_occurrence_count?(original)
+          next unless (original - date).abs <= tolerance || (due - date).abs <= tolerance
 
-          (original - date).abs <= tolerance || (due - date).abs <= tolerance
+          Pair.new(original_due_on: original, due_on: due)
         end
       end
 

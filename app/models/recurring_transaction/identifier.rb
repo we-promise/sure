@@ -194,7 +194,7 @@ class RecurringTransaction
           expected_amount_avg: matching_amounts.sum / matching_amounts.size,
           occurrence_count: matching_amounts.size,
           last_occurrence_date: last_entry.date,
-          next_expected_date: recurring.schedule.next_occurrence_after(last_entry.date)
+          next_expected_date: recurring.calculate_next_expected_date(last_entry.date)
         )
 
         fill_blank_category(recurring, modal_category_id(matching_entries))
@@ -372,29 +372,84 @@ class RecurringTransaction
       # PriceChangeDetector), and so is the due day once the user has pinned
       # the schedule.
       def update_claimed_series(recurring, pattern)
+        entries = pattern[:entries]
+        schedule = recurring.schedule unless recurring.ends_never?
+        completed = schedule && schedule.first_occurrence_after(recurring.last_occurrence_date).nil?
+        shifted_schedule = if schedule && !completed && !recurring.schedule_pinned?
+          shifted_monthly_schedule(schedule, pattern[:expected_day_of_month])
+        end
+        if schedule
+          entries = entries.select { |entry|
+            schedule.matches_day?(entry.date) || shifted_schedule&.matches_day?(entry.date)
+          }
+        end
+        return if entries.empty?
+
+        amounts = entries.map(&:amount)
+        last_occurrence_date = completed ? recurring.last_occurrence_date : entries.max_by(&:date).date
+        occurrence_count = entries.size
+        if schedule
+          monthly = schedule.rules.one? && schedule.rules.first.frequency == "monthly"
+          recorded_occurrence = schedule.matched_occurrence_date(recurring.last_occurrence_date) ||
+            shifted_schedule&.matched_occurrence_date(recurring.last_occurrence_date) || recurring.last_occurrence_date
+          recorded_through = monthly ? recorded_occurrence.beginning_of_month : recorded_occurrence
+          newly_observed = entries.count { |entry|
+            occurrence = schedule.matched_occurrence_date(entry.date) || shifted_schedule&.matched_occurrence_date(entry.date)
+            (monthly ? occurrence.beginning_of_month : occurrence) > recorded_through
+          }
+          # Reconcile new payments without losing history outside the lookback.
+          occurrence_count = completed ? recurring.occurrence_count : [ recurring.occurrence_count + newly_observed, entries.size ].max
+          last_occurrence_date = [ recurring.last_occurrence_date, last_occurrence_date ].max
+        end
+        expected_day = calculate_expected_day(entries.map { |entry| entry.date.day })
         claimed_series_ids << recurring.id
         # A detected day shift lands before the date math, so the persisted
         # next_expected_date agrees with the regenerated occurrences instead
         # of keeping the old day for a cycle.
-        recurring.last_occurrence_date = pattern[:last_occurrence_date]
-        unless recurring.schedule_pinned?
-          recurring.expected_day_of_month = pattern[:expected_day_of_month]
-          sync_monthly_rule_day(recurring, pattern[:expected_day_of_month])
+        recurring.last_occurrence_date = last_occurrence_date
+        unless completed || recurring.schedule_pinned?
+          if shifted_schedule && expected_day != recurring.expected_day_of_month
+            recurring.anchor_date = shifted_monthly_schedule(schedule, expected_day).anchor_date
+          end
+          recurring.expected_day_of_month = expected_day
+          sync_monthly_rule_day(recurring, expected_day)
         end
 
         recurring.update!(
-          last_occurrence_date: pattern[:last_occurrence_date],
-          next_expected_date: recurring.schedule.next_occurrence_after(pattern[:last_occurrence_date]),
-          occurrence_count: pattern[:occurrence_count],
-          expected_amount_min: pattern[:expected_amount_min],
-          expected_amount_max: pattern[:expected_amount_max],
-          expected_amount_avg: pattern[:expected_amount_avg]
+          last_occurrence_date: last_occurrence_date,
+          next_expected_date: recurring.calculate_next_expected_date(last_occurrence_date),
+          occurrence_count: occurrence_count,
+          expected_amount_min: amounts.min,
+          expected_amount_max: amounts.max,
+          expected_amount_avg: amounts.sum / amounts.size
         )
 
         if fillable_category?(recurring)
-          classification = Classifier.classify(name: pattern[:name] || pattern[:entries].first.name, entries: pattern[:entries])
+          classification = Classifier.classify(name: pattern[:name] || entries.first.name, entries: entries)
           fill_blank_category(recurring, classification.category_id)
         end
+      end
+
+      def shifted_monthly_schedule(schedule, day)
+        rule = schedule.rules.first
+        return unless schedule.rules.one? && rule.frequency == "monthly" && rule.interval == 1
+        return if rule.day_of_month.blank? || rule.day_of_month == RecurrenceRule::LAST
+
+        # Keep the first scheduled month when the detected day moves earlier.
+        anchor = schedule.anchor_date
+        first_due = Date.new(anchor.year, anchor.month, [ rule.day_of_month, anchor.end_of_month.day ].min)
+        first_due = first_due.next_month if first_due < anchor
+        shifted_anchor = Date.new(first_due.year, first_due.month, [ day, first_due.end_of_month.day ].min)
+
+        Schedule.new(
+          expected_day_of_month: day,
+          rules: [ rule.with(day_of_month: day) ],
+          anchor_date: shifted_anchor,
+          weekend_adjust: schedule.weekend_adjust,
+          end_mode: schedule.end_mode,
+          end_on: schedule.end_on,
+          end_after_count: schedule.end_after_count
+        )
       end
 
       # A series' category is classified once, when detection creates it, so

@@ -674,6 +674,219 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  [ true, false ].each do |manual|
+    test "refreshes a finished #{manual ? "manual" : "detected"} installment without clearing its next date" do
+      travel_to Date.new(2026, 12, 4) do
+        account = accounts(:depository)
+        dates = [ Date.new(2026, 9, 15), Date.new(2026, 10, 15), Date.new(2026, 11, 15) ]
+        recurring = @family.recurring_transactions.create!(
+          account: account, name: "Finished installment", amount: 100, currency: "USD",
+          bill_type: "installment", manual: manual, status: "active",
+          expected_day_of_month: 15, anchor_date: dates.first,
+          end_mode: "after_count", end_after_count: 3,
+          last_occurrence_date: dates.first, next_expected_date: dates.last
+        )
+        entries = dates.map do |date|
+          account.entries.create!(
+            name: recurring.name, date: date, amount: 100, currency: "USD",
+            entryable: Transaction.new
+          )
+        end
+        RecurringTransaction::OccurrenceGenerator.new(recurring).backfill!(from: dates.first, through: dates.last)
+        recurring.recurring_occurrences.order(:due_on).zip(entries).each do |occurrence, entry|
+          RecurringTransaction::Allocator.new(occurrence).allocate!(entry: entry)
+        end
+        occurrence_ids = recurring.recurring_occurrences.order(:due_on).pluck(:id)
+        assert_equal 3, occurrence_ids.size
+        allocation_ids = RecurringAllocation.where(recurring_occurrence_id: occurrence_ids).order(:id).pluck(:id)
+
+        2.times { @identifier.identify_recurring_patterns }
+
+        recurring.reload
+        assert_equal dates.last, recurring.next_expected_date
+        assert_equal dates.last, recurring.last_occurrence_date
+        assert_equal 3, recurring.occurrence_count
+        assert_equal 100, recurring.expected_amount_avg
+        assert_equal "active", recurring.status
+        assert_nil recurring.schedule.next_occurrence_after(dates.last)
+        assert_equal occurrence_ids, recurring.recurring_occurrences.order(:due_on).pluck(:id)
+        assert_equal 3, recurring.recurring_occurrences.paid.count
+        assert_equal allocation_ids, RecurringAllocation.where(recurring_occurrence_id: occurrence_ids).order(:id).pluck(:id)
+      end
+    end
+  end
+
+  [ "after_count", "on_date" ].each do |end_mode|
+    test "refreshes a finite detected plan without counting charges after its #{end_mode} end" do
+      travel_to Date.new(2026, 12, 15) do
+        account = accounts(:depository)
+        merchant = merchants(:netflix)
+        final_date = Date.new(2026, 11, 15)
+        recurring = @family.recurring_transactions.create!(
+          account: account, merchant: merchant, amount: 100, currency: "USD",
+          bill_type: "installment", manual: false, status: "active",
+          expected_day_of_month: 15, anchor_date: Date.new(2026, 9, 15),
+          end_mode: end_mode, end_after_count: end_mode == "after_count" ? 3 : nil,
+          end_on: end_mode == "on_date" ? final_date : nil,
+          last_occurrence_date: Date.new(2026, 9, 15), next_expected_date: final_date, occurrence_count: 1
+        )
+        [ 9, 10, 11, 12 ].each do |month|
+          account.entries.create!(
+            name: "Installment charge", date: Date.new(2026, month, 15), amount: 100, currency: "USD",
+            entryable: Transaction.new(merchant: merchant)
+          )
+        end
+
+        2.times { @identifier.identify_recurring_patterns }
+
+        recurring.reload
+        assert_equal 3, recurring.occurrence_count
+        assert_equal final_date, recurring.last_occurrence_date
+        assert_equal final_date, recurring.next_expected_date
+        assert_equal 100, recurring.expected_amount_avg
+        assert_equal "active", recurring.status
+
+        [ 1, 2 ].each do |month|
+          account.entries.create!(
+            name: "Installment charge", date: Date.new(2027, month, 15), amount: 100, currency: "USD",
+            entryable: Transaction.new(merchant: merchant)
+          )
+          travel_to Date.new(2027, month, 15)
+          @identifier.identify_recurring_patterns
+
+          recurring.reload
+          assert_equal 3, recurring.occurrence_count
+          assert_equal final_date, recurring.last_occurrence_date
+        end
+        travel_to Date.new(2027, 2, 16)
+        @identifier.identify_recurring_patterns
+
+        recurring.reload
+        assert_equal 3, recurring.occurrence_count
+        assert_equal final_date, recurring.last_occurrence_date
+      end
+    end
+  end
+
+  test "a completed finite plan keeps its day when matching payments drift" do
+    travel_to Date.new(2026, 12, 16) do
+      account = accounts(:depository)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Completed plan", amount: 100, currency: "USD",
+        manual: false, status: "active", bill_type: "installment",
+        expected_day_of_month: 15, anchor_date: Date.new(2026, 9, 15),
+        end_mode: "after_count", end_after_count: 3,
+        last_occurrence_date: Date.new(2026, 11, 16),
+        next_expected_date: Date.new(2026, 11, 15), occurrence_count: 3
+      )
+      rule = recurring.recurrence_rules.create!(frequency: "monthly", day_of_month: 15)
+      [ 9, 10, 11, 12 ].each do |month|
+        account.entries.create!(
+          name: recurring.name, date: Date.new(2026, month, 16), amount: 100,
+          currency: "USD", entryable: Transaction.new
+        )
+      end
+
+      @identifier.identify_recurring_patterns
+
+      assert_equal 15, recurring.reload.expected_day_of_month
+      assert_equal 15, rule.reload.day_of_month
+      assert_equal 3, recurring.occurrence_count
+      assert_equal Date.new(2026, 11, 16), recurring.last_occurrence_date
+      assert_equal Date.new(2026, 11, 15), recurring.next_expected_date
+    end
+  end
+
+  [ 2, 12 ].each do |day|
+    test "an unpinned finite monthly plan learns a shifted charge day of #{day}" do
+      travel_to Date.new(2026, 6, 20) do
+        account = accounts(:depository)
+        recurring = @family.recurring_transactions.create!(
+          account: account, name: "Shifted finite plan", amount: 100, currency: "USD",
+          manual: false, status: "active", bill_type: "installment",
+          expected_day_of_month: 5, anchor_date: Date.new(2026, 4, 5),
+          end_mode: "after_count", end_after_count: 6,
+          last_occurrence_date: Date.new(2026, 5, 5),
+          next_expected_date: Date.new(2026, 6, 5), occurrence_count: 2
+        )
+        rule = recurring.recurrence_rules.create!(frequency: "monthly", day_of_month: 5)
+        [ 4, 5, 6 ].each_with_index do |month, index|
+          account.entries.create!(
+            name: recurring.name, date: Date.new(2026, month, day), amount: 99 + index,
+            currency: "USD", entryable: Transaction.new
+          )
+        end
+
+        2.times { @identifier.identify_recurring_patterns }
+
+        recurring.reload
+        assert_equal day, recurring.expected_day_of_month
+        assert_equal day, rule.reload.day_of_month
+        assert_equal Date.new(2026, 7, day), recurring.next_expected_date
+        assert_equal Date.new(2026, 6, day), recurring.last_occurrence_date
+        assert_equal 3, recurring.occurrence_count
+        assert_equal 99, recurring.expected_amount_min
+        assert_equal 101, recurring.expected_amount_max
+        assert_equal 100, recurring.expected_amount_avg
+        assert_equal Date.new(2026, 4, day), recurring.anchor_date
+        assert_equal 6, recurring.schedule.occurrences_between(Date.new(2026, 4, 1), Date.new(2026, 10, 31)).size
+      end
+    end
+  end
+
+  test "discovering a finite plan's final payment preserves recorded history outside the lookback" do
+    travel_to Date.new(2027, 1, 15) do
+      account = accounts(:depository)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Long finite plan", amount: 100, currency: "USD",
+        manual: false, status: "active", bill_type: "installment",
+        expected_day_of_month: 15, anchor_date: Date.new(2026, 6, 15),
+        end_mode: "after_count", end_after_count: 6,
+        last_occurrence_date: Date.new(2026, 9, 15),
+        next_expected_date: Date.new(2026, 10, 15), occurrence_count: 4
+      )
+      [ Date.new(2026, 10, 15), Date.new(2026, 11, 15), Date.new(2026, 12, 15), Date.new(2027, 1, 15) ].each do |date|
+        account.entries.create!(
+          name: recurring.name, date: date, amount: 100, currency: "USD", entryable: Transaction.new
+        )
+      end
+
+      2.times { @identifier.identify_recurring_patterns }
+
+      recurring.reload
+      assert_equal 6, recurring.occurrence_count
+      assert_equal Date.new(2026, 11, 15), recurring.last_occurrence_date
+      assert_nil recurring.schedule.first_occurrence_after(recurring.last_occurrence_date)
+    end
+  end
+
+  test "correcting an early payment across a month boundary does not count it twice" do
+    travel_to Date.new(2026, 6, 15) do
+      account = accounts(:depository)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Month boundary plan", amount: 100, currency: "USD",
+        manual: false, status: "active", bill_type: "installment",
+        expected_day_of_month: 1, anchor_date: Date.new(2026, 4, 1),
+        end_mode: "after_count", end_after_count: 3,
+        last_occurrence_date: Date.new(2026, 4, 30),
+        next_expected_date: Date.new(2026, 6, 1), occurrence_count: 2
+      )
+      entries = [ Date.new(2026, 4, 1), Date.new(2026, 4, 30), Date.new(2026, 6, 1) ].map do |date|
+        account.entries.create!(
+          name: recurring.name, date: date, amount: 100, currency: "USD", entryable: Transaction.new
+        )
+      end
+      entries.second.update!(date: Date.new(2026, 5, 1))
+
+      2.times { @identifier.identify_recurring_patterns }
+
+      recurring.reload
+      assert_equal 3, recurring.occurrence_count
+      assert_equal Date.new(2026, 6, 1), recurring.last_occurrence_date
+      assert_equal Date.new(2026, 6, 1), recurring.next_expected_date
+    end
+  end
+
   # A weekly cadence lands on a weekday, not near one day of the month, so the
   # variance refresh must keep every weekly payment instead of only the ones
   # that happen to sit within two days of expected_day_of_month.
