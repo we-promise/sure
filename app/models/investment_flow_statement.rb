@@ -80,8 +80,9 @@ class InvestmentFlowStatement
         .or(matched_flow(base, label: "Withdrawal", leg: :outflow_transaction_id, counterpart: :inflow_transaction))
     end
 
-    # A part of a split whose parent is the leg counts too, as long as its own kind is one
-    # reports include: a part split before the match was confirmed stays standard, and the
+    # A part of a split whose parent is the leg counts too if it is standard,
+    # investment_contribution or funds_movement (one_time and payment kinds stay out, as the
+    # unsplit leg does): a part split before the match was confirmed stays standard, and the
     # parent itself is excluded.
     def matched_flow(base, label:, leg:, counterpart:)
       legs = Transfer
