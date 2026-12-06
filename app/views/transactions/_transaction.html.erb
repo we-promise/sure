@@ -177,6 +177,12 @@
                     </span>
                   <% else %>
                     <div class="flex min-w-0 items-center gap-1">
+                      <% if transaction.merchant&.present? %>
+                        <span class="text-secondary min-w-0 truncate"><%= link_to transaction.merchant.name,
+                              merchant_path(transaction.merchant),
+                              data: { turbo_frame: "_top" },
+                              class: "hover:underline" %> • </span>
+                      <% end %>
                       <%= render "categories/category_name_mobile", transaction: transaction %>
                       <span class="text-secondary hidden lg:inline">
                         <%= link_to entry.account.name,
@@ -184,12 +190,6 @@
                             data: { turbo_frame: "_top" },
                             class: "hover:underline" %>
                       </span>
-                      <% if transaction.merchant&.present? %>
-                        <span class="text-secondary min-w-0 truncate">• <%= link_to transaction.merchant.name,
-                              merchant_path(transaction.merchant),
-                              data: { turbo_frame: "_top" },
-                              class: "hover:underline" %></span>
-                      <% end %>
                     </div>
                   <% end %>
                 </div>
