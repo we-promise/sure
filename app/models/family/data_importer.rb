@@ -1027,9 +1027,9 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
-        # A replayed split keeps its own lines and total, as a replayed label
-        # does, so a split the user made or changed since survives and no
-        # second set of lines is added.
+        # A replayed split keeps its own lines, total, date and currency, as a
+        # replayed label does, so a split the user made or changed since
+        # survives, its lines still match it, and no second set is added.
         replayed_split = entry&.split_parent?
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
@@ -1051,10 +1051,10 @@ class Family::DataImporter
         entry ||= Entry.new(entryable: transaction)
         entry.assign_attributes(
           account: account,
-          date: Date.parse(data["date"].to_s),
+          date: replayed_split ? entry.date : Date.parse(data["date"].to_s),
           amount: replayed_split ? entry.amount : data["amount"].to_d,
           name: data["name"] || "Imported transaction",
-          currency: data["currency"] || account.currency,
+          currency: replayed_split ? entry.currency : data["currency"] || account.currency,
           notes: data["notes"],
           # A split parent stays excluded; its lines carry the amounts.
           excluded: replayed_split || data["excluded"] || false
@@ -1124,16 +1124,25 @@ class Family::DataImporter
       end
     end
 
-    # Points a file line this session hasn't mapped yet at the split's line
-    # with the same name and amount, when exactly one fits, so later records
-    # in the file can still refer to it.
+    # Points each file line this session hasn't mapped yet at the first split
+    # line with the same name and amount that no other file line claims, so
+    # later records in the file can still refer to it.
     def map_replayed_split_lines(entry, split_rows)
+      claimed = split_rows.filter_map do |row|
+        mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+      end
       children = entry.child_entries.to_a
-      split_rows.each do |row|
-        next if mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
 
-        fits = children.select { |child| child.amount == row[:amount] && child.name == row[:name] }
-        map_source!(:transactions, row[:old_id], fits.first.entryable) if fits.one?
+      split_rows.each do |row|
+        next if row[:old_id].blank? || mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+
+        fit = children.find do |child|
+          claimed.exclude?(child.entryable_id) && child.amount == row[:amount] && child.name == row[:name]
+        end
+        next unless fit
+
+        map_source!(:transactions, row[:old_id], fit.entryable)
+        claimed << fit.entryable_id
       end
     end
 
@@ -1154,10 +1163,8 @@ class Family::DataImporter
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
           kind: row[:kind].presence || transaction.kind,
-          # split! creates the lines here (a replayed split skips this), so this
-          # never overwrites a label the user changed. A line without its own
-          # keeps what split! set: none today, the parent's once split! passes
-          # it down.
+          # Runs only on lines split! just created. A line without its own
+          # label keeps the one split! set.
           investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
