@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
+import { isStandaloneDisplay } from "utils/standalone_display";
 
 const STALE_AFTER_MS = 5 * 60 * 1000;
 
@@ -28,14 +29,7 @@ export default class extends Controller {
     }
 
     const hiddenFor = Date.now() - this._hiddenAt;
-    if (hiddenFor >= STALE_AFTER_MS && this.#standalone()) this.#offerRefresh();
-  }
-
-  #standalone() {
-    return (
-      window.matchMedia("(display-mode: standalone)").matches ||
-      navigator.standalone === true
-    );
+    if (hiddenFor >= STALE_AFTER_MS && isStandaloneDisplay()) this.#offerRefresh();
   }
 
   #offerRefresh() {

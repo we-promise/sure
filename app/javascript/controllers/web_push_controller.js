@@ -1,4 +1,5 @@
 import { Controller } from "@hotwired/stimulus";
+import { isStandaloneDisplay } from "utils/standalone_display";
 
 export default class extends Controller {
   static targets = ["status", "enable", "disable", "test", "iosGuidance"];
@@ -21,7 +22,7 @@ export default class extends Controller {
       "PushManager" in window && "Notification" in window;
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
       (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    const standalone = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+    const standalone = isStandaloneDisplay();
     this.iosGuidanceTarget.classList.toggle("hidden", !ios || standalone);
     if (!this.supported || (ios && !standalone)) {
       this.supported = false;
