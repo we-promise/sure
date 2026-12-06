@@ -2,7 +2,7 @@ class EnableBankingItemsController < ApplicationController
   include EnableBankingItems::MapsHelper
   include SafeProviderRedirect
   before_action :set_enable_banking_item, only: [ :update, :destroy, :sync, :select_bank, :authorize, :reauthorize, :setup_accounts, :complete_account_setup, :new_connection ]
-  before_action :require_admin!, only: [ :new, :create, :link_accounts, :select_existing_account, :link_existing_account, :update, :destroy, :sync, :select_bank, :authorize, :callback, :reauthorize, :setup_accounts, :complete_account_setup, :new_connection ]
+  before_action :require_admin!, only: [ :new, :new_application, :create, :link_accounts, :select_existing_account, :link_existing_account, :update, :destroy, :sync, :select_bank, :authorize, :callback, :reauthorize, :setup_accounts, :complete_account_setup, :new_connection ]
   skip_before_action :verify_authenticity_token, only: [ :callback ]
 
   OAUTH_STATE_SESSION_KEY = :enable_banking_oauth_states
@@ -17,6 +17,13 @@ class EnableBankingItemsController < ApplicationController
 
   def new
     @enable_banking_item = Current.family.enable_banking_items.build
+  end
+
+  # Form for a further Enable Banking application (its own ID and certificate),
+  # e.g. one linked to a card account. "Add connection" reuses existing credentials.
+  def new_application
+    primary = Current.family.enable_banking_items.order(:created_at).first
+    @enable_banking_item = Current.family.enable_banking_items.build(country_code: primary&.country_code)
   end
 
   def create
@@ -121,16 +128,18 @@ class EnableBankingItemsController < ApplicationController
 
       language = I18n.locale.to_s.split("-").first
 
-      # begin_authorization! re-fetches ASPSP metadata and auto-selects the best
-      # auth method (REDIRECT > DECOUPLED > EMBEDDED). Decoupled/MFA banks proceed
-      # through Enable Banking's hosted SCA page rather than being blocked.
+      # begin_authorization! re-fetches ASPSP metadata and uses the auth method the
+      # user picked, or auto-selects the best one (REDIRECT > DECOUPLED > EMBEDDED).
+      # Decoupled/MFA banks proceed through Enable Banking's hosted SCA page rather
+      # than being blocked.
       redirect_url = with_oauth_state_for(target_item, supersede: pending_connection.present?) do |state|
         target_item.begin_authorization!(
           aspsp_name: aspsp_name,
           redirect_url: enable_banking_callback_url,
           state: state,
           psu_type: psu_type,
-          language: language
+          language: language,
+          auth_method: params[:auth_method].presence
         )
       end
 

@@ -324,6 +324,94 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "DECOUPLED", @item.reload.aspsp_auth_approach
   end
 
+  test "select_bank offers one entry per auth method when a bank has several" do
+    Provider::EnableBanking.any_instance.stubs(:get_aspsps).returns(
+      aspsps: [
+        {
+          name: "BPER Banca",
+          country: "IT",
+          psu_types: [ "personal" ],
+          auth_methods: [
+            { name: "SMART", title: "Servizi digitali Smart", psu_type: "personal", approach: "REDIRECT" },
+            { name: "BPERCARD", title: "Area Riservata Carte", psu_type: "personal", approach: "REDIRECT" }
+          ]
+        }
+      ]
+    )
+
+    get select_bank_enable_banking_item_url(@item)
+
+    assert_response :success
+    assert_select "input[name=auth_method][value=SMART]", count: 1
+    assert_select "input[name=auth_method][value=BPERCARD]", count: 1
+    assert_includes response.body, "Area Riservata Carte"
+  end
+
+  test "authorize forwards the picked auth method to Enable Banking" do
+    Provider::EnableBanking.any_instance.stubs(:get_aspsps).returns(
+      aspsps: [
+        {
+          name: "BPER Banca",
+          country: "IT",
+          psu_types: [ "personal" ],
+          auth_methods: [
+            { name: "SMART", psu_type: "personal", approach: "REDIRECT" },
+            { name: "BPERCARD", psu_type: "personal", approach: "REDIRECT" }
+          ]
+        }
+      ]
+    )
+    Provider::EnableBanking.any_instance.expects(:start_authorization)
+      .with { |**kwargs| kwargs[:auth_method] == "BPERCARD" }
+      .returns(url: "https://api.enablebanking.com/auth/redirect/abc", authorization_id: "auth_1")
+
+    post authorize_enable_banking_item_url(@item),
+         params: { aspsp_name: "BPER Banca", psu_type: "personal", auth_method: "BPERCARD" }
+
+    assert_redirected_to "https://api.enablebanking.com/auth/redirect/abc"
+    assert_equal "BPERCARD", @item.reload.aspsp_auth_method
+  end
+
+  test "new_application shows a form for another application's credentials" do
+    get new_application_enable_banking_items_url
+
+    assert_response :success
+    assert_select "form[action=?][method=post]", enable_banking_items_path do
+      assert_select "input[name=?]", "enable_banking_item[application_id]"
+      assert_select "textarea[name=?]", "enable_banking_item[client_certificate]"
+      assert_select "select[name=?] option[selected][value=DE]", "enable_banking_item[country_code]"
+    end
+  end
+
+  test "the connection modal offers another application next to Add Connection" do
+    get new_enable_banking_item_url
+
+    assert_response :success
+    assert_select "a[href=?]", new_application_enable_banking_items_path
+  end
+
+  test "the provider panel offers another application" do
+    post sync_enable_banking_item_url(@item, source: "panel"), as: :turbo_stream
+
+    assert_includes response.body, new_application_enable_banking_items_path
+  end
+
+  test "create adds a second application next to an existing one" do
+    assert_difference "@family.enable_banking_items.count", 1 do
+      post enable_banking_items_url, params: {
+        enable_banking_item: {
+          country_code: "IT",
+          application_id: "card_app_id",
+          client_certificate: OpenSSL::PKey::RSA.new(2048).to_pem
+        }
+      }
+    end
+
+    new_item = @family.enable_banking_items.order(:created_at).last
+    assert_equal "card_app_id", new_item.application_id
+    assert_equal "test_app_id", @item.reload.application_id
+  end
+
   test "authorize sends a random state instead of the item id" do
     stub_authorization_start
 

@@ -83,6 +83,73 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_nil @item.send(:select_auth_method, { auth_methods: [] }.with_indifferent_access, "personal")
   end
 
+  BPER_ASPSP = {
+    name: "BPER Banca",
+    country: "IT",
+    psu_types: [ "personal", "business" ],
+    maximum_consent_validity: 15552000,
+    auth_methods: [
+      { name: "SMART", title: "Servizi digitali Smart", psu_type: "personal", approach: "REDIRECT", hidden_method: false },
+      { name: "BPERCARD", title: "Area Riservata Carte", psu_type: "personal", approach: "REDIRECT", hidden_method: false },
+      { name: "CORPORATE", title: "Corporate Banking", psu_type: "business", approach: "REDIRECT", hidden_method: false }
+    ]
+  }.freeze
+
+  test "select_auth_method uses the preferred method when the ASPSP offers it" do
+    aspsp = BPER_ASPSP.deep_dup.with_indifferent_access
+
+    selected = @item.send(:select_auth_method, aspsp, "personal", preferred: "BPERCARD")
+
+    assert_equal({ name: "BPERCARD", approach: "REDIRECT" }, selected)
+  end
+
+  test "select_auth_method keeps choosing automatically without a preference" do
+    aspsp = BPER_ASPSP.deep_dup.with_indifferent_access
+
+    assert_equal "SMART", @item.send(:select_auth_method, aspsp, "personal")[:name]
+  end
+
+  test "select_auth_method ignores a preferred method the ASPSP no longer offers" do
+    aspsp = BPER_ASPSP.deep_dup.with_indifferent_access
+
+    assert_equal "SMART", @item.send(:select_auth_method, aspsp, "personal", preferred: "GONE")[:name]
+  end
+
+  test "auth_method_choices lists the PSU type's methods only when there is a choice" do
+    aspsp = BPER_ASPSP.deep_dup.with_indifferent_access
+
+    assert_equal %w[SMART BPERCARD], EnableBankingItem.auth_method_choices(aspsp, "personal").map { |m| m[:name] }
+    assert_empty EnableBankingItem.auth_method_choices(aspsp, "business")
+  end
+
+  test "auth_method_choices leaves out hidden methods" do
+    aspsp = {
+      auth_methods: [
+        { name: "web", approach: "REDIRECT" },
+        { name: "hidden", approach: "REDIRECT", hidden_method: true }
+      ]
+    }.with_indifferent_access
+
+    assert_empty EnableBankingItem.auth_method_choices(aspsp, "personal")
+  end
+
+  test "begin_authorization! sends and stores the picked method, and reuses it on reconnect" do
+    @item.save!
+    @item.stubs(:fetch_aspsp_data).returns(BPER_ASPSP.deep_dup.with_indifferent_access)
+    provider = mock("provider")
+    @item.stubs(:enable_banking_provider).returns(provider)
+    provider.expects(:start_authorization)
+            .with { |**kwargs| kwargs[:auth_method] == "BPERCARD" }
+            .twice
+            .returns(url: "https://api.enablebanking.com/auth/x", authorization_id: "auth_1")
+
+    @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s", aspsp_name: "BPER Banca", auth_method: "BPERCARD")
+    assert_equal "BPERCARD", @item.reload.aspsp_auth_method
+
+    @item.begin_authorization!(redirect_url: "https://example.com/cb", state: "s2")
+    assert_equal "BPERCARD", @item.reload.aspsp_auth_method
+  end
+
   test "select_auth_method returns nil when every method is hidden" do
     aspsp = {
       auth_methods: [

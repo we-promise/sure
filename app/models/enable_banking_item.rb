@@ -38,6 +38,7 @@ class EnableBankingItem < ApplicationRecord
 
   enum :status, { good: "good", requires_update: "requires_update" }, default: :good
 
+
   # Encrypt sensitive credentials and raw payloads if ActiveRecord encryption is configured
   if encryption_ready?
     encrypts :client_certificate, deterministic: true
@@ -119,9 +120,11 @@ class EnableBankingItem < ApplicationRecord
   # @param psu_type [String] "personal" or "business"
   # @param aspsp_data [Hash, nil] Full ASPSP object from GET /aspsps (used to store metadata)
   # @param language [String, nil] Two-letter language code
+  # @param auth_method [String, nil] Name of the ASPSP auth method the user picked (e.g. BPER's
+  #   "BPERCARD" card area); nil lets us choose the best one automatically
   # @return [String] Redirect URL for the user
   def start_authorization(aspsp_name:, redirect_url:, state: nil, psu_type: "personal",
-                          aspsp_data: nil, language: nil)
+                          aspsp_data: nil, language: nil, auth_method: nil)
     provider = enable_banking_provider
     raise StandardError.new("Enable Banking provider is not configured") unless provider
 
@@ -143,12 +146,13 @@ class EnableBankingItem < ApplicationRecord
         psu_type
       end
 
-      selected_method = select_auth_method(aspsp_data, validated_psu_type)
+      selected_method = select_auth_method(aspsp_data, validated_psu_type, preferred: auth_method)
 
       update!(
         aspsp_required_psu_headers: aspsp_data[:required_psu_headers] || [],
         aspsp_maximum_consent_validity: aspsp_data[:maximum_consent_validity],
         aspsp_auth_approach: selected_method&.dig(:approach),
+        aspsp_auth_method: selected_method&.dig(:name),
         aspsp_psu_types: aspsp_types
       )
     end
@@ -161,7 +165,7 @@ class EnableBankingItem < ApplicationRecord
       psu_type: validated_psu_type,
       maximum_consent_validity: aspsp_maximum_consent_validity,
       language: language,
-      auth_method: selected_method&.dig(:name)
+      auth_method: selected_method&.dig(:name) || auth_method.presence
     )
 
     attributes = {
@@ -181,8 +185,10 @@ class EnableBankingItem < ApplicationRecord
   # stored approach stay accurate) and starts the provider authorization. The
   # re-fetch — rather than caching the full ASPSP object in the session — keeps
   # us under the 4KB session cookie limit.
+  # Without an explicit auth_method, the method stored by the previous
+  # authorization is reused so a reconnect logs into the same banking area.
   # @return [String] Redirect URL for the user
-  def begin_authorization!(redirect_url:, state:, language: nil, psu_type: nil, aspsp_name: nil)
+  def begin_authorization!(redirect_url:, state:, language: nil, psu_type: nil, aspsp_name: nil, auth_method: nil)
     name = aspsp_name.presence || self.aspsp_name
     raise StandardError.new("No bank selected for this connection") if name.blank?
 
@@ -192,7 +198,8 @@ class EnableBankingItem < ApplicationRecord
       state: state,
       psu_type: psu_type.presence || self.psu_type || "personal",
       aspsp_data: fetch_aspsp_data(name),
-      language: language
+      language: language,
+      auth_method: auth_method.presence || aspsp_auth_method
     )
   end
 
@@ -412,6 +419,24 @@ class EnableBankingItem < ApplicationRecord
     end
   end
 
+  # Auth methods a user can pick on the hosted page for the given PSU type.
+  # Hidden methods are excluded (the PSU couldn't complete them). Methods that
+  # declare no psu_type apply to every type; if none match, all are considered.
+  def self.selectable_auth_methods(aspsp_data, psu_type)
+    methods = Array(aspsp_data.with_indifferent_access[:auth_methods]).map(&:with_indifferent_access)
+    methods = methods.reject { |m| ActiveModel::Type::Boolean.new.cast(m[:hidden_method]) }
+
+    matching = methods.select { |m| m[:psu_type].blank? || m[:psu_type].to_s == psu_type.to_s }
+    matching.presence || methods
+  end
+
+  # Auth methods to offer as separate choices on the bank picker: only when the
+  # ASPSP has more than one (e.g. BPER's current-account and card areas).
+  def self.auth_method_choices(aspsp_data, psu_type)
+    methods = selectable_auth_methods(aspsp_data, psu_type)
+    methods.size > 1 ? methods : []
+  end
+
   private
 
     # Authentication approach preference, lowest number wins.
@@ -420,24 +445,23 @@ class EnableBankingItem < ApplicationRecord
     # / chipTAN). EMBEDDED is last resort (handled by the hosted page too).
     AUTH_APPROACH_PRIORITY = { "REDIRECT" => 0, "DECOUPLED" => 1, "EMBEDDED" => 2 }.freeze
 
-    # Choose the best authentication method for the given PSU type.
+    # Choose the authentication method for the given PSU type.
+    # A preferred method (picked by the user) wins when the ASPSP still offers it,
+    # hidden or not: hidden methods can be requested through the API. Otherwise
+    # the best selectable method is chosen by approach.
     # Returns a hash with :name and :approach, or nil when the ASPSP exposes no
     # API-selectable methods (Enable Banking then falls back to its default).
-    def select_auth_method(aspsp_data, psu_type)
-      methods = Array(aspsp_data[:auth_methods]).map(&:with_indifferent_access)
-      return nil if methods.empty?
+    def select_auth_method(aspsp_data, psu_type, preferred: nil)
+      if preferred.present?
+        chosen = Array(aspsp_data[:auth_methods]).map(&:with_indifferent_access)
+                   .find { |m| m[:name].to_s == preferred.to_s }
+        return { name: chosen[:name], approach: chosen[:approach] } if chosen
+      end
 
-      # Hidden methods aren't surfaced on Enable Banking's hosted page, so we don't
-      # auto-select one (the PSU couldn't complete it). If every method is hidden,
-      # return nil and let /auth fall back to the ASPSP's default rather than
-      # forcing a non-selectable method.
-      methods = methods.reject { |m| ActiveModel::Type::Boolean.new.cast(m[:hidden_method]) }
-      return nil if methods.empty?
-
-      # Prefer methods that match the chosen PSU type; if none declare a psu_type
-      # (or none match), consider all of them.
-      matching = methods.select { |m| m[:psu_type].blank? || m[:psu_type].to_s == psu_type.to_s }
-      candidates = matching.presence || methods
+      # If every method is hidden, return nil and let /auth fall back to the
+      # ASPSP's default rather than forcing a non-selectable method.
+      candidates = self.class.selectable_auth_methods(aspsp_data, psu_type)
+      return nil if candidates.empty?
 
       best = candidates.min_by { |m| AUTH_APPROACH_PRIORITY.fetch(m[:approach].to_s, 99) }
       return nil unless best

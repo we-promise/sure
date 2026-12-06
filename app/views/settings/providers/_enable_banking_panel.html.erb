@@ -18,7 +18,9 @@
   <%
     # Use the local family variable if one is passed, otherwise fall back to Current.family
     family = local_assigns[:family] || Current.family
-    enable_banking_item = family.enable_banking_items.first_or_initialize(name: "Enable Banking Connection")
+    # The oldest item holds the primary application's credentials; further
+    # applications are added as separate items ("Use another application").
+    enable_banking_item = family.enable_banking_items.order(:created_at).first_or_initialize(name: "Enable Banking Connection")
     is_new_record = enable_banking_item.new_record?
     # Check if there are any authenticated connections (have session_id)
     has_authenticated_connections = family.enable_banking_items.where.not(session_id: nil).exists?
@@ -68,8 +70,11 @@
   <% items = local_assigns[:enable_banking_items] || @enable_banking_items || family.enable_banking_items.where.not(client_certificate: nil) %>
   <% if items&.any? %>
     <%
-      # Find the first item with valid session to use for "Add Connection" button
-      item_for_new_connection = items.find(&:session_valid?)
+      # "Add Connection" copies credentials from a connected item, preferring the
+      # primary application's.
+      item_for_new_connection = items.find { |i| i.session_valid? && i.application_id == enable_banking_item.application_id } ||
+                                items.find(&:session_valid?)
+      multiple_applications = items.map(&:application_id).uniq.size > 1
       # Check if any item needs initial connection (configured but no session yet)
       item_needing_connection = items.find { |i| !i.session_valid? && !i.session_expired? }
     %>
@@ -109,6 +114,11 @@
                 <p class="text-sm font-medium text-primary"><%= t("settings.providers.enable_banking_panel.configured") %></p>
                 <p class="text-xs text-secondary"><%= t("settings.providers.enable_banking_panel.ready_to_link") %></p>
               </div>
+            <% end %>
+            <% if multiple_applications && item.application_id.present? %>
+              <span class="text-xs text-secondary font-mono" title="<%= item.application_id %>">
+                <%= t("settings.providers.enable_banking_panel.application_short", id: item.application_id.truncate(8, omission: "…")) %>
+              </span>
             <% end %>
           </div>
 
@@ -155,9 +165,9 @@
         </div>
       <% end %>
 
-      <%# Add Connection button below the list - only show if we have a valid session to copy credentials from %>
-      <% if item_for_new_connection %>
-        <div class="flex justify-center pt-2">
+      <%# "Add Connection" reuses a connected item's application; another application gets its own credentials %>
+      <div class="flex flex-wrap justify-center gap-2 pt-2">
+        <% if item_for_new_connection %>
           <%= render DS::Button.new(
             text: t("settings.providers.enable_banking_panel.add_connection"),
             icon: "plus",
@@ -167,7 +177,19 @@
             variant: :primary,
             data: { turbo_method: :post, turbo_frame: "modal" }
           ) %>
-        </div>
+        <% end %>
+        <%= render DS::Link.new(
+          text: t("settings.providers.enable_banking_panel.use_other_application"),
+          icon: "key-round",
+          href: new_application_enable_banking_items_path,
+          variant: :outline,
+          data: { turbo_frame: "modal" }
+        ) %>
+      </div>
+      <% if item_for_new_connection %>
+        <p class="text-xs text-secondary text-center">
+          <%= t("settings.providers.enable_banking_panel.add_connection_hint", id: item_for_new_connection.application_id.to_s.truncate(8, omission: "…")) %>
+        </p>
       <% end %>
     </div>
   <% end %>
