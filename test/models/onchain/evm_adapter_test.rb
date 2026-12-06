@@ -219,6 +219,21 @@ class Onchain::EvmAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "without a market cap, the cap keeps the tokens worth the most" do
+    stub_summary(coin_balance: "0")
+    stub_token_balances([
+      erc20(contract: "0xaaa", symbol: "SPAM", value: "1000000"),
+      erc20(contract: "0xfff", symbol: "USDC", value: "5000000", rate: "1"),
+      erc20(contract: "0xbbb", symbol: "CHEAP", value: "1000000", rate: "0.01")
+    ])
+    stub_transactions([])
+    stub_token_transfers([])
+
+    with_asset_budget(2) do
+      assert_equal [ nil, "0xfff", "0xbbb" ], @adapter.fetch_snapshot(ADDRESS).assets.map(&:contract_key)
+    end
+  end
+
   test "the cap keeps the same tokens between two reads of an unchanged address" do
     stub_summary(coin_balance: "0")
     stub_token_balances([
