@@ -42,6 +42,14 @@ module Transaction::Refundable
       end
 
       self.extra = extra.merge("refund" => { "previous_kind" => kind }) unless refund?
+      # Writable-purchase lookup is enforced in controllers; guard direct
+      # model calls too when a user context is present.
+      if purchase&.entry&.account_id && Current.user &&
+          !Account.writable_by(Current.user).exists?(id: purchase.entry.account_id)
+        errors.add(:refund_of, :invalid)
+        raise ActiveRecord::RecordInvalid, self
+      end
+
       self.kind = "refund"
       self.refund_of = purchase
       self.category = purchase.category if purchase&.category

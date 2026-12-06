@@ -57,6 +57,26 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     assert @purchase.transaction.reload.standard?
   end
 
+  test "read-only share member cannot link a refund to a purchase on an account they cannot write" do
+    member = users(:family_member)
+    member.update!(preferences: member.preferences.merge("preview_features_enabled" => true))
+    purchase_account = @user.family.accounts.create!(name: "OwnerPurchase", currency: "USD", balance: 0, owner: @user, accountable: Depository.new)
+    purchase = create_transaction(account: purchase_account, amount: 1000, category: categories(:one))
+    purchase_account.account_shares.create!(user: member, permission: "read_only")
+    member_account = member.family.accounts.create!(name: "Member", currency: "USD", balance: 0, owner: member, accountable: Depository.new)
+    sign_in member
+    credit = create_transaction(account: member_account, amount: -800)
+
+    post transaction_refund_path(credit), params: { refund: { purchase_entry_id: purchase.id } }
+
+    assert_response :not_found
+    assert credit.transaction.reload.standard?
+    assert_nil credit.transaction.reload.refund_of_id
+
+    # The owner's purchase is not blocked by a refund-linked attempt.
+    assert_nothing_raised { purchase.update!(excluded: true); purchase.update!(excluded: false) }
+  end
+
   test "read only account shares cannot mark refunds" do
     sign_in member = users(:family_member)
     member.update!(preferences: member.preferences.merge("preview_features_enabled" => true))

@@ -10,7 +10,7 @@ class RefundsController < ApplicationController
       search: @search
     ).call
     linked_purchase = @entry.transaction.refund_of&.entry
-    if linked_purchase && Current.accessible_entries.exists?(id: linked_purchase.id)
+    if linked_purchase && Current.writable_entries.exists?(id: linked_purchase.id)
       @selected_purchase_id = linked_purchase.id
       @purchases.unshift(linked_purchase) unless @purchases.any? { |purchase| purchase.id == linked_purchase.id }
     end

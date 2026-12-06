@@ -3415,4 +3415,23 @@ end
 
       queries
     end
+
+    test "read-only share member cannot link a new refund to a purchase on an account they cannot write" do
+      user = users(:family_member)
+      user.update!(preferences: user.preferences.merge("preview_features_enabled" => true))
+      sign_in user
+      purchase_account = users(:family_admin).family.accounts.create!(name: "OwnerP", currency: "USD", balance: 0, owner: users(:family_admin), accountable: Depository.new)
+      purchase = create_transaction(account: purchase_account, amount: 1000, category: categories(:one))
+      purchase_account.account_shares.create!(user: user, permission: "read_only")
+      member_account = user.family.accounts.create!(name: "M", currency: "USD", balance: 0, owner: user, accountable: Depository.new)
+
+      assert_no_difference "Entry.count" do
+        post transactions_path, params: { entry: {
+          account_id: member_account.id, name: "Return", amount: "800", nature: "inflow", date: Date.current,
+          refund: true, refund_of_entry_id: purchase.id,
+          entryable_type: "Transaction", entryable_attributes: { category_id: categories(:one).id }
+        } }
+      end
+      assert_response :unprocessable_entity
+    end
 end

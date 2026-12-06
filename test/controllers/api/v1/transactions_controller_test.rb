@@ -2795,4 +2795,23 @@ end
       create_transaction(account: @account, amount: 15, date: report_filter_date, name: "Excluded plain", excluded: true)
       parent
     end
+
+    test "read-only share cannot link a refund to a purchase on an account they cannot write" do
+      purchase_account = @user.family.accounts.create!(name: "OwnerP", currency: "USD", balance: 0, owner: @user, accountable: Depository.new)
+      purchase = create_transaction(account: purchase_account, amount: 500, currency: "USD")
+      member = users(:family_member)
+      purchase_account.account_shares.create!(user: member, permission: "read_only")
+      member_account = member.family.accounts.create!(name: "M", currency: "USD", balance: 0, owner: member, accountable: Depository.new)
+      member_key = ApiKey.create!(user: member, name: "k", display_key: "ro_member", scopes: [ "read_write" ])
+      refund = member_account.entries.create!(name: "Return", amount: -300, currency: "USD", date: Date.current, entryable: Transaction.new)
+
+      patch api_v1_transaction_url(refund.entryable_id),
+        params: { transaction: { refund: true, refund_of_transaction_id: purchase.id } },
+        headers: api_headers(member_key), as: :json
+
+      assert_not_equal 200, response.status
+      assert refund.transaction.reload.standard?
+      assert_nil refund.transaction.reload.refund_of_id
+      member_key.destroy!
+    end
 end
