@@ -174,7 +174,7 @@ module Ai::Transport::Http
     def call(env)
       env.request_headers.delete("Authorization") if env.request_headers["Authorization"] == "Bearer #{NO_KEY}"
       super
-    rescue Faraday::ConnectionFailed
+    rescue Faraday::ConnectionFailed, Faraday::SSLError
       raise Ai::Gate::Interrupted, "an interactive request needed the model host" if Ai::Gate.holder&.cut?
       raise RubyLLM::CancelledError, "the chat turn was stopped" if Ai::Transport::Cutoff.current&.cut?
 

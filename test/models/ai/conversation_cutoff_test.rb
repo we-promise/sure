@@ -12,7 +12,10 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
   class SilentAgent
     attr_reader :events
 
-    def initialize
+    # answer: what it says to every request after the first, which stays silent.
+    def initialize(answer: nil)
+      @answer = answer
+      @requests = 0
       @server = TCPServer.new("127.0.0.1", 0)
       @events = Queue.new
       @thread = Thread.new { loop { serve(@server.accept) } rescue IOError }
@@ -34,6 +37,7 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
           end
           client.read(length)
           @events << :request
+          next answer(client) if (@requests += 1) > 1 && @answer
           event = "data: #{{ choices: [ { index: 0, delta: { role: "assistant" } } ] }.to_json}\n\n"
           client.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n")
           client.write("#{event.bytesize.to_s(16)}\r\n#{event}\r\n")
@@ -45,6 +49,12 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
         ensure
           client.close
         end
+      end
+
+      def answer(client)
+        events = [ { choices: [ { index: 0, delta: { content: @answer } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+        body = events.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n"
+        client.write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: #{body.bytesize}\r\nConnection: close\r\n\r\n#{body}")
       end
   end
 
@@ -70,7 +80,7 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
     @chat.stop!
 
     assert turn.join(5), "the turn should end soon after the Stop, not at the read timeout"
-    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - stopped_at, :<, Ai::Conversation::STOP_CHECK + 2
+    assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - stopped_at, :<, Ai::Conversation::CHECK + 2
     assert_equal :closed, @agent.events.pop(timeout: 2), "the assistant should see the connection close"
     assert_equal I18n.t("chat.errors.stopped_external"), @chat.reload.reply_error
   ensure
@@ -87,6 +97,22 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
     assert_equal :request, @agent.events.pop(timeout: 1)
     assert_equal :closed, @agent.events.pop(timeout: 2)
     assert_equal I18n.t("chat.errors.timed_out"), @chat.reload.reply_error
+  end
+
+  test "a message queued when the deadline cuts a silent turn is answered in a run of its own" do
+    @agent.close
+    @agent = SilentAgent.new(answer: "You have no debts.")
+    route_chat_to(:gpu, "qwen3-8b")
+    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(3)
+    turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
+    assert_equal :request, @agent.events.pop(timeout: 5)
+    Chat.find(@chat.id).ask_assistant_later("And my debts?")
+
+    assert turn.join(15)
+    assert_equal "You have no debts.", @chat.reload.messages.last.content
+    assert_nil @chat.reply_error
+  ensure
+    turn&.join(1)
   end
 
   private

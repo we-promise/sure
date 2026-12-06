@@ -48,6 +48,7 @@ class Ai::Transport::Cutoff
   def connected(socket)
     @lock.synchronize do
       @socket = socket
+      @cut = false
       shut if @requested
     end
   end
@@ -57,6 +58,12 @@ class Ai::Transport::Cutoff
       @requested = true
       shut if @socket
     end
+  end
+
+  # Shuts only the connection open now: a chat turn's later runs, for messages queued meanwhile,
+  # must still connect.
+  def cut_open
+    @lock.synchronize { shut if @socket }
   end
 
   # Whether a connection was opened, so the request may have reached the server.

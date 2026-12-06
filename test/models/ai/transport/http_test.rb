@@ -88,4 +88,15 @@ class Ai::Transport::HttpTest < ActiveSupport::TestCase
       assert_nil connection.proxy
     end
   end
+
+  test "a chat turn's connection shut during a TLS read is the turn's cancel, not an unreachable host" do
+    cutoff = Ai::Transport::Cutoff.new
+    cutoff.stubs(:cut?).returns(true)
+    Faraday::Adapter::NetHttp.any_instance.stubs(:call).raises(Faraday::SSLError, "SSL_read: unexpected eof while reading")
+    env = Faraday::Env.new.tap { _1.request_headers = {} }
+
+    assert_raises(RubyLLM::CancelledError) do
+      Ai::Transport::Cutoff.during(cutoff) { Ai::Transport::Http::ProxyNetHttp.new(->(_) { }).call(env) }
+    end
+  end
 end
