@@ -32,14 +32,30 @@ class Category::DropdownsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(recent, 'category_option')}", count: 1
   end
 
-  test "excludes the currently selected category from the recent section" do
+  test "excludes the currently selected category from the recent ones" do
     selected = categories(:food_and_drink)
     selected.update!(last_used_at: 1.day.ago)
 
     get category_dropdown_url(category_id: selected.id, transaction_id: @transaction.id)
 
     assert_response :success
-    assert_select "[data-list-filter-target='recentSection']", false
+    assert_select "##{dom_id(selected, 'recent_category_option')}", false
+  end
+
+  test "shows the selected category first, above the recent ones and still in the full list" do
+    selected = categories(:food_and_drink)
+    recent = categories(:income)
+    recent.update!(last_used_at: 1.day.ago)
+
+    get category_dropdown_url(category_id: selected.id, transaction_id: @transaction.id)
+
+    assert_response :success
+    assert_equal dom_id(selected, "selected_category_option"), css_select("[role='option']").first["id"]
+    assert_select "[data-list-filter-target='recentSection']" do
+      assert_select "##{dom_id(selected, 'selected_category_option')}[aria-selected='true']"
+      assert_select "##{dom_id(recent, 'recent_category_option')}"
+    end
+    assert_select "##{dom_id(selected, 'category_option')}", count: 1
   end
 
   test "omits the recent section entirely when nothing has been used yet" do

@@ -62,11 +62,18 @@
           <% end %>
           <p class="hidden px-2 pb-1 text-xs text-destructive" role="alert" data-category-quick-create-target="error"></p>
         <% end %>
-        <% if @recent_categories.any? %>
+        <%# The current category, then the recent ones, as shortcuts above the full list. %>
+        <%# list-filter hides this section while searching, so no row shows twice. %>
+        <% if @selected_category || @recent_categories.any? %>
           <div data-list-filter-target="recentSection">
-            <p class="pl-2 pb-1 text-xs font-medium text-secondary uppercase tracking-wide"><%= t(".recent") %></p>
-            <% @recent_categories.each do |category| %>
-              <%= render "category/dropdowns/row", category: category, id_prefix: "recent_category_option" %>
+            <% if @selected_category %>
+              <%= render "category/dropdowns/row", category: @selected_category, id_prefix: "selected_category_option" %>
+            <% end %>
+            <% if @recent_categories.any? %>
+              <p class="<%= class_names("pl-2 pb-1 text-xs font-medium text-secondary uppercase tracking-wide", "pt-2": @selected_category) %>"><%= t(".recent") %></p>
+              <% @recent_categories.each do |category| %>
+                <%= render "category/dropdowns/row", category: category, id_prefix: "recent_category_option" %>
+              <% end %>
             <% end %>
             <%= render "shared/ruler", classes: "my-2" %>
           </div>
