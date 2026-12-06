@@ -178,7 +178,10 @@ class DashboardScreenState extends State<DashboardScreen> {
       final widgetEpoch = WidgetBridgeService.instance.epoch;
 
       // Perform full sync: upload pending, download from server, sync accounts
-      await transactionsProvider.syncTransactions(accessToken: accessToken);
+      await transactionsProvider.syncTransactions(
+        accessToken: accessToken,
+        widgetEpoch: widgetEpoch,
+      );
 
       // Reload accounts to show updated balances. After a successful sync the
       // cache holds what the server just returned.
