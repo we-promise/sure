@@ -99,6 +99,15 @@ class Assistant::External::ModelCatalogTest < ActiveSupport::TestCase
     assert_not connection.use_ssl?
   end
 
+  test "an unreadable proxy is warned about and discovery goes direct" do
+    stub_request(:get, "https://agent.example.test/v1/models").to_return(status: 200, body: { data: [] }.to_json)
+    Rails.logger.expects(:warn).with(regexp_matches(/Invalid proxy URL/))
+
+    with_proxy_env(https: "http://bad host:8888") { catalog("https://agent.example.test/v1/chat/completions").models }
+
+    assert_requested :get, "https://agent.example.test/v1/models"
+  end
+
   private
     def catalog(url)
       Assistant::External::ModelCatalog.new(url:, token: "secret")

@@ -11,6 +11,11 @@ class ProxyConfigurableTest < ActiveSupport::TestCase
     assert_nil ProxyConfigurable.url_for("https://api.openai.com", env: {})
   end
 
+  test "lowercase https_proxy and http_proxy are read too" do
+    assert_equal PROXY, ProxyConfigurable.url_for("https://api.openai.com", env: { "https_proxy" => PROXY })
+    assert_equal PROXY, ProxyConfigurable.url_for("https://api.openai.com", env: { "http_proxy" => PROXY })
+  end
+
   test "loopback is never proxied, as Ruby's own lookup doesn't" do
     env = { "HTTPS_PROXY" => PROXY }
 
@@ -76,14 +81,13 @@ class ProxyConfigurableTest < ActiveSupport::TestCase
     assert_equal [ "proxy.internal", 8888, nil, nil ], ProxyConfigurable.net_http_args("https://agent.example.test", env:)
   end
 
-  test "a proxy that cannot be read raises instead of going direct" do
-    assert_raises(ProxyConfigurable::InvalidProxyError) do
-      ProxyConfigurable.url_for("https://agent.example.test", env: { "HTTPS_PROXY" => "http://bad host:8888" })
-    end
-    error = assert_raises(ProxyConfigurable::InvalidProxyError) do
+  test "a proxy that cannot be read is warned about and goes direct" do
+    Rails.logger.expects(:warn).with { |message| message.match?(/Invalid proxy URL/) && !message.include?("bad host") }
+    assert_nil ProxyConfigurable.url_for("https://agent.example.test", env: { "HTTPS_PROXY" => "http://bad host:8888" })
+
+    Rails.logger.expects(:warn).with { |message| message.match?(/Invalid proxy URL/) && !message.include?("secret") }
+    assert_equal [ nil, nil, nil, nil ],
       ProxyConfigurable.net_http_args("https://agent.example.test", env: { "HTTPS_PROXY" => "http://user:secret@" })
-    end
-    assert_not_includes error.message, "secret"
   end
 
   test "an extending class gains only the two prefixed methods" do
