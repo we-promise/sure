@@ -2,6 +2,8 @@
 // controllers whose listeners must be attached before the first user action:
 // - confirm-dialog: looked up synchronously by Turbo.config.forms.confirm
 // - auto-submit-form: persists immediate toggle/change edits across the app
+// - drag-and-drop-import: installs document-level drop prevention before
+//   file drop zones are exposed so browsers do not navigate to local CSVs
 // - money-field & category-suggestion: formdata normalizers that must run
 //   before a user submits a form on a cold or high-latency connection
 // All other controllers load lazily from the importmap as they enter the DOM.
@@ -16,6 +18,7 @@ import { application } from "controllers/application";
 import AutoSubmitFormController from "controllers/auto_submit_form_controller";
 import CategorySuggestionController from "controllers/category_suggestion_controller";
 import ConfirmDialogController from "controllers/confirm_dialog_controller";
+import DragAndDropImportController from "controllers/drag_and_drop_import_controller";
 import MoneyFieldController from "controllers/money_field_controller";
 
 application.register("DS--dialog", DialogController);
@@ -26,6 +29,7 @@ application.register("DS--tooltip", TooltipController);
 application.register("auto-submit-form", AutoSubmitFormController);
 application.register("category-suggestion", CategorySuggestionController);
 application.register("confirm-dialog", ConfirmDialogController);
+application.register("drag-and-drop-import", DragAndDropImportController);
 application.register("money-field", MoneyFieldController);
 
 lazyLoadControllersFrom("controllers", application);

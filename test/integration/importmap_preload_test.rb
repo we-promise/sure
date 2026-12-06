@@ -28,6 +28,7 @@ class ImportmapPreloadTest < ActionDispatch::IntegrationTest
       controllers/auto_submit_form_controller
       controllers/category_suggestion_controller
       controllers/confirm_dialog_controller
+      controllers/drag_and_drop_import_controller
       controllers/money_field_controller
       services/currencies_service
       utils/evaluate_amount_expression

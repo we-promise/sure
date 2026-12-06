@@ -5,13 +5,21 @@ import {
 } from "utils/webauthn";
 
 export default class extends WebauthnController {
-  static targets = ["error", "nickname", "code"];
+  static targets = ["error", "nickname", "code", "submit"];
   static values = {
     optionsUrl: String,
     createUrl: String,
     unsupportedMessage: String,
     errorFallback: String,
   };
+
+  submitTargetConnected(button) {
+    button.disabled = false;
+  }
+
+  submitTargetDisconnected(button) {
+    button.disabled = true;
+  }
 
   async register(event) {
     event.preventDefault();

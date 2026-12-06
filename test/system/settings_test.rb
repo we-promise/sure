@@ -206,6 +206,18 @@ class SettingsTest < ApplicationSystemTestCase
     end
   end
 
+  test "passkey registration submit button enables on connect and disables on disconnect" do
+    @user.setup_mfa!
+    @user.enable_mfa!
+    visit settings_security_path
+
+    button_selector = "form[data-controller='webauthn-registration'] button[type='submit'][data-webauthn-registration-target='submit']"
+    assert_selector "#{button_selector}:not([disabled])"
+
+    page.execute_script(%q(document.querySelector("form[data-controller='webauthn-registration']").removeAttribute("data-controller")))
+    assert_selector "button[type='submit'][data-webauthn-registration-target='submit'][disabled]"
+  end
+
   private
 
     def open_settings_from_sidebar

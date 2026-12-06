@@ -156,7 +156,9 @@
               text: t(".webauthn_add"),
               variant: "secondary",
               icon: "fingerprint",
-              type: "submit"
+              type: "submit",
+              disabled: true,
+              data: { webauthn_registration_target: "submit" }
             ) %>
           </div>
         <% end %>

@@ -126,6 +126,8 @@ class Settings::SecuritiesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?][method=?]", disable_mfa_path, "post" do
       assert_select "input[type=password][name=?]", "password"
     end
+    assert_select "form[data-controller='webauthn-registration'] button[type='submit'][disabled][data-webauthn-registration-target='submit']",
+                  text: I18n.t("settings.securities.show.webauthn_add")
   end
 
   test "a user without a local password is told MFA lives with their provider" do

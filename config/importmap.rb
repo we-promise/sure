@@ -12,6 +12,7 @@ pin "controllers/application", to: "controllers/application.mjs", preload: true
 pin "controllers/auto_submit_form_controller", to: "controllers/auto_submit_form_controller.mjs", preload: true
 pin "controllers/category_suggestion_controller", to: "controllers/category_suggestion_controller.mjs", preload: true
 pin "controllers/confirm_dialog_controller", to: "controllers/confirm_dialog_controller.mjs", preload: true
+pin "controllers/drag_and_drop_import_controller", to: "controllers/drag_and_drop_import_controller.mjs", preload: true
 pin "controllers/money_field_controller", to: "controllers/money_field_controller.mjs", preload: true
 pin "services/currencies_service", to: "services/currencies_service.mjs", preload: true
 pin "utils/evaluate_amount_expression", to: "utils/evaluate_amount_expression.mjs", preload: true
