@@ -4,24 +4,28 @@ export default class extends Controller {
   static targets = ["input", "fileName", "uploadArea", "uploadText"]
 
   connect() {
+    this.boundFileSelected = this.fileSelected.bind(this)
+    this.boundFormSubmitting = this.formSubmitting.bind(this)
+
     if (this.hasInputTarget) {
-      this.inputTarget.addEventListener("change", this.fileSelected.bind(this))
+      this.inputTarget.addEventListener("change", this.boundFileSelected)
+      this.fileSelected()
     }
-    
+
     // Find the form element
     this.form = this.element.closest("form")
     if (this.form) {
-      this.form.addEventListener("turbo:submit-start", this.formSubmitting.bind(this))
+      this.form.addEventListener("turbo:submit-start", this.boundFormSubmitting)
     }
   }
 
   disconnect() {
-    if (this.hasInputTarget) {
-      this.inputTarget.removeEventListener("change", this.fileSelected.bind(this))
+    if (this.hasInputTarget && this.boundFileSelected) {
+      this.inputTarget.removeEventListener("change", this.boundFileSelected)
     }
-    
-    if (this.form) {
-      this.form.removeEventListener("turbo:submit-start", this.formSubmitting.bind(this))
+
+    if (this.form && this.boundFormSubmitting) {
+      this.form.removeEventListener("turbo:submit-start", this.boundFormSubmitting)
     }
   }
 

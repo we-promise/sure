@@ -6,6 +6,10 @@
 //   file drop zones are exposed so browsers do not navigate to local CSVs
 // - money-field & category-suggestion: formdata normalizers that must run
 //   before a user submits a form on a cold or high-latency connection
+// - clipboard & clickable-row: invoke user-activation-gated APIs
+//   (navigator.clipboard.writeText, window.open) synchronously during clicks
+// - select (DS::Select): Design System primitive with imperative keydown/focus
+//   handling that must respond immediately to keyboard navigation
 // All other controllers load lazily from the importmap as they enter the DOM.
 
 import { lazyLoadControllersFrom } from "utils/lazy_load_controllers";
@@ -17,9 +21,12 @@ import TooltipController from "controllers/DS/tooltip_controller";
 import { application } from "controllers/application";
 import AutoSubmitFormController from "controllers/auto_submit_form_controller";
 import CategorySuggestionController from "controllers/category_suggestion_controller";
+import ClickableRowController from "controllers/clickable_row_controller";
+import ClipboardController from "controllers/clipboard_controller";
 import ConfirmDialogController from "controllers/confirm_dialog_controller";
 import DragAndDropImportController from "controllers/drag_and_drop_import_controller";
 import MoneyFieldController from "controllers/money_field_controller";
+import SelectController from "controllers/select_controller";
 
 application.register("DS--dialog", DialogController);
 application.register("DS--menu", MenuController);
@@ -28,8 +35,11 @@ application.register("DS--tabs", TabsController);
 application.register("DS--tooltip", TooltipController);
 application.register("auto-submit-form", AutoSubmitFormController);
 application.register("category-suggestion", CategorySuggestionController);
+application.register("clickable-row", ClickableRowController);
+application.register("clipboard", ClipboardController);
 application.register("confirm-dialog", ConfirmDialogController);
 application.register("drag-and-drop-import", DragAndDropImportController);
 application.register("money-field", MoneyFieldController);
+application.register("select", SelectController);
 
 lazyLoadControllersFrom("controllers", application);

@@ -2,7 +2,22 @@ import { Controller } from "@hotwired/stimulus"
 
 // Connects to data-controller="admin-sso-form"
 export default class extends Controller {
-  static targets = ["callbackUrl", "testResult", "samlCallbackUrl"]
+  static targets = ["callbackUrl", "testResult", "samlCallbackUrl", "copyButton"]
+
+  preserveEnabled = (event) => {
+    if (event.detail.attributeName === "disabled") {
+      event.preventDefault()
+    }
+  }
+
+  copyButtonTargetConnected(button) {
+    button.disabled = false
+    button.addEventListener("turbo:before-morph-attribute", this.preserveEnabled)
+  }
+
+  copyButtonTargetDisconnected(button) {
+    button.removeEventListener("turbo:before-morph-attribute", this.preserveEnabled)
+  }
 
   connect() {
     // Initialize field visibility on page load

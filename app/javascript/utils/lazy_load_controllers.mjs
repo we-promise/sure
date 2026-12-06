@@ -1,8 +1,9 @@
 // Lazy-loads Stimulus controllers from the importmap as they enter the DOM,
 // while preventing cold/high-latency races before a lazy controller connects:
-// 1. Buffers `input`, `change`, and non-submit `click` events on elements
-//    targeting not-yet-loaded lazy controllers and replays them directly
-//    against only the newly registered controller's matching bindings.
+// 1. Buffers `input`, `change`, `keydown`, and non-submit `click` events on
+//    elements targeting not-yet-loaded lazy controllers and replays them
+//    directly against only the newly registered controller's matching bindings
+//    (preserving mouse/keyboard modifiers on synthetic MouseEvent/KeyboardEvent).
 // 2. Defers `<form>` submissions (and submitter `click` actions) while any
 //    lazy controller attached to or referenced by the form is still loading,
 //    replaying submitter click actions before re-submitting once ready.
@@ -24,6 +25,46 @@ const SUBMITTER_EVENTS = new Set([
   "change",
   "input",
 ]);
+const NAVIGATION_KEYS = new Set([
+  "ArrowDown",
+  "ArrowUp",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "Enter",
+  "Escape",
+]);
+const ARROW_OR_BOUNDARY_SCROLL_KEYS = new Set([
+  "ArrowDown",
+  "ArrowUp",
+  "Home",
+  "End",
+]);
+const NATIVE_CLICKABLE_SELECTOR = "button, a[href], summary";
+const INTERACTIVE_KEY_WIDGET_SELECTOR =
+  "button, [role='button'], [aria-haspopup], [role='combobox'], [role='listbox'], [role='option'], [role='tab'], [role='slider'], [role='separator']";
+const MAX_BUFFERED_EVENTS_PER_CONTROLLER = 50;
+const STIMULUS_KEY_FILTER_MAP = {
+  enter: "Enter",
+  tab: "Tab",
+  esc: "Escape",
+  space: " ",
+  up: "ArrowUp",
+  down: "ArrowDown",
+  left: "ArrowLeft",
+  right: "ArrowRight",
+  home: "Home",
+  end: "End",
+  page_up: "PageUp",
+  page_down: "PageDown",
+};
+const MODIFIER_FILTER_KEYS = {
+  alt: "altKey",
+  ctrl: "ctrlKey",
+  meta: "metaKey",
+  shift: "shiftKey",
+};
 
 let cachedImportmapScript = null;
 let cachedImportmapImports = {};
@@ -76,8 +117,46 @@ function defaultEventNameFor(element) {
   }
 }
 
-function normalizeEventName(eventPart) {
-  return eventPart.replace(ACTION_OPTION_PATTERN, "").split(".")[0];
+function parseEventPart(eventPart, element) {
+  if (!eventPart) {
+    return { eventName: defaultEventNameFor(element), keyFilter: null };
+  }
+  const stripped = eventPart.replace(ACTION_OPTION_PATTERN, "");
+  const dotIndex = stripped.indexOf(".");
+  if (dotIndex === -1) {
+    return { eventName: stripped, keyFilter: null };
+  }
+  return {
+    eventName: stripped.slice(0, dotIndex),
+    keyFilter: stripped.slice(dotIndex + 1) || null,
+  };
+}
+
+function matchesKeyFilter(keyFilter, event) {
+  if (!keyFilter) return true;
+  const parts = keyFilter.toLowerCase().split("+").filter(Boolean);
+  for (const part of parts) {
+    if (Object.hasOwn(MODIFIER_FILTER_KEYS, part)) {
+      if (!event[MODIFIER_FILTER_KEYS[part]]) return false;
+      continue;
+    }
+    const expectedKey = STIMULUS_KEY_FILTER_MAP[part];
+    if (expectedKey) {
+      if (event.key !== expectedKey) return false;
+    } else if ((event.key || "").toLowerCase() !== part) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function isEditableControl(element) {
+  return (
+    element instanceof HTMLInputElement ||
+    element instanceof HTMLTextAreaElement ||
+    element instanceof HTMLSelectElement ||
+    element.isContentEditable
+  );
 }
 
 function parseActionTokens(element) {
@@ -101,14 +180,13 @@ function parseActionTokens(element) {
     if (hashIndex <= 0) continue;
 
     const identifier = handlerPart.slice(0, hashIndex);
-    const methodName = handlerPart.slice(hashIndex + 1);
+    const rawMethodPart = handlerPart.slice(hashIndex + 1);
+    const methodName = rawMethodPart.replace(ACTION_OPTION_PATTERN, "");
     if (!methodName) continue;
 
-    const eventName = eventPart
-      ? normalizeEventName(eventPart)
-      : defaultEventNameFor(element);
-
-    actions.push({ eventName, identifier, methodName });
+    const prevent = /:prevent(?=$|:)/.test(token);
+    const { eventName, keyFilter } = parseEventPart(eventPart, element);
+    actions.push({ eventName, keyFilter, identifier, methodName, prevent });
   }
 
   return actions;
@@ -160,8 +238,23 @@ function restoreControlState(target, snapshot) {
   }
 }
 
-function createSyntheticEvent(type, target, currentTarget) {
-  const synthetic = new Event(type, { bubbles: false, cancelable: true });
+function createSyntheticEvent(type, target, currentTarget, eventInit = null) {
+  let synthetic;
+  if (type === "click") {
+    synthetic = new MouseEvent(type, {
+      bubbles: false,
+      cancelable: true,
+      ...(eventInit || {}),
+    });
+  } else if (type === "keydown") {
+    synthetic = new KeyboardEvent(type, {
+      bubbles: false,
+      cancelable: true,
+      ...(eventInit || {}),
+    });
+  } else {
+    synthetic = new Event(type, { bubbles: false, cancelable: true });
+  }
   Object.defineProperty(synthetic, "target", {
     value: target,
     enumerable: true,
@@ -200,6 +293,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
   const loadingPromises = new Map();
   const bufferedEvents = new Map();
   const pendingSubmits = new WeakSet();
+  const suppressedFormSubmits = new WeakSet();
 
   const isRegistered = (identifier) =>
     Boolean(application.router?.modulesByIdentifier?.has(identifier));
@@ -212,11 +306,41 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     return Object.hasOwn(imports, moduleNameFor(under, identifier));
   };
 
-  const enqueueBufferedEvent = (identifier, actionElement, target, type) => {
+  const enqueueBufferedEvent = (
+    identifier,
+    actionElement,
+    target,
+    type,
+    eventInit = null,
+  ) => {
     let queue = bufferedEvents.get(identifier);
     if (!queue) {
       queue = [];
       bufferedEvents.set(identifier, queue);
+    }
+
+    if (type === "keydown") {
+      if (eventInit?.repeat) {
+        const existingIndex = queue.findIndex(
+          (entry) =>
+            entry.actionElement === actionElement &&
+            entry.target === target &&
+            entry.type === "keydown" &&
+            entry.eventInit?.key === eventInit.key &&
+            entry.eventInit?.altKey === eventInit.altKey &&
+            entry.eventInit?.ctrlKey === eventInit.ctrlKey &&
+            entry.eventInit?.metaKey === eventInit.metaKey &&
+            entry.eventInit?.shiftKey === eventInit.shiftKey,
+        );
+        if (existingIndex !== -1) {
+          queue.splice(existingIndex, 1);
+        }
+      }
+      if (queue.length >= MAX_BUFFERED_EVENTS_PER_CONTROLLER) {
+        queue.shift();
+      }
+      queue.push({ actionElement, target, type, eventInit });
+      return;
     }
 
     const existingIndex = queue.findIndex(
@@ -228,10 +352,16 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     if (existingIndex !== -1) {
       queue.splice(existingIndex, 1);
     }
-    queue.push({ actionElement, target, type });
+    queue.push({ actionElement, target, type, eventInit });
   };
 
-  const invokeControllerBindings = (identifier, actionElement, target, type) => {
+  const invokeControllerBindings = (
+    identifier,
+    actionElement,
+    target,
+    type,
+    eventInit = null,
+  ) => {
     let prevented = false;
     const mod = application.router?.modulesByIdentifier?.get(identifier);
     if (mod && Array.isArray(mod.contexts)) {
@@ -248,7 +378,12 @@ export function lazyLoadControllersFrom(under, application, element = document) 
             action?.eventTarget === actionElement
           ) {
             invokedViaBindings = true;
-            const synthetic = createSyntheticEvent(type, target, actionElement);
+            const synthetic = createSyntheticEvent(
+              type,
+              target,
+              actionElement,
+              eventInit,
+            );
             binding.handleEvent(synthetic);
             if (synthetic.defaultPrevented) prevented = true;
           }
@@ -258,10 +393,14 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     }
 
     // Fallback using public Stimulus APIs if internal bindings are unavailable.
-    const matchingMethods = parseActionTokens(actionElement)
-      .filter((action) => action.identifier === identifier && action.eventName === type)
-      .map((action) => action.methodName);
-    if (matchingMethods.length === 0) return prevented;
+    const matchingActions = parseActionTokens(actionElement).filter(
+      (action) =>
+        action.identifier === identifier &&
+        action.eventName === type &&
+        (type !== "keydown" ||
+          matchesKeyFilter(action.keyFilter, eventInit || {})),
+    );
+    if (matchingActions.length === 0) return prevented;
 
     const params = parseActionParams(actionElement, identifier);
     for (let current = actionElement; current; current = current.parentElement) {
@@ -274,9 +413,15 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       );
       if (!controller) continue;
 
-      for (const methodName of matchingMethods) {
+      for (const { methodName, prevent } of matchingActions) {
         if (typeof controller[methodName] !== "function") continue;
-        const synthetic = createSyntheticEvent(type, target, actionElement);
+        const synthetic = createSyntheticEvent(
+          type,
+          target,
+          actionElement,
+          eventInit,
+        );
+        if (prevent) synthetic.preventDefault();
         Object.defineProperty(synthetic, "params", {
           value: params,
           enumerable: true,
@@ -301,9 +446,15 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       }
     }
 
+    const suppressedClicks = new WeakSet();
     let lastReplayedTarget = null;
-    for (const { actionElement, target, type } of entries) {
+    for (const { actionElement, target, type, eventInit } of entries) {
       if (!actionElement.isConnected || !target.isConnected) continue;
+
+      if (type === "click") {
+        const clickable = target.closest(NATIVE_CLICKABLE_SELECTOR);
+        if (clickable && suppressedClicks.has(clickable)) continue;
+      }
 
       // Restore a target's pre-replay live state only after another target's
       // handler has run, so peer-field replays (e.g. total -> per-share) cannot
@@ -314,7 +465,28 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       lastReplayedTarget = target;
 
       try {
-        invokeControllerBindings(identifier, actionElement, target, type);
+        const prevented = invokeControllerBindings(
+          identifier,
+          actionElement,
+          target,
+          type,
+          eventInit,
+        );
+        if (prevented && type === "keydown") {
+          if (eventInit?.key === "Enter" || eventInit?.key === " ") {
+            const clickable = target.closest(NATIVE_CLICKABLE_SELECTOR);
+            if (clickable) suppressedClicks.add(clickable);
+          }
+          if (eventInit?.key === "Enter") {
+            const ownerForm =
+              ("form" in target && target.form instanceof HTMLFormElement
+                ? target.form
+                : null) || target.closest("form");
+            if (ownerForm && pendingSubmits.has(ownerForm)) {
+              suppressedFormSubmits.add(ownerForm);
+            }
+          }
+        }
       } catch (error) {
         console.error(
           `Failed to replay buffered ${type} event for controller: ${identifier}`,
@@ -402,6 +574,76 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     }
   };
 
+  const bufferKeydownUntilReady = (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if (!(event.target instanceof Element)) return;
+    if (!isWithinScope(event.target)) return;
+
+    const editable = isEditableControl(event.target);
+    if (editable && !NAVIGATION_KEYS.has(event.key)) return;
+
+    const pendingKeyTargets = [];
+    for (let current = event.target; current; current = current.parentElement) {
+      if (!current.hasAttribute(ACTION_ATTR)) continue;
+
+      const matchedIdentifiers = new Set();
+      for (const { eventName, keyFilter, identifier } of parseActionTokens(
+        current,
+      )) {
+        if (eventName !== "keydown") continue;
+        if (!matchesKeyFilter(keyFilter, event)) continue;
+        if (matchedIdentifiers.has(identifier)) continue;
+        if (isRegistered(identifier) || !canLoadController(identifier)) continue;
+        if (!hasControllerAncestor(current, identifier)) continue;
+
+        matchedIdentifiers.add(identifier);
+        pendingKeyTargets.push({ actionElement: current, identifier });
+      }
+    }
+    if (pendingKeyTargets.length === 0) return;
+
+    // Prevent default page scrolling only when focus is directly on a matched
+    // keydown target or an interactive widget control (not arbitrary content
+    // wrapped by an ancestor listener like sortable-list), and leave Space on
+    // native <button>/<a href>/<summary> untouched so native activation stays intact.
+    if (!editable) {
+      const isNativeClickable = Boolean(
+        event.target.closest(NATIVE_CLICKABLE_SELECTOR),
+      );
+      const isDirectOrWidgetTarget =
+        pendingKeyTargets.some(({ actionElement }) => actionElement === event.target) ||
+        Boolean(event.target.closest(INTERACTIVE_KEY_WIDGET_SELECTOR));
+      if (
+        isDirectOrWidgetTarget &&
+        (ARROW_OR_BOUNDARY_SCROLL_KEYS.has(event.key) ||
+          (event.key === " " && !isNativeClickable))
+      ) {
+        event.preventDefault();
+      }
+    }
+
+    const keyEventInit = {
+      key: event.key,
+      code: event.code,
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      repeat: event.repeat,
+    };
+
+    for (const { actionElement, identifier } of pendingKeyTargets) {
+      loadController(identifier);
+      enqueueBufferedEvent(
+        identifier,
+        actionElement,
+        event.target,
+        "keydown",
+        keyEventInit,
+      );
+    }
+  };
+
   const collectPendingControllersForForm = (form, submitter) => {
     const candidates = new Set();
 
@@ -469,16 +711,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
   };
 
   const bufferClickUntilReady = (event) => {
-    if (event.defaultPrevented) return;
-    if (
-      event.button !== 0 ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
-      return;
-    }
+    if (event.defaultPrevented || event.button !== 0) return;
     if (!(event.target instanceof Element)) return;
     if (!isWithinScope(event.target)) return;
 
@@ -504,6 +737,15 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       return;
     }
 
+    const clickEventInit = {
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey,
+      button: event.button,
+      buttons: event.buttons,
+    };
+
     const isSubmitter =
       clickableControl instanceof HTMLButtonElement
         ? clickableControl.type === "submit" &&
@@ -522,6 +764,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       event.stopImmediatePropagation();
 
       if (pendingSubmits.has(form)) return;
+      suppressedFormSubmits.delete(form);
       pendingSubmits.add(form);
 
       const pendingIds = [
@@ -533,8 +776,10 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
       Promise.all(pendingIds.map((identifier) => loadController(identifier))).then(
         (results) => {
+          const wasSuppressed = suppressedFormSubmits.delete(form);
           pendingSubmits.delete(form);
           if (
+            wasSuppressed ||
             !results.every(Boolean) ||
             !form.isConnected ||
             !clickableControl.isConnected ||
@@ -546,14 +791,18 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
           let prevented = false;
           for (const { actionElement, identifier } of pendingClickTargets) {
-            if (!actionElement.isConnected || !clickTarget.isConnected) continue;
+            if (!actionElement.isConnected) continue;
+            const replayTarget = clickTarget.isConnected
+              ? clickTarget
+              : actionElement;
             try {
               if (
                 invokeControllerBindings(
                   identifier,
                   actionElement,
-                  clickTarget,
+                  replayTarget,
                   "click",
+                  clickEventInit,
                 )
               ) {
                 prevented = true;
@@ -567,7 +816,13 @@ export function lazyLoadControllersFrom(under, application, element = document) 
             }
           }
 
-          if (prevented || !form.isConnected || clickableControl.disabled) {
+          if (
+            prevented ||
+            !form.isConnected ||
+            !clickableControl.isConnected ||
+            clickableControl.form !== form ||
+            clickableControl.disabled
+          ) {
             return;
           }
           form.requestSubmit(clickableControl);
@@ -576,12 +831,19 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       return;
     }
 
-    // Leave real link navigation untouched; buffer safe non-submit button/control clicks.
+    // Leave real link navigation (including Cmd/Ctrl/Shift/Alt-click) untouched;
+    // buffer non-submit button/control clicks with modifier state preserved.
     if (clickableControl instanceof HTMLAnchorElement) return;
 
     for (const { actionElement, identifier } of pendingClickTargets) {
       loadController(identifier);
-      enqueueBufferedEvent(identifier, actionElement, event.target, "click");
+      enqueueBufferedEvent(
+        identifier,
+        actionElement,
+        event.target,
+        "click",
+        clickEventInit,
+      );
     }
   };
 
@@ -597,13 +859,15 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     event.stopImmediatePropagation();
 
     if (pendingSubmits.has(form)) return;
+    suppressedFormSubmits.delete(form);
     pendingSubmits.add(form);
 
     const submitter = event.submitter;
     Promise.all(pendingIds.map((identifier) => loadController(identifier))).then(
       (results) => {
+        const wasSuppressed = suppressedFormSubmits.delete(form);
         pendingSubmits.delete(form);
-        if (!results.every(Boolean) || !form.isConnected) return;
+        if (wasSuppressed || !results.every(Boolean) || !form.isConnected) return;
 
         if (submitter) {
           if (
@@ -623,6 +887,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
   window.addEventListener("input", bufferFormControlEvent, { capture: true });
   window.addEventListener("change", bufferFormControlEvent, { capture: true });
+  window.addEventListener("keydown", bufferKeydownUntilReady, { capture: true });
   window.addEventListener("click", bufferClickUntilReady, { capture: true });
   window.addEventListener("submit", deferSubmitUntilReady, { capture: true });
 
@@ -640,6 +905,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
   observer.disconnect = () => {
     window.removeEventListener("input", bufferFormControlEvent, { capture: true });
     window.removeEventListener("change", bufferFormControlEvent, { capture: true });
+    window.removeEventListener("keydown", bufferKeydownUntilReady, { capture: true });
     window.removeEventListener("click", bufferClickUntilReady, { capture: true });
     window.removeEventListener("submit", deferSubmitUntilReady, { capture: true });
     bufferedEvents.clear();

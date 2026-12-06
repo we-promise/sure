@@ -26,9 +26,12 @@ class ImportmapPreloadTest < ActionDispatch::IntegrationTest
       controllers/hw_combobox_controller
       controllers/auto_submit_form_controller
       controllers/category_suggestion_controller
+      controllers/clickable_row_controller
+      controllers/clipboard_controller
       controllers/confirm_dialog_controller
       controllers/drag_and_drop_import_controller
       controllers/money_field_controller
+      controllers/select_controller
       services/currencies_service
       utils/evaluate_amount_expression
       utils/lazy_load_controllers

@@ -357,25 +357,34 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
     assert_equal "30.00", result["perShare"]
   end
 
-  test "lazy loader replays initial click on DS::Select button once select controller registers" do
+  test "privileged and keyboard-critical primitives (select, clipboard, clickable-row) register eagerly" do
     visit root_path
 
-    result = page.evaluate_async_script(<<~JS)
-      const done = arguments[arguments.length - 1];
-      if (window.Stimulus.router.modulesByIdentifier.has("select")) {
-        done({ skipped: true });
-        return;
-      }
+    result = page.evaluate_script(<<~JS)
+      (() => {
+        const modules = window.Stimulus.router.modulesByIdentifier;
+        return {
+          select: modules.has("select"),
+          clipboard: modules.has("clipboard"),
+          clickableRow: modules.has("clickable-row")
+        };
+      })()
+    JS
 
+    assert result["select"], "Expected select controller to be eagerly registered"
+    assert result["clipboard"], "Expected clipboard controller to be eagerly registered"
+    assert result["clickableRow"], "Expected clickable-row controller to be eagerly registered"
+
+    # Verify DS::Select handles ArrowDown immediately upon mounting.
+    keyboard_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
       const wrapper = document.createElement("div");
       wrapper.setAttribute("data-controller", "select");
       wrapper.innerHTML = `
         <button type="button"
                 data-select-target="button"
                 data-action="click->select#toggle"
-                aria-expanded="false">
-          <span>Choose</span>
-        </button>
+                aria-expanded="false">Choose</button>
         <div class="hidden opacity-0" data-select-target="menu">
           <div role="listbox" data-select-target="content">
             <div role="option" data-select-target="option" data-value="a">A</div>
@@ -384,28 +393,63 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
       `;
       document.body.appendChild(wrapper);
 
-      const triggerSpan = wrapper.querySelector("button span");
-      triggerSpan.click();
+      requestAnimationFrame(() => {
+        const button = wrapper.querySelector("[data-select-target='button']");
+        button.focus();
+        button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+        const menu = wrapper.querySelector("[data-select-target='menu']");
+        done({
+          expanded: button.getAttribute("aria-expanded"),
+          menuVisible: !menu.classList.contains("hidden")
+        });
+      });
+    JS
+
+    assert_equal "true", keyboard_result["expanded"]
+    assert keyboard_result["menuVisible"]
+  end
+
+  test "lazy loader replays initial click and ArrowDown keydown on DS::TagSelect once tag-select registers" do
+    # 1. Non-submit button click before tag-select registers
+    visit root_path
+    click_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("tag-select")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-controller", "tag-select");
+      wrapper.setAttribute("data-action", "keydown->tag-select#handleKeydown");
+      wrapper.innerHTML = `
+        <button type="button" data-tag-select-target="button" data-action="click->tag-select#toggle" aria-expanded="false">
+          <span data-tag-select-target="selectionContainer" data-placeholder="None">None</span>
+        </button>
+        <div data-tag-select-hidden-inputs></div>
+        <div class="hidden" data-tag-select-target="menu">
+          <input type="search" data-tag-select-target="search">
+          <div role="option" data-tag-select-target="option" data-tag-id="1" data-tag-name="Work" aria-selected="false">Work</div>
+        </div>
+      `;
+      document.body.appendChild(wrapper);
+
+      wrapper.querySelector("button span").click();
 
       const deadline = Date.now() + 5000;
       const poll = () => {
-        const button = wrapper.querySelector("[data-select-target='button']");
-        const menu = wrapper.querySelector("[data-select-target='menu']");
+        const button = wrapper.querySelector("[data-tag-select-target='button']");
+        const menu = wrapper.querySelector("[data-tag-select-target='menu']");
         if (
-          window.Stimulus.router.modulesByIdentifier.has("select") &&
+          window.Stimulus.router.modulesByIdentifier.has("tag-select") &&
           button.getAttribute("aria-expanded") === "true" &&
           !menu.classList.contains("hidden")
         ) {
-          done({
-            skipped: false,
-            registered: true,
-            expanded: button.getAttribute("aria-expanded"),
-            menuVisible: !menu.classList.contains("hidden")
-          });
+          done({ skipped: false, registered: true, expanded: button.getAttribute("aria-expanded"), menuVisible: true });
         } else if (Date.now() > deadline) {
           done({
             skipped: false,
-            registered: window.Stimulus.router.modulesByIdentifier.has("select"),
+            registered: window.Stimulus.router.modulesByIdentifier.has("tag-select"),
             expanded: button.getAttribute("aria-expanded"),
             menuVisible: !menu.classList.contains("hidden")
           });
@@ -416,10 +460,379 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
       poll();
     JS
 
-    assert_not result["skipped"], "Expected select to start unloaded on root_path"
+    assert_not click_result["skipped"], "Expected tag-select to start unloaded on root_path"
+    assert click_result["registered"]
+    assert_equal "true", click_result["expanded"]
+    assert click_result["menuVisible"]
+
+    # 2. ArrowDown keydown before tag-select registers
+    visit root_path
+    key_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("tag-select")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-controller", "tag-select");
+      wrapper.setAttribute("data-action", "keydown->tag-select#handleKeydown");
+      wrapper.innerHTML = `
+        <button type="button" data-tag-select-target="button" data-action="click->tag-select#toggle" aria-expanded="false">
+          <span data-tag-select-target="selectionContainer" data-placeholder="None">None</span>
+        </button>
+        <div data-tag-select-hidden-inputs></div>
+        <div class="hidden" data-tag-select-target="menu">
+          <input type="search" data-tag-select-target="search">
+          <div role="option" data-tag-select-target="option" data-tag-id="1" data-tag-name="Work" aria-selected="false">Work</div>
+        </div>
+      `;
+      document.body.appendChild(wrapper);
+
+      const button = wrapper.querySelector("[data-tag-select-target='button']");
+      button.focus();
+      const keyEvent = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+      button.dispatchEvent(keyEvent);
+
+      const deadline = Date.now() + 5000;
+      const poll = () => {
+        const menu = wrapper.querySelector("[data-tag-select-target='menu']");
+        if (
+          window.Stimulus.router.modulesByIdentifier.has("tag-select") &&
+          button.getAttribute("aria-expanded") === "true" &&
+          !menu.classList.contains("hidden")
+        ) {
+          done({
+            skipped: false,
+            registered: true,
+            scrollPrevented: keyEvent.defaultPrevented,
+            expanded: button.getAttribute("aria-expanded"),
+            menuVisible: true
+          });
+        } else if (Date.now() > deadline) {
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("tag-select"),
+            scrollPrevented: keyEvent.defaultPrevented,
+            expanded: button.getAttribute("aria-expanded"),
+            menuVisible: !menu.classList.contains("hidden")
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not key_result["skipped"], "Expected tag-select to start unloaded on root_path"
+    assert key_result["registered"]
+    assert key_result["scrollPrevented"]
+    assert_equal "true", key_result["expanded"]
+    assert key_result["menuVisible"]
+  end
+
+  test "lazy loader preserves Alt-click modifier on admin-invitation-delete submitter" do
+    visit root_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("admin-invitation-delete")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const container = document.createElement("div");
+      container.setAttribute("data-controller", "admin-invitation-delete");
+      container.setAttribute("data-admin-invitation-delete-delete-all-label-value", "Deleting all...");
+      container.innerHTML = `
+        <form id="single-delete-form">
+          <button type="submit"
+                  data-admin-invitation-delete-target="button"
+                  data-action="click->admin-invitation-delete#handleClick">Delete</button>
+        </form>
+        <form id="destroy-all-form" data-admin-invitation-delete-target="destroyAllForm"></form>
+      `;
+
+      const singleForm = container.querySelector("#single-delete-form");
+      const destroyAllForm = container.querySelector("#destroy-all-form");
+      let singleSubmits = 0;
+      let destroyAllSubmits = 0;
+
+      const onSubmit = (e) => {
+        if (e.target === singleForm) {
+          e.preventDefault();
+          singleSubmits += 1;
+        } else if (e.target === destroyAllForm) {
+          e.preventDefault();
+          destroyAllSubmits += 1;
+          setTimeout(() => {
+            document.removeEventListener("submit", onSubmit);
+            done({
+              skipped: false,
+              registered: window.Stimulus.router.modulesByIdentifier.has("admin-invitation-delete"),
+              singleSubmits,
+              destroyAllSubmits,
+              buttonText: container.querySelector("button").textContent
+            });
+          }, 50);
+        }
+      };
+      document.addEventListener("submit", onSubmit);
+      document.body.appendChild(container);
+
+      const button = container.querySelector("button");
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, altKey: true }));
+
+      setTimeout(() => {
+        document.removeEventListener("submit", onSubmit);
+        done({
+          skipped: false,
+          registered: window.Stimulus.router.modulesByIdentifier.has("admin-invitation-delete"),
+          singleSubmits,
+          destroyAllSubmits,
+          buttonText: button.textContent
+        });
+      }, 5000);
+    JS
+
+    assert_not result["skipped"], "Expected admin-invitation-delete to start unloaded on root_path"
     assert result["registered"]
-    assert_equal "true", result["expanded"]
-    assert result["menuVisible"]
+    assert_equal 0, result["singleSubmits"]
+    assert_equal 1, result["destroyAllSubmits"]
+    assert_equal "Deleting all...", result["buttonText"]
+  end
+
+  test "lazy loader does not double-fire click after prevented Enter keydown on native button" do
+    visit transactions_categorize_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("dashboard-section")) {
+        done({ skipped: true });
+        return;
+      }
+
+      let injectedCsrfMeta = null;
+      if (!document.querySelector('meta[name="csrf-token"]')) {
+        injectedCsrfMeta = document.createElement("meta");
+        injectedCsrfMeta.name = "csrf-token";
+        injectedCsrfMeta.content = "test-csrf-token";
+        document.head.appendChild(injectedCsrfMeta);
+      }
+
+      const originalFetch = window.fetch;
+      let patchCalls = 0;
+      window.fetch = (...args) => {
+        if (String(args[0]).includes("/dashboard/preferences")) {
+          patchCalls += 1;
+          return Promise.resolve(new Response("{}", { status: 200 }));
+        }
+        return originalFetch.apply(window, args);
+      };
+
+      const cleanup = () => {
+        window.fetch = originalFetch;
+        if (injectedCsrfMeta) injectedCsrfMeta.remove();
+      };
+
+      const section = document.createElement("div");
+      section.setAttribute("data-controller", "dashboard-section");
+      section.setAttribute("data-dashboard-section-section-key-value", "net_worth");
+      section.setAttribute("data-dashboard-section-collapsed-value", "false");
+      section.innerHTML = `
+        <button type="button"
+                aria-expanded="true"
+                data-dashboard-section-target="button"
+                data-action="click->dashboard-section#toggle keydown->dashboard-section#handleToggleKeydown">
+          Toggle
+          <span data-dashboard-section-target="chevron"></span>
+        </button>
+        <div data-dashboard-section-target="content">Body</div>
+      `;
+      document.body.appendChild(section);
+
+      const button = section.querySelector("button");
+      button.focus();
+      button.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        if (window.Stimulus.router.modulesByIdentifier.has("dashboard-section") && patchCalls > 0) {
+          setTimeout(() => {
+            cleanup();
+            done({
+              skipped: false,
+              registered: true,
+              patchCalls,
+              expanded: button.getAttribute("aria-expanded"),
+              contentHidden: section.querySelector("[data-dashboard-section-target='content']").classList.contains("hidden")
+            });
+          }, 100);
+        } else if (Date.now() > deadline) {
+          cleanup();
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("dashboard-section"),
+            patchCalls,
+            expanded: button.getAttribute("aria-expanded"),
+            contentHidden: section.querySelector("[data-dashboard-section-target='content']").classList.contains("hidden")
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not result["skipped"], "Expected dashboard-section to start unloaded on transactions_categorize_path"
+    assert result["registered"]
+    assert_equal 1, result["patchCalls"], "Expected single toggle, not keydown + click double-fire"
+    assert_equal "false", result["expanded"]
+    assert result["contentHidden"]
+  end
+
+  test "lazy loader honors preventDefault from buffered keydown.enter inside form and respects keydown.escape filter" do
+    # 1. keydown.enter->rules-filter#ignoreEnter prevents deferred form submission
+    visit root_path
+    enter_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("rules-filter")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const form = document.createElement("form");
+      form.setAttribute("data-controller", "rules-filter");
+      form.innerHTML = `
+        <input type="text" name="q" value="coffee" data-rules-filter-target="input" data-action="keydown.enter->rules-filter#ignoreEnter">
+        <div class="hidden" data-rules-filter-target="empty"></div>
+        <div class="hidden" data-rules-filter-target="dragHint"></div>
+        <button type="button" class="hidden" data-rules-filter-target="reset"></button>
+        <div class="hidden" data-rules-filter-target="badges"></div>
+        <button type="submit">Search</button>
+      `;
+
+      let submitCount = 0;
+      const onSubmit = (e) => {
+        if (e.target !== form) return;
+        e.preventDefault();
+        submitCount += 1;
+      };
+      document.addEventListener("submit", onSubmit);
+      document.body.appendChild(form);
+
+      const input = form.querySelector("input");
+      input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      form.dispatchEvent(new SubmitEvent("submit", { bubbles: true, cancelable: true }));
+
+      const deadline = Date.now() + 5000;
+      const poll = () => {
+        if (window.Stimulus.router.modulesByIdentifier.has("rules-filter")) {
+          setTimeout(() => {
+            document.removeEventListener("submit", onSubmit);
+            done({ skipped: false, registered: true, submitCount });
+          }, 150);
+        } else if (Date.now() > deadline) {
+          document.removeEventListener("submit", onSubmit);
+          done({ skipped: false, registered: false, submitCount });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not enter_result["skipped"], "Expected rules-filter to start unloaded on root_path"
+    assert enter_result["registered"]
+    assert_equal 0, enter_result["submitCount"], "Expected prevented keydown.enter to suppress deferred submit"
+
+    # 2. keydown.escape filter must NOT match unrelated keys like ArrowDown
+    visit root_path
+    escape_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("categorize")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.innerHTML = `
+        <div data-controller="categorize">
+          <input type="text" data-action="keydown.escape->categorize#cancelFilterEdit">
+        </div>
+      `;
+      // Attach after removing data-controller from an inactive clone? No, keep lazy target unloaded by
+      // dispatching ArrowDown on an element whose action ONLY matches keydown.escape and ensuring no
+      // premature scroll preventDefault or false filter match happens.
+      const nonEditable = document.createElement("div");
+      nonEditable.setAttribute("tabindex", "0");
+      nonEditable.setAttribute("data-action", "keydown.escape->categorize#cancelFilterEdit");
+      wrapper.firstElementChild.appendChild(nonEditable);
+      document.body.appendChild(wrapper);
+
+      const arrowEvent = new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true });
+      nonEditable.dispatchEvent(arrowEvent);
+
+      done({
+        skipped: false,
+        arrowPrevented: arrowEvent.defaultPrevented
+      });
+    JS
+
+    assert_not escape_result["skipped"]
+    assert_not escape_result["arrowPrevented"], "Expected keydown.escape filter not to match ArrowDown"
+  end
+
+  test "lazy loader replays pre-connect pagination per_page change via selectable-link" do
+    visit root_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("selectable-link")) {
+        done({ skipped: true });
+        return;
+      }
+
+      let visitedUrl = null;
+      const onBeforeVisit = (e) => {
+        e.preventDefault();
+        visitedUrl = e.detail.url;
+      };
+      document.addEventListener("turbo:before-visit", onBeforeVisit);
+
+      const select = document.createElement("select");
+      select.name = "per_page";
+      select.setAttribute("data-controller", "selectable-link");
+      select.setAttribute("data-action", "change->selectable-link#handleChange");
+      select.innerHTML = `<option value="10" selected>10</option><option value="50">50</option>`;
+      document.body.appendChild(select);
+
+      select.value = "50";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const deadline = Date.now() + 5000;
+      const poll = () => {
+        if (window.Stimulus.router.modulesByIdentifier.has("selectable-link") && visitedUrl) {
+          document.removeEventListener("turbo:before-visit", onBeforeVisit);
+          done({ skipped: false, registered: true, visitedUrl });
+        } else if (Date.now() > deadline) {
+          document.removeEventListener("turbo:before-visit", onBeforeVisit);
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("selectable-link"),
+            visitedUrl
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not result["skipped"], "Expected selectable-link to start unloaded on root_path"
+    assert result["registered"]
+    assert_includes result["visitedUrl"].to_s, "per_page=50"
   end
 
   test "lazy loader replays submitter click action before submitting external form and honors preventDefault" do

@@ -3,11 +3,21 @@ import { Controller } from "@hotwired/stimulus";
 // Connects to data-controller="selectable-link"
 export default class extends Controller {
   connect() {
-    this.element.addEventListener("change", this.handleChange.bind(this));
+    // Only attach an imperative fallback listener when markup omitted a
+    // declarative Stimulus action, avoiding double-firing while preserving
+    // pre-connect event buffering on declarative callers like pagination.
+    const actionAttr = this.element.getAttribute("data-action") || "";
+    if (!/\bselectable-link#handleChange\b/.test(actionAttr)) {
+      this.boundHandleChange = this.handleChange.bind(this);
+      this.element.addEventListener("change", this.boundHandleChange);
+    }
   }
 
   disconnect() {
-    this.element.removeEventListener("change", this.handleChange.bind(this));
+    if (this.boundHandleChange) {
+      this.element.removeEventListener("change", this.boundHandleChange);
+      this.boundHandleChange = null;
+    }
   }
 
   handleChange(event) {
