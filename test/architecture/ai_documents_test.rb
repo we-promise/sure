@@ -16,7 +16,7 @@ class AiDocumentsTest < ActiveSupport::TestCase
   test "a vault upload is indexed only with embed available and the uploader's switch on" do
     [ [ true, true, 1 ], [ false, true, 0 ], [ true, false, 0 ] ].each do |switch, embed, expected|
       clear_enqueued_jobs
-      @user.stubs(:ai_enabled?).returns(switch)
+      @user.ai_enabled = switch
       embed ? use_ai_routes : use_ai_routes(embed: [])
 
       statement(@family, uploader: @user).save!

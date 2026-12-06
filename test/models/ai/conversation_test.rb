@@ -403,6 +403,26 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ [ "user", "What's my net worth?" ] ], body["messages"].map { [ _1["role"], _1["content"] ] }
   end
 
+  test "a chat that moves to an external assistant sends it none of Sure's earlier tool calls" do
+    stub_replies tool_call(:get_accounts), "You have no accounts yet."
+    Ai::Conversation.new(@chat).respond
+    RubyLLM::TestHelper::Script.clear
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    sent = nil
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent = JSON.parse(request.body)
+      { status: 200, headers: { "Content-Type" => "text/event-stream" },
+        body: "data: #{{ choices: [ { index: 0, delta: { content: "Still none." }, finish_reason: "stop" } ] }.to_json}\n\ndata: [DONE]\n\n" }
+    end
+
+    @chat.ask_assistant_later("And now?")
+    Ai::Conversation.new(Chat.find(@chat.id)).respond
+
+    assert_equal [ [ "user", "What's my net worth?" ], [ "assistant", "You have no accounts yet." ], [ "user", "And now?" ] ],
+                 sent["messages"].map { [ _1["role"], _1["content"] ] }
+  end
+
   test "an external assistant's turn has at least its endpoint's timeout, for a slow first run" do
     @chat.user.family.update!(assistant_type: "external")
     use_ai_routes(chat: %w[agent/openclaw/main])

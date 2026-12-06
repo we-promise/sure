@@ -552,7 +552,7 @@ EXTERNAL_ASSISTANT_ALLOWED_EMAILS=user@example.com  # Optional, comma-separated 
 
 When environment variables are set, the corresponding UI fields are disabled (env takes precedence).
 
-Each Sure chat is its own session on the agent (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits up to 15 minutes. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
+Each Sure chat is its own session on the agent (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits at least 15 minutes, or `AI_RESPONSE_TIMEOUT` if that is longer. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
 
 ### MCP Callback Endpoint
 

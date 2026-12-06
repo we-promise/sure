@@ -46,4 +46,15 @@ class MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to chat_url(@chat)
     assert_equal I18n.t("ai.availability.user_disabled.member", feature: "Chat"), flash[:alert]
   end
+
+  test "a message sent from the chat sidebar while chat is unavailable gets the reason as a notification" do
+    use_ai_routes(chat: [])
+
+    assert_no_difference("Message.count") do
+      post chat_messages_url(@chat), params: { message: { content: "Hello" } }, as: :turbo_stream
+    end
+
+    assert_response :forbidden
+    assert_select "turbo-stream[action=append][target=notification-tray]"
+  end
 end
