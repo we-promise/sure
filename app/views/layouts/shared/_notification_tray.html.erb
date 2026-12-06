@@ -27,6 +27,12 @@
   <%= render "shared/notifications/alert", message: t(".download_failed") %>
 </template>
 
+<%# resume_refresh_controller.js puts this in the sync toast's slot when the
+    installed app comes back after a long absence. It refreshes only on a tap. %>
+<template id="resume-refresh-toast">
+  <%= render "shared/notifications/sync_toast", message: t(".page_out_of_date"), auto_refresh: false, id: nil %>
+</template>
+
 <%# sortable_list_controller.js clones this when a new order cannot reach
     the server and the list goes back to the saved one, and reads the message
     for #aria-announcer. %>
