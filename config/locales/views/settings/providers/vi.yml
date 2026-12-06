@@ -174,8 +174,6 @@ vi:
         api_key_label: "Khóa API"
         api_key_placeholder_new: "Dán khóa API tại đây"
         api_key_placeholder_update: "Nhập khóa API mới để cập nhật"
-        base_url_label: "URL cơ sở (Tùy chọn)"
-        base_url_placeholder: "https://lunchflow.app/api/v1 (mặc định)"
         save_and_connect: "Lưu và kết nối"
         update_connection: "Cập nhật kết nối"
       simplefin_panel:

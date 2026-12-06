@@ -36,6 +36,9 @@ class Trade < ApplicationRecord
   # same ownership-preserving rule.
   TRANSFER_LABEL = "Transfer".freeze
 
+  # The activity badge's "None" sends an empty string.
+  normalizes :investment_activity_label, with: ->(label) { label.presence }
+
   validates :qty, presence: true
   validates :price, :currency, presence: true
   validates :investment_activity_label, inclusion: { in: ACTIVITY_LABELS }, allow_nil: true

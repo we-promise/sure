@@ -27,6 +27,15 @@ id:
         empty_state_primary: Tidak ada kategori atau tag yang ditemukan dalam file QIF ini.
         empty_state_secondary: Semua transaksi akan diimpor tanpa kategori atau tag.
         submit: Lanjutkan ke peninjauan
+        selection_list_changed_title: "Kategori dan tag telah berubah"
+        selection_list_changed_description: "Dengan format tanggal baru, file berisi kategori atau tag yang berbeda. Tinjau pilihan di bawah ini; semua entri dipilih kembali."
+        unknown_account_type_name: "“%{type}”"
+        unknown_account_type_title:
+          one: "Jenis rekening tidak dikenal"
+          other: "Jenis rekening tidak dikenal"
+        unknown_account_type_description:
+          one: "File QIF ini berisi jenis rekening %{types}, yang tidak dikenali oleh %{product_name}. Transaksinya akan diimpor seperti rekening bank."
+          other: "File QIF ini berisi jenis rekening %{types}, yang tidak dikenali oleh %{product_name}. Transaksinya akan diimpor seperti rekening bank."
     cleans:
       show:
         not_configured: "Harap konfigurasikan impor Anda sebelum melanjutkan."
@@ -284,6 +293,8 @@ id:
         upload_button: Unggah NDJSON
         hint_html: Unggah file <strong>all.ndjson</strong> dari ZIP ekspor data Anda
         ndjson_invalid: Harus berupa NDJSON yang valid dengan setidaknya satu catatan
+      sample_csv:
+        unavailable: "Contoh CSV tidak tersedia untuk jenis impor ini."
   imports:
     configuration_locked: "Data impor ini sudah berada di Sure, sehingga file dan pilihannya tidak dapat diubah. Coba lagi untuk menyelesaikannya, atau hapus untuk memulai ulang."
     mapping_labels:
@@ -605,7 +616,6 @@ id:
       processing_failed_with_message: "%{message}"
       processing_failed_generic: "Pemrosesan gagal: %{error}"
       errors:
-        provider_not_configured: Penyedia AI belum dikonfigurasi
         provider_no_pdf_support: Penyedia AI tidak mendukung pemrosesan PDF
       ready_for_review_title: Siap Ditinjau
       ready_for_review_description:

@@ -49,6 +49,20 @@ zh-CN:
         other_placeholder: 其他工具（可选）
         hint: 可多选。这有助于我们为您推荐起点，并不代表支持从这些工具导入。
         tools:
+          actual_budget: Actual Budget
+          banktivity: Banktivity
+          copilot_money: Copilot Money
+          firefly_iii: Firefly III
+          gnucash: GnuCash
+          lunch_money: Lunch Money
+          maybe: Maybe
+          monarch_money: Monarch Money
+          money_manager_ex: Money Manager Ex
+          moneywiz: MoneyWiz
+          pocketsmith: PocketSmith
+          quicken_classic: Quicken Classic
+          quicken_simplifi: Quicken Simplifi
+          ynab: YNAB
           nothing_yet: 还没用过
           other: 其他
       ai:

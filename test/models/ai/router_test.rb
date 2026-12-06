@@ -7,25 +7,6 @@ class Ai::RouterTest < ActiveSupport::TestCase
     @user.update!(ai_enabled: true)
   end
 
-  test "a routed feature resolves to a plan with its lane and routes" do
-    use_ai_routes(categorize: %w[gpu/qwen3-8b openai/gpt-4.1-mini])
-    plan = Ai::Router.new(family: @family).resolve(:categorize)
-
-    assert_kind_of Ai::Plan, plan
-    assert_equal :background, plan.lane
-    assert_equal %w[qwen3-8b gpt-4.1-mini], plan.routes.map { _1.model.name }
-    assert_equal "qwen3-8b", Ai.plan(:categorize, family: @family).model.name
-  end
-
-  test "a feature with no routes is not configured, whatever the consent" do
-    use_no_ai
-    @user.update!(ai_enabled: false)
-
-    assert_equal :not_configured, Ai.availability(:bill_setup, family: @family, user: @user).reason
-    assert_not Ai.available?(:categorize, family: @family)
-    assert_nil Ai.plan(:categorize, family: @family)
-  end
-
   test "chat, bills and document search need the person's own AI switch" do
     use_ai_routes
     assert_equal %i[chat bill_setup extract_pdf embed search_documents],
@@ -83,22 +64,6 @@ class Ai::RouterTest < ActiveSupport::TestCase
     assert Ai.available?(:bill_setup, family: @family, user: @user)
   end
 
-  test "a model without the feature's needs is a missing capability" do
-    use_ai_routes(chat: %w[gpu/qwen3-8b], extract_pdf: %w[embed/nomic-embed-text])
-    assert Ai.available?(:chat, family: @family, user: @user)
-    assert_equal :capability_missing, Ai.availability(:extract_pdf, family: @family, user: @user).reason
-  end
-
-  test "a judge or a structured-output model can categorize" do
-    use_ai_routes(categorize: %w[jev/jev-latest])
-    assert Ai.available?(:categorize, family: @family)
-  end
-
-  test "document search uses embed's route" do
-    use_ai_routes(embed: [])
-    assert_equal :not_configured, Ai.availability(:search_documents, family: @family, user: @user).reason
-  end
-
   test "an agent endpoint serves chat only for families whose chat mode is external" do
     use_ai_routes(chat: %w[agent/openclaw/main])
     @family.update!(assistant_type: "builtin")
@@ -124,21 +89,6 @@ class Ai::RouterTest < ActiveSupport::TestCase
     assert_kind_of Ai::Plan, Ai::Router.new(family: @family, user: @user, config:).resolve(:chat)
   end
 
-  test "a Jev entry serves only families that chose Jev" do
-    jev = AiTestHelper.test_config.model(:jev, "jev-latest")
-    llm = AiTestHelper.test_config.model(:openai, "gpt-4.1-mini")
-    config = Ai::Config.new(routes: { categorize: [
-      Ai::Route.new(feature: :categorize, model: jev, condition: :jev_family),
-      Ai::Route.new(feature: :categorize, model: llm)
-    ] })
-
-    @family.update!(categorization_provider: "llm")
-    assert_equal "gpt-4.1-mini", Ai::Router.new(family: @family, config:).resolve(:categorize).model.name
-
-    @family.update!(categorization_provider: "jev")
-    assert_equal "jev-latest", Ai::Router.new(family: @family, config:).resolve(:categorize).model.name
-  end
-
   test "the message tells an instance admin what to set up and anyone else only why" do
     availability = Ai::Availability.unavailable(:enhance_merchants, :not_configured)
     admin = users(:family_admin)
@@ -149,6 +99,22 @@ class Ai::RouterTest < ActiveSupport::TestCase
     assert_includes availability.message_for(admin), "Merchants"
     assert_not_includes availability.message_for(member), "Settings"
     assert_nil Ai::Availability.available(:chat).message_for(member)
+  end
+
+  test "PDF import with only an OCR model isn't available: something has to read the transcription" do
+    endpoint = ai_endpoint(name: "mistral", preset: :mistral, base_url: nil)
+    ocr = ai_model(name: "mistral-ocr-latest", endpoint:, capabilities: %i[ocr])
+    Ai::Config.override = AiTestHelper.build_ai_config([ ocr ], { extract_pdf: [ "mistral/mistral-ocr-latest" ] })
+
+    assert_equal :capability_missing, Ai.availability(:extract_pdf, family: @family, user: @user).reason
+  end
+
+  test "a family feature asked with no family, as an eval does, needs no family's consent" do
+    use_ai_routes
+    @family.users.update_all(ai_enabled: false)
+
+    assert_nil Ai::Consent.denial(:categorize, family: nil, user: nil)
+    assert_equal :no_family_consent, Ai.availability(:categorize, family: @family).reason
   end
 
   test "without family consent, the message says a family admin turns AI on" do

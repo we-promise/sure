@@ -179,8 +179,6 @@ zh-TW:
         api_key_label: API 金鑰
         api_key_placeholder_new: 在此貼上 API 金鑰
         api_key_placeholder_update: 輸入新的 API 金鑰以更新
-        base_url_label: Base URL（選填）
-        base_url_placeholder: https://lunchflow.app/api/v1（預設）
         save_and_connect: 儲存並連線
         update_connection: 更新連線
       akahu_panel:

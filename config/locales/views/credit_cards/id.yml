@@ -57,12 +57,8 @@ id:
         estimated_interest_label: Estimasi bunga
         monthly_rate_label: Suku bunga bulanan
         per_month: "%{amount}/bulan"
-        closes_on: "Tagihan berikutnya ditutup pada %{date}"
         credit_toward_next: Kredit menuju tagihan berikutnya
-        due_on: "Jatuh tempo pada %{date}"
         edit_card_details: Edit detail kartu
-        payments_credits: Pembayaran/Kredit
-        remaining_due: "Sisa tagihan %{amount}"
         scheduled_payment: "Pembayaran terjadwal %{amount} pada %{date}"
         since_last_statement: Sejak Tagihan Terakhir
         statement_balance: Saldo Tagihan
@@ -77,6 +73,19 @@ id:
           data ini untuk Anda.
         no_cycle_title: Belum ada siklus tagihan yang diatur
         unknown: Tidak diketahui
+        balance_updates: "Pembaruan saldo"
+        closes_on_days:
+          zero: "Tagihan ditutup %{date} (hari ini)"
+          one: "Tagihan ditutup %{date} (1 hari)"
+          other: "Tagihan ditutup %{date} (%{count} hari)"
+        due_overdue_days:
+          one: "Jatuh tempo %{date} (lewat jatuh tempo 1 hari)"
+          other: "Jatuh tempo %{date} (lewat jatuh tempo %{count} hari)"
+        due_on_days:
+          zero: "Jatuh tempo %{date} (hari ini)"
+          one: "Jatuh tempo %{date} (1 hari)"
+          other: "Jatuh tempo %{date} (%{count} hari)"
+        payments_applied: "Pembayaran diterapkan"
     new:
       title: Masukkan detail kartu kredit
     update:

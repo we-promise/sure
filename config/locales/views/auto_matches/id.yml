@@ -24,7 +24,7 @@ id:
       to: Ke
       date: Tanggal
       days_apart:
-        one: "Selisih %{count} hari"
+        one: "Selisih 1 hari"
         other: "Selisih %{count} hari"
       actions: Tindakan
       separator: "·"

@@ -31,6 +31,8 @@ id:
         rule_hint: "Aturan Pengklasifikasi kategori, aktif dan nonaktif bersamanya di Aturan. Mengkategorikan transaksi yang belum berkategori sesuai urutan aturan Anda setelah setiap sinkronisasi; yang belum pasti diserahkan ke aturan Kategorisasi otomatis."
         threshold: "Ambang batas"
         threshold_hint: "Skor terendah agar Bayes bertindak (0.05–0.99). Nilai lebih rendah mengkategorikan lebih banyak, namun dengan lebih banyak kesalahan."
+        min_category_examples: "Contoh minimum per kategori"
+        min_category_examples_hint: "Sebuah kategori hanya dipilih setelah sebanyak ini transaksi Anda menggunakannya (1–100). Jika tidak, kategori dengan sangat sedikit contoh bisa memenangkan transaksi yang belum dikenal dengan skor tinggi."
       clear_locks:
         success: "Kunci Bayes sedang dibersihkan. Proses ini mungkin memakan waktu beberapa saat."
       evaluation:

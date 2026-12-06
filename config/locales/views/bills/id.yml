@@ -67,6 +67,9 @@ id:
       cancelled_chip: "Dibatalkan pada %{date}"
       price_changes: Perubahan harga
       price_change_line: "%{from} → %{to}"
+      once_kind_hint: "Tandai transaksi sebagai satu kali agar tidak masuk ke perhitungan rata-rata Anda."
+      rule_reference: "Pembayaran dengan \"%{reference}\" di catatan akan cocok dengan tagihan ini, berapa pun jumlah atau tanggalnya"
+      rule_reference_only: "Hanya pembayaran dengan \"%{reference}\" di catatan yang cocok dengan tagihan ini, berapa pun jumlah atau tanggalnya"
     month_pulse:
       bill_count:
         one: 1 tagihan
@@ -107,6 +110,7 @@ id:
       days_after:
         one: 1 hari setelah jatuh tempo
         other: "%{count} hari setelah jatuh tempo"
+      reference: "Catatan pembayaran berisi \"%{reference}\""
     attention:
       paused: Dijeda
       needs_review: Kecocokan perlu ditinjau

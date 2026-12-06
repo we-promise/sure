@@ -25,3 +25,27 @@ id:
       submit: Kirim Undangan
       subtitle: Kirim undangan untuk bergabung dengan akun %{moniker} Anda di %{product_name}
       title: Undang Seseorang
+    bulk_create:
+      download: "Unduh laporan"
+      errors:
+        email_not_queued: "Undangan disimpan, tetapi email tidak dapat dimasukkan ke antrean. Hapus dan coba lagi."
+        processing_failed: "Undangan tidak dapat diproses. Periksa apakah sudah ada undangan tertunda sebelum mencoba lagi."
+      invalid_role: "Undangan massal hanya dapat dikirim ke anggota dan tamu."
+      invite_more: "Undang lagi"
+      no_emails: "Masukkan setidaknya satu alamat email."
+      status:
+        invalid: "Tidak dapat mengundang"
+        link_only: "Siap dibagikan"
+        sent: "Undangan terkirim"
+      summary: "%{sent} terkirim, %{link_only} siap dibagikan, %{invalid} gagal."
+      title: "Hasil undangan"
+      too_many: "Anda dapat mengundang hingga %{max} orang sekaligus. Harap kirim lebih sedikit."
+    bulk_new:
+      emails_label: "Alamat Email"
+      emails_placeholder: "Masukkan alamat email dipisahkan dengan koma atau baris baru"
+      role_guest: "Tamu"
+      role_label: "Peran"
+      role_member: "Anggota"
+      submit: "Kirim Undangan"
+      subtitle: "Undang beberapa orang untuk bergabung ke akun %{moniker} Anda di %{product_name}"
+      title: "Undang Beberapa Orang"

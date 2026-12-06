@@ -16,3 +16,9 @@ en:
           attributes:
             raw_file_str:
               invalid_csv_format: is not a valid CSV format
+        import/row:
+          attributes:
+            entity_type:
+              unsupported_trade_activity: must be Buy, Sell, Dividend, Interest or Fee
+            amount:
+              required_for_trade_activity: is required for Dividend, Interest and Fee rows

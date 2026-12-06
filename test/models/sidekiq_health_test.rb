@@ -12,7 +12,7 @@ class SidekiqHealthTest < ActiveSupport::TestCase
   end
 
   def fresh_process(beat_seconds_ago: 5)
-    { "beat" => (Time.current - beat_seconds_ago.seconds).to_f, "queues" => SidekiqHealth::AI_QUEUES }
+    { "beat" => (Time.current - beat_seconds_ago.seconds).to_f, "queues" => Ai::Routes::QUEUES.values }
   end
 
   def fake_queue(name: "default", size: 0, latency: 0.0)
@@ -32,6 +32,27 @@ class SidekiqHealthTest < ActiveSupport::TestCase
     assert_nil health.reason
     assert_equal 1, health.processes_count
     assert_equal 100, health.processed_count
+  end
+
+  test "counts AI runs waiting for redelivery, without making the check unhealthy" do
+    stub_sidekiq(processes: [ fresh_process ], queues: [ fake_queue ])
+    run = Ai::GenerationRun.start!(family: families(:dylan_family), feature: :categorize, ids: [ SecureRandom.uuid ])
+    run.update_columns(next_job: { args: {} }, updated_at: 2.hours.ago)
+
+    health = SidekiqHealth.new
+
+    assert_equal 1, health.undelivered_ai_runs
+    assert health.healthy?
+  end
+
+  test "a failure to count AI runs doesn't read as Redis unreachable" do
+    stub_sidekiq(processes: [ fresh_process ], queues: [ fake_queue ])
+    Ai::GenerationRun.stubs(:stalled).raises(ActiveRecord::StatementInvalid, "connection lost")
+
+    health = SidekiqHealth.new
+
+    assert_equal 0, health.undelivered_ai_runs
+    assert health.healthy?
   end
 
   test "reports no_worker_processes when ProcessSet is empty" do
@@ -88,10 +109,10 @@ class SidekiqHealthTest < ActiveSupport::TestCase
 
   test "an AI queue backlog is not backed up, but still shows in the oldest job age" do
     stub_sidekiq(
-      processes: [ fresh_process ],
+      processes: [ fresh_process.merge("queues" => Ai::Routes.ai_queues) ],
       queues: [
-        fake_queue(name: "ai_low_priority", size: 40, latency: 3.hours.to_f),
-        fake_queue(name: "ai_high_priority", size: 1, latency: 20.minutes.to_f),
+        fake_queue(name: "ai_background", size: 40, latency: 3.hours.to_f),
+        fake_queue(name: "ai_low_priority", size: 1, latency: 20.minutes.to_f),
         fake_queue(name: "high_priority", latency: 2.0)
       ]
     )
@@ -102,9 +123,10 @@ class SidekiqHealthTest < ActiveSupport::TestCase
     assert_equal 3.hours.to_f, health.max_queue_latency
   end
 
-  test "reports ai_queues_not_polled when no worker polls the AI queues" do
+  # A worker started with sidekiq.yml from before the lanes polls only the old two queues.
+  test "reports ai_queues_not_polled when no worker polls every lane's queue" do
     stub_sidekiq(
-      processes: [ fresh_process.merge("queues" => %w[default high_priority ai_high_priority]) ],
+      processes: [ fresh_process.merge("queues" => %w[default high_priority ai_high_priority ai_low_priority]) ],
       queues: [ fake_queue ]
     )
 
@@ -112,6 +134,21 @@ class SidekiqHealthTest < ActiveSupport::TestCase
 
     assert_not health.healthy?
     assert_equal :ai_queues_not_polled, health.reason
+  end
+
+  test "reports ai_queues_not_polled when a legacy AI queue holds jobs no worker polls" do
+    stub_sidekiq(processes: [ fresh_process ], queues: [ fake_queue(name: "ai_low_priority", size: 3, latency: 1.week.to_f) ])
+
+    health = SidekiqHealth.new
+
+    assert_not health.healthy?
+    assert_equal :ai_queues_not_polled, health.reason
+  end
+
+  test "an empty legacy AI queue nobody polls is healthy" do
+    stub_sidekiq(processes: [ fresh_process ], queues: [ fake_queue(name: "ai_low_priority") ])
+
+    assert SidekiqHealth.new.healthy?
   end
 
   test "reports redis_unreachable when Sidekiq raises a Redis connection error" do
