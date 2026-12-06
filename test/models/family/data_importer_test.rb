@@ -4090,24 +4090,7 @@ class Family::DataImporterTest < ActiveSupport::TestCase
                  parent.child_entries.order(:amount).map { |child| [ child.name, child.transaction.investment_activity_label ] }
   end
 
-  test "a session re-import refuses a split whose amount no longer matches its lines" do
-    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
-               split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] }
-    account = { type: "Account", data: { id: "brokerage", name: "Resplit Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
-    session = @family.import_sessions.create!(expected_chunks: 1)
-    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
-
-    changed = parent.merge(amount: "-120.00", split_lines: [ { id: "split-a", amount: "-80.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ])
-    assert_raises(Family::DataImporter::InvalidRecordError) do
-      Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: changed } ]), import_session: session).import!
-    end
-
-    entry = @family.accounts.find_by!(name: "Resplit Brokerage").entries.find_by!(name: "Deposit")
-    assert_equal -100, entry.amount
-    assert_equal [ -60, -40 ], entry.child_entries.order(:amount).pluck(:amount)
-  end
-
-  test "a session re-import refuses a split whose lines changed or went away, even at the same total" do
+  test "a session re-import keeps a split's own lines and total whatever the file now says" do
     account = { type: "Account", data: { id: "brokerage", name: "Lines Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
     parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
                split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] }
@@ -4115,35 +4098,50 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
 
     [
+      parent.merge(amount: "-120.00", split_lines: [ { id: "split-a", amount: "-80.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ]),
       parent.merge(split_lines: [ { id: "split-a", amount: "-70.00", name: "A" }, { id: "split-b", amount: "-30.00", name: "B" } ]),
-      parent.merge(split_lines: [ { id: "split-b", amount: "-60.00", name: "B" }, { id: "split-a", amount: "-40.00", name: "A" } ]),
-      parent.except(:split_lines).merge(excluded: false)
+      parent.except(:split_lines, :excluded)
     ].each do |changed|
-      assert_raises(Family::DataImporter::InvalidRecordError, changed[:split_lines].inspect) do
-        Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: changed } ]), import_session: session).import!
-      end
+      Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: changed } ]), import_session: session).import!
     end
 
     entry = @family.accounts.find_by!(name: "Lines Brokerage").entries.find_by!(name: "Deposit")
     assert entry.excluded?
+    assert_equal -100, entry.amount
     assert_equal [ [ "A", -60 ], [ "B", -40 ] ], entry.child_entries.order(:amount).pluck(:name, :amount)
   end
 
-  test "a session re-import of a split keeps it excluded and maps new line ids to its lines" do
+  test "a session re-import keeps a split the user made or changed since" do
+    account = { type: "Account", data: { id: "brokerage", name: "User Split Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    plain = { type: "Transaction", data: { id: "plain", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Plain", currency: "USD" } }
+    split = { type: "Transaction", data: { id: "split-parent", account_id: "brokerage", date: "2024-01-16", amount: "-100.00", name: "Split", currency: "USD", excluded: true,
+                                           split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] } }
+    records = build_ndjson([ account, plain, split ])
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, records, import_session: session).import!
+    entries = @family.accounts.find_by!(name: "User Split Brokerage").entries
+    entries.find_by!(name: "Plain").split!([ { name: "C", amount: -55 }, { name: "D", amount: -45 } ])
+    entries.find_by!(name: "Split").resplit!([ { name: "E", amount: -70 }, { name: "F", amount: -30 } ])
+
+    Family::DataImporter.new(@family, records, import_session: session).import!
+
+    assert_equal [ [ "C", -55 ], [ "D", -45 ] ], entries.find_by!(name: "Plain").child_entries.order(:amount).pluck(:name, :amount)
+    assert_equal [ [ "E", -70 ], [ "F", -30 ] ], entries.find_by!(name: "Split").child_entries.order(:amount).pluck(:name, :amount)
+  end
+
+  test "a session re-import maps a split line's new id to the one line with its name and amount" do
     account = { type: "Account", data: { id: "brokerage", name: "Ids Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
     parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
-               split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] }
+               split_lines: [ { id: "split-a", amount: "-50.00", name: "A" }, { id: "split-b", amount: "-50.00", name: "B" } ] }
     session = @family.import_sessions.create!(expected_chunks: 1)
     Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
 
-    replay = parent.except(:excluded).merge(split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-new", amount: "-40.00", name: "B" } ])
+    replay = parent.merge(split_lines: [ { id: "new-b", amount: "-50.00", name: "B" }, { id: "new-a", amount: "-50.00", name: "A" } ])
     Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: replay } ]), import_session: session).import!
 
-    entry = @family.accounts.find_by!(name: "Ids Brokerage").entries.find_by!(name: "Deposit")
-    assert entry.excluded?
-    assert_equal 2, entry.child_entries.count
-    line_b = entry.child_entries.find_by!(name: "B").entryable_id
-    assert_equal line_b, session.source_mappings.find_by!(source_type: "Transaction", source_id: "split-new").target_id
+    lines = @family.accounts.find_by!(name: "Ids Brokerage").entries.find_by!(name: "Deposit").child_entries.index_by(&:name)
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[new-a new-b]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "new-a" => lines["A"].entryable_id, "new-b" => lines["B"].entryable_id }, mappings)
   end
 
   test "a split line's activity label is restored" do

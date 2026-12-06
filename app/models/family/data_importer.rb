@@ -1027,16 +1027,10 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
-        # A replayed split keeps the lines it has, as a replayed label does, so
-        # a line the user changed since survives and no second set is added.
-        # The file must still list those same lines.
+        # A replayed split keeps its own lines and total, as a replayed label
+        # does, so a split the user made or changed since survives and no
+        # second set of lines is added.
         replayed_split = entry&.split_parent?
-        replayed_lines = replayed_split_lines(entry, data) if replayed_split
-        if replayed_split && replayed_lines.nil?
-          map_source!(:transactions, old_id, entry.entryable)
-          invalid_record!("Transaction", "split_lines", old_id)
-          next
-        end
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
@@ -1058,7 +1052,7 @@ class Family::DataImporter
         entry.assign_attributes(
           account: account,
           date: Date.parse(data["date"].to_s),
-          amount: data["amount"].to_d,
+          amount: replayed_split ? entry.amount : data["amount"].to_d,
           name: data["name"] || "Imported transaction",
           currency: data["currency"] || account.currency,
           notes: data["notes"],
@@ -1078,13 +1072,11 @@ class Family::DataImporter
         map_source!(:transactions, old_id, transaction)
         split_rows = importable_split_rows(data)
 
-        if split_rows.any?
+        if replayed_split
+          map_replayed_split_lines(entry, split_rows)
+        elsif split_rows.any?
           @created_entry_ids << entry.id if created
-          if replayed_split
-            replayed_lines.each { |row, child| map_source!(:transactions, row[:old_id], child.entryable) }
-          else
-            import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
-          end
+          import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
         else
           transaction.taggings.destroy_all unless created
           new_tag_ids.each do |tag_id|
@@ -1132,30 +1124,16 @@ class Family::DataImporter
       end
     end
 
-    # Pairs each of the file's lines with one of the split's own, or returns
-    # nil when the file no longer describes this split: a different total or
-    # line amounts, or a line id this session imported as another line.
-    def replayed_split_lines(entry, data)
-      rows = importable_split_rows(data)
+    # Points a file line this session hasn't mapped yet at the split's line
+    # with the same name and amount, when exactly one fits, so later records
+    # in the file can still refer to it.
+    def map_replayed_split_lines(entry, split_rows)
       children = entry.child_entries.to_a
-      return unless children.sum(&:amount) == data["amount"].to_d
-      return unless rows.map { |row| row[:amount] }.sort == children.map(&:amount).sort
+      split_rows.each do |row|
+        next if mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
 
-      unclaimed = children.dup
-      # A line this session already imported takes its own child first.
-      known = rows.map do |row|
-        child_id = mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
-        next unless child_id
-
-        child = unclaimed.find { |c| c.entryable_id == child_id && c.amount == row[:amount] }
-        return unless child
-
-        unclaimed.delete(child)
-      end
-      # A new line id takes a remaining child of the same amount, so later
-      # records can still point at it.
-      rows.zip(known).map do |row, child|
-        [ row, child || unclaimed.delete_at(unclaimed.index { |c| c.amount == row[:amount] }) ]
+        fits = children.select { |child| child.amount == row[:amount] && child.name == row[:name] }
+        map_source!(:transactions, row[:old_id], fits.first.entryable) if fits.one?
       end
     end
 
@@ -1177,8 +1155,9 @@ class Family::DataImporter
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
           kind: row[:kind].presence || transaction.kind,
           # split! creates the lines here (a replayed split skips this), so this
-          # never overwrites a label the user changed. A line without one keeps
-          # whatever split! set.
+          # never overwrites a label the user changed. A line without its own
+          # keeps what split! set: none today, the parent's once split! passes
+          # it down.
           investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
