@@ -1,12 +1,5 @@
 ---
 ru:
-  assistant_messages:
-    assistant_message:
-      assistant_reasoning: Обоснование ассистента
-    tool_calls:
-      arguments: 'Аргументы:'
-      function: 'Функция:'
-      tool_calls: Вызовы инструментов
   chats:
     ai_consent:
       available_description: ИИ-чат может отвечать на финансовые вопросы и предоставлять
@@ -44,7 +37,7 @@ ru:
     demo_banner_title: Демо-режим активен
     destroy:
       notice: Чат успешно удалён
-    error:
+    status:
       retry: Повторить
     index:
       chats: Чаты

@@ -54,8 +54,6 @@ class Eval::ProviderFactory
       # the run's own never gets them. An installed endpoint carries its own static ones.
       gateway = same_server?(uri_base, configured_url)
       gateway_headers = installed.nil? && configured_url && gateway ? Ai::LegacyEnvConfig.static_openai_headers : {}
-      chat_provider = Provider::Openai.new(access_token, uri_base:, model:,
-                                           extra_headers: gateway || own_server ? Provider::Openai.extra_headers : {})
       endpoint =
         if own_server
           # The install's own server: its headers, API choice and timeout, as production calls it.
@@ -64,7 +62,7 @@ class Eval::ProviderFactory
           Ai::Config::Endpoint.new(
             name: custom ? "openai_compatible" : "openai", protocol: :compatible, preset: (:openai unless custom),
             base_url: uri_base, api_key: access_token, extra_headers: gateway_headers,
-            responses_api: chat_provider.supports_responses_endpoint?,   # OPENAI_SUPPORTS_RESPONSES_ENDPOINT, as production
+            responses_api: Provider::Openai.new(access_token, uri_base:, model:).supports_responses_endpoint?,   # OPENAI_SUPPORTS_RESPONSES_ENDPOINT, as production
             # With no installed endpoint, the operator's OPENAI_REQUEST_TIMEOUT and JSON mode, as production.
             location: Ai::Config::Endpoint.location_for(uri_base),
             timeout_seconds: installed&.timeout_seconds || Provider::Openai.request_timeout,
@@ -73,7 +71,7 @@ class Eval::ProviderFactory
         end
       # The installed model's limits only when the eval runs that model on that server.
       budget = Ai::Config.current.models.find { _1.endpoint == installed && _1.name == model } if own_server
-      Eval::GenerationClient.new(endpoint:, model:, budget:, chat_provider:)
+      Eval::GenerationClient.new(endpoint:, model:, budget:)
     end
 
     # As the transport reaches them: `…/v1`, `…/v1/` and `…:443/v1` are one server; `/TeamA` and `/teama` aren't.

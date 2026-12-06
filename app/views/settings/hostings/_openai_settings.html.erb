@@ -110,9 +110,9 @@
 
     <%= form.number_field :ai_response_timeout,
                           label: t(".ai_response_timeout_label"),
-                          placeholder: Chat::DEFAULT_RESPONSE_TIMEOUT.to_i.to_s,
+                          placeholder: Ai::LegacyEnvConfig::CHAT_TURN_SECONDS.to_s,
                           value: Setting.ai_response_timeout,
-                          min: Chat::MIN_RESPONSE_TIMEOUT.to_i,
+                          min: Ai::LegacyEnvConfig::CHAT_MIN_TURN_SECONDS,
                           disabled: ENV["AI_RESPONSE_TIMEOUT"].present?,
                           data: { "auto-submit-form-target": "auto" } %>
     <p class="text-xs text-secondary mt-1 mb-3"><%= t(".ai_response_timeout_help") %></p>

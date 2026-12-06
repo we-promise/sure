@@ -91,7 +91,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     response_body = JSON.parse(response.body)
     chat_json = response_body["chats"].find { |c| c["id"] == @chat.id }
 
-    expected = @chat.messages.ordered.last.created_at.iso8601
+    expected = @chat.messages.visible.last.created_at.iso8601
     assert_equal expected, chat_json["last_message_at"]
   end
 
@@ -104,6 +104,24 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert response_body["messages"].is_a?(Array)
   end
 
+  # The mobile app reads these fields: type strings, text content, the answering model, tool calls
+  # with their arguments and result as objects, and the chat's error.
+  test "shows a chat's messages in the shape the mobile app reads" do
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
+
+    get "/api/v1/chats/#{@chat.id}", headers: bearer_auth_header(@read_token)
+
+    body = JSON.parse(response.body)
+    assert_equal "The reply failed. Send your message again.", body["error"]
+    assert_equal [ [ "user_message", "user" ], [ "assistant_message", "assistant" ] ], body["messages"].map { _1.values_at("type", "role") }
+    answer = body["messages"].last
+    assert_equal messages(:chat1_assistant_response).content, answer["content"]
+    assert_equal messages(:chat1_assistant_response).ai_model, answer["model"]
+    assert_equal [ [ "get_accounts", {}, { "accounts" => [] } ] ],
+                 answer["tool_calls"].map { _1.values_at("function_name", "function_arguments", "function_result") }
+    assert_nil body["messages"].first["tool_calls"]
+  end
+
   test "should create chat with write scope" do
     assert_difference "Chat.count" do
       post "/api/v1/chats",
@@ -114,6 +132,7 @@ class Api::V1::ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_response :created
     response_body = JSON.parse(response.body)
     assert_equal "New chat", response_body["title"]
+    assert_equal [ "Hello AI" ], Chat.find(response_body["id"]).messages.where(role: "user").pluck(:content)
   end
 
   test "should not create chat with read scope" do
