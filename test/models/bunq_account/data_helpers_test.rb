@@ -88,6 +88,20 @@ class BunqAccount::DataHelpersTest < ActiveSupport::TestCase
     assert_nil @helper.parse_date("not a date")
   end
 
+  # TimeZone#parse answers nil for a string it cannot find a date in, and the family
+  # branch must not turn that into a NoMethodError that aborts the account import.
+  test "parse_date returns nil for a timestamp without a date in a family zone" do
+    family = Struct.new(:timezone).new("Europe/Berlin")
+
+    assert_nil @helper.parse_date("not a date", family: family)
+  end
+
+  test "parse_date reads a zone-less bunq timestamp as UTC before converting it" do
+    family = Struct.new(:timezone).new("Europe/Berlin")
+
+    assert_equal Date.new(2024, 1, 2), @helper.parse_date("2024-01-01 23:30:00.000000", family: family)
+  end
+
   # ==========================================================================
   # extract_currency tests
   # ==========================================================================
