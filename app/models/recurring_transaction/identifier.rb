@@ -390,9 +390,12 @@ class RecurringTransaction
         occurrence_count = entries.size
         if schedule
           monthly = schedule.rules.one? && schedule.rules.first.frequency == "monthly"
-          recorded_through = monthly ? recurring.last_occurrence_date.beginning_of_month : recurring.last_occurrence_date
+          recorded_occurrence = schedule.matched_occurrence_date(recurring.last_occurrence_date) ||
+            shifted_schedule&.matched_occurrence_date(recurring.last_occurrence_date) || recurring.last_occurrence_date
+          recorded_through = monthly ? recorded_occurrence.beginning_of_month : recorded_occurrence
           newly_observed = entries.count { |entry|
-            (monthly ? entry.date.beginning_of_month : entry.date) > recorded_through
+            occurrence = schedule.matched_occurrence_date(entry.date) || shifted_schedule&.matched_occurrence_date(entry.date)
+            (monthly ? occurrence.beginning_of_month : occurrence) > recorded_through
           }
           # Reconcile new payments without losing history outside the lookback.
           occurrence_count = completed ? recurring.occurrence_count : [ recurring.occurrence_count + newly_observed, entries.size ].max

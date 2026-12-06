@@ -860,6 +860,33 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  test "correcting an early payment across a month boundary does not count it twice" do
+    travel_to Date.new(2026, 6, 15) do
+      account = accounts(:depository)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Month boundary plan", amount: 100, currency: "USD",
+        manual: false, status: "active", bill_type: "installment",
+        expected_day_of_month: 1, anchor_date: Date.new(2026, 4, 1),
+        end_mode: "after_count", end_after_count: 3,
+        last_occurrence_date: Date.new(2026, 4, 30),
+        next_expected_date: Date.new(2026, 6, 1), occurrence_count: 2
+      )
+      entries = [ Date.new(2026, 4, 1), Date.new(2026, 4, 30), Date.new(2026, 6, 1) ].map do |date|
+        account.entries.create!(
+          name: recurring.name, date: date, amount: 100, currency: "USD", entryable: Transaction.new
+        )
+      end
+      entries.second.update!(date: Date.new(2026, 5, 1))
+
+      2.times { @identifier.identify_recurring_patterns }
+
+      recurring.reload
+      assert_equal 3, recurring.occurrence_count
+      assert_equal Date.new(2026, 6, 1), recurring.last_occurrence_date
+      assert_equal Date.new(2026, 6, 1), recurring.next_expected_date
+    end
+  end
+
   # A weekly cadence lands on a weekday, not near one day of the month, so the
   # variance refresh must keep every weekly payment instead of only the ones
   # that happen to sit within two days of expected_day_of_month.
