@@ -102,5 +102,8 @@ module Sure
     # Ahead of Rack::MethodOverride, the first middleware that reads a body.
     require_relative "../app/middleware/financekit_body_limit"
     config.middleware.insert_before Rack::MethodOverride, FinancekitBodyLimit
+
+    require_relative "../app/middleware/mcp_attachment_upload_body_limit"
+    config.middleware.insert_before Rack::MethodOverride, McpAttachmentUploadBodyLimit
   end
 end
