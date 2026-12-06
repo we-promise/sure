@@ -7,7 +7,7 @@
     A pending transfer match is never cached: its confirm and reject forms
     embed the session's CSRF token, and the session may not be loaded yet. %>
 <% cache_unless transaction.transfer&.pending?, transaction_row_cache_key(entry, view_ctx: view_ctx, in_split_group: in_split_group), expires_in: 12.hours, skip_digest: true do %>
-<% transaction_security_logo_url = transaction.activity_security&.display_logo_url %>
+<% transaction_security_logo_url = security_logo_url(transaction.activity_security, account: entry.account) %>
 <% open_path = if transaction.transfer?
      transaction.transfer.present? ? transfer_path(transaction.transfer) : entry_path(entry)
    else
