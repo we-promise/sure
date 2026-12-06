@@ -55,7 +55,8 @@ class EntrySearch
 
       case amount_operator
       when "equal"
-        query = query.where("ABS(ABS(entries.amount) - ?) <= 0.01", amount.to_f.abs)
+        # Amounts are stored with four decimals but shown to the cent, so compare at that precision.
+        query = query.where("ROUND(ABS(entries.amount), 2) = ?", amount.to_d.abs.round(2))
       when "less"
         query = query.where("ABS(entries.amount) < ?", amount.to_f.abs)
       when "greater"
