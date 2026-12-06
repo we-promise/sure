@@ -2,6 +2,8 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(monobank_item, visible_accounts) %>
 
+<% sync_error = whole_connection_visible ? monobank_item.sync_error : monobank_item.own_sync_error %>
+
 <%= tag.div id: dom_id(monobank_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -30,9 +32,9 @@
                 <%= icon "loader", size: "sm", class: "animate-spin" %>
                 <%= tag.span t(".syncing") %>
               </div>
-            <% elsif monobank_item.sync_error.present? %>
+            <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
-                <%= render DS::Tooltip.new(text: monobank_item.sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
+                <%= render DS::Tooltip.new(text: sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
                 <%= tag.span t(".error"), class: "text-destructive" %>
               </div>
             <% else %>

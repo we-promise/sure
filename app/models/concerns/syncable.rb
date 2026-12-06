@@ -105,7 +105,13 @@ module Syncable
   end
 
   def sync_error
-    latest_sync_record&.error || latest_sync_record&.children&.map(&:error)&.compact&.first
+    own_sync_error || latest_sync_record&.children&.map(&:error)&.compact&.first
+  end
+
+  # The latest sync's own error, without those of the syncs it scheduled (an
+  # item's per-account syncs), for a viewer who may not see every account.
+  def own_sync_error
+    latest_sync_record&.error
   end
 
   def last_synced_at

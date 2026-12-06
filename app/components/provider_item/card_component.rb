@@ -59,6 +59,12 @@ class ProviderItem::CardComponent < ApplicationComponent
     @whole_connection_visible = self.class.whole_connection_visible?(item, visible_accounts)
   end
 
+  # The error shown in the header: an account sync's error belongs to that
+  # account, so a viewer who cannot see them all gets only the connection's own.
+  def sync_error
+    whole_connection_visible? ? item.sync_error : item.own_sync_error
+  end
+
   # The title and description of the prompt to set up accounts: for imported
   # accounts nobody has linked yet, or for a connection with no accounts at all.
   # Nil when there is nothing to set up, and for a viewer who cannot set up.

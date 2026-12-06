@@ -2,6 +2,8 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(fio_item, visible_accounts) %>
 
+<% sync_error = whole_connection_visible ? fio_item.sync_error : fio_item.own_sync_error %>
+
 <%= tag.div id: dom_id(fio_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -31,9 +33,9 @@
                 <%= icon "alert-triangle", size: "sm", color: "warning" %>
                 <%= tag.span t(".requires_update"), class: "text-warning" %>
               </div>
-            <% elsif fio_item.sync_error.present? %>
+            <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
-                <%= render DS::Tooltip.new(text: fio_item.sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
+                <%= render DS::Tooltip.new(text: sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
                 <%= tag.span t(".error"), class: "text-destructive" %>
               </div>
             <% else %>

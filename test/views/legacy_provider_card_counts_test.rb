@@ -205,6 +205,9 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     "tx_seen" => 3, "tx_skipped" => 1, "skip_details" => [ { "name" => "Payroll run 941", "reason" => "excluded" } ]
   }.freeze
 
+  ACCOUNT_SYNC_ERROR = "Account sync 941 failed".freeze
+  ITEM_SYNC_ERROR = "Connection sync 941 failed".freeze
+
   PROVIDERS.each do |key, provider|
     test "#{key}: a member shown one of two linked accounts gets no connection counts or setup prompt" do
       item, shared, _hidden = build_connection(provider, linked: 2, unlinked: 1)
@@ -285,6 +288,45 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
     end
   end
 
+  # The cards whose header shows the latest sync's error. Plaid shows only its
+  # error label, without the message.
+  SYNC_ERROR_CARDS = %i[
+    akahu up wise fio monobank questrade truelayer sophtron simplefin
+    indexa_capital snaptrade plaid trade_republic ibkr sharesight trading212
+  ].freeze
+
+  # An item's sync schedules one sync per account, and a failed account sync's
+  # error is that account's. Only a viewer of the whole connection gets it; the
+  # item sync's own error goes to anyone who sees the card.
+  SYNC_ERROR_CARDS.each do |key|
+    test "#{key}: a member shown one of two accounts gets no error from the other account's sync" do
+      item, shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      fail_account_sync(item, hidden)
+
+      html = render_html(key, item, user: :family_member, visible: [ shared ])
+
+      assert_equal({ message: false, label: false }, sync_error_details(key, html, ACCOUNT_SYNC_ERROR))
+    end
+
+    test "#{key}: an admin gets the error from an account's sync" do
+      item, _shared, hidden = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      fail_account_sync(item, hidden)
+
+      html = render_html(key, item, user: :family_admin, visible: item.accounts.to_a)
+
+      assert sync_error_details(key, html, ACCOUNT_SYNC_ERROR)[key == :plaid ? :label : :message]
+    end
+
+    test "#{key}: a member shown one of two accounts gets the connection's own sync error" do
+      item, shared, = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      item.syncs.ordered.first.update!(status: "failed", error: ITEM_SYNC_ERROR)
+
+      html = render_html(key, item, user: :family_member, visible: [ shared ])
+
+      assert sync_error_details(key, html, ITEM_SYNC_ERROR)[key == :plaid ? :label : :message]
+    end
+  end
+
   # SimpleFIN's status line counts transactions across every linked account.
   test "simplefin: only a viewer of the whole connection gets the stale pending count" do
     item, _shared, hidden = build_connection(PROVIDERS[:simplefin], linked: 2, unlinked: 0)
@@ -311,8 +353,21 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
 
   private
     def simplefin_html(item, user:, visible:)
+      render_html(:simplefin, item, user: user, visible: visible)
+    end
+
+    def render_html(key, item, user:, visible:)
       Current.stubs(:user).returns(users(user))
-      ApplicationController.render(partial: "simplefin_items/simplefin_item", locals: { simplefin_item: item, visible_accounts: visible })
+      ApplicationController.render(partial: "#{key}_items/#{key}_item", locals: { "#{key}_item": item, visible_accounts: visible })
+    end
+
+    def fail_account_sync(item, account)
+      account.syncs.create!(parent: item.syncs.ordered.first, status: "failed", error: ACCOUNT_SYNC_ERROR)
+    end
+
+    def sync_error_details(key, html, message)
+      label = ERB::Util.html_escape(I18n.t("#{key}_items.#{key}_item.error"))
+      { message: html.include?(message), label: html.include?(%(<span class="text-destructive">#{label}</span>)) }
     end
 
     def build_connection(provider, linked:, unlinked:)

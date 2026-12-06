@@ -2,6 +2,8 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(plaid_item, visible_accounts) %>
 
+<% sync_error = whole_connection_visible ? plaid_item.sync_error : plaid_item.own_sync_error %>
+
 <%= tag.div id: dom_id(plaid_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
@@ -29,7 +31,7 @@
                 <%= icon "alert-triangle", size: "sm", color: "warning" %>
                 <%= tag.span t(".requires_update") %>
               </div>
-            <% elsif plaid_item.sync_error.present? %>
+            <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
                 <%= icon "alert-circle", size: "sm", color: "destructive" %>
                 <%= tag.span t(".error"), class: "text-destructive" %>

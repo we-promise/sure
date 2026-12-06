@@ -2,6 +2,8 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(sharesight_item, visible_accounts) %>
 
+<% sync_error = whole_connection_visible ? sharesight_item.sync_error : sharesight_item.own_sync_error %>
+
 <%= tag.div id: dom_id(sharesight_item) do %>
   <% unlinked_count = sharesight_item.unlinked_accounts_count %>
 
@@ -30,9 +32,9 @@
                 <%= icon "alert-triangle", size: "sm", color: "warning" %>
                 <%= tag.span t(".requires_update") %>
               </div>
-            <% elsif sharesight_item.sync_error.present? %>
+            <% elsif sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
-                <%= render DS::Tooltip.new(text: sharesight_item.sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
+                <%= render DS::Tooltip.new(text: sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>
                 <%= tag.span t(".error"), class: "text-destructive" %>
               </div>
             <% else %>

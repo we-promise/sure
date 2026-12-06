@@ -162,6 +162,25 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     assert_equal({ setup: true, header_summary: true, counts: true, names: true }, connection_details(html))
   end
 
+  # The connection's sync schedules one sync per account; a failed account
+  # sync's error is that account's, so only a viewer of every account gets it.
+  test "a member shown one of two linked accounts gets no error from the other account's sync" do
+    html = render_card_with_account_sync_error(user: :family_member, visible: :linked)
+
+    assert_not_includes html, "Brex Card sync 941 failed"
+    assert_not_includes html, %(<span class="text-destructive">#{I18n.t("brex_items.brex_item.error")}</span>)
+  end
+
+  test "an admin gets the error from an account's sync" do
+    assert_includes render_card_with_account_sync_error(user: :family_admin, visible: :all), "Brex Card sync 941 failed"
+  end
+
+  test "a member shown one of two linked accounts gets the connection's own sync error" do
+    html = render_card_with_account_sync_error(user: :family_member, visible: :linked, own_error: "Connection sync 941 failed")
+
+    assert_includes html, "Connection sync 941 failed"
+  end
+
   test "snapshots treat a blank CSRF token as a difference" do
     assert_equal %(<input name="authenticity_token" value="">\n), normalise_provider_item_html(%(<input name="authenticity_token" value="">))
     assert_equal %(<input name="authenticity_token" value="CSRF">\n), normalise_provider_item_html(%(<input name="authenticity_token" value="abc123">))
@@ -193,6 +212,14 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     def render_card_with_stats(options)
       render_card(options) do |visible|
         ProviderItem::CardComponent.new(item: @item, visible_accounts: visible, sync_stats_map: { @item.id => CONNECTION_STATS })
+      end
+    end
+
+    def render_card_with_account_sync_error(user:, visible:, own_error: nil)
+      render_card(user: user, visible: visible, linked: true, second_linked: true) do |visible_accounts|
+        item_sync = @item.syncs.create!(status: own_error ? "failed" : "completed", completed_at: 1.hour.ago, error: own_error)
+        @item.accounts.find_by!(name: "Brex Card").syncs.create!(parent: item_sync, status: "failed", error: "Brex Card sync 941 failed")
+        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible_accounts)
       end
     end
 
