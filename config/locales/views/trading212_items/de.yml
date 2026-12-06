@@ -97,6 +97,7 @@ de:
       requires_update: API-Key braucht Aufmerksamkeit
       setup_accounts: Konten einrichten
       synced: Synchronisiert vor %{time}. %{summary}.
+      synced_without_summary: Synchronisiert vor %{time}.
       syncing: Sync läuft
     update:
       success: Trading-212-Konfiguration aktualisiert.

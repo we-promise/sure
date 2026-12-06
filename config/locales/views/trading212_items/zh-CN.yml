@@ -16,6 +16,7 @@ zh-CN:
       requires_update: API 密钥需要处理
       error: 错误
       synced: 上次同步于 %{time} 前。%{summary}。
+      synced_without_summary: 上次同步于 %{time} 前。
       never_synced: 从未同步。
       setup_accounts: 设置账户
       delete: 删除

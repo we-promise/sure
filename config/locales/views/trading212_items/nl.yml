@@ -16,6 +16,7 @@ nl:
       requires_update: "API-sleutel vereist aandacht"
       error: "Fout"
       synced: "%{time} geleden gesynchroniseerd. %{summary}."
+      synced_without_summary: "%{time} geleden gesynchroniseerd."
       never_synced: "Nooit gesynchroniseerd."
       setup_accounts: "Accounts instellen"
       delete: "Verwijderen"

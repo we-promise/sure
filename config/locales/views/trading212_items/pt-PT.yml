@@ -16,6 +16,7 @@ pt-PT:
       requires_update: A chave de API precisa de atenção
       error: Erro
       synced: Sincronizada há %{time}. %{summary}.
+      synced_without_summary: Sincronizada há %{time}.
       never_synced: Nunca sincronizada.
       setup_accounts: Configurar contas
       delete: Eliminar

@@ -17,6 +17,7 @@ hu:
       requires_update: A hitelesítő adatok figyelmet igényelnek
       error: Hiba
       synced: Szinkronizálva %{time} ezelőtt. %{summary}.
+      synced_without_summary: Szinkronizálva %{time} ezelőtt.
       never_synced: Még nem szinkronizált.
       setup_accounts: Számlák beállítása
       delete: Törlés

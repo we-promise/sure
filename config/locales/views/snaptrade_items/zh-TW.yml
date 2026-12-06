@@ -102,6 +102,7 @@ zh-TW:
       requires_update: 連線需要更新
       error: 同步錯誤
       status: 上次同步於 %{timestamp}前 - %{summary}
+      status_without_summary: 上次同步於 %{timestamp}前
       status_never: 從未同步
       reconnect: 重新連線
       connect_brokerage: 連結券商

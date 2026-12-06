@@ -17,6 +17,7 @@ it:
       requires_update: Le credenziali richiedono attenzione
       error: Errore
       synced: Sincronizzato %{time} fa. %{summary}.
+      synced_without_summary: Sincronizzato %{time} fa.
       never_synced: Mai sincronizzato.
       setup_accounts: Configura conti
       delete: Elimina

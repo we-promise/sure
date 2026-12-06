@@ -1,5 +1,7 @@
 <%# locals: (sharesight_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(sharesight_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(sharesight_item) do %>
   <% unlinked_count = sharesight_item.unlinked_accounts_count %>
 
@@ -35,8 +37,10 @@
               </div>
             <% else %>
               <p class="text-secondary">
-                <% if sharesight_item.last_synced_at %>
+                <% if sharesight_item.last_synced_at && whole_connection_visible %>
                   <%= t(".synced", time: time_ago_in_words(sharesight_item.last_synced_at), summary: sharesight_item.sync_status_summary) %>
+                <% elsif sharesight_item.last_synced_at %>
+                  <%= t(".synced_without_summary", time: time_ago_in_words(sharesight_item.last_synced_at)) %>
                 <% else %>
                   <%= t(".never_synced") %>
                 <% end %>
@@ -85,7 +89,7 @@
         <% end %>
 
         <% stats = sharesight_item.syncs.ordered.first&.sync_stats || {} %>
-        <%= render ProviderSyncSummary.new(stats: stats, provider_item: sharesight_item, show_account_details: visible_accounts.size == sharesight_item.accounts.size) %>
+        <%= render ProviderSyncSummary.new(stats: stats, provider_item: sharesight_item, show_account_details: whole_connection_visible, show_account_counts: whole_connection_visible) %>
 
         <% if Current.user&.admin? %>
           <% if unlinked_count > 0 && sharesight_item.accounts.empty? %>

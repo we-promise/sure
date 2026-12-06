@@ -105,6 +105,7 @@ vi:
       setup_description: "%{linked} trong số %{total} tài khoản đã liên kết. Chọn loại tài khoản cho các tài khoản Indexa Capital mới được nhập."
       setup_needed: "Tài khoản mới sẵn sàng để thiết lập"
       status: "Đồng bộ %{timestamp} trước — %{summary}"
+      status_without_summary: "Đồng bộ %{timestamp} trước"
       status_never: "Chưa bao giờ đồng bộ"
       syncing: "Đang đồng bộ..."
       total: "Tổng cộng"

@@ -86,6 +86,7 @@ vi:
       requires_update: "Kết nối cần cập nhật"
       error: "Lỗi đồng bộ"
       status: "Đồng bộ lần cuối %{timestamp} trước - %{summary}"
+      status_without_summary: "Đồng bộ lần cuối %{timestamp} trước"
       status_never: "Chưa bao giờ đồng bộ"
       reconnect: "Kết nối lại"
       connect_brokerage: "Kết nối Brokerage"

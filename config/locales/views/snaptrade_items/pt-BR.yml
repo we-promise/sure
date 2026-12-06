@@ -124,6 +124,7 @@ pt-BR:
       requires_update: A conexão precisa ser atualizada
       error: Erro de sincronização
       status: Sincronizado pela última vez há %{timestamp} - %{summary}
+      status_without_summary: Sincronizado pela última vez há %{timestamp}
       status_never: Nunca sincronizado
       reconnect: Reconectar
       connect_brokerage: Conectar corretora

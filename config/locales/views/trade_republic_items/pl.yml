@@ -212,6 +212,7 @@ pl:
       session_expires_in: "Logowanie wygasa za %{time} (%{at})."
       setup_accounts: Skonfiguruj rachunki
       synced: Zsynchronizowano %{time} temu. %{summary}.
+      synced_without_summary: Zsynchronizowano %{time} temu.
       syncing: Synchronizowanie
     update:
       pin_required: Podaj swój PIN lub hasło Trade Republic, aby ponownie się uwierzytelnić.

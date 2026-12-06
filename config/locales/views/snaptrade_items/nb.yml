@@ -121,6 +121,7 @@ nb:
       requires_update: Tilkoblingen må oppdateres
       error: Synkroniseringsfeil
       status: Sist synkronisert for %{timestamp} siden – %{summary}
+      status_without_summary: Sist synkronisert for %{timestamp} siden
       status_never: Aldri synkronisert
       reconnect: Koble til på nytt
       connect_brokerage: Koble til megler

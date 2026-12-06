@@ -99,6 +99,7 @@ nl:
       setup_description: "%{linked} van %{total} accounts gekoppeld. Kies accounttypes voor uw nieuw geïmporteerde IndexaCapital-accounts."
       setup_needed: "Nieuwe accounts klaar om in te stellen"
       status: "Gesynchroniseerd %{timestamp} geleden — %{summary}"
+      status_without_summary: "Gesynchroniseerd %{timestamp} geleden"
       status_never: "Nooit gesynchroniseerd"
       syncing: "Synchroniseren..."
       total: "Totaal"

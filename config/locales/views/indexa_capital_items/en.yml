@@ -112,6 +112,7 @@ en:
       setup_description: "%{linked} of %{total} accounts linked. Choose account types for your newly imported IndexaCapital accounts."
       setup_needed: "New accounts ready to set up"
       status: "Synced %{timestamp} ago — %{summary}"
+      status_without_summary: "Synced %{timestamp} ago"
       status_never: "Never synced"
       syncing: "Syncing..."
       total: "Total"

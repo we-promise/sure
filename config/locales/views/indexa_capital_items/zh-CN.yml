@@ -99,6 +99,7 @@ zh-CN:
       setup_description: 已关联 %{linked} / %{total} 个账户。请选择新导入的 Indexa Capital 账户类型。
       setup_needed: 新账户已准备好设置
       status: "%{timestamp} 前已同步 — %{summary}"
+      status_without_summary: "%{timestamp} 前已同步"
       status_never: 从未同步
       syncing: 正在同步...
       total: 总计

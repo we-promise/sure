@@ -123,6 +123,7 @@ en:
       requires_update: "Connection needs update"
       error: "Sync error"
       status: "Last synced %{timestamp} ago - %{summary}"
+      status_without_summary: "Last synced %{timestamp} ago"
       status_never: "Never synced"
       reconnect: "Reconnect"
       connect_brokerage: "Connect Brokerage"

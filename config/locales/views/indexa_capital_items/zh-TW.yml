@@ -99,6 +99,7 @@ zh-TW:
       setup_description: 已連結 %{total} 個帳戶中的 %{linked} 個。請為新匯入的 IndexaCapital 帳戶選擇帳戶類型。
       setup_needed: 有新帳戶可以設定
       status: '%{timestamp}前已同步 — %{summary}'
+      status_without_summary: '%{timestamp}前已同步'
       status_never: 從未同步
       syncing: 同步中...
       total: 總計

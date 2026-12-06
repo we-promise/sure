@@ -1,5 +1,7 @@
 <%# locals: (ibkr_item:, visible_accounts:) %>
 
+<% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(ibkr_item, visible_accounts) %>
+
 <%= tag.div id: dom_id(ibkr_item) do %>
   <% unlinked_count = ibkr_item.unlinked_accounts_count %>
 
@@ -36,8 +38,10 @@
               </div>
             <% else %>
               <p class="text-secondary">
-                <% if ibkr_item.last_synced_at %>
+                <% if ibkr_item.last_synced_at && whole_connection_visible %>
                   <%= t(".synced", time: time_ago_in_words(ibkr_item.last_synced_at), summary: ibkr_item.sync_status_summary) %>
+                <% elsif ibkr_item.last_synced_at %>
+                  <%= t(".synced_without_summary", time: time_ago_in_words(ibkr_item.last_synced_at)) %>
                 <% else %>
                   <%= t(".never_synced") %>
                 <% end %>
@@ -87,7 +91,7 @@
         <% end %>
 
         <% stats = ibkr_item.syncs.ordered.first&.sync_stats || {} %>
-        <%= render ProviderSyncSummary.new(stats: stats, provider_item: ibkr_item, show_account_details: visible_accounts.size == ibkr_item.accounts.size) %>
+        <%= render ProviderSyncSummary.new(stats: stats, provider_item: ibkr_item, show_account_details: whole_connection_visible, show_account_counts: whole_connection_visible) %>
 
         <% if Current.user&.admin? %>
           <% if unlinked_count > 0 && ibkr_item.accounts.empty? %>

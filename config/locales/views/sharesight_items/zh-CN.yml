@@ -66,6 +66,7 @@ zh-CN:
       requires_update: API 客户端需要处理
       error: 错误
       synced: "%{time}前已同步。%{summary}。"
+      synced_without_summary: "%{time}前已同步。"
       never_synced: 从未同步。
       setup_accounts: 设置投资组合
       delete: 删除

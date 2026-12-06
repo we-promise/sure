@@ -17,6 +17,7 @@ pt-PT:
       requires_update: As credenciais precisam de atenção
       error: Erro
       synced: Sincronizado há %{time}. %{summary}.
+      synced_without_summary: Sincronizado há %{time}.
       never_synced: Nunca sincronizado.
       setup_accounts: Configurar contas
       delete: Eliminar

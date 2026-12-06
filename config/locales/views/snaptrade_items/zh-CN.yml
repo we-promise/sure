@@ -124,6 +124,7 @@ zh-CN:
       requires_update: "连接需要更新"
       error: "同步错误"
       status: "%{timestamp} 前上次同步 - %{summary}"
+      status_without_summary: "%{timestamp} 前上次同步"
       status_never: "从未同步"
       reconnect: "重新连接"
       connect_brokerage: "连接券商"

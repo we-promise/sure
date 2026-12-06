@@ -121,6 +121,7 @@ es:
       requires_update: La conexión necesita una actualización
       error: Error de sincronización
       status: Sincronizado hace %{timestamp} - %{summary}
+      status_without_summary: Sincronizado hace %{timestamp}
       status_never: Nunca sincronizado
       reconnect: Reconectar
       connect_brokerage: Conectar bróker

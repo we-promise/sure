@@ -17,6 +17,7 @@ tr:
       session_expires_in: "Girişin süresi %{time} içinde doluyor (%{at})."
       error: "Hata"
       synced: "%{time} önce senkronize edildi. %{summary}."
+      synced_without_summary: "%{time} önce senkronize edildi."
       setup_accounts: "Hesapları kur"
       delete: "Sil"
       accounts_need_setup: "Hesap kurulumu gerekli"

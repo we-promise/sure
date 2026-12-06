@@ -17,6 +17,7 @@ nl:
       requires_update: Inloggegevens vereisen aandacht
       error: Fout
       synced: Gesynchroniseerd %{time} geleden. %{summary}.
+      synced_without_summary: Gesynchroniseerd %{time} geleden.
       never_synced: Nooit gesynchroniseerd.
       setup_accounts: Accounts instellen
       delete: Verwijderen

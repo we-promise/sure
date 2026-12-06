@@ -99,6 +99,7 @@ nb:
       setup_description: '%{linked} av %{total} kontoer er koblet til. Velg kontotyper for de nylig importerte IndexaCapital-kontoene dine.'
       setup_needed: Nye kontoer er klare til å settes opp
       status: Synkronisert for %{timestamp} siden – %{summary}
+      status_without_summary: Synkronisert for %{timestamp} siden
       status_never: Aldri synkronisert
       syncing: Synkroniserer …
       total: Totalt

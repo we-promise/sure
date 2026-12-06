@@ -187,6 +187,7 @@ ca:
         de Sure.
       setup_needed: Els comptes necessiten configuració
       status: Darrera sincronització fa %{timestamp} - %{summary}
+      status_without_summary: Darrera sincronització fa %{timestamp}
       status_never: Mai sincronitzat
       syncing: Sincronitzant...
     oauth_authorize:

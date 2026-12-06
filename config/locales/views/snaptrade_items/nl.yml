@@ -121,6 +121,7 @@ nl:
       requires_update: "Koppeling moet worden bijgewerkt"
       error: "Synchronisatiefout"
       status: "Laatst gesynchroniseerd %{timestamp} geleden - %{summary}"
+      status_without_summary: "Laatst gesynchroniseerd %{timestamp} geleden"
       status_never: "Nooit gesynchroniseerd"
       reconnect: "Opnieuw koppelen"
       connect_brokerage: "Broker koppelen"

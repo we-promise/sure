@@ -20,6 +20,7 @@ de:
       session_expires_in: "Anmeldung läuft in %{time} ab (%{at})."
       error: "Fehler"
       synced: "Vor %{time} synchronisiert. %{summary}."
+      synced_without_summary: "Vor %{time} synchronisiert."
       setup_accounts: "Konten einrichten"
       delete: "Löschen"
       accounts_need_setup: "Konto muss eingerichtet werden"

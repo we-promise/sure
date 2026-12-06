@@ -21,6 +21,7 @@ pt-BR:
       session_expires_in: "O login expira em %{time} (%{at})."
       error: "Erro"
       synced: "Sincronizado há %{time}. %{summary}."
+      synced_without_summary: "Sincronizado há %{time}."
       never_synced: Nunca sincronizado.
       setup_accounts: "Configurar contas"
       delete: "Excluir"

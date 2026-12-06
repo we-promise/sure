@@ -29,6 +29,7 @@ fr:
         particulière
       setup_accounts: Configurer des comptes
       synced: Synchronisé il y a %{time}. %{summary}.
+      synced_without_summary: Synchronisé il y a %{time}.
       syncing: Synchronisation
     link_existing_account:
       already_linked: Ce compte Interactive Brokers est déjà lié.

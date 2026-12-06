@@ -18,6 +18,7 @@ vi:
       session_expires_in: "Phiên đăng nhập hết hạn sau %{time} (%{at})."
       error: "Lỗi"
       synced: "Đã đồng bộ %{time} trước. %{summary}."
+      synced_without_summary: "Đã đồng bộ %{time} trước."
       setup_accounts: "Thiết lập tài khoản"
       delete: "Xóa"
       accounts_need_setup: "Tài khoản cần được thiết lập"

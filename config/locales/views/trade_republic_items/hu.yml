@@ -18,6 +18,7 @@ hu:
       session_expires_in: "A bejelentkezés %{time} múlva lejár (%{at})."
       error: "Hiba"
       synced: "Szinkronizálva: %{time}. %{summary}."
+      synced_without_summary: "Szinkronizálva: %{time}."
       setup_accounts: "Fiókok beállítása"
       delete: "Törlés"
       accounts_need_setup: "A fiókot be kell állítani"
