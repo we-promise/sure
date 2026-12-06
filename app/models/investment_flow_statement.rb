@@ -4,6 +4,24 @@ class InvestmentFlowStatement
   INVESTMENT_ACCOUNT_TYPES = %w[Investment Crypto].freeze
   private_constant :INVESTMENT_ACCOUNT_TYPES
 
+  # Excluded entries don't count, except a split parent none of whose lines
+  # carries an activity label: then the parent's label is the only one, so
+  # the parent stands in for its lines. A split counts once either way.
+  COUNTED_ENTRY_SQL = <<~SQL.squish.freeze
+    entries.excluded = FALSE
+    OR (
+      EXISTS (SELECT 1 FROM entries ce WHERE ce.parent_entry_id = entries.id)
+      AND NOT EXISTS (
+        SELECT 1 FROM entries ce
+        JOIN transactions ct ON ct.id = ce.entryable_id
+        WHERE ce.parent_entry_id = entries.id
+          AND ce.entryable_type = 'Transaction'
+          AND ct.investment_activity_label IS NOT NULL
+      )
+    )
+  SQL
+  private_constant :COUNTED_ENTRY_SQL
+
   attr_reader :family, :user
 
   def initialize(family, user: nil)
@@ -20,7 +38,8 @@ class InvestmentFlowStatement
     base = Transaction
       .visible
       .excluding_pending
-      .where(entries: { account_id: family.accounts.select(:id), date: period.date_range, excluded: false })
+      .where(entries: { account_id: family.accounts.select(:id), date: period.date_range })
+      .where(COUNTED_ENTRY_SQL)
       .where(investment_activity_label: %w[Contribution Withdrawal])
 
     scope = base.where(kind: %w[standard investment_contribution])

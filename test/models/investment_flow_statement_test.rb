@@ -167,6 +167,16 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(100, "USD"), totals.contributions
   end
 
+  test "a split contribution whose lines carry no label counts through its parent" do
+    period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
+    create_flow(label: "Contribution", amount: -100, date: period.start_date)
+      .split!([ { name: "Payroll", amount: -60 }, { name: "Match", amount: -40 } ])
+
+    totals = InvestmentFlowStatement.new(@family, user: @user).period_totals(period: period)
+
+    assert_equal Money.new(100, "USD"), totals.contributions
+  end
+
   test "an excluded contribution is left out of the totals" do
     period = Period.custom(start_date: Date.current.beginning_of_month, end_date: Date.current.end_of_month)
     create_flow(label: "Contribution", amount: -100, date: period.start_date)
