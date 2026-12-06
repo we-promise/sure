@@ -51,7 +51,7 @@
     <%= render "entries/protection_indicator", entry: @entry, unlock_path: unlock_transaction_path(@entry.transaction) %>
     <% if @entry.transaction.from_receipt? %>
       <% dialog.with_section(title: t(".receipt"), open: true) do %>
-        <%= render "transactions/receipt", receipt: @entry.transaction.extra["receipt"] %>
+        <%= render "transactions/receipt", receipt: @entry.transaction.extra["receipt"], currency: @entry.currency %>
       <% end %>
     <% end %>
     <% dialog.with_section(title: t(".overview"), open: true) do %>

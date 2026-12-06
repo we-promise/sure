@@ -1,4 +1,4 @@
-<%# locals: (receipt:) %>
+<%# locals: (receipt:, currency:) %>
 <% status = receipt["status"].presence || "processing" %>
 <% reasons = Array(receipt["review_reasons"]) %>
 <% line_items = Array(receipt["line_items"]) %>
@@ -36,7 +36,7 @@
     <%= render DS::Table.new(rows: line_items, inset: true, label: t("transactions.receipt.line_items")) do |table| %>
       <% table.with_column(t("transactions.receipt.item")) { |item| item["name"].to_s } %>
       <% table.with_column(t("transactions.receipt.category")) { |item| item["category_name"].presence || t("transactions.receipt.uncategorized") } %>
-      <% table.with_column(t("transactions.receipt.amount"), numeric: true, class: "privacy-sensitive") { |item| item["amount"].to_s } %>
+      <% table.with_column(t("transactions.receipt.amount"), numeric: true, class: "privacy-sensitive") { |item| receipt_item_amount(item, receipt:, fallback_currency: currency) } %>
     <% end %>
   <% end %>
 </div>
