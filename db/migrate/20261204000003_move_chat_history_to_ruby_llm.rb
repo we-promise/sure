@@ -1,10 +1,10 @@
 # Moves chat history into the shape RubyLLM's persisted chat replays: a role on every message,
 # no pending or failed bubbles, and each tool round as an assistant message with its calls, one
 # tool message per result, then the answer. The old rows can't be rebuilt, so there's no down.
+# It runs in one transaction, so a failure leaves the old history as it was, to run again.
 class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
-  disable_ddl_transaction!
-
   BATCH = 1_000
+  NO_RESULT = "No result was recorded for this call."
 
   def up
     messages_before = count("messages")
@@ -32,7 +32,7 @@ class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
     message_ids = select_values(<<~SQL)
       SELECT DISTINCT message_id FROM tool_calls
     SQL
-    message_ids.each_slice(BATCH) { |ids| transaction { split_tool_rounds(ids) } }
+    message_ids.each_slice(BATCH) { split_tool_rounds(_1) }
 
     # A reply that never came would otherwise wait forever: nothing answers an old message.
     update(<<~SQL)
@@ -67,12 +67,16 @@ class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
       calls.each do |message_id, rows|
         first = rows.first
         at = first["message_created_at"]
+        seen = Hash.new(0)
         rows.each_with_index do |row, i|
           result_id = SecureRandom.uuid
+          call_id = row["provider_call_id"].presence || row["provider_id"]
+          seen[call_id] += 1
+          call_id = "#{call_id}-#{seen[call_id]}" if seen[call_id] > 1
           new_messages << { id: result_id, chat_id: first["chat_id"], type: "Message", role: "tool", status: "complete",
                             content: result_text(row["function_result"]), ai_model: nil, created_at: at + Rational(i + 1, 1_000_000), updated_at: now }
           new_calls << { message_type: "Message", message_id:, result_type: "Message", result_id:,
-                         tool_call_id: row["provider_call_id"].presence || row["provider_id"],
+                         tool_call_id: call_id,
                          provider_call_id: row["provider_id"], name: row["function_name"],
                          arguments: arguments(row["function_arguments"]),
                          thought_signature: thought_signature(row["extra_content"]),
@@ -108,8 +112,11 @@ class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
       value.is_a?(Hash) ? value : {}
     end
 
+    # A call with no stored result still counts as run: a tool isn't run again months later.
     def result_text(raw)
       value = decode(raw)
+      return NO_RESULT if value.nil?
+
       value.is_a?(String) ? value : JSON.generate(value)
     end
 

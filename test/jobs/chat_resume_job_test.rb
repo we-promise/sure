@@ -26,6 +26,23 @@ class ChatResumeJobTest < ActiveJob::TestCase
     assert_equal [ lost ], enqueued_jobs.select { _1["job_class"] == "ChatResponseJob" }.map { GlobalID::Locator.locate(_1["arguments"].first["_aj_globalid"]) }
   end
 
+  test "answers a message queued as a turn ended, whose job never ran" do
+    chat = chat_asked(5.minutes.ago)
+    chat.messages.create!(role: "assistant", content: "Hello", created_at: 4.minutes.ago)
+    chat.ruby_llm_queued_messages.create!(content: "And my debts?", created_at: 2.minutes.ago)
+
+    assert_enqueued_with(job: ChatResponseJob, args: [ chat ]) { ChatResumeJob.perform_now }
+  end
+
+  test "a message left unanswered too long offers Retry instead" do
+    chat = chat_asked(1.hour.ago)
+
+    ChatResumeJob.perform_now
+
+    assert_equal I18n.t("chat.errors.default"), chat.reload.reply_error
+    assert_no_enqueued_jobs only: ChatResponseJob
+  end
+
   private
     def chat_asked(at)
       chat = @user.chats.create!(title: "Question")

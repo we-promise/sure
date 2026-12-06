@@ -25,10 +25,12 @@ class Chat < ApplicationRecord
   # Saves the person's message, dropping the last failure's, and asks for a reply in a job.
   # While a turn runs, the message is queued instead and the running turn takes it at its next
   # step; if that turn ends first, the job answers it. Returns the message or the queued message.
+  # The row lock holds off a worker's claim until the message is saved, and a worker re-reads the
+  # history when it claims, so a message saved as a turn starts is never left out of it.
   # (RubyLLM's ask_later would load the chat on its last endpoint, which only a worker running a
   # turn has configured.)
   def ask_assistant_later(content)
-    message = transaction do
+    message = with_lock do
       update!(reply_error: nil) if reply_error?
       running? ? ruby_llm_queued_messages.create!(content:) : messages.create!(role: "user", content:)
     end
@@ -47,8 +49,15 @@ class Chat < ApplicationRecord
       stopped_answer&.destroy!
       update!(reply_error: nil, cancelled: false)
     end
+    broadcast_status
     ChatResponseJob.perform_later(self)
     true
+  end
+
+  # Ends the wait for a reply that never came, so the chat offers Retry.
+  def fail_reply!
+    update!(reply_error: I18n.t("chat.errors.default"))
+    broadcast_status
   end
 
   # Whether a reply is on its way and nothing streams yet: the last message is the person's, a

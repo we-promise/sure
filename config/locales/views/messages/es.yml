@@ -1,6 +1,8 @@
 ---
 es:
   messages:
+    assistant:
+      reasoning: "Razonamiento del asistente"
     create:
       chat_not_found: Este chat ya no está disponible.
     chat_form:

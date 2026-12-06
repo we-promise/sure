@@ -4,7 +4,7 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
   # Cleared in every test, so the host's environment can't leak in.
   AI_VARIABLES = %w[
     OPENAI_ACCESS_TOKEN OPENAI_URI_BASE OPENAI_MODEL OPENAI_REQUEST_TIMEOUT OPENAI_EXTRA_HEADERS
-    OPENAI_SUPPORTS_RESPONSES_ENDPOINT OPENAI_SUPPORTS_PDF_PROCESSING ANTHROPIC_ACCESS_TOKEN ANTHROPIC_API_KEY
+    OPENAI_SUPPORTS_RESPONSES_ENDPOINT OPENAI_SUPPORTS_PDF_PROCESSING OPENAI_SUPPORTS_STREAMING ANTHROPIC_ACCESS_TOKEN ANTHROPIC_API_KEY
     ANTHROPIC_BASE_URL ANTHROPIC_MODEL ANTHROPIC_REQUEST_TIMEOUT LLM_PROVIDER JEV_API_KEY JEV_ENDPOINT JEV_MODEL
     JEV_REQUEST_TIMEOUT CATEGORIZATION_PROVIDER VECTOR_STORE_PROVIDER EMBEDDING_URI_BASE EMBEDDING_ACCESS_TOKEN
     EMBEDDING_MODEL EMBEDDING_DIMENSIONS EXTERNAL_ASSISTANT_URL EXTERNAL_ASSISTANT_TOKEN EXTERNAL_ASSISTANT_MODEL
@@ -59,6 +59,14 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
 
     assert claude.capable?(:vision)
     assert_not claude.capable?(:documents)
+  end
+
+  test "OPENAI_SUPPORTS_STREAMING=false sends chat as plain requests" do
+    streams = ->(value) { build("OPENAI_ACCESS_TOKEN" => "sk-test", "OPENAI_URI_BASE" => "http://llama:8080/v1", "OPENAI_MODEL" => "qwen3",
+                                "OPENAI_SUPPORTS_STREAMING" => value).routes_for(:chat).first.endpoint.streaming }
+
+    assert streams.(nil)
+    assert_not streams.("false")
   end
 
   test "OPENAI_SUPPORTS_PDF_PROCESSING=false keeps PDF import off, as today" do

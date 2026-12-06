@@ -40,6 +40,22 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     assert_includes other_endpoint, "One."
   end
 
+  test "a turn that runs out of tool rounds answers without tools, on the history trimmed for its window" do
+    small = ai_model(name: "qwen3-8b", endpoint: @gpu, capabilities: AiTestHelper::LLM_CAPABILITIES, context_window: 1_000, max_output_tokens: 500)
+    Ai::Config.override = AiTestHelper.build_ai_config([ small ], { chat: [ "gpu/qwen3-8b" ] })
+    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    call = { tool_calls: [ { index: 0, id: "call_1", type: "function", function: { name: "get_accounts", arguments: "{}" } } ] }
+    stub_server("gpu.local", sse(content: "One."), sse(**call), sse(content: "Two."))
+
+    ask("First?")
+    ask("Second?")
+
+    final = JSON.parse(@bodies.last)
+    assert_equal "none", final["tool_choice"]
+    assert_not_includes @bodies.last, "First?"
+    assert_includes @bodies.last, "Second?"
+  end
+
   private
     # A fresh record each turn, as each job loads one.
     def ask(text)
