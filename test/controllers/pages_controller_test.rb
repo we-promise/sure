@@ -2,6 +2,7 @@ require "test_helper"
 
 class PagesControllerTest < ActionDispatch::IntegrationTest
   include EntriesTestHelper
+  include SqlQueryCapture
 
   setup do
     sign_in @user = users(:family_admin)
@@ -300,12 +301,12 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     )
 
     income_statement.expects(:build_period_total)
-      .with(classification: "expense", period: kind_of(Period))
+      .with(classification: "expense", period: kind_of(Period), tag_ids: nil)
       .once
       .returns(fake_expense_period_total)
 
     income_statement.expects(:build_period_total)
-      .with(classification: "income", period: kind_of(Period))
+      .with(classification: "income", period: kind_of(Period), tag_ids: nil)
       .once
       .returns(fake_income_period_total)
 
@@ -470,6 +471,18 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_includes sankey_data.fetch("nodes").map { |node| node.fetch("id") }, "cash_flow_node"
     assert sankey_data.fetch("nodes").any? { |node| node.fetch("id").start_with?("expense_") }
+  end
+
+  test "dashboard donut separates a letter currency symbol from the amount" do
+    @family.update!(currency: "RON")
+    account = @family.accounts.create!(name: "RON account", balance: 0, currency: "RON", accountable: Depository.new)
+    category = @family.categories.create!(name: "Shopping", color: "#FF5733")
+    create_transaction(account: account, name: "Shopping trip", amount: 1234.56, currency: "RON", category: category)
+
+    get root_path
+
+    assert_response :ok
+    assert_select "#segment_#{category.id} [data-donut-chart-target='amount']", text: "Lei\u00A01,234.56"
   end
 
   test "dashboard sankey shows investment contributions as invested when they are not spending" do
@@ -1234,6 +1247,23 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     assert_select "[data-testid='stale-exchange-rates']", text: /JPY from #{Regexp.escape(I18n.l(rate_date, format: :long))}/
     assert_select "[data-testid='missing-exchange-rates']", count: 0
+  end
+
+  test "a repeat dashboard load reads the exchange rate note currencies from the cache" do
+    Rails.stubs(:cache).returns(ActiveSupport::Cache::MemoryStore.new)
+    @family.accounts.create!(name: "KRW Savings", balance: 1_000_000, currency: "KRW", accountable: Depository.new)
+    currency_lists = /SELECT DISTINCT "(accounts|entries|trades|holdings)"."currency"/
+
+    first, second = 2.times.map do
+      ActiveRecord::Base.connection.clear_query_cache
+      queries = capture_sql_queries { get root_path }
+      assert_select "[data-testid='missing-exchange-rates']", text: /KRW/
+      queries
+    end
+
+    assert_operator first.grep(currency_lists).size, :>, 0
+    assert_empty second.grep(currency_lists)
+    assert_operator second.size, :<, first.size
   end
 
   test "dashboard spending trend category filter narrows both months and the header totals" do
