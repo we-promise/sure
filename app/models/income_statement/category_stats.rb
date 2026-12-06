@@ -42,13 +42,13 @@ class IncomeStatement::CategoryStats
         WITH period_totals AS (
           SELECT
             c.id as category_id,
-            date_trunc(:interval, ae.date) as period,
+            date_trunc(:interval, #{reported_date_sql("t")}) as period,
             #{classification_sql("t")} as classification,
             SUM(#{reported_amount_sql("t")}) as total
           FROM transactions t
           #{entries_join_sql("t")}
           #{accounts_join_sql}
-          LEFT JOIN categories c ON c.id = t.category_id
+          LEFT JOIN categories c ON c.id = #{reported_category_id_sql("t")}
           WHERE a.family_id = :family_id
             AND t.kind NOT IN (#{budget_excluded_kinds_sql})
             AND ae.excluded = false

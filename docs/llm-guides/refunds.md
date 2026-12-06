@@ -71,7 +71,7 @@ API transaction responses retain the legacy cash-direction `classification` and
 and has positive cash-flow minor units; `kind: refund`, `refund: true`, and
 `reporting_classification: expense` identify its expense-reduction meaning.
 `type=refund` selects refunds; `type=income` excludes them and `type=expense`
-includes them.
+excludes them (refunds are a separate `type=refund`); web and API now agree.
 
 Create or update with `refund: true` and optionally `refund_of_transaction_id`
 (a transaction ID, not an entry ID). Updating an existing refund with a purchase

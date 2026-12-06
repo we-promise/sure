@@ -83,6 +83,7 @@ class Entry < ApplicationRecord
   validate :cannot_exclude_refund_linked_purchase
   validate :refund_dates_ordered
   validate :refund_total_within_purchase
+  validate :refund_linked_not_pending
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
   # entries -- excludes CSV imports (which have their own, separately
@@ -1172,6 +1173,17 @@ class Entry < ApplicationRecord
       if (record.refund? && !amount.negative?) || (amount <= 0 && record.purchase_refunds.exists?)
         errors.add(:amount, :invalid_refund)
       end
+    end
+
+    def refund_linked_not_pending
+      return unless transaction?
+
+      record = @refund_validation_transaction || transaction
+      return unless record
+      return if record.refund_of_id.nil? && !record.purchase_refunds.exists?
+      return unless record.pending?
+
+      errors.add(:base, :invalid_refund)
     end
 
     def refund_dates_ordered

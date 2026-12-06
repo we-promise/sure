@@ -37,7 +37,7 @@ class IncomeStatement::FamilyStats
       <<~SQL
         WITH period_totals AS (
           SELECT
-            date_trunc(:interval, ae.date) as period,
+            date_trunc(:interval, #{reported_date_sql("t")}) as period,
             #{classification_sql("t")} as classification,
             SUM(#{reported_amount_sql("t")}) as total
           FROM transactions t
