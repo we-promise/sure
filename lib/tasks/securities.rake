@@ -14,9 +14,17 @@ namespace :securities do
     HoldingLot.where(origin_security_id: security_ids).count + Holding.where(provider_security_id: security_ids).count
   end
 
+  parse_dry_run_flag = lambda do |value, default:|
+    case value.to_s.strip.downcase
+    when "" then default
+    when "0", "false", "no", "n" then false
+    else true
+    end
+  end
+
   desc "De-duplicate securities based on ticker + exchange_operating_mic"
   task :deduplicate, [ :dry_run ] => :environment do |_t, args|
-    dry_run = args[:dry_run].present?
+    dry_run = parse_dry_run_flag.call(args[:dry_run], default: false)
     account_ids = Set.new
     puts "Starting securities de-duplication... #{dry_run ? '(DRY RUN)' : ''}"
 
@@ -139,13 +147,7 @@ namespace :securities do
   desc "Relabel Warsaw (XWAR/WAR) security_prices wrongly stored as USD to PLN. Args: dry_run (default true)"
   task :backfill_warsaw_price_currency, [ :dry_run ] => :environment do |_t, args|
     raw_dry = args[:dry_run].presence || ENV["DRY_RUN"].presence
-    dry_run = case raw_dry.to_s.strip.downcase
-    when "0", "false", "no", "n" then false
-    when "1", "true", "yes", "y" then true
-    when "" then true
-    else
-      true
-    end
+    dry_run = parse_dry_run_flag.call(raw_dry, default: true)
 
     puts "Warsaw price currency backfill (dry_run: #{dry_run})..."
     result = Security::WarsawPriceCurrencyBackfill.new(dry_run: dry_run, sync_accounts: !dry_run).call
