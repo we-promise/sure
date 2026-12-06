@@ -780,6 +780,49 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
     assert_not Provider::FamilyGenerator.panel_declared?(%(  declares_connection key: "gocardless_bank", name: "X", panel: true\n), key: "gocardless")
   end
 
+  test "includes the provider's connectable concern in Family, once" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      outputs = 2.times.map { Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model }.first } }
+
+      assert_includes outputs.first, "Added GocardlessConnectable to Family model"
+      assert_includes outputs.second, "Family model already includes GocardlessConnectable"
+
+      assert_equal Rails.root.join(path).read.sub("class Family < ApplicationRecord\n", "\\0  include GocardlessConnectable\n"),
+                   File.read(File.join(dir, path))
+    end
+  end
+
+  test "--pretend leaves Family unchanged and says it would modify it" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      output = Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ], [ "--pretend" ]).update_family_model }.first }
+
+      assert_equal Rails.root.join(path).read, File.read(File.join(dir, path))
+      assert_not_includes output, "Added GocardlessConnectable to Family model"
+      assert_includes output, "Would modify: app/models/family.rb"
+    end
+  end
+
+  # Family already includes EnableBankingConnectable, which is not BankingConnectable.
+  test "includes a concern whose name ends another Family include" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "banking" ]).update_family_model } }
+
+      assert_includes File.read(File.join(dir, path)), "  include BankingConnectable\n"
+    end
+  end
+
   test "reserved item columns exclude family but include family_id" do
     # family is created by t.references :family as family_id, so a field named family is
     # not a collision and must not be rejected.
