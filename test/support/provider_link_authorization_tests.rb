@@ -21,7 +21,9 @@
 # A provider served by ProviderItemsController looks the account up among those
 # the user can write, so an unwritable one is refused as missing: a redirect
 # with "<refused_as_missing>.<action>.no_account_specified" rather than
-# accounts.not_authorized.
+# accounts.not_authorized, whatever the format. A missing account_id gets the
+# same answer, so each of those refusals is paired with the same request for a
+# writable account, which must go through.
 #
 # ProviderLinkAuthorizationCoverageTest fails for any link route whose
 # controller test does not call this.
@@ -51,6 +53,7 @@ module ProviderLinkAuthorizationTests
           get provider_link_url(:select_url), params: provider_link_params.merge(account_id: account.id)
 
           assert_provider_link_refused(:select_existing_account)
+          assert_provider_link_writable_accepted(:select_existing_account) if refused_as_missing
         end
 
         test "link_existing_account refuses an admin with #{label} on the account" do
@@ -63,10 +66,12 @@ module ProviderLinkAuthorizationTests
 
           assert_provider_link_refused(:link_existing_account)
           assert_nil provider_record.reload.account_provider
+          assert_provider_link_writable_accepted(:link_existing_account) if refused_as_missing
         end
       end
 
-      test "link_existing_account answers json with 403 for an account the admin cannot write" do
+      json_refusal = refused_as_missing ? "a redirect" : "403"
+      test "link_existing_account answers json with #{json_refusal} for an account the admin cannot write" do
         account = provider_link_member_account("read_write")
         provider_record = provider_link_new_provider_account
 
@@ -76,6 +81,7 @@ module ProviderLinkAuthorizationTests
 
         if refused_as_missing
           assert_provider_link_refused(:link_existing_account)
+          assert_provider_link_writable_accepted(:link_existing_account, as: :json)
         else
           assert_response :forbidden
           assert_equal I18n.t("accounts.not_authorized"), response.parsed_body["error"]
@@ -83,8 +89,11 @@ module ProviderLinkAuthorizationTests
       end
 
       # The modal's form submits as turbo_stream. With no Referer the refusal
-      # must still redirect somewhere, or the dialog is left open.
-      test "link_existing_account refuses a turbo_stream request without a referer" do
+      # must still redirect somewhere, or the dialog is left open: a
+      # turbo-stream redirect to Accounts, or for a provider refusing as
+      # missing, an HTTP redirect there.
+      turbo_refusal = refused_as_missing ? "with a redirect" : "with a redirect stream"
+      test "link_existing_account refuses a turbo_stream request without a referer #{turbo_refusal}" do
         account = provider_link_member_account("read_write")
         provider_record = provider_link_new_provider_account
 
@@ -95,6 +104,7 @@ module ProviderLinkAuthorizationTests
 
         if refused_as_missing
           assert_provider_link_refused(:link_existing_account)
+          assert_provider_link_writable_accepted(:link_existing_account, headers: { "Accept" => "text/vnd.turbo-stream.html" })
         else
           assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
           assert_includes response.body, %(<turbo-stream action="redirect" target="#{accounts_path}">)
@@ -289,6 +299,24 @@ module ProviderLinkAuthorizationTests
       actual = account.reload.permission_for(users(:family_admin))
       permission ? assert_equal(permission.to_sym, actual) : assert_nil(actual)
       account
+    end
+
+    # The same request for an account the admin holds full_control on goes
+    # through: select renders, and link creates the link. Select needs an
+    # unlinked provider account to list.
+    def assert_provider_link_writable_accepted(action, **request_options)
+      account = provider_link_member_account("full_control")
+      provider_record = provider_link_new_provider_account
+
+      if action == :select_existing_account
+        get provider_link_url(:select_url), params: provider_link_params.merge(account_id: account.id)
+        assert_response :success
+      else
+        assert_difference "AccountProvider.count", 1 do
+          post provider_link_url(:link_url), params: provider_link_link_params(account, provider_record), **request_options
+        end
+        assert_equal account, provider_record.reload.account_provider.account
+      end
     end
 
     def assert_provider_link_refused(action = nil)
