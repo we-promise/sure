@@ -15,7 +15,11 @@
       icon: "fingerprint",
       full_width: true,
       type: "button",
-      data: { action: "webauthn-authentication#authenticate" }
+      disabled: true,
+      data: {
+        webauthn_authentication_target: "button",
+        action: "webauthn-authentication#authenticate"
+      }
     ) %>
     <p class="text-sm text-destructive" role="alert" aria-live="assertive" aria-atomic="true" aria-hidden="true" hidden data-webauthn-authentication-target="error"></p>
     <div class="flex items-center gap-3">

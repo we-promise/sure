@@ -10,6 +10,8 @@ import {
 
 import { compareSankeyData } from "utils/sankey_comparison";
 
+const comparedStates = new WeakSet();
+
 export default class extends Controller {
   static targets = [
     "display",
@@ -40,6 +42,7 @@ export default class extends Controller {
     }
     this.comparisonDone = false;
     this.comparisonResult = null;
+    this.currentDetail = null;
     delete this.element.dataset.sankeyComparison;
     this.displays = new Set();
     this.state = "loading";
@@ -73,6 +76,7 @@ export default class extends Controller {
     this.dismiss();
     this.active = false;
     this.comparisonResult = null;
+    this.currentDetail = null;
     delete this.element.dataset.sankeyComparison;
     this.feedbackRequest = null;
     clearTimeout(this.feedbackTimeout);
@@ -95,6 +99,7 @@ export default class extends Controller {
       this.displays.clear();
       this.comparisonDone = false;
     }
+    this.currentDetail = detail;
     this.state = detail.state;
     // The legacy chart is by category only, so only that view can be compared.
     this.comparisonResult =
@@ -107,11 +112,24 @@ export default class extends Controller {
   }
 
   trackComparison() {
-    if (!this.active || this.comparisonDone || !this.comparisonResult) return;
+    const detailObject =
+      this.currentDetail && typeof this.currentDetail === "object"
+        ? this.currentDetail
+        : null;
+    if (
+      !this.active ||
+      this.comparisonDone ||
+      !this.comparisonResult ||
+      (detailObject && comparedStates.has(detailObject))
+    )
+      return;
     this.comparisonDone = captureSankeyComparison(
       this.posthog,
       this.comparisonResult,
     );
+    if (this.comparisonDone && detailObject) {
+      comparedStates.add(detailObject);
+    }
   }
 
   trackDisplay() {

@@ -183,4 +183,66 @@ class Settings::AiPromptsTest < ApplicationSystemTestCase
     # Section with error remains open with red counter
     assert_selector "[data-controller='ai-prompt-editor'] [data-ai-prompt-editor-target='counter'].text-destructive", text: "20,001 / 20,000"
   end
+
+  test "reconciles textarea edits made before ai-prompt-editor connects" do
+    visit settings_ai_prompts_path
+
+    all("summary").first.click
+    assert_selector "[data-controller='ai-prompt-editor']"
+
+    page.execute_script(%q(document.querySelector("[data-controller='ai-prompt-editor']").removeAttribute("data-controller")))
+    assert_selector "body" do
+      page.evaluate_script(<<~JS)
+        (() => {
+          const editor = document.querySelector("[data-ai-prompt-editor-max-length-value]");
+          return window.Stimulus.getControllerForElementAndIdentifier(editor, "ai-prompt-editor") === null;
+        })()
+      JS
+    end
+
+    page.execute_script(<<~JS)
+      const editor = document.querySelector("[data-ai-prompt-editor-max-length-value]");
+      editor.querySelector("textarea").value = "Pasted before controller connect";
+      editor.setAttribute("data-controller", "ai-prompt-editor");
+    JS
+
+    editor = all("[data-controller='ai-prompt-editor']").first
+    within editor do
+      assert_text "Using your custom prompt"
+      assert_selector "input[type='hidden'][data-ai-prompt-editor-target='prompt'][value='Pasted before controller connect']", visible: :all
+    end
+  end
+
+  test "preserves newly selected provider prompt when provider switches before ai-prompt-editor connects" do
+    @user.family.update!(ai_prompt_categorizer_anthropic: "Saved Anthropic prompt")
+    visit settings_ai_prompts_path
+
+    all("summary", minimum: 3)[1].click
+    assert_selector "[data-controller='ai-prompt-editor']"
+
+    page.execute_script(%q(document.querySelectorAll("[data-ai-prompt-editor-max-length-value]")[1].removeAttribute("data-controller")))
+    assert_selector "body" do
+      page.evaluate_script(<<~JS)
+        (() => {
+          const editor = document.querySelectorAll("[data-ai-prompt-editor-max-length-value]")[1];
+          return window.Stimulus.getControllerForElementAndIdentifier(editor, "ai-prompt-editor") === null;
+        })()
+      JS
+    end
+
+    editor = find("[data-ai-prompt-editor-max-length-value]")
+    within editor do
+      click_button "OpenAI"
+      find("[role='option']", text: "Anthropic").click
+    end
+
+    page.execute_script(%q(document.querySelectorAll("[data-ai-prompt-editor-max-length-value]")[1].setAttribute("data-controller", "ai-prompt-editor")))
+
+    within editor do
+      assert_equal "Saved Anthropic prompt", find("textarea").value
+      assert_text "Using your custom prompt"
+      assert_selector "input[type='hidden'][data-key='categorizer_anthropic'][value='Saved Anthropic prompt']", visible: :all
+      assert_equal "", find("input[type='hidden'][data-key='categorizer_openai']", visible: :all).value
+    end
+  end
 end

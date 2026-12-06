@@ -5,7 +5,7 @@ import {
 } from "utils/webauthn";
 
 export default class extends WebauthnController {
-  static targets = ["error"];
+  static targets = ["button", "error"];
   static values = {
     optionsUrl: String,
     verifyUrl: String,
@@ -18,10 +18,16 @@ export default class extends WebauthnController {
   };
 
   connect() {
+    this.authButton = this.hasButtonTarget ? this.buttonTarget : null;
+    if (this.authButton) this.authButton.disabled = false;
     if (this.conditionalValue) this.#startConditionalMediation();
   }
 
   disconnect() {
+    if (this.authButton) {
+      this.authButton.disabled = true;
+      this.authButton = null;
+    }
     this.abortConditionalMediation();
   }
 

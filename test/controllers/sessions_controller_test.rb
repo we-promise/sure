@@ -163,7 +163,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     get new_session_url
 
     assert_response :success
-    assert_select "button", text: I18n.t("sessions.new.passkey_button")
+    assert_select "button[disabled][data-webauthn-authentication-target='button']", text: I18n.t("sessions.new.passkey_button")
     assert_select "[data-webauthn-authentication-conditional-value='true']"
     assert_select "[data-webauthn-authentication-unsupported-message-value=?]", I18n.t("sessions.new.passkey_unsupported")
     assert_select "[data-webauthn-authentication-error-fallback-value=?]", I18n.t("passkey_sessions.invalid_credential")

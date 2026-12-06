@@ -59,6 +59,17 @@ class MfaVerifyTest < ApplicationSystemTestCase
     assert_selector "h1", text: @user.first_name
   end
 
+  test "passkey sign-in button enables on controller connect and disables on disconnect" do
+    AuthConfig.stubs(:passkey_login_enabled?).returns(true)
+    visit new_session_path
+
+    button_selector = "[data-controller='webauthn-authentication'] button[data-webauthn-authentication-target='button']"
+    assert_selector "#{button_selector}:not([disabled])"
+
+    page.execute_script(%q(document.querySelector("[data-controller='webauthn-authentication']").removeAttribute("data-controller")))
+    assert_selector "button[data-webauthn-authentication-target='button'][disabled]"
+  end
+
   private
 
     def code_form
