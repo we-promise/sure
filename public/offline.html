@@ -99,7 +99,7 @@
     <img src="/logo-offline.svg" alt="Logo" class="logo">
 
     <h1>We're experiencing <br/> technical difficulties</h1>
-    <p>It looks like you're offline or we can't reach our servers right now. Please check your connection and try again.</p>
+    <p>It looks like you're offline or the server can't be reached right now. This page tries again every 15 seconds, or you can reload it now.</p>
 
     <button class="reload-button" onclick="window.location.reload()">
       <svg class="reload-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -110,11 +110,65 @@
   </div>
 
   <script>
-    // Automatically reload when connection is restored
-    window.addEventListener('online', function() {
+    // The statuses the service worker answers with this page; a test in
+    // service_worker_offline_test.mjs keeps the copies equal.
+    var GATEWAY_ERROR_STATUSES = [502, 503, 504];
+    var probing = false;
+    // Counts probes. A probe's callbacks act only while it is the latest, so a
+    // cooldown timer or a probe left over from before a back/forward restore
+    // cannot end a newer one.
+    var generation = 0;
+
+    // Asks the server for this page in the background, one request at a time,
+    // and reloads only for an answer the service worker would not replace
+    // with this page. A blind reload would swap this page for the browser's
+    // spinner, and a slow one would be cancelled by the next. A probe with no
+    // answer after 10 seconds is abandoned. Once a reload starts, probing
+    // stays set for a minute so nothing interrupts it; a reload that has not
+    // left this page by then was stopped, and probing resumes.
+    function probe() {
+      if (probing || !navigator.onLine) return;
+      probing = true;
+      var mine = ++generation;
+      var controller = new AbortController();
       setTimeout(function() {
-        window.location.reload();
-      }, 1000);
+        controller.abort();
+      }, 10000);
+      fetch(window.location.href, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
+        .then(function(response) {
+          if (mine !== generation) return;
+          if (GATEWAY_ERROR_STATUSES.indexOf(response.status) === -1) {
+            window.location.reload();
+            setTimeout(function() {
+              if (mine === generation) probing = false;
+            }, 60000);
+          } else {
+            probing = false;
+          }
+        }, function() {
+          if (mine === generation) probing = false;
+        });
+    }
+
+    // The server may come back while the device stays online, which fires no
+    // event, so probe on a timer too.
+    function probeLater() {
+      setTimeout(function() {
+        probe();
+        probeLater();
+      }, 15000);
+    }
+    probeLater();
+
+    window.addEventListener('online', probe);
+
+    // A page restored from the back/forward cache may have started a reload
+    // that never finished.
+    window.addEventListener('pageshow', function(event) {
+      if (event.persisted) {
+        probing = false;
+        probe();
+      }
     });
   </script>
 </body>
