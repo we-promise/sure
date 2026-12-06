@@ -789,6 +789,7 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
       outputs = 2.times.map { Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model }.first } }
 
       assert_includes outputs.first, "Added GocardlessConnectable to Family model"
+      assert_includes outputs.second, "Family model already includes GocardlessConnectable"
 
       assert_equal Rails.root.join(path).read.sub("class Family < ApplicationRecord\n", "\\0  include GocardlessConnectable\n"),
                    File.read(File.join(dir, path))

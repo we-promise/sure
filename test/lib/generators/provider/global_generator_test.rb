@@ -106,7 +106,7 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
 
       assert_equal Rails.root.join("app/models/family.rb").read, generated(dir, "app/models/family.rb")
       assert_not_includes output, "Added AcmeglobalConnectable to Family model"
-      assert_match %r{Would modify: \S*app/models/family\.rb}, output
+      assert_includes output, "Would modify: app/models/family.rb"
     end
   end
 

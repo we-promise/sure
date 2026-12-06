@@ -131,7 +131,7 @@ class Provider::GlobalGenerator < Rails::Generators::NamedBase
       say "Family model already includes #{connectable_module}", :skip
     elsif (updated = Provider::FamilyGenerator.include_in_family(content, connectable_module))
       if options[:pretend]
-        say "Would modify: #{family_model_path}", :yellow
+        say "Would modify: app/models/family.rb", :yellow
       else
         File.write(family_model_path, updated)
         say "Added #{connectable_module} to Family model", :green
