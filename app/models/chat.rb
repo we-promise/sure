@@ -28,12 +28,31 @@ class Chat < ApplicationRecord
   # (RubyLLM's ask_later would load the chat on its last endpoint, which only a worker running a
   # turn has configured.)
   def ask_assistant_later(content)
-    message = transaction do
-      update!(reply_error: nil) if reply_error?
-      running? ? ruby_llm_queued_messages.create!(content:) : messages.create!(role: "user", content:)
+    if running?
+      message = transaction do
+        update!(reply_error: nil) if reply_error?
+        ruby_llm_queued_messages.create!(content:)
+      end
+      broadcast_status
+    else
+      message = transaction do
+        # A Stop that found no turn running would otherwise stop this message's reply.
+        update!(reply_error: nil, cancelled: false)
+        messages.create!(role: "user", content:)
+      end
     end
     ChatResponseJob.perform_later(self)
     message
+  end
+
+  # Stops the reply: the text so far stays, a running tool finishes, and the turn ends with
+  # `reply_error` saying so, and Retry. Messages queued for the turn are taken back first, so it
+  # doesn't answer them; returns their texts, oldest first, for the person to send again.
+  def stop!
+    withdrawn = queued_messages.select(&:withdraw).map(&:content)
+    cancel
+    broadcast_status
+    withdrawn
   end
 
   # Answers again after a failed or timed-out turn, finishing it rather than starting over: tools

@@ -26,6 +26,9 @@ en:
       delete_chat: "Delete chat"
     status:
       retry: "Retry"
+      stop: "Stop"
+      queued: "Waiting to send"
+      withdraw: "Take back"
     destroy:
       notice: "Chat was successfully deleted"
     index:

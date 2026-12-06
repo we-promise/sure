@@ -202,4 +202,216 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal "Here you go.", @chat.messages.last.content
     assert_nil @chat.reply_error
   end
+
+  test "a Stop ends the turn: the text so far stays, and the chat says it was stopped" do
+    # Long enough that the cancel, which RubyLLM looks for about once a second, lands mid-stream;
+    # the Stop comes once the reply has started, however long a loaded run takes to get there.
+    stub_replies "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end", interval: 0.1
+    stopper = Thread.new do
+      Rails.application.executor.wrap do
+        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
+        sleep 0.35
+        Chat.find(@chat.id).stop!
+      end
+    end
+
+    Ai::Conversation.new(@chat).respond
+    stopper.join
+    @chat.reload
+
+    answer = @chat.messages.last
+    assert_equal "cancelled", answer.finish_reason.to_s
+    assert answer.content.start_with?("one two")
+    assert_not answer.content.include?("the end")
+    assert_equal I18n.t("chat.errors.stopped"), @chat.reply_error
+  end
+
+  test "a Stop before the reply starts means it never comes, and nothing resumes it" do
+    @chat.stop!
+    stub_replies "Should not be sent."
+
+    ChatResponseJob.perform_now(@chat)
+
+    assert_empty @chat.messages.where(role: "assistant")
+    assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
+    assert_not @chat.unanswered?
+  end
+
+  test "a Stop takes back the messages queued for the turn and returns their text" do
+    @chat.update_columns(claim_token: "worker", claimed_until: 1.minute.from_now)
+    @chat.ask_assistant_later("And my debts?")
+    @chat.ask_assistant_later("And my income?")
+
+    assert_equal [ "And my debts?", "And my income?" ], @chat.stop!
+    assert_empty @chat.queued_messages
+    assert @chat.reload.cancelled?
+  end
+
+  test "a message sent after Stop, while the stopped turn is still ending, is answered in that turn" do
+    long_reply = "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end"
+    stub_replies long_reply, "You have no debts.", interval: 0.1
+    stopper = Thread.new do
+      Rails.application.executor.wrap do
+        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
+        chat = Chat.find(@chat.id)
+        chat.stop!
+        chat.ask_assistant_later("And my debts?")
+      end
+    end
+
+    Ai::Conversation.new(@chat).respond
+    stopper.join
+    @chat.reload
+
+    assert_equal %w[user assistant user assistant], @chat.messages.pluck(:role)
+    assert_equal "cancelled", @chat.messages.second.finish_reason.to_s
+    assert_equal "You have no debts.", @chat.messages.last.content
+    assert_empty @chat.queued_messages
+    assert_nil @chat.reply_error
+  end
+
+  test "a new message after a Stop that found nothing running is answered" do
+    stub_replies "Hello."
+    Ai::Conversation.new(@chat).respond
+    @chat.update_columns(cancelled: true)
+    stub_replies "You have no debts."
+
+    @chat.ask_assistant_later("And my debts?")
+    perform_enqueued_jobs
+
+    assert_nil @chat.reload.reply_error
+    assert_equal "You have no debts.", @chat.messages.last.content
+  end
+
+  # Retry and new messages after a failed turn, as #5711 tests them: a tool that ran never runs
+  # again, and what the model sees next has each result after its call.
+  test "a new message after a turn that failed once its tool ran doesn't run the tool again" do
+    stub_replies tool_call(:get_accounts), RubyLLM::ServerError.new("boom")
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    Ai::Conversation.new(@chat).respond
+    assert @chat.reload.reply_error.present?
+
+    stub_replies "Done."
+    RequestLog.record do
+      @chat.ask_assistant_later("Did it work?")
+      perform_enqueued_jobs
+    end
+
+    assert_equal "Done.", @chat.reload.messages.last.content
+    assert_sees_tool_result_before RequestLog.requests.last, "Did it work?"
+  end
+
+  test "retry after several tool rounds runs none of them again" do
+    stub_replies tool_call(:get_accounts), tool_call(:get_balance_sheet), RubyLLM::ServerError.new("boom")
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    Assistant::Function::GetBalanceSheet.any_instance.expects(:call).once.returns({ net_worth: 0 })
+    Ai::Conversation.new(@chat).respond
+
+    stub_replies "Done."
+    @chat.reload.retry!
+    perform_enqueued_jobs
+
+    assert_equal "Done.", @chat.reload.messages.last.content
+    assert_equal 2, @chat.messages.where(role: "tool").count
+  end
+
+  test "retry after a stream that broke mid-answer doesn't run the tool again, nor send the broken text" do
+    stub_replies tool_call(:get_accounts), "Half an ans", "Done."
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    RequestLog.record(break_streams: [ false, true ]) { Ai::Conversation.new(@chat).respond }
+    assert @chat.reload.reply_error.present?
+
+    RequestLog.record do
+      @chat.retry!
+      perform_enqueued_jobs
+    end
+
+    assert_equal "Done.", @chat.reload.messages.last.content
+    assert_not RequestLog.requests.last.any? { |_, content| content.include?("Half an ans") }
+    assert_nil @chat.reply_error
+  end
+
+  test "a second retry after one that broke mid-answer still doesn't run the tool again" do
+    stub_replies tool_call(:get_accounts), RubyLLM::ServerError.new("boom")
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    Ai::Conversation.new(@chat).respond
+
+    stub_replies "Half an ans", "Done."
+    RequestLog.record(break_streams: [ true ]) do
+      @chat.reload.retry!
+      perform_enqueued_jobs
+    end
+    assert @chat.reload.reply_error.present?
+
+    RequestLog.record do
+      @chat.retry!
+      perform_enqueued_jobs
+    end
+
+    assert_equal "Done.", @chat.reload.messages.last.content
+    assert_sees_tool_result_before RequestLog.requests.last, nil
+  end
+
+  test "retry starts the turn over when it failed before any tool ran" do
+    stub_replies RubyLLM::ServerError.new("boom")
+    Ai::Conversation.new(@chat).respond
+    assert_empty @chat.messages.where(role: "assistant")
+
+    stub_replies tool_call(:get_accounts), "Done."
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    @chat.reload.retry!
+    perform_enqueued_jobs
+    @chat.reload
+
+    assert_equal %w[user assistant tool assistant], @chat.messages.pluck(:role)
+    assert_equal "Done.", @chat.messages.last.content
+  end
+
+  test "retry after a stream that broke without tools asks again" do
+    stub_replies "Half an ans", "Done."
+    RequestLog.record(break_streams: [ true ]) { Ai::Conversation.new(@chat).respond }
+    assert @chat.reload.reply_error.present?
+
+    @chat.retry!
+    perform_enqueued_jobs
+
+    assert_equal [ "Done." ], @chat.reload.messages.where(role: "assistant").pluck(:content)
+  end
+
+  private
+    # The request shows the question once, then the tool's call and result, then `prompt`.
+    def assert_sees_tool_result_before(request, prompt)
+      roles = request.map(&:first)
+      question = request.index { |role, content| role == :user && content == "What's my net worth?" }
+      result = roles.index(:tool)
+      assert_equal 1, request.count { |role, content| role == :user && content == "What's my net worth?" }, "the question is sent once"
+      assert_operator question, :<, result
+      assert_equal :assistant, roles[result - 1]
+      return if prompt.nil?
+
+      assert_operator result, :<, request.index { |role, content| role == :user && content == prompt }
+    end
+
+    # What each request sends the model, as [role, text] pairs; a stream listed in `break_streams`
+    # breaks once its text has arrived, as a dropped connection would.
+    module RequestLog
+      mattr_accessor :requests, :break_streams
+
+      def self.record(break_streams: [])
+        self.requests = []
+        self.break_streams = break_streams.dup
+        yield
+      ensure
+        self.break_streams = nil
+      end
+
+      def complete(messages, **options, &)
+        RequestLog.requests&.push(messages.map { |message| [ message.role, message.content.to_s ] })
+        reply = super
+        raise RubyLLM::ServerError.new("stream closed") if RequestLog.break_streams&.shift
+        reply
+      end
+
+      RubyLLM::Provider.prepend(self)
+    end
 end

@@ -98,6 +98,31 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  test "retry finishes a failed turn and keeps the tool calls it ran" do
+    call_round = @chat.messages.create!(role: "assistant", content: nil)
+    call = call_round.ruby_llm_tool_calls.create!(tool_call_id: "call_1", name: "get_accounts", arguments: {})
+    @chat.messages.create!(role: "tool", content: "{}").tap { call.update!(result: _1) }
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
+
+    assert_enqueued_with(job: ChatResponseJob, args: [ @chat ]) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: bearer_auth_header(@write_token)
+    end
+
+    assert_response :accepted
+    assert_equal [ call.id ], call_round.reload.ruby_llm_tool_calls.pluck(:id)
+  end
+
+  test "retry is refused with a read-only token" do
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
+    read_token = Doorkeeper::AccessToken.create!(application: @oauth_app, resource_owner_id: @user.id, scopes: "read")
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: bearer_auth_header(read_token)
+    end
+
+    assert_response :forbidden
+  end
+
   test "should not access messages in other user's chat" do
     other_user = users(:family_member)
     other_user.update!(family: families(:empty))

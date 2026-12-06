@@ -1,0 +1,6 @@
+<%# After Stop or Take back: the chat's status without the withdrawn messages, whose text goes back
+    into the composer to edit or send again. %>
+<%= turbo_stream.replace chat.status_target, partial: "chats/status", locals: { chat: } %>
+<% if texts.any? %>
+  <%= turbo_stream.replace "chat-form", partial: "messages/chat_form", locals: { chat:, message_hint: texts.join("\n\n") } %>
+<% end %>
