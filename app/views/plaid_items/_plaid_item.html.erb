@@ -87,9 +87,10 @@
     <% unless plaid_item.scheduled_for_deletion? %>
       <div class="space-y-4 mt-4">
         <%# The accounts index passes visible_accounts filtered to the viewer
-            (AccountsController#visible_card_accounts). Nothing here reads
-            Current.user beyond the nil-safe whole_connection_visible rule: the
-            partial can be rendered outside a request, where it is nil. %>
+            (AccountsController#visible_card_accounts). This section reads
+            Current.user only through whole_connection_visible, which treats a
+            nil user as a non-admin: the partial can be rendered outside a
+            request, where it is nil. %>
         <% if visible_accounts.any? %>
           <%= render "accounts/index/account_groups", accounts: visible_accounts %>
         <% end %>
