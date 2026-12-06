@@ -157,6 +157,16 @@ class AiCompletionHookTest < ActiveJob::TestCase
         merchant = ProviderMerchant.create!(source: "lunchflow", name: "Hook Shop", provider_merchant_id: "lf_hook_shop")
         create_transaction(account:, name: "Hook Shop purchase", merchant:)
         ProviderMerchant::Enhancer.enhance_later(@family)
+      },
+      extract_purchase: lambda {
+        purchase = Purchase.create!(family: @family, user:, source: :email, status: :processing)
+        purchase.original_email.attach(io: file_fixture("purchase_emails/amazon_manual_forward.eml").open, filename: "order.eml",
+                                       content_type: "message/rfc822")
+        Ai::GenerationRun.enqueue(:extract_purchase, family: @family, ids: [ purchase.id ])
+      },
+      scan_receipt: lambda {
+        photo = Rack::Test::UploadedFile.new(file_fixture("receipts/rotated.jpg"), "image/jpeg")
+        ReceiptScan.create_from_upload!(family: @family, user:, account:, uploads: [ photo ])
       }
     }
     assert_equal Ai::Requesters::CLASSES.keys.sort, starts.keys.sort, "every requester is driven here"
@@ -195,6 +205,12 @@ class AiCompletionHookTest < ActiveJob::TestCase
         { merchants: request_ids(request, :merchants, :transaction_id).map { { transaction_id: _1, business_name: nil, business_url: nil } } }
       when :enhance_merchants
         { merchants: request_ids(request, :merchants, :merchant_id).map { { merchant_id: _1, business_url: nil } } }
+      when :extract_purchase
+        { is_order: false, not_order_reason: "A newsletter", merchant: nil, order_number: nil, order_date: nil, currency: nil, total: nil,
+          shipping_cost: nil, discount_total: nil, payment_method: "unknown", items: [], receipt_files: [] }
+      when :scan_receipt
+        { document_kind: "other", merchant: nil, nip: nil, date: nil, due_date: nil, total: nil, currency: nil,
+          payment_method: "unknown", vat_breakdown: [], line_items: [] }
       end
     end
 
