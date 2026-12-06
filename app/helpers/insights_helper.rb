@@ -143,10 +143,7 @@ module InsightsHelper
   # not per user, because cards are also rendered in broadcasts without a
   # Current.user; chats#new asks a user without AI consent to opt in.
   def insight_dig_in_available?(insight)
-    family = insight.family
-    return false unless family.assistant_enabled?
-
-    family.effective_assistant_type == "external" ? Assistant::External.configured? : Assistant.builtin_provider.present?
+    Ai.availability(:chat, family: insight.family).offered?
   end
 
   # Fills only these placeholders, so a mistyped one in an override stays as typed.

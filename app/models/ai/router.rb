@@ -15,16 +15,17 @@ class Ai::Router
     spec = Ai::Routes.fetch(feature)
     listed = @config.routes_for(spec[:route_of] || feature)
                     .select { |route| route.agent? == agent_chat?(feature) && route.serves_user?(@user) }
-    return Ai::Availability.unavailable(feature, :not_configured) if listed.empty?   # first: nothing to consent to
-
-    if (reason = Ai::Consent.denial(feature, family: @family, user: @user))
-      return Ai::Availability.unavailable(feature, reason)
-    end
+    # The setup's answers first: there's nothing to consent to when nothing could run.
+    return Ai::Availability.unavailable(feature, :not_configured) if listed.empty?
 
     capable = listed.select { |route| route.agent? || route.model_capable?(Ai::Routes.needs_for(feature)) }
     return Ai::Availability.unavailable(feature, :capability_missing) if capable.empty?
     if (part = spec[:requires]) && capable.none? { _1.model_capable?(Ai::Routes.needs_for(feature)[part]) }
       return Ai::Availability.unavailable(feature, :capability_missing)
+    end
+
+    if (reason = Ai::Consent.denial(feature, family: @family, user: @user))
+      return Ai::Availability.unavailable(feature, reason)
     end
 
     Ai::Plan.new(feature:, lane: spec[:lane], routes: capable)

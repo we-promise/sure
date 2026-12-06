@@ -378,6 +378,41 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ "Done." ], @chat.reload.messages.where(role: "assistant").pluck(:content)
   end
 
+  test "an external assistant answers with its own prompt and tools, in a session of the chat's own" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    sent = nil
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent = request
+      # OpenClaw's stream carries no usage.
+      body = [ { model: "openclaw/main", choices: [ { index: 0, delta: { content: "-$300.00 across your accounts." } } ] },
+               { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n" }
+    end
+
+    assert_difference -> { LlmUsage.where(operation: "chat").count }, 1 do
+      Ai::Conversation.new(@chat).respond
+    end
+
+    assert_nil @chat.reload.reply_error
+    assert_equal "-$300.00 across your accounts.", @chat.messages.where(role: "assistant").sole.content
+    assert_equal "main", sent.headers["X-Openclaw-Agent-Id"]
+    assert_equal "sure-chat-#{@chat.id}", sent.headers["X-Openclaw-Session-Key"]
+    body = JSON.parse(sent.body)
+    assert_nil body["tools"]
+    assert_equal [ [ "user", "What's my net worth?" ] ], body["messages"].map { [ _1["role"], _1["content"] ] }
+  end
+
+  test "an external assistant's turn has at least its endpoint's timeout, for a slow first run" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(90)
+    Concurrent::ScheduledTask.expects(:execute).with(600).returns(nil)
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return(status: 500, body: "{}")
+
+    Ai::Conversation.new(@chat).respond
+  end
+
   private
     # The request shows the question once, then the tool's call and result, then `prompt`.
     def assert_sees_tool_result_before(request, prompt)

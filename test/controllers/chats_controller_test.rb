@@ -5,6 +5,7 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     @user = users(:family_admin)
     @family = families(:dylan_family)
     sign_in @user
+    use_ai_routes
   end
 
   test "gets index" do
@@ -117,24 +118,26 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Hello", chat.messages.where(role: "user").sole.content
   end
 
-  test "redirects to chats index instead of creating a chat if AI is disabled" do
+  test "goes back with the reason instead of creating a chat if AI is disabled" do
     @user.update!(ai_enabled: false)
 
     assert_no_difference("Chat.count") do
-      post chats_url, params: { chat: { content: "Hello" } }
+      post chats_url, params: { chat: { content: "Hello" } }, headers: { "HTTP_REFERER" => chats_url }
     end
 
-    assert_redirected_to chats_path
+    assert_redirected_to chats_url
+    assert_equal I18n.t("ai.availability.user_disabled.member", feature: "Chat"), flash[:alert]
   end
 
   test "does not create a chat for a consenting user when the assistant type is mcp_only" do
     @family.update!(assistant_type: "mcp_only")
 
     assert_no_difference("Chat.count") do
-      post chats_url, params: { chat: { content: "Hello" } }
+      post chats_url, params: { chat: { content: "Hello" } }, headers: { "HTTP_REFERER" => chats_url }
     end
 
-    assert_redirected_to chats_path
+    assert_redirected_to chats_url
+    assert_match "MCP", flash[:alert]
   end
 
   test "index shows the AI consent screen instead of the compose form when AI is disabled" do

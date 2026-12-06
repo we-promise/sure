@@ -133,14 +133,20 @@ class AiTransportJudgeTest < ActiveSupport::TestCase
 
   test "a background batch that has begun finishes during an external assistant's turn; the next one raises Busy" do
     local = local_jev
-    Ai::Sequencer.stubs(:local_endpoints).returns([ local ])
     chat = nil
     over = Queue.new
     stub_local_jev do |nth|
       next unless nth == 1
 
       begun = Queue.new
-      chat = Thread.new { Ai::Sequencer.external_chat(users(:family_admin)) { begun << true; over.pop(timeout: 10) } }
+      chat = Thread.new do
+        gate = Ai::Sequencer.gate_for(local)
+        gate.hold_off_background
+        begun << true
+        over.pop(timeout: 10)
+      ensure
+        gate&.let_background_in
+      end
       begun.pop(timeout: 5)
     end
 

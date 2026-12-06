@@ -275,27 +275,25 @@ class InsightsHelperTest < ActionView::TestCase
   end
 
   test "dig in is unavailable when the family's assistant is MCP-only" do
+    use_ai_routes
     insight = build_insight("idle_cash")
-    Assistant.expects(:builtin_provider).never
-    insight.family.stubs(:assistant_enabled?).returns(false)
+    insight.family.update!(assistant_type: "mcp_only")
 
     assert_not insight_dig_in_available?(insight)
   end
 
   test "dig in is available through a configured external assistant without an LLM provider" do
+    use_ai_routes(chat: %w[agent/openclaw/main])
     insight = build_insight("idle_cash")
-    Assistant.expects(:builtin_provider).never
-    insight.family.stubs(:effective_assistant_type).returns("external")
-    Assistant::External.stubs(:configured?).returns(true)
+    insight.family.update!(assistant_type: "external")
 
     assert insight_dig_in_available?(insight)
   end
 
   test "dig in is unavailable when the external assistant is not configured" do
+    use_ai_routes(chat: %w[openai/gpt-4.1-mini])
     insight = build_insight("idle_cash")
-    Assistant.expects(:builtin_provider).never
-    insight.family.stubs(:effective_assistant_type).returns("external")
-    Assistant::External.stubs(:configured?).returns(false)
+    insight.family.update!(assistant_type: "external")
 
     assert_not insight_dig_in_available?(insight)
   end

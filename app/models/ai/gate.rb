@@ -11,7 +11,7 @@
 #
 # While someone types in the chat box (ChatReservation), no new prompt or background request
 # starts on chat's host: the prompt request waits, and the background one raises Busy. While an
-# external assistant answers (Ai::Sequencer.external_chat), no new background request starts.
+# external assistant answers (Ai::Conversation), no new background request starts.
 #
 # A request interrupted MAX_INTERRUPTS times can't be interrupted again: it keeps its place
 # until it ends, and interactive requests wait for it.
