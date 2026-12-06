@@ -1,9 +1,9 @@
 require "test_helper"
 
-# Every Net::HTTP connection Sure opens itself takes its proxy from ProxyConfigurable (or, for an
-# AI client, Ai::Transport::Http.net_http_proxy, which applies the same rules), so
-# HTTPS_PROXY, NO_PROXY and loopback are read the same way everywhere. Left to itself,
-# Net::HTTP reads only HTTP_PROXY, even for an HTTPS target.
+# Every Net::HTTP connection Sure opens itself resolves its proxy: through ProxyConfigurable,
+# or for the external assistant client, Ai::Transport::Http.net_http_proxy. Both take
+# HTTPS_PROXY before HTTP_PROXY and honour NO_PROXY and loopback. Left to itself, Net::HTTP
+# reads only HTTP_PROXY, even for an HTTPS target.
 class OutboundProxyContractTest < ActiveSupport::TestCase
   # Every Net::HTTP entry point that opens a connection, including the proxy class factory.
   CONNECTION = /\bNet::HTTP(?:\.(?:new|start|get|get_response|get_print|post|post_form)\b|(?:::|\.)Proxy\b)/

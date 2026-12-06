@@ -1160,8 +1160,13 @@ Sure resolves the proxy the same way for every client it builds itself: `HTTPS_P
 `HTTP_PROXY`, whatever the scheme of the server it calls, honouring `NO_PROXY` (CIDR blocks such
 as `10.0.0.0/8` included). Loopback addresses (`127.0.0.0/8`, `::1`, `localhost`) never go
 through the proxy. `NO_PROXY` matches a host exactly as written: `127.0.0.1` doesn't cover
-`localhost`. A proxy value without a scheme (`proxy.internal:8888`) is read as `http://`; one
-that still can't be read is logged as a warning and ignored, so the call goes direct.
+`localhost`.
+
+For agent discovery, Langfuse exports and Trade Republic login and session calls, a proxy value
+without a scheme (`proxy.internal:8888`) is read as `http://`. A proxy value Sure can't read is
+logged as a warning (`Invalid proxy URL ignored`) and ignored, so the call goes direct, outside
+the proxy. If outbound traffic must go through the proxy, check the logs for that warning after
+changing the value.
 
 This covers the OpenAI and OpenAI-compatible clients, the external assistant and its agent
 discovery, the AI health probes, Langfuse exports, and Trade Republic login and session calls.
