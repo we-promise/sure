@@ -141,7 +141,7 @@ class ChatsTest < ApplicationSystemTestCase
 
       visit root_url
 
-      Chat.any_instance.expects(:ask_assistant_later).once
+      ChatResponseJob.expects(:perform_later).once
 
       within "#chat-form" do
         fill_in "chat[content]", with: "Can you help with my finances?"
@@ -149,8 +149,10 @@ class ChatsTest < ApplicationSystemTestCase
       end
 
       assert_text "Can you help with my finances?"
+      back = find("#chat-nav-back")
+      assert_equal [ "Can you help with my finances?" ], @user.chats.reload.sole.messages.where(role: "user").pluck(:content)
 
-      find("#chat-nav-back").click
+      back.click
 
       assert_selector "h1", text: "Chats"
 
@@ -190,7 +192,7 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a message sent during a reply waits as a bubble, and Take back and Stop return it to the box" do
+  test "a message sent during a reply waits as a bubble, and Take back and Stop return it to the box, after any draft" do
     use_ai_routes(chat: %w[gpu/qwen3-8b])
     chat = @user.chats.create!(title: "Net worth")
     @user.update!(ai_enabled: true, last_viewed_chat: chat)
@@ -210,9 +212,10 @@ class ChatsTest < ApplicationSystemTestCase
     visit root_url
     within "#chat-container" do
       assert_text "And my income?"
+      find("textarea").fill_in with: "A draft"
       click_on I18n.t("chats.status.stop")
       assert_no_text I18n.t("chats.status.queued")
-      assert_equal "And my income?", find("textarea").value
+      assert_equal "A draft\n\nAnd my income?", find("textarea").value
     end
     assert chat.reload.cancelled?
   end

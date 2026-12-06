@@ -1,6 +1,8 @@
 ---
 vi:
   messages:
+    assistant:
+      reasoning: "Lý luận của trợ lý"
     chat_form:
       placeholder: "Hỏi bất cứ điều gì ..."
       disclaimer: "Phản hồi của AI chỉ mang tính thông tin. Không phải tư vấn tài chính!"

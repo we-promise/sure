@@ -377,8 +377,8 @@ OPENAI_REQUEST_TIMEOUT=180
 ASSISTANT_MAX_TOOL_CALL_ITERATIONS=2
 
 # Whole-turn budget before the chat gives up and shows a "no response" error.
-# Responses from custom providers are not streamed and tool-call rounds display
-# nothing, so this covers every call the turn makes, not just the first token.
+# Tool-call rounds display nothing, so this covers every call the turn makes,
+# not just the first token.
 # Size it as a sum:
 #   (1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) * OPENAI_REQUEST_TIMEOUT
 #     + tool execution
@@ -393,7 +393,7 @@ AI_RESPONSE_TIMEOUT=720
 - Auto-categorization uses a conservative default `LLM_CONTEXT_WINDOW=2048`, so large category lists or schemas can exhaust the prompt budget before any transactions are sent
 - Ollama caps each model's context at **4096 tokens by default** and truncates longer requests silently. Sure sends the assistant's tool definitions with every request, so a small context can cut off tool results mid-turn and the assistant then answers that it has no financial data even though `get_accounts` runs fine. Set the context to at least `LLM_CONTEXT_WINDOW` plus headroom for tool definitions, tool results, and the reply. Sure talks to Ollama's OpenAI-compatible endpoint, which cannot set `num_ctx` per request — bake the limit into the model with a Modelfile (`PARAMETER num_ctx 16384`, then `ollama create` a model from it and point `OPENAI_MODEL` at that model) or set the server-wide default by starting `ollama serve` with `OLLAMA_CONTEXT_LENGTH=16384` — and raise the two together if long chats or large batches come back truncated
 - If requests start timing out after raising `LLM_CONTEXT_WINDOW`, increase `OPENAI_REQUEST_TIMEOUT` too; these are separate limits. You can also set this in **Settings → Self-Hosting → OpenAI → Request Timeout** when the environment variable is not configured.
-- Responses from custom providers are **not streamed** — the chat shows "Thinking…" until the entire reply is generated, and a turn that chains tool calls stays there through every round, since tool-call responses have no text to display. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution — a sum, not simply a larger number than the per-call limit
+- Replies stream as they're written, but a turn that chains tool calls shows "Thinking…" through every round, since tool-call responses have no text to display. A server that can't stream needs `OPENAI_SUPPORTS_STREAMING=false`: the reply then appears only once it's whole, and a turn that runs out of tool rounds fails instead of answering without tools. If the chat errors while your model is clearly still working, raise `AI_RESPONSE_TIMEOUT` or lower `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`; `OPENAI_REQUEST_TIMEOUT` alone will not help. `AI_RESPONSE_TIMEOUT` has to cover the whole turn, so size it as `(1 + ASSISTANT_MAX_TOOL_CALL_ITERATIONS) × OPENAI_REQUEST_TIMEOUT` plus tool execution — a sum, not simply a larger number than the per-call limit
 - AI jobs run one at a time by default (`RAILS_AI_MAX_THREADS=1`), which suits a local model with one slot; see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes) before raising it
 
 ### Docker Compose Example
@@ -552,7 +552,7 @@ EXTERNAL_ASSISTANT_ALLOWED_EMAILS=user@example.com  # Optional, comma-separated 
 
 When environment variables are set, the corresponding UI fields are disabled (env takes precedence).
 
-Each Sure chat is its own session on the agent (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits up to 15 minutes. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
+Each Sure chat is its own session on the agent (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits at least 15 minutes, or `AI_RESPONSE_TIMEOUT` if that is longer. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
 
 ### MCP Callback Endpoint
 
@@ -1287,7 +1287,7 @@ Then restart both `web` and `worker` so the new env var is loaded. If you are us
 - `ASSISTANT_MAX_TOOL_CALL_ITERATIONS` (default `8`) — how many chained tool-call rounds one turn may make. A turn costs up to `1 + this` model calls. On the final permitted round the model is offered no tools, so it answers in text instead of erroring.
 - `AI_RESPONSE_TIMEOUT` (default `90`) — covers the **whole turn**. Its clock starts when the reply's job starts. A message whose job hasn't started within it is given up on too, unless it's still in the queue of a running worker (see [Where AI jobs run](#where-ai-jobs-run-sidekiq-lanes)). A worker answers `RAILS_AI_MAX_THREADS` chats at once (one by default), so a chat can wait in the queue for another one's turn.
 
-Responses from custom OpenAI-compatible providers are **not streamed**, so nothing appears in the chat until the entire reply is generated. Worse, the assistant only shows text once a response actually contains some — a tool-call-only response produces nothing to display — so a turn that chains several tool calls sits on "Thinking…" through all of them. At the defaults the worst case is nine sequential model calls plus eight tool-round executions.
+The assistant only shows text once a response actually contains some — a tool-call-only response produces nothing to display — so a turn that chains several tool calls sits on "Thinking…" through all of them (and with `OPENAI_SUPPORTS_STREAMING=false`, nothing appears until each reply is whole). At the defaults the worst case is nine sequential model calls plus eight tool-round executions.
 
 **Fix:** size `AI_RESPONSE_TIMEOUT` as a **sum**, not simply as a number larger than the per-call limit:
 

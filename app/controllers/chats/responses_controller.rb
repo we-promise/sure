@@ -16,7 +16,7 @@ class Chats::ResponsesController < ApplicationController
     withdrawn = @chat.stop!
     respond_to do |format|
       format.turbo_stream { render "chats/withdrawn", locals: { chat: @chat, texts: withdrawn } }
-      format.html { redirect_to chat_path(@chat) }
+      format.html { redirect_to chat_path(@chat), flash: { message_hint: withdrawn.join("\n\n").presence } }
     end
   end
 

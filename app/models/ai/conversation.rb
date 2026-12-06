@@ -20,8 +20,10 @@
 # Runs in ChatResponseJob, on the chat lane.
 class Ai::Conversation
   BROADCAST_INTERVAL = 0.1
-  # Seconds between checks for a Stop, which comes from another process.
-  STOP_CHECK = 1
+  # Seconds between checks of the turn's run: each is a database query.
+  CHECK = 1
+  # The errors of a run cut short, under chat.errors.
+  CUT_SHORT = %i[timed_out timed_out_external stopped stopped_external].freeze
   # The message for each failure, under chat.errors; any other is `default`.
   ERROR_MESSAGES = {
     Ai::Error::RateLimited => :rate_limited,
@@ -60,8 +62,7 @@ class Ai::Conversation
     check_answer(response)
     response
   rescue Ai::Error::Cancelled
-    key = @timed_out ? :timed_out : :stopped
-    fail_turn(@agent && @cutoff.connected? ? :"#{key}_external" : key)
+    nil
   rescue Ai::Error::Base => error
     capture_failure(error)
     fail_turn(ERROR_MESSAGES.find { |klass, _| error.is_a?(klass) }&.last || :default)
@@ -127,7 +128,7 @@ class Ai::Conversation
         @streamed = true
         message, text = chunk.message, +"" unless chunk.message.equal?(message)
         text << chunk.content.to_s
-        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        now = monotonic_now
         next if text.empty? || (sent_at && now - sent_at < BROADCAST_INTERVAL)
 
         sent_at = now
@@ -137,25 +138,46 @@ class Ai::Conversation
 
     # The deadline cancels the turn as a Stop does: the text so far stays and a running tool of
     # Sure's finishes. RubyLLM looks for a cancel only between chunks, and a model can be silent
-    # for a minute (an external assistant running its tools), so the turn's connection is cut too.
+    # for a minute (an external assistant running its tools), so a cancelled run's connection is
+    # shut too.
     def stoppable(seconds)
-      @timed_out = false
-      cutoff = @cutoff = Ai::Transport::Cutoff.new
-      deadline = Concurrent::ScheduledTask.execute(seconds) do
-        Rails.application.executor.wrap do
-          @timed_out = true
-          Chat.find(chat.id).cancel
-          cutoff.cut
-        end
+      cutoff = Ai::Transport::Cutoff.new
+      timer = Concurrent::TimerTask.execute(execution_interval: CHECK) do
+        Rails.application.executor.wrap { check_run(cutoff, seconds) }
       end
-      stop = Concurrent::TimerTask.execute(execution_interval: STOP_CHECK) do
-        Rails.application.executor.wrap { cutoff.cut if Chat.where(id: chat.id, cancelled: true).exists? }
-      end
-      Ai::Transport::Cutoff.during(cutoff) { yield }
+      response = Ai::Transport::Cutoff.during(cutoff) { yield }
+      Chat.where(id: chat.id, claim_token: nil, reply_error: CUT_SHORT.map { I18n.t(_1, scope: "chat.errors") }).update_all(reply_error: nil)
+      response
     ensure
-      deadline&.cancel
-      stop&.shutdown
+      timer&.shutdown
     end
+
+    # Each run (a claim on the chat) has a deadline of its own: when one cancels a run while
+    # messages wait in the queue, RubyLLM answers them in a new run. The chat says why while the
+    # run still holds it, and before the cancel, so a message sent once it lets go isn't blocked
+    # by a late error. Chat#stop! writes a Stop's error itself; an external assistant that was
+    # already sent the request is said to have maybe acted.
+    def check_run(cutoff, seconds)
+      row = Chat.where(id: chat.id)
+      run, cancelled = row.pick(:claim_token, :cancelled)
+      return unless run
+
+      if run != @run
+        row.where(claim_token: run).update_all(reply_error: nil) if @run && !cancelled
+        @run, @started_at, @timed_out = run, monotonic_now, false
+      end
+      external = @agent && cutoff.connected?
+      if !cancelled && !@timed_out && monotonic_now - @started_at >= seconds
+        @timed_out = true
+        row.where(claim_token: run).update_all(reply_error: I18n.t(external ? :timed_out_external : :timed_out, scope: "chat.errors"))
+        Chat.find(chat.id).cancel
+      elsif cancelled && external
+        row.where(claim_token: run, reply_error: I18n.t("chat.errors.stopped")).update_all(reply_error: I18n.t("chat.errors.stopped_external"))
+      end
+      cutoff.cut_open if cancelled || @timed_out
+    end
+
+    def monotonic_now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     # A reasoning model can spend its whole output budget thinking and answer nothing.
     def check_answer(response)

@@ -29,8 +29,10 @@ module Ai::Transport::RubyLlmAdapter
   # result may take at most TOOL_RESULT_SHARE of a request.
   HISTORY_KEPT = 0.5
   TOOL_RESULT_SHARE = 0.7
-  MIN_HISTORY_TOKENS = 256
   CHAT_PROVIDERS = Concurrent::Map.new
+  # A queued message becomes the chat's message under its own id, so the id the API returned when
+  # it was queued still names it.
+  KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
   CHAT_PROVIDER_LOCK = Mutex.new
 
   private
@@ -120,44 +122,69 @@ module Ai::Transport::RubyLlmAdapter
     # slug. The model is set before every turn: the route can change between turns, and
     # `assume_model_exists` isn't stored. Instructions aren't stored either, so each turn sends the
     # prompt as Sure renders it. RubyLLM runs the tools in threads, which inherit the job's lane
-    # and capsule. When the rounds run out, the turn ends with one answer without tools.
+    # and capsule. Once the turn has had its rounds of tools, the model is asked to answer without
+    # them, in the same run, so the history trimmed below stays trimmed. RubyLLM's own round limit,
+    # one higher, ends a turn whose gateway calls tools anyway. The final answer is asked for as the
+    # reply starts (before_message), which only a streamed reply announces, so an endpoint that
+    # doesn't stream gets RubyLLM's round limit alone.
     def run_converse(request, &on_chunk)
+      return converse_in_memory(request) if request.prompt
       chat = request.chat
       chat.with_context(ruby_llm_context).with_model(request.model.name, provider: chat_provider, assume_model_exists: true)
       chat.with_instructions(request.instructions, persist: false)
       llm = chat.to_llm
       llm.with_headers(Ai::Transport::Http.headers(endpoint).merge(request.headers))
       llm.with_tools(nil).with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
-      llm.with_tool_options(concurrency: :threads, rounds: request.rounds, choice: nil)
+      if endpoint.streaming
+        llm.with_tool_options(concurrency: :threads, rounds: request.rounds + 1, choice: nil)
+        llm.before_message { llm.with_tool_options(choice: :none) if tool_rounds_this_turn(llm) >= request.rounds }
+      else
+        llm.with_tool_options(concurrency: :threads, rounds: request.rounds, choice: nil)
+      end
+      llm.around_join(&KEEP_QUEUED_ID)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
-      since_last_reply(llm) if endpoint.agent?
+      for_external_session(llm) if endpoint.agent?
       if (window = request.model.context_window)
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
         drop_old_turns(llm, budget: window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions))
       end
 
-      message = mapping_errors do
-        chat.complete(&on_chunk)
-      rescue RubyLLM::ToolRoundLimitError
-        llm.with_tool_options(rounds: nil, choice: :none)
-        chat.complete(&on_chunk)
-      end
+      message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, usage: Ai::Tokens.from_ruby_llm(message&.tokens), finish_reason: message&.finish_reason)
     end
 
-    # An external assistant keeps the chat in its own session (one per chat), and puts what it's
-    # sent ahead of the new message as the messages since its last reply. So it gets only those:
-    # the whole chat each turn would be stored again, every turn, and a stopped reply's text
-    # would sit beside the assistant's own record of that run.
-    def since_last_reply(llm)
-      last_reply = llm.messages.rindex { _1.role == :assistant }
-      llm.messages.slice!(0..last_reply) if last_reply
+    # An external assistant keeps the chat in a session of its own and brings its own tools. Once it
+    # has answered in this chat it's sent only what came after its last answer, since its session
+    # holds the rest; until then (a chat that moved to it) it gets the chat so far. Either way
+    # without Sure's tool calls and results, so no result is sent without its call.
+    def for_external_session(llm)
+      llm.messages.reject! { _1.role == :tool || _1.tool_call? }
+      provider = chat_provider.to_s
+      last_answer = llm.messages.rindex do |message|
+        message.role == :assistant && message.content.present? && message.ruby_llm_usage_entries.any? { _1.provider.to_s == provider }
+      end
+      llm.messages.slice!(0..last_answer) if last_answer
+    end
+
+    # The turn's last assistant message carries the tool calls of its round and any text.
+    def converse_in_memory(request)
+      llm = ruby_llm_chat(request.model).with_instructions(request.instructions)
+      llm.with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
+      llm.with_tool_options(rounds: request.rounds)
+      llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
+      mapping_errors { llm.ask(request.prompt) }
+      message = llm.messages.reverse.find { _1.role == :assistant }
+      Ai::Transport::Base::ConverseResponse.new(message:, usage: Ai::Tokens.from_ruby_llm(message&.tokens), finish_reason: message&.finish_reason)
+    end
+
+    # The rounds of tool calls since the person last wrote, including those of a turn this one resumes.
+    def tool_rounds_this_turn(llm)
+      llm.messages.reverse.take_while { _1.role != :user }.count(&:tool_call?)
     end
 
     # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. The
     # messages stay in the chat; the newest turn always goes.
     def drop_old_turns(llm, budget:)
-      budget = [ budget, MIN_HISTORY_TOKENS ].max
       turns = llm.messages.reject { _1.role == :system }.slice_before { _1.role == :user }.to_a
       return if history_tokens(turns.flatten) <= budget
 
@@ -298,6 +325,7 @@ module Ai::Transport::RubyLlmAdapter
         when Ai::Gate::Interrupted then Ai::Error::Preempted   # a RubyLLM::CancelledError
         when RubyLLM::CancelledError then Ai::Error::Cancelled
         when RubyLLM::ModelNotFoundError then Ai::Error::ModelMissing   # not a RubyLLM::Error
+        when RubyLLM::ToolRoundLimitError then Ai::Error::InvalidOutput
         end
       klass ||= connection_error_class(error)
       return klass.new(error.message, status:) if klass

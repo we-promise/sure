@@ -1,7 +1,9 @@
 require "test_helper"
+require "turbo/broadcastable/test_helper"
 
 class ChatTest < ActiveSupport::TestCase
   include ActiveJob::TestHelper
+  include Turbo::Broadcastable::TestHelper
 
   setup do
     @user = users(:family_admin)
@@ -45,11 +47,13 @@ class ChatTest < ActiveSupport::TestCase
     assert chat.reload.awaiting_reply?
   end
 
-  test "retry clears the failure and a cancel left over from the deadline, and asks again" do
+  test "retry clears the failure and a cancel left over from the deadline, shows the chat waiting, and asks again" do
     chat = chats(:one)
     chat.update!(reply_error: "The assistant took too long to answer.", cancelled: true)
 
-    assert_enqueued_with(job: ChatResponseJob, args: [ chat ]) { chat.retry! }
+    assert_turbo_stream_broadcasts(chat, count: 1) do
+      assert_enqueued_with(job: ChatResponseJob, args: [ chat ]) { chat.retry! }
+    end
 
     assert_nil chat.reply_error
     assert_not chat.cancelled

@@ -6,7 +6,7 @@
   <% if queued %>
     <div class="flex items-center justify-end gap-2 mt-1">
       <p class="text-xs text-secondary"><%= t("chats.status.queued") %></p>
-      <%= render DS::Button.new(variant: :icon, size: :sm, icon: "x", title: t("chats.status.withdraw"),
+      <%= render DS::Button.new(variant: :icon, size: :sm, icon: "x", title: t("chats.status.withdraw"), aria: { label: t("chats.status.withdraw") },
             href: chat_queued_message_path(message.chat, message), method: :delete) %>
     </div>
   <% end %>

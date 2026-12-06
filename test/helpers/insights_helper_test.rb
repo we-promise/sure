@@ -290,6 +290,17 @@ class InsightsHelperTest < ActionView::TestCase
     assert insight_dig_in_available?(insight)
   end
 
+  test "dig in is available when the external assistant serves only some of the family" do
+    insight = build_insight("idle_cash")
+    insight.family.update!(assistant_type: "external")
+    agent = Ai::Config::Endpoint.new(name: :agent, protocol: :compatible, agent: true,
+                                     agent_settings: { allowed_emails: [ insight.family.users.first.email ] })
+    model = Ai::Config::Model.new(endpoint: agent, name: "openclaw/main")
+    Ai::Config.override = Ai::Config.new(endpoints: [ agent ], models: [ model ], routes: { chat: [ Ai::Route.new(feature: :chat, model:) ] })
+
+    assert insight_dig_in_available?(insight)
+  end
+
   test "dig in is unavailable when the external assistant is not configured" do
     use_ai_routes(chat: %w[openai/gpt-4.1-mini])
     insight = build_insight("idle_cash")

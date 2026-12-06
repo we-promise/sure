@@ -48,7 +48,7 @@ class ChatReservationsControllerTest < ActionDispatch::IntegrationTest
 
     post chat_reservation_url, as: :turbo_stream
 
-    assert_redirected_to root_path
+    assert_response :forbidden
   end
 
   private

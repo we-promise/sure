@@ -1,6 +1,8 @@
-<%# After Stop or Take back: the chat's status without the withdrawn messages, whose text goes back
-    into the composer to edit or send again. %>
+<%# After Stop or Take back: the chat's status without the withdrawn messages. Their text joins the
+    composer's draft (chat#withdrawnTargetConnected), or stays shown when there's no composer. %>
 <%= turbo_stream.replace chat.status_target, partial: "chats/status", locals: { chat: } %>
 <% if texts.any? %>
-  <%= turbo_stream.replace "chat-form", partial: "messages/chat_form", locals: { chat:, message_hint: texts.join("\n\n") } %>
+  <%= turbo_stream.append chat.messages_target do %>
+    <p data-chat-target="withdrawn" class="text-sm text-secondary whitespace-pre-line"><%= texts.join("\n\n") %></p>
+  <% end %>
 <% end %>

@@ -44,23 +44,18 @@ class Eval::GenerationClient
     end
   end
 
-  # One chat turn on `prompt`, in a chat of `user`'s that is deleted afterwards. `functions` are
-  # Assistant::Function instances; the model's calls are recorded, never run, so a sample measures
-  # which tools it picks and the text it answers with.
-  def chat(prompt, instructions:, functions:, user:)
-    chat = user.chats.create!(title: "Eval")
-    chat.messages.create!(role: "user", content: prompt)
+  # One chat turn on `prompt`, answered in memory: nothing is saved, so no chat is left for
+  # recovery or the chat list. `functions` are Assistant::Function instances; the model's calls are
+  # recorded, never run, so a sample measures which tools it picks and the text it answers with.
+  def chat(prompt, instructions:, functions:)
     respond(:chat, nil) do
       route = Ai::Config.current.routes_for(:chat).first
       request = Ai::Transport::Base::ConverseRequest.new(
-        feature: :chat, family: user.family, model: route.model, chat:, instructions:,
-        tools: RecordedTool.wrap(functions), rounds: 1, headers: {}
+        feature: :chat, model: route.model, prompt:, instructions:, tools: RecordedTool.wrap(functions), rounds: 1
       )
-      route.transport.converse(request)
-      ChatTurn.new(function_calls: chat_function_calls(chat), text: chat.messages.visible.where(role: "assistant").pluck(:content).join("\n"))
+      message = route.transport.converse(request).message
+      ChatTurn.new(function_calls: message&.tool_calls.to_a.map { { "name" => _1.name, "params" => _1.arguments } }, text: message&.content.to_s)
     end
-  ensure
-    chat&.destroy
   end
 
   # A one-route config for `feature` on the run's model, with the prompt variant for this kind
@@ -78,11 +73,6 @@ class Eval::GenerationClient
   end
 
   private
-    def chat_function_calls(chat)
-      RubyLLM::ActiveRecord::ToolCall.where(message: chat.messages).order(:created_at)
-                                     .map { { "name" => _1.name, "params" => _1.arguments } }
-    end
-
     def respond(feature, json_mode)
       data = Ai::Capsule.outside { Ai::Config.with(ai_config(feature, json_mode:)) { yield } }
       Provider::Response.new(success?: true, data:, error: nil)
