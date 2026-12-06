@@ -1,0 +1,9 @@
+# A bunq connection before its first sync: the API key is the only
+# credential the user supplies; the rest is API context the client
+# fills in on the first sync.
+one:
+  family: dylan_family
+
+  name: "Test bunq Connection"
+  api_key: "sandbox_bunq_api_key"
+  status: good

@@ -1,0 +1,52 @@
+[
+  {
+    "id": 3031390286,
+    "created": "2026-11-26 11:20:41.412345",
+    "updated": "2026-11-26 11:20:41.412345",
+    "monetary_account_id": 2428053,
+    "amount": { "value": "-14.80", "currency": "EUR" },
+    "payment_fee": null,
+    "description": "Kundennummer: K0800590005 Rechnungsnummer: 082001329258",
+    "type": "FIS",
+    "sub_type": "PAYMENT",
+    "merchant_reference": null,
+    "alias": {
+      "iban": "NL00BUNQ0000000001",
+      "display_name": "B.O. Lorenzen",
+      "is_light": false,
+      "country": "NL"
+    },
+    "counterparty_alias": {
+      "iban": "DE00765200710012360320",
+      "display_name": "Hetzner Online GmbH",
+      "avatar": {
+        "uuid": "0f1a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+        "anchor_uuid": "0f1a2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+        "style": "NONE",
+        "image": [
+          {
+            "attachment_public_uuid": "9a8b7c6d-5e4f-3a2b-1c0d-9e8f7a6b5c4d",
+            "content_type": "image/png",
+            "height": 256,
+            "width": 256
+          }
+        ]
+      },
+      "label_user": {
+        "uuid": "1b2c3d4e-5f60-7182-93a4-b5c6d7e8f901",
+        "display_name": "Hetzner Online GmbH",
+        "country": "DE",
+        "public_nick_name": "Hetzner"
+      },
+      "country": "DE",
+      "bunq_me": null,
+      "is_light": false,
+      "swift_bic": "HYVEDEMMXXX",
+      "swift_account_number": null,
+      "transferwise_account_number": null,
+      "transferwise_bank_code": null,
+      "merchant_category_code": "5734"
+    },
+    "balance_after_mutation": { "value": "196.20", "currency": "EUR" }
+  }
+]

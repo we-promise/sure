@@ -1,0 +1,8 @@
+<%= render ProviderItem::SetupRequiredComponent.new(
+      provider_key: "bunq",
+      heading: t(".heading"),
+      description: t(".description"),
+      steps_title: t(".setup_steps"),
+      steps: [ t(".steps.open_settings_html"), t(".steps.find_section_html"), t(".steps.enter_token"), t(".steps.return_to_link") ],
+      link_text: t(".settings_link")
+    ) %>
