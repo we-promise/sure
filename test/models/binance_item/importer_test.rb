@@ -13,6 +13,7 @@ class BinanceItem::ImporterTest < ActiveSupport::TestCase
     stub_margin_result([])
     stub_earn_result([])
     stub_futures_result([])
+    stub_funding_result([])
   end
 
   test "creates a binance_account of type combined" do
@@ -143,10 +144,49 @@ class BinanceItem::ImporterTest < ActiveSupport::TestCase
     stub_failed_result("margin")
     stub_failed_result("earn")
     stub_failed_result("futures")
+    stub_failed_result("funding")
 
     assert_raises BinanceItem::Importer::AllRequestsFailed do
       BinanceItem::Importer.new(@item, binance_provider: @provider).import
     end
+  end
+
+  test "an empty funding wallet alone does not count as an answer" do
+    stub_failed_result("spot")
+    stub_failed_result("margin")
+    stub_failed_result("earn")
+    stub_failed_result("futures")
+
+    assert_raises BinanceItem::Importer::AllRequestsFailed do
+      BinanceItem::Importer.new(@item, binance_provider: @provider).import
+    end
+  end
+
+  test "an emptied funding wallet is written when the others fail" do
+    stub_funding_result([ { symbol: "USDT", free: "20", locked: "0", total: "20" } ])
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+    assert_equal [ "BTC", "USDT" ], payload_symbols.sort
+
+    stub_failed_result("spot")
+    stub_failed_result("margin")
+    stub_failed_result("earn")
+    stub_failed_result("futures")
+    stub_funding_result([])
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+
+    assert_equal [ "BTC" ], payload_symbols, "the funding wallet was emptied but kept its assets"
+  end
+
+  test "a funding wallet holding assets is imported when the others fail" do
+    stub_failed_result("spot")
+    stub_failed_result("margin")
+    stub_failed_result("earn")
+    stub_failed_result("futures")
+    stub_funding_result([ { symbol: "USDT", free: "20", locked: "0", total: "20" } ])
+
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+
+    assert_equal [ "USDT" ], payload_symbols
   end
 
   # A source that failed tells us nothing about what it holds. Writing only the
@@ -182,6 +222,31 @@ class BinanceItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ "BTC" ], payload_symbols, "the carried asset outlived the source coming back"
   end
 
+  test "a coin moved out of a failed source is not counted twice" do
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+
+    stub_failed_result("spot")
+    stub_funding_result([ { symbol: "BTC", free: "1.0", locked: "0.0", total: "1.0" } ])
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+
+    assert_equal [ [ "BTC", "spot", "1.0" ] ],
+                 payload_assets.map { |a| a.values_at("symbol", "source", "total") }
+    assert_equal 50_000, @item.binance_accounts.first.reload.current_balance
+  end
+
+  test "other wallets keep a symbol held with a failed source" do
+    stub_funding_result([ { symbol: "BTC", free: "0.5", locked: "0.0", total: "0.5" } ])
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+
+    stub_failed_result("spot")
+    stub_funding_result([ { symbol: "BTC", free: "0.7", locked: "0.0", total: "0.7" },
+                          { symbol: "ETH", free: "2.0", locked: "0.0", total: "2.0" } ])
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+
+    assert_equal [ [ "BTC", "funding", "0.5" ], [ "BTC", "spot", "1.0" ], [ "ETH", "funding", "2.0" ] ],
+                 payload_assets.map { |a| a.values_at("symbol", "source", "total") }.sort
+  end
+
   # A partial failure returns normally, so it never reaches the rescue that logs
   # a failed import. Support would otherwise have no record that part of the
   # wallet went unread on a sync that reported success.
@@ -204,6 +269,7 @@ class BinanceItem::ImporterTest < ActiveSupport::TestCase
     stub_failed_result("margin")
     stub_failed_result("earn")
     stub_failed_result("futures")
+    stub_failed_result("funding")
 
     BinanceItem::Importer.new(@item, binance_provider: @provider).import
 
@@ -235,7 +301,24 @@ class BinanceItem::ImporterTest < ActiveSupport::TestCase
     assert ba.raw_payload.key?("futures")
   end
 
+  test "includes funding assets and retains them during a funding outage" do
+    stub_funding_result([ { symbol: "USDT", free: "20", locked: "0", total: "20" } ])
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+    assert_equal [ "BTC", "USDT" ], payload_symbols.sort
+    assert_equal 1, @item.binance_accounts.first.institution_metadata.dig("funding", "asset_count")
+
+    stub_failed_result("funding")
+    BinanceItem::Importer.new(@item, binance_provider: @provider).import
+    assert_equal "funding", payload_assets.find { |asset| asset["symbol"] == "USDT" }["source"]
+  end
+
   private
+
+    def stub_funding_result(assets)
+      BinanceItem::FundingImporter.any_instance.stubs(:import).returns(
+        { assets: assets, raw: [], source: "funding" }
+      )
+    end
 
     def payload_assets
       @item.binance_accounts.first.reload.raw_payload["assets"]
@@ -247,7 +330,8 @@ class BinanceItem::ImporterTest < ActiveSupport::TestCase
 
     def stub_failed_result(source)
       klass = { "spot" => BinanceItem::SpotImporter, "margin" => BinanceItem::MarginImporter,
-                "earn" => BinanceItem::EarnImporter, "futures" => BinanceItem::FuturesImporter }.fetch(source)
+                "earn" => BinanceItem::EarnImporter, "futures" => BinanceItem::FuturesImporter,
+                "funding" => BinanceItem::FundingImporter }.fetch(source)
       klass.any_instance.stubs(:import).returns(
         { assets: [], raw: nil, source: source, error: "boom" }
       )

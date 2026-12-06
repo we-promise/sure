@@ -22,11 +22,12 @@ class BinanceItem::Importer
     margin_result = BinanceItem::MarginImporter.new(binance_item, provider: binance_provider).import
     earn_result   = BinanceItem::EarnImporter.new(binance_item, provider: binance_provider).import
     futures_result = BinanceItem::FuturesImporter.new(binance_item, provider: binance_provider).import
+    funding_result = BinanceItem::FundingImporter.new(binance_item, provider: binance_provider).import
 
-    results = [ spot_result, margin_result, earn_result, futures_result ]
+    results = [ spot_result, margin_result, earn_result, futures_result, funding_result ]
     all_assets = results.flat_map { |result| tagged_assets(result) }
 
-    if results.all? { |result| result[:error].present? }
+    if nothing_answered?(results, funding_result)
       raise AllRequestsFailed, results.filter_map { |result| result[:error] }.uniq.join("; ")
     end
 
@@ -35,7 +36,7 @@ class BinanceItem::Importer
     # the sources that answered would therefore delete live positions on a
     # transient error or a permission-scoped key. Their last known assets are
     # carried instead: stale until the source answers again, which beats gone.
-    all_assets += carried_over_assets(results)
+    all_assets = with_carried_over_assets(all_assets, results)
 
     # An emptied wallet still has to be written down. Returning here left the
     # previous payload in place, and the holdings processor reads that payload —
@@ -55,7 +56,8 @@ class BinanceItem::Importer
       spot_raw: spot_result[:raw],
       margin_raw: margin_result[:raw],
       earn_raw: earn_result[:raw],
-      futures_raw: futures_result[:raw]
+      futures_raw: futures_result[:raw],
+      funding_raw: funding_result[:raw]
     )
 
     binance_item.upsert_binance_snapshot!({
@@ -63,6 +65,7 @@ class BinanceItem::Importer
       "margin" => margin_result[:raw],
       "earn" => earn_result[:raw],
       "futures" => futures_result[:raw],
+      "funding" => funding_result[:raw],
       "imported_at" => Time.current.iso8601
     })
 
@@ -73,13 +76,29 @@ class BinanceItem::Importer
 
   private
 
+    # On a new connection, an empty funding wallet as the only answer would
+    # report a successful import of nothing: that wallet only holds money in
+    # transit, so it is usually empty and does not show the wallet could be
+    # read. On an existing account it is a real answer, written down like any
+    # other, while the sources that failed keep their last known assets.
+    def nothing_answered?(results, funding_result)
+      answered = results.reject { |result| result[:error].present? }
+      return true if answered.empty?
+
+      answered == [ funding_result ] && funding_result[:assets].empty? &&
+        binance_item.binance_accounts.find_by(account_type: "combined").nil?
+    end
+
     def tagged_assets(result)
       result[:assets].map { |a| a.merge(source: result[:source]) }
     end
 
-    def carried_over_assets(results)
+    # A symbol a failed source held is taken whole from the previous payload,
+    # wallets that answered included: the coin may have moved between wallets
+    # since, and adding a fresh balance to a stale one would count it twice.
+    def with_carried_over_assets(fresh_assets, results)
       failed = results.select { |result| result[:error].present? }
-      return [] if failed.empty?
+      return fresh_assets if failed.empty?
 
       # A partial failure returns normally, so it never reaches the rescue in
       # BinanceItem#import_latest_binance_data. Without this the only trace is
@@ -89,20 +108,19 @@ class BinanceItem::Importer
 
       sources = failed.map { |result| result[:source] }
       previous = binance_item.binance_accounts.find_by(account_type: "combined")&.raw_payload&.dig("assets")
-      return [] if previous.blank?
+      return fresh_assets if previous.blank?
 
-      carried = previous
-        .map(&:deep_symbolize_keys)
-        .select { |asset| sources.include?(asset[:source]) }
+      previous = previous.map(&:deep_symbolize_keys)
+      symbols = previous.filter_map { |asset| asset[:symbol] if sources.include?(asset[:source]) }.uniq
+      return fresh_assets if symbols.empty?
 
-      if carried.any?
-        Rails.logger.warn(
-          "BinanceItem::Importer #{binance_item.id} - carrying #{carried.size} asset(s) " \
-          "from unavailable source(s): #{sources.join(', ')}"
-        )
-      end
+      Rails.logger.warn(
+        "BinanceItem::Importer #{binance_item.id} - carrying #{symbols.join(', ')} " \
+        "from unavailable source(s): #{sources.join(', ')}"
+      )
 
-      carried
+      fresh_assets.reject { |asset| symbols.include?(asset[:symbol]) } +
+        previous.select { |asset| symbols.include?(asset[:symbol]) }
     end
 
     def record_partial_failure(failed)
@@ -144,7 +162,7 @@ class BinanceItem::Importer
       end.round(2)
     end
 
-    def upsert_binance_account(all_assets:, total_usd:, quotes:, spot_raw:, margin_raw:, earn_raw:, futures_raw:)
+    def upsert_binance_account(all_assets:, total_usd:, quotes:, spot_raw:, margin_raw:, earn_raw:, futures_raw:, funding_raw:)
       ba = binance_item.binance_accounts.find_or_initialize_by(account_type: "combined")
 
       ba.assign_attributes(
@@ -157,6 +175,7 @@ class BinanceItem::Importer
           "margin" => margin_raw,
           "earn" => earn_raw,
           "futures" => futures_raw,
+          "funding" => funding_raw,
           "assets" => all_assets.map(&:stringify_keys),
           "quotes" => quotes,
           "fetched_at" => Time.current.iso8601
@@ -168,7 +187,7 @@ class BinanceItem::Importer
     end
 
     def build_institution_metadata(all_assets)
-      %w[spot margin earn futures].each_with_object({}) do |source, hash|
+      %w[spot margin earn futures funding].each_with_object({}) do |source, hash|
         source_assets = all_assets.select { |a| a[:source] == source }
         hash[source] = {
           "asset_count" => source_assets.size,

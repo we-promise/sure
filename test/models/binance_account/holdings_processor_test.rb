@@ -221,6 +221,62 @@ class BinanceAccount::HoldingsProcessorTest < ActiveSupport::TestCase
     assert_not DebugLogEntry.where(message: BinanceAccount::HoldingsProcessor::MISSING_QUOTE_MESSAGE).exists?
   end
 
+  test "sums an asset held in several wallets into one holding" do
+    seed_rate_and_securities
+    write_payload([ btc_asset, { "symbol" => "BTC", "total" => "0.25", "source" => "funding" }, eth_asset ])
+
+    BinanceAccount::HoldingsProcessor.new(@ba).process
+
+    holding = @account.holdings.find_by!(security: Security.find_by!(ticker: "CRYPTO:BTC"), date: Date.current)
+    assert_equal 0.75, holding.qty
+    assert_equal 750, holding.amount
+    assert_equal "binance_BTC_funding+spot_#{Date.current}", holding.external_id
+    assert_equal [ "CRYPTO:BTC", "CRYPTO:ETH" ], held_tickers
+  end
+
+  # The holding's id names its wallets, so a second wallet renames it. When
+  # that sync cannot resolve the asset's security, the row keeps its old id and
+  # must not be taken for an asset that has left the wallet.
+  test "an asset gaining a wallet keeps its holding when its security cannot be resolved" do
+    seed_rate_and_securities
+    write_payload([ btc_asset, eth_asset ])
+    BinanceAccount::HoldingsProcessor.new(@ba).process
+    assert_equal [ "CRYPTO:BTC", "CRYPTO:ETH" ], held_tickers
+
+    eth = Security.find_by!(ticker: "CRYPTO:ETH")
+    BinanceAccount::HoldingsProcessor.any_instance.stubs(:resolve_security).with("CRYPTO:BTC", "BTC").returns(nil)
+    BinanceAccount::HoldingsProcessor.any_instance.stubs(:resolve_security).with("CRYPTO:ETH", "ETH").returns(eth)
+    write_payload([ btc_asset, { "symbol" => "BTC", "total" => "0.25", "source" => "funding" }, eth_asset ])
+    BinanceAccount::HoldingsProcessor.new(@ba).process
+
+    assert_equal [ "CRYPTO:BTC", "CRYPTO:ETH" ], held_tickers,
+                 "a held asset disappeared because its security could not be resolved"
+    btc = @account.holdings.find_by!(security: Security.find_by!(ticker: "CRYPTO:BTC"), date: Date.current)
+    assert_equal "binance_BTC_spot_#{Date.current}", btc.external_id
+  end
+
+  test "a margin debt does not cancel what the other wallets hold" do
+    seed_rate_and_securities
+    write_payload([ btc_asset, { "symbol" => "BTC", "total" => "-1", "source" => "margin" }, eth_asset ])
+
+    BinanceAccount::HoldingsProcessor.new(@ba).process
+
+    holding = @account.holdings.find_by!(security: Security.find_by!(ticker: "CRYPTO:BTC"), date: Date.current)
+    assert_equal 0.5, holding.qty
+    assert_equal "binance_BTC_spot_#{Date.current}", holding.external_id
+  end
+
+  test "an asset only owed is not held" do
+    seed_rate_and_securities
+    write_payload([ btc_asset, eth_asset ])
+    BinanceAccount::HoldingsProcessor.new(@ba).process
+
+    write_payload([ { "symbol" => "BTC", "total" => "-1", "source" => "margin" }, eth_asset ])
+    BinanceAccount::HoldingsProcessor.new(@ba).process
+
+    assert_equal [ "CRYPTO:ETH" ], held_tickers
+  end
+
   private
     def seed_rate_and_securities
       ExchangeRate.create!(from_currency: "USD", to_currency: "EUR",
