@@ -2,7 +2,7 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(plaid_item, visible_accounts) %>
 
-<% sync_error = whole_connection_visible ? plaid_item.sync_error : plaid_item.own_sync_error %>
+<% sync_error = ProviderItem::CardComponent.visible_sync_error(plaid_item, visible_accounts) %>
 
 <%= tag.div id: dom_id(plaid_item) do %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>

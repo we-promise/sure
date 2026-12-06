@@ -2,7 +2,7 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(sharesight_item, visible_accounts) %>
 
-<% sync_error = whole_connection_visible ? sharesight_item.sync_error : sharesight_item.own_sync_error %>
+<% sync_error = ProviderItem::CardComponent.visible_sync_error(sharesight_item, visible_accounts) %>
 
 <%= tag.div id: dom_id(sharesight_item) do %>
   <% unlinked_count = sharesight_item.unlinked_accounts_count %>

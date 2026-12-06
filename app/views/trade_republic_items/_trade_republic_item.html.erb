@@ -2,7 +2,7 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(trade_republic_item, visible_accounts) %>
 
-<% sync_error = whole_connection_visible ? trade_republic_item.sync_error : trade_republic_item.own_sync_error %>
+<% sync_error = ProviderItem::CardComponent.visible_sync_error(trade_republic_item, visible_accounts) %>
 
 <%= tag.div id: dom_id(trade_republic_item) do %>
   <% unlinked_count = trade_republic_item.unlinked_accounts_count %>

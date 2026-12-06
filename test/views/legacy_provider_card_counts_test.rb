@@ -296,7 +296,7 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
   ].freeze
 
   # An item's sync schedules one sync per account, and a failed account sync's
-  # error is that account's. Only a viewer of the whole connection gets it; the
+  # error is that account's. A viewer gets it only for an account they see; the
   # item sync's own error goes to anyone who sees the card.
   SYNC_ERROR_CARDS.each do |key|
     test "#{key}: a member shown one of two accounts gets no error from the other account's sync" do
@@ -306,6 +306,15 @@ class LegacyProviderCardCountsTest < ActiveSupport::TestCase
       html = render_html(key, item, user: :family_member, visible: [ shared ])
 
       assert_equal({ message: false, label: false }, sync_error_details(key, html, ACCOUNT_SYNC_ERROR))
+    end
+
+    test "#{key}: a member shown one of two accounts gets the error from that account's sync" do
+      item, shared, = build_connection(PROVIDERS[key], linked: 2, unlinked: 0)
+      fail_account_sync(item, shared)
+
+      html = render_html(key, item, user: :family_member, visible: [ shared ])
+
+      assert sync_error_details(key, html, ACCOUNT_SYNC_ERROR)[key == :plaid ? :label : :message]
     end
 
     test "#{key}: an admin gets the error from an account's sync" do

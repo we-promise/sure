@@ -2,7 +2,7 @@
 
 <% whole_connection_visible = ProviderItem::CardComponent.whole_connection_visible?(snaptrade_item, visible_accounts) %>
 
-<% sync_error = whole_connection_visible ? snaptrade_item.sync_error : snaptrade_item.own_sync_error %>
+<% sync_error = ProviderItem::CardComponent.visible_sync_error(snaptrade_item, visible_accounts) %>
 
 <%= tag.div id: dom_id(snaptrade_item) do %>
   <% unlinked_count = snaptrade_item.unlinked_accounts_count %>

@@ -6,7 +6,7 @@
       under them, come from every account on the connection, so the status
       line shows them only to a viewer who sees every account. %>
   <% all_accounts_visible = ProviderItem::CardComponent.whole_connection_visible?(simplefin_item, visible_accounts) %>
-  <% sync_error = all_accounts_visible ? simplefin_item.sync_error : simplefin_item.own_sync_error %>
+  <% sync_error = ProviderItem::CardComponent.visible_sync_error(simplefin_item, visible_accounts) %>
   <%# Compute unlinked count early so it's available for both menu and bottom section %>
   <% unlinked_count = if defined?(@simplefin_unlinked_count_map) && @simplefin_unlinked_count_map
        @simplefin_unlinked_count_map[simplefin_item.id] || 0

@@ -108,7 +108,8 @@
       </div>
     <% end %>
 
-    <%# Health section - always shown %>
+    <%# Health section - its figures only for a viewer who may see the counts %>
+    <% if show_account_counts || rate_limited? %>
     <div>
       <h4 class="text-primary font-medium mb-1"><%= t("provider_sync_summary.health.title") %></h4>
       <div class="flex flex-col gap-1">
@@ -132,9 +133,9 @@
                 </div>
               </details>
             <% end %>
-          <% elsif import_started? %>
+          <% elsif show_account_counts && import_started? %>
             <span class="text-success"><%= t("provider_sync_summary.health.errors", count: 0) %></span>
-          <% else %>
+          <% elsif show_account_counts %>
             <span><%= t("provider_sync_summary.health.errors", count: 0) %></span>
           <% end %>
         </div>
@@ -267,5 +268,6 @@
         <% end %>
       </div>
     </div>
+    <% end %>
   </div>
 </details>

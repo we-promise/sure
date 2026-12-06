@@ -163,12 +163,19 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
   end
 
   # The connection's sync schedules one sync per account; a failed account
-  # sync's error is that account's, so only a viewer of every account gets it.
+  # sync's error is that account's, so a viewer gets it only for an account
+  # they see.
   test "a member shown one of two linked accounts gets no error from the other account's sync" do
     html = render_card_with_account_sync_error(user: :family_member, visible: :linked)
 
     assert_not_includes html, "Brex Card sync 941 failed"
     assert_not_includes html, %(<span class="text-destructive">#{I18n.t("brex_items.brex_item.error")}</span>)
+  end
+
+  test "a member shown one of two linked accounts gets the error from that account's sync" do
+    html = render_card_with_account_sync_error(user: :family_member, visible: :linked, failed_account: "Brex Operating")
+
+    assert_includes html, "Brex Operating sync 941 failed"
   end
 
   test "an admin gets the error from an account's sync" do
@@ -179,6 +186,19 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
     html = render_card_with_account_sync_error(user: :family_member, visible: :linked, own_error: "Connection sync 941 failed")
 
     assert_includes html, "Connection sync 941 failed"
+  end
+
+  # The sync summary's figures are totals over every account on the connection.
+  test "only a viewer of every account gets the sync summary's reconciled count" do
+    reconciled = I18n.t("provider_sync_summary.health.pending_reconciled", count: 3)
+    render_with = ->(**options) do
+      render_card(**options) do |visible|
+        ProviderItem::CardComponent.new(item: @item, visible_accounts: visible, sync_stats_map: { @item.id => CONNECTION_STATS.merge("pending_reconciled" => 3) })
+      end
+    end
+
+    assert_not_includes render_with.call(user: :family_member, visible: :linked, linked: true, second_linked: true), reconciled
+    assert_includes render_with.call(user: :family_admin, visible: :all), reconciled
   end
 
   test "snapshots treat a blank CSRF token as a difference" do
@@ -215,10 +235,10 @@ class ProviderItem::CardComponentTest < ActiveSupport::TestCase
       end
     end
 
-    def render_card_with_account_sync_error(user:, visible:, own_error: nil)
+    def render_card_with_account_sync_error(user:, visible:, own_error: nil, failed_account: "Brex Card")
       render_card(user: user, visible: visible, linked: true, second_linked: true) do |visible_accounts|
         item_sync = @item.syncs.create!(status: own_error ? "failed" : "completed", completed_at: 1.hour.ago, error: own_error)
-        @item.accounts.find_by!(name: "Brex Card").syncs.create!(parent: item_sync, status: "failed", error: "Brex Card sync 941 failed")
+        @item.accounts.find_by!(name: failed_account).syncs.create!(parent: item_sync, status: "failed", error: "#{failed_account} sync 941 failed")
         ProviderItem::CardComponent.new(item: @item, visible_accounts: visible_accounts)
       end
     end

@@ -7,7 +7,7 @@
   <%# Institution names belong to every account on the connection, so they are
       shown only to a viewer who can see them all (#3630). %>
   <% all_accounts_visible = ProviderItem::CardComponent.whole_connection_visible?(sophtron_item, visible_accounts) %>
-  <% sync_error = all_accounts_visible ? sophtron_item.sync_error : sophtron_item.own_sync_error %>
+  <% sync_error = ProviderItem::CardComponent.visible_sync_error(sophtron_item, visible_accounts) %>
   <%= render DS::Disclosure.new(variant: :card, open: true) do |disclosure| %>
     <% disclosure.with_summary_content do %>
       <div class="flex items-center justify-between gap-2">
