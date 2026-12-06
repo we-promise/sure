@@ -529,6 +529,38 @@ class BrexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("brex_items.complete_account_setup.no_accounts"), flash[:alert]
   end
 
+  include ProviderLinkAuthorizationTests
+  provider_link_authorization_tests(
+    select_url: :select_existing_account_brex_items_url,
+    link_url: :link_existing_account_brex_items_url,
+    target: ->(owner) {
+      @family.accounts.create!(owner: owner, name: "Manual Checking", balance: 0, currency: "USD",
+                               accountable: Depository.new)
+    },
+    # The flow takes the upstream Brex id as brex_account_id, and the shared
+    # tests submit the record id, so the two are made equal.
+    provider_account: -> {
+      record = @second_item.brex_accounts.create!(name: "Brex Cash", account_id: SecureRandom.hex(6),
+                                                  account_kind: "cash", currency: "USD")
+      record.update!(account_id: record.id)
+      record
+    },
+    provider_param: :brex_account_id,
+    params: -> { { brex_item_id: @second_item.id } },
+    # Serve the accounts API response from the records, plus one never linked
+    # so select has something to list; no request reaches Brex.
+    prepare: -> {
+      ids = @second_item.brex_accounts.pluck(:account_id) + [ "unlinked_brex_account" ]
+      payload = ids.map do |id|
+        { id: id, name: "Brex Cash #{id}", account_kind: "cash", status: "active",
+          current_balance: { amount: 100_000, currency: "USD" } }
+      end
+      BrexItem::AccountFlow.any_instance.stubs(:fetch_accounts).returns(payload)
+      Provider::Brex.expects(:new).never
+    },
+    refused_as_missing: "brex_items"
+  )
+
   private
 
     def brex_accounts_payload

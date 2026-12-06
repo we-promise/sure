@@ -337,7 +337,8 @@ class MercuryItemsControllerTest < ActionDispatch::IntegrationTest
         { id: mercury_account.account_id, name: mercury_account.name, status: "active", currentBalance: 1000 }
       end
       Provider::Mercury.stubs(:new).returns(stub(get_accounts: { accounts: accounts }))
-    }
+    },
+    refused_as_missing: "mercury_items"
   )
 
   test "select existing account offers Mercury for an unlinked CreditCard account" do

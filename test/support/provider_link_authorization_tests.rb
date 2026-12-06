@@ -14,8 +14,14 @@
 #     select_renders: true,                           # optional: writable select renders 200
 #     relinks: false,                                 # link moves an existing link
 #     dialog_names_linked: false,                     # select lists linked accounts by name
-#     setup_url: ->(provider_record) { url }          # optional: setup form offering existing accounts
+#     setup_url: ->(provider_record) { url },         # optional: setup form offering existing accounts
+#     refused_as_missing: "foo_items"                 # optional: see below
 #   )
+#
+# A provider served by ProviderItemsController looks the account up among those
+# the user can write, so an unwritable one is refused as missing: a redirect
+# with "<refused_as_missing>.<action>.no_account_specified" rather than
+# accounts.not_authorized.
 #
 # ProviderLinkAuthorizationCoverageTest fails for any link route whose
 # controller test does not call this.
@@ -32,8 +38,10 @@ module ProviderLinkAuthorizationTests
   class_methods do
     def provider_link_authorization_tests(select_url:, link_url:, target:, provider_account:, provider_param:,
                                           params: -> { {} }, prepare: -> { }, select_renders: true,
-                                          relinks: false, dialog_names_linked: false, setup_url: nil)
-      config = { select_url:, link_url:, target:, provider_account:, provider_param:, params:, prepare: }
+                                          relinks: false, dialog_names_linked: false, setup_url: nil,
+                                          refused_as_missing: nil)
+      config = { select_url:, link_url:, target:, provider_account:, provider_param:, params:, prepare:,
+                 refused_as_missing: }
       define_method(:provider_link_config) { config }
 
       REFUSED_SHARES.each do |label, permission|
@@ -42,7 +50,7 @@ module ProviderLinkAuthorizationTests
 
           get provider_link_url(:select_url), params: provider_link_params.merge(account_id: account.id)
 
-          assert_provider_link_refused
+          assert_provider_link_refused(:select_existing_account)
         end
 
         test "link_existing_account refuses an admin with #{label} on the account" do
@@ -53,7 +61,7 @@ module ProviderLinkAuthorizationTests
             post provider_link_url(:link_url), params: provider_link_link_params(account, provider_record)
           end
 
-          assert_provider_link_refused
+          assert_provider_link_refused(:link_existing_account)
           assert_nil provider_record.reload.account_provider
         end
       end
@@ -66,8 +74,12 @@ module ProviderLinkAuthorizationTests
           post provider_link_url(:link_url), params: provider_link_link_params(account, provider_record), as: :json
         end
 
-        assert_response :forbidden
-        assert_equal I18n.t("accounts.not_authorized"), response.parsed_body["error"]
+        if refused_as_missing
+          assert_provider_link_refused(:link_existing_account)
+        else
+          assert_response :forbidden
+          assert_equal I18n.t("accounts.not_authorized"), response.parsed_body["error"]
+        end
       end
 
       # The modal's form submits as turbo_stream. With no Referer the refusal
@@ -81,8 +93,12 @@ module ProviderLinkAuthorizationTests
                headers: { "Accept" => "text/vnd.turbo-stream.html" }
         end
 
-        assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
-        assert_includes response.body, %(<turbo-stream action="redirect" target="#{accounts_path}">)
+        if refused_as_missing
+          assert_provider_link_refused(:link_existing_account)
+        else
+          assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+          assert_includes response.body, %(<turbo-stream action="redirect" target="#{accounts_path}">)
+        end
       end
 
       test "an admin with full_control on the account can select and link it" do
@@ -136,7 +152,7 @@ module ProviderLinkAuthorizationTests
             end
           end
 
-          assert_provider_link_refused
+          assert_provider_link_refused(:link_existing_account)
           assert_equal holder, provider_record.reload.account_provider.account
           refute holder.reload.pending_deletion?
         end
@@ -169,7 +185,7 @@ module ProviderLinkAuthorizationTests
           end
         end
 
-        assert_provider_link_refused
+        assert_provider_link_refused(:link_existing_account)
         assert_equal moved_to, provider_record.reload.account_provider.account
         refute moved_to.reload.pending_deletion?
       end
@@ -275,8 +291,10 @@ module ProviderLinkAuthorizationTests
       account
     end
 
-    def assert_provider_link_refused
+    def assert_provider_link_refused(action = nil)
       assert_redirected_to accounts_path
-      assert_equal I18n.t("accounts.not_authorized"), flash[:alert]
+      scope = provider_link_config[:refused_as_missing]
+      expected = scope ? I18n.t("#{scope}.#{action}.no_account_specified") : I18n.t("accounts.not_authorized")
+      assert_equal expected, flash[:alert]
     end
 end

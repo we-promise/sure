@@ -285,12 +285,14 @@ class LunchflowItemsControllerTest < ActionDispatch::IntegrationTest
                                                        currency: "USD")
     },
     provider_param: :lunchflow_account_id,
+    params: -> { { lunchflow_item_id: lunchflow_items(:one).id } },
     prepare: -> {
       accounts = lunchflow_items(:one).lunchflow_accounts.reload.map do |lunchflow_account|
         { id: lunchflow_account.account_id, name: lunchflow_account.name, currency: "USD" }
       end
-      Provider::LunchflowAdapter.stubs(:build_provider).returns(stub(get_accounts: { accounts: accounts }))
-    }
+      Provider::Lunchflow.stubs(:new).returns(stub(get_accounts: { accounts: accounts }))
+    },
+    refused_as_missing: "lunchflow_items"
   )
 
   test "complete_account_setup's stream lists only the manual accounts the viewer can access" do
