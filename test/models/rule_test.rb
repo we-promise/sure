@@ -10,6 +10,18 @@ class RuleTest < ActiveSupport::TestCase
     @groceries_category = @family.categories.create!(name: "Groceries")
   end
 
+  test "rejects setting and appending the notes in the same rule" do
+    rule = @family.rules.build(resource_type: "transaction")
+    rule.actions.build(action_type: "append_transaction_notes", value: "Check receipt")
+    rule.actions.build(action_type: "set_transaction_notes", value: "Reimbursable")
+
+    assert_not rule.valid?
+    assert rule.errors.of_kind?(:base, :conflicting_note_actions)
+
+    rule.actions.last.mark_for_destruction
+    assert rule.valid?
+  end
+
   test "displayed_action skips an unsaved action and option lists reset on reload" do
     rule = @family.rules.create!(resource_type: "transaction",
       actions: [ Rule::Action.new(action_type: "set_transaction_category", value: @groceries_category.id) ])
@@ -195,6 +207,26 @@ class RuleTest < ActiveSupport::TestCase
     transaction_entry.reload
 
     assert_equal @groceries_category, transaction_entry.transaction.category
+  end
+
+  test "apply with an AI action counts only the other actions' changes as modified" do
+    Family.any_instance.stubs(:auto_categorize_transactions_later).returns(true)
+    tag = @family.tags.create!(name: "Groceries tag")
+    create_transaction(date: Date.current, account: @account, name: "Whole Foods 1").transaction.tags << tag
+    create_transaction(date: Date.current, account: @account, name: "Whole Foods 2")
+    rule = Rule.create!(
+      family: @family,
+      resource_type: "transaction",
+      conditions: [ Rule::Condition.new(condition_type: "transaction_name", operator: "like", value: "Whole Foods") ],
+      actions: [
+        Rule::Action.new(action_type: "set_transaction_tags", value: [ tag.id ]),
+        Rule::Action.new(action_type: "auto_categorize")
+      ]
+    )
+
+    result = rule.apply
+
+    assert_equal({ modified_count: 1, async: true }, result)
   end
 
   test "split_transaction rule end to end" do

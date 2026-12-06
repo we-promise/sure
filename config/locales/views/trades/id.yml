@@ -70,3 +70,9 @@ id:
       sell: Jual
       settings: Pengaturan
       type_label: Jenis
+      lot_label: "Dijual dari lot"
+      lot_oldest_first: "Paling lama dahulu"
+      lot_option: "%{date} · %{qty} pada %{price}"
+    trade:
+      scheduled: "Terjadwal"
+      scheduled_tooltip: "Bertanggal di masa depan — tidak akan memengaruhi saldo Anda sampai saat itu"

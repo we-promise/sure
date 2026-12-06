@@ -23,6 +23,12 @@ class MercuryItem::LifecycleTest < ActiveSupport::TestCase
     end
 
     def api_accounts_for(account_ids)
-      account_ids.map { |id| { id: id, name: "Mercury #{id}" } }
+      account_ids.map do |id|
+        if id == "subtype-1"
+          { id: id, name: "Mercury #{id}", kind: "credit", type: "credit" }
+        else
+          { id: id, name: "Mercury #{id}", kind: "checking", type: "mercury" }
+        end
+      end
     end
 end

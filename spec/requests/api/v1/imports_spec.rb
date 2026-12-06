@@ -95,7 +95,7 @@ RSpec.describe 'API V1 Imports', type: :request do
       parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
       parameter name: :status, getter: :status_filter, in: :query, required: false,
                 description: 'Filter by status',
-                schema: { type: :string, enum: %w[pending complete importing reverting revert_failed failed] }
+                schema: { type: :string, enum: %w[pending complete importing cancelled reverting revert_failed failed] }
       parameter name: :type, in: :query, required: false,
                 description: 'Filter by import type',
                 schema: { type: :string, enum: Import::TYPES }

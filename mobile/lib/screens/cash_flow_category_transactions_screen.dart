@@ -238,10 +238,9 @@ class _CashFlowCategoryTransactionsScreenState
     if (rootId == null) return known;
     Map<String, dynamic> lookup;
     try {
-      lookup = await _categoriesService.getCategories(
+      lookup = await _categoriesService.getAllCategories(
         accessToken: token,
         parentId: rootId,
-        perPage: 100,
       );
     } catch (_) {
       return known;

@@ -51,4 +51,34 @@ class FamilyDocumentTest < ActiveSupport::TestCase
     doc = FamilyDocument.new(filename: "video.mp4")
     assert_not doc.supported_extension?
   end
+
+  test "readable_by returns only ready documents, and nothing when indexing failed" do
+    user = users(:family_admin)
+    readable = @family.family_documents.readable_by(user)
+    assert_includes readable, family_documents(:tax_return)
+
+    pending_doc = family_documents(:pending_doc)
+    assert_not_includes readable, pending_doc
+
+    failed = @family.family_documents.create!(filename: "borked.pdf", status: "error")
+    assert_not_includes @family.family_documents.readable_by(user), failed
+
+    pending_doc.update!(status: "unreadable")
+    assert_not_includes @family.family_documents.readable_by(user), pending_doc
+  end
+
+  # A PDF processed before documents recorded their statement (main's #5701) could come from any
+  # account, so nobody reads it until a migration links it.
+  test "readable_by hides a processed PDF whose statement is unknown, from an admin too" do
+    legacy = @family.family_documents.create!(filename: "old.pdf", status: "ready", metadata: { "type" => "bank_statement" })
+    linked = @family.family_documents.create!(filename: "new.pdf", status: "ready",
+                                              metadata: { "type" => "bank_statement", "pdf_import_id" => SecureRandom.uuid })
+    upload = @family.family_documents.create!(filename: "notes.txt", status: "ready", metadata: {})
+
+    readable = @family.family_documents.readable_by(users(:family_admin))
+
+    assert_not_includes readable, legacy
+    assert_includes readable, linked
+    assert_includes readable, upload
+  end
 end

@@ -83,6 +83,9 @@ id:
           projection_basis: Membandingkan saldo tercatat hari ini dengan saldo terjadwal pada hari yang sama. Pembayaran yang dibukukan sebelum tanggal jadwal terbaca lebih cepat hingga tanggal tersebut; pembayaran setelahnya terbaca tertinggal.
           legend: Rangkaian grafik
           since_start: sejak pinjaman dimulai
+          aria_extra_payoff: "Perkiraan pelunasan dengan pembayaran ekstra %{date}."
+          extra: "Dengan pembayaran ekstra"
+          aria_composition: "Tooltip pada setiap pembayaran terjadwal membaginya menjadi %{principal} dan %{interest}."
         no_data_available: "Tidak ada data tersedia"
         title:
           balance: Saldo
@@ -104,6 +107,8 @@ id:
       activity_date:
         balance_tooltip: "Saldo akhir hari, setelah seluruh transaksi dan penyesuaian"
         no_balance_data: "Tidak ada data saldo untuk tanggal ini"
+        projected: "Proyeksi"
+        projected_balance_tooltip: "Perkiraan: saldo saat ini ditambah entri terjadwal hingga tanggal ini"
   ds:
     alert:
       variants:

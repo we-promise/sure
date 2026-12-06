@@ -137,4 +137,294 @@ class TradeImportTest < ActiveSupport::TestCase
     assert_equal "Buy", buy_trade.investment_activity_label, "Buy trade should have 'Buy' activity label"
     assert_equal "Sell", sell_trade.investment_activity_label, "Sell trade should have 'Sell' activity label"
   end
+
+  test "a dividend row imports as an income trade with its amount" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,0,0,12.34,Dividend,Apple dividend
+    CSV
+
+    assert_difference -> { Trade.count } => 1 do
+      @import.publish
+    end
+
+    trade = imported_trades.sole
+    assert_equal "Dividend", trade.investment_activity_label
+    assert_equal 0, trade.qty
+    assert_equal 0, trade.price
+    assert_equal BigDecimal("-12.34"), trade.entry.amount
+    assert_equal securities(:aapl), trade.security
+  end
+
+  test "an interest row imports as income" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,0,0,4.50,Interest,Interest
+    CSV
+
+    @import.publish
+
+    trade = imported_trades.sole
+    assert_equal "Interest", trade.investment_activity_label
+    assert_equal BigDecimal("-4.5"), trade.entry.amount
+  end
+
+  test "a fee row imports as an outflow" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,0,0,-2.00,Fee,Custody fee
+    CSV
+
+    @import.publish
+
+    trade = imported_trades.sole
+    assert_equal "Fee", trade.investment_activity_label
+    assert_equal BigDecimal("2"), trade.entry.amount
+  end
+
+  test "the label column is read case-insensitively" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,0,0,12.34,dividend,Apple dividend
+      2024-03-02,AAPL,0,0,1.00,INTEREST,Interest
+    CSV
+
+    @import.publish
+
+    assert_equal [ "Dividend", "Interest" ], imported_trades.sort_by { |t| t.entry.date }.map(&:investment_activity_label)
+  end
+
+  test "the income sign does not follow the buy signage convention" do
+    csv = <<~CSV
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,0,0,12.34,Dividend,Apple dividend
+    CSV
+
+    amounts = %w[inflows_positive inflows_negative].map do |convention|
+      @import = imports(:trade).family.imports.create!(type: "TradeImport")
+      import_income_csv(csv, signage_convention: convention)
+      @import.publish
+      imported_trades.sole.entry.amount
+    end
+
+    assert_equal [ BigDecimal("-12.34"), BigDecimal("-12.34") ], amounts
+  end
+
+  test "a buy row ignores the amount column" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,10,150,1505,,Apple buy
+    CSV
+
+    @import.publish
+
+    trade = imported_trades.sole
+    assert_equal "Buy", trade.investment_activity_label
+    assert_equal BigDecimal("1500"), trade.entry.amount
+  end
+
+  test "an import with no label column behaves as before" do
+    import_income_csv(<<~CSV, entity_type_col_label: nil, amount_col_label: nil)
+      date,ticker,qty,price,amount,type,name
+      2024-03-01,AAPL,10,150,1505,Dividend,Apple buy
+      2024-03-02,AAPL,0,0,12.34,Dividend,Apple dividend
+    CSV
+
+    @import.publish
+
+    buy, zero = imported_trades.sort_by { |t| t.entry.date }
+    assert_equal [ "Buy", BigDecimal("1500") ], [ buy.investment_activity_label, buy.entry.amount ]
+    assert_equal [ nil, BigDecimal("0") ], [ zero.investment_activity_label, zero.entry.amount ]
+  end
+
+  test "a Buy/Sell label sets the trade's direction" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,10,150,1505,Buy,Apple buy
+      2024-03-02,AAPL,5,160,795,SELL,Sell with a positive quantity
+      2024-03-03,AAPL,-1,170,170,buy,Buy with a negative quantity
+      2024-03-04,AAPL,-2,170,,,Unlabelled sell
+    CSV
+
+    assert @import.rows.all?(&:valid?), @import.rows.map { |r| r.errors.full_messages }.inspect
+
+    @import.publish
+
+    trades = imported_trades.sort_by { |t| t.entry.date }
+    assert_equal [ "Buy", "Sell", "Buy", "Sell" ], trades.map(&:investment_activity_label)
+    assert_equal [ 10, -5, 1, -2 ], trades.map { |t| t.qty.to_i }
+    assert_equal [ 1500, -800, 170, -340 ].map { |n| BigDecimal(n) }, trades.map { |t| t.entry.amount }
+  end
+
+  test "a Buy label sets the direction under either signage convention" do
+    import_income_csv(<<~CSV, signage_convention: "inflows_negative")
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,-10,150,,Buy,Apple buy
+    CSV
+
+    @import.publish
+
+    trade = imported_trades.sole
+    assert_equal [ "Buy", 10, BigDecimal("1500") ], [ trade.investment_activity_label, trade.qty.to_i, trade.entry.amount ]
+  end
+
+  test "a labelled income row has no quantity or price whatever the file says" do
+    account = accounts(:investment)
+    aapl = securities(:aapl)
+    date = 2.days.ago.to_date
+    held_today = -> { Holding::ForwardCalculator.new(account.reload, security_ids: [ aapl.id ]).calculate.select { |h| h.security_id == aapl.id && h.date == Date.current }.sum(&:qty) }
+
+    held_before = held_today.call
+
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      #{date.iso8601},AAPL,100,0.24,24,Dividend,Apple dividend
+    CSV
+    @import.publish
+
+    assert_equal held_before, held_today.call
+
+    trade = imported_trades.sole
+    assert_equal [ 0, 0, BigDecimal("-24") ], [ trade.qty, trade.price, trade.entry.amount ]
+  end
+
+  test "an income row reads only the mapped amount column" do
+    import_income_csv(<<~CSV, amount_col_label: "Amount")
+      date,ticker,qty,price,Amount,Balance,activity,name
+      2024-03-01,AAPL,0,0,,15230.11,Dividend,Apple dividend
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:amount, :required_for_trade_activity), row.errors.full_messages.inspect
+  end
+
+  test "a blank mapped activity cell does not fall back to a type column" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,Type,name
+      2024-03-01,AAPL,10,150,,,Stock,Apple buy
+    CSV
+
+    row = @import.rows.sole
+    assert_equal "", row.entity_type
+    assert row.valid?, row.errors.full_messages.inspect
+  end
+
+  test "an unknown label is an invalid row" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,0,0,12.34,Bonus,Apple bonus
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:entity_type, :unsupported_trade_activity)
+    assert_not @import.publishable?
+    assert_raises(RuntimeError) { @import.publish_later }
+  end
+
+  test "an income row without an amount is invalid" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,0,0,,Dividend,Apple dividend
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:amount, :required_for_trade_activity)
+  end
+
+  test "an income row needs no quantity or price" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,,,24,Dividend,Apple dividend
+    CSV
+
+    row = @import.rows.sole
+    assert_equal [ "", "" ], [ row.qty, row.price ]
+    assert row.valid?, row.errors.full_messages.inspect
+
+    @import.publish
+
+    trade = imported_trades.sole
+    assert_equal [ 0, 0 ], [ trade.qty, trade.price ]
+    assert_equal BigDecimal("-24"), trade.entry.amount
+  end
+
+  test "an income row still needs a ticker and a date" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      ,,,,24,Dividend,Apple dividend
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:ticker, "is required")
+    assert row.errors.added?(:date, "is required")
+  end
+
+  test "a buy row without a quantity or price is still invalid" do
+    import_income_csv(<<~CSV)
+      date,ticker,qty,price,amount,activity,name
+      2024-03-01,AAPL,,,24,Buy,Apple buy
+    CSV
+
+    row = @import.rows.sole
+    assert_not row.valid?
+    assert row.errors.added?(:qty, "is required")
+    assert row.errors.added?(:price, "is required")
+  end
+
+  test "a transaction import is unaffected by the trade-only validation" do
+    import = imports(:transaction)
+    import.update!(
+      raw_file_str: "date,amount,name,type\n2024-03-01,10,Coffee,Bonus\n2024-03-02,4,Tea,Dividend\n",
+      date_col_label: "date",
+      amount_col_label: "amount",
+      name_col_label: "name",
+      entity_type_col_label: "type",
+      date_format: "%Y-%m-%d"
+    )
+    import.generate_rows_from_csv
+
+    rows = import.rows.reload.order(:source_row_number)
+    assert_equal [ "Bonus", "Dividend" ], rows.map(&:entity_type)
+    assert rows.all?(&:valid?), rows.map { |r| r.errors.full_messages }.inspect
+  end
+
+  test "column keys and template include amount and activity" do
+    assert_includes @import.column_keys, :amount
+    assert_includes @import.column_keys, :entity_type
+    assert_equal %w[amount type], @import.csv_template.headers.last(2)
+    dividend = @import.csv_template.find { |row| row["type"] == "Dividend" }
+    assert_equal [ "0", "0", "12.34" ], [ dividend["qty*"], dividend["price*"], dividend["amount"] ]
+  end
+
+  private
+    def import_income_csv(csv, **overrides)
+      resolver = mock
+      resolver.stubs(:resolve).returns(securities(:aapl))
+      Security::Resolver.stubs(:new).returns(resolver)
+
+      @import.update!({
+        account: accounts(:investment),
+        raw_file_str: csv,
+        date_col_label: "date",
+        ticker_col_label: "ticker",
+        qty_col_label: "qty",
+        price_col_label: "price",
+        amount_col_label: "amount",
+        entity_type_col_label: "activity",
+        name_col_label: "name",
+        date_format: "%Y-%m-%d",
+        signage_convention: "inflows_positive"
+      }.merge(overrides))
+
+      @import.generate_rows_from_csv
+      @import.reload
+    end
+
+    def imported_trades
+      Trade.joins(:entry).where(entries: { import_id: @import.id }).to_a
+    end
 end

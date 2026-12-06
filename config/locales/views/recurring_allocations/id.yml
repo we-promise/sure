@@ -14,3 +14,4 @@ id:
       success: Pembayaran dialokasikan ke tagihan
     reject:
       success: "Ditutup. Transaksi tersebut tidak akan disarankan untuk tagihan ini lagi."
+    split_counterpart_allocated: "Transaksi tersebut dibagi, dan transaksi asli atau salah satu bagiannya sudah diterapkan ke tagihan"

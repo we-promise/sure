@@ -563,6 +563,30 @@ class TradesControllerTest < ActionDispatch::IntegrationTest
     assert @entry.protected_from_sync?, "Entry should be protected from sync"
   end
 
+  test "choosing None on the quick edit badge clears the activity label" do
+    @entry.trade.update!(investment_activity_label: "Buy")
+
+    # Mimic the quick edit badge: None sends an empty string
+    patch trade_url(@entry),
+      params: {
+        entry: {
+          entryable_attributes: {
+            id: @entry.entryable_id,
+            investment_activity_label: ""
+          }
+        }
+      }.to_json,
+      headers: {
+        "Content-Type" => "application/json",
+        "Accept" => "text/vnd.turbo-stream.html"
+      }
+
+    assert_response :success
+    assert_nil @entry.trade.reload.investment_activity_label
+    assert @entry.trade.locked?(:investment_activity_label)
+    assert @entry.reload.user_modified?
+  end
+
   test "the drawer offers the lot choice only on a fifo sale" do
     account, buy, sale = lot_choice_account
     lot_select = "select[name='entry[entryable_attributes][lot_source_entry_id]']"

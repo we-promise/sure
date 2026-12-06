@@ -1,6 +1,26 @@
 ---
 zh-CN:
   transactions:
+    bulk_deletions:
+      create:
+        part_transferred:
+          one: 有 1 笔拆分交易未被删除：其某一部分已关联为转账。请先移除该转账。
+          other: 有 %{count} 笔拆分交易未被删除：每笔的某一部分均已关联为转账。请先移除这些转账。
+    category_provenance:
+      title: 自动分类
+      assigned: "于 %{time_ago}前由%{source}分配为“%{category}”。"
+      changed_afterwards: 该分类之后已被修改。
+      deleted_category: 已不存在的分类
+      sources:
+        ai: AI
+        bayes: 本地贝叶斯分类器
+      labels:
+        ai:
+          current: AI
+          history: AI 历史
+        bayes:
+          current: 贝叶斯
+          history: 贝叶斯历史
     bulk_updates:
       new:
         cancel: 取消
@@ -334,6 +354,7 @@ zh-CN:
           placeholder: '0'
         badge:
           balance_updates: 同步余额
+          budget: "预算：%{name}"
           expense: 支出
           income: 收入
           on_or_after: 于 %{date} 当日或之后

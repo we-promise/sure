@@ -12,9 +12,8 @@ class Provider::MercuryAdapter < Provider::Base
                       }
 
   # Define which account types this provider supports
-  # Mercury is primarily a business banking provider with checking/savings accounts
   def self.supported_account_types
-    %w[Depository]
+    %w[Depository CreditCard]
   end
 
   # Returns connection configurations for this provider

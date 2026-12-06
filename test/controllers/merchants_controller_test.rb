@@ -112,6 +112,14 @@ class MerchantsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", merchant_path(@merchant, per_page: 10), text: "Clear filters"
   end
 
+  test "filter menu carries no account_ids or active_accounts_only field, which the merchant page does not accept" do
+    get merchant_url(@merchant, q: { account_ids: [ accounts(:depository).id ], active_accounts_only: "false" })
+
+    assert_response :success
+    assert_select "input[name='q[account_ids][]']", count: 0
+    assert_select "input[name='q[active_accounts_only]']", count: 0
+  end
+
   test "keeps the page's merchant when another one is passed in the filters" do
     create_transaction(account: accounts(:depository), name: "Netflix plan", merchant: @merchant)
     create_transaction(account: accounts(:depository), name: "Amazon order", merchant: merchants(:amazon))

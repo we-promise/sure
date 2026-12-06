@@ -26,6 +26,7 @@ id:
       rentcast: RentCast
       realie: Realie
       chimnie: Chimnie
+      terrascoutx: "TerraScoutX"
     new:
       title: Masukkan properti secara manual
       next: Lanjut
@@ -54,6 +55,10 @@ id:
         low: Rendah
       avm_attribution_chimnie: "Data penilaian dari Chimnie. Berisi data OS © Crown copyright and database right, data Royal Mail © Royal Mail copyright and database right, dan data HM Land Registry © Crown copyright and database right, dilisensikan di bawah Open Government Licence v3.0."
       avm_preview_confirm: Tambah properti
+      avm_descriptions:
+        terrascoutx: "Masukkan nama properti dan alamatnya. %{provider} akan mencari detail properti dan nilai taksiran daerah dari daftar pajak terbaru. Ini bukan perkiraan harga pasar saat ini."
+      avm_roll_value_notes:
+        terrascoutx: "%{provider} melaporkan nilai taksiran daerah dari daftar pajak terbaru. Ini bukan perkiraan harga pasar saat ini, sehingga dapat berbeda dari harga jual properti."
     address:
       title: Masukkan properti secara manual
       address_line1_label: Baris Alamat 1
@@ -73,6 +78,7 @@ id:
       market_value_tooltip: "Estimasi nilai pasar properti Anda. Angka ini sering ditemukan di situs seperti Zillow atau portal properti, dan bukan angka yang pasti."
       save: Simpan
       next: Lanjut
+      purchase_date_label: "Tanggal pembelian"
     overview_fields:
       name_label: Nama
       name_placeholder: Rumah liburan
@@ -85,6 +91,11 @@ id:
       square_feet: Kaki Persegi
       square_meters: Meter Persegi
       area_unit_label: Satuan Luas
+      notes_label: "Catatan"
+      notes_placeholder: "Nomor registrasi atau kadaster, referensi akta, notaris, dll."
+      cost_tag_label: "Tag biaya (opsional)"
+      cost_tag_prompt: "Tidak ada"
+      cost_tag_hint: "Transaksi dengan tag ini, seperti biaya notaris dan pajak, dihitung ke dalam dasar biaya properti."
     overview:
       living_area: Luas Bangunan
       market_value: Nilai Pasar
@@ -105,6 +116,17 @@ id:
         valuation_source: "Dinilai oleh %{provider}, terakhir diperbarui pada %{date}"
         link_valuation: Perbarui nilai secara otomatis dengan %{provider}
         link_valuation_description: Nilai properti ini hanya diperbarui secara manual.
+        trend_in_currency: "Tren dalam %{currency}"
+        rate_unavailable: "Nilai tukar tidak tersedia"
+        purchase_costs: "Biaya pembelian"
+        purchase_costs_in_currency: "Biaya pembelian dalam %{currency}"
+        cost_transactions:
+          one: "1 transaksi dengan tag %{tag}"
+          other: "%{count} transaksi dengan tag %{tag}"
+        cost_basis: "Dasar biaya"
+        cost_basis_in_currency: "Dasar biaya dalam %{currency}"
+        gain_after_costs: "Keuntungan setelah biaya"
+        gain_after_costs_in_currency: "Keuntungan setelah biaya dalam %{currency}"
     refresh_valuation:
       queued: Pembaruan penilaian telah dimulai. Nilai baru akan segera muncul.
       not_linked: Properti ini tidak terhubung ke penyedia penilaian.
@@ -133,3 +155,7 @@ id:
       address: Alamat
       overview: Ringkasan
       value: Nilai
+      aria_label: "Detail properti"
+    update_balances:
+      invalid_currency: "Pilih mata uang dari daftar."
+      invalid_purchase_date: "Masukkan tanggal pembelian yang tidak di masa depan atau lebih dari 30 tahun yang lalu."

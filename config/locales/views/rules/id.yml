@@ -8,10 +8,9 @@ id:
       close: Tutup
       create_rule: Buat aturan
       description: Anda dapat membuat aturan untuk mengkategorikan transaksi seperti ini secara otomatis
-      dont_show_again: Jangan tampilkan lagi
-      hide_for_today: Sembunyikan untuk hari ini
-      hide_for_today_hint: "Sembunyikan untuk hari ini akan menjeda saran ini selama 24 jam."
       message: Diperbarui ke %{category_name}
+      not_today: "Tidak hari ini"
+      turn_off_suggestions: "Matikan saran aturan"
     classifier_rules:
       category_classifier: Pengklasifikasi kategori
       merchant_matcher: Pencocok merchant
@@ -71,6 +70,8 @@ id:
       on_or_after: "%{resource} pada atau setelah %{date}"
       stop_processing: Hentikan
       stop_processing_hint: Aturan di bawahnya tidak mengubah transaksi yang cocok dengan aturan ini.
+      apply_immediately: "Segera"
+      apply_immediately_hint: "Juga berjalan tepat setelah transaksi dibuat atau diedit secara manual, dalam edit massal, di Kategorikan, melalui API, atau oleh asisten, bersama aturan aktif di atasnya."
     form:
       rule_name_label: Nama aturan (opsional)
       rule_name_placeholder: Masukkan nama untuk aturan ini
@@ -88,6 +89,8 @@ id:
       new_group_label: Atau grup baru
       new_group_placeholder: Nama grup baru
       group_hint: Grup hanya mengatur daftar. Aturan dalam grup berjalan sesuai urutan grup dalam daftar.
+      apply_immediately_label: "Terapkan segera ke transaksi baru dan yang diubah"
+      apply_immediately_description: "Berjalan tepat setelah transaksi dibuat atau diedit secara manual, dalam edit massal, di Kategorikan, melalui API, atau oleh asisten, dan tetap berjalan setiap malam."
     index:
       page_title: Aturan
       delete_all_rules: Hapus semua aturan
@@ -174,6 +177,7 @@ id:
       execution_types:
         manual: Manual
         scheduled: Terjadwal
+        immediate: "Segera"
       statuses:
         pending: Menunggu
         success: Berhasil
@@ -205,6 +209,8 @@ id:
         greater_or_equal_to: Lebih besar atau sama dengan
         less_than: Lebih kecil dari
         less_than_or_equal_to: Lebih kecil atau sama dengan
+      transaction_additional_detail:
+        label: "Detail tambahan (key=value)"
   rule:
     conditions:
       condition_group:
