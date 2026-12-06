@@ -38,6 +38,16 @@ class DS::TooltipTest < ViewComponent::TestCase
     assert_selector "[role=tooltip]", visible: :all, text: "Full name"
   end
 
+  # An environment variable or URL is one long word; without wrapping it runs
+  # past the 20rem bubble and is cut off.
+  test "content wraps a word longer than the bubble" do
+    render_inline(DS::Tooltip.new(text: "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC"))
+    assert_selector "[role=tooltip] .text-inverse.break-words", visible: :all
+
+    render_inline(DS::Tooltip.new(text: "MONOBANK_MAX_STATEMENT_REQUESTS_PER_SYNC", variant: :surface))
+    assert_selector "[role=tooltip] .text-primary.break-words", visible: :all
+  end
+
   test "rejects unknown variants" do
     assert_raises(ArgumentError) { DS::Tooltip.new(variant: :neon) }
   end
