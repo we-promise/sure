@@ -62,24 +62,18 @@
           <% end %>
           <p class="hidden px-2 pb-1 text-xs text-destructive" role="alert" data-category-quick-create-target="error"></p>
         <% end %>
-        <%# The current category, then the recent ones, as shortcuts above the full list. %>
-        <%# list-filter hides this section while searching, so no row shows twice. %>
-        <% if @selected_category || @recent_categories.any? %>
+        <% if @recent_categories.any? %>
           <div data-list-filter-target="recentSection">
-            <% if @selected_category %>
-              <%= render "category/dropdowns/row", category: @selected_category, id_prefix: "selected_category_option" %>
-            <% end %>
-            <% if @recent_categories.any? %>
-              <p class="<%= class_names("pl-2 pb-1 text-xs font-medium text-secondary uppercase tracking-wide", "pt-2": @selected_category) %>"><%= t(".recent") %></p>
-              <% @recent_categories.each do |category| %>
-                <%= render "category/dropdowns/row", category: category, id_prefix: "recent_category_option" %>
-              <% end %>
+            <p class="pl-2 pb-1 text-xs font-medium text-secondary uppercase tracking-wide"><%= t(".recent") %></p>
+            <% @recent_categories.each do |category| %>
+              <%= render "category/dropdowns/row", category: category, id_prefix: "recent_category_option" %>
             <% end %>
             <%= render "shared/ruler", classes: "my-2" %>
           </div>
         <% end %>
         <% if @categories.any? %>
-          <% Category::Group.for(@categories).each do |group| %>
+          <%# The current category's group leads the full list. %>
+          <% Category::Group.for(@categories, first: @selected_category).each do |group| %>
             <%= render "category/dropdowns/row", category: group.category %>
 
             <% group.subcategories.each do |category| %>

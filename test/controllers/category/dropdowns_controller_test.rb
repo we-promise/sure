@@ -32,29 +32,26 @@ class Category::DropdownsControllerTest < ActionDispatch::IntegrationTest
     assert_select "##{dom_id(recent, 'category_option')}", count: 1
   end
 
-  test "excludes the currently selected category from the recent ones" do
+  test "excludes the currently selected category from the recent section" do
     selected = categories(:food_and_drink)
     selected.update!(last_used_at: 1.day.ago)
 
     get category_dropdown_url(category_id: selected.id, transaction_id: @transaction.id)
 
     assert_response :success
-    assert_select "##{dom_id(selected, 'recent_category_option')}", false
+    assert_select "[data-list-filter-target='recentSection']", false
   end
 
-  test "shows the selected category first, above the recent ones and still in the full list" do
-    selected = categories(:food_and_drink)
+  test "lists the selected category first in the full list, below the recent ones" do
+    selected = categories(:one)
     recent = categories(:income)
     recent.update!(last_used_at: 1.day.ago)
 
     get category_dropdown_url(category_id: selected.id, transaction_id: @transaction.id)
 
     assert_response :success
-    assert_equal dom_id(selected, "selected_category_option"), css_select("[role='option']").first["id"]
-    assert_select "[data-list-filter-target='recentSection']" do
-      assert_select "##{dom_id(selected, 'selected_category_option')}"
-      assert_select "##{dom_id(recent, 'recent_category_option')}"
-    end
+    option_ids = css_select("[role='option']").map { |option| option["id"] }
+    assert_equal [ dom_id(recent, "recent_category_option"), dom_id(selected, "category_option") ], option_ids.first(2)
     assert_select "##{dom_id(selected, 'category_option')}", count: 1
   end
 
