@@ -39,11 +39,10 @@ module BillsHelper
     date == Date.current ? t("bills.row_today") : bills_upcoming_date(date)
   end
 
-  # The bills buttons that start a chat (the AI review, the prompt chips) use
-  # chat's own check, since chat doesn't go through the router. Smart-fill and
-  # smart-configure ask the router for `bill_setup` (ai_feature_available?).
+  # The bills buttons that start a chat (the AI review, the prompt chips).
+  # Smart-fill and smart-configure ask for `bill_setup` (ai_feature_available?).
   def bills_ai_chat_available?
-    Current.user&.ai_enabled? && Assistant.builtin_provider.present?
+    Current.user.present? && Ai.available?(:chat, family: Current.family, user: Current.user)
   end
 
   # Pay-period markers keyed by the id of the FIRST occurrence inside each

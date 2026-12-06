@@ -384,9 +384,6 @@ ASSISTANT_MAX_TOOL_CALL_ITERATIONS=2
 #     + tool execution
 # Here (1 + 2) * 180 = 540s of model time, plus headroom, so 720.
 AI_RESPONSE_TIMEOUT=720
-
-# Optional: enable debug logging in the AI chat
-AI_DEBUG_MODE=true 
 ```
 
 **Important:** When using Ollama or any custom provider:
@@ -410,7 +407,6 @@ services:
       - OPENAI_MODEL=llama3.1:13b
       - LLM_CONTEXT_WINDOW=8192
       - OPENAI_REQUEST_TIMEOUT=180
-      - AI_DEBUG_MODE=true # Optional: enable debug logging in the AI chat
     depends_on:
       - ollama
   
@@ -551,11 +547,12 @@ ASSISTANT_TYPE=external                          # Global override (or set per-f
 EXTERNAL_ASSISTANT_URL=https://your-agent/v1/chat/completions
 EXTERNAL_ASSISTANT_TOKEN=your-api-token
 EXTERNAL_ASSISTANT_AGENT_ID=main                 # Optional, defaults to "main"
-EXTERNAL_ASSISTANT_SESSION_KEY=agent:main:main   # Optional, for session persistence
 EXTERNAL_ASSISTANT_ALLOWED_EMAILS=user@example.com  # Optional, comma-separated allowlist
 ```
 
 When environment variables are set, the corresponding UI fields are disabled (env takes precedence).
+
+Each Sure chat is its own session on the agent (`x-openclaw-session-key: sure-chat-<chat id>`), with the agent named in `x-openclaw-agent-id`. The agent answers with its own instructions and calls Sure through the MCP endpoint below. Its first answer in a new session can take minutes on a local model, so a turn waits up to 15 minutes. `EXTERNAL_ASSISTANT_SESSION_KEY` is no longer read.
 
 ### MCP Callback Endpoint
 
@@ -738,129 +735,22 @@ Or configure the assistant via the Settings UI after startup (MCP env vars are s
 
 ## Assistant Architecture
 
-Sure's AI assistant system uses a modular architecture that allows different assistant implementations to be plugged in based on configuration. This section explains the architecture for contributors who want to understand or extend the system.
+This section is for contributors. Chat runs on RubyLLM's persisted chat (`acts_as_chat`, `acts_as_message`); Sure decides what each turn runs on and when it stops.
 
-### Overview
+### One turn
 
-The assistant system evolved from a monolithic class to a module-based architecture with a registry pattern. This allows Sure to support multiple assistant types (builtin, external) and makes it easy to add new implementations.
+1. `Chat#ask_assistant_later` saves the person's message, or queues it while a reply runs, and enqueues `ChatResponseJob`.
+2. The job runs `Ai::Conversation#respond` on the chat lane. It asks the router for the chat route (`Ai.plan(:chat, ...)`), then runs one turn through the route's transport (`converse`), failing over to the next route only before the first chunk.
+3. RubyLLM runs the turn: the claim on the chat, the tool calls, a Stop (`Chat#stop!`), and resuming an unfinished round after a worker dies (`ChatResumeJob`).
+4. A failure, a Stop or the deadline leaves `chats.reply_error`, which the chat shows with Retry.
 
-**Key benefits:**
-- **Extensible:** Add new assistant types without modifying existing code
-- **Configurable:** Choose assistant type per family or globally
-- **Isolated:** Each implementation has its own logic and dependencies
-- **Testable:** Implementations are independent and can be tested separately
+The family's assistant type picks the route:
 
-### Component Hierarchy
+- **builtin:** the configured LLM, with Sure's system prompt and its functions as tools (`Ai::Conversation::SureTool`).
+- **external:** the agent endpoint built from the `EXTERNAL_ASSISTANT_*` settings. It runs its own prompt and tools and reaches Sure through `/mcp`, so the turn sends neither. Each chat is its own session on the agent.
+- **mcp_only:** no in-app chat (`Ai::Consent` denies it); MCP is unaffected.
 
-#### `Assistant` Module
-
-The main entry point for all assistant operations. Located in `app/models/assistant.rb`.
-
-**Key methods:**
-
-| Method | Description |
-|--------|-------------|
-| `.for_chat(chat)` | Returns the appropriate assistant instance for a chat |
-| `.config_for(chat)` | Returns configuration for builtin assistants |
-| `.available_types` | Lists all registered assistant types |
-| `.function_classes` | Returns all available function/tool classes |
-
-**Example usage:**
-
-```ruby
-# Get an assistant for a chat
-assistant = Assistant.for_chat(chat)
-
-# Respond to a message
-assistant.respond_to(message)
-```
-
-#### `Assistant::Base`
-
-Abstract base class that all assistant implementations inherit from. Located in `app/models/assistant/base.rb`.
-
-**Contract:**
-- Must implement `respond_to(message)` instance method
-- Includes `Assistant::Broadcastable` for real-time updates
-- Receives the `chat` object in the initializer
-
-**Example implementation:**
-
-```ruby
-class Assistant::MyCustom < Assistant::Base
-  def respond_to(message)
-    # Your custom logic here
-    assistant_message = AssistantMessage.new(chat: chat, content: "Response")
-    assistant_message.save!
-  end
-end
-```
-
-#### `Assistant::Builtin`
-
-The default implementation that uses the configured OpenAI-compatible LLM provider. Located in `app/models/assistant/builtin.rb`.
-
-**Features:**
-- Uses `Assistant::Provided` for LLM provider selection
-- Uses `Assistant::Configurable` for system prompts and function configuration
-- Supports function calling via `Assistant::FunctionToolCaller`
-- Streams responses in real-time
-
-**Key methods:**
-
-| Method | Description |
-|--------|-------------|
-| `.for_chat(chat)` | Creates a new builtin assistant with config |
-| `#respond_to(message)` | Processes a message using the LLM |
-
-#### `Assistant::External`
-
-Implementation for delegating chat to a remote AI agent. Located in `app/models/assistant/external.rb`.
-
-**Features:**
-- Sends conversation to external agent via OpenAI-compatible API
-- Agent calls back to Sure's `/mcp` endpoint for financial data
-- Supports access control via email allowlist
-- Streams responses from the agent
-
-**Configuration:**
-
-```ruby
-config = Assistant::External.config
-# => #<struct url="...", token="...", agent_id="...", session_key="...">
-```
-
-### Registry Pattern
-
-The `Assistant` module uses a registry to map type names to implementation classes:
-
-```ruby
-REGISTRY = {
-  "builtin" => Assistant::Builtin,
-  "external" => Assistant::External
-}.freeze
-```
-
-**Type selection logic:**
-
-1. Check `ENV["ASSISTANT_TYPE"]` (global override)
-2. Check `chat.user.family.assistant_type` (per-family setting)
-3. Default to `"builtin"`
-
-**Example:**
-
-```ruby
-# Global override
-ENV["ASSISTANT_TYPE"] = "external"
-Assistant.for_chat(chat) # => Assistant::External instance
-
-# Per-family setting
-family.update(assistant_type: "external")
-Assistant.for_chat(chat) # => Assistant::External instance
-
-# Default
-Assistant.for_chat(chat) # => Assistant::Builtin instance
-```
+Every chat entry point declares `requires_ai :chat`, so the pages, the API and the router give the same answer.
 
 ### Function Registry
 
@@ -871,24 +761,19 @@ it drifts). Passing a user matters: preview tools
 features enabled.
 
 These functions are:
-- Used by builtin assistants for LLM function calling
+- Used by the builtin assistant as tools
 - Exposed via the MCP endpoint for external agents
 - Defined in `app/models/assistant/function/`
 
-### Responder loop
+### Tool rounds
 
-`Assistant::Responder` drives the tool loop. Facts that matter when adding a
-function:
-
-- The iteration cap counts **rounds** (model round-trips), not individual
-  calls; parallel calls in one round count once. Default 8, override with
-  `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`.
-- On the final permitted round the follow-up request offers **no tools**, so
-  the model must answer in text with whatever it gathered (a grace turn
-  instead of a dead chat). `ToolCallLimitError` remains as a backstop.
-- Tool failures do not raise out of the loop. `FunctionToolCaller` returns
-  `{error:, hint:}` results, and the system prompt tells the model to follow
-  the hint and retry exactly once. Functions should return
+- The cap counts **rounds** (model round-trips), not individual calls;
+  parallel calls in one round count once. Default 8, override with
+  `ASSISTANT_MAX_TOOL_CALL_ITERATIONS`. After the last round the model
+  answers once more without tools, so the chat gets an answer.
+- Tool failures do not raise out of the turn. `Assistant::FunctionToolCaller`
+  returns `{error:, hint:}` results, and the system prompt tells the model to
+  follow the hint and retry exactly once. Functions should return
   `{ error: "...", message: "..." }`-shaped soft failures for expected
   problems (unknown ids, invalid dates) rather than raising.
 
@@ -904,88 +789,13 @@ configured context window is below 4096 tokens.
 A family admin can replace the static half from **Settings → AI Prompts**
 without a redeploy; see [Custom System Prompts](#custom-system-prompts).
 
-### Adding a New Assistant Type
-
-To add a custom assistant implementation:
-
-#### 1. Create the implementation class
-
-```ruby
-# app/models/assistant/my_custom.rb
-class Assistant::MyCustom < Assistant::Base
-  class << self
-    def for_chat(chat)
-      new(chat)
-    end
-  end
-
-  def respond_to(message)
-    # Your implementation here
-    # Must create and save an AssistantMessage
-    assistant_message = AssistantMessage.new(
-      chat: chat,
-      content: "My custom response"
-    )
-    assistant_message.save!
-  end
-end
-```
-
-#### 2. Register the implementation
-
-```ruby
-# app/models/assistant.rb
-REGISTRY = {
-  "builtin" => Assistant::Builtin,
-  "external" => Assistant::External,
-  "my_custom" => Assistant::MyCustom
-}.freeze
-```
-
-#### 3. Add validation
-
-```ruby
-# app/models/family.rb
-ASSISTANT_TYPES = %w[builtin external my_custom].freeze
-```
-
-#### 4. Use the new type
-
-```bash
-# Global override
-ASSISTANT_TYPE=my_custom
-
-# Or set per-family in the database
-family.update(assistant_type: "my_custom")
-```
-
-### Integration Points
-
-#### Pipelock Integration
+### Pipelock Integration
 
 For external assistants, Pipelock can scan traffic:
 - **Outbound:** Sure -> agent (via `HTTPS_PROXY`)
 - **Inbound:** Agent -> Sure /mcp (via MCP reverse proxy on port 8889)
 
 See the [External AI Assistant](#external-ai-assistant) and [Pipelock](pipelock.md) documentation for configuration.
-
-#### OpenClaw/WebSocket Support
-
-The `Assistant::External` implementation currently uses HTTP streaming. Future implementations could use WebSocket connections via OpenClaw or other gateways.
-
-**Example future implementation:**
-
-```ruby
-class Assistant::WebSocket < Assistant::Base
-  def respond_to(message)
-    # Connect via WebSocket
-    # Stream bidirectional communication
-    # Handle tool calls via MCP
-  end
-end
-```
-
-Register it in the `REGISTRY` and add to `Family::ASSISTANT_TYPES` to activate.
 
 ## AI Cache Management
 

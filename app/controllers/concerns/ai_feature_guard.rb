@@ -23,11 +23,17 @@ module AiFeatureGuard
 
   private
     def require_ai!(feature)
-      availability = Ai.availability(feature, family: Current.family, user: Current.user)
-      return if availability.available?
+      user = ai_requester
+      availability = Ai.availability(feature, family: user&.family, user:)
+      refuse_ai(availability) unless availability.available?
+    end
 
+    # The API names its own user and answers in its own error format (Api::V1::BaseController).
+    def ai_requester = Current.user
+
+    def refuse_ai(availability)
       respond_to do |format|
-        format.html { redirect_back_or_to root_path, alert: availability.message_for(Current.user) }
+        format.html { redirect_back_or_to root_path, alert: availability.message_for(ai_requester) }
         format.json { render json: { error: "ai_unavailable", reason: availability.reason }, status: :forbidden }
         format.any { head :forbidden }
       end

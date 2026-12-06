@@ -280,11 +280,15 @@ class OnboardingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "built-in AI on a managed instance shows no warning without self-hosted keys" do
+  test "built-in AI on a managed instance warns only when the instance has no chat model" do
     Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
 
-    with_ai_configuration do
+    with_ai_configuration(env: { ANTHROPIC_API_KEY: "sk-ant-test" }) do
       assert_builtin_warnings not_configured: false, unavailable: false
+    end
+
+    with_ai_configuration do
+      assert_builtin_warnings not_configured: false, unavailable: true
     end
   end
 

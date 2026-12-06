@@ -52,16 +52,14 @@ rails:
   settings:
     SELF_HOSTED: "true"
     ONBOARDING_STATE: "open"
-    AI_DEBUG_MODE: "false"
 
   # External AI Assistant (optional)
   # Delegates chat to a remote AI agent that calls back via MCP.
   externalAssistant:
     enabled: false
-    url: ""           # e.g., https://your-agent-host/v1/chat
+    url: ""           # e.g., https://your-agent-host/v1/chat/completions
     token: ""         # Bearer token for the external AI gateway
     agentId: "main"      # Agent routing identifier
-    sessionKey: "agent:main:main"  # Session key for persistent agent sessions
     allowedEmails: ""     # Comma-separated emails allowed to use external assistant (empty = all)
     # For production, use a Secret reference instead of plaintext:
     # tokenSecretRef:

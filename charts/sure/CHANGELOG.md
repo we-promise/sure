@@ -8,6 +8,7 @@ and chart releases follow Sure’s [calendar versioning](../../docs/releases/ver
 ## [Unreleased]
 
 ### Changed
+- Removed `rails.externalAssistant.sessionKey`: Sure no longer reads `EXTERNAL_ASSISTANT_SESSION_KEY`, because each chat is its own session on the agent. Also removed the `AI_DEBUG_MODE` setting, which nothing reads.
 - Pipelock's MCP listener now starts with Pipelock 3.2+, which refuses a non-loopback listener without auth. It defaults to `pipelock.mcpProxy.allowUnauthenticated: true`; rendering fails with a clear message if neither option is set.
 
 ### Added

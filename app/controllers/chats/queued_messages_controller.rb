@@ -1,8 +1,6 @@
 # A message sent while a reply runs, waiting for that turn to take it. Taking it back puts its
 # text into the composer; once the turn has taken it, it stays sent.
 class Chats::QueuedMessagesController < ApplicationController
-  include RequiresAiConsent
-
   before_action :set_chat
 
   def destroy

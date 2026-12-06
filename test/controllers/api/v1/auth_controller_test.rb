@@ -760,6 +760,7 @@ class Api::V1::AuthControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "should enable ai for authenticated user" do
+    use_ai_routes
     user = users(:family_admin)
     user.update!(ai_enabled: false)
     device = user.mobile_devices.create!(@device_info)

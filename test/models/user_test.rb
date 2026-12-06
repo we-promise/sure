@@ -716,6 +716,7 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "intro layout collapses sidebars and enables ai" do
+    use_ai_routes
     user = User.new(
       family: families(:empty),
       email: "intro-new@example.com",
@@ -795,7 +796,7 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "new member defaults show_ai_sidebar to true when AI is available" do
-    Rails.application.config.app_mode.stubs(:self_hosted?).returns(false)
+    use_ai_routes
     user = User.new(
       family: families(:empty),
       email: "member-with-ai@example.com",
@@ -827,7 +828,7 @@ class UserTest < ActiveSupport::TestCase
   end
 
   test "new guest defaults show_ai_sidebar to false when AI is available" do
-    Rails.application.config.app_mode.stubs(:self_hosted?).returns(false)
+    use_ai_routes
     user = User.new(
       family: families(:empty),
       email: "guest-with-ai@example.com",
