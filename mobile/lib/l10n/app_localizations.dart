@@ -2545,6 +2545,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t check whether this transaction is split. Please try again.'**
   String get transactionsListSplitStatusUnknown;
+
+  /// Menu item title for the home screen widget settings in the More screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Home Screen Widget'**
+  String get moreWidget;
+
+  /// Subtitle for the home screen widget menu item.
+  ///
+  /// In en, this message translates to:
+  /// **'Let the widget refresh balances on its own'**
+  String get moreWidgetSubtitle;
+
+  /// App bar title of the home screen widget settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Home Screen Widget'**
+  String get widgetSettingsTitle;
+
+  /// Error when the widget API key was stored but the widget files couldn't be updated.
+  ///
+  /// In en, this message translates to:
+  /// **'The key was saved, but the widget couldn\'t be updated. Try again.'**
+  String get widgetSettingsSaveNotShared;
+
+  /// Error when a logout happened while the widget API key was being tested.
+  ///
+  /// In en, this message translates to:
+  /// **'You were logged out, so the key wasn\'t saved.'**
+  String get widgetSettingsLoggedOutNotSaved;
+
+  /// Error when the widget API key couldn't be written to secure storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t save the key on this device.'**
+  String get widgetSettingsSaveFailed;
+
+  /// Confirmation after saving the widget API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved. The widget will refresh on its own now.'**
+  String get widgetSettingsSaved;
+
+  /// Error when the widget API key was deleted but the widget files couldn't be updated.
+  ///
+  /// In en, this message translates to:
+  /// **'The widget couldn\'t be updated, so it may still use the old key. Try again.'**
+  String get widgetSettingsRemoveNotShared;
+
+  /// Message when a logout happened while removing the widget API key.
+  ///
+  /// In en, this message translates to:
+  /// **'You were logged out, so the widget data was already cleared.'**
+  String get widgetSettingsLoggedOutCleared;
+
+  /// Error when the widget API key couldn't be deleted from secure storage.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t remove the key on this device. Try again.'**
+  String get widgetSettingsRemoveFailed;
+
+  /// Confirmation after removing the widget API key when the user is logged in with an API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed. The widget will keep refreshing using the API key you logged in with.'**
+  String get widgetSettingsRemovedLoginKey;
+
+  /// Confirmation after removing the widget API key when the widget can no longer refresh on its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed. The widget will only show balances from when you last opened the app.'**
+  String get widgetSettingsRemovedNoRefresh;
+
+  /// Error when the widget settings couldn't be read; shown with a Try Again button.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read the widget settings on this device.'**
+  String get widgetSettingsLoadFailed;
+
+  /// Warning when the server URL uses plain HTTP that iOS App Transport Security blocks for the widget.
+  ///
+  /// In en, this message translates to:
+  /// **'The widget can only reach this server over HTTPS. Plain HTTP works only for IP addresses, .local names and single-word hostnames such as http://myserver.'**
+  String get widgetSettingsHttpsOnly;
+
+  /// Warning when the saved server URL isn't a valid http(s) URL.
+  ///
+  /// In en, this message translates to:
+  /// **'The server address isn\'t a valid http:// or https:// URL, so the widget can\'t connect to it.'**
+  String get widgetSettingsInvalidUrl;
+
+  /// Error when the app can't access the App Group shared with the widget.
+  ///
+  /// In en, this message translates to:
+  /// **'This build can\'t reach the widget\'s shared storage (App Group). Reinstall it with the App Group entitlement.'**
+  String get widgetSettingsNoAppGroup;
+
+  /// Row title showing whether the widget refreshes on its own.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto refresh'**
+  String get widgetSettingsAutoRefresh;
+
+  /// Auto refresh status when a widget API key is saved.
+  ///
+  /// In en, this message translates to:
+  /// **'On, using the widget API key'**
+  String get widgetSettingsAutoRefreshWidgetKey;
+
+  /// Auto refresh status when the user logged in with an API key.
+  ///
+  /// In en, this message translates to:
+  /// **'On, using the API key you logged in with'**
+  String get widgetSettingsAutoRefreshLoginKey;
+
+  /// Auto refresh status when the widget has no API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Off. Add an API key below'**
+  String get widgetSettingsAutoRefreshOff;
+
+  /// Row title for the server the widget connects to.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get widgetSettingsServer;
+
+  /// Destructive row that removes the widget API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove widget API key'**
+  String get widgetSettingsRemoveKey;
+
+  /// Explains how to get an API key for the widget.
+  ///
+  /// In en, this message translates to:
+  /// **'Create an API key with Read access in Sure on the web (Settings → API Keys) and paste it here. The widget uses it to refresh balances without opening the app.'**
+  String get widgetSettingsInstructions;
+
+  /// Text field label when a widget API key is already saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace widget API key'**
+  String get widgetSettingsReplaceKey;
+
+  /// Text field label for entering the widget API key.
+  ///
+  /// In en, this message translates to:
+  /// **'Widget API key'**
+  String get widgetSettingsKey;
+
+  /// Button that tests the API key against the server and saves it.
+  ///
+  /// In en, this message translates to:
+  /// **'Test and save'**
+  String get widgetSettingsTestAndSave;
+
+  /// Error when the server answers 401 or 403 to the API key test.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected this API key.'**
+  String get widgetSettingsKeyRejected;
+
+  /// Error when the API key test gets another HTTP status.
+  ///
+  /// In en, this message translates to:
+  /// **'Server returned {status}.'**
+  String widgetSettingsServerError(int status);
+
+  /// Error when the API key test can't reach the server.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server.'**
+  String get widgetSettingsUnreachable;
 }
 
 class _AppLocalizationsDelegate
