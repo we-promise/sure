@@ -9,6 +9,7 @@ abort("The Rails environment is running in production mode!") if Rails.env.produ
 # return unless Rails.env.test?
 require 'rspec/rails'
 # Add additional requires below this line. Rails is not loaded until this point!
+require Rails.root.join('test/support/ai_test_helper').to_s
 
 # Requires supporting ruby files with custom matchers and macros, etc, in
 # spec/support/ and its subdirectories. Files matching `spec/**/*_spec.rb` are
@@ -68,6 +69,15 @@ RSpec.configure do |config|
   # config.infer_spec_type_from_file_location!
 
   config.include ActiveJob::TestHelper
+
+  # Chat's endpoints answer only when a chat model is configured: `with_ai: true` gives an example
+  # the Minitest suite's AI setup.
+  config.around(:each, :with_ai) do |example|
+    Ai::Config.override = AiTestHelper.test_config
+    example.run
+  ensure
+    Ai::Config.override = nil
+  end
 
   config.before do
     ActiveJob::Base.queue_adapter = :test
