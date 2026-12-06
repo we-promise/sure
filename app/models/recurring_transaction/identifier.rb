@@ -192,7 +192,7 @@ class RecurringTransaction
           expected_amount_min: matching_amounts.min,
           expected_amount_max: matching_amounts.max,
           expected_amount_avg: matching_amounts.sum / matching_amounts.size,
-          occurrence_count: matching_amounts.size,
+          occurrence_count: reconciled_occurrence_count(recurring, matching_entries),
           last_occurrence_date: last_entry.date,
           next_expected_date: recurring.calculate_next_expected_date(last_entry.date)
         )
@@ -387,20 +387,8 @@ class RecurringTransaction
 
         amounts = entries.map(&:amount)
         last_occurrence_date = completed ? recurring.last_occurrence_date : entries.max_by(&:date).date
-        occurrence_count = entries.size
-        if schedule
-          monthly = schedule.rules.one? && schedule.rules.first.frequency == "monthly"
-          recorded_occurrence = schedule.matched_occurrence_date(recurring.last_occurrence_date) ||
-            shifted_schedule&.matched_occurrence_date(recurring.last_occurrence_date) || recurring.last_occurrence_date
-          recorded_through = monthly ? recorded_occurrence.beginning_of_month : recorded_occurrence
-          newly_observed = entries.count { |entry|
-            occurrence = schedule.matched_occurrence_date(entry.date) || shifted_schedule&.matched_occurrence_date(entry.date)
-            (monthly ? occurrence.beginning_of_month : occurrence) > recorded_through
-          }
-          # Reconcile new payments without losing history outside the lookback.
-          occurrence_count = completed ? recurring.occurrence_count : [ recurring.occurrence_count + newly_observed, entries.size ].max
-          last_occurrence_date = [ recurring.last_occurrence_date, last_occurrence_date ].max
-        end
+        occurrence_count = reconciled_occurrence_count(recurring, entries, shifted_schedule: shifted_schedule)
+        last_occurrence_date = [ recurring.last_occurrence_date, last_occurrence_date ].max if schedule
         expected_day = calculate_expected_day(entries.map { |entry| entry.date.day })
         claimed_series_ids << recurring.id
         # A detected day shift lands before the date math, so the persisted
@@ -428,6 +416,24 @@ class RecurringTransaction
           classification = Classifier.classify(name: pattern[:name] || entries.first.name, entries: entries)
           fill_blank_category(recurring, classification.category_id)
         end
+      end
+
+      def reconciled_occurrence_count(recurring, entries, shifted_schedule: nil)
+        return entries.size if recurring.ends_never? || recurring.occurrence_count.zero?
+
+        schedule = recurring.schedule
+        return recurring.occurrence_count if schedule.first_occurrence_after(recurring.last_occurrence_date).nil?
+
+        monthly = schedule.rules.one? && schedule.rules.first.frequency == "monthly"
+        recorded_occurrence = schedule.matched_occurrence_date(recurring.last_occurrence_date) ||
+          shifted_schedule&.matched_occurrence_date(recurring.last_occurrence_date) || recurring.last_occurrence_date
+        recorded_through = monthly ? recorded_occurrence.beginning_of_month : recorded_occurrence
+        newly_observed = entries.count { |entry|
+          occurrence = schedule.matched_occurrence_date(entry.date) || shifted_schedule&.matched_occurrence_date(entry.date)
+          (monthly ? occurrence.beginning_of_month : occurrence) > recorded_through
+        }
+        # Reconcile new payments without losing history outside the lookback.
+        [ recurring.occurrence_count + newly_observed, entries.size ].max
       end
 
       def shifted_monthly_schedule(schedule, day)

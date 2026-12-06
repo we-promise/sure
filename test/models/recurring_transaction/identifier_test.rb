@@ -887,6 +887,62 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  [ Date.new(2026, 6, 16), Date.new(2026, 7, 16) ].each do |refresh_date|
+    test "a six-payment manual plan retains its history when first refreshed on #{refresh_date}" do
+      travel_to refresh_date do
+        account = accounts(:depository)
+        final_date = Date.new(2026, 6, 15)
+        recurring = @family.recurring_transactions.create!(
+          account: account, name: "Six-payment manual plan", amount: 100, currency: "USD",
+          manual: true, status: "active", bill_type: "installment",
+          expected_day_of_month: 15, anchor_date: Date.new(2026, 1, 15),
+          end_mode: "after_count", end_after_count: 6,
+          last_occurrence_date: Date.new(2026, 5, 15),
+          next_expected_date: final_date, occurrence_count: 5
+        )
+        (1..6).each do |month|
+          account.entries.create!(
+            name: recurring.name, date: Date.new(2026, month, 15), amount: 100,
+            currency: "USD", entryable: Transaction.new
+          )
+        end
+
+        @identifier.identify_recurring_patterns
+        assert_equal 6, recurring.reload.occurrence_count
+        assert_equal final_date, recurring.last_occurrence_date
+
+        travel 1.month
+        2.times { @identifier.identify_recurring_patterns }
+
+        recurring.reload
+        assert_equal 6, recurring.occurrence_count
+        assert_equal final_date, recurring.last_occurrence_date
+        assert_equal final_date, recurring.next_expected_date
+      end
+    end
+  end
+
+  test "a manual single-payment plan records its first observed payment" do
+    travel_to Date.new(2026, 6, 16) do
+      account = accounts(:depository)
+      due_date = Date.new(2026, 6, 15)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Single payment", amount: 100, currency: "USD",
+        manual: true, status: "active", expected_day_of_month: 15, anchor_date: due_date,
+        end_mode: "after_count", end_after_count: 1,
+        last_occurrence_date: due_date, next_expected_date: due_date, occurrence_count: 0
+      )
+      account.entries.create!(
+        name: recurring.name, date: due_date, amount: 100, currency: "USD", entryable: Transaction.new
+      )
+
+      2.times { @identifier.identify_recurring_patterns }
+
+      assert_equal 1, recurring.reload.occurrence_count
+      assert_equal due_date, recurring.last_occurrence_date
+    end
+  end
+
   # A weekly cadence lands on a weekday, not near one day of the month, so the
   # variance refresh must keep every weekly payment instead of only the ones
   # that happen to sit within two days of expected_day_of_month.
