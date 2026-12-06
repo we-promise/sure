@@ -141,7 +141,7 @@ class ChatsTest < ApplicationSystemTestCase
 
       visit root_url
 
-      Chat.any_instance.expects(:ask_assistant_later).once
+      ChatResponseJob.expects(:perform_later).once
 
       within "#chat-form" do
         fill_in "chat[content]", with: "Can you help with my finances?"
@@ -149,8 +149,10 @@ class ChatsTest < ApplicationSystemTestCase
       end
 
       assert_text "Can you help with my finances?"
+      back = find("#chat-nav-back")
+      assert_equal [ "Can you help with my finances?" ], @user.chats.reload.sole.messages.where(role: "user").pluck(:content)
 
-      find("#chat-nav-back").click
+      back.click
 
       assert_selector "h1", text: "Chats"
 

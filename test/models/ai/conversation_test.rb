@@ -38,14 +38,25 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal "You have no accounts yet.", @chat.messages.last.content
   end
 
-  test "after its rounds of tools, the model answers without them" do
+  test "after its rounds of tools, the model is asked to answer without them" do
     Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
-    stub_replies tool_call(:get_accounts), tool_call(:get_accounts), "Here's what I found."
+    stub_replies tool_call(:get_accounts), "Here's what I found."
 
     Ai::Conversation.new(@chat).respond
 
     assert_equal "Here's what I found.", @chat.messages.last.content
+    assert_equal :none, @chat.to_llm.tool_options[:choice]
     assert_nil @chat.reload.reply_error
+  end
+
+  test "a model that keeps calling tools after its rounds gets one more, then the turn fails" do
+    Ai::LegacyEnvConfig.stubs(:chat_tool_rounds).returns(1)
+    stub_replies tool_call(:get_accounts)
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal 2, @chat.messages.where(role: "tool").count
+    assert_equal I18n.t("chat.errors.default"), @chat.reload.reply_error
   end
 
   test "a failure leaves the person a message to act on, and no empty bubble" do
@@ -82,6 +93,23 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
     Ai::Conversation.new(@chat).respond
 
+    assert_equal I18n.t("chat.errors.timed_out"), @chat.reload.reply_error
+  end
+
+  test "a message queued when the deadline stops a turn is answered within a deadline of its own" do
+    Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
+    stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
+    queue = Thread.new do
+      sleep 0.01 until Chat.find(@chat.id).running?
+      Chat.find(@chat.id).ask_assistant_later("And my debts?")
+    end
+
+    Ai::Conversation.new(@chat).respond
+    queue.join
+
+    assert_empty @chat.queued_messages
+    assert_equal "And my debts?", @chat.messages.where(role: "user").last.content
+    assert_equal "cancelled", @chat.messages.reload.last.finish_reason.to_s
     assert_equal I18n.t("chat.errors.timed_out"), @chat.reload.reply_error
   end
 
@@ -129,7 +157,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     Ai::Conversation.new(@chat).respond
     @chat.update_columns(claim_token: "worker", claimed_until: 1.minute.from_now)
 
-    @chat.ask_assistant_later("And my debts?")
+    queued = @chat.ask_assistant_later("And my debts?")
     assert_equal [ "And my debts?" ], @chat.queued_messages.map(&:content)
 
     @chat.update_columns(claim_token: nil, claimed_until: nil)
@@ -140,6 +168,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_not @chat.unanswered?
     assert_equal %w[user assistant user assistant], @chat.messages.pluck(:role)
     assert_equal "You have no debts.", @chat.messages.last.content
+    assert_equal "And my debts?", Message.find(queued.id).content, "the id the API returned names the message"
     assert_empty @chat.queued_messages
   end
 
@@ -176,7 +205,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 20).join(" "), interval: 0.3
     Ai::Conversation.new(@chat).respond
-    assert_equal "cancelled", @chat.messages.last.finish_reason.to_s
+    assert_equal "cancelled", @chat.messages.reload.last.finish_reason.to_s
 
     Ai::LegacyEnvConfig.unstub(:chat_turn_seconds)
     stub_replies "Your net worth is $124,200."
@@ -396,6 +425,25 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ "Done." ], @chat.reload.messages.where(role: "assistant").pluck(:content)
   end
 
+
+  test "an endpoint that doesn't stream answers each round with one plain request" do
+    base = ai_test_config
+    models = base.models.map { _1.endpoint.name == "gpu" ? _1.with(endpoint: _1.endpoint.with(streaming: false)) : _1 }
+    use_ai_test_config(models, route_names(base).merge(chat: %w[gpu/qwen3-8b]), vector_store_backend: base.vector_store_backend)
+    sent = nil
+    stub_request(:post, "http://gpu.local:8080/v1/chat/completions").to_return do |request|
+      sent = JSON.parse(request.body)
+      { status: 200, headers: { "Content-Type" => "application/json" },
+        body: { id: "1", model: "qwen3-8b", choices: [ { index: 0, message: { role: "assistant", content: "-$300.00." }, finish_reason: "stop" } ],
+                usage: { prompt_tokens: 10, completion_tokens: 3 } }.to_json }
+    end
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_not sent["stream"]
+    assert_nil @chat.reload.reply_error
+    assert_equal "-$300.00.", @chat.messages.where(role: "assistant").sole.content
+  end
   private
     # The request shows the question once, then the tool's call and result, then `prompt`.
     def assert_sees_tool_result_before(request, prompt)

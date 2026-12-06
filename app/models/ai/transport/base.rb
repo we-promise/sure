@@ -81,15 +81,19 @@ class Ai::Transport::Base
 
   # One chat turn on a persisted chat (`acts_as_chat`): the model answers what the chat holds,
   # calling `tools` for at most `rounds` rounds of tool calls, then once more without tools.
-  # `headers` go on every request with the endpoint's own.
-  ConverseRequest = Data.define(:feature, :family, :model, :chat, :instructions, :tools, :rounds, :headers) do
-    def initialize(feature:, model:, chat:, instructions:, tools: [], rounds: nil, headers: {}, family: nil)
-      super(feature: feature.to_sym, family:, model:, chat:, instructions:, tools: Array(tools).freeze, rounds:, headers: headers.to_h)
+  # `headers` go on every request with the endpoint's own. Given a `prompt` instead of a chat (an
+  # eval), the model answers that alone, in memory: nothing is saved.
+  ConverseRequest = Data.define(:feature, :family, :model, :chat, :prompt, :instructions, :tools, :rounds, :headers) do
+    def initialize(feature:, model:, instructions:, rounds:, chat: nil, prompt: nil, tools: [], headers: {}, family: nil)
+      raise ArgumentError, "give a chat or a prompt, not both" unless chat.nil? ^ prompt.nil?
+
+      super(feature: feature.to_sym, family:, model:, chat:, prompt:, instructions:, tools: Array(tools).freeze, rounds:, headers: headers.to_h)
     end
 
     # The `.ai` event records the prompt, the person's last message and the tools offered.
     def to_event
-      { instructions:, input: chat.messages.where(role: "user").last&.content, tools: tools.map(&:name), rounds: }.compact
+      input = prompt || chat.messages.where(role: "user").last&.content
+      { instructions:, input:, tools: tools.map(&:name), rounds: }.compact
     end
   end
 

@@ -72,8 +72,15 @@ class Chat < ApplicationRecord
       stopped_answer&.destroy!
       update!(reply_error: nil, cancelled: false)
     end
+    broadcast_status
     ChatResponseJob.perform_later(self)
     true
+  end
+
+  # Ends the wait for a reply that never came, so the chat offers Retry.
+  def fail_reply!
+    update!(reply_error: I18n.t("chat.errors.default"))
+    broadcast_status
   end
 
   # Whether a reply is on its way and nothing streams yet: the last message is the person's, a

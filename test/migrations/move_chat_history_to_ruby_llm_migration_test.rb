@@ -46,6 +46,30 @@ class MoveChatHistoryToRubyLlmMigrationTest < ActiveSupport::TestCase
     assert_equal %w[call_a fc_b], replay[1].tool_calls.keys
   end
 
+  test "a call id repeated across the rounds of one message gets a suffix, each keeping its own result" do
+    chat = old_chat
+    old_message(chat, "UserMessage", "Accounts and balances?", at: @t)
+    round = old_message(chat, "AssistantMessage", "Here they are.", at: @t + 1)
+    old_tool_call(round, provider_call_id: "call_0", name: "get_accounts", arguments: {}, result: "accounts", at: @t + 2)
+    old_tool_call(round, provider_call_id: "call_0", name: "get_balance_sheet", arguments: {}, result: "balances", at: @t + 3)
+
+    migrate_up
+
+    calls = Chat.find(chat).messages.second.ruby_llm_tool_calls.order(:created_at)
+    assert_equal [ [ "call_0", "accounts" ], [ "call_0-2", "balances" ] ], calls.map { [ _1.tool_call_id, _1.result.content ] }
+  end
+
+  test "a call with no stored result is closed with a note, not run again" do
+    chat = old_chat
+    old_message(chat, "UserMessage", "Accounts?", at: @t)
+    round = old_message(chat, "AssistantMessage", "", at: @t + 1, status: "failed")
+    old_tool_call(round, provider_call_id: "call_a", name: "get_accounts", arguments: {}, result: nil, at: @t + 2)
+
+    migrate_up
+
+    assert_equal MoveChatHistoryToRubyLlm::NO_RESULT, Chat.find(chat).messages.find_by(role: "tool").content
+  end
+
   test "a chat's error keeps the message the person saw" do
     stored_as_text = old_chat(error: { message: "The AI provider is busy.", technical_message: "429" }.to_json)
     stored_as_object = old_chat(error: { message: "The reply failed." })
@@ -118,7 +142,7 @@ class MoveChatHistoryToRubyLlmMigrationTest < ActiveSupport::TestCase
 
     def old_tool_call(message, provider_call_id:, name:, arguments:, result:, at:, provider_id: "openai", extra_content: nil)
       insert("tool_calls", id: SecureRandom.uuid, message_id: message.id, type: "ToolCall::Function", provider_id:, provider_call_id:,
-                           function_name: name, function_arguments: arguments.to_json, function_result: result.to_json,
+                           function_name: name, function_arguments: arguments.to_json, function_result: result&.to_json,
                            extra_content: extra_content&.to_json, created_at: at, updated_at: at)
     end
 

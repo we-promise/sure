@@ -1,6 +1,8 @@
 ---
 zh-TW:
   messages:
+    assistant:
+      reasoning: "助手的推理過程"
     create:
       chat_not_found: 此對話已不存在。
     chat_form:

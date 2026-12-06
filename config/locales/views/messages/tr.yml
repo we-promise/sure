@@ -1,6 +1,8 @@
 ---
 tr:
   messages:
+    assistant:
+      reasoning: "Asistan gerekçesi"
     chat_form:
       disclaimer: AI yanıtları yalnızca bilgilendirme amaçlıdır. Finansal tavsiye
         değildir!

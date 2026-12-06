@@ -12,6 +12,8 @@
 # Runs in ChatResponseJob, on the chat lane.
 class Ai::Conversation
   BROADCAST_INTERVAL = 0.1
+  # Seconds between checks of the turn's deadline: each is a database query.
+  DEADLINE_CHECK = 1
   # The message for each failure, under chat.errors; any other is `default`.
   ERROR_MESSAGES = {
     Ai::Error::RateLimited => :rate_limited,
@@ -90,7 +92,7 @@ class Ai::Conversation
         @streamed = true
         message, text = chunk.message, +"" unless chunk.message.equal?(message)
         text << chunk.content.to_s
-        now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        now = monotonic_now
         next if text.empty? || (sent_at && now - sent_at < BROADCAST_INTERVAL)
 
         sent_at = now
@@ -99,19 +101,36 @@ class Ai::Conversation
     end
 
     # A cancel from another thread, as a Stop would be: the text so far stays, a running tool
-    # finishes, and RubyLLM raises once it sees it (within a second).
+    # finishes, and RubyLLM raises once it sees it (within a second). The chat says why while the
+    # turn still holds it, so a message sent once it lets go isn't blocked by a late error. The
+    # deadline is per run, a claim on the chat: when it cancels a turn while messages wait in the
+    # queue, RubyLLM answers them in a new run, which gets a deadline of its own.
     def within_deadline
-      @timed_out = false
-      timer = Concurrent::ScheduledTask.execute(Ai::LegacyEnvConfig.chat_turn_seconds) do
+      seconds = Ai::LegacyEnvConfig.chat_turn_seconds
+      timed_out = I18n.t("chat.errors.timed_out")
+      run = nil
+      started_at = monotonic_now
+      timer = Concurrent::TimerTask.execute(execution_interval: DEADLINE_CHECK) do
         Rails.application.executor.wrap do
-          @timed_out = true
-          Chat.find(chat.id).cancel
+          row = Chat.where(id: chat.id)
+          token = row.pick(:claim_token)
+          if run && token && token != run
+            started_at = monotonic_now
+            row.where(reply_error: timed_out).update_all(reply_error: nil)
+          end
+          run = token if token
+          if token && monotonic_now - started_at >= seconds && row.where(reply_error: timed_out).none?
+            Chat.find(chat.id).cancel
+            row.update_all(reply_error: timed_out)
+          end
         end
       end
       yield
     ensure
-      timer&.cancel
+      timer&.shutdown
     end
+
+    def monotonic_now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
     # A reasoning model can spend its whole output budget thinking and answer nothing.
     def check_answer(response)
