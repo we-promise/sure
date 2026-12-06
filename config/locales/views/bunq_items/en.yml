@@ -89,6 +89,8 @@ en:
       balance_import_error: "Balance import error"
       account_processing_error: "Account processing error"
       account_sync_error: "Account sync error"
+      account_sync_failed: >-
+        Could not schedule the balance calculation for this account
       failed: "Sync failed"
       credentials_invalid: >-
         Bunq refused the credentials. Check the API key and allowed IPs.

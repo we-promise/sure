@@ -47,7 +47,10 @@ module BunqAccount::DataHelpers
       case date_value
       when String
         if tz && (date_value.include?("T") || date_value.include?(":"))
-          Time.parse(date_value).in_time_zone(tz).to_date
+          # bunq sends UTC timestamps without a zone. Parsing one in the server's
+          # zone moves it by the offset between the two, so the day a payment books
+          # on would depend on where the app happens to run.
+          Time.find_zone!("UTC").parse(date_value).in_time_zone(tz).to_date
         else
           Date.parse(date_value)
         end

@@ -158,8 +158,12 @@ class Provider::Bunq
 
         pages_read += 1
         payments.concat(page)
-        # The window ends here, so the pages bunq still has are older than it.
-        if since && page.none? { |payment| payment_date(payment)&.>=(since) }
+        # The window ends here, so the pages bunq still has are older than it. The
+        # margin is a day wide on purpose: the importer keeps a payment whose
+        # *local* booking date is on the start date, and that date can be a day
+        # ahead of the UTC date this stop compares against. Stopping on the UTC day
+        # would drop the page that holds the boundary for a family east of UTC.
+        if since && page.none? { |payment| payment_date(payment)&.>= (since - 1) }
           stopped_early = true
           break
         end
