@@ -1162,17 +1162,20 @@ as `10.0.0.0/8` included). Loopback addresses (`127.0.0.0/8`, `::1`, `localhost`
 through the proxy. `NO_PROXY` matches a host exactly as written: `127.0.0.1` doesn't cover
 `localhost`.
 
-For agent discovery, Langfuse exports and Trade Republic login and session calls, a proxy value
+For agent discovery, Langfuse exports, Trade Republic login and session calls, and the bank,
+brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), a proxy value
 without a scheme (`proxy.internal:8888`) is read as `http://`. A proxy value Sure can't read is
 logged as a warning (`Invalid proxy URL ignored`) and ignored, so the call goes direct, outside
 the proxy. If outbound traffic must go through the proxy, check the logs for that warning after
 changing the value.
 
 This covers the OpenAI and OpenAI-compatible clients, the external assistant and its agent
-discovery, the AI health probes, Langfuse exports, and Trade Republic login and session calls.
-Trade Republic's WebSocket connection opens its own socket and is not proxied yet. Anthropic's
-client library takes no proxy setting, so native Anthropic calls that don't use the transports
-go direct, unless `HTTP_PROXY` is set (the only variable that library reads).
+discovery, the AI health probes, Langfuse exports, Trade Republic login and session calls, and
+the bank, brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), so
+provider syncs honour `HTTPS_PROXY` and `NO_PROXY` too. Trade Republic's WebSocket connection
+opens its own socket and is not proxied yet. Anthropic's client library takes no proxy setting,
+so native Anthropic calls that don't use the transports go direct, unless `HTTP_PROXY` is set
+(the only variable that library reads).
 
 ## Testing and Evaluation
 
