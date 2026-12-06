@@ -1,7 +1,8 @@
 // Lazy-loads Stimulus controllers from the importmap as they enter the DOM,
 // while preventing cold/high-latency races before a lazy controller connects:
-// 1. Buffers `input`, `change`, `keydown`, and non-submit `click` events on
-//    elements targeting not-yet-loaded lazy controllers and replays them
+// 1. Buffers `input`, `change`, `focus`, `blur`, `toggle`, `keydown`, and
+//    non-submit `click` events on elements targeting not-yet-loaded lazy
+//    controllers and replays them
 //    directly against only the newly registered controller's matching bindings
 //    (preserving mouse/keyboard modifiers on synthetic MouseEvent/KeyboardEvent).
 // 2. Defers `<form>` submissions (and submitter `click` actions) while any
@@ -41,6 +42,7 @@ const ARROW_OR_BOUNDARY_SCROLL_KEYS = new Set([
   "Home",
   "End",
 ]);
+const NON_BUBBLING_BUFFERED_EVENTS = new Set(["focus", "blur", "toggle"]);
 const NATIVE_CLICKABLE_SELECTOR = "button, a[href], summary";
 const INTERACTIVE_KEY_WIDGET_SELECTOR =
   "button, [role='button'], [aria-haspopup], [role='combobox'], [role='listbox'], [role='option'], [role='tab'], [role='slider'], [role='separator']";
@@ -184,7 +186,7 @@ function parseActionTokens(element) {
     const methodName = rawMethodPart.replace(ACTION_OPTION_PATTERN, "");
     if (!methodName) continue;
 
-    const prevent = /:prevent(?=$|:)/.test(token);
+    const prevent = /:prevent(?=$|:|->)/.test(token);
     const { eventName, keyFilter } = parseEventPart(eventPart, element);
     actions.push({ eventName, keyFilter, identifier, methodName, prevent });
   }
@@ -252,6 +254,21 @@ function createSyntheticEvent(type, target, currentTarget, eventInit = null) {
       cancelable: true,
       ...(eventInit || {}),
     });
+  } else if (type === "focus" || type === "blur") {
+    synthetic = new FocusEvent(type, {
+      bubbles: false,
+      cancelable: false,
+      ...(eventInit || {}),
+    });
+  } else if (type === "toggle") {
+    synthetic =
+      typeof ToggleEvent === "function"
+        ? new ToggleEvent(type, {
+            bubbles: false,
+            cancelable: false,
+            ...(eventInit || {}),
+          })
+        : new Event(type, { bubbles: false, cancelable: false });
   } else {
     synthetic = new Event(type, { bubbles: false, cancelable: true });
   }
@@ -312,6 +329,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     target,
     type,
     eventInit = null,
+    detailsOpen = undefined,
   ) => {
     let queue = bufferedEvents.get(identifier);
     if (!queue) {
@@ -321,19 +339,25 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
     if (type === "keydown") {
       if (eventInit?.repeat) {
-        const existingIndex = queue.findIndex(
-          (entry) =>
-            entry.actionElement === actionElement &&
-            entry.target === target &&
-            entry.type === "keydown" &&
+        for (let i = queue.length - 1; i >= 0; i -= 1) {
+          const entry = queue[i];
+          if (
+            entry.actionElement !== actionElement ||
+            entry.target !== target ||
+            entry.type !== "keydown"
+          ) {
+            continue;
+          }
+          if (
             entry.eventInit?.key === eventInit.key &&
             entry.eventInit?.altKey === eventInit.altKey &&
             entry.eventInit?.ctrlKey === eventInit.ctrlKey &&
             entry.eventInit?.metaKey === eventInit.metaKey &&
-            entry.eventInit?.shiftKey === eventInit.shiftKey,
-        );
-        if (existingIndex !== -1) {
-          queue.splice(existingIndex, 1);
+            entry.eventInit?.shiftKey === eventInit.shiftKey
+          ) {
+            return;
+          }
+          break;
         }
       }
       if (queue.length >= MAX_BUFFERED_EVENTS_PER_CONTROLLER) {
@@ -352,7 +376,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     if (existingIndex !== -1) {
       queue.splice(existingIndex, 1);
     }
-    queue.push({ actionElement, target, type, eventInit });
+    queue.push({ actionElement, target, type, eventInit, detailsOpen });
   };
 
   const invokeControllerBindings = (
@@ -448,12 +472,27 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
     const suppressedClicks = new WeakSet();
     let lastReplayedTarget = null;
-    for (const { actionElement, target, type, eventInit } of entries) {
+    for (const {
+      actionElement,
+      target,
+      type,
+      eventInit,
+      detailsOpen,
+    } of entries) {
       if (!actionElement.isConnected || !target.isConnected) continue;
 
       if (type === "click") {
         const clickable = target.closest(NATIVE_CLICKABLE_SELECTOR);
         if (clickable && suppressedClicks.has(clickable)) continue;
+      }
+
+      if (
+        type === "toggle" &&
+        typeof detailsOpen === "boolean" &&
+        target instanceof HTMLDetailsElement &&
+        target.open !== detailsOpen
+      ) {
+        target.open = detailsOpen;
       }
 
       // Restore a target's pre-replay live state only after another target's
@@ -553,24 +592,56 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     }
   };
 
-  const bufferFormControlEvent = (event) => {
+  const bufferActionEvent = (event) => {
     if (!(event.target instanceof Element)) return;
     if (!isWithinScope(event.target)) return;
 
-    for (let current = event.target; current; current = current.parentElement) {
-      if (!current.hasAttribute(ACTION_ATTR)) continue;
-
-      const matchedIdentifiers = new Set();
-      for (const { eventName, identifier } of parseActionTokens(current)) {
-        if (eventName !== event.type) continue;
-        if (matchedIdentifiers.has(identifier)) continue;
-        if (isRegistered(identifier) || !canLoadController(identifier)) continue;
-        if (!hasControllerAncestor(current, identifier)) continue;
-
-        matchedIdentifiers.add(identifier);
-        loadController(identifier);
-        enqueueBufferedEvent(identifier, current, event.target, event.type);
+    let eventInit = null;
+    let detailsOpen;
+    if (event.type === "focus" || event.type === "blur") {
+      eventInit = { relatedTarget: event.relatedTarget ?? null };
+    } else if (event.type === "toggle") {
+      if (
+        typeof event.oldState === "string" ||
+        typeof event.newState === "string"
+      ) {
+        eventInit = {
+          ...(typeof event.oldState === "string"
+            ? { oldState: event.oldState }
+            : {}),
+          ...(typeof event.newState === "string"
+            ? { newState: event.newState }
+            : {}),
+        };
       }
+      if (event.target instanceof HTMLDetailsElement) {
+        detailsOpen = event.target.open;
+      }
+    }
+
+    const traverseAncestors = !NON_BUBBLING_BUFFERED_EVENTS.has(event.type);
+    for (let current = event.target; current; current = current.parentElement) {
+      if (current.hasAttribute(ACTION_ATTR)) {
+        const matchedIdentifiers = new Set();
+        for (const { eventName, identifier } of parseActionTokens(current)) {
+          if (eventName !== event.type) continue;
+          if (matchedIdentifiers.has(identifier)) continue;
+          if (isRegistered(identifier) || !canLoadController(identifier)) continue;
+          if (!hasControllerAncestor(current, identifier)) continue;
+
+          matchedIdentifiers.add(identifier);
+          loadController(identifier);
+          enqueueBufferedEvent(
+            identifier,
+            current,
+            event.target,
+            event.type,
+            eventInit,
+            detailsOpen,
+          );
+        }
+      }
+      if (!traverseAncestors) break;
     }
   };
 
@@ -885,8 +956,11 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     );
   };
 
-  window.addEventListener("input", bufferFormControlEvent, { capture: true });
-  window.addEventListener("change", bufferFormControlEvent, { capture: true });
+  window.addEventListener("input", bufferActionEvent, { capture: true });
+  window.addEventListener("change", bufferActionEvent, { capture: true });
+  window.addEventListener("focus", bufferActionEvent, { capture: true });
+  window.addEventListener("blur", bufferActionEvent, { capture: true });
+  window.addEventListener("toggle", bufferActionEvent, { capture: true });
   window.addEventListener("keydown", bufferKeydownUntilReady, { capture: true });
   window.addEventListener("click", bufferClickUntilReady, { capture: true });
   window.addEventListener("submit", deferSubmitUntilReady, { capture: true });
@@ -903,8 +977,11 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
   const originalDisconnect = observer.disconnect.bind(observer);
   observer.disconnect = () => {
-    window.removeEventListener("input", bufferFormControlEvent, { capture: true });
-    window.removeEventListener("change", bufferFormControlEvent, { capture: true });
+    window.removeEventListener("input", bufferActionEvent, { capture: true });
+    window.removeEventListener("change", bufferActionEvent, { capture: true });
+    window.removeEventListener("focus", bufferActionEvent, { capture: true });
+    window.removeEventListener("blur", bufferActionEvent, { capture: true });
+    window.removeEventListener("toggle", bufferActionEvent, { capture: true });
     window.removeEventListener("keydown", bufferKeydownUntilReady, { capture: true });
     window.removeEventListener("click", bufferClickUntilReady, { capture: true });
     window.removeEventListener("submit", deferSubmitUntilReady, { capture: true });

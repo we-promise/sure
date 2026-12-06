@@ -8,8 +8,9 @@
 //   before a user submits a form on a cold or high-latency connection
 // - clipboard & clickable-row: invoke user-activation-gated APIs
 //   (navigator.clipboard.writeText, window.open) synchronously during clicks
-// - select (DS::Select): Design System primitive with imperative keydown/focus
-//   handling that must respond immediately to keyboard navigation
+// - select & form-dropdown (DS::Select): Design System primitive with
+//   imperative keydown/focus handling and synchronous hidden-input syncing
+//   via dropdown:select events
 // All other controllers load lazily from the importmap as they enter the DOM.
 
 import { lazyLoadControllersFrom } from "utils/lazy_load_controllers";
@@ -25,6 +26,7 @@ import ClickableRowController from "controllers/clickable_row_controller";
 import ClipboardController from "controllers/clipboard_controller";
 import ConfirmDialogController from "controllers/confirm_dialog_controller";
 import DragAndDropImportController from "controllers/drag_and_drop_import_controller";
+import FormDropdownController from "controllers/form_dropdown_controller";
 import MoneyFieldController from "controllers/money_field_controller";
 import SelectController from "controllers/select_controller";
 
@@ -39,6 +41,7 @@ application.register("clickable-row", ClickableRowController);
 application.register("clipboard", ClipboardController);
 application.register("confirm-dialog", ConfirmDialogController);
 application.register("drag-and-drop-import", DragAndDropImportController);
+application.register("form-dropdown", FormDropdownController);
 application.register("money-field", MoneyFieldController);
 application.register("select", SelectController);
 

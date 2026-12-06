@@ -15,6 +15,7 @@ pin "controllers/clickable_row_controller", to: "controllers/clickable_row_contr
 pin "controllers/clipboard_controller", to: "controllers/clipboard_controller.mjs", preload: true
 pin "controllers/confirm_dialog_controller", to: "controllers/confirm_dialog_controller.mjs", preload: true
 pin "controllers/drag_and_drop_import_controller", to: "controllers/drag_and_drop_import_controller.mjs", preload: true
+pin "controllers/form_dropdown_controller", to: "controllers/form_dropdown_controller.mjs", preload: true
 pin "controllers/money_field_controller", to: "controllers/money_field_controller.mjs", preload: true
 pin "controllers/select_controller", to: "controllers/select_controller.mjs", preload: true
 pin "services/currencies_service", to: "services/currencies_service.mjs", preload: true

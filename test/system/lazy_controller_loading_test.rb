@@ -357,7 +357,7 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
     assert_equal "30.00", result["perShare"]
   end
 
-  test "privileged and keyboard-critical primitives (select, clipboard, clickable-row) register eagerly" do
+  test "privileged and keyboard-critical primitives (select, form-dropdown, clipboard, clickable-row) register eagerly" do
     visit root_path
 
     result = page.evaluate_script(<<~JS)
@@ -365,6 +365,7 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
         const modules = window.Stimulus.router.modulesByIdentifier;
         return {
           select: modules.has("select"),
+          formDropdown: modules.has("form-dropdown"),
           clipboard: modules.has("clipboard"),
           clickableRow: modules.has("clickable-row")
         };
@@ -372,22 +373,28 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
     JS
 
     assert result["select"], "Expected select controller to be eagerly registered"
+    assert result["formDropdown"], "Expected form-dropdown controller to be eagerly registered"
     assert result["clipboard"], "Expected clipboard controller to be eagerly registered"
     assert result["clickableRow"], "Expected clickable-row controller to be eagerly registered"
 
-    # Verify DS::Select handles ArrowDown immediately upon mounting.
+    # Verify DS::Select handles ArrowDown and syncs form-dropdown's hidden input immediately.
     keyboard_result = page.evaluate_async_script(<<~JS)
       const done = arguments[arguments.length - 1];
       const wrapper = document.createElement("div");
-      wrapper.setAttribute("data-controller", "select");
+      wrapper.setAttribute("data-controller", "form-dropdown select");
+      wrapper.setAttribute("data-action", "dropdown:select->form-dropdown#onSelect");
       wrapper.innerHTML = `
+        <input type="hidden" name="target_account_id" value="initial" data-form-dropdown-target="input">
         <button type="button"
                 data-select-target="button"
                 data-action="click->select#toggle"
-                aria-expanded="false">Choose</button>
+                aria-expanded="false">
+          <span data-select-target="label">Choose</span>
+        </button>
         <div class="hidden opacity-0" data-select-target="menu">
           <div role="listbox" data-select-target="content">
-            <div role="option" data-select-target="option" data-value="a">A</div>
+            <div role="option" data-select-target="option" data-action="click->select#select" data-value="a">A</div>
+            <div role="option" data-select-target="option" data-action="click->select#select" data-value="b">B</div>
           </div>
         </div>
       `;
@@ -398,15 +405,222 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
         button.focus();
         button.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
         const menu = wrapper.querySelector("[data-select-target='menu']");
+        const expanded = button.getAttribute("aria-expanded");
+        const menuVisible = !menu.classList.contains("hidden");
+        wrapper.querySelector("[data-value='b']").click();
         done({
-          expanded: button.getAttribute("aria-expanded"),
-          menuVisible: !menu.classList.contains("hidden")
+          expanded,
+          menuVisible,
+          hiddenValue: wrapper.querySelector("input[name='target_account_id']").value
         });
       });
     JS
 
     assert_equal "true", keyboard_result["expanded"]
     assert keyboard_result["menuVisible"]
+    assert_equal "b", keyboard_result["hiddenValue"]
+  end
+
+  test "lazy loader replays pre-connect focus on settings-search and details toggle on reports-section" do
+    # 1. Pre-connect focus on settings-search triggers load() once registered
+    visit root_path
+    focus_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("settings-search")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const originalFetch = window.fetch;
+      let indexFetchCalls = 0;
+      window.fetch = (...args) => {
+        if (String(args[0]).includes("/settings/test-lazy-page")) {
+          indexFetchCalls += 1;
+          return Promise.resolve(new Response("<main><h2>Two-Factor Auth</h2></main>", { status: 200 }));
+        }
+        return originalFetch.apply(window, args);
+      };
+
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-controller", "settings-search");
+      wrapper.setAttribute("data-settings-search-scope-value", "lazy-test");
+      wrapper.setAttribute("data-settings-search-pages-value", JSON.stringify([{ path: "/settings/test-lazy-page", label: "Security" }]));
+      wrapper.innerHTML = `
+        <input type="search"
+               data-settings-search-target="input"
+               data-action="input->settings-search#filter keydown->settings-search#keydown focus->settings-search#load">
+        <div data-settings-search-target="nav"></div>
+        <div class="hidden" data-settings-search-target="results"><ul></ul></div>
+        <div class="hidden" data-settings-search-target="empty"></div>
+        <template data-settings-search-target="template">
+          <li><a><span data-slot="icon"></span><span data-slot="title"></span><span data-slot="subtitle"></span></a></li>
+        </template>
+      `;
+      document.body.appendChild(wrapper);
+
+      const input = wrapper.querySelector("input");
+      input.dispatchEvent(new FocusEvent("focus", { bubbles: false }));
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        if (window.Stimulus.router.modulesByIdentifier.has("settings-search") && indexFetchCalls > 0) {
+          window.fetch = originalFetch;
+          done({ skipped: false, registered: true, indexFetchCalls });
+        } else if (Date.now() > deadline) {
+          window.fetch = originalFetch;
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("settings-search"),
+            indexFetchCalls
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not focus_result["skipped"], "Expected settings-search to start unloaded on root_path"
+    assert focus_result["registered"]
+    assert_equal 1, focus_result["indexFetchCalls"], "Expected buffered focus to replay settings-search#load"
+
+    # 2. Pre-connect <details> toggle on reports-section persists preference via save()
+    visit root_path
+    toggle_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("reports-section")) {
+        done({ skipped: true });
+        return;
+      }
+
+      let injectedCsrfMeta = null;
+      if (!document.querySelector('meta[name="csrf-token"]')) {
+        injectedCsrfMeta = document.createElement("meta");
+        injectedCsrfMeta.name = "csrf-token";
+        injectedCsrfMeta.content = "test-csrf-token";
+        document.head.appendChild(injectedCsrfMeta);
+      }
+
+      const originalFetch = window.fetch;
+      let savedBody = null;
+      window.fetch = (...args) => {
+        if (String(args[0]).includes("/reports/update_preferences")) {
+          savedBody = args[1]?.body || null;
+          return Promise.resolve(new Response("{}", { status: 200 }));
+        }
+        return originalFetch.apply(window, args);
+      };
+
+      const cleanup = () => {
+        window.fetch = originalFetch;
+        if (injectedCsrfMeta) injectedCsrfMeta.remove();
+      };
+
+      const section = document.createElement("section");
+      section.setAttribute("data-controller", "reports-section");
+      section.setAttribute("data-reports-section-section-key-value", "cash_flow");
+      section.setAttribute("data-reports-section-collapsed-value", "false");
+      section.innerHTML = `
+        <details open data-reports-section-target="details" data-action="toggle->reports-section#save">
+          <summary>Cash Flow</summary>
+          <div>Chart</div>
+        </details>
+      `;
+      document.body.appendChild(section);
+
+      const details = section.querySelector("details");
+      details.open = false;
+      details.dispatchEvent(new Event("toggle", { bubbles: false }));
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        if (window.Stimulus.router.modulesByIdentifier.has("reports-section") && savedBody) {
+          cleanup();
+          done({ skipped: false, registered: true, savedBody });
+        } else if (Date.now() > deadline) {
+          cleanup();
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("reports-section"),
+            savedBody
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not toggle_result["skipped"], "Expected reports-section to start unloaded on root_path"
+    assert toggle_result["registered"]
+    assert_includes toggle_result["savedBody"].to_s, '"cash_flow":true'
+
+    # 3. Pre-connect <details> collapse on rules-filter survives connect() restoring stale localStorage
+    visit root_path
+    rules_toggle_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("rules-filter")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const storageKey = "rule-group-collapsed:lazy-test-group";
+      localStorage.removeItem(storageKey);
+
+      const root = document.createElement("div");
+      root.setAttribute("data-controller", "rules-filter");
+      root.innerHTML = `
+        <input type="text" value="" data-rules-filter-target="input">
+        <div class="hidden" data-rules-filter-target="empty"></div>
+        <div class="hidden" data-rules-filter-target="dragHint"></div>
+        <button type="button" class="hidden" data-rules-filter-target="reset"></button>
+        <div class="hidden" data-rules-filter-target="badges"></div>
+        <div data-rules-filter-target="group" data-group-id="lazy-test-group">
+          <details open data-rules-filter-target="disclosure" data-action="toggle->rules-filter#groupToggled">
+            <summary>Rule Group</summary>
+            <div>Rules</div>
+          </details>
+        </div>
+      `;
+      document.body.appendChild(root);
+
+      const details = root.querySelector("details");
+      details.open = false;
+      details.dispatchEvent(new Event("toggle", { bubbles: false }));
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        if (window.Stimulus.router.modulesByIdentifier.has("rules-filter")) {
+          setTimeout(() => {
+            const stored = localStorage.getItem(storageKey);
+            localStorage.removeItem(storageKey);
+            done({
+              skipped: false,
+              registered: true,
+              detailsOpen: details.open,
+              stored
+            });
+          }, 150);
+        } else if (Date.now() > deadline) {
+          const stored = localStorage.getItem(storageKey);
+          localStorage.removeItem(storageKey);
+          done({
+            skipped: false,
+            registered: false,
+            detailsOpen: details.open,
+            stored
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not rules_toggle_result["skipped"], "Expected rules-filter to start unloaded on root_path"
+    assert rules_toggle_result["registered"]
+    assert_equal false, rules_toggle_result["detailsOpen"], "Expected pre-connect <details> collapse not to be reverted by connect()"
+    assert_equal "true", rules_toggle_result["stored"], "Expected rules-filter#groupToggled to persist collapsed state"
   end
 
   test "lazy loader replays initial click and ArrowDown keydown on DS::TagSelect once tag-select registers" do
