@@ -108,6 +108,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
     "onchain_wallet" => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "questrade"      => [ ->(i) { i.active.ordered.select(:id) }, ->(i) { i.active.ordered } ],
     "redbark"        => [ ->(i) { i.where.not(api_key: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
+    "scalable_capital" => [ ->(i) { i.ordered }, ->(i) { i.ordered } ],
     "sharesight"     => [ ->(i) { i.active.ordered }, ->(i) { i.active.ordered } ],
     "simplefin"      => [ ->(i) { i.where.not(access_url: [ nil, "" ]).ordered.select(:id) }, ->(i) { i.ordered } ],
     "snaptrade"      => [ ->(i) { i.ordered }, ->(i) { i.includes(:snaptrade_accounts).ordered } ],
@@ -194,6 +195,7 @@ class Provider::ConnectionDeclarationTest < ActiveSupport::TestCase
 
     assert_equal ACCOUNTS_INDEX_QUERIES.keys, declarations.select { |_key, declaration| declaration[:lists][:accounts_index] }.keys
     assert_nil declarations.fetch("financekit")[:lists][:accounts_index], "FinanceKit lists its accounts on its own"
+    assert_nil declarations.fetch("scalable_capital")[:lists][:accounts_index], "Scalable Capital lists its accounts on its own"
     ACCOUNTS_INDEX_QUERIES.each do |key, query|
       items = family.public_send(declarations.fetch(key)[:association]).extending(SORT_PROBE)
       assert_equal query_shape(query.call(items)), query_shape(declarations.fetch(key)[:lists][:accounts_index].call(items)), key

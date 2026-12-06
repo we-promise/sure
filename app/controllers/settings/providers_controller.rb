@@ -302,10 +302,13 @@ class Settings::ProvidersController < ApplicationController
       { error: has_error, last_synced_at: last_synced, stale: stale }
     end
 
-    # Builds a unified list of provider entries (registry-driven configurations
-    # and hardcoded family panels) with pre-computed status, sorted
-    # alphabetically by display title. Each entry carries enough data for the
-    # view to render either a provider_form or a family panel partial.
+    def scalable_capital_panel_available?
+      @scalable_capital_items.any? ||
+        (preview_features_enabled? && ScalableCapitalItem.configured_family_id == Current.family.id)
+    end
+
+    # Combines instance-wide configurations and declared family panels with
+    # their status, sorted alphabetically by display title.
     def build_provider_entries
       configuration_entries = @provider_configurations.map do |config|
         meta = Provider::Metadata.for(config.provider_key)
@@ -318,7 +321,9 @@ class Settings::ProvidersController < ApplicationController
         }
       end
 
-      family_entries = FAMILY_PANELS.map do |panel|
+      family_entries = FAMILY_PANELS.filter_map do |panel|
+        next if panel[:key] == "scalable_capital" && !scalable_capital_panel_available?
+
         {
           provider_key: panel[:key],
           title: panel[:title],
@@ -326,6 +331,7 @@ class Settings::ProvidersController < ApplicationController
           partial: panel[:partial],
           auto_open_param: panel[:auto_open],
           maturity: Provider::Metadata.for(panel[:key])[:maturity],
+          sync_supported: panel[:key] != "scalable_capital" || ScalableCapitalItem.configured_family_id == Current.family.id,
           summary: view_context.provider_summary(panel[:key])
         }
       end

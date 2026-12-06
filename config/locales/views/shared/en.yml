@@ -9,6 +9,7 @@ en:
       description: "%{feature} uses AI, which is off for you."
     ai_suggestion_failure:
       generation_failed: The analysis could not be completed. Your entries are unchanged.
+    last_close_as_of: "(close on %{date})"
     preview: Preview
     exchange_rate_notes:
       missing:

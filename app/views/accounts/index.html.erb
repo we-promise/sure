@@ -18,6 +18,10 @@
       <%= render "accounts/index/financekit_accounts", accounts: @financekit_accounts %>
     <% end %>
 
+    <% if @scalable_capital_accounts.any? %>
+      <%= render "scalable_capital_items/accounts", accounts: @scalable_capital_accounts %>
+    <% end %>
+
     <% if @plaid_items.any? %>
       <% @plaid_items.sort_by(&:created_at).each do |item| %>
         <%= render item, visible_accounts: visible_card_accounts(item) %>

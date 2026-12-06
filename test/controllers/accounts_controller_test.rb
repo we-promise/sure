@@ -17,11 +17,11 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_select "p.ml-auto.privacy-sensitive"
   end
 
-  # Every provider but FinanceKit, which lists its accounts on its own, shows its
-  # connections here through the query its adapter declares.
+  # FinanceKit and Scalable Capital list their accounts separately. The other
+  # providers show connections through the queries their adapters declare.
   test "index loads each provider's connections with its declared query" do
     listed = Provider::Factory.connection_declarations.select { |declaration| declaration[:lists][:accounts_index] }
-    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit],
+    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit scalable_capital],
                  listed.map { |declaration| declaration[:key] }
 
     get accounts_url
@@ -47,12 +47,9 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ older.id, newer.id ], @controller.view_assigns["trading212_items"].map(&:id)
   end
 
-  # The empty state shows only while there is nothing to list: no manual or Apple
-  # Wallet accounts and no provider connections the viewer may see. These are the
-  # lists the page has always checked.
   test "the index is empty only when no account or connection is listed" do
     controller = AccountsController.new
-    lists = %i[@manual_accounts @financekit_accounts @plaid_items @simplefin_items @lunchflow_items
+    lists = %i[@manual_accounts @financekit_accounts @scalable_capital_accounts @plaid_items @simplefin_items @lunchflow_items
                @truelayer_items @redbark_items @akahu_items @up_items @monobank_items @fio_items
                @enable_banking_items @coinstats_items @coinbase_items @mercury_items @brex_items
                @ibkr_items @snaptrade_items @indexa_capital_items @sophtron_items @binance_items
@@ -79,23 +76,34 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_includes response.body, I18n.t("accounts.empty.no_accounts")
 
-    user.family.brex_items.create!(name: "Brex", token: "token")
+    brex = user.family.brex_items.create!(name: "Brex", token: "token")
     get accounts_url
     assert_response :success
     assert_not_includes response.body, I18n.t("accounts.empty.no_accounts")
+
+    brex.destroy!
+    item = user.family.scalable_capital_items.create!(portfolio_id: "portfolio", owner: user)
+    account = item.scalable_capital_accounts.create!(kind: :brokerage)
+      .create_linked_account!(balance: 125, cash_balance: 0)
+
+    get accounts_url
+    assert_response :success
+    assert_select "#scalable-capital-accounts turbo-frame#account_#{account.id}", count: 1
+    assert_not_includes response.body, I18n.t("accounts.empty.no_accounts")
   end
 
-  test "the index sync preload covers every provider's connections" do
+  test "the index sync preload covers provider connections and accounts listed separately" do
     keys = Provider::Factory.connection_declarations.filter_map { |declaration| declaration[:key] if declaration[:lists][:accounts_index] }
-    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit], keys
+    assert_equal Provider::Factory.connection_declarations.map { |declaration| declaration[:key] } - %w[financekit scalable_capital], keys
 
     controller = AccountsController.new
     controller.instance_variable_set(:@manual_accounts, [])
     controller.instance_variable_set(:@financekit_accounts, [])
+    controller.instance_variable_set(:@scalable_capital_accounts, [ @account ])
     keys.each { |key| controller.instance_variable_set(:"@#{key}_items", [ key ]) }
     controller.instance_variable_set(:@financekit_items, [ "financekit" ])
 
-    Sync.expects(:latest_by_syncable).with { |syncables| syncables.sort == keys.sort }.returns({})
+    Sync.expects(:latest_by_syncable).with { |syncables| syncables == keys + [ @account ] }.returns({})
     Sync.stubs(:latest_completed_by_syncable).returns({})
     Sync.stubs(:syncing_by_syncable).returns({})
 

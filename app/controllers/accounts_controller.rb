@@ -29,6 +29,9 @@ class AccountsController < ApplicationController
       .where(id: @accessible_account_ids).where.not(status: :pending_deletion)
       .joins(:account_providers).where(account_providers: { provider_type: "FinancekitAccountLineage" })
       .distinct.with_attached_logo.includes(:accountable, account_providers: :provider).order(:name)
+    @scalable_capital_accounts = family.accounts.historical.where(id: @accessible_account_ids)
+      .joins(:account_providers).where(account_providers: { provider_type: "ScalableCapitalAccount" })
+      .distinct.with_attached_logo.includes(:accountable, account_providers: :provider).order(:name)
     INDEX_CONNECTIONS.each do |connection|
       items = connection[:lists][:accounts_index].call(family.public_send(connection[:association]))
       instance_variable_set(:"@#{connection[:key]}_items", visible_provider_items(items))
@@ -261,6 +264,7 @@ class AccountsController < ApplicationController
       @account.disable!
     elsif @account.disabled?
       @account.enable!
+      @account.sync_later if @account.linked_to?("ScalableCapitalAccount")
     end
     redirect_to accounts_path
   end
@@ -524,10 +528,9 @@ class AccountsController < ApplicationController
       item.accounts.select { |account| @accessible_account_id_set.include?(account.id) }
     end
 
-    # True when the index has nothing to list: no manual or Apple Wallet accounts
-    # and no provider connections the viewer may see.
+    # Check individually listed accounts and provider connections visible to the viewer.
     def accounts_index_empty?
-      @manual_accounts.empty? && @financekit_accounts.empty? &&
+      @manual_accounts.empty? && @financekit_accounts.empty? && @scalable_capital_accounts.empty? &&
         INDEX_CONNECTIONS.all? { |connection| instance_variable_get(:"@#{connection[:key]}_items").empty? }
     end
 
@@ -554,7 +557,7 @@ class AccountsController < ApplicationController
     def preload_latest_sync_metadata_for_index!
       items = INDEX_CONNECTIONS.map { |connection| instance_variable_get(:"@#{connection[:key]}_items") }.flatten.compact
 
-      accounts = @manual_accounts.to_a + @financekit_accounts.to_a
+      accounts = @manual_accounts.to_a + @financekit_accounts.to_a + @scalable_capital_accounts.to_a
       items.each do |item|
         next unless item.respond_to?(:accounts)
         accounts.concat(item.accounts)

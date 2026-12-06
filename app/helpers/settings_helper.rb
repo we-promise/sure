@@ -70,6 +70,10 @@ module SettingsHelper
     when "enable_banking" then enable_banking_summary
     when "truelayer" then truelayer_summary
     when "trade_republic" then trade_republic_summary
+    when "scalable_capital"
+      return sync_based_summary(key) if items.first.configured?
+
+      { status: :warn, meta: t("scalable_capital_items.disabled"), last_synced_at: @provider_sync_health&.dig(key, :last_synced_at) }
     else sync_based_summary(key)
     end
   end
