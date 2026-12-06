@@ -1,12 +1,21 @@
 class AccountsController < ApplicationController
   include StreamExtensions
+  include FilterClearable
 
-  before_action :set_account, only: %i[show sparkline sync set_default remove_default clear_filter]
-  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports destroy unlink confirm_unlink select_provider]
+  # Sparkline frames load lazily from the sidebar on every page and render no
+  # layout: skip layout-only setup and never start an auto-sync from them.
+  skip_before_action :sync_family, :set_default_chat, :restore_active_tabs, :detect_os, only: :sparkline
+  before_action :set_account, only: %i[show activity_filters sparkline sync set_default remove_default clear_filter]
+  before_action :set_manageable_account, only: %i[logo_options toggle_active toggle_exclude_from_reports reconcile_all destroy unlink confirm_unlink select_provider]
   before_action :ensure_linked_account, only: %i[confirm_unlink unlink]
   include Periodable
 
-  helper_method :visible_card_accounts
+  helper_method :visible_card_accounts, :accounts_index_empty?
+
+  # The connections /accounts lists, each loaded with its adapter's declared query.
+  INDEX_CONNECTIONS = Provider::Factory.connection_declarations
+    .select { |declaration| declaration[:lists][:accounts_index] }
+    .freeze
 
   def index
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id)
@@ -20,37 +29,10 @@ class AccountsController < ApplicationController
       .where(id: @accessible_account_ids).where.not(status: :pending_deletion)
       .joins(:account_providers).where(account_providers: { provider_type: "FinancekitAccountLineage" })
       .distinct.with_attached_logo.includes(:accountable, account_providers: :provider).order(:name)
-    @plaid_items = visible_provider_items(family.plaid_items.ordered.with_attached_logo.includes(:plaid_accounts))
-    @simplefin_items = visible_provider_items(family.simplefin_items.ordered.with_attached_logo)
-    @lunchflow_items = visible_provider_items(family.lunchflow_items.ordered.with_attached_logo.includes(:lunchflow_accounts))
-    @redbark_items = visible_provider_items(family.redbark_items.ordered.with_attached_logo.includes(:redbark_accounts))
-    @akahu_items = visible_provider_items(family.akahu_items.ordered.with_attached_logo.includes(:akahu_accounts))
-    @up_items = visible_provider_items(family.up_items.ordered.with_attached_logo.includes(:up_accounts))
-    @monobank_items = visible_provider_items(family.monobank_items.ordered.with_attached_logo.includes(:monobank_accounts))
-    @fio_items = visible_provider_items(family.fio_items.active.ordered.with_attached_logo.includes(:fio_accounts))
-    @enable_banking_items = visible_provider_items(family.enable_banking_items.ordered.with_attached_logo)
-    @truelayer_items = visible_provider_items(family.truelayer_items.connected.ordered.with_attached_logo.includes(:truelayer_accounts))
-    @coinstats_items = visible_provider_items(family.coinstats_items.ordered.with_attached_logo.includes(:coinstats_accounts, :accounts))
-    @mercury_items = visible_provider_items(family.mercury_items.ordered.with_attached_logo.includes(:mercury_accounts))
-    @brex_items = visible_provider_items(family.brex_items.ordered.with_attached_logo.includes(:accounts, brex_accounts: :account_provider))
-    @coinbase_items = visible_provider_items(family.coinbase_items.ordered.with_attached_logo.includes(:coinbase_accounts, :accounts))
-    @snaptrade_items = visible_provider_items(family.snaptrade_items.ordered.with_attached_logo.includes(:snaptrade_accounts))
-    @ibkr_items = visible_provider_items(family.ibkr_items.ordered.with_attached_logo.includes(:ibkr_accounts))
-    @indexa_capital_items = visible_provider_items(family.indexa_capital_items.ordered.with_attached_logo.includes(:indexa_capital_accounts))
-    @sophtron_items = visible_provider_items(family.sophtron_items.ordered.with_attached_logo.includes(:sophtron_accounts))
-    @onchain_wallet_items = visible_provider_items(
-      family.onchain_wallet_items.ordered.includes(:accounts, onchain_wallet_accounts: { account_provider: :account })
-    )
-    @binance_items = visible_provider_items(family.binance_items.ordered.with_attached_logo.includes(:binance_accounts, :accounts))
-    @kraken_items = visible_provider_items(family.kraken_items.ordered.with_attached_logo.includes(:kraken_accounts, :accounts))
-    @coinspot_items = visible_provider_items(family.coinspot_items.ordered.with_attached_logo.includes(:coinspot_accounts, :accounts))
-    @trading212_items = visible_provider_items(family.trading212_items.ordered.with_attached_logo.includes(:trading212_accounts)).sort_by(&:created_at)
-    @questrade_items = visible_provider_items(family.questrade_items.ordered.with_attached_logo.includes(:accounts, questrade_accounts: :account_provider))
-    @sharesight_items = visible_provider_items(family.sharesight_items.ordered.with_attached_logo.includes(sharesight_accounts: [ :account, :linked_account ])).sort_by(&:created_at)
-    @wise_items = visible_provider_items(family.wise_items.ordered.includes(:wise_accounts, :accounts))
-    @trade_republic_items = visible_provider_items(
-      family.trade_republic_items.ordered.includes(trade_republic_accounts: { account_provider: :account })
-    )
+    INDEX_CONNECTIONS.each do |connection|
+      items = connection[:lists][:accounts_index].call(family.public_send(connection[:association]))
+      instance_variable_set(:"@#{connection[:key]}_items", visible_provider_items(items))
+    end
 
     # An on-chain item is admitted as soon as ONE of its accounts is accessible,
     # so the card is told which of them this viewer may actually see. nil is the
@@ -84,6 +66,14 @@ class AccountsController < ApplicationController
     redirect_to accounts_path, notice: t("accounts.sync_all.syncing")
   end
 
+  # The activity feed's Filter menu, loaded into its popover when it opens, so
+  # the account page does not build the category, tag and merchant lists on
+  # every view.
+  def activity_filters
+    @q = activity_search_params
+    render layout: false if turbo_frame_request?
+  end
+
   def show
     @breadcrumbs = [
       [ t("breadcrumbs.home"), root_path ],
@@ -98,8 +88,15 @@ class AccountsController < ApplicationController
     # date beside a table shaded against another.
     @as_of = Date.current
     @accessible_account_ids = Current.user.accessible_accounts.pluck(:id).to_set
+    @reconciliation_indicator = if Current.family.manual_reconciliation?
+      Account::ReconciliationIndicator.for_accounts([ @account ])[@account.id]
+    end
     @q = activity_search_params
-    entries = @account.entries.excluding_split_parents.search(@q, family).reverse_chronological.includes(:entryable)
+    # The account and its provider links are preloaded once for every row: a
+    # balance update's label depends on whether the account is linked.
+    entries = @account.entries.excluding_split_parents.search(@q.except(:balance_updates), family).reverse_chronological
+      .includes(:entryable, account: [ :account_providers, :plaid_account, :simplefin_account ])
+    entries = entries.excluding_balance_updates unless show_balance_updates?
     if statement_tab_active?
       build_statement_tab_data
       return render_statement_tab_frame if statement_tab_frame_request?
@@ -216,22 +213,12 @@ class AccountsController < ApplicationController
   # Mirrors TransactionsController#clear_filter, but simpler: the account
   # activity feed has no cross-request stored filters to update, so this only
   # needs to redirect with one param removed from the current query string.
+  # The chart's range and view stay: clearing an activity date a chart drag
+  # set must not also reset the chart.
   def clear_filter
-    q_params = activity_search_params.to_h
-
-    param_key = params[:param_key]
-    param_value = params[:param_value]
-
-    if q_params[param_key].is_a?(Array)
-      q_params[param_key].delete(param_value)
-      q_params.delete(param_key) if q_params[param_key].empty?
-    else
-      q_params.delete(param_key)
-    end
-
-    q_params.delete("amount_operator") unless q_params["amount"].present?
-
-    redirect_to account_path(@account, q: q_params.presence, tab: "activity", page: params[:page], per_page: params[:per_page])
+    redirect_to account_path(@account, q: without_cleared_filter(activity_search_params.to_h), tab: "activity", page: params[:page], per_page: params[:per_page],
+                                       start_date: params[:start_date], end_date: params[:end_date],
+                                       chart_view: params[:chart_view])
   end
 
   def sparkline
@@ -284,6 +271,29 @@ class AccountsController < ApplicationController
   def toggle_exclude_from_reports
     @account.update!(exclude_from_reports: !@account.exclude_from_reports?)
     redirect_to accounts_path
+  end
+
+  # Sets one reconciliation status for every transaction on a manually entered
+  # account. Statement reconciliation columns stay as they are.
+  def reconcile_all
+    return head :not_found unless Current.family.manual_reconciliation?
+
+    status = params[:reconciled_status].to_s
+
+    unless Entry.reconciled_statuses.key?(status)
+      redirect_to account_path(@account), alert: t("accounts.reconcile_all.invalid_status")
+      return
+    end
+
+    unless @account.manual?
+      redirect_to account_path(@account), alert: t("accounts.reconcile_all.not_manual_account")
+      return
+    end
+
+    updated = Entry.set_reconciled_status_for_account!(@account, status)
+
+    redirect_back_or_to account_path(@account),
+      notice: t("accounts.reconcile_all.success", count: updated, status: t("transactions.reconcile.statuses.#{status}"))
   end
 
   def set_default
@@ -456,11 +466,24 @@ class AccountsController < ApplicationController
 
     def activity_search_params
       q = params.fetch(:q, {}).permit(
-        :search, :start_date, :end_date, :amount, :amount_operator,
-        categories: [], tags: [], merchants: [], types: [], status: []
+        :search, :start_date, :end_date, :amount, :amount_operator, :balance_updates,
+        categories: [], tags: [], merchants: [], types: [], status: [], reconcile_status: []
       )
+      # Manual reconciliation only applies to accounts without a live sync.
+      # Ignore a stale or crafted filter on a synced account page.
+      q.delete(:reconcile_status) unless @account&.manual?
       q.delete(:amount_operator) unless q[:amount].present?
       q
+    end
+
+    # Balance updates appear in the feed unless the account hides them by
+    # default (see Account#hides_balance_updates_by_default?). The user can
+    # keep them shown in Settings > Preferences, or show them for one view
+    # with the activity Filter menu (q[balance_updates]=show).
+    def show_balance_updates?
+      !@account.hides_balance_updates_by_default? ||
+        Current.user.show_balance_updates? ||
+        @q[:balance_updates] == "show"
     end
 
     # Shares the "per page" preference with TransactionsController's
@@ -492,14 +515,20 @@ class AccountsController < ApplicationController
       end
     end
 
-    # The accounts a provider card on this page may list. A card is admitted
-    # by visible_provider_items as soon as ONE of its accounts is accessible,
-    # so it must not then render the rest (#3630). Admins see every account.
+    # Kit cards use the viewer's account access for every role. Older provider
+    # cards retain their family-wide admin view.
     def visible_card_accounts(item)
-      return item.accounts if Current.user.admin?
+      return item.accounts if Current.user.admin? && !item.is_a?(ProviderItem)
 
       @accessible_account_id_set ||= @accessible_account_ids.to_set
       item.accounts.select { |account| @accessible_account_id_set.include?(account.id) }
+    end
+
+    # True when the index has nothing to list: no manual or Apple Wallet accounts
+    # and no provider connections the viewer may see.
+    def accounts_index_empty?
+      @manual_accounts.empty? && @financekit_accounts.empty? &&
+        INDEX_CONNECTIONS.all? { |connection| instance_variable_get(:"@#{connection[:key]}_items").empty? }
     end
 
     def visible_provider_items(items)
@@ -523,35 +552,7 @@ class AccountsController < ApplicationController
     end
 
     def preload_latest_sync_metadata_for_index!
-      items = [
-        @plaid_items,
-        @simplefin_items,
-        @lunchflow_items,
-        @redbark_items,
-        @akahu_items,
-        @up_items,
-        @monobank_items,
-        @fio_items,
-        @enable_banking_items,
-        @truelayer_items,
-        @coinstats_items,
-        @mercury_items,
-        @brex_items,
-        @coinbase_items,
-        @snaptrade_items,
-        @ibkr_items,
-        @indexa_capital_items,
-        @sophtron_items,
-        @binance_items,
-        @kraken_items,
-        @coinspot_items,
-        @trading212_items,
-        @questrade_items,
-        @sharesight_items,
-        @wise_items,
-        @trade_republic_items,
-        @onchain_wallet_items
-      ].flatten.compact
+      items = INDEX_CONNECTIONS.map { |connection| instance_variable_get(:"@#{connection[:key]}_items") }.flatten.compact
 
       accounts = @manual_accounts.to_a + @financekit_accounts.to_a
       items.each do |item|
@@ -571,7 +572,7 @@ class AccountsController < ApplicationController
       return unless statement_tab_active?
 
       @statement_coverage = AccountStatement::Coverage.for_year(@account, params[:statement_year])
-      @account_statements = @account.account_statements.with_attached_original_file.ordered.to_a
+      @account_statements = @account.account_statements.with_attached_original_file.by_period.to_a
       @statement_reconciliation_statuses = AccountStatement.reconciliation_statuses_for(@account_statements, account: @account)
       permission = @account.permission_for(Current.user)
       @can_manage_statements = AccountStatement.statement_manager?(Current.user) &&

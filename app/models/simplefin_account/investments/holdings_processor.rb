@@ -4,7 +4,14 @@ class SimplefinAccount::Investments::HoldingsProcessor
   end
 
   def process
-    return if holdings_data.empty?
+    simplefin_account.with_lock { process_holdings }
+  end
+
+  def process_holdings
+    if holdings_data.empty?
+      close_positions if simplefin_account.raw_holdings_payload == []
+      return
+    end
     return unless [ "Investment", "Crypto" ].include?(account&.accountable_type)
 
     # SimpleFIN reports one record per LOT, so a single position can arrive as
@@ -54,20 +61,26 @@ class SimplefinAccount::Investments::HoldingsProcessor
         # because some brokerages (e.g. Vanguard, Fidelity) use "value" to mean cost basis,
         # which would cause the system to display average cost as current price. (GH #1182)
         qty = parse_decimal(any_of(simplefin_holding, %w[shares quantity qty units]))
-        market_value = parse_decimal(any_of(simplefin_holding, %w[market_value current_value]))
+        raw_market_value = any_of(simplefin_holding, %w[market_value current_value])
+        market_value = parse_decimal(raw_market_value)
+        # An explicit market_value of 0 (a delisted or worthless position) is a
+        # real value, not a missing one, so it must not fall back to the
+        # purchase price. BalanceCalculator already reads it as-is. Missing,
+        # unparseable, non-finite or negative values still fall back.
+        has_market_value = decimal_value?(raw_market_value) && !market_value.negative?
         raw_cost_basis, cost_basis_source_key = cost_basis_from(simplefin_holding)
         cost_basis = normalize_cost_basis(raw_cost_basis, qty, cost_basis_source_key, institution_reports_total_basis?)
 
-        # Derive price from market_value when possible; otherwise fall back to any price field
+        # Derive price from market_value when present; otherwise fall back to any price field
         fallback_price = parse_decimal(any_of(simplefin_holding, %w[purchase_price price unit_price average_cost avg_cost]))
-        price = if qty > 0 && market_value > 0
+        price = if has_market_value && qty > 0
           market_value / qty
         else
           fallback_price || 0
         end
 
         # Compute an amount we can persist (some providers omit market_value)
-        computed_amount = if market_value > 0
+        computed_amount = if has_market_value
           market_value
         elsif qty > 0 && price > 0
           qty * price
@@ -162,8 +175,48 @@ class SimplefinAccount::Investments::HoldingsProcessor
     end
   end
 
+  private :process_holdings
+
   private
     attr_reader :simplefin_account
+
+    def close_positions
+      return unless [ "Investment", "Crypto" ].include?(account&.accountable_type)
+      provider = simplefin_account.ensure_account_provider!
+      return unless provider
+
+      if account.simplefin_account_id == simplefin_account.id
+        account.holdings.where(account_provider_id: nil)
+          .where("external_id ~ ?", "^simplefin_.+_[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+          .update_all(account_provider_id: provider.id)
+      end
+
+      snapshot_date = Date.current
+      holdings = account.holdings.where(account_provider: provider)
+        .where("date <= ?", snapshot_date).includes(:security, :provider_security)
+        .order(date: :desc, id: :asc).to_a
+        .uniq { |holding| [ holding.provider_security_id || holding.security_id, holding.currency ] }
+
+      holdings.each do |holding|
+        next if holding.qty.zero? && holding.amount.zero?
+
+        holding.with_lock do
+          next unless holding.account_provider_id == provider.id
+
+          collision = account.holdings.find_by(security_id: holding.security_id, currency: holding.currency, date: snapshot_date)
+          next if collision && collision.account_provider_id != provider.id
+
+          closed = holding.date == snapshot_date ? holding : holding.dup
+          closed.assign_attributes(
+            date: snapshot_date, qty: 0, amount: 0, price: 0,
+            external_id: "simplefin_closed_#{provider.id}_#{holding.provider_security_id || holding.security_id}_#{holding.currency}_#{snapshot_date}"
+          )
+          Holding.transaction(requires_new: true) { closed.save! }
+        end
+      rescue ActiveRecord::RecordNotUnique
+        next
+      end
+    end
 
     def import_adapter
       @import_adapter ||= Account::ProviderImportAdapter.new(account)
@@ -295,6 +348,14 @@ class SimplefinAccount::Investments::HoldingsProcessor
         return v if !v.nil? && v.to_s.strip != ""
       end
       nil
+    end
+
+    def decimal_value?(value)
+      return false unless value.is_a?(Numeric) || value.is_a?(String)
+
+      BigDecimal(value.to_s).finite?
+    rescue ArgumentError
+      false
     end
 
     def parse_decimal(value)

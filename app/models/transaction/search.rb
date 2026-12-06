@@ -2,6 +2,11 @@ class Transaction::Search
   include ActiveModel::Model
   include ActiveModel::Attributes
 
+  # One string, so a merchant filter and a merchant-name search share one
+  # join: ActiveRecord drops a repeated identical join.
+  MERCHANTS_JOIN = "LEFT JOIN merchants ON merchants.id = transactions.merchant_id".freeze
+  NATURE_CONDITIONS = { "inflow" => "entries.amount < 0", "outflow" => "entries.amount > 0" }.freeze
+
   class << self
     # Filter by category, supporting the synthetic "Uncategorized" bucket and
     # its budget-tracking exclusions. Shared with EntrySearch (see
@@ -93,7 +98,7 @@ class Transaction::Search
       include_no_merchant = merchants.include?(Merchant::NO_MERCHANT_FILTER_VALUE)
       real_merchants = merchants - [ Merchant::NO_MERCHANT_FILTER_VALUE ]
 
-      query = query.joins("LEFT JOIN merchants ON merchants.id = transactions.merchant_id")
+      query = query.joins(MERCHANTS_JOIN)
 
       if include_no_merchant
         # entries.entryable_type guards this branch specifically: without it,
@@ -142,9 +147,35 @@ class Transaction::Search
       end
       query.where(id: matching_ids)
     end
+
+    # Filters by the manual reconciled_status enum (see Entry#reconciled_status).
+    # Scoped to manual accounts — every entry defaults to "unreconciled"
+    # regardless of account type, but the UI/update paths only ever
+    # show/change this for accounts with no live bank sync. Without this
+    # scope, selecting "Unreconciled" would also match every synced
+    # transaction in the family.
+    #
+    # Unlike apply_status_filter (bank-sync pending/confirmed), this is a
+    # user-controlled flag, so any subset of the three values is meaningful —
+    # there's no "all selected = no filter" shortcut.
+    #
+    # Shared with EntrySearch (the account activity page), so `query` need not
+    # be rooted on Transaction. `family` scopes the manual-account subquery.
+    def apply_reconcile_status_filter(query, reconcile_statuses, family)
+      valid_statuses = Array(reconcile_statuses) & Entry.reconciled_statuses.keys
+      return query if valid_statuses.empty?
+      raise ArgumentError, "family is required to filter by reconcile status" if family.nil?
+
+      # Subquery rather than pluck(:id) — avoids loading every manual
+      # account id into Ruby, consistent with the writable-accounts scoping
+      # in Transactions::BulkUpdatesController#create.
+      query.where(entries: { account_id: family.accounts.manual.select(:id), reconciled_status: valid_statuses })
+    end
   end
   # Automatic-categorization provenance filter values (used by the view)
   AI_STATUSES = %w[current history].freeze
+  # An automatic category enrichment that is still the transaction's category.
+  CURRENT_AUTO_CATEGORY_SQL = "de.value = to_jsonb(transactions.category_id::text) AND #{Transaction::UNSUPERSEDED_ENRICHMENT_SQL}".freeze
 
   ATTACHMENT_STATUSES = %w[with without].freeze
 
@@ -153,6 +184,7 @@ class Transaction::Search
   attribute :amount_operator, :string
   attribute :types, array: true
   attribute :status, array: true
+  attribute :reconcile_status, array: true
   attribute :accounts, array: true
   attribute :account_ids, array: true
   attribute :start_date, :string
@@ -164,12 +196,41 @@ class Transaction::Search
   attribute :attachment_status, array: true
   attribute :active_accounts_only, :boolean, default: true
 
-  attr_reader :family, :accessible_account_ids
+  # Filters the web list leaves at their defaults; the API sets them.
+  attribute :excluded, :boolean
+  # Exact ids. In category_ids, merchant_ids and tag_ids nil is no filter and
+  # an empty list matches nothing. The API's account list goes into the web
+  # form's account_ids above, where an empty list is no filter too; the API's
+  # list reader never returns []. A single id and its list (account_id with
+  # account_ids, category_id with category_ids...) must both match.
+  attribute :account_id, :string
+  attribute :category_id, :string
+  attribute :merchant_id, :string
+  attribute :category_ids # an Array; ActiveModel ignores `array: true`
+  attribute :merchant_ids # an Array
+  attribute :tag_ids # an Array
+  # Signed and inclusive.
+  attribute :min_amount, :decimal
+  attribute :max_amount, :decimal
+  # inflow (amount < 0) or outflow (amount > 0), transfers included, unlike `types`.
+  attribute :nature, :string
 
-  # Initialize a transaction search with optional filters and accessible accounts
-  def initialize(family, filters: {}, accessible_account_ids: nil)
+  attr_reader :family, :accessible_account_ids, :budget, :include_split_parents, :search_merchant_names
+
+  # The keywords are the caller's options, kept out of `filters` because
+  # callers pass user input there.
+  # `budget`, when given, keeps the rows its drill-down counts
+  # (Budget#reportable_transactions): the caller has checked it is viewable and
+  # set its current_user.
+  # `include_split_parents` lists split parents next to their children; the
+  # web list never does. `search_merchant_names` makes `search` match the
+  # merchant name too.
+  def initialize(family, filters: {}, accessible_account_ids: nil, budget: nil, include_split_parents: false, search_merchant_names: false)
     @family = family
     @accessible_account_ids = accessible_account_ids
+    @budget = budget
+    @include_split_parents = include_split_parents
+    @search_merchant_names = search_merchant_names
     super(filters)
   end
 
@@ -177,7 +238,8 @@ class Transaction::Search
   def transactions_scope
     @transactions_scope ||= begin
       # This already joins entries + accounts. To avoid expensive double-joins, don't join them again (causes full table scan)
-      query = family.transactions.merge(Entry.excluding_split_parents)
+      query = family.transactions
+      query = query.merge(Entry.excluding_split_parents) unless include_split_parents
 
       # Scope to accessible accounts when provided (including an empty array, which should yield no results)
       query = query.where(entries: { account_id: accessible_account_ids }) unless accessible_account_ids.nil?
@@ -186,14 +248,20 @@ class Transaction::Search
       query = self.class.apply_category_filter(query, categories, family)
       query = self.class.apply_type_filter(query, types)
       query = apply_status_filter(query, status)
+      query = self.class.apply_reconcile_status_filter(query, reconcile_status, family)
       query = self.class.apply_merchant_filter(query, merchants)
       query = self.class.apply_tag_filter(query, tags)
       query = apply_ai_status_filter(query, ai_status)
       query = apply_attachment_status_filter(query, attachment_status)
-      query = EntrySearch.apply_search_filter(query, search)
+      query = apply_search_filter(query)
       query = EntrySearch.apply_date_filters(query, start_date, end_date)
       query = EntrySearch.apply_amount_filter(query, amount, amount_operator)
       query = EntrySearch.apply_accounts_filter(query, accounts, account_ids)
+      query = apply_id_filters(query)
+      query = apply_signed_amount_filters(query)
+      query = query.where(entries: { excluded: }) unless excluded.nil?
+      query = query.where(NATURE_CONDITIONS.fetch(nature)) if NATURE_CONDITIONS.key?(nature)
+      query = query.where(id: budget.reportable_transactions.select(:id)) if budget
 
       query
     end
@@ -208,7 +276,7 @@ class Transaction::Search
       # deploy, disagreeing with the (uncached) transactions_scope list
       # until entries_cache_version next changes for that family.
       # v4: Totals gained excluded_scheduled_count.
-      Rails.cache.fetch("transaction_search_totals/v4/#{cache_key_base}") do
+      Rails.cache.fetch("transaction_search_totals/v4/#{ExchangeRate::CONVERSION_CACHE_VERSION}/#{cache_key_base}") do
         scope = transactions_scope
         excluded_scheduled_count = 0
 
@@ -232,31 +300,32 @@ class Transaction::Search
         tax_advantaged_ids = family.tax_advantaged_account_ids
         scope = scope.where.not(accounts: { id: tax_advantaged_ids }) if tax_advantaged_ids.present?
 
+        # Left out, not counted at 1, when the currency has no rate.
+        rate = ExchangeRate.rate_sql(
+          from: "entries.currency",
+          to: ActiveRecord::Base.connection.quote(family.currency),
+          on: "entries.date"
+        )
+
         result = scope
                   .select(
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * COALESCE(er.rate, 1)) ELSE 0 END), 0) as expense_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as expense_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * COALESCE(er.rate, 1)) ELSE 0 END), 0) as income_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind NOT IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as income_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) THEN ABS(entries.amount * COALESCE(er.rate, 1)) ELSE 0 END), 0) as transfer_inflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount < 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_inflow_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     ActiveRecord::Base.sanitize_sql_array([
-                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) THEN ABS(entries.amount * COALESCE(er.rate, 1)) ELSE 0 END), 0) as transfer_outflow_total",
+                      "COALESCE(SUM(CASE WHEN entries.amount >= 0 AND transactions.kind IN (?) THEN ABS(entries.amount * #{rate}) ELSE 0 END), 0) as transfer_outflow_total",
                       Transaction::TRANSFER_KINDS
                     ]),
                     "COUNT(entries.id) as transactions_count"
-                  )
-                  .joins(
-                    ActiveRecord::Base.sanitize_sql_array([
-                      "LEFT JOIN exchange_rates er ON (er.date = entries.date AND er.from_currency = entries.currency AND er.to_currency = ?)",
-                      family.currency
-                    ])
                   )
                   .take
 
@@ -279,8 +348,12 @@ class Transaction::Search
       family.currency,
       Digest::SHA256.hexdigest(attributes.sort.to_h.to_json), # cached by filters
       family.entries_cache_version,
+      ExchangeRate.updated_at_version, # a rate stored later can complete the totals
       Digest::SHA256.hexdigest(family.tax_advantaged_account_ids.sort.to_json), # stable across processes
       accessible_account_ids ? Digest::SHA256.hexdigest(accessible_account_ids.sort.to_json) : "all",
+      budget_cache_key,
+      include_split_parents,
+      search_merchant_names,
       Date.current # totals exclude scheduled entries as of "today" -- must roll over daily
     ].join("/")
   end
@@ -288,12 +361,44 @@ class Transaction::Search
   private
     Totals = Data.define(:count, :excluded_scheduled_count, :income_money, :expense_money, :transfer_inflow_money, :transfer_outflow_money)
 
+    # The budget's rows depend on the viewer: two members can see the same
+    # shared account while only one counts it in their finances.
+    def budget_cache_key
+      return unless budget
+
+      ids = budget.reporting_account_ids
+      [ budget.id, ids ? Digest::SHA256.hexdigest(ids.sort.to_json) : "all" ].join(":")
+    end
+
     def look_ahead?
       return true if end_date.present?
 
       start_date.present? && Date.parse(start_date.to_s) > Date.current
     rescue Date::Error
       false
+    end
+
+    def apply_search_filter(query)
+      return EntrySearch.apply_search_filter(query, search) unless search_merchant_names && search.present?
+
+      EntrySearch.apply_search_filter(query.joins(MERCHANTS_JOIN), search,
+        columns: [ *EntrySearch::SEARCH_COLUMNS, "merchants.name" ])
+    end
+
+    def apply_id_filters(query)
+      query = query.where(entries: { account_id: }) unless account_id.nil?
+      query = query.where(category_id:) unless category_id.nil?
+      query = query.where(merchant_id:) unless merchant_id.nil?
+      query = query.where(category_id: category_ids) unless category_ids.nil?
+      query = query.where(merchant_id: merchant_ids) unless merchant_ids.nil?
+      query = query.with_any_tag(tag_ids) unless tag_ids.nil?
+      query
+    end
+
+    def apply_signed_amount_filters(query)
+      query = query.where("entries.amount >= ?", min_amount) unless min_amount.nil?
+      query = query.where("entries.amount <= ?", max_amount) unless max_amount.nil?
+      query
     end
 
     # Filter query to include only active accounts if requested
@@ -315,11 +420,11 @@ class Transaction::Search
 
       case wanted.sort
       when [ "current" ]
-        query.where(auto_enrichment_exists_sql("de.value = to_jsonb(transactions.category_id::text)"), sources: Transaction::AUTO_CATEGORY_SOURCES)
+        query.where(auto_enrichment_exists_sql(CURRENT_AUTO_CATEGORY_SQL), sources: Transaction::AUTO_CATEGORY_SOURCES)
       when [ "history" ]
         query
           .where(auto_enrichment_exists_sql, sources: Transaction::AUTO_CATEGORY_SOURCES)
-          .where.not(auto_enrichment_exists_sql("de.value = to_jsonb(transactions.category_id::text)"), sources: Transaction::AUTO_CATEGORY_SOURCES)
+          .where.not(auto_enrichment_exists_sql(CURRENT_AUTO_CATEGORY_SQL), sources: Transaction::AUTO_CATEGORY_SOURCES)
       else
         query.where(auto_enrichment_exists_sql, sources: Transaction::AUTO_CATEGORY_SOURCES)
       end

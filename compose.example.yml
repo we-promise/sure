@@ -42,6 +42,10 @@
 # Or use explicit DNS servers that prefer IPv4 (already configured below).
 #
 
+# The PostgreSQL image, used by both `db` and `db-version-check`. To change the
+# major version, see docs/hosting/docker.md "PostgreSQL major version upgrades".
+x-db-image: &db_image postgres:18
+
 x-db-env: &db_env
   POSTGRES_USER: ${POSTGRES_USER:-sure_user}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-sure_password}
@@ -49,13 +53,33 @@ x-db-env: &db_env
 
 x-rails-env: &rails_env
   <<: *db_env
-  SECRET_KEY_BASE: ${SECRET_KEY_BASE:-a7523c3d0ae56415046ad8abae168d71074a79534a7062258f8d1d51ac2f76d3c3bc86d86b6b0b307df30d9a6a90a2066a3fa9e67c5e6f374dbd7dd4e0778e13}
+  # No default: a shared, publicly-known SECRET_KEY_BASE would let anyone
+  # forge session cookies and, since ACTIVE_RECORD_ENCRYPTION_* below are
+  # deterministically derived from it when unset, compute your encryption
+  # keys too. Generate your own with: openssl rand -hex 64
+  # Upgrading an existing install? Do NOT generate a new value: keep the one
+  # it already runs with (the old default if you never set one), or data
+  # already encrypted under keys derived from it becomes unreadable. See
+  # "Upgrading an install that is already running" in docs/hosting/docker.md.
+  SECRET_KEY_BASE: "${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in your .env file. New install: openssl rand -hex 64. Existing install: keep the key it already runs with, do not generate a new one; see https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md#upgrading-an-install-that-is-already-running-keep-your-secret_key_base}"
+  # Optional but recommended: set these explicitly instead of relying on the
+  # SECRET_KEY_BASE auto-derivation fallback. Generate with: bin/rails db:encryption:init
+  # Set all three or none. Adding them to an instance that already has data
+  # changes its keys: see "Encrypting sensitive data" in docs/hosting/docker.md first.
+  ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY: ${ACTIVE_RECORD_ENCRYPTION_PRIMARY_KEY:-}
+  ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY: ${ACTIVE_RECORD_ENCRYPTION_DETERMINISTIC_KEY:-}
+  ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT: ${ACTIVE_RECORD_ENCRYPTION_KEY_DERIVATION_SALT:-}
   SELF_HOSTED: "true"
   RAILS_FORCE_SSL: "false"
   RAILS_ASSUME_SSL: "false"
   DB_HOST: db
   DB_PORT: 5432
   REDIS_URL: redis://redis:6379/1
+  # Seconds a missed scheduled job may run late (default 600); see docs/hosting/docker.md
+  SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}
+  # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
+  LEGAL_PRIVACY_URL: ${LEGAL_PRIVACY_URL:-}
+  LEGAL_TERMS_URL: ${LEGAL_TERMS_URL:-}
   # NOTE: enabling OpenAI will incur costs when you use AI-related features in the app (chat, rules).  Make sure you have set appropriate spend limits on your account before adding this.
   OPENAI_ACCESS_TOKEN: ${OPENAI_ACCESS_TOKEN}
   OPENAI_MODEL: ${OPENAI_MODEL:-}
@@ -123,11 +147,68 @@ services:
     networks:
       - sure_net
 
+  db-version-check:
+    # Runs before `db`. If the data volume was created by another PostgreSQL
+    # major version it stops here with instructions, rather than letting the
+    # server crash-loop or start empty. See docs/hosting/docker.md
+    # "PostgreSQL major version upgrades".
+    image: *db_image
+    restart: "no"
+    user: "0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        want=$$PG_MAJOR
+        if [ -f /pgdata/.sure-upgrade-incomplete ]; then
+          echo "ERROR: a 'sure-backup upgrade-postgres' run did not finish. Your data is safe."
+          echo "Run it again for the steps to put the data back: sh sure-backup upgrade-postgres"
+          exit 1
+        fi
+        root=""
+        if [ -f /pgdata/PG_VERSION ]; then root=$$(cat /pgdata/PG_VERSION)
+        elif [ -f /pgdata/data/PG_VERSION ]; then root=$$(cat /pgdata/data/PG_VERSION)
+        fi
+        have=""
+        other=""
+        for f in /pgdata/*/docker/PG_VERSION; do
+          [ -f "$$f" ] || continue
+          if [ "$$(cat "$$f")" = "$$want" ]; then have=1; else other=$$(cat "$$f"); fi
+        done
+        if [ "$$want" -ge 18 ]; then
+          # 18+ keeps its data in <major>/docker; data in the old place is never read.
+          if [ -z "$$root" ] && { [ -n "$$have" ] || [ -z "$$other" ]; }; then ok=1; fi
+        else
+          # Up to 17 the data sits at the volume root.
+          if [ "$$root" = "$$want" ] || { [ -z "$$root" ] && [ -z "$$have$$other" ]; }; then ok=1; fi
+        fi
+        if [ -n "$${ok:-}" ]; then
+          echo "db-version-check: OK"
+          exit 0
+        fi
+        found=$${root:-$${other:-$$want}}
+        echo "ERROR: the database volume holds PostgreSQL $$found data, but this setup runs PostgreSQL $$want."
+        echo "Nothing was changed and your data is safe."
+        if [ "$$found" -lt "$$want" ]; then
+          echo "To upgrade it (a backup is taken first), run this from the folder with your compose file:"
+          echo "  curl -fsSL -o sure-backup https://raw.githubusercontent.com/we-promise/sure/main/bin/sure-backup"
+          echo "  sh sure-backup upgrade-postgres"
+          echo "To stay on PostgreSQL $$found instead, set x-db-image AND the db volume mount back."
+        else
+          echo "Set x-db-image and the db volume mount to match PostgreSQL $$found."
+        fi
+        echo "Details: https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md#postgresql-major-version-upgrades"
+        exit 1
+    volumes:
+      - postgres-data:/pgdata:ro
+
   db:
-    image: postgres:16
+    image: *db_image
+    depends_on:
+      db-version-check:
+        condition: service_completed_successfully
     restart: unless-stopped
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
     environment:
       <<: *db_env
     healthcheck:

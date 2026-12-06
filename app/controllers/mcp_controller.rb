@@ -40,6 +40,19 @@ class McpController < ApplicationController
     render json: { jsonrpc: "2.0", id: request_id, result: result }
   end
 
+  # MCP's Streamable HTTP transport also uses GET (SSE stream) and DELETE
+  # (session termination) on this endpoint. Sure serves neither, so answer
+  # 405 Method Not Allowed: an unrouted 404 makes clients treat the session
+  # as dropped. A supplied session id that is no longer in the cache is
+  # answered 404 instead, so the client knows to initialize a new session.
+  def method_not_allowed
+    session_id = mcp_request_header("Mcp-Session-Id").presence
+    return head :not_found if session_id && !valid_mcp_session?(session_id)
+
+    response.set_header("Allow", "POST")
+    head :method_not_allowed
+  end
+
   private
 
     def parse_request_body
@@ -109,11 +122,20 @@ class McpController < ApplicationController
         return nil
       end
 
-      fn = fn_class.new(mcp_user)
       Usage.capture("mcp_call_served_daily")
-      result = fn.call(arguments)
 
-      { content: [ { type: "text", text: result.to_json } ] }
+      # A tool with an AI feature runs in the worker. One with no route keeps
+      # its own fallback (search_family_files' metadata search) on this thread.
+      if fn_class.ai_feature && Ai.available?(fn_class.ai_feature, family: mcp_user.family, user: mcp_user)
+        result = Ai::ToolJob.run(fn_class, mcp_user, arguments)
+      else
+        result = fn_class.new(mcp_user).call(arguments)
+      end
+
+      tool_error = result.delete("tool_error") if result.is_a?(Hash)
+      envelope = { content: [ { type: "text", text: result.to_json } ] }
+      envelope[:isError] = true if tool_error
+      envelope
     rescue => e
       Rails.logger.error "MCP tools/call error: #{e.class}: #{e.message}"
 
@@ -136,6 +158,9 @@ class McpController < ApplicationController
 
     def authenticate_via_doorkeeper(token)
       access_token = Doorkeeper::AccessToken.by_token(token)
+      # Presenting a refreshed token proves the client received it, so the
+      # refresh token it replaced is retired, as doorkeeper_authorize! would.
+      access_token&.revoke_previous_refresh_token!
       return false unless access_token&.accessible?
       return false unless access_token.scopes.include?(REQUIRED_SCOPE)
 
@@ -154,10 +179,10 @@ class McpController < ApplicationController
         OpenSSL::Digest::SHA256.hexdigest(expected)
       )
 
-      user = User.find_by(email: ENV["MCP_USER_EMAIL"])
+      user = User.find_by_email_with_legacy_fallback(ENV["MCP_USER_EMAIL"])
 
-      unless user
-        Rails.logger.warn "[MCP] MCP_USER_EMAIL does not match any user — check environment configuration"
+      unless user&.active?
+        Rails.logger.warn "[MCP] MCP_USER_EMAIL does not match an active user — check environment configuration"
         return false
       end
 
@@ -198,7 +223,7 @@ class McpController < ApplicationController
       session_id = mcp_request_header("Mcp-Session-Id").presence
       return true unless session_id
 
-      unless Rails.cache.read(mcp_session_cache_key(session_id)) == mcp_user.id
+      unless valid_mcp_session?(session_id)
         render_jsonrpc_error(request_id, -32600, t("mcp.errors.invalid_session_id"), status: :not_found)
         return false
       end
@@ -212,6 +237,10 @@ class McpController < ApplicationController
       return requested_version if SUPPORTED_PROTOCOL_VERSIONS.include?(requested_version)
 
       PROTOCOL_VERSION
+    end
+
+    def valid_mcp_session?(session_id)
+      Rails.cache.read(mcp_session_cache_key(session_id)) == mcp_user.id
     end
 
     def mcp_session_cache_key(session_id)
