@@ -21,6 +21,59 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=checkbox][name='q[merchants][]']", count: 0
   end
 
+  test "index counts its pages without joining entries twice" do
+    queries = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { queries << payload[:sql] }, "sql.active_record") do
+      get transactions_url
+    end
+
+    assert_response :success
+    page_count = queries.find { |sql| sql.start_with?('SELECT COUNT(*) FROM "transactions"') }
+    assert page_count, "expected the page count query"
+    assert_equal 1, page_count.scan('JOIN "entries"').size, page_count
+  end
+
+  test "index keeps active filters in the search form until the filter menu loads" do
+    get transactions_url(q: { categories: [ "Food & Drink", "Income" ], start_date: "2026-10-01" })
+
+    assert_response :success
+    assert_select "#transactions-search turbo-frame#transaction-filters" do
+      assert_select "input[type=hidden][name='q[categories][]'][value=?]", "Food & Drink", count: 1
+      assert_select "input[type=hidden][name='q[categories][]'][value=?]", "Income", count: 1
+      assert_select "input[type=hidden][name='q[start_date]'][value=?]", "2026-10-01", count: 1
+    end
+  end
+
+  test "index keeps the amount filter pair but not the search text in the unloaded filter menu" do
+    get transactions_url(q: { search: "coffee", amount: "50", amount_operator: "greater" })
+
+    assert_response :success
+    assert_select "#transactions-search turbo-frame#transaction-filters" do
+      assert_select "input[type=hidden][name='q[amount]'][value=?]", "50", count: 1
+      assert_select "input[type=hidden][name='q[amount_operator]'][value=?]", "greater", count: 1
+      assert_select "input[name='q[search]']", count: 0
+    end
+    assert_select "#transactions-search input[name='q[search]']", count: 1
+  end
+
+  test "index renders no hidden filter inputs when no filter is active" do
+    get transactions_url
+
+    assert_response :success
+    assert_select "#transactions-search turbo-frame#transaction-filters input", count: 0
+  end
+
+  test "index submits an active budget filter once, outside the unloaded filter menu" do
+    budget = budgets(:one)
+
+    get transactions_url(q: { budget_id: budget.id, start_date: "2026-10-01" })
+
+    assert_response :success
+    assert_select "#transactions-search input[name='q[budget_id]']", count: 1
+    assert_select "#transactions-search turbo-frame#transaction-filters input[name='q[budget_id]']", count: 0
+    assert_select "#transactions-search turbo-frame#transaction-filters input[name='q[start_date]']", count: 1
+  end
+
   test "a budget filter shows as a badge, rides along with the search form and clears like any other" do
     budget = budgets(:one)
 
