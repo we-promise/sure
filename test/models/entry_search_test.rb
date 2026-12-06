@@ -135,6 +135,16 @@ class EntrySearchTest < ActiveSupport::TestCase
     assert_equal [ expense, income, shown_as_same_cent ].map(&:id).sort, result_ids.sort
   end
 
+  test "equal amount filter compares at the precision typed when it is finer than a cent" do
+    exact = create_transaction(account: @account, amount: 1.234)
+    create_transaction(account: @account, amount: 1.235)
+    create_transaction(account: @account, amount: 1.23)
+
+    result_ids = @account.entries.search({ amount: "1.234", amount_operator: "equal" }).pluck(:id)
+
+    assert_equal [ exact.id ], result_ids
+  end
+
   test "reconcile status filter matches only manual-account transaction entries" do
     cleared = create_transaction(account: @account, amount: 100)
     cleared.update!(reconciled_status: "cleared")
