@@ -22,10 +22,10 @@ function page({ controlled = true } = {}) {
   const fire = (name, event) => listeners.get(name)({ target: documentElement, ...event });
   // Turbo dispatches on <html> both for a Drive visit and for any request
   // whose own element (form, frame, link) has left the page.
-  const respond = (status, location = url) => {
+  const respond = (status, location = url, { redirected = false } = {}) => {
     let prevented = false;
     fire("turbo:before-fetch-response", {
-      detail: { fetchResponse: { statusCode: status, location: new URL(location) } },
+      detail: { fetchResponse: { statusCode: status, location: new URL(location), redirected } },
       preventDefault: () => { prevented = true; },
     });
     return prevented;
@@ -77,6 +77,21 @@ test("a request for another URL during a visit is left to Turbo", () => {
   const { fire, respond, window } = page();
   fire("turbo:visit", { detail: { url } });
   assert.equal(respond(503, "https://sure.example/transactions"), false);
+  assert.equal(window.location.href, "https://sure.example/");
+});
+
+// fetch follows redirects, so the response's location is the final URL,
+// not the one the visit asked for.
+test("a redirected visit answered by a gateway error is loaded again in full", () => {
+  const { fire, respond, window } = page();
+  fire("turbo:visit", { detail: { url } });
+  assert.equal(respond(502, `${url}/`, { redirected: true }), true);
+  assert.equal(window.location.href, `${url}/`);
+});
+
+test("a redirected response with no visit in flight is left to Turbo", () => {
+  const { respond, window } = page();
+  assert.equal(respond(502, `${url}/`, { redirected: true }), false);
   assert.equal(window.location.href, "https://sure.example/");
 });
 

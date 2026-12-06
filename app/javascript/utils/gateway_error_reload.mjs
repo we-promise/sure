@@ -30,7 +30,11 @@ export function installGatewayErrorReload(document, window) {
     const fetchResponse = event.detail?.fetchResponse;
     if (event.target !== document.documentElement || !fetchResponse) return;
     if (!GATEWAY_ERROR_STATUSES.includes(fetchResponse.statusCode)) return;
-    if (visitUrl === null || withoutHash(fetchResponse.location.href) !== visitUrl) return;
+    if (visitUrl === null) return;
+    // fetch follows redirects, so a redirected visit's location is the final
+    // URL. Turbo names no request on this event, so any redirected response
+    // during a visit counts; the full load is a GET and resubmits nothing.
+    if (!fetchResponse.redirected && withoutHash(fetchResponse.location.href) !== visitUrl) return;
     if (!window.navigator.serviceWorker?.controller) return;
 
     event.preventDefault();
