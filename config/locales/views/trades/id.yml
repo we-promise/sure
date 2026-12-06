@@ -73,6 +73,7 @@ id:
       lot_label: "Dijual dari lot"
       lot_oldest_first: "Paling lama dahulu"
       lot_option: "%{date} · %{qty} pada %{price}"
+      lot_option_left: "%{date} · %{left} dari %{size} tersisa pada %{price}"
     trade:
       scheduled: "Terjadwal"
       scheduled_tooltip: "Bertanggal di masa depan — tidak akan memengaruhi saldo Anda sampai saat itu"
