@@ -801,6 +801,8 @@ curl --fail --location --silent --show-error --output sure-backup https://raw.gi
 sh sure-backup upgrade-postgres
 ```
 
+Before stopping services or mounting the data volume, the command checks that PostgreSQL 18+ has a single data mount at `/var/lib/postgresql` and uses `PGDATA=/var/lib/postgresql/<major>/docker`. Keep the same volume name/source when changing the mount destination. Remove an old `PGDATA` override (or set it to the target version’s default); custom target layouts and overlapping PostgreSQL mounts are refused. The existing data being PostgreSQL 16 while the target image is PostgreSQL 18 is expected, not a configuration error.
+
 It asks you to confirm that this PostgreSQL server is used only for Sure, then:
 
 1. stops Sure and takes a full backup (kept under `backups/`, marked `pre-upgrade`, never pruned);

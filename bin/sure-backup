@@ -1101,6 +1101,45 @@ stopped_help() {
 EOF
 }
 
+# The move/rollback scripts assume the image's versioned layout for 18+.
+# Validate the resolved Compose service, not the still-running old container.
+check_upgrade_target_layout() {
+  [ "$target_major" -ge 18 ] || return 0
+  target_mounts=$(printf '%s\n' "$resolved" | awk '
+    /^  db:$/ { db = 1; next }
+    /^[^ ]|^  [^ ]/ { db = 0 }
+    db && /^    volumes:$/ { mounts = 1; next }
+    db && /^    [^ ]/ { mounts = 0 }
+    db && mounts && $1 == "target:" && $2 ~ /^\/var\/lib\/postgresql(\/|$)/ { print $2 }
+  ')
+  if [ "$target_mounts" != /var/lib/postgresql ]; then
+    die "PostgreSQL ${target_major} requires a single db data volume mounted at /var/lib/postgresql for upgrade-postgres; Compose uses: ${target_mounts:-no supported mount}. Keep the same volume and change only its mount destination (not its name or source); remove overlapping PostgreSQL mounts. No services were stopped and no database data was changed."
+  fi
+
+  # Compose renders environment as a mapping, including values from env_file.
+  # An explicit null/empty PGDATA can unset the image default and is unsafe.
+  target_pgdata=$(printf '%s\n' "$resolved" | awk '
+    /^  db:$/ { db = 1; next }
+    /^[^ ]|^  [^ ]/ { db = 0 }
+    db && /^    environment:$/ { env = 1; next }
+    db && /^    [^ ]/ { env = 0 }
+    db && env && /^      PGDATA:/ {
+      sub(/^      PGDATA:[ ]*/, "")
+      if ($0 == "null" || $0 == "") print "\"\""; else print
+      exit
+    }
+  ')
+  if [ -z "$target_pgdata" ]; then
+    target_pgdata=$(docker image inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$target_image" | sed -n 's/^PGDATA=//p' | tail -n 1)
+  fi
+  # Strip YAML string quotes without evaluating the value as shell input.
+  target_pgdata=$(printf '%s\n' "$target_pgdata" | sed "s/^['\"]//; s/['\"]$//")
+  expected_pgdata="/var/lib/postgresql/${target_major}/docker"
+  if [ "$target_pgdata" != "$expected_pgdata" ]; then
+    die "upgrade-postgres requires PGDATA=${expected_pgdata} for PostgreSQL ${target_major}; the target db configuration uses ${target_pgdata:-an empty PGDATA}. Remove the PGDATA override or set it to ${expected_pgdata}; custom target layouts are not supported by the upgrade/rollback scripts. No services were stopped and no database data was changed."
+  fi
+}
+
 cmd_upgrade_postgres() {
   assume_yes=false
   old_image=""
@@ -1161,6 +1200,8 @@ cmd_upgrade_postgres() {
   docker pull -q "$target_image" >/dev/null 2>&1 || warn "could not pull ${target_image}; using the local copy, which may be too old to restore the backup"
   target_major=$(docker run --rm --entrypoint postgres "$target_image" --version | major_of)
   case "$target_major" in "" | *[!0-9]*) die "cannot read the PostgreSQL version of ${target_image}" ;; esac
+
+  check_upgrade_target_layout
 
   # What the volume holds. Up to 17 the data sits at the volume root, or in
   # data/ under it with a custom PGDATA; from 18 the image keeps it in
