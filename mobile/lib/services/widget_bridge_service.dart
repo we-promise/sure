@@ -78,6 +78,10 @@ class WidgetBridgeService {
   /// write that follows.
   int get epoch => _epoch;
 
+  /// Advances [epoch] as a logout would, without the platform work.
+  @visibleForTesting
+  void debugAdvanceEpoch() => _epoch++;
+
   /// The widget extension needs iOS 17 (WidgetKit app intents), while the app
   /// itself still runs on iOS 15.
   bool get isSupported =>

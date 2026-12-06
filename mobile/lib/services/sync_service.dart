@@ -532,10 +532,14 @@ class SyncService with ChangeNotifier {
   }
 
   /// Full sync - upload pending transactions, process pending deletes, and download from server
-  Future<SyncResult> performFullSync(String accessToken) async {
-    // Read now, not at step 4: a logout (and the next account's first load)
-    // can happen during steps 1-3, and this sync still uses the old token.
-    final widgetEpoch = WidgetBridgeService.instance.epoch;
+  ///
+  /// Pass the widget epoch read when [accessToken] was obtained as
+  /// [sinceEpoch]; it defaults to now. Either way it is fixed before step 1:
+  /// a logout (and the next account's first load) can happen during steps
+  /// 1-3, and this sync still uses the old token.
+  Future<SyncResult> performFullSync(String accessToken,
+      {int? sinceEpoch}) async {
+    final widgetEpoch = sinceEpoch ?? WidgetBridgeService.instance.epoch;
     if (_isSyncing) {
       return SyncResult(success: false, error: 'Sync already in progress');
     }
