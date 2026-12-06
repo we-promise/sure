@@ -1,0 +1,6 @@
+---
+nb:
+  settings:
+    budget_shares:
+      update:
+        success: "Innstillingene for budsjettdeling ble oppdatert"
