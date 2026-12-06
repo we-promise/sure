@@ -96,8 +96,13 @@ enum SureWidgetStore {
         return config
     }
 
+    /// A snapshot only counts next to a config of the same generation.
+    /// Logout deletes the config even when it couldn't write the new
+    /// generation, so a snapshot saved by a fetch that overlapped that logout
+    /// is ignored too.
     static func loadSnapshot() -> SureWidgetSnapshot? {
-        guard let snapshot = read(SureWidgetSnapshot.self, from: snapshotFile),
+        guard loadConfig() != nil,
+              let snapshot = read(SureWidgetSnapshot.self, from: snapshotFile),
               (snapshot.generation ?? 0) == currentGeneration() else { return nil }
         return snapshot
     }
@@ -222,9 +227,13 @@ enum SureWidgetAPI {
     static func refreshSnapshot() async -> (snapshot: SureWidgetSnapshot?, isLive: Bool, needsSetup: Bool) {
         let generation = SureWidgetStore.currentGeneration()
         let saved = SureWidgetStore.loadSnapshot()
-        guard let config = SureWidgetStore.loadConfig(), config.apiKey?.isEmpty == false else {
-            // The configuration may have been cleared by a logout after the
-            // snapshot was loaded.
+        // No configuration means logged out (or never set up): never fall back
+        // to a saved snapshot then.
+        guard let config = SureWidgetStore.loadConfig() else { return (nil, false, true) }
+        guard config.apiKey?.isEmpty == false else {
+            // Cache-only: the app shares its balances but the widget has no key
+            // to refresh them. A logout may have happened after the snapshot
+            // was loaded.
             if let saved, (saved.generation ?? 0) != SureWidgetStore.currentGeneration() {
                 return (nil, false, true)
             }
@@ -238,6 +247,9 @@ enum SureWidgetAPI {
             let snapshot = SureWidgetSnapshot(updatedAt: Date(), accounts: accounts,
                                               netWorth: netWorth, generation: generation)
             SureWidgetStore.saveSnapshot(snapshot)
+            // A logout that couldn't write the new generation still deleted
+            // the configuration.
+            guard SureWidgetStore.loadConfig() != nil else { return (nil, false, true) }
             return (snapshot, true, false)
         } catch SureWidgetFetchError.unauthorized {
             // The key was revoked or lacks access: ask for a new one instead of
@@ -248,7 +260,8 @@ enum SureWidgetAPI {
             SureWidgetStore.recordRefreshFailure()
             // Same check on failure: after a logout, don't fall back to the
             // previous account's saved balances.
-            guard SureWidgetStore.currentGeneration() == generation else { return (nil, false, true) }
+            guard SureWidgetStore.currentGeneration() == generation,
+                  SureWidgetStore.loadConfig() != nil else { return (nil, false, true) }
             return (saved, false, false)
         }
     }
