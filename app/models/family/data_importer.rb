@@ -1029,9 +1029,11 @@ class Family::DataImporter
         entry = session_imported_entry(account, "Transaction", old_id)
         # A replayed split keeps the lines it has, as a replayed label does, so
         # a line the user changed since survives and no second set is added.
-        # The file's amount must still be what those lines add up to.
+        # The file must still list those same lines.
         replayed_split = entry&.split_parent?
-        if replayed_split && entry.child_entries.sum(:amount) != data["amount"].to_d
+        replayed_lines = replayed_split_lines(entry, data) if replayed_split
+        if replayed_split && replayed_lines.nil?
+          map_source!(:transactions, old_id, entry.entryable)
           invalid_record!("Transaction", "split_lines", old_id)
           next
         end
@@ -1060,7 +1062,8 @@ class Family::DataImporter
           name: data["name"] || "Imported transaction",
           currency: data["currency"] || account.currency,
           notes: data["notes"],
-          excluded: data["excluded"] || false
+          # A split parent stays excluded; its lines carry the amounts.
+          excluded: replayed_split || data["excluded"] || false
         )
         if @import_session
           entry.external_id = session_entry_external_id("Transaction", old_id)
@@ -1077,7 +1080,11 @@ class Family::DataImporter
 
         if split_rows.any?
           @created_entry_ids << entry.id if created
-          import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids) unless replayed_split
+          if replayed_split
+            replayed_lines.each { |row, child| map_source!(:transactions, row[:old_id], child.entryable) }
+          else
+            import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
+          end
         else
           transaction.taggings.destroy_all unless created
           new_tag_ids.each do |tag_id|
@@ -1125,6 +1132,33 @@ class Family::DataImporter
       end
     end
 
+    # Pairs each of the file's lines with one of the split's own, or returns
+    # nil when the file no longer describes this split: a different total or
+    # line amounts, or a line id this session imported as another line.
+    def replayed_split_lines(entry, data)
+      rows = importable_split_rows(data)
+      children = entry.child_entries.to_a
+      return unless children.sum(&:amount) == data["amount"].to_d
+      return unless rows.map { |row| row[:amount] }.sort == children.map(&:amount).sort
+
+      unclaimed = children.dup
+      # A line this session already imported takes its own child first.
+      known = rows.map do |row|
+        child_id = mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+        next unless child_id
+
+        child = unclaimed.find { |c| c.entryable_id == child_id && c.amount == row[:amount] }
+        return unless child
+
+        unclaimed.delete(child)
+      end
+      # A new line id takes a remaining child of the same amount, so later
+      # records can still point at it.
+      rows.zip(known).map do |row, child|
+        [ row, child || unclaimed.delete_at(unclaimed.index { |c| c.amount == row[:amount] }) ]
+      end
+    end
+
     def import_split_lines!(entry, split_rows, fallback_tag_ids:)
       children = entry.split!(
         split_rows.map do |row|
@@ -1142,8 +1176,9 @@ class Family::DataImporter
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
           kind: row[:kind].presence || transaction.kind,
-          # split! creates the lines here, so this never overwrites a label the
-          # user changed. A line without one keeps any label split! gave it.
+          # split! creates the lines here (a replayed split skips this), so this
+          # never overwrites a label the user changed. A line without one keeps
+          # whatever split! set.
           investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
