@@ -333,7 +333,7 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     get transactions_url
 
     assert_response :success
-    assert_select "a[href='#{merchant_path(merchant)}'][data-turbo-frame=_top][title=?]", I18n.t("transactions.transaction.view_merchant")
+    assert_select "a[href='#{merchant_path(merchant)}'][data-turbo-frame=_top]", text: merchant.name
   end
 
   test "the investment activity badge shows translated labels" do
