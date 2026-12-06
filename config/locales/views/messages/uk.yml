@@ -1,5 +1,7 @@
 uk:
   messages:
+    assistant:
+      reasoning: "Міркування асистента"
     chat_form:
       placeholder: "Запитуйте що завгодно..."
       disclaimer: "Відповіді ШІ є лише інформаційними. Не фінансові поради!"

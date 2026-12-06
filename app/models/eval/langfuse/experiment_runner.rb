@@ -83,6 +83,7 @@ class Eval::Langfuse::ExperimentRunner
     end
 
     def process_items(items)
+      chat_user if dataset.eval_type == "chat"
       results = []
 
       feature = dataset.eval_type == "merchant_detection" ? :detect_merchants : :categorize
@@ -235,15 +236,19 @@ class Eval::Langfuse::ExperimentRunner
       end
     end
 
+    # The user a chat eval's tools are built for: the first one in the database.
+    def chat_user
+      @chat_user ||= User.order(:created_at).first || raise(ArgumentError, "a chat eval needs a user in the database, to build its tools for")
+    end
+
     def process_chat_item(item)
       prompt = item.dig("input", "prompt")
       expected_functions = item.dig("expectedOutput", "functions") || []
 
       start_time = Time.current
 
-      user = User.order(:created_at).first
       response = llm_provider.chat(prompt, instructions: "You are a helpful personal finance assistant.",
-                                           functions: Assistant.function_classes(user).map { _1.new(user) }, user:)
+                                           functions: Assistant.function_classes(chat_user).map { _1.new(chat_user) })
       raise response.error unless response.success?
 
       latency_ms = ((Time.current - start_time) * 1000).to_i

@@ -153,7 +153,7 @@ class Ai::LegacyEnvConfig
         name: custom ? "openai_compatible" : "openai", protocol: :compatible, preset: (:openai unless custom),
         base_url: uri_base, api_key: token, extra_headers: self.class.static_openai_headers, location: Ai::Config::Endpoint.location_for(uri_base),
         timeout_seconds: Provider::Openai.request_timeout, responses_api: provider&.supports_responses_endpoint? || false,
-        vector_store:, json_mode: self.class.openai_json_mode
+        vector_store:, json_mode: self.class.openai_json_mode, streaming: env("OPENAI_SUPPORTS_STREAMING")&.downcase != "false"
       )
       name = Provider::Openai.effective_model
       flag = ENV["OPENAI_SUPPORTS_PDF_PROCESSING"]   # raw: set but empty was an opt-out, and stays one

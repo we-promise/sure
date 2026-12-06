@@ -6,7 +6,8 @@ class Api::V1::MessagesController < Api::V1::BaseController
   before_action :ensure_write_scope, only: [ :create, :retry ]
   before_action :set_chat
 
-  # The person's message, or, while a reply runs, the queued message the running turn takes next.
+  # The person's message, or, while a reply runs, the queued message the running turn takes next,
+  # which keeps its id when it joins the chat.
   def create
     content = message_params[:content].to_s
     if content.blank?

@@ -9,11 +9,11 @@ class Chats::QueuedMessagesControllerTest < ActionDispatch::IntegrationTest
     @queued = @chat.queued_messages.sole
   end
 
-  test "taking a queued message back puts its text into the composer" do
+  test "taking a queued message back returns its text, for the composer's draft" do
     delete chat_queued_message_url(@chat, @queued), as: :turbo_stream
 
     assert_response :success
-    assert_select "turbo-stream[action=replace][target=chat-form] textarea", text: "And my debts?"
+    assert_select "turbo-stream[action=append][target=#{@chat.messages_target}] [data-chat-target=withdrawn]", text: "And my debts?"
     assert_empty @chat.queued_messages
   end
 
@@ -23,7 +23,7 @@ class Chats::QueuedMessagesControllerTest < ActionDispatch::IntegrationTest
     delete chat_queued_message_url(@chat, @queued), as: :turbo_stream
 
     assert_response :success
-    assert_select "turbo-stream[target=chat-form]", count: 0
+    assert_select "[data-chat-target=withdrawn]", count: 0
   end
 
   test "can't reach another user's chat" do

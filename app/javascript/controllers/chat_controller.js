@@ -1,7 +1,7 @@
 import { Controller } from "@hotwired/stimulus";
 
 export default class extends Controller {
-  static targets = ["messages", "form", "input", "submit"];
+  static targets = ["messages", "form", "input", "submit", "withdrawn"];
 
   connect() {
     this.#configureAutoScroll();
@@ -33,6 +33,20 @@ export default class extends Controller {
     input.style.overflowY = input.scrollHeight > maxHeight ? "auto" : "hidden";
 
     this.#updateSubmitState();
+  }
+
+  // Text taken back from the queue joins the draft. Without a composer (AI is off) it stays
+  // shown, to copy.
+  withdrawnTargetConnected(element) {
+    if (!this.hasInputTarget) return;
+
+    const draft = this.inputTarget.value.trim();
+    this.inputTarget.value = [draft, element.textContent.trim()]
+      .filter(Boolean)
+      .join("\n\n");
+    element.remove();
+    this.autoResize();
+    this.inputTarget.focus();
   }
 
   submitSampleQuestion(e) {

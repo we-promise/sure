@@ -18,9 +18,10 @@
       <%= render "chats/ai_avatar" %>
       <div class="prose prose--ai-chat"><%= markdown(text) %></div>
     </div>
-  <% elsif (tools = message.tool_names).any? %>
+  <% end %>
+  <% if (tools = message.tool_names).any? %>
     <p class="text-xs text-secondary mb-4 ml-11"><%= t("messages.assistant.used_tools", tools: tools.to_sentence) %></p>
-  <% elsif message.finish_reason.nil? %>
+  <% elsif text.blank? && message.finish_reason.nil? %>
     <%= render "chats/thinking" %>
   <% end %>
 </div>

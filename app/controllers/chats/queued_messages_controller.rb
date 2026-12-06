@@ -10,7 +10,7 @@ class Chats::QueuedMessagesController < ApplicationController
 
     respond_to do |format|
       format.turbo_stream { render "chats/withdrawn", locals: { chat: @chat, texts: } }
-      format.html { redirect_to chat_path(@chat) }
+      format.html { redirect_to chat_path(@chat), flash: { message_hint: texts.join("\n\n").presence } }
     end
   end
 

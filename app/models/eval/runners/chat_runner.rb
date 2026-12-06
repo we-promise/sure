@@ -22,7 +22,7 @@ class Eval::Runners::ChatRunner < Eval::Runners::Base
 
     def process_sample(sample)
       start_time = Time.current
-      response = provider.chat(sample.chat_prompt, instructions: build_instructions, functions: build_functions, user: reference_user)
+      response = provider.chat(sample.chat_prompt, instructions: build_instructions, functions: build_functions)
       latency_ms = ((Time.current - start_time) * 1000).to_i
 
       if response.success?
