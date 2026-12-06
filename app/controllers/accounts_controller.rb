@@ -264,6 +264,7 @@ class AccountsController < ApplicationController
       @account.disable!
     elsif @account.disabled?
       @account.enable!
+      @account.sync_later if @account.linked_to?("ScalableCapitalAccount")
     end
     redirect_to accounts_path
   end

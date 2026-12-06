@@ -86,6 +86,31 @@ class ScalableCapitalItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select row, count: 1
   end
 
+  test "re-enabling Scalable savings rebuilds balance history from imports made while disabled" do
+    item = @admin.family.scalable_capital_items.create!(portfolio_id: "portfolio", owner: @admin)
+    account = item.scalable_capital_accounts.create!(kind: :savings)
+      .create_linked_account!(balance: 125, cash_balance: 125)
+    deposit_date = Date.current - 1
+    assert account.set_current_balance(125, date: deposit_date - 1, schedule_sync: false).success?
+    Balance::Materializer.new(account, strategy: :reverse).materialize_balances
+
+    account.disable!
+    Account::ProviderImportAdapter.new(account).import_transaction(
+      external_id: "deposit", amount: -50, currency: "EUR", date: deposit_date,
+      name: "Scalable deposit", source: "scalable_capital"
+    )
+    assert account.set_current_balance(175, date: Date.current, schedule_sync: false).success?
+    assert_not account.balances.exists?(date: deposit_date)
+
+    Account::MarketDataImporter.any_instance.stubs(:import_all)
+    perform_enqueued_jobs(only: SyncJob) { patch toggle_active_account_path(account) }
+
+    assert_redirected_to accounts_path
+    assert_predicate account.reload, :active?
+    assert_equal 175.to_d, account.balances.find_by!(date: deposit_date, currency: "EUR").end_balance
+    assert_empty item.syncs
+  end
+
   test "bank sync warns and hides refresh when an existing connection loses CLI configuration" do
     item = @admin.family.scalable_capital_items.create!(portfolio_id: "portfolio", owner: @admin)
     item.syncs.create!(status: :completed, completed_at: 10.minutes.ago)
