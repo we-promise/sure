@@ -74,17 +74,23 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
     # Live submit button must remain enabled after conditional target/controller removal.
     assert_selector "button[type='submit'][data-budget-form-target='submit']:not([disabled])"
 
+    assert_selector "input#auto_fill:not([disabled])", visible: :all
+
+    # Simulate SSR disabled toggle/submit + manual spending edit before budget-form connects.
     page.execute_script(<<~JS)
       const toggle = document.getElementById("auto_fill");
       const form = toggle.closest("form");
+      toggle.disabled = true;
       form.querySelector("button[type='submit'][data-budget-form-target='submit']").disabled = true;
+      form.querySelector("#budget_budgeted_spending").value = "999.00";
       toggle.checked = true;
       form.setAttribute("data-controller", "budget-form");
     JS
 
+    assert_selector "input#auto_fill:not([disabled])", visible: :all
     assert_selector "button[type='submit'][data-budget-form-target='submit']:not([disabled])"
     assert_equal format("%.2f", budget.estimated_income), find("#budget_expected_income").value
-    assert_equal format("%.2f", budget.estimated_spending), find("#budget_budgeted_spending").value
+    assert_equal "999.00", find("#budget_budgeted_spending").value
   end
 
   test "persists category selected before categorize controller connects" do
@@ -349,5 +355,208 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
     assert result["registered"]
     assert_equal "300", result["total"]
     assert_equal "30.00", result["perShare"]
+  end
+
+  test "lazy loader replays initial click on DS::Select button once select controller registers" do
+    visit root_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("select")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-controller", "select");
+      wrapper.innerHTML = `
+        <button type="button"
+                data-select-target="button"
+                data-action="click->select#toggle"
+                aria-expanded="false">
+          <span>Choose</span>
+        </button>
+        <div class="hidden opacity-0" data-select-target="menu">
+          <div role="listbox" data-select-target="content">
+            <div role="option" data-select-target="option" data-value="a">A</div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(wrapper);
+
+      const triggerSpan = wrapper.querySelector("button span");
+      triggerSpan.click();
+
+      const deadline = Date.now() + 5000;
+      const poll = () => {
+        const button = wrapper.querySelector("[data-select-target='button']");
+        const menu = wrapper.querySelector("[data-select-target='menu']");
+        if (
+          window.Stimulus.router.modulesByIdentifier.has("select") &&
+          button.getAttribute("aria-expanded") === "true" &&
+          !menu.classList.contains("hidden")
+        ) {
+          done({
+            skipped: false,
+            registered: true,
+            expanded: button.getAttribute("aria-expanded"),
+            menuVisible: !menu.classList.contains("hidden")
+          });
+        } else if (Date.now() > deadline) {
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("select"),
+            expanded: button.getAttribute("aria-expanded"),
+            menuVisible: !menu.classList.contains("hidden")
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not result["skipped"], "Expected select to start unloaded on root_path"
+    assert result["registered"]
+    assert_equal "true", result["expanded"]
+    assert result["menuVisible"]
+  end
+
+  test "lazy loader replays submitter click action before submitting external form and honors preventDefault" do
+    visit root_path
+
+    # 1. Valid domain: submitter click copies live domain into external form before requestSubmit.
+    valid_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("account-logo-picker")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const container = document.createElement("div");
+      container.innerHTML = `
+        <form id="account-form-test">
+          <input type="text" name="account[institution_domain]" value="chase.com">
+          <input type="text" name="account[institution_name]" value="Chase">
+          <div data-controller="account-logo-picker">
+            <input type="hidden" data-account-logo-picker-target="choice">
+            <button type="submit"
+                    form="external-logo-options-form"
+                    data-action="account-logo-picker#search"
+                    data-account-logo-picker-target="pick">
+              Pick icon
+            </button>
+            <p class="hidden" data-account-logo-picker-target="pickHint">Domain needed</p>
+          </div>
+        </form>
+        <form id="external-logo-options-form">
+          <input type="hidden" name="institution_domain" value="old.example">
+          <input type="hidden" name="institution_name" value="Old">
+        </form>
+      `;
+
+      const externalForm = container.querySelector("#external-logo-options-form");
+      let submitCount = 0;
+      const onSubmit = (e) => {
+        if (e.target !== externalForm) return;
+        e.preventDefault();
+        document.removeEventListener("submit", onSubmit);
+        submitCount += 1;
+        done({
+          skipped: false,
+          submitCount,
+          domain: externalForm.elements.namedItem("institution_domain").value,
+          name: externalForm.elements.namedItem("institution_name").value,
+          registered: window.Stimulus.router.modulesByIdentifier.has("account-logo-picker")
+        });
+      };
+      document.addEventListener("submit", onSubmit);
+
+      document.body.appendChild(container);
+      container.querySelector("[data-account-logo-picker-target='pick']").click();
+    JS
+
+    assert_not valid_result["skipped"], "Expected account-logo-picker to start unloaded on root_path"
+    assert valid_result["registered"]
+    assert_equal 1, valid_result["submitCount"]
+    assert_equal "chase.com", valid_result["domain"]
+    assert_equal "Chase", valid_result["name"]
+
+    # 2. Invalid domain on fresh page load: submitter click calls preventDefault and blocks submit.
+    visit root_path
+    invalid_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("account-logo-picker")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const container = document.createElement("div");
+      container.innerHTML = `
+        <form id="account-form-invalid">
+          <input type="text" name="account[institution_domain]" value="not a domain">
+          <div data-controller="account-logo-picker">
+            <input type="hidden" data-account-logo-picker-target="choice">
+            <button type="submit"
+                    form="external-logo-options-invalid"
+                    data-action="account-logo-picker#search"
+                    data-account-logo-picker-target="pick">
+              Pick icon
+            </button>
+            <p class="hidden" data-account-logo-picker-target="pickHint">Domain needed</p>
+          </div>
+        </form>
+        <form id="external-logo-options-invalid">
+          <input type="hidden" name="institution_domain" value="">
+        </form>
+      `;
+
+      const externalForm = container.querySelector("#external-logo-options-invalid");
+      let submitCount = 0;
+      const onSubmit = (e) => {
+        if (e.target !== externalForm) return;
+        e.preventDefault();
+        submitCount += 1;
+      };
+      document.addEventListener("submit", onSubmit);
+
+      document.body.appendChild(container);
+      container.querySelector("[data-account-logo-picker-target='pick']").click();
+
+      const deadline = Date.now() + 5000;
+      const poll = () => {
+        const hint = container.querySelector("[data-account-logo-picker-target='pickHint']");
+        if (
+          window.Stimulus.router.modulesByIdentifier.has("account-logo-picker") &&
+          !hint.classList.contains("hidden")
+        ) {
+          setTimeout(() => {
+            document.removeEventListener("submit", onSubmit);
+            done({
+              skipped: false,
+              submitCount,
+              hintVisible: !hint.classList.contains("hidden"),
+              registered: true
+            });
+          }, 100);
+        } else if (Date.now() > deadline) {
+          document.removeEventListener("submit", onSubmit);
+          done({
+            skipped: false,
+            submitCount,
+            hintVisible: !hint.classList.contains("hidden"),
+            registered: window.Stimulus.router.modulesByIdentifier.has("account-logo-picker")
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not invalid_result["skipped"], "Expected account-logo-picker to start unloaded on root_path"
+    assert invalid_result["registered"]
+    assert invalid_result["hintVisible"]
+    assert_equal 0, invalid_result["submitCount"]
   end
 end

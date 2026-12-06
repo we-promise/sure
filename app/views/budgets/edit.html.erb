@@ -19,7 +19,7 @@
         <%= f.money_field :budgeted_spending, label: t(".budgeted_spending"), required: true, disable_currency: true %>
         <%= f.money_field :expected_income, label: t(".expected_income"), required: true, disable_currency: true %>
 
-        <% has_estimates = @budget.estimated_income && @budget.estimated_spending %>
+        <% has_estimates = !!(@budget.estimated_income && @budget.estimated_spending) %>
         <% if has_estimates %>
           <div class="border border-tertiary rounded-lg p-3 flex">
             <%= icon "sparkles" %>
@@ -32,6 +32,7 @@
 
             <%= render DS::Toggle.new(
               id: "auto_fill",
+              disabled: true,
               data: {
                 budget_form_target: "autoFill",
                 action: "change->budget-form#toggleAutoFill",

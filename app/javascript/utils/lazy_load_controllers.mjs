@@ -1,11 +1,11 @@
 // Lazy-loads Stimulus controllers from the importmap as they enter the DOM,
 // while preventing cold/high-latency races before a lazy controller connects:
-// 1. Buffers `input` and `change` events on elements targeting not-yet-loaded
-//    lazy controllers and replays them directly against only the newly
-//    registered controller's matching bindings once it loads.
-// 2. Defers `<form>` submissions while any lazy controller attached to or
-//    referenced by the form is still loading, then re-submits once all pending
-//    controllers have registered and replayed buffered edits.
+// 1. Buffers `input`, `change`, and non-submit `click` events on elements
+//    targeting not-yet-loaded lazy controllers and replays them directly
+//    against only the newly registered controller's matching bindings.
+// 2. Defers `<form>` submissions (and submitter `click` actions) while any
+//    lazy controller attached to or referenced by the form is still loading,
+//    replaying submitter click actions before re-submitting once ready.
 
 const CONTROLLER_ATTR = "data-controller";
 const ACTION_ATTR = "data-action";
@@ -94,7 +94,7 @@ function parseActionTokens(element) {
       handlerPart = token.slice(arrowIndex + 2);
     }
 
-    // Ignore @window / @document global descriptors for form-control replay.
+    // Ignore @window / @document global descriptors for element-level replay.
     if (eventPart.includes("@")) continue;
 
     const hashIndex = handlerPart.indexOf("#");
@@ -212,7 +212,27 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     return Object.hasOwn(imports, moduleNameFor(under, identifier));
   };
 
+  const enqueueBufferedEvent = (identifier, actionElement, target, type) => {
+    let queue = bufferedEvents.get(identifier);
+    if (!queue) {
+      queue = [];
+      bufferedEvents.set(identifier, queue);
+    }
+
+    const existingIndex = queue.findIndex(
+      (entry) =>
+        entry.actionElement === actionElement &&
+        entry.target === target &&
+        entry.type === type,
+    );
+    if (existingIndex !== -1) {
+      queue.splice(existingIndex, 1);
+    }
+    queue.push({ actionElement, target, type });
+  };
+
   const invokeControllerBindings = (identifier, actionElement, target, type) => {
+    let prevented = false;
     const mod = application.router?.modulesByIdentifier?.get(identifier);
     if (mod && Array.isArray(mod.contexts)) {
       let invokedViaBindings = false;
@@ -230,17 +250,18 @@ export function lazyLoadControllersFrom(under, application, element = document) 
             invokedViaBindings = true;
             const synthetic = createSyntheticEvent(type, target, actionElement);
             binding.handleEvent(synthetic);
+            if (synthetic.defaultPrevented) prevented = true;
           }
         }
       }
-      if (invokedViaBindings) return;
+      if (invokedViaBindings) return prevented;
     }
 
     // Fallback using public Stimulus APIs if internal bindings are unavailable.
     const matchingMethods = parseActionTokens(actionElement)
       .filter((action) => action.identifier === identifier && action.eventName === type)
       .map((action) => action.methodName);
-    if (matchingMethods.length === 0) return;
+    if (matchingMethods.length === 0) return prevented;
 
     const params = parseActionParams(actionElement, identifier);
     for (let current = actionElement; current; current = current.parentElement) {
@@ -262,8 +283,10 @@ export function lazyLoadControllersFrom(under, application, element = document) 
           configurable: true,
         });
         controller[methodName](synthetic);
+        if (synthetic.defaultPrevented) prevented = true;
       }
     }
+    return prevented;
   };
 
   const replayBufferedEvents = (identifier) => {
@@ -374,27 +397,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
         matchedIdentifiers.add(identifier);
         loadController(identifier);
-
-        let queue = bufferedEvents.get(identifier);
-        if (!queue) {
-          queue = [];
-          bufferedEvents.set(identifier, queue);
-        }
-
-        const existingIndex = queue.findIndex(
-          (entry) =>
-            entry.actionElement === current &&
-            entry.target === event.target &&
-            entry.type === event.type,
-        );
-        if (existingIndex !== -1) {
-          queue.splice(existingIndex, 1);
-        }
-        queue.push({
-          actionElement: current,
-          target: event.target,
-          type: event.type,
-        });
+        enqueueBufferedEvent(identifier, current, event.target, event.type);
       }
     }
   };
@@ -465,6 +468,123 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     );
   };
 
+  const bufferClickUntilReady = (event) => {
+    if (event.defaultPrevented) return;
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    if (!(event.target instanceof Element)) return;
+    if (!isWithinScope(event.target)) return;
+
+    const pendingClickTargets = [];
+    for (let current = event.target; current; current = current.parentElement) {
+      if (!current.hasAttribute(ACTION_ATTR)) continue;
+
+      const matchedIdentifiers = new Set();
+      for (const { eventName, identifier } of parseActionTokens(current)) {
+        if (eventName !== "click") continue;
+        if (matchedIdentifiers.has(identifier)) continue;
+        if (isRegistered(identifier) || !canLoadController(identifier)) continue;
+        if (!hasControllerAncestor(current, identifier)) continue;
+
+        matchedIdentifiers.add(identifier);
+        pendingClickTargets.push({ actionElement: current, identifier });
+      }
+    }
+    if (pendingClickTargets.length === 0) return;
+
+    const clickableControl = event.target.closest("button, input, a[href]");
+    if (clickableControl && "disabled" in clickableControl && clickableControl.disabled) {
+      return;
+    }
+
+    const isSubmitter =
+      clickableControl instanceof HTMLButtonElement
+        ? clickableControl.type === "submit" &&
+          clickableControl.form instanceof HTMLFormElement
+        : clickableControl instanceof HTMLInputElement
+          ? (clickableControl.type === "submit" ||
+              clickableControl.type === "image") &&
+            clickableControl.form instanceof HTMLFormElement
+          : false;
+
+    if (isSubmitter) {
+      const form = clickableControl.form;
+      const clickTarget = event.target;
+
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      if (pendingSubmits.has(form)) return;
+      pendingSubmits.add(form);
+
+      const pendingIds = [
+        ...new Set([
+          ...pendingClickTargets.map((item) => item.identifier),
+          ...collectPendingControllersForForm(form, clickableControl),
+        ]),
+      ];
+
+      Promise.all(pendingIds.map((identifier) => loadController(identifier))).then(
+        (results) => {
+          pendingSubmits.delete(form);
+          if (
+            !results.every(Boolean) ||
+            !form.isConnected ||
+            !clickableControl.isConnected ||
+            clickableControl.form !== form ||
+            clickableControl.disabled
+          ) {
+            return;
+          }
+
+          let prevented = false;
+          for (const { actionElement, identifier } of pendingClickTargets) {
+            if (!actionElement.isConnected || !clickTarget.isConnected) continue;
+            try {
+              if (
+                invokeControllerBindings(
+                  identifier,
+                  actionElement,
+                  clickTarget,
+                  "click",
+                )
+              ) {
+                prevented = true;
+              }
+            } catch (error) {
+              prevented = true;
+              console.error(
+                `Failed to replay buffered click event for controller: ${identifier}`,
+                error,
+              );
+            }
+          }
+
+          if (prevented || !form.isConnected || clickableControl.disabled) {
+            return;
+          }
+          form.requestSubmit(clickableControl);
+        },
+      );
+      return;
+    }
+
+    // Leave real link navigation untouched; buffer safe non-submit button/control clicks.
+    if (clickableControl instanceof HTMLAnchorElement) return;
+
+    for (const { actionElement, identifier } of pendingClickTargets) {
+      loadController(identifier);
+      enqueueBufferedEvent(identifier, actionElement, event.target, "click");
+    }
+  };
+
   const deferSubmitUntilReady = (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement)) return;
@@ -503,6 +623,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
   window.addEventListener("input", bufferFormControlEvent, { capture: true });
   window.addEventListener("change", bufferFormControlEvent, { capture: true });
+  window.addEventListener("click", bufferClickUntilReady, { capture: true });
   window.addEventListener("submit", deferSubmitUntilReady, { capture: true });
 
   const observer = new MutationObserver((mutations) => {
@@ -519,6 +640,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
   observer.disconnect = () => {
     window.removeEventListener("input", bufferFormControlEvent, { capture: true });
     window.removeEventListener("change", bufferFormControlEvent, { capture: true });
+    window.removeEventListener("click", bufferClickUntilReady, { capture: true });
     window.removeEventListener("submit", deferSubmitUntilReady, { capture: true });
     bufferedEvents.clear();
     originalDisconnect();

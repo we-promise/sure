@@ -19,6 +19,7 @@ export default class extends Controller {
         this.autoFillTarget.checked,
         expectedIncome,
         budgetedSpending,
+        { preserveEdited: true },
       );
     }
   }
@@ -26,6 +27,15 @@ export default class extends Controller {
   preserveEnabled = (event) => {
     if (event.detail.attributeName === "disabled") event.preventDefault();
   };
+
+  autoFillTargetConnected(toggle) {
+    toggle.disabled = false;
+    toggle.addEventListener("turbo:before-morph-attribute", this.preserveEnabled);
+  }
+
+  autoFillTargetDisconnected(toggle) {
+    toggle.removeEventListener("turbo:before-morph-attribute", this.preserveEnabled);
+  }
 
   submitTargetConnected(button) {
     button.disabled = false;
@@ -40,15 +50,24 @@ export default class extends Controller {
     this.#applyAutoFill(e.target.checked, e.params.income, e.params.spending);
   }
 
-  #applyAutoFill(checked, expectedIncome, budgetedSpending) {
+  #applyAutoFill(
+    checked,
+    expectedIncome,
+    budgetedSpending,
+    { preserveEdited = false } = {},
+  ) {
     if (!expectedIncome || !budgetedSpending) return;
 
     if (checked) {
-      this.#fillField(expectedIncome.key, expectedIncome.value);
-      this.#fillField(budgetedSpending.key, budgetedSpending.value);
+      this.#fillField(expectedIncome.key, expectedIncome.value, preserveEdited);
+      this.#fillField(
+        budgetedSpending.key,
+        budgetedSpending.value,
+        preserveEdited,
+      );
     } else {
-      this.#clearField(expectedIncome.key);
-      this.#clearField(budgetedSpending.key);
+      this.#clearField(expectedIncome.key, preserveEdited);
+      this.#clearField(budgetedSpending.key, preserveEdited);
     }
   }
 
@@ -61,11 +80,17 @@ export default class extends Controller {
     }
   }
 
-  #fillField(id, value) {
-    this.element.querySelector(`input[id="${id}"]`).value = value;
+  #fillField(id, value, preserveEdited = false) {
+    const input = this.element.querySelector(`input[id="${id}"]`);
+    if (!input) return;
+    if (preserveEdited && input.value !== input.defaultValue) return;
+    input.value = value;
   }
 
-  #clearField(id) {
-    this.element.querySelector(`input[id="${id}"]`).value = "";
+  #clearField(id, preserveEdited = false) {
+    const input = this.element.querySelector(`input[id="${id}"]`);
+    if (!input) return;
+    if (preserveEdited && input.value !== input.defaultValue) return;
+    input.value = "";
   }
 }

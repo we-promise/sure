@@ -200,6 +200,18 @@ class BudgetsControllerTest < ActionDispatch::IntegrationTest
     assert_select free_row, "dd.text-2xl", count: 1
   end
 
+  test "edit disables auto-fill toggle and submit until budget-form connects when estimates exist" do
+    budget = budgets(:one)
+    last_month = budget.start_date - 1.month
+    create_transaction(amount: -5000, account: accounts(:depository), date: last_month + 5.days, name: "Salary")
+    create_transaction(amount: 1200, account: accounts(:depository), date: last_month + 6.days, name: "Rent")
+
+    get edit_budget_path(budget)
+    assert_response :success
+    assert_select "input#auto_fill[disabled][data-budget-form-target='autoFill']"
+    assert_select "button[type='submit'][disabled][data-budget-form-target='submit']"
+  end
+
   private
     # A 100 line whose 90 bill was paid today: 90% spent, none of it outside bills.
     def gym_line
