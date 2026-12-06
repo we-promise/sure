@@ -1162,7 +1162,8 @@ as `10.0.0.0/8` included). Loopback addresses (`127.0.0.0/8`, `::1`, `localhost`
 through the proxy. `NO_PROXY` matches a host exactly as written: `127.0.0.1` doesn't cover
 `localhost`.
 
-For agent discovery, Langfuse exports and Trade Republic login and session calls, a proxy value
+For agent discovery, Langfuse exports, Trade Republic login and session calls, and the bank,
+brokerage and crypto providers built on HTTParty (`include ProxiedHttparty`), a proxy value
 without a scheme (`proxy.internal:8888`) is read as `http://`. A proxy value Sure can't read is
 logged as a warning (`Invalid proxy URL ignored`) and ignored, so the call goes direct, outside
 the proxy. If outbound traffic must go through the proxy, check the logs for that warning after
