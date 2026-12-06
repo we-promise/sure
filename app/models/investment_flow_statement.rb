@@ -25,7 +25,12 @@ class InvestmentFlowStatement
       .where(entries: { account_id: family.accounts.select(:id), date: period.date_range })
       .where(investment_activity_label: %w[Contribution Withdrawal])
 
-    scope = base.where(kind: %w[standard investment_contribution])
+    # A part keeps the kind it was split with when its parent's match is
+    # confirmed later, so a part of a confirmed leg is left to
+    # matched_investment_flows and its endpoint rule.
+    ordinary = base.where(kind: %w[standard investment_contribution])
+    scope = ordinary.where(entries: { parent_entry_id: nil })
+      .or(ordinary.where.not(entries: { parent_entry_id: confirmed_transfer_leg_entries }))
       .or(matched_investment_flows(base))
 
     if user
@@ -72,20 +77,26 @@ class InvestmentFlowStatement
         .or(matched_flow(base, label: "Withdrawal", leg: :outflow_transaction_id, counterpart: :inflow_transaction))
     end
 
-    # A part of a split whose parent is the leg counts too: editing a split after its match is
-    # confirmed recreates the parts as funds_movement, and the parent itself is excluded.
+    # A part of a split whose parent is the leg counts too, whatever its own kind: a part split
+    # before the match was confirmed stays standard, and the parent itself is excluded.
     def matched_flow(base, label:, leg:, counterpart:)
       legs = Transfer
         .joins(counterpart => { entry: :account })
         .where(accounts: { family_id: family.id })
         .where.not(accounts: { accountable_type: INVESTMENT_ACCOUNT_TYPES })
         .select(leg)
-      flows = base
-        .where(kind: "funds_movement")
+      labelled = base
         .where("transactions.investment_activity_label = ?", label)
         .where(entries: { account_id: family.accounts.where(accountable_type: INVESTMENT_ACCOUNT_TYPES).select(:id) })
 
-      flows.where(id: legs)
-        .or(flows.where(entries: { parent_entry_id: Entry.where(entryable_type: "Transaction", entryable_id: legs).select(:id) }))
+      labelled.where(kind: "funds_movement", id: legs)
+        .or(labelled.where(entries: { parent_entry_id: Entry.where(entryable_type: "Transaction", entryable_id: legs).select(:id) }))
+    end
+
+    def confirmed_transfer_leg_entries
+      confirmed = Transfer.confirmed
+      Entry.where(entryable_type: "Transaction", entryable_id: confirmed.select(:inflow_transaction_id))
+        .or(Entry.where(entryable_type: "Transaction", entryable_id: confirmed.select(:outflow_transaction_id)))
+        .select(:id)
     end
 end
