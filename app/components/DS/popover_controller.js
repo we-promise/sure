@@ -54,6 +54,10 @@ export default class extends Controller {
     this.element.addEventListener("keydown", this.handleKeydown);
     document.addEventListener("click", this.handleOutsideClick);
     document.addEventListener("turbo:load", this.handleTurboLoad);
+    this.contentTarget.addEventListener(
+      "turbo:submit-start",
+      this.markFrameStale,
+    );
   }
 
   removeEventListeners() {
@@ -61,7 +65,17 @@ export default class extends Controller {
     this.element.removeEventListener("keydown", this.handleKeydown);
     document.removeEventListener("click", this.handleOutsideClick);
     document.removeEventListener("turbo:load", this.handleTurboLoad);
+    this.contentTarget.removeEventListener(
+      "turbo:submit-start",
+      this.markFrameStale,
+    );
   }
+
+  // A form submitted from the panel may change what the lazy frame shows
+  // (e.g. the order of the applied tags), so the next open fetches it again.
+  markFrameStale = () => {
+    this.frameStale = true;
+  };
 
   handleTurboLoad = () => {
     if (!this.show) this.close();
@@ -97,13 +111,16 @@ export default class extends Controller {
     }
   };
 
-  // Lazy panels (frameSrc value) get their <turbo-frame> on first open only;
-  // connecting it with a src makes Turbo fetch it. Until then the panel is an
-  // empty slot, so a page with hundreds of popovers ships no frame markup
-  // for the ones never opened. Turbo marks the frame aria-busy while loading.
+  // Lazy panels (frameSrc value) get their <turbo-frame> on first open, and a
+  // new one on the next open after a form in the panel submitted; connecting
+  // it with a src makes Turbo fetch it. Until then the panel is an empty slot,
+  // so a page with hundreds of popovers ships no frame markup for the ones
+  // never opened. Turbo marks the frame aria-busy while loading.
   mountFrame() {
     if (!this.hasFrameTarget || !this.frameSrcValue) return;
-    if (this.frameTarget.childElementCount > 0) return;
+    if (this.frameTarget.childElementCount > 0 && !this.frameStale) return;
+
+    this.frameStale = false;
 
     const frame = document.createElement("turbo-frame");
     frame.id = this.frameIdValue;
