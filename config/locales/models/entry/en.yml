@@ -4,6 +4,10 @@ en:
     errors:
       models:
         entry:
+          # Deleting a vest's income or a tax on its own (Entry::VestPartDeletionError).
+          vest_part_deletion:
+            income: This transaction is a vest's income, which is deleted only with its vest. Delete the vest instead.
+            tax: This transaction is a tax on a vest. Remove its line on the vest's screen, or delete the vest.
           attributes:
             base:
               invalid_sell_quantity: cannot sell %{sell_qty} shares of %{ticker} because

@@ -7,7 +7,6 @@ en:
       success: Vest updated
     destroy:
       success: Vest deleted
-      part_transferred: The vest's income or a tax is linked as a transfer. Remove that transfer before you delete the vest.
     new:
       title: New vest
     show:
@@ -46,7 +45,6 @@ en:
       tax_amount_required: Each tax line needs an amount, in numbers
       tax_amount_negative: A tax amount cannot be negative
       tax_line_repeated: Each tax line can be saved only once
-      tax_transferred: A tax line you removed is linked as a transfer. Remove that transfer before you remove the line.
       withheld_exceeds_vested: Shares withheld must be fewer than the shares vested
       received_too_small: Too few shares reach the account to record
       price_too_small: The price per share is too small to record

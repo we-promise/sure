@@ -22,16 +22,9 @@ class Entry < ApplicationRecord
 
   # Raised when a vest's income or tax entry would be deleted on its own,
   # which would leave the vest's totals counting it. The vest is deleted, or
-  # the tax line removed, on the vest's own screen.
+  # the tax line removed, on the vest's own screen. The screens, the API, and
+  # the assistant all show its message.
   class VestPartDeletionError < StandardError; end
-
-  # What a user is told when a vest part is deleted on its own, by the part's
-  # role (vest_part_role). The API and the assistant send these as they are;
-  # the screens use the matching keys under account.entries.destroy.vest_part.
-  VEST_PART_DELETION_MESSAGES = {
-    "income" => "This transaction is a vest's income, which is deleted only with its vest. Delete the vest instead.",
-    "tax" => "This transaction is a tax on a vest. Remove its line on the vest's screen, or delete the vest."
-  }.freeze
 
   attr_accessor :unsplitting
 
@@ -770,8 +763,7 @@ class Entry < ApplicationRecord
   # Deletes this entry for a user. A split is refused like unsplit! while a part
   # is a leg of a confirmed transfer: deleting the parent takes the part and its
   # transfer with it and leaves the other leg behind as a standalone entry. A
-  # vest is refused the same way while one of its parts is a transfer leg, and
-  # a part on its own only through Trade::VestForm (vest_write).
+  # vest's income or tax is refused on its own (Trade::VestForm deletes one).
   # Syncs and imports that remove entries call destroy! directly.
   def destroy_unless_split_part_transferred!
     self.class.transaction do
@@ -780,11 +772,10 @@ class Entry < ApplicationRecord
       # The locks go transfers, transactions, then entries, as a transfer's
       # removal, a split, or a vest save takes them; a vest locks its parts too.
       if persisted?
-        self.class.lock_with_transfers!([ id, *(vest_parts.ids if trade? && entryable.vest?) ])
+        self.class.lock_with_transfers!([ id, *(vest_parts.ids if vest_trade?) ])
         reload
       end
-      raise VestPartDeletionError, VEST_PART_DELETION_MESSAGES.fetch(vest_part_role) if vest_entry_id? && !vest_write
-      refuse_while_vest_part_transferred! if vest_entry_id? || (trade? && entryable.vest?)
+      raise VestPartDeletionError, I18n.t("activerecord.errors.models.entry.vest_part_deletion.#{vest_part_role}") if vest_entry_id?
       next destroy! unless split_parent?
 
       with_split_lock do
@@ -805,7 +796,12 @@ class Entry < ApplicationRecord
   # any of them is opened. nil for an entry that is no part of a vest.
   def vest
     return vest_entry if vest_entry_id
-    self if trade? && entryable.vest?
+    self if vest_trade?
+  end
+
+  # The trade a vest records its shares with.
+  def vest_trade?
+    trade? && entryable.vest?
   end
 
   def split_child?
@@ -1067,7 +1063,7 @@ class Entry < ApplicationRecord
           # Update standard attributes
           if bulk_attributes.present?
             attrs = bulk_attributes.dup
-            vest_aggregate = entry.vest_entry_id? || (entry.trade? && entry.entryable.vest?)
+            vest_aggregate = entry.vest_entry_id? || entry.vest_trade?
             attrs.delete(:date) if entry.split_child? || vest_aggregate
             attrs.delete(:excluded) if vest_aggregate
             attrs.delete(:entryable_attributes) unless entry.transaction?
@@ -1183,18 +1179,6 @@ class Entry < ApplicationRecord
       raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
     end
 
-    # Deleting a vest deletes its income and taxes, and deleting a part deletes
-    # that part, with any transfer they are legs of. Transfers aren't matched
-    # to vest parts, but one recorded before that rule, or by a path that skips
-    # it, still counts.
-    def refuse_while_vest_part_transferred!
-      parts = vest_entry_id? ? self.class.where(id: id) : vest_parts
-      part_ids = parts.where(entryable_type: "Transaction").select(:entryable_id)
-      transferred = Transfer.confirmed.where(outflow_transaction_id: part_ids)
-        .or(Transfer.confirmed.where(inflow_transaction_id: part_ids)).exists?
-      raise SplitPartTransferredError, "Remove the transfer on a vest's income or tax before deleting it" if transferred
-    end
-
     def split_part_transaction_ids
       child_entries.where(entryable_type: "Transaction").select(:entryable_id)
     end
@@ -1220,7 +1204,7 @@ class Entry < ApplicationRecord
     # columns, which can be saved without the entry.
     def vest_written_together
       return if vest_write
-      return unless vest_entry_id_was.present? || (trade? && entryable.vest?)
+      return unless vest_entry_id_was.present? || vest_trade?
       return if (changed & VEST_ENTRY_ATTRIBUTES).none?
 
       errors.add(:base, new_record? ? :vest_recorded_on_its_screen : :vest_part_edited_with_vest)

@@ -289,24 +289,6 @@ class Api::V1::TradesControllerTest < ActionDispatch::IntegrationTest
     assert_nil JSON.parse(response.body)["units_withheld"]
   end
 
-  test "deleting a vest is refused while its income or a tax is a transfer leg" do
-    vest = create_api_vest
-    income = Trade::VestForm.parts_of(vest).first
-    outflow = accounts(:depository).entries.create!(name: "Pay", date: Date.current, amount: 1000, currency: "USD", entryable: Transaction.new)
-    Transfer.new(inflow_transaction: income.transaction, outflow_transaction: outflow.transaction, status: "confirmed").save!(validate: false)
-
-    assert_no_difference -> { Entry.count } do
-      delete "/api/v1/trades/#{vest.trade.id}", headers: api_headers(read_write_api_key)
-    end
-    assert_response :unprocessable_entity
-
-    Transfer.where(inflow_transaction_id: income.entryable_id).destroy_all
-    assert_difference -> { Entry.count }, -3 do
-      delete "/api/v1/trades/#{vest.trade.id}", headers: api_headers(read_write_api_key)
-    end
-    assert_response :ok
-  end
-
   test "an update carrying only a category_id changes nothing" do
     trade = Trade.find(create_buy_trade("CATNOOP"))
     reset_update_side_effects(trade)

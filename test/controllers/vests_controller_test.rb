@@ -121,20 +121,6 @@ class VestsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "a vest whose income or tax is part of a transfer is not deleted" do
-    vest = create_vest
-    income = Trade::VestForm.parts_of(vest).first
-    outflow = accounts(:depository).entries.create!(name: "Pay", date: Date.current, amount: 1000, currency: "USD", entryable: Transaction.new)
-    # Transfers aren't matched to vest parts any more; this one stands for one
-    # recorded before that rule.
-    Transfer.new(inflow_transaction: income.transaction, outflow_transaction: outflow.transaction, status: "confirmed").save!(validate: false)
-
-    assert_no_difference -> { @account.entries.count } do
-      delete vest_url(vest)
-    end
-    assert_equal I18n.t("vests.destroy.part_transferred"), flash[:alert]
-  end
-
   test "the vest screen keeps the paystub's notes and attachments on the vest's income" do
     vest = create_vest
     income = Trade::VestForm.parts_of(vest).first

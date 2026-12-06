@@ -368,9 +368,9 @@ class Trade::VestFormTest < ActiveSupport::TestCase
 
     assert_no_difference -> { Entry.count } do
       error = assert_raises(Entry::VestPartDeletionError) { income.destroy_unless_split_part_transferred! }
-      assert_equal Entry::VEST_PART_DELETION_MESSAGES["income"], error.message
+      assert_equal I18n.t("activerecord.errors.models.entry.vest_part_deletion.income"), error.message
       error = assert_raises(Entry::VestPartDeletionError) { federal.destroy_unless_split_part_transferred! }
-      assert_equal Entry::VEST_PART_DELETION_MESSAGES["tax"], error.message
+      assert_equal I18n.t("activerecord.errors.models.entry.vest_part_deletion.tax"), error.message
     end
   end
 
@@ -391,22 +391,6 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_equal form.entry.id, income.reload.vest_entry_id
   end
 
-  test "removing a tax line on the vest's form is refused while it is a transfer leg" do
-    form = vest_form(vested_qty: 100, units_withheld: 30, price: 10, tax_lines: [ { name: "Federal", amount: 200 }, { name: "State", amount: 100 } ])
-    form.save
-    federal, state = Trade::VestForm.parts_of(form.entry).last
-    inflow = accounts(:depository).entries.create!(name: "Refund", date: Date.current, amount: -100, currency: "USD", entryable: Transaction.new)
-    # Recorded past the transfer rules, as an older or raw-SQL path could.
-    Transfer.new(inflow_transaction: inflow.transaction, outflow_transaction: state.transaction, status: "confirmed").save!(validate: false)
-
-    reopened = Trade::VestForm.for(form.entry.reload)
-    reopened.assign_attributes(tax_lines: [ { id: federal.id, name: "Federal", amount: 300 } ])
-    assert_not reopened.save
-    assert_includes reopened.errors[:base], I18n.t("vests.form.tax_transferred")
-    assert Entry.exists?(state.id)
-    assert_equal 200, federal.reload.amount, "nothing saved"
-  end
-
   test "auto-matching leaves a vest's income out" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save
@@ -419,17 +403,20 @@ class Trade::VestFormTest < ActiveSupport::TestCase
     assert_not_includes @family.transfer_match_candidates.map(&:inflow_transaction_id), income.entryable_id
   end
 
-  test "deleting a vest is refused while its income or a tax is a transfer leg" do
+  # Transfer refuses a vest part as a leg, so only raw SQL makes one. Deleting
+  # the vest then goes ahead as deleting any transfer leg does.
+  test "deleting a vest takes a transfer on its income with it and keeps the other leg" do
     form = vest_form(vested_qty: 100, units_withheld: 30, price: 10)
     form.save
     income = Trade::VestForm.parts_of(form.entry).first
     outflow = accounts(:depository).entries.create!(name: "Pay", date: Date.current, amount: 1000, currency: "USD", entryable: Transaction.new)
-    # Recorded past the transfer rules, as an older or raw-SQL path could.
     Transfer.new(inflow_transaction: income.transaction, outflow_transaction: outflow.transaction, status: "confirmed").save!(validate: false)
 
-    assert_no_difference -> { Entry.count } do
-      assert_raises(Entry::SplitPartTransferredError) { form.entry.destroy_unless_split_part_transferred! }
+    assert_difference -> { Entry.count }, -3 do
+      form.entry.destroy_unless_split_part_transferred!
     end
+    assert_nil Transfer.find_by(outflow_transaction_id: outflow.entryable_id)
+    assert Entry.exists?(outflow.id)
   end
 
   test "a vest's income or tax isn't deleted on its own, whatever the path" do
