@@ -1051,6 +1051,68 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  test "a rebuilt shifted schedule excludes entries retained only by the first proposed day" do
+    travel_to Date.new(2026, 7, 18) do
+      account = accounts(:depository)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Rebuilt finite cadence", amount: 100, currency: "USD",
+        manual: false, status: "active", bill_type: "installment",
+        expected_day_of_month: 15, anchor_date: Date.new(2026, 4, 15),
+        end_mode: "after_count", end_after_count: 3,
+        last_occurrence_date: Date.new(2026, 4, 15),
+        next_expected_date: Date.new(2026, 5, 15), occurrence_count: 1
+      )
+      [
+        [ Date.new(2026, 4, 19), 105 ],
+        [ Date.new(2026, 5, 15), 100 ],
+        [ Date.new(2026, 6, 15), 100 ],
+        [ Date.new(2026, 7, 17), 100 ],
+        [ Date.new(2026, 7, 18), 100 ]
+      ].each do |date, amount|
+        account.entries.create!(
+          name: recurring.name, date: date, amount: amount, currency: "USD", entryable: Transaction.new
+        )
+      end
+
+      2.times { @identifier.identify_recurring_patterns }
+
+      recurring.reload
+      assert_equal 3, recurring.occurrence_count
+      assert_equal Date.new(2026, 6, 15), recurring.last_occurrence_date
+      assert_equal 15, recurring.expected_day_of_month
+      assert_equal 100, recurring.expected_amount_min
+      assert_equal 100, recurring.expected_amount_max
+      assert_equal 100, recurring.expected_amount_avg
+    end
+  end
+
+  test "a rebuilt shifted schedule with no matching entries leaves recorded history unchanged" do
+    travel_to Date.new(2026, 7, 18) do
+      account = accounts(:depository)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Empty rebuilt cadence", amount: 100, currency: "USD",
+        manual: false, status: "active", bill_type: "installment",
+        expected_day_of_month: 15, anchor_date: Date.new(2026, 4, 15),
+        end_mode: "on_date", end_on: Date.new(2026, 6, 18),
+        last_occurrence_date: Date.new(2026, 5, 15),
+        next_expected_date: Date.new(2026, 6, 15), occurrence_count: 2
+      )
+      [ Date.new(2026, 6, 19), Date.new(2026, 7, 17), Date.new(2026, 7, 17) ].each do |date|
+        account.entries.create!(
+          name: recurring.name, date: date, amount: 100, currency: "USD", entryable: Transaction.new
+        )
+      end
+
+      @identifier.identify_recurring_patterns
+
+      recurring.reload
+      assert_equal 2, recurring.occurrence_count
+      assert_equal Date.new(2026, 5, 15), recurring.last_occurrence_date
+      assert_equal Date.new(2026, 6, 15), recurring.next_expected_date
+      assert_equal 15, recurring.expected_day_of_month
+    end
+  end
+
   # A weekly cadence lands on a weekday, not near one day of the month, so the
   # variance refresh must keep every weekly payment instead of only the ones
   # that happen to sit within two days of expected_day_of_month.

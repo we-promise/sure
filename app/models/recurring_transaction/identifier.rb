@@ -385,9 +385,16 @@ class RecurringTransaction
         end
         return if entries.empty?
 
-        amounts = entries.map(&:amount)
         expected_day = calculate_expected_day(entries.map { |entry| entry.date.day })
-        shifted_schedule = shifted_monthly_schedule(schedule, expected_day) if shifted_schedule
+        if shifted_schedule
+          shifted_schedule = shifted_monthly_schedule(schedule, expected_day)
+          # Rebuilding the cadence can invalidate entries retained by the first pass.
+          entries = entries.select { |entry|
+            schedule.matches_day?(entry.date) || shifted_schedule.matches_day?(entry.date)
+          }
+          return if entries.empty?
+        end
+        amounts = entries.map(&:amount)
         history = reconciled_occurrence_history(recurring, entries, shifted_schedule: shifted_schedule)
         claimed_series_ids << recurring.id
         # A detected day shift lands before the date math, so the persisted
