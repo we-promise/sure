@@ -49,7 +49,7 @@ class Ai::Conversation
     check_answer(response)
     response
   rescue Ai::Error::Cancelled
-    fail_turn(@timed_out ? :timed_out : :stopped)
+    nil
   rescue Ai::Error::Base => error
     capture_failure(error)
     fail_turn(ERROR_MESSAGES.find { |klass, _| error.is_a?(klass) }&.last || :default)

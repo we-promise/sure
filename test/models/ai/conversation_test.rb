@@ -270,6 +270,24 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_nil @chat.reply_error
   end
 
+  test "a message sent as a stopped turn lets go of the chat isn't blocked by that Stop" do
+    stub_replies "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end", interval: 0.1
+    sender = Thread.new do
+      Rails.application.executor.wrap do
+        Timeout.timeout(10) { sleep 0.02 until Message.exists?(chat_id: @chat.id, role: "assistant") }
+        Chat.find(@chat.id).stop!
+        Timeout.timeout(10) { sleep 0.01 while Chat.find(@chat.id).running? }
+        Chat.find(@chat.id).ask_assistant_later("And my debts?")
+      end
+    end
+
+    Ai::Conversation.new(@chat).respond
+    sender.join
+
+    assert_nil @chat.reload.reply_error
+    assert @chat.unanswered?, "the new message's job answers it"
+  end
+
   test "a new message after a Stop that found nothing running is answered" do
     stub_replies "Hello."
     Ai::Conversation.new(@chat).respond

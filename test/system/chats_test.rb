@@ -190,7 +190,7 @@ class ChatsTest < ApplicationSystemTestCase
     end
   end
 
-  test "a message sent during a reply waits as a bubble, and Take back and Stop return it to the box" do
+  test "a message sent during a reply waits as a bubble, and Take back and Stop return it to the box, after any draft" do
     use_ai_routes(chat: %w[gpu/qwen3-8b])
     chat = @user.chats.create!(title: "Net worth")
     @user.update!(ai_enabled: true, last_viewed_chat: chat)
@@ -210,9 +210,10 @@ class ChatsTest < ApplicationSystemTestCase
     visit root_url
     within "#chat-container" do
       assert_text "And my income?"
+      find("textarea").fill_in with: "A draft"
       click_on I18n.t("chats.status.stop")
       assert_no_text I18n.t("chats.status.queued")
-      assert_equal "And my income?", find("textarea").value
+      assert_equal "A draft\n\nAnd my income?", find("textarea").value
     end
     assert chat.reload.cancelled?
   end
