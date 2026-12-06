@@ -181,6 +181,31 @@ class Provider::BunqTest < ActiveSupport::TestCase
     end
   end
 
+  # The importer books a payment on its family-local date, which can be the day after
+  # its UTC date. Stopping on the UTC day would leave the boundary page unread.
+  test "reads the page that still holds a payment booked on the start date locally" do
+    @item.update!(session_token: "session-token", bunq_user_id: "18221791")
+
+    stub_bunq(
+      "user/18221791/monetary-account/1/payment" => [
+        response(
+          payment(id: 2, created: "2026-11-01 20:00:00.000000"),
+          "Pagination" => { "older_id" => 2 }
+        ),
+        response(
+          payment(id: 1, created: "2026-10-01 20:00:00.000000"),
+          "Pagination" => { "older_id" => nil }
+        )
+      ]
+    ) do
+      payments = Provider::Bunq.new(@item).list_payments("1", since: Date.new(2026, 11, 2))
+
+      assert_equal [ 2, 1 ], payments.map { |p| p["id"] }
+    end
+
+    assert_equal 2, @calls.size, "a payment created on the previous UTC day can book on the start date"
+  end
+
   test "retries a rate-limited request with the backoff bunq asked for" do
     @item.update!(session_token: "session-token", bunq_user_id: "18221791")
 

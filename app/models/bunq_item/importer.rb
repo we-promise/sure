@@ -43,7 +43,8 @@ class BunqItem::Importer
 
     # A fetch that failed leaves a hole the next sync would step over: the watermark
     # moves to now, and the next window starts a week before it. Asking for a full
-    # resync re-reads the whole chosen range instead.
+    # resync re-reads the whole chosen range instead. Truncation is deliberately not
+    # in here: the same range fails the same way, so a resync would loop forever.
     request_full_resync! if fetch_failures.any?
 
     import_result
@@ -60,13 +61,13 @@ class BunqItem::Importer
       @stats ||= {}
     end
 
-    # The booking date of a payment as bunq reported it.
+    # The date a payment books on, in the family's timezone: the same date the
+    # processor imports it under. Reading it as a UTC date drops a payment created
+    # late in the day at a start-date boundary, because the processor books it on
+    # the next local day.
     def payment_date_of(payment)
       data = sdk_object_to_hash(payment)
-      created = data[:created] || data["created"]
-      Time.zone.parse(created.to_s)&.to_date
-    rescue ArgumentError, TypeError
-      nil
+      parse_date(data[:created] || data["created"], family: bunq_item.family)
     end
 
     def persist_stats!
@@ -161,6 +162,14 @@ class BunqItem::Importer
         # for an update. Swallowing them here reported a healthy connection whose
         # payments never arrive.
         raise
+      rescue Provider::Bunq::HistoryTruncatedError => e
+        # Not a hole a resync can step over: the range holds more payments than one
+        # import can page through, and a full resync re-reads that same range and
+        # fails identically. The sync reports it so the person can choose a shorter
+        # range instead of the importer re-queueing full syncs forever.
+        Rails.logger.warn "BunqItem::Importer - Payment history too large: #{e.message}"
+        truncated_account_ids << bunq_account.id
+        register_error(e, context: "transactions_truncated", account_id: bunq_account.id)
       rescue => e
         Rails.logger.warn "BunqItem::Importer - Failed to fetch transactions: #{e.message}"
         fetch_failures << { account_id: bunq_account.id, message: e.message }
@@ -205,7 +214,7 @@ class BunqItem::Importer
     # so the sync's health can carry them instead of swallowing them.
     def import_result
       {
-        success: fetch_failures.empty? && stats.fetch("accounts_skipped", 0).zero?,
+        success: fetch_failures.empty? && truncated_account_ids.empty? && stats.fetch("accounts_skipped", 0).zero?,
         errors: Array(stats["errors"]).map { |entry| { message: entry[:message], category: "import_error" } },
         fetch_failures: fetch_failures
       }
@@ -213,6 +222,12 @@ class BunqItem::Importer
 
     def fetch_failures
       @fetch_failures ||= []
+    end
+
+    # Accounts whose window is too large to read, reported as failures but kept out
+    # of fetch_failures: re-reading them repeats the same truncated request.
+    def truncated_account_ids
+      @truncated_account_ids ||= []
     end
 
     def request_full_resync!
