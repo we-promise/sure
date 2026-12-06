@@ -24,6 +24,7 @@ class ImportmapPreloadTest < ActionDispatch::IntegrationTest
       @hotwired/stimulus-loading
       controllers
       controllers/application
+      controllers/confirm_dialog_controller
       controllers/DS/dialog_controller
       controllers/DS/menu_controller
       controllers/DS/popover_controller
