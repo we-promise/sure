@@ -612,6 +612,7 @@ class SyncService with ChangeNotifier {
         failedCount:
             (deleteResult.failedCount ?? 0) + (uploadResult.failedCount ?? 0),
         error: _syncError,
+        accountsRefreshed: accountsResult.success,
       );
     } catch (e, stackTrace) {
       _log.error('SyncService', 'Full sync failed with ${e.runtimeType}');
@@ -651,10 +652,15 @@ class SyncResult {
   final int? failedCount;
   final String? error;
 
+  /// For a full sync: whether the account cache was rewritten from the
+  /// server, which can happen even when an earlier step failed.
+  final bool accountsRefreshed;
+
   SyncResult({
     required this.success,
     this.syncedCount,
     this.failedCount,
     this.error,
+    this.accountsRefreshed = false,
   });
 }
