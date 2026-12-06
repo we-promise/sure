@@ -5,6 +5,7 @@
 # - the route, with failover only before the first chunk, since nothing shown can be taken back;
 # - the turn's bounds: Ai::LegacyEnvConfig.chat_tool_rounds rounds of tools, then an answer
 #   without them, and chat_turn_seconds, after which the turn is cancelled and says so;
+# - a Stop (Chat#stop!), which cancels the turn the same way and says so too;
 # - what the person sees: streamed text at most every BROADCAST_INTERVAL, and `reply_error` when
 #   the turn fails or ends without an answer.
 #
@@ -48,7 +49,7 @@ class Ai::Conversation
     check_answer(response)
     response
   rescue Ai::Error::Cancelled
-    fail_turn(:timed_out) if @timed_out
+    fail_turn(@timed_out ? :timed_out : :stopped)
   rescue Ai::Error::Base => error
     capture_failure(error)
     fail_turn(ERROR_MESSAGES.find { |klass, _| error.is_a?(klass) }&.last || :default)

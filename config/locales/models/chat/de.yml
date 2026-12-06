@@ -9,5 +9,6 @@ de:
       unavailable: Der Assistent ist gerade nicht verfügbar. Wende dich an deine Administration.
       misconfigured: Der KI-Anbieter ist nicht richtig eingerichtet. Wende dich an deine Administration.
       timed_out: Der Assistent hat zu lange für die Antwort gebraucht. Versuch es noch einmal.
+      stopped: Du hast diese Antwort angehalten.
       rate_limited: Der KI-Anbieter drosselt gerade die Anfragen. Versuch es in ein paar Minuten noch einmal.
       temporarily_unavailable: Der KI-Anbieter ist vorübergehend nicht erreichbar. Versuch es in ein paar Minuten noch einmal.

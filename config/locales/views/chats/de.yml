@@ -34,6 +34,9 @@ de:
       notice: Chat gelöscht
     status:
       retry: Erneut versuchen
+      stop: Anhalten
+      queued: Wartet auf das Senden
+      withdraw: Zurücknehmen
     index:
       chats: Chats
       new_chat: Neuer Chat
