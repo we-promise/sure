@@ -664,6 +664,20 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_no_match I18n.t("rules.apply_all.ai_cost_title"), response.body
   end
 
+  test "confirm warns about an AI action in an active rule above, which runs first" do
+    family = @user.family
+    family.rules.destroy_all
+    above = family.rules.create!(name: "Above", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "auto_detect_merchants") ])
+    rule = family.rules.create!(name: "Applied", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    assert_equal [ above ], rule.active_rules_above.to_a
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
   test "confirm doesn't warn about an AI action that will run" do
     rule = rules(:one)
     rule.actions.create!(action_type: "auto_categorize")

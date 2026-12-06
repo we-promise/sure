@@ -69,7 +69,7 @@ class RulesController < ApplicationController
 
   def confirm
     @active_rules_above_count = @rule.active_rules_above.count
-    @unavailable_ai = unavailable_ai_actions([ @rule ])
+    @unavailable_ai = unavailable_ai_actions(@rule.active_rules_above.to_a + [ @rule ])
     @quote_ai_cost = quote_ai_cost?([ @rule ], @unavailable_ai)
     @selected_model, @estimated_cost = auto_categorize_estimate(@rule) if @quote_ai_cost
   end
