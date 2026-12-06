@@ -41,6 +41,9 @@ class Trade < ApplicationRecord
   # same ownership-preserving rule.
   TRANSFER_LABEL = "Transfer".freeze
 
+  # The activity badge's "None" sends an empty string.
+  normalizes :investment_activity_label, with: ->(label) { label.presence }
+
   validates :qty, presence: true
   # Shares a stock plan kept back at a vest for its taxes. They never reach
   # the account, so they are not in qty; only a vest has them.

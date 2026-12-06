@@ -3,10 +3,7 @@ nb:
   settings:
     ai_prompts:
       prompt_field:
-        provider_label: "Leverandør"
-        prompt_label: "Instruks"
         provider_openai: "OpenAI"
-        provider_anthropic: "Anthropic"
         reset: "Tilbakestill til standard"
         reset_confirm_title: "Tilbakestille til standardinstruksen?"
         reset_confirm_body: "Dette forkaster den egendefinerte instruksen din og gjenoppretter de innebygde standardinstruksjonene."
