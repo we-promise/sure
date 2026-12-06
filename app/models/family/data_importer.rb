@@ -1036,6 +1036,9 @@ class Family::DataImporter
           merchant_id: new_merchant_id,
           kind: data["kind"] || "standard"
         )
+        # A label is restored on a new entry only, so a re-import keeps one
+        # the user has changed since.
+        transaction.investment_activity_label = data["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS) if created
         # Source-system metadata, such as the ID that lets a later import from
         # that system recognise the transaction, kept out of external_id so
         # provider sync can still claim the entry.
@@ -1108,7 +1111,8 @@ class Family::DataImporter
           excluded: boolean_import_value(row, "excluded", default: false),
           tag_ids: mapped_tag_ids(row["tag_ids"], record_type: "Transaction"),
           tag_ids_provided: row.key?("tag_ids"),
-          kind: row["kind"]
+          kind: row["kind"],
+          investment_activity_label: row["investment_activity_label"].presence_in(Transaction::ACTIVITY_LABELS)
         }
       end
     end
@@ -1129,7 +1133,10 @@ class Family::DataImporter
         transaction = child_entry.entryable
         transaction.update!(
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
-          kind: row[:kind].presence || transaction.kind
+          kind: row[:kind].presence || transaction.kind,
+          # split! creates the lines here, so this never overwrites a label the
+          # user changed. A line without one keeps any label split! gave it.
+          investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?
 
@@ -1252,6 +1259,8 @@ class Family::DataImporter
           price: data["price"].to_d,
           currency: data["currency"] || account.currency
         )
+        # As for a transaction, the label is restored on a new trade only.
+        trade.investment_activity_label = data["investment_activity_label"].presence_in(Trade::ACTIVITY_LABELS) if created
 
         entry ||= Entry.new(entryable: trade)
         entry.assign_attributes(
