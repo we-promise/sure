@@ -214,7 +214,7 @@ class Provider::FamilyGenerator < Rails::Generators::NamedBase
       say "Family model already includes #{connectable_module}", :skip
     elsif (updated = self.class.include_in_family(content, connectable_module))
       write_file(family_model_path, updated)
-      say "Added #{connectable_module} to Family model", :green
+      say "Added #{connectable_module} to Family model", :green unless options[:pretend]
     else
       say "Could not find class declaration in Family model, please add manually: include #{connectable_module}", :yellow
     end

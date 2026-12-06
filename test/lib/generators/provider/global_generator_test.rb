@@ -69,7 +69,7 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
   # model's belongs_to :family does not add.
   test "the generator gives Family the connection's has_many, once" do
     Dir.mktmpdir do |dir|
-      run_generator(dir)
+      assert_includes run_generator(dir), "Added AcmeglobalConnectable to Family model"
       family = generated(dir, "app/models/family.rb")
 
       assert_equal Rails.root.join("app/models/family.rb").read.sub("class Family < ApplicationRecord\n", "\\0  include AcmeglobalConnectable\n"), family
@@ -97,6 +97,16 @@ class Provider::GlobalGeneratorTest < ActiveSupport::TestCase
 
       assert_equal Rails.root.join("app/models/family.rb").read, generated(dir, "app/models/family.rb")
       assert_not File.exist?(File.join(dir, "app/models/family/acmeglobal_connectable.rb"))
+    end
+  end
+
+  test "--pretend leaves Family unchanged and says it would modify it" do
+    Dir.mktmpdir do |dir|
+      output = run_generator(dir, "--pretend")
+
+      assert_equal Rails.root.join("app/models/family.rb").read, generated(dir, "app/models/family.rb")
+      assert_not_includes output, "Added AcmeglobalConnectable to Family model"
+      assert_match %r{Would modify: \S*app/models/family\.rb}, output
     end
   end
 

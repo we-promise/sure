@@ -786,10 +786,26 @@ class Provider::FamilyGeneratorTest < ActiveSupport::TestCase
       FileUtils.mkdir_p(File.join(dir, "app/models"))
       File.write(File.join(dir, path), Rails.root.join(path).read)
 
-      2.times { Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model } } }
+      outputs = 2.times.map { Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ]).update_family_model }.first } }
+
+      assert_includes outputs.first, "Added GocardlessConnectable to Family model"
 
       assert_equal Rails.root.join(path).read.sub("class Family < ApplicationRecord\n", "\\0  include GocardlessConnectable\n"),
                    File.read(File.join(dir, path))
+    end
+  end
+
+  test "--pretend leaves Family unchanged and says it would modify it" do
+    Dir.mktmpdir do |dir|
+      path = "app/models/family.rb"
+      FileUtils.mkdir_p(File.join(dir, "app/models"))
+      File.write(File.join(dir, path), Rails.root.join(path).read)
+
+      output = Dir.chdir(dir) { capture_io { Provider::FamilyGenerator.new([ "gocardless" ], [ "--pretend" ]).update_family_model }.first }
+
+      assert_equal Rails.root.join(path).read, File.read(File.join(dir, path))
+      assert_not_includes output, "Added GocardlessConnectable to Family model"
+      assert_includes output, "Would modify: app/models/family.rb"
     end
   end
 
