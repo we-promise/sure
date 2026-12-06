@@ -11,7 +11,7 @@ class ImportmapPreloadTest < ActionDispatch::IntegrationTest
     assert_not_nil importmap_el
     imports = JSON.parse(importmap_el.text).fetch("imports")
 
-    assert_operator preloads.size, :<=, 25,
+    assert_operator preloads.size, :<=, 30,
       "Expected bounded modulepreload count, got #{preloads.size}: #{preloads.inspect}"
 
     # Every static import on the boot path (application -> controllers ->
@@ -24,13 +24,24 @@ class ImportmapPreloadTest < ActionDispatch::IntegrationTest
       @hotwired/stimulus-loading
       controllers
       controllers/application
+      controllers/hw_combobox_controller
+      controllers/auto_submit_form_controller
+      controllers/category_suggestion_controller
       controllers/confirm_dialog_controller
       controllers/money_field_controller
+      services/currencies_service
+      utils/evaluate_amount_expression
+      utils/parse_amount_paste
+      utils/parse_locale_float
       controllers/DS/dialog_controller
       controllers/DS/menu_controller
       controllers/DS/popover_controller
       controllers/DS/tabs_controller
       controllers/DS/tooltip_controller
+      @floating-ui/dom
+      @floating-ui/core
+      @floating-ui/utils
+      @floating-ui/utils/dom
       utils/dialog_click_outside
       utils/replace_url
     ].each do |key|

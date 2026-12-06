@@ -307,7 +307,10 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     account = accounts(:depository)
     visit account_url(account, tab: "activity")
     assert_no_selector "[data-controller~='money-field']"
-    assert page.evaluate_script("window.Stimulus.router.modulesByIdentifier.has('money-field')")
+    %w[money-field auto-submit-form category-suggestion].each do |identifier|
+      assert page.evaluate_script("Boolean(window.Stimulus?.router?.modulesByIdentifier?.has(#{identifier.to_json}))"),
+        "Expected #{identifier} to be eagerly registered at boot"
+    end
 
     within "[data-testid='activity-menu']" do
       click_on "New"

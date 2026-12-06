@@ -1,8 +1,10 @@
-// Eagerly register Design System interactive primitives, the global confirm
-// dialog (looked up synchronously by Turbo.config.forms.confirm), and
-// money-field (installs a formdata normalizer so comma decimals never submit
-// raw before a lazy import resolves). All other controllers load lazily from
-// the importmap as they enter the DOM.
+// Eagerly register Design System interactive primitives and boot-critical
+// controllers whose listeners must be attached before the first user action:
+// - confirm-dialog: looked up synchronously by Turbo.config.forms.confirm
+// - auto-submit-form: persists immediate toggle/change edits across the app
+// - money-field & category-suggestion: formdata normalizers that must run
+//   before a user submits a form on a cold or high-latency connection
+// All other controllers load lazily from the importmap as they enter the DOM.
 
 import { lazyLoadControllersFrom } from "@hotwired/stimulus-loading";
 import DialogController from "controllers/DS/dialog_controller";
@@ -11,6 +13,8 @@ import PopoverController from "controllers/DS/popover_controller";
 import TabsController from "controllers/DS/tabs_controller";
 import TooltipController from "controllers/DS/tooltip_controller";
 import { application } from "controllers/application";
+import AutoSubmitFormController from "controllers/auto_submit_form_controller";
+import CategorySuggestionController from "controllers/category_suggestion_controller";
 import ConfirmDialogController from "controllers/confirm_dialog_controller";
 import MoneyFieldController from "controllers/money_field_controller";
 
@@ -19,6 +23,8 @@ application.register("DS--menu", MenuController);
 application.register("DS--popover", PopoverController);
 application.register("DS--tabs", TabsController);
 application.register("DS--tooltip", TooltipController);
+application.register("auto-submit-form", AutoSubmitFormController);
+application.register("category-suggestion", CategorySuggestionController);
 application.register("confirm-dialog", ConfirmDialogController);
 application.register("money-field", MoneyFieldController);
 

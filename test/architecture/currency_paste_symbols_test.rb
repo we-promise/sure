@@ -3,9 +3,9 @@
 require "test_helper"
 
 class CurrencyPasteSymbolsTest < ActiveSupport::TestCase
-  PARSER_PATH = Rails.root.join("app/javascript/utils/parse_amount_paste.js")
+  PARSER_PATH = Rails.root.join("app/javascript/utils/parse_amount_paste.mjs")
 
-  # parse_amount_paste.js hardcodes the letter-free currency symbols from
+  # parse_amount_paste.mjs hardcodes the letter-free currency symbols from
   # config/currencies.yml, so a symbol added or changed there must be mirrored
   # in CURRENCY_SYMBOL or pasted amounts carrying it stop being parsed.
   test "paste parser symbols match the letter-free symbols in currencies.yml" do
@@ -13,7 +13,7 @@ class CurrencyPasteSymbolsTest < ActiveSupport::TestCase
     actual = parser_symbols
 
     assert_equal expected.sort, actual.sort, <<~MESSAGE
-      CURRENCY_SYMBOL in app/javascript/utils/parse_amount_paste.js is out of sync with config/currencies.yml.
+      CURRENCY_SYMBOL in app/javascript/utils/parse_amount_paste.mjs is out of sync with config/currencies.yml.
 
       Missing from the parser: #{(expected - actual).join(" ")}
       Not in currencies.yml: #{(actual - expected).join(" ")}

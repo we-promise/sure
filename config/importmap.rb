@@ -9,8 +9,14 @@ pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
 # preload: true pins are not overwritten by directory-level preload: false).
 pin "controllers", to: "controllers/index.mjs", preload: true
 pin "controllers/application", to: "controllers/application.mjs", preload: true
+pin "controllers/auto_submit_form_controller", to: "controllers/auto_submit_form_controller.mjs", preload: true
+pin "controllers/category_suggestion_controller", to: "controllers/category_suggestion_controller.mjs", preload: true
 pin "controllers/confirm_dialog_controller", to: "controllers/confirm_dialog_controller.mjs", preload: true
 pin "controllers/money_field_controller", to: "controllers/money_field_controller.mjs", preload: true
+pin "services/currencies_service", to: "services/currencies_service.mjs", preload: true
+pin "utils/evaluate_amount_expression", to: "utils/evaluate_amount_expression.mjs", preload: true
+pin "utils/parse_amount_paste", to: "utils/parse_amount_paste.mjs", preload: true
+pin "utils/parse_locale_float", to: "utils/parse_locale_float.mjs", preload: true
 pin_all_from "app/javascript/controllers", under: "controllers", preload: false
 pin_all_from "app/components", under: "controllers", to: "", preload: false
 # Intentional last-wins override for Design System primitives eagerly registered
