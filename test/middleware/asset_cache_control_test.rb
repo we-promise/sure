@@ -103,6 +103,24 @@ class AssetCacheControlTest < ActiveSupport::TestCase
     end
   end
 
+  test "a response outside /assets skips path parsing" do
+    app = ->(_env) { [ 200, { "cache-control" => "no-store" }, [ "ok" ] ] }
+    Rack::Utils.expects(:unescape_path).never
+
+    _status, headers, _body = AssetCacheControl.new(app).call(Rack::MockRequest.env_for("/accounts"))
+
+    assert_equal [ "no-store" ], cache_control_values(headers)
+  end
+
+  # The header is only an optional upgrade, so a raw path that reaches /assets
+  # only once unescaped keeps the public file server's caching.
+  test "an encoded /assets prefix keeps the public file server's caching" do
+    status, headers, _body = serve("/%61ssets/application-c1203551.js", file_headers: { "Cache-Control" => "public, max-age=3600" })
+
+    assert_equal 200, status
+    assert_equal [ "public, max-age=3600" ], cache_control_values(headers)
+  end
+
   test "a missing asset is not cached" do
     status, headers, _body = serve("/assets/missing-00000000.js")
 

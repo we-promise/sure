@@ -35,8 +35,12 @@ class AssetCacheControl
 
   private
     # Static finds the file from the unescaped, cleaned path and then restores
-    # PATH_INFO, so /assets/%2e%2e/... is served from outside /assets.
+    # PATH_INFO, so /assets/%2e%2e/... is served from outside /assets. A raw
+    # path outside /assets is skipped unparsed: the header is only an optional
+    # upgrade, so missing one that unescapes into /assets costs nothing.
     def digest_stamped_asset?(path_info)
+      return false unless path_info.start_with?(PREFIX)
+
       path = Rack::Utils.unescape_path(path_info)
       return false unless Rack::Utils.valid_path?(path)
 
