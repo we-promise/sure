@@ -208,6 +208,8 @@ uk:
         on_track_html: За поточного темпу ви досягнете цієї цілі приблизно <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: Графік прогнозу для %{name}
         today_marker: Сьогодні
+        target_label: "Ціль · %{amount}"
+        shortfall_label: "Не вистачає %{amount}"
         tooltip_projected: 'Прогноз: %{amount}'
         tooltip_saved: 'Накопичено: %{amount}'
         tooltip_target_relation: '%{percent}% від цілі %{target}'

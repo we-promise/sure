@@ -330,6 +330,8 @@ ru:
         on_track_html: При текущем темпе вы достигнете цели около <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: График прогноза для %{name}
         today_marker: Сегодня
+        target_label: "Цель · %{amount}"
+        shortfall_label: "Не хватает %{amount}"
         tooltip_projected: 'Прогноз: %{amount}'
         tooltip_saved: 'Накоплено: %{amount}'
         tooltip_target_relation: '%{percent}% от цели %{target}'

@@ -41,6 +41,60 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
     end
   end
 
+  test "target and shortfall labels use the user's locale" do
+    @user.update!(locale: "de")
+    travel_to TODAY do
+      visit_goal(target: 10_000, saved: 3_000, pace: 200)
+
+      data = JSON.parse(page.evaluate_script(<<~JS))
+        document.querySelector("[data-controller='goal-projection-chart']")
+          .dataset.goalProjectionChartDataValue
+      JS
+      labels = chart_texts.map { |text| text["text"] }
+
+      assert_includes labels, I18n.t("goals.show.projection.target_label", amount: data["target_amount_label"], locale: :de)
+      assert_includes labels, I18n.t("goals.show.projection.shortfall_label", amount: data["projection_shortfall_label"], locale: :de)
+      assert labels.none? { |text| text.start_with?("Target") || text.end_with?(" short") }
+    end
+  end
+
+  test "chart colors follow theme tokens without redrawing" do
+    travel_to TODAY do
+      visit_goal(target: 10_000)
+
+      result = page.evaluate_script(<<~JS)
+        (() => {
+          const root = document.querySelector("[data-controller='goal-projection-chart']");
+          const svg = root.querySelector("svg");
+          const target = Array.from(svg.querySelectorAll("text")).find((text) => text.textContent.startsWith("Target"));
+          const today = Array.from(svg.querySelectorAll("text")).find((text) => text.textContent === "Today");
+          const gridline = Array.from(svg.querySelectorAll("line"))
+            .find((line) => line.getAttribute("y1") === line.getAttribute("y2") && !line.getAttribute("stroke-dasharray"));
+          document.documentElement.setAttribute("data-theme", "light");
+          const lightColors = [getComputedStyle(target).fill, getComputedStyle(today).fill, getComputedStyle(gridline).stroke];
+          window.__themeChangeSvg = svg;
+          document.documentElement.setAttribute("data-theme", "dark");
+          return {
+            tokens: [target.getAttribute("fill"), today.getAttribute("fill"), gridline.getAttribute("stroke")],
+            lightColors,
+            darkColors: [getComputedStyle(target).fill, getComputedStyle(today).fill, getComputedStyle(gridline).stroke]
+          };
+        })()
+      JS
+      # A separate script: MutationObserver callbacks for the theme change run
+      # only once the script that made it has finished.
+      same_svg = page.evaluate_script(<<~JS)
+        document.querySelector("[data-controller='goal-projection-chart'] svg") === window.__themeChangeSvg
+      JS
+
+      assert same_svg, "theme changes should not rebuild the chart"
+      assert_equal [ "var(--utility-text-primary)", "var(--utility-text-secondary)", "var(--utility-border-subdued)" ], result["tokens"]
+      result["lightColors"].zip(result["darkColors"]).each do |light, dark|
+        refute_equal light, dark, "chart colors should follow the active theme"
+      end
+    end
+  end
+
   test "the target label is painted above the plot lines and under the dots" do
     travel_to TODAY do
       visit_goal(target: 10_000, saved: 3_000, pace: 330)

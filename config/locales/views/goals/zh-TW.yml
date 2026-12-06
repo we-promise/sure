@@ -162,6 +162,8 @@ zh-TW:
         on_track_html: 以您目前的速度，大約會在 <strong class="text-primary whitespace-nowrap">%{date}</strong> 達成這個目標。
         aria_label: '%{name} 的預測圖表'
         today_marker: 今天
+        target_label: "目標 · %{amount}"
+        shortfall_label: "還差 %{amount}"
         tooltip_projected: 預測：%{amount}
         tooltip_saved: 已存：%{amount}
         tooltip_target_relation: 佔 %{target} 目標的 %{percent}%

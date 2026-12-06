@@ -211,6 +211,8 @@ pt-BR:
         on_track_html: No ritmo atual, você vai atingir esta meta por volta de <strong class="text-primary whitespace-nowrap">%{date}</strong>.
         aria_label: Gráfico de projeção de %{name}
         today_marker: Hoje
+        target_label: "Meta · %{amount}"
+        shortfall_label: "Faltam %{amount}"
         tooltip_projected: "Projetado: %{amount}"
         tooltip_saved: "Guardado: %{amount}"
         tooltip_target_relation: "%{percent}% do objetivo de %{target}"

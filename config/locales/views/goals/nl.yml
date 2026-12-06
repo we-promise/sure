@@ -200,6 +200,8 @@ nl:
         on_track_html: "In uw huidige tempo bereikt u dit doel rond <strong class=\"text-primary whitespace-nowrap\">%{date}</strong>."
         aria_label: "Prognosegrafiek voor %{name}"
         today_marker: "Vandaag"
+        target_label: "Doel · %{amount}"
+        shortfall_label: "Nog %{amount} tekort"
         tooltip_projected: "Verwacht: %{amount}"
         tooltip_saved: "Gespaard: %{amount}"
         tooltip_target_relation: "%{percent}% van doel %{target}"
