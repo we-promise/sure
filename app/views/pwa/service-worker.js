@@ -5,6 +5,8 @@ const OFFLINE_ASSETS = [
 ];
 // A proxy in front of the app answers these while it is down or restarting.
 // An installed app has no browser controls to retry from that proxy's page.
+// public/offline.html and gateway_error_reload.mjs hold the same list, and
+// test/javascript/service_worker_offline_test.mjs keeps the three equal.
 const GATEWAY_ERROR_STATUSES = [502, 503, 504];
 
 // Install event - cache the offline page and assets

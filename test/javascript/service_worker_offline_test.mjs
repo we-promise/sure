@@ -292,6 +292,20 @@ test("a probe in flight across a back/forward restore does not reset the new pro
   }
 });
 
+// The three copies load in different contexts and cannot share a module.
+test("the worker, the offline page and the Turbo handler answer the same statuses", async () => {
+  const files = [
+    "../../app/views/pwa/service-worker.js",
+    "../../public/offline.html",
+    "../../app/javascript/utils/gateway_error_reload.mjs",
+  ];
+  for (const file of files) {
+    const text = await readFile(new URL(file, import.meta.url), "utf8");
+    const list = text.match(/GATEWAY_ERROR_STATUSES = \[([^\]]*)\]/)[1];
+    assert.deepEqual(list.split(",").map(Number), [502, 503, 504], file);
+  }
+});
+
 // Runs the worker's install and activate steps against a recording cache
 // store that already holds `existing` cache names.
 async function lifecycle(existing) {

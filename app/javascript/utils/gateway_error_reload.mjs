@@ -1,5 +1,6 @@
 // The statuses a proxy in front of the app answers while it is down or
 // restarting; the service worker answers the same ones with the offline page.
+// test/javascript/service_worker_offline_test.mjs keeps the copies equal.
 const GATEWAY_ERROR_STATUSES = [502, 503, 504];
 
 // Turbo Drive renders an HTML error response in place, so an installed app

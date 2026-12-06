@@ -110,7 +110,8 @@
   </div>
 
   <script>
-    // The statuses the service worker answers with this page.
+    // The statuses the service worker answers with this page; a test in
+    // service_worker_offline_test.mjs keeps the copies equal.
     var GATEWAY_ERROR_STATUSES = [502, 503, 504];
     var probing = false;
     // Counts probes. A probe's callbacks act only while it is the latest, so a
