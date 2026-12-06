@@ -11,6 +11,7 @@ import '../services/device_service.dart';
 import '../services/api_config.dart';
 import '../services/log_service.dart';
 import '../services/telemetry_service.dart';
+import '../services/widget_bridge_service.dart';
 
 class AuthProvider with ChangeNotifier {
   final AuthService _authService = AuthService();
@@ -123,6 +124,16 @@ class AuthProvider with ChangeNotifier {
       _apiKey = null;
       _isApiKeyAuth = false;
       _clearTelemetryUser();
+    }
+
+    // No stored session: make sure the widget holds nothing from an earlier
+    // one, in case a logout was interrupted before it cleared the widget.
+    if (_tokens == null && _apiKey == null) {
+      try {
+        await WidgetBridgeService.instance.clear();
+      } catch (e) {
+        _logAuthException('widget cleanup', e);
+      }
     }
 
     _isLoading = false;
@@ -552,7 +563,18 @@ class AuthProvider with ChangeNotifier {
     _ssoHasPendingInvitation = false;
   }
 
+  @override
+  void notifyListeners() {
+    // The widget only uses a saved key while the account that saved it is
+    // signed in.
+    WidgetBridgeService.instance.userId = _user?.id;
+    super.notifyListeners();
+  }
+
   Future<void> logout() async {
+    // Widget first: if deleting the app session fails partway, the widget
+    // must not keep the old account's key or balances.
+    await WidgetBridgeService.instance.clear();
     await _authService.logout();
     _tokens = null;
     _user = null;

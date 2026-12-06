@@ -7,6 +7,7 @@ import '../services/offline_storage_service.dart';
 import '../services/sync_service.dart';
 import '../services/connectivity_service.dart';
 import '../services/log_service.dart';
+import '../services/widget_bridge_service.dart';
 
 class TransactionsProvider with ChangeNotifier {
   TransactionsProvider({
@@ -25,6 +26,9 @@ class TransactionsProvider with ChangeNotifier {
   String? _error;
   ConnectivityService? _connectivityService;
   String? _lastAccessToken;
+  // Widget epoch when [_lastAccessToken] was stored. A logout or connection
+  // change since then means the token belongs to an earlier session.
+  int? _lastAccessTokenEpoch;
   String? _currentAccountId; // Track current account for filtering
   bool _isAutoSyncing = false;
   bool _isListenerAttached = false;
@@ -51,6 +55,11 @@ class TransactionsProvider with ChangeNotifier {
 
   bool get isLoading => _isLoading;
   String? get error => _error;
+
+  /// Whether the last [syncTransactions] rewrote the account cache from the
+  /// server, even if another step of it failed.
+  bool get lastSyncRefreshedAccounts => _lastSyncRefreshedAccounts;
+  bool _lastSyncRefreshedAccounts = false;
   bool get hasPendingTransactions => _transactions.any((t) =>
       t.syncStatus == SyncStatus.pending ||
       t.syncStatus == SyncStatus.pendingDelete);
@@ -70,8 +79,21 @@ class TransactionsProvider with ChangeNotifier {
     }
   }
 
+  void _rememberToken(String accessToken) {
+    _lastAccessToken = accessToken;
+    _lastAccessTokenEpoch = WidgetBridgeService.instance.epoch;
+  }
+
   void _onConnectivityChanged() {
     if (_isDisposed) return;
+
+    // A token from before a logout or connection change must not sync: its
+    // accounts would replace the current session's cache and widget data.
+    if (_lastAccessToken != null &&
+        _lastAccessTokenEpoch != WidgetBridgeService.instance.epoch) {
+      _lastAccessToken = null;
+      _lastAccessTokenEpoch = null;
+    }
 
     // Auto-sync when connectivity is restored
     if (_connectivityService?.isOnline == true &&
@@ -84,7 +106,10 @@ class TransactionsProvider with ChangeNotifier {
 
       // Fire and forget - we don't await to avoid blocking connectivity listener
       // Use callbacks to handle completion and errors asynchronously
-      syncTransactions(accessToken: _lastAccessToken!).then((_) {
+      syncTransactions(
+        accessToken: _lastAccessToken!,
+        widgetEpoch: _lastAccessTokenEpoch,
+      ).then((_) {
         if (!_isDisposed) {
           _log.info('TransactionsProvider', 'Auto-sync completed successfully');
         }
@@ -112,7 +137,7 @@ class TransactionsProvider with ChangeNotifier {
     String? accountId,
     bool forceSync = false,
   }) async {
-    _lastAccessToken = accessToken; // Store for auto-sync
+    _rememberToken(accessToken); // Store for auto-sync
     _currentAccountId = accountId; // Track current account
     _isLoading = true;
     _error = null;
@@ -202,7 +227,7 @@ class TransactionsProvider with ChangeNotifier {
     List<String>? tagIds,
     List<String>? tagNames,
   }) async {
-    _lastAccessToken = accessToken; // Store for auto-sync
+    _rememberToken(accessToken); // Store for auto-sync
 
     try {
       final isOnline = _connectivityService?.isOnline ?? false;
@@ -314,7 +339,7 @@ class TransactionsProvider with ChangeNotifier {
     String? merchantId,
     List<String>? tagIds,
   }) async {
-    _lastAccessToken = accessToken;
+    _rememberToken(accessToken);
     _currentAccountId = transaction.accountId;
     _isLoading = true;
     _error = null;
@@ -585,10 +610,13 @@ class TransactionsProvider with ChangeNotifier {
     }
   }
 
-  /// Manually trigger sync
+  /// Manually trigger sync. Pass the widget epoch read when [accessToken] was
+  /// obtained as [widgetEpoch]; it defaults to the epoch when the sync starts.
   Future<void> syncTransactions({
     required String accessToken,
+    int? widgetEpoch,
   }) async {
+    _lastSyncRefreshedAccounts = false;
     if (_connectivityService?.isOffline == true) {
       _error = 'Cannot sync while offline';
       notifyListeners();
@@ -599,7 +627,11 @@ class TransactionsProvider with ChangeNotifier {
     notifyListeners();
 
     try {
-      final result = await _syncService.performFullSync(accessToken);
+      final result = await _syncService.performFullSync(
+        accessToken,
+        sinceEpoch: widgetEpoch,
+      );
+      _lastSyncRefreshedAccounts = result.accountsRefreshed;
 
       if (result.success) {
         // Reload from local storage
