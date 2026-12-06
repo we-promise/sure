@@ -6,8 +6,8 @@
                      class: "space-y-3" do |form| %>
   <%= form.select :country_code,
                   options_for_select(EnableBankingItem::COUNTRIES, enable_banking_item.country_code),
-                  { label: true, include_blank: t("enable_banking_items.application_form.select_country") },
-                  { label: t("enable_banking_items.application_form.country_label"), class: "form-field__input" } %>
+                  { label: t("enable_banking_items.application_form.country_label"), include_blank: t("enable_banking_items.application_form.select_country") },
+                  { class: "form-field__input" } %>
 
   <%= form.text_field :application_id,
                       label: t("enable_banking_items.application_form.application_id_label"),
@@ -17,7 +17,7 @@
 
   <%= form.text_area :client_certificate,
                       label: t("enable_banking_items.application_form.client_certificate_label"),
-                      placeholder: "-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n-----BEGIN CERTIFICATE-----\n...\n-----END CERTIFICATE-----",
+                      placeholder: t("enable_banking_items.application_form.client_certificate_placeholder"),
                       value: "",
                       rows: 6,
                       required: true,

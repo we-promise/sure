@@ -89,10 +89,15 @@ class EnableBankingItemsController < ApplicationController
 
       # Sort: non-beta alphabetically, then beta alphabetically
       @aspsps = raw_aspsps.map(&:with_indifferent_access).sort_by { |a| [ a[:beta] ? 1 : 0, a[:name].to_s.downcase ] }
+      # Banks with several login areas (e.g. BPER's accounts and cards) are listed once per area.
+      @auth_method_choices = @aspsps.to_h do |aspsp|
+        [ aspsp[:name], EnableBankingItem.auth_method_choices(aspsp, EnableBankingItem::DEFAULT_PSU_TYPE) ]
+      end
     rescue Provider::EnableBanking::EnableBankingError => e
       Rails.logger.error "Enable Banking API error in select_bank: #{e.message}"
       @error_message = e.message
       @aspsps = []
+      @auth_method_choices = {}
     end
 
     render layout: false
@@ -102,7 +107,7 @@ class EnableBankingItemsController < ApplicationController
   def authorize
     aspsp_name = params[:aspsp_name]
     country_code = requested_country_code
-    psu_type   = params[:psu_type].presence || "personal"
+    psu_type   = params[:psu_type].presence || EnableBankingItem::DEFAULT_PSU_TYPE
 
     unless aspsp_name.present?
       redirect_to settings_providers_path, alert: t(".bank_required", default: "Please select a bank.")
@@ -139,7 +144,7 @@ class EnableBankingItemsController < ApplicationController
           state: state,
           psu_type: psu_type,
           language: language,
-          auth_method: params[:auth_method].presence
+          auth_method: requested_auth_method
         )
       end
 
@@ -632,6 +637,13 @@ class EnableBankingItemsController < ApplicationController
 
       code = params[:country_code].to_s.strip.upcase
       EnableBankingItem::COUNTRY_CODES.include?(code) ? code : @enable_banking_item.country_code
+    end
+
+    # The bank picker always sends auth_method: a name, or blank for automatic
+    # selection. nil (not sent) lets the item reuse its stored method.
+    def requested_auth_method
+      value = params[:auth_method]
+      value if value.is_a?(String)
     end
 
     def set_enable_banking_item

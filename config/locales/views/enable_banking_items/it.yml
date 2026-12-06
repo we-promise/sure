@@ -84,6 +84,7 @@ it:
       application_id_label: ID applicazione
       application_id_placeholder: Inserisci ID applicazione
       client_certificate_label: Certificato client (con chiave privata)
+      client_certificate_placeholder: Incolla la chiave privata seguita dal certificato (formato PEM)
       submit: Aggiungi applicazione
     new:
       use_other_application: Usa un'altra applicazione

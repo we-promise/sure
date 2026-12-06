@@ -1,6 +1,9 @@
 class EnableBankingItem < ApplicationRecord
   include Syncable, Provided, Unlinking, Encryptable, DestroyableLater
 
+  # PSU type used when the user hasn't chosen one (bank picker, authorization).
+  DEFAULT_PSU_TYPE = "personal"
+
   COUNTRIES = [
     [ "Austria (AT)", "AT" ],
     [ "Belgium (BE)", "BE" ],
@@ -121,7 +124,7 @@ class EnableBankingItem < ApplicationRecord
   # @param aspsp_data [Hash, nil] Full ASPSP object from GET /aspsps (used to store metadata)
   # @param language [String, nil] Two-letter language code
   # @param auth_method [String, nil] Name of the ASPSP auth method the user picked (e.g. BPER's
-  #   "BPERCARD" card area); nil lets us choose the best one automatically
+  #   "BPERCARD" card area); blank lets us choose the best one automatically
   # @return [String] Redirect URL for the user
   def start_authorization(aspsp_name:, redirect_url:, state: nil, psu_type: "personal",
                           aspsp_data: nil, language: nil, auth_method: nil)
@@ -129,7 +132,9 @@ class EnableBankingItem < ApplicationRecord
     raise StandardError.new("Enable Banking provider is not configured") unless provider
 
     validated_psu_type = psu_type
-    selected_method = nil
+    # Without ASPSP metadata the preference can't be validated here, so it is
+    # passed through and the ASPSP decides.
+    requested_method = auth_method.presence
 
     # Store ASPSP metadata before calling provider so it's available even if auth fails
     if aspsp_data.present?
@@ -147,12 +152,12 @@ class EnableBankingItem < ApplicationRecord
       end
 
       selected_method = select_auth_method(aspsp_data, validated_psu_type, preferred: auth_method)
+      requested_method = selected_method&.dig(:name)
 
       update!(
         aspsp_required_psu_headers: aspsp_data[:required_psu_headers] || [],
         aspsp_maximum_consent_validity: aspsp_data[:maximum_consent_validity],
         aspsp_auth_approach: selected_method&.dig(:approach),
-        aspsp_auth_method: selected_method&.dig(:name),
         aspsp_psu_types: aspsp_types
       )
     end
@@ -165,12 +170,15 @@ class EnableBankingItem < ApplicationRecord
       psu_type: validated_psu_type,
       maximum_consent_validity: aspsp_maximum_consent_validity,
       language: language,
-      auth_method: selected_method&.dig(:name) || auth_method.presence
+      auth_method: requested_method
     )
 
+    # Stored only once the provider accepted the request, so a failed attempt
+    # doesn't replace the method a reconnect should reuse.
     attributes = {
       authorization_id: result[:authorization_id],
       aspsp_name: aspsp_name,
+      aspsp_auth_method: requested_method,
       requested_consent_valid_until: result[:requested_valid_until]
     }
     attributes[:psu_type] = validated_psu_type if validated_psu_type.present?
@@ -185,8 +193,9 @@ class EnableBankingItem < ApplicationRecord
   # stored approach stay accurate) and starts the provider authorization. The
   # re-fetch — rather than caching the full ASPSP object in the session — keeps
   # us under the 4KB session cookie limit.
-  # Without an explicit auth_method, the method stored by the previous
+  # When auth_method is omitted (nil), the method stored by the previous
   # authorization is reused so a reconnect logs into the same banking area.
+  # A blank auth_method explicitly asks for automatic selection.
   # @return [String] Redirect URL for the user
   def begin_authorization!(redirect_url:, state:, language: nil, psu_type: nil, aspsp_name: nil, auth_method: nil)
     name = aspsp_name.presence || self.aspsp_name
@@ -196,10 +205,10 @@ class EnableBankingItem < ApplicationRecord
       aspsp_name: name,
       redirect_url: redirect_url,
       state: state,
-      psu_type: psu_type.presence || self.psu_type || "personal",
+      psu_type: psu_type.presence || self.psu_type || DEFAULT_PSU_TYPE,
       aspsp_data: fetch_aspsp_data(name),
       language: language,
-      auth_method: auth_method.presence || aspsp_auth_method
+      auth_method: auth_method.nil? ? aspsp_auth_method : auth_method
     )
   end
 
@@ -435,6 +444,16 @@ class EnableBankingItem < ApplicationRecord
   def self.auth_method_choices(aspsp_data, psu_type)
     methods = selectable_auth_methods(aspsp_data, psu_type)
     methods.size > 1 ? methods : []
+  end
+
+  # Connected item whose credentials "Add connection" copies. Prefers a
+  # connection of the primary (oldest) application so new connections keep
+  # using it while it has one; otherwise any connected item.
+  def self.connection_source(items)
+    items = items.to_a
+    primary = items.min_by(&:created_at)
+    connected = items.select(&:session_valid?).sort_by(&:created_at)
+    connected.find { |item| item.application_id == primary&.application_id } || connected.first
   end
 
   private

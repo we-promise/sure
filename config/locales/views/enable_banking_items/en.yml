@@ -102,6 +102,7 @@ en:
       application_id_label: Application ID
       application_id_placeholder: Enter application ID
       client_certificate_label: Client Certificate (with Private Key)
+      client_certificate_placeholder: Paste the private key followed by the certificate (PEM format)
       submit: Add application
     new:
       use_other_application: Use another application

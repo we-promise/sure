@@ -5,8 +5,7 @@
         <% items = local_assigns[:enable_banking_items] || @enable_banking_items || Current.family.enable_banking_items.where.not(client_certificate: nil) %>
         <% if items&.any? %>
             <%
-            # "Add Connection" copies credentials from a connected item, preferring the oldest (primary) application's.
-            item_for_new_connection = items.select(&:session_valid?).min_by(&:created_at)
+            item_for_new_connection = EnableBankingItem.connection_source(items)
             # Check if any item needs initial connection (configured but no session yet)
             item_needing_connection = items.find { |i| !i.session_valid? && !i.session_expired? }
             %>

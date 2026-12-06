@@ -347,6 +347,20 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Area Riservata Carte"
   end
 
+  test "select_bank asks for automatic selection when a bank has a single auth method" do
+    Provider::EnableBanking.any_instance.stubs(:get_aspsps).returns(
+      aspsps: [
+        { name: "Sparkasse", country: "DE", psu_types: [ "personal" ],
+          auth_methods: [ { name: "web", psu_type: "personal", approach: "REDIRECT" } ] }
+      ]
+    )
+
+    get select_bank_enable_banking_item_url(@item)
+
+    assert_response :success
+    assert_select "input[name=auth_method][value='']", count: 1
+  end
+
   test "authorize forwards the picked auth method to Enable Banking" do
     Provider::EnableBanking.any_instance.stubs(:get_aspsps).returns(
       aspsps: [
@@ -381,6 +395,26 @@ class EnableBankingItemsControllerTest < ActionDispatch::IntegrationTest
       assert_select "textarea[name=?]", "enable_banking_item[client_certificate]"
       assert_select "select[name=?] option[selected][value=DE]", "enable_banking_item[country_code]"
     end
+  end
+
+  test "new_application renders a single modal frame with translated labels" do
+    get new_application_enable_banking_items_url
+
+    assert_response :success
+    assert_select "turbo-frame#modal", count: 1
+    assert_select "label", text: "Country"
+    assert_not_includes response.body, "BEGIN PRIVATE KEY"
+  end
+
+  test "the provider panel keeps the primary credentials editable when only another application is connected" do
+    @family.enable_banking_items.create!(
+      name: "Card app", country_code: "IT", application_id: "card_app_id",
+      client_certificate: OpenSSL::PKey::RSA.new(2048).to_pem, session_id: "card_session"
+    )
+
+    post sync_enable_banking_item_url(@item, source: "panel"), as: :turbo_stream
+
+    assert_select "input[name=?]:not([disabled])", "enable_banking_item[application_id]"
   end
 
   test "the connection modal offers another application next to Add Connection" do

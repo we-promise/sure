@@ -22,8 +22,12 @@
     # applications are added as separate items ("Use another application").
     enable_banking_item = family.enable_banking_items.order(:created_at).first_or_initialize(name: "Enable Banking Connection")
     is_new_record = enable_banking_item.new_record?
-    # Check if there are any authenticated connections (have session_id)
-    has_authenticated_connections = family.enable_banking_items.where.not(session_id: nil).exists?
+    # Lock the primary application's credentials while one of its connections is
+    # authenticated; connections of other applications don't affect it.
+    has_authenticated_connections = family.enable_banking_items
+                                          .where.not(session_id: nil)
+                                          .where(application_id: enable_banking_item.application_id)
+                                          .exists?
     credentials_locked = has_authenticated_connections && !is_new_record
   %>
 
@@ -70,10 +74,7 @@
   <% items = local_assigns[:enable_banking_items] || @enable_banking_items || family.enable_banking_items.where.not(client_certificate: nil) %>
   <% if items&.any? %>
     <%
-      # "Add Connection" copies credentials from a connected item, preferring the
-      # primary application's.
-      item_for_new_connection = items.find { |i| i.session_valid? && i.application_id == enable_banking_item.application_id } ||
-                                items.find(&:session_valid?)
+      item_for_new_connection = EnableBankingItem.connection_source(items)
       multiple_applications = items.map(&:application_id).uniq.size > 1
       # Check if any item needs initial connection (configured but no session yet)
       item_needing_connection = items.find { |i| !i.session_valid? && !i.session_expired? }
