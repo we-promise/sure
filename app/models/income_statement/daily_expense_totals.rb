@@ -51,8 +51,8 @@ class IncomeStatement::DailyExpenseTotals
       <<~SQL
         SELECT day, #{category_column_sql("category_id")}total FROM (
           SELECT
-            ae.date as day,
-            #{category_column_sql("at.category_id as category_id")}
+            #{reported_date_sql("at")} as day,
+            #{category_column_sql(reported_category_id_sql("at") + " as category_id")}
             #{classification_sql("at")} as classification,
             COALESCE(SUM(#{reported_amount_sql("at")}), 0) as total
           FROM (#{@transactions_scope.to_sql}) at
@@ -66,7 +66,7 @@ class IncomeStatement::DailyExpenseTotals
             AND a.exclude_from_reports = false
             #{exclude_tax_advantaged_sql}
             #{include_finance_accounts_sql}
-          GROUP BY ae.date, #{category_column_sql("at.category_id")}#{classification_sql("at")}
+          GROUP BY #{reported_date_sql("at")}, #{category_column_sql(reported_category_id_sql("at"))}#{classification_sql("at")}
         ) daily
         WHERE classification = 'expense'
         ORDER BY day

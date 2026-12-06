@@ -238,6 +238,7 @@ class Account::ProviderImportAdapter
         financial_attributes.delete(:date) if entry.locked?(:date)
         financial_attributes.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
       end
+      protect_refund_linked_amount!(entry, financial_attributes, amount, source)
       entry.assign_attributes(financial_attributes)
 
       # Use enrichment pattern to respect user overrides
@@ -1377,5 +1378,35 @@ class Account::ProviderImportAdapter
         ex.delete(provider) if ex[provider].empty?
       end
       ex
+    end
+    # A sign flip or lower amount on a refund-linked transaction would
+    # invalidate the refund; keep the protected value, skip it, and report
+    # it instead of failing the whole sync. Returns nothing; mutates attrs.
+    def protect_refund_linked_amount!(entry, financial_attributes, amount, source)
+      return unless entry.persisted? && entry.entryable.is_a?(Transaction)
+      return unless financial_attributes.key?(:amount) || financial_attributes.key?(:currency)
+
+      transaction = entry.transaction
+      reason = nil
+      if transaction.refund?
+        reason = "refund_sign"
+      elsif transaction.purchase_refunds.exists?
+        incoming = begin amount.to_d rescue nil end
+        if incoming && (incoming <= 0 || Transaction.linked_refund_total(transaction) > incoming + BigDecimal("0.0001"))
+          reason = "purchase_below_refunds"
+        end
+      end
+      return unless reason
+
+      financial_attributes.except!(:amount, :currency)
+      DebugLogEntry.capture(
+        category: "provider_import",
+        level: "warn",
+        message: "Skipped amount update on refund-linked transaction",
+        source: source.presence || self.class.name,
+        account: entry.account,
+        family: entry.account.family,
+        metadata: { transaction_id: transaction.id, reason: reason, incoming_amount: amount.to_s }
+      )
     end
 end

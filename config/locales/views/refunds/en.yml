@@ -7,6 +7,10 @@ en:
     search: Search purchases
     purchase: Original purchase
     unlinked: No linked purchase
+    delete_linked_income: Linked refunds will become ordinary income.
+    category_mismatch: This refund reduces a different category than its purchase.
+    pending_note: Available once the transaction is posted.
+    limited_recent: Showing recent purchases; search to find older ones.
     split_hint: Showing up to 100 purchases. Search by name for older purchases. For a refund covering several purchases, split it first and link each portion separately.
     save: Save refund
     saved: Refund saved
@@ -25,6 +29,8 @@ en:
         refund_not_allowed: "cannot be a purchase refund"
         invalid_refund: Only posted incoming purchase credits can be marked as refunds
         refund_links_present: Remove refund links or refund classification before changing this transaction
+        refund_exceeds_purchase: Refund total cannot exceed the purchase amount
+        refund_before_purchase: A refund cannot be dated before its purchase
   transactions:
     searches:
       filters:

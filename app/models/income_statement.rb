@@ -337,7 +337,26 @@ class IncomeStatement
     end
 
     def period_transactions(period)
-      family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled).in_period(period)
+      scope = family.transactions.visible.excluding_pending.merge(Entry.excluding_scheduled)
+      start_date = period.start_date
+      end_date = period.end_date
+      # Linked refunds are reported in their purchase's period (see
+      # IncomeStatement::ScopedTransactionsQuery#reported_date_sql), so a
+      # refund is included when its purchase falls in the period, and not
+      # included just because its own banking date does.
+      scope.where(<<~SQL.squish, start_date, end_date, start_date, end_date, start_date, end_date)
+        (
+          transactions.kind != 'refund' AND entries.date BETWEEN ? AND ?
+        ) OR (
+          transactions.kind = 'refund' AND transactions.refund_of_id IS NOT NULL AND EXISTS (
+            SELECT 1 FROM transactions purchase_transactions
+            JOIN entries purchase_entries ON purchase_entries.entryable_id = purchase_transactions.id AND purchase_entries.entryable_type = 'Transaction'
+            WHERE purchase_transactions.id = transactions.refund_of_id AND purchase_entries.date BETWEEN ? AND ?
+          )
+        ) OR (
+          transactions.kind = 'refund' AND transactions.refund_of_id IS NULL AND entries.date BETWEEN ? AND ?
+        )
+      SQL
     end
 
     def totals_for_period(period, tag_ids: nil)

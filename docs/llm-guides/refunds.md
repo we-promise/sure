@@ -3,8 +3,9 @@
 Refunds use `Transaction.kind = "refund"`. They retain the incoming entry's
 negative bank amount and posting date. Income statements treat them as signed
 expense reductions, never income. A purchase of 1,000 followed by an 800 refund
-therefore contributes 200 to spending. A refund received in a later month reduces
-that month's spending, potentially below zero.
+therefore contributes 200 to spending. A linked refund reduces the purchase's month and category, not its banking
+month; account balances keep the real booking date. An unlinked refund reduces
+spending in its own month.
 
 The optional `refund_of_id` links a refund to its original purchase. Several
 refunds may reference one purchase. A combined refund can be split using the
@@ -32,7 +33,8 @@ credit-card payments may be corrected to refunds; undo restores their prior
 kind. Undo remains a manual classification, protected from provider enrichment.
 Auto-transfer matching and recurring-income identification exclude refunds.
 Unlink before excluding a linked purchase, splitting linked transactions or creating transfers. Deleting a
-purchase leaves its credits classified as unlinked refunds.
+purchase converts its linked refunds back to ordinary income; nothing keeps
+reducing spending without a purchase.
 
 Expense aggregates must preserve signs: do not wrap their sums in `ABS`, clip
 refund-only categories to zero or move negative spending into income. Budget

@@ -298,7 +298,7 @@ class Api::V1::TransactionsController < Api::V1::BaseController
 
       if purchase_id
         @refund_purchase = current_resource_owner.family.transactions.joins(entry: :account)
-          .merge(Account.accessible_by(current_resource_owner)).find(purchase_id)
+          .merge(Account.writable_by(current_resource_owner)).find(purchase_id)
       end
 
       # Take the same locks as UI linking before changing the entry itself. An

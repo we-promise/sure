@@ -92,6 +92,7 @@ class Transaction::RefundableTest < ActiveSupport::TestCase
   end
 
   test "foreign currency refund uses its own dated rate for purchase net cost" do
+    @purchase.update!(date: Date.current - 3.days)
     @credit.update!(currency: "EUR", date: Date.current - 2.days)
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: @credit.date, rate: 1.1)
     @credit.transaction.mark_as_refund!(purchase: @purchase.transaction)
@@ -178,10 +179,10 @@ class Transaction::RefundableTest < ActiveSupport::TestCase
     end
   end
 
-  test "a refund larger than the purchase retains the actual credit" do
+  test "a refund larger than the purchase is rejected" do
     @credit.update!(amount: -1020)
-    @credit.transaction.mark_as_refund!(purchase: @purchase.transaction)
-    assert_equal Money.new(-20, "USD"), @purchase.transaction.purchase_net_cost_money
+    assert_raises(ActiveRecord::RecordInvalid) { @credit.transaction.mark_as_refund!(purchase: @purchase.transaction) }
+    assert @credit.transaction.reload.standard?
   end
 
   test "manual refund classification is protected from provider enrichment" do

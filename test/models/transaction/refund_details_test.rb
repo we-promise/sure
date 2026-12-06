@@ -93,7 +93,7 @@ class Transaction::RefundDetailsTest < ActiveSupport::TestCase
 
   private
     def purchase_with_refund(purchase_currency: "USD", refund_currency: "EUR", refund_amount: -800, refund_date: @date)
-      purchase = create_transaction(amount: 1000, currency: purchase_currency).transaction
+      purchase = create_transaction(amount: 1000, currency: purchase_currency, date: refund_date - 1.day).transaction
       refund = create_transaction(amount: refund_amount, currency: refund_currency, date: refund_date).transaction
       refund.mark_as_refund!(purchase: purchase)
       purchase

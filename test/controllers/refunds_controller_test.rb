@@ -70,7 +70,7 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     @refund.transaction.mark_as_refund!(purchase: @purchase.transaction)
     get new_transaction_refund_path(@refund)
     assert_response :success
-    assert_select "option[selected][value=?]", @purchase.id
+    assert_select "input[name='refund[purchase_entry_id]'][value=?]", @purchase.id
     assert_select "form[data-turbo-frame='_top']"
   end
 
@@ -97,7 +97,7 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
   test "renders purchase selection and net cost details" do
     get new_transaction_refund_path(@refund)
     assert_response :success
-    assert_select "select.form-field__input.privacy-sensitive[name='refund[purchase_entry_id]']"
+    assert_select "input[name='refund[purchase_entry_id]']"
     @refund.transaction.mark_as_refund!(purchase: @purchase.transaction)
     get transaction_path(@purchase)
     assert_response :success
@@ -113,7 +113,7 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
     get new_transaction_refund_path(@refund)
 
     assert_response :success
-    assert_select "option[value=?]", @purchase.id, count: 0
+    assert_select "[role='option'][data-value=?]", @purchase.id, count: 0
 
     post transaction_refund_path(@refund), params: { refund: { purchase_entry_id: @purchase.id } }
     assert_redirected_to transaction_path(@refund)
@@ -129,8 +129,8 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[name='search'][value='Matching']"
-    assert_select "option[value=?]", @purchase.id
-    assert_select "option[value=?]", other_purchase.id, count: 0
+    assert_select "[role='option'][data-value=?]", @purchase.id
+    assert_select "[role='option'][data-value=?]", other_purchase.id, count: 0
   end
 
   test "non-string purchase searches are ignored" do
@@ -141,7 +141,7 @@ class RefundsControllerTest < ActionDispatch::IntegrationTest
       assert_select "input[name='search']" do |inputs|
         assert_empty inputs.first["value"].to_s
       end
-      assert_select "option[value=?]", @purchase.id
+      assert_select "[role='option'][data-value=?]", @purchase.id
     end
   end
 end

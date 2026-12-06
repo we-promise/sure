@@ -37,6 +37,17 @@ module IncomeStatement::ScopedTransactionsQuery
       "CASE WHEN #{t}.kind IN ('investment_contribution', 'loan_payment') THEN ABS(ae.amount * #{rate}) ELSE ae.amount * #{rate} END"
     end
 
+    # A linked refund reports in its purchase's period and category, while
+    # keeping its own banking date for balances. Unlinked refunds report on
+    # their own date/category.
+    def reported_date_sql(t)
+      "CASE WHEN #{t}.kind = 'refund' AND #{t}.refund_of_id IS NOT NULL THEN "         "(SELECT purchase_entries.date FROM transactions purchase_transactions "         "JOIN entries purchase_entries ON purchase_entries.entryable_id = purchase_transactions.id AND purchase_entries.entryable_type = 'Transaction' "         "WHERE purchase_transactions.id = #{t}.refund_of_id) ELSE ae.date END"
+    end
+
+    def reported_category_id_sql(t)
+      "CASE WHEN #{t}.kind = 'refund' AND #{t}.refund_of_id IS NOT NULL THEN "         "(SELECT purchase_transactions.category_id FROM transactions purchase_transactions WHERE purchase_transactions.id = #{t}.refund_of_id) "         "ELSE #{t}.category_id END"
+    end
+
     def entries_join_sql(t)
       "JOIN entries ae ON ae.entryable_id = #{t}.id AND ae.entryable_type = 'Transaction'"
     end

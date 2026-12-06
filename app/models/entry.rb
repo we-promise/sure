@@ -81,6 +81,8 @@ class Entry < ApplicationRecord
   before_validation :lock_transaction_for_refund_validation
   validate :refund_direction_unchanged
   validate :cannot_exclude_refund_linked_purchase
+  validate :refund_dates_ordered
+  validate :refund_total_within_purchase
 
   # new_record? && import_id.blank? keeps this to genuinely new manual
   # entries -- excludes CSV imports (which have their own, separately
@@ -1152,7 +1154,7 @@ class Entry < ApplicationRecord
 
     def lock_transaction_for_refund_validation
       @refund_validation_transaction = nil
-      return unless persisted? && transaction? && (amount_changed? || excluded_changed?)
+      return unless persisted? && transaction? && (amount_changed? || excluded_changed? || date_changed?)
 
       # Save holds this lock through validation and the entry update. Refund
       # linking, splitting and trade conversion take the transaction lock first
@@ -1170,6 +1172,51 @@ class Entry < ApplicationRecord
       if (record.refund? && !amount.negative?) || (amount <= 0 && record.purchase_refunds.exists?)
         errors.add(:amount, :invalid_refund)
       end
+    end
+
+    def refund_dates_ordered
+      return unless transaction? && date.present?
+
+      record = @refund_validation_transaction || transaction
+      return unless record
+
+      if record.refund?
+        purchase_date = record.refund_of&.entry&.date
+        errors.add(:date, :refund_before_purchase) if purchase_date && date < purchase_date
+      end
+
+      if !record.refund? && record.purchase_refunds.exists?
+        earlier_refund = record.purchase_refunds.joins(:entry).where("entries.date < ?", date).exists?
+        errors.add(:date, :refund_before_purchase) if earlier_refund
+      end
+    end
+
+    def refund_total_within_purchase
+      return unless transaction? && amount.present?
+
+      record = @refund_validation_transaction || transaction
+      return unless record
+
+      if record.refund?
+        purchase = record.refund_of
+        return unless purchase&.entry
+
+        total = Transaction.linked_refund_total(purchase, exclude_transaction_id: record.id) + refund_amount_in(purchase.entry.currency)
+        purchase_amount = purchase.entry.amount.to_d
+        errors.add(:amount, :refund_exceeds_purchase) if total > purchase_amount + BigDecimal("0.0001")
+      elsif record.purchase_refunds.exists?
+        total = Transaction.linked_refund_total(record)
+        errors.add(:amount, :refund_exceeds_purchase) if total > amount.to_d + BigDecimal("0.0001")
+      end
+    end
+
+    def refund_amount_in(currency)
+      return BigDecimal("0") if amount.nil?
+      return (-amount).to_d if self.currency == currency
+
+      Money.new(-amount, self.currency).exchange_to(currency, date: date).amount.to_d
+    rescue Money::ConversionError
+      BigDecimal("0")
     end
 
     def cannot_unexclude_split_parent

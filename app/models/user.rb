@@ -467,6 +467,8 @@ class User < ApplicationRecord
         account.update!(family: new_family)
       end
 
+      clear_cross_family_refund_links!(accounts_to_move.map(&:id))
+
       AccountStatement.where(account: accounts_to_move).update_all(family_id: new_family.id, updated_at: Time.current) if accounts_to_move.any?
 
       provider_items_to_move.each do |provider_item|
@@ -488,6 +490,24 @@ class User < ApplicationRecord
       end
 
       new_family.auto_share_existing_accounts_with(self)
+    end
+  end
+
+  # Refunds cannot link across families. Any refund on a moved account whose
+  # purchase stays behind (or vice versa) is converted back to normal income.
+  def clear_cross_family_refund_links!(moved_account_ids)
+    return if moved_account_ids.empty?
+
+    moved = moved_account_ids.to_set
+    Transaction.where(kind: "refund").where.not(refund_of_id: nil).find_each do |refund|
+      purchase = refund.refund_of
+      next unless purchase&.entry
+
+      refund_account_moved = moved.include?(refund.entry.account_id)
+      purchase_account_moved = moved.include?(purchase.entry.account_id)
+      next if refund_account_moved == purchase_account_moved
+
+      refund.clear_refund!
     end
   end
 

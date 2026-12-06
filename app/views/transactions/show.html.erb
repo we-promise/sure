@@ -6,6 +6,13 @@
     </div>
   <% end %>
   <% dialog.with_body do %>
+    <% validation_messages = (@entry.errors.full_messages + (@entry.transaction&.errors&.full_messages || [])).uniq %>
+    <% if validation_messages.any? %>
+      <div class="mx-4 my-3 p-4 rounded-lg border border-destructive bg-destructive/10 flex items-center gap-2">
+        <%= icon("alert-circle", size: "sm", color: "destructive") %>
+        <p class="text-destructive text-sm"><%= validation_messages.to_sentence %></p>
+      </div>
+    <% end %>
     <%# Potential duplicate alert %>
     <% if @entry.transaction.has_potential_duplicate? %>
       <% potential_match = @entry.transaction.potential_duplicate_entry %>
@@ -189,7 +196,12 @@
         <%= render "transactions/refund_details", details: refund_details, entry: @entry %>
       <% end %>
     <% end %>
-    <% if preview_features_enabled? && can_edit_entry? && (@entry.transaction.refund? || @entry.transaction.refundable?) %>
+    <% if preview_features_enabled? && can_edit_entry? && @entry.transaction.pending? && !@entry.transaction.refund? %>
+  <% dialog.with_section(title: t("refunds.title")) do %>
+    <p class="text-sm text-secondary"><%= t("refunds.pending_note") %></p>
+  <% end %>
+<% end %>
+<% if preview_features_enabled? && can_edit_entry? && (@entry.transaction.refund? || @entry.transaction.refundable?) %>
       <% dialog.with_section(title: t(@entry.transaction.refund? ? "refunds.manage" : "refunds.title")) do %>
         <div class="space-y-3">
           <%= render DS::Pill.new(label: t("refunds.preview")) %>
@@ -500,6 +512,9 @@
             <div class="text-sm space-y-1">
               <h4 class="text-primary"><%= t(".delete_title") %></h4>
               <p class="text-secondary"><%= t(".delete_subtitle") %></p>
+              <% if @entry.transaction.purchase_refunds.exists? %>
+                <p class="text-secondary"><%= t("refunds.delete_linked_income") %></p>
+              <% end %>
             </div>
             <%= render DS::Button.new(
               text: t(".delete"),

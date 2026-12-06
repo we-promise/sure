@@ -3,10 +3,12 @@ module Transaction::Refundable
 
   included do
     belongs_to :refund_of, class_name: "Transaction", optional: true
-    has_many :purchase_refunds, class_name: "Transaction", foreign_key: :refund_of_id, dependent: :nullify, inverse_of: :refund_of
+    has_many :purchase_refunds, class_name: "Transaction", foreign_key: :refund_of_id, inverse_of: :refund_of
 
     validate :valid_refund_relationship
+    validate :refund_not_before_purchase
     after_update :detach_recurring_allocations_after_refund
+    before_destroy :convert_linked_refunds_to_income
   end
 
   def refundable?
@@ -43,6 +45,8 @@ module Transaction::Refundable
       self.kind = "refund"
       self.refund_of = purchase
       self.category = purchase.category if purchase&.category
+      # Concern 6: a linked refund total cannot exceed the purchase.
+      refund_total_within_purchase
       save!
       lock_attr!(:kind)
       lock_attr!(:refund_of_id)
@@ -69,6 +73,27 @@ module Transaction::Refundable
 
   # Callers rendering purchase details pass only refunds accessible to the viewer.
   # Missing dated rates deliberately raise Money::ConversionError.
+  class_methods do
+    # Sum of linked refunds for +purchase+, in purchase currency, positive.
+    def linked_refund_total(purchase, exclude_transaction_id: nil)
+      currency = purchase.entry.currency
+      refunds = purchase.purchase_refunds.to_a.reject { |r| r.id == exclude_transaction_id }
+      refunds.sum { |refund| refund_amount_in(currency, refund) }
+    end
+
+    def refund_amount_in(currency, refund)
+      entry = refund.entry
+      amount = entry&.amount
+      return BigDecimal("0") if amount.nil?
+
+      return (-amount).to_d if entry.currency == currency
+
+      Money.new(-amount, entry.currency).exchange_to(currency, date: entry.date).amount.to_d
+    rescue Money::ConversionError
+      BigDecimal("0")
+    end
+  end
+
   def purchase_net_cost_money(refunds: purchase_refunds.includes(:entry))
     refunds.reduce(entry.amount_money) do |net, refund|
       converted = if block_given?
@@ -81,6 +106,41 @@ module Transaction::Refundable
   end
 
   private
+    # A refund can never exceed its purchase, and lowering the purchase can
+    # never leave linked refunds above it. Checked when either side is edited.
+    def refund_total_within_purchase
+      if refund?
+        purchase = refund_of
+        return unless purchase&.entry && entry && purchase.refundable_purchase?
+
+        total = self.class.linked_refund_total(purchase, exclude_transaction_id: id) +
+          self.class.refund_amount_in(purchase.entry.currency, self)
+        purchase_amount = purchase.entry.amount.to_d
+        errors.add(:base, :refund_exceeds_purchase) if total > purchase_amount + BigDecimal("0.0001")
+      elsif !refund? && purchase_refunds.exists?
+        # The purchase amount itself changed; existing linked refunds must
+        # still fit under it.
+        return if entry.nil? || entry.amount.nil?
+
+        total = self.class.linked_refund_total(self)
+        purchase_amount = entry.amount.to_d
+        errors.add(:base, :refund_exceeds_purchase) if total > purchase_amount + BigDecimal("0.0001")
+      end
+    end
+
+    # A refund cannot be dated before its purchase.
+    def refund_not_before_purchase
+      return unless refund? && refund_of&.entry && entry&.date
+
+      errors.add(:base, :refund_before_purchase) if entry.date < refund_of.entry.date
+    end
+
+    # Deleting a purchase turns its linked refunds back into ordinary income;
+    # nothing keeps reducing spending without a purchase to point at.
+    def convert_linked_refunds_to_income
+      purchase_refunds.to_a.each { |refund| refund.clear_refund! }
+    end
+
     # A refund is not a bill or income payment. Drop confirmed allocations
     # whenever this transaction becomes a refund, not only through the command,
     # so archive imports, sync and direct edits cannot leave a paid total

@@ -242,7 +242,7 @@ class Api::V1::TransactionsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "net purchase cost exposes dated conversion and missing rate status" do
-    purchase = create_transaction(account: @account, amount: 500, currency: "USD")
+    purchase = create_transaction(account: @account, amount: 500, currency: "USD", date: 3.days.ago.to_date)
     credit = create_transaction(account: @account, amount: -300, currency: "EUR", date: 2.days.ago.to_date)
     credit.transaction.mark_as_refund!(purchase: purchase.transaction)
     ExchangeRate.create!(from_currency: "EUR", to_currency: "USD", date: credit.date, rate: 1.1)

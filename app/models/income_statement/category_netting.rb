@@ -18,12 +18,26 @@ class IncomeStatement::CategoryNetting
     income = @statement.income_totals(period: @period).category_totals.index_by { |ct| self.class.key(ct.category) }
     entries = (expense.keys | income.keys).sort.map do |key|
       category = (expense[key] || income[key]).category
-      { category: category, net: (expense[key]&.total || 0).to_d - (income[key]&.total || 0).to_d }
+      income_total = (income[key]&.total || 0).to_d
+      expense_total = (expense[key]&.total || 0).to_d
+      {
+        category: category,
+        net: expense_total - income_total,
+        income_total: income_total,
+        # Negative net purely from a purchase refund is not income.
+        refund_only: income_total.zero? && expense_total.negative?
+      }
     end
     children = entries.select { |entry| entry[:category].subcategory? }.group_by { |entry| entry[:category].parent_id }
     entries.reject { |entry| entry[:category].subcategory? }.map do |root|
       subs = children.fetch(root[:category].id, [])
-      { category: root[:category], direct: root[:net] - subs.sum { |sub| sub[:net] }, children: subs }
+      {
+        category: root[:category],
+        direct: root[:net] - subs.sum { |sub| sub[:net] },
+        children: subs,
+        income_total: root[:income_total],
+        refund_only: root[:refund_only] && subs.none? { |sub| sub[:income_total].positive? }
+      }
     end
   end
 
@@ -39,7 +53,11 @@ class IncomeStatement::CategoryNetting
     end
 
     def side_total(group, side)
-      side_amount(group[:direct], side) + group[:children].sum { |child| side_amount(child[:net], side) }
+      root_amount = side == :income && group[:refund_only] ? 0 : side_amount(group[:direct], side)
+      child_amount = group[:children].sum do |child|
+        side == :income && child[:refund_only] ? 0 : side_amount(child[:net], side)
+      end
+      root_amount + child_amount
     end
   end
 end

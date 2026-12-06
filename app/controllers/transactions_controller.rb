@@ -171,11 +171,14 @@ class TransactionsController < ApplicationController
         raise ActiveRecord::Rollback
       end
 
+      # Lock saved attributes before refund classification reloads the
+      # transaction, so category/merchant saved in the form stay locked.
+      @entry.lock_saved_attributes!
+
       if @refund_requested && !classify_refund!
         raise ActiveRecord::Rollback
       end
 
-      @entry.lock_saved_attributes!
       @entry.mark_user_modified!
       @entry.transaction.lock_attr!(:tag_ids) if @entry.transaction.tags.any?
 
@@ -881,7 +884,7 @@ class TransactionsController < ApplicationController
         return false
       end
 
-      @refund_purchase = Current.accessible_entries
+      @refund_purchase = Current.writable_entries
         .where(entryable_type: "Transaction")
         .find_by(id: @refund_of_entry_id)
         &.transaction
@@ -990,7 +993,7 @@ class TransactionsController < ApplicationController
       # Loaded for both tabs because the Expense/Income switch is client-side:
       # revealing the refund block must not require another round trip.
       @refund_purchases = if preview_features_enabled?
-        purchases = Transaction::RefundablePurchases.new(entries: Current.accessible_entries).call
+        purchases = Transaction::RefundablePurchases.new(entries: Current.writable_entries).call
         # A selected purchase can fall outside the recent window on a
         # re-render; keep it visible so the form still shows what will link.
         prepend_selected_refund_purchase!(purchases)
@@ -1004,7 +1007,7 @@ class TransactionsController < ApplicationController
       return unless @refund_of_entry_id.is_a?(String) && @refund_of_entry_id.match?(UUID_FORMAT)
       return if purchases.any? { |purchase| purchase.id == @refund_of_entry_id }
 
-      selected = Current.accessible_entries
+      selected = Current.writable_entries
         .preload(:account, :entryable)
         .where(entryable_type: "Transaction")
         .find_by(id: @refund_of_entry_id)

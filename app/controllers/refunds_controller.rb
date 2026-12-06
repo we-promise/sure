@@ -6,7 +6,7 @@ class RefundsController < ApplicationController
   def new
     @search = params[:search] if params[:search].is_a?(String)
     @purchases = Transaction::RefundablePurchases.new(
-      entries: Current.accessible_entries,
+      entries: Current.writable_entries,
       search: @search
     ).call
     linked_purchase = @entry.transaction.refund_of&.entry
@@ -18,7 +18,7 @@ class RefundsController < ApplicationController
 
   def create
     purchase_id = params.require(:refund).permit(:purchase_entry_id)[:purchase_entry_id].presence
-    purchase = Current.accessible_entries.where(entryable_type: "Transaction").find(purchase_id).transaction if purchase_id
+    purchase = Current.writable_entries.where(entryable_type: "Transaction").find(purchase_id).transaction if purchase_id
     @entry.transaction.mark_as_refund!(purchase: purchase)
     redirect_to transaction_path(@entry), notice: t("refunds.saved"), status: :see_other
   rescue ActiveRecord::RecordInvalid => error
