@@ -20,8 +20,7 @@ class InvestmentFlowStatement
     base = Transaction
       .visible
       .excluding_pending
-      .merge(Entry.excluding_split_parents)
-      .where(entries: { account_id: family.accounts.select(:id), date: period.date_range })
+      .where(entries: { account_id: family.accounts.select(:id), date: period.date_range, excluded: false })
       .where(investment_activity_label: %w[Contribution Withdrawal])
 
     scope = base.where(kind: %w[standard investment_contribution])
