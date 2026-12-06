@@ -4,7 +4,7 @@ import { Controller } from "@hotwired/stimulus";
 // instructions. Remembers the "Don't show this warning again" choice in
 // localStorage.
 export default class extends Controller {
-  static targets = ["form", "dialog", "dontShowAgain"];
+  static targets = ["form", "dialog", "dontShowAgain", "submit"];
   static values = {
     storageKey: {
       type: String,
@@ -18,6 +18,20 @@ export default class extends Controller {
 
   connect() {
     this.confirmed = false;
+  }
+
+  preserveEnabled = (event) => {
+    if (event.detail.attributeName === "disabled") event.preventDefault();
+  };
+
+  submitTargetConnected(button) {
+    button.disabled = false;
+    button.addEventListener("turbo:before-morph-attribute", this.preserveEnabled);
+  }
+
+  submitTargetDisconnected(button) {
+    button.removeEventListener("turbo:before-morph-attribute", this.preserveEnabled);
+    button.disabled = true;
   }
 
   save(event) {

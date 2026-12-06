@@ -5,6 +5,7 @@ class Settings::AiPromptsControllerTest < ActionDispatch::IntegrationTest
     sign_in users(:family_admin)
     get settings_ai_prompts_path
     assert_response :success
+    assert_select "button[type=submit][disabled][data-ai-prompt-form-target='submit']"
   end
 
   test "admin can override the insight dig in message" do

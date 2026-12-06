@@ -13,11 +13,17 @@ export default class extends WebauthnController {
     errorFallback: String,
   };
 
+  preserveEnabled = (event) => {
+    if (event.detail.attributeName === "disabled") event.preventDefault();
+  };
+
   submitTargetConnected(button) {
     button.disabled = false;
+    button.addEventListener("turbo:before-morph-attribute", this.preserveEnabled);
   }
 
   submitTargetDisconnected(button) {
+    button.removeEventListener("turbo:before-morph-attribute", this.preserveEnabled);
     button.disabled = true;
   }
 

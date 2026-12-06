@@ -21,7 +21,6 @@ class ImportmapPreloadTest < ActionDispatch::IntegrationTest
       application
       @hotwired/turbo-rails
       @hotwired/stimulus
-      @hotwired/stimulus-loading
       controllers
       controllers/application
       controllers/hw_combobox_controller
@@ -32,6 +31,7 @@ class ImportmapPreloadTest < ActionDispatch::IntegrationTest
       controllers/money_field_controller
       services/currencies_service
       utils/evaluate_amount_expression
+      utils/lazy_load_controllers
       utils/parse_amount_paste
       utils/parse_locale_float
       controllers/DS/dialog_controller

@@ -8,7 +8,7 @@
 //   before a user submits a form on a cold or high-latency connection
 // All other controllers load lazily from the importmap as they enter the DOM.
 
-import { lazyLoadControllersFrom } from "@hotwired/stimulus-loading";
+import { lazyLoadControllersFrom } from "utils/lazy_load_controllers";
 import DialogController from "controllers/DS/dialog_controller";
 import MenuController from "controllers/DS/menu_controller";
 import PopoverController from "controllers/DS/popover_controller";

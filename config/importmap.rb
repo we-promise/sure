@@ -3,7 +3,7 @@
 pin "application"
 pin "@hotwired/turbo-rails", to: "turbo.min.js", preload: true
 pin "@hotwired/stimulus", to: "stimulus.min.js"
-pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
+pin "@hotwired/stimulus-loading", to: "stimulus-loading.js", preload: false
 # Eagerly preloaded boot modules and Design System interactive primitives
 # (.mjs files are excluded from pin_all_from's *.js{,m} glob so explicit
 # preload: true pins are not overwritten by directory-level preload: false).
@@ -17,6 +17,7 @@ pin "controllers/money_field_controller", to: "controllers/money_field_controlle
 pin "services/currencies_service", to: "services/currencies_service.mjs", preload: true
 pin "utils/evaluate_amount_expression", to: "utils/evaluate_amount_expression.mjs", preload: true
 pin "utils/parse_amount_paste", to: "utils/parse_amount_paste.mjs", preload: true
+pin "utils/lazy_load_controllers", to: "utils/lazy_load_controllers.mjs", preload: true
 pin "utils/parse_locale_float", to: "utils/parse_locale_float.mjs", preload: true
 pin_all_from "app/javascript/controllers", under: "controllers", preload: false
 pin_all_from "app/components", under: "controllers", to: "", preload: false

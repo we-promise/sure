@@ -245,4 +245,16 @@ class Settings::AiPromptsTest < ApplicationSystemTestCase
       assert_equal "", find("input[type='hidden'][data-key='categorizer_openai']", visible: :all).value
     end
   end
+
+  test "gates save button until ai-prompt-form connects" do
+    visit settings_ai_prompts_path
+
+    assert_selector "button[type='submit'][data-ai-prompt-form-target='submit']:not([disabled])"
+
+    page.execute_script(%q(document.querySelector("[data-controller='ai-prompt-form']").removeAttribute("data-controller")))
+    assert_selector "button[type='submit'][data-ai-prompt-form-target='submit'][disabled]"
+
+    page.execute_script(%q(document.querySelector("[data-ai-prompt-form-storage-key-value]").setAttribute("data-controller", "ai-prompt-form")))
+    assert_selector "button[type='submit'][data-ai-prompt-form-target='submit']:not([disabled])"
+  end
 end

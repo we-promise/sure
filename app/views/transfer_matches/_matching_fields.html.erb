@@ -3,7 +3,7 @@
 <% account_items = accounts.map { |account| { value: account.id, label: account.name, object: account } } %>
 
 <% if candidates.any? %>
-  <div data-controller="transfer-match" class="space-y-2">
+  <div class="space-y-2">
     <p class="text-sm text-secondary">
       <%= t(".select_method") %>
     </p>
@@ -14,7 +14,7 @@
                 [t(".create_new_transaction"), "new"]
               ],
               { selected: "existing", label: t(".matching_method") },
-              data: { action: "change->transfer-match#update" } %>
+              data: { transfer_match_target: "method", action: "change->transfer-match#update" } %>
 
     <div data-transfer-match-target="existingSelect">
       <%= render DS::Select.new(
