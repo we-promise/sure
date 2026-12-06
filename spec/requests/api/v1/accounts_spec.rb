@@ -188,6 +188,13 @@ RSpec.describe 'API V1 Accounts', type: :request do
         exclude_from_reports: { type: :boolean }
       }
 
+      # Form fields are named individually, which is how Rails reads nested params.
+      multipart_fields = account_fields.transform_keys { |field| "account[#{field}]" }.merge(
+        'account[logo]' => { type: :string, format: :binary, description: 'PNG, JPEG, GIF, WebP or ICO, at most 1 MB.' }
+      )
+      # The endpoint rejects a request that sets none of the editable fields.
+      any_field_required = ->(fields) { fields.keys.map { |field| { required: [ field.to_s ] } } }
+
       metadata[:operation][:requestBody] = {
         required: true,
         content: {
@@ -196,18 +203,15 @@ RSpec.describe 'API V1 Accounts', type: :request do
               type: :object,
               required: %w[account],
               properties: {
-                account: { type: :object, minProperties: 1, properties: account_fields }
+                account: { type: :object, properties: account_fields, anyOf: any_field_required.call(account_fields) }
               }
             }
           },
-          # Form fields are named individually, which is how Rails reads nested params.
           'multipart/form-data' => {
             schema: {
               type: :object,
-              minProperties: 1,
-              properties: account_fields.transform_keys { |field| "account[#{field}]" }.merge(
-                'account[logo]' => { type: :string, format: :binary, description: 'PNG, JPEG, GIF, WebP or ICO, at most 1 MB.' }
-              )
+              properties: multipart_fields,
+              anyOf: any_field_required.call(multipart_fields)
             }
           }
         }

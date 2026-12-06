@@ -5367,7 +5367,6 @@ paths:
               properties:
                 account:
                   type: object
-                  minProperties: 1
                   properties:
                     name:
                       type: string
@@ -5381,10 +5380,18 @@ paths:
                         to its host.
                     exclude_from_reports:
                       type: boolean
+                  anyOf:
+                  - required:
+                    - name
+                  - required:
+                    - institution_name
+                  - required:
+                    - institution_domain
+                  - required:
+                    - exclude_from_reports
           multipart/form-data:
             schema:
               type: object
-              minProperties: 1
               properties:
                 account[name]:
                   type: string
@@ -5402,6 +5409,17 @@ paths:
                   type: string
                   format: binary
                   description: PNG, JPEG, GIF, WebP or ICO, at most 1 MB.
+              anyOf:
+              - required:
+                - account[name]
+              - required:
+                - account[institution_name]
+              - required:
+                - account[institution_domain]
+              - required:
+                - account[exclude_from_reports]
+              - required:
+                - account[logo]
       parameters: []
       responses:
         '200':
