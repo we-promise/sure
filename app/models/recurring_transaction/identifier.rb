@@ -373,26 +373,41 @@ class RecurringTransaction
       # the schedule.
       def update_claimed_series(recurring, pattern)
         entries = pattern[:entries]
-        completed = false
-        unless recurring.ends_never?
-          # A later charge with the same identity is not another installment.
-          schedule = recurring.schedule
-          completed = schedule.first_occurrence_after(recurring.last_occurrence_date).nil?
-          entries = entries.select { |entry| schedule.matches_day?(entry.date) }
+        schedule = recurring.schedule unless recurring.ends_never?
+        completed = schedule && schedule.first_occurrence_after(recurring.last_occurrence_date).nil?
+        shifted_schedule = if schedule && !completed && !recurring.schedule_pinned?
+          shifted_monthly_schedule(schedule, pattern[:expected_day_of_month])
+        end
+        if schedule
+          entries = entries.select { |entry|
+            schedule.matches_day?(entry.date) || shifted_schedule&.matches_day?(entry.date)
+          }
         end
         return if entries.empty?
 
         amounts = entries.map(&:amount)
-        # Older payments leaving the lookback must not reduce a completed plan’s count.
         last_occurrence_date = completed ? recurring.last_occurrence_date : entries.max_by(&:date).date
-        occurrence_count = completed ? recurring.occurrence_count : entries.size
+        occurrence_count = entries.size
+        if schedule
+          monthly = schedule.rules.one? && schedule.rules.first.frequency == "monthly"
+          recorded_through = monthly ? recurring.last_occurrence_date.beginning_of_month : recurring.last_occurrence_date
+          newly_observed = entries.count { |entry|
+            (monthly ? entry.date.beginning_of_month : entry.date) > recorded_through
+          }
+          # Reconcile new payments without losing history outside the lookback.
+          occurrence_count = completed ? recurring.occurrence_count : [ recurring.occurrence_count + newly_observed, entries.size ].max
+          last_occurrence_date = [ recurring.last_occurrence_date, last_occurrence_date ].max
+        end
         expected_day = calculate_expected_day(entries.map { |entry| entry.date.day })
         claimed_series_ids << recurring.id
         # A detected day shift lands before the date math, so the persisted
         # next_expected_date agrees with the regenerated occurrences instead
         # of keeping the old day for a cycle.
         recurring.last_occurrence_date = last_occurrence_date
-        unless recurring.schedule_pinned?
+        unless completed || recurring.schedule_pinned?
+          if shifted_schedule && expected_day != recurring.expected_day_of_month
+            recurring.anchor_date = shifted_monthly_schedule(schedule, expected_day).anchor_date
+          end
           recurring.expected_day_of_month = expected_day
           sync_monthly_rule_day(recurring, expected_day)
         end
@@ -410,6 +425,28 @@ class RecurringTransaction
           classification = Classifier.classify(name: pattern[:name] || entries.first.name, entries: entries)
           fill_blank_category(recurring, classification.category_id)
         end
+      end
+
+      def shifted_monthly_schedule(schedule, day)
+        rule = schedule.rules.first
+        return unless schedule.rules.one? && rule.frequency == "monthly" && rule.interval == 1
+        return if rule.day_of_month.blank? || rule.day_of_month == RecurrenceRule::LAST
+
+        # Keep the first scheduled month when the detected day moves earlier.
+        anchor = schedule.anchor_date
+        first_due = Date.new(anchor.year, anchor.month, [ rule.day_of_month, anchor.end_of_month.day ].min)
+        first_due = first_due.next_month if first_due < anchor
+        shifted_anchor = Date.new(first_due.year, first_due.month, [ day, first_due.end_of_month.day ].min)
+
+        Schedule.new(
+          expected_day_of_month: day,
+          rules: [ rule.with(day_of_month: day) ],
+          anchor_date: shifted_anchor,
+          weekend_adjust: schedule.weekend_adjust,
+          end_mode: schedule.end_mode,
+          end_on: schedule.end_on,
+          end_after_count: schedule.end_after_count
+        )
       end
 
       # A series' category is classified once, when detection creates it, so
