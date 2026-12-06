@@ -49,6 +49,14 @@ export default class extends Controller {
       this.trackDisplay();
     });
     this.observer.observe(this.displayTarget);
+    const cashFlowController =
+      this.application.getControllerForElementAndIdentifier(
+        this.displayTarget,
+        "cash-flow",
+      );
+    if (cashFlowController?.currentState) {
+      this.update({ detail: cashFlowController.currentState });
+    }
   }
 
   get posthog() {

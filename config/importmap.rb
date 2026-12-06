@@ -10,6 +10,7 @@ pin "@hotwired/stimulus-loading", to: "stimulus-loading.js"
 pin "controllers", to: "controllers/index.mjs", preload: true
 pin "controllers/application", to: "controllers/application.mjs", preload: true
 pin "controllers/confirm_dialog_controller", to: "controllers/confirm_dialog_controller.mjs", preload: true
+pin "controllers/money_field_controller", to: "controllers/money_field_controller.mjs", preload: true
 pin_all_from "app/javascript/controllers", under: "controllers", preload: false
 pin_all_from "app/components", under: "controllers", to: "", preload: false
 # Intentional last-wins override for Design System primitives eagerly registered

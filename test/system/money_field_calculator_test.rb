@@ -303,6 +303,31 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     assert_selector "[data-money-field-target='preview']", text: "", exact_text: true, visible: :all
   end
 
+  test "money-field is eagerly registered at boot and submits comma decimals canonically" do
+    account = accounts(:depository)
+    visit account_url(account, tab: "activity")
+    assert_no_selector "[data-controller~='money-field']"
+    assert page.evaluate_script("window.Stimulus.router.modulesByIdentifier.has('money-field')")
+
+    within "[data-testid='activity-menu']" do
+      click_on "New"
+      click_on "New transaction"
+    end
+    assert_selector "turbo-frame#modal dialog[open] #entry_name"
+
+    fill_in "entry_name", with: "Comma decimal coffee"
+    assert_selector "input[name='entry[name]'][value='Comma decimal coffee']", visible: :all
+    find("input[name='entry[amount]']").set("12,50")
+    click_button "Add transaction"
+
+    assert_no_selector "turbo-frame#modal dialog[open]"
+    within "##{dom_id(account, :entries)}" do
+      assert_text "Comma decimal coffee"
+    end
+    entry = account.entries.find_by!(name: "Comma decimal coffee")
+    assert_equal BigDecimal("12.50"), entry.amount
+  end
+
   private
     def choose_currency(code)
       find("select[name='entry[currency]']").find("option[value='#{code}']").select_option

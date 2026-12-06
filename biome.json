@@ -8,7 +8,7 @@
   "files": {
     "ignoreUnknown": false,
     "ignore": [],
-    "include": ["./app/javascript/**/*.js"]
+    "include": ["./app/javascript/**/*.js", "./app/javascript/**/*.mjs"]
   },
   "formatter": {
     "enabled": true,
