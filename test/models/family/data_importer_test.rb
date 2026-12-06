@@ -4050,6 +4050,44 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal "Reinvestment", account.entries.find_by!(entryable_type: "Trade").trade.investment_activity_label
   end
 
+  test "a session re-import keeps a split's lines instead of adding a second set" do
+    records = [
+      { type: "Account", data: { id: "brokerage", name: "Replay Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
+      { type: "Transaction", data: {
+          id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+          split_lines: [
+            { id: "split-contribution", amount: "-60.00", name: "Contribution", investment_activity_label: "Contribution" },
+            { id: "split-interest", amount: "-40.00", name: "Interest", investment_activity_label: "Interest" }
+          ] } }
+    ]
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+    parent = @family.accounts.find_by!(name: "Replay Brokerage").entries.find_by!(name: "Deposit")
+    parent.child_entries.find_by!(name: "Interest").transaction.update!(investment_activity_label: "Dividend")
+
+    Family::DataImporter.new(@family, build_ndjson(records), import_session: session).import!
+
+    assert_equal [ [ "Contribution", "Contribution" ], [ "Interest", "Dividend" ] ],
+                 parent.child_entries.order(:amount).map { |child| [ child.name, child.transaction.investment_activity_label ] }
+  end
+
+  test "a session re-import refuses a split whose amount no longer matches its lines" do
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] }
+    account = { type: "Account", data: { id: "brokerage", name: "Resplit Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
+
+    changed = parent.merge(amount: "-120.00", split_lines: [ { id: "split-a", amount: "-80.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ])
+    assert_raises(Family::DataImporter::InvalidRecordError) do
+      Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: changed } ]), import_session: session).import!
+    end
+
+    entry = @family.accounts.find_by!(name: "Resplit Brokerage").entries.find_by!(name: "Deposit")
+    assert_equal -100, entry.amount
+    assert_equal [ -60, -40 ], entry.child_entries.order(:amount).pluck(:amount)
+  end
+
   test "a split line's activity label is restored" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },

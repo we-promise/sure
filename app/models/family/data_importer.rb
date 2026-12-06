@@ -1027,6 +1027,14 @@ class Family::DataImporter
         new_tag_ids = mapped_tag_ids(data["tag_ids"], record_type: "Transaction")
 
         entry = session_imported_entry(account, "Transaction", old_id)
+        # A replayed split keeps the lines it has, as a replayed label does, so
+        # a line the user changed since survives and no second set is added.
+        # The file's amount must still be what those lines add up to.
+        replayed_split = entry&.split_parent?
+        if replayed_split && entry.child_entries.sum(:amount) != data["amount"].to_d
+          invalid_record!("Transaction", "split_lines", old_id)
+          next
+        end
         transaction = entry&.entryable if entry&.entryable.is_a?(Transaction)
         created = transaction.blank?
 
@@ -1069,7 +1077,7 @@ class Family::DataImporter
 
         if split_rows.any?
           @created_entry_ids << entry.id if created
-          import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids)
+          import_split_lines!(entry, split_rows, fallback_tag_ids: new_tag_ids) unless replayed_split
         else
           transaction.taggings.destroy_all unless created
           new_tag_ids.each do |tag_id|
