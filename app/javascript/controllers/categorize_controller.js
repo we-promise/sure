@@ -137,8 +137,11 @@ export default class extends Controller {
   assignEntry(event) {
     const select = event.target;
     const categoryId = select.value;
-    if (!categoryId || select.dataset.assigning === "true") return;
+    if (!categoryId || select.dataset.assigning === "true" || select.disabled) {
+      return;
+    }
     select.dataset.assigning = "true";
+    select.disabled = true;
 
     this.uncheckRule();
 
@@ -171,6 +174,7 @@ export default class extends Controller {
       })
       .finally(() => {
         delete select.dataset.assigning;
+        select.disabled = false;
       });
   }
 }

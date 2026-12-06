@@ -638,7 +638,9 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
       wrapper.setAttribute("data-action", "keydown->tag-select#handleKeydown");
       wrapper.innerHTML = `
         <button type="button" data-tag-select-target="button" data-action="click->tag-select#toggle" aria-expanded="false">
-          <span data-tag-select-target="selectionContainer" data-placeholder="None">None</span>
+          <span data-tag-select-target="selectionContainer" data-placeholder="None">
+            <span class="text-secondary" data-test-placeholder>None</span>
+          </span>
         </button>
         <div data-tag-select-hidden-inputs></div>
         <div class="hidden" data-tag-select-target="menu">
@@ -648,9 +650,10 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
       `;
       document.body.appendChild(wrapper);
 
-      wrapper.querySelector("button span").click();
+      const innerPlaceholder = wrapper.querySelector("[data-test-placeholder]");
+      innerPlaceholder.click();
 
-      const deadline = Date.now() + 5000;
+      const deadline = Date.now() + 3500;
       const poll = () => {
         const button = wrapper.querySelector("[data-tag-select-target='button']");
         const menu = wrapper.querySelector("[data-tag-select-target='menu']");
@@ -659,11 +662,18 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
           button.getAttribute("aria-expanded") === "true" &&
           !menu.classList.contains("hidden")
         ) {
-          done({ skipped: false, registered: true, expanded: button.getAttribute("aria-expanded"), menuVisible: true });
+          done({
+            skipped: false,
+            registered: true,
+            placeholderDetached: !innerPlaceholder.isConnected,
+            expanded: button.getAttribute("aria-expanded"),
+            menuVisible: true
+          });
         } else if (Date.now() > deadline) {
           done({
             skipped: false,
             registered: window.Stimulus.router.modulesByIdentifier.has("tag-select"),
+            placeholderDetached: !innerPlaceholder.isConnected,
             expanded: button.getAttribute("aria-expanded"),
             menuVisible: !menu.classList.contains("hidden")
           });
@@ -676,6 +686,7 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
 
     assert_not click_result["skipped"], "Expected tag-select to start unloaded on root_path"
     assert click_result["registered"]
+    assert click_result["placeholderDetached"], "Expected connect() to detach the clicked inner placeholder span"
     assert_equal "true", click_result["expanded"]
     assert click_result["menuVisible"]
 
@@ -1185,5 +1196,582 @@ class LazyControllerLoadingTest < ApplicationSystemTestCase
     assert invalid_result["registered"]
     assert invalid_result["hintVisible"]
     assert_equal 0, invalid_result["submitCount"]
+  end
+  test "lazy loader preserves form values on unmodified transaction-type-tabs anchor click and allows modified clicks" do
+    visit root_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("transaction-type-tabs")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const form = document.createElement("form");
+      form.innerHTML = `
+        <section data-controller="transaction-type-tabs">
+          <a href="/transactions/new?nature=outflow"
+             data-turbo-frame="modal"
+             data-action="click->transaction-type-tabs#selectTab"
+             data-nature="outflow"
+             data-transaction-type-tabs-target="tab"
+             aria-current="true">
+            <span>Expense</span>
+          </a>
+          <a href="/transactions/new?nature=inflow"
+             data-turbo-frame="modal"
+             data-action="click->transaction-type-tabs#selectTab"
+             data-nature="inflow"
+             data-transaction-type-tabs-target="tab">
+            <span data-test-income-label>Income</span>
+          </a>
+          <input type="hidden" name="entry[nature]" value="outflow" data-transaction-type-tabs-target="natureField">
+        </section>
+        <input type="text" name="entry[name]" value="Paycheck">
+        <input type="text" name="entry[amount]" value="2500">
+      `;
+      document.body.appendChild(form);
+
+      let visitCount = 0;
+      const onBeforeVisit = (e) => {
+        visitCount += 1;
+        e.preventDefault();
+      };
+      document.addEventListener("turbo:before-visit", onBeforeVisit);
+
+      const incomeLink = form.querySelector('[data-nature="inflow"]');
+      const modifiedEvent = new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        metaKey: true
+      });
+      const suppressNativeNav = (e) => {
+        if (e.metaKey) e.preventDefault();
+      };
+      incomeLink.addEventListener("click", suppressNativeNav);
+      let modifiedPreventedByLoader = false;
+      const checkModifiedBeforeBubble = (e) => {
+        if (e.metaKey) modifiedPreventedByLoader = e.defaultPrevented;
+      };
+      incomeLink.addEventListener("click", checkModifiedBeforeBubble, { capture: true });
+      incomeLink.dispatchEvent(modifiedEvent);
+      incomeLink.removeEventListener("click", checkModifiedBeforeBubble, { capture: true });
+      incomeLink.removeEventListener("click", suppressNativeNav);
+
+      // Now perform an unmodified click on the inner <span> before transaction-type-tabs connects.
+      form.querySelector("[data-test-income-label]").click();
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        const natureField = form.querySelector('[data-transaction-type-tabs-target="natureField"]');
+        if (
+          window.Stimulus.router.modulesByIdentifier.has("transaction-type-tabs") &&
+          natureField.value === "inflow"
+        ) {
+          document.removeEventListener("turbo:before-visit", onBeforeVisit);
+          done({
+            skipped: false,
+            registered: true,
+            modifiedPreventedByLoader,
+            visitCount,
+            nature: natureField.value,
+            nameValue: form.querySelector('input[name="entry[name]"]').value,
+            amountValue: form.querySelector('input[name="entry[amount]"]').value
+          });
+        } else if (Date.now() > deadline) {
+          document.removeEventListener("turbo:before-visit", onBeforeVisit);
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("transaction-type-tabs"),
+            modifiedPreventedByLoader,
+            visitCount,
+            nature: natureField.value,
+            nameValue: form.querySelector('input[name="entry[name]"]').value,
+            amountValue: form.querySelector('input[name="entry[amount]"]').value
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not result["skipped"], "Expected transaction-type-tabs to start unloaded on root_path"
+    assert result["registered"]
+    assert_not result["modifiedPreventedByLoader"], "Expected Cmd/Meta-click on anchor to bypass lazy click interception"
+    assert_equal 0, result["visitCount"], "Expected unmodified click to update hidden nature without Turbo navigation"
+    assert_equal "inflow", result["nature"]
+    assert_equal "Paycheck", result["nameValue"]
+    assert_equal "2500", result["amountValue"]
+
+    # Also verify data-turbo-method / data-turbo-confirm / data-turbo-stream anchors bypass
+    # interception, and that an in-form anchor falling back to navigation cancels a racing submit.
+    visit root_path
+    fallback_result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      const realImportmap = document.querySelector("script[type=importmap]");
+      const parsed = JSON.parse(realImportmap.textContent || "{}");
+      const fakeImportmap = document.createElement("script");
+      fakeImportmap.type = "importmap";
+      fakeImportmap.textContent = JSON.stringify({
+        imports: {
+          ...(parsed.imports || {}),
+          "controllers/missing_tabs_controller": "/nonexistent/missing_tabs_controller.js"
+        }
+      });
+      document.head.prepend(fakeImportmap);
+
+      const form = document.createElement("form");
+      form.innerHTML = `
+        <section data-controller="missing-tabs">
+          <a href="/transactions/new?nature=inflow"
+             data-turbo-frame="modal"
+             data-action="click->missing-tabs#selectTab">Income</a>
+          <a href="/items/1"
+             data-turbo-method="delete"
+             data-turbo-confirm="Delete?"
+             data-action="click->missing-tabs#selectTab">Delete</a>
+          <input type="hidden" name="entry[nature]" value="outflow">
+        </section>
+        <button type="submit">Save</button>
+      `;
+      document.body.appendChild(form);
+
+      // 1. data-turbo-method/confirm anchor must NOT be intercepted by lazy loader.
+      const deleteLink = form.querySelector('[data-turbo-method="delete"]');
+      let deletePreventedByLoader = false;
+      const checkDelete = (e) => {
+        deletePreventedByLoader = e.defaultPrevented;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      };
+      deleteLink.addEventListener("click", checkDelete, { capture: true });
+      deleteLink.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+      deleteLink.removeEventListener("click", checkDelete, { capture: true });
+
+      // 2. Unmodified click on failing in-form anchor followed immediately by submit:
+      //    fallback Turbo.visit should fire and cancel the racing form submit.
+      let fallbackVisitUrl = null;
+      const onBeforeVisit = (e) => {
+        fallbackVisitUrl = String(e.detail?.url || "visited");
+        e.preventDefault();
+      };
+      const onBeforeFetch = (e) => {
+        const url = String(e.detail?.url || "");
+        if (!url.includes("/transactions/new?nature=inflow")) return;
+        fallbackVisitUrl = url;
+        e.preventDefault();
+      };
+      document.addEventListener("turbo:before-visit", onBeforeVisit);
+      document.addEventListener("turbo:before-fetch-request", onBeforeFetch);
+
+      let submitCount = 0;
+      const onSubmit = (e) => {
+        if (e.target !== form) return;
+        e.preventDefault();
+        submitCount += 1;
+      };
+      document.addEventListener("submit", onSubmit);
+
+      form.querySelector('[data-turbo-frame="modal"]').click();
+      form.requestSubmit();
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        if (fallbackVisitUrl !== null || Date.now() > deadline) {
+          setTimeout(() => {
+            document.removeEventListener("turbo:before-visit", onBeforeVisit);
+            document.removeEventListener("turbo:before-fetch-request", onBeforeFetch);
+            document.removeEventListener("submit", onSubmit);
+            fakeImportmap.remove();
+            done({ deletePreventedByLoader, fallbackVisitUrl, submitCount });
+          }, 100);
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not fallback_result["deletePreventedByLoader"], "Expected data-turbo-method/confirm link to bypass lazy interception"
+    assert_includes fallback_result["fallbackVisitUrl"].to_s, "/transactions/new?nature=inflow"
+    assert_equal 0, fallback_result["submitCount"], "Expected fallback anchor navigation to cancel racing stale form submit"
+  end
+
+  test "categorize disables select during in-flight assignEntry PATCH and re-enables on error" do
+    @user.family.accounts.each { |a| a.entries.delete_all }
+    entry = create_transaction(account: accounts(:depository), name: "Roastery Coffee")
+    category = categories(:food_and_drink)
+
+    visit transactions_categorize_path
+    assert_selector "select[name='category_id'][data-entry-id='#{entry.id}']"
+
+    result = page.evaluate_async_script(<<~JS, entry.id, category.id)
+      const [entryId, categoryId, done] = arguments;
+      const select = document.querySelector(`select[name='category_id'][data-entry-id='${entryId}']`);
+      const originalFetch = window.fetch.bind(window);
+      let resolveFetch;
+      let patchCalls = 0;
+
+      window.fetch = (input, init) => {
+        const url = typeof input === "string" ? input : input.url;
+        if (init?.method === "PATCH" && url.includes("assign_entry")) {
+          patchCalls += 1;
+          return new Promise((resolve) => {
+            resolveFetch = resolve;
+          });
+        }
+        return originalFetch(input, init);
+      };
+
+      select.value = categoryId;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+
+      const disabledDuringRequest = select.disabled;
+      resolveFetch(new Response("Server error", { status: 500, statusText: "Internal Server Error" }));
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        if (!select.disabled && select.value === "") {
+          window.fetch = originalFetch;
+          done({
+            patchCalls,
+            disabledDuringRequest,
+            disabledAfterError: select.disabled,
+            valueAfterError: select.value
+          });
+        } else if (Date.now() > deadline) {
+          window.fetch = originalFetch;
+          done({
+            patchCalls,
+            disabledDuringRequest,
+            disabledAfterError: select.disabled,
+            valueAfterError: select.value
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_equal 1, result["patchCalls"]
+    assert result["disabledDuringRequest"], "Expected select to be disabled while assignEntry PATCH is in flight"
+    assert_not result["disabledAfterError"], "Expected select to re-enable after PATCH failure"
+    assert_equal "", result["valueAfterError"]
+  end
+
+  test "lazy loader does not block form submission for failing cosmetic controllers and shows recoverable error for failing required submit controllers" do
+    visit root_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+
+      // Prepend a temporary importmap entry pointing to unresolvable specifiers so
+      // canLoadController() sees them as lazy candidates and import() rejects cleanly.
+      const realImportmap = document.querySelector("script[type=importmap]");
+      const parsed = JSON.parse(realImportmap.textContent || "{}");
+      const fakeImportmap = document.createElement("script");
+      fakeImportmap.type = "importmap";
+      fakeImportmap.textContent = JSON.stringify({
+        imports: {
+          ...(parsed.imports || {}),
+          "controllers/missing_cosmetic_controller": "/nonexistent/missing_cosmetic_controller.js",
+          "controllers/missing_required_controller": "/nonexistent/missing_required_controller.js"
+        }
+      });
+      document.head.prepend(fakeImportmap);
+
+      const cleanup = () => fakeImportmap.remove();
+
+      // 1. Form with a failing cosmetic controller (no submit/formdata action) still submits.
+      const cosmeticForm = document.createElement("form");
+      cosmeticForm.setAttribute("data-controller", "missing-cosmetic");
+      cosmeticForm.innerHTML = `<input type="text" name="name" value="Lunch"><button type="submit">Save</button>`;
+      let cosmeticSubmits = 0;
+      const onCosmeticSubmit = (e) => {
+        if (e.target !== cosmeticForm) return;
+        e.preventDefault();
+        cosmeticSubmits += 1;
+      };
+      document.addEventListener("submit", onCosmeticSubmit);
+      document.body.appendChild(cosmeticForm);
+      cosmeticForm.requestSubmit();
+      document.removeEventListener("submit", onCosmeticSubmit);
+
+      // 2. Form with a failing required submit controller surfaces a recoverable error
+      //    and allows retry once the required action is no longer failing.
+      const requiredForm = document.createElement("form");
+      requiredForm.setAttribute("data-controller", "missing-required");
+      requiredForm.setAttribute("data-action", "submit->missing-required#validate");
+      requiredForm.innerHTML = `<button type="submit">Save</button>`;
+      let requiredSubmits = 0;
+      const onRequiredSubmit = (e) => {
+        if (e.target !== requiredForm) return;
+        e.preventDefault();
+        requiredSubmits += 1;
+      };
+      document.addEventListener("submit", onRequiredSubmit);
+      document.body.appendChild(requiredForm);
+      requiredForm.requestSubmit();
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        const alertEl = requiredForm.querySelector('[data-lazy-load-error][role="alert"]');
+        if (alertEl) {
+          const errorText = alertEl.textContent;
+          // Simulate recovery (e.g. controller becomes registered) and verify retry works
+          // and clears the error banner.
+          requiredForm.removeAttribute("data-action");
+          requiredForm.requestSubmit();
+          const alertAfterRetry = requiredForm.querySelector('[data-lazy-load-error]');
+          document.removeEventListener("submit", onRequiredSubmit);
+          cleanup();
+          done({
+            cosmeticSubmits,
+            cosmeticErrorPresent: Boolean(cosmeticForm.querySelector("[data-lazy-load-error]")),
+            requiredSubmitsAfterFailure: requiredSubmits - 1,
+            requiredSubmitsAfterRetry: requiredSubmits,
+            errorText,
+            alertClearedOnRetry: alertAfterRetry === null
+          });
+        } else if (Date.now() > deadline) {
+          document.removeEventListener("submit", onRequiredSubmit);
+          cleanup();
+          done({
+            cosmeticSubmits,
+            cosmeticErrorPresent: Boolean(cosmeticForm.querySelector("[data-lazy-load-error]")),
+            requiredSubmitsAfterFailure: requiredSubmits,
+            requiredSubmitsAfterRetry: requiredSubmits,
+            errorText: null,
+            alertClearedOnRetry: false
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_equal 1, result["cosmeticSubmits"], "Expected form with failing cosmetic controller to submit immediately"
+    assert_not result["cosmeticErrorPresent"]
+    assert_equal 0, result["requiredSubmitsAfterFailure"], "Expected failing required submit controller not to submit silently"
+    assert_includes result["errorText"].to_s, "try again"
+    assert_equal 1, result["requiredSubmitsAfterRetry"], "Expected form retry to succeed after recovery"
+    assert result["alertClearedOnRetry"], "Expected error banner to clear on successful retry"
+  end
+
+  test "lazy loader preserves explicit requestSubmit from replayed chat Enter keydown" do
+    visit settings_profile_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (
+        window.Stimulus.router.modulesByIdentifier.has("chat") ||
+        window.Stimulus.router.modulesByIdentifier.has("chat-reservation")
+      ) {
+        done({ skipped: true });
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-controller", "chat");
+      wrapper.innerHTML = `
+        <div data-controller="chat-reservation" data-chat-reservation-url-value="/chat_reservation">
+          <div class="chat-reservation" role="status"></div>
+          <form data-chat-target="form" data-action="submit->chat-reservation#hide">
+            <textarea data-chat-target="input"
+                      data-action="input->chat#autoResize keydown->chat#handleInputKeyDown">Hello Sure</textarea>
+            <button type="submit" data-chat-target="submit">Send</button>
+          </form>
+        </div>
+      `;
+
+      const form = wrapper.querySelector("form");
+      let submitCount = 0;
+      const onSubmit = (e) => {
+        if (e.target !== form) return;
+        e.preventDefault();
+        submitCount += 1;
+      };
+      document.addEventListener("submit", onSubmit);
+      document.body.appendChild(wrapper);
+
+      const textarea = wrapper.querySelector("textarea");
+      textarea.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+      );
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        if (
+          window.Stimulus.router.modulesByIdentifier.has("chat") &&
+          window.Stimulus.router.modulesByIdentifier.has("chat-reservation") &&
+          submitCount === 1
+        ) {
+          document.removeEventListener("submit", onSubmit);
+          done({
+            skipped: false,
+            chatRegistered: true,
+            reservationRegistered: true,
+            submitCount
+          });
+        } else if (Date.now() > deadline) {
+          document.removeEventListener("submit", onSubmit);
+          done({
+            skipped: false,
+            chatRegistered: window.Stimulus.router.modulesByIdentifier.has("chat"),
+            reservationRegistered: window.Stimulus.router.modulesByIdentifier.has("chat-reservation"),
+            submitCount
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not result["skipped"], "Expected chat and chat-reservation to start unloaded on settings_profile_path"
+    assert result["chatRegistered"]
+    assert result["reservationRegistered"]
+    assert_equal 1, result["submitCount"], "Expected chat#handleInputKeyDown requestSubmit() not to be suppressed"
+  end
+
+  test "lazy loader preserves pre-connect row checkbox selection when bulk-select connects" do
+    visit root_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("bulk-select")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-controller", "bulk-select");
+      wrapper.setAttribute("data-bulk-select-singular-label-value", "transaction");
+      wrapper.setAttribute("data-bulk-select-plural-label-value", "transactions");
+      wrapper.innerHTML = `
+        <div class="hidden" data-bulk-select-target="selectionBar">
+          <input type="checkbox">
+          <span data-bulk-select-target="selectionBarText"></span>
+        </div>
+        <input type="checkbox"
+               data-id="txn-101"
+               data-entry-type="Transaction"
+               data-bulk-select-target="row"
+               data-action="bulk-select#toggleRowSelection">
+        <input type="checkbox"
+               data-id="txn-102"
+               data-entry-type="Transaction"
+               data-bulk-select-target="row"
+               data-action="bulk-select#toggleRowSelection">
+      `;
+      document.body.appendChild(wrapper);
+
+      const firstCheckbox = wrapper.querySelector('[data-id="txn-101"]');
+      const secondCheckbox = wrapper.querySelector('[data-id="txn-102"]');
+      firstCheckbox.click();
+      secondCheckbox.click();
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        const controller = window.Stimulus.getControllerForElementAndIdentifier(wrapper, "bulk-select");
+        if (controller && controller.selectedIdsValue.length === 2) {
+          done({
+            skipped: false,
+            registered: true,
+            firstChecked: firstCheckbox.checked,
+            secondChecked: secondCheckbox.checked,
+            selectedIds: controller.selectedIdsValue,
+            barHidden: wrapper.querySelector('[data-bulk-select-target="selectionBar"]').classList.contains("hidden")
+          });
+        } else if (Date.now() > deadline) {
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("bulk-select"),
+            firstChecked: firstCheckbox.checked,
+            secondChecked: secondCheckbox.checked,
+            selectedIds: controller ? controller.selectedIdsValue : [],
+            barHidden: wrapper.querySelector('[data-bulk-select-target="selectionBar"]').classList.contains("hidden")
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not result["skipped"], "Expected bulk-select to start unloaded on root_path"
+    assert result["registered"]
+    assert result["firstChecked"], "Expected first pre-connect checked row to stay checked"
+    assert result["secondChecked"], "Expected second pre-connect checked row to stay checked"
+    assert_equal %w[txn-101 txn-102], result["selectedIds"]
+    assert_not result["barHidden"], "Expected bulk selection bar to be visible"
+  end
+
+  test "lazy loader replays discrete pre-connect clicks in order for split-transaction addRow" do
+    visit root_path
+
+    result = page.evaluate_async_script(<<~JS)
+      const done = arguments[arguments.length - 1];
+      if (window.Stimulus.router.modulesByIdentifier.has("split-transaction")) {
+        done({ skipped: true });
+        return;
+      }
+
+      const wrapper = document.createElement("div");
+      wrapper.setAttribute("data-controller", "split-transaction");
+      wrapper.setAttribute("data-split-transaction-total-value", "100");
+      wrapper.setAttribute("data-split-transaction-currency-value", "USD");
+      wrapper.innerHTML = `
+        <div data-split-transaction-target="remainingContainer">
+          <span data-split-transaction-target="remaining">0.00</span>
+        </div>
+        <div class="hidden" data-split-transaction-target="error"></div>
+        <div data-split-transaction-target="rowsContainer">
+          <div data-split-transaction-target="row">
+            <input type="number" value="100" data-split-transaction-target="amountInput">
+          </div>
+        </div>
+        <template data-split-transaction-target="rowTemplate">
+          <div data-split-transaction-target="row" data-row-idx="ROW_IDX_PLACEHOLDER">
+            <input type="number" value="0" data-split-transaction-target="amountInput">
+          </div>
+        </template>
+        <button type="button" data-action="click->split-transaction#addRow">Add split</button>
+        <button type="submit" data-split-transaction-target="submitButton">Save</button>
+      `;
+      document.body.appendChild(wrapper);
+
+      const addButton = wrapper.querySelector('button[data-action="click->split-transaction#addRow"]');
+      addButton.click();
+      addButton.click();
+
+      const deadline = Date.now() + 3500;
+      const poll = () => {
+        const rows = wrapper.querySelectorAll('[data-split-transaction-target="row"]');
+        if (
+          window.Stimulus.router.modulesByIdentifier.has("split-transaction") &&
+          rows.length === 3
+        ) {
+          done({ skipped: false, registered: true, rowCount: rows.length });
+        } else if (Date.now() > deadline) {
+          done({
+            skipped: false,
+            registered: window.Stimulus.router.modulesByIdentifier.has("split-transaction"),
+            rowCount: rows.length
+          });
+        } else {
+          setTimeout(poll, 25);
+        }
+      };
+      poll();
+    JS
+
+    assert_not result["skipped"], "Expected split-transaction to start unloaded on root_path"
+    assert result["registered"]
+    assert_equal 3, result["rowCount"], "Expected two pre-connect Add split clicks to append two rows"
   end
 end

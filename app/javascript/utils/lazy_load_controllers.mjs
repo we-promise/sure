@@ -1,30 +1,22 @@
 // Lazy-loads Stimulus controllers from the importmap as they enter the DOM,
 // while preventing cold/high-latency races before a lazy controller connects:
 // 1. Buffers `input`, `change`, `focus`, `blur`, `toggle`, `keydown`, and
-//    non-submit `click` events on elements targeting not-yet-loaded lazy
-//    controllers and replays them
+//    `click` events (including unmodified clicks on `<a href>` links with lazy
+//    click actions) targeting not-yet-loaded lazy controllers and replays them
 //    directly against only the newly registered controller's matching bindings
 //    (preserving mouse/keyboard modifiers on synthetic MouseEvent/KeyboardEvent).
 // 2. Defers `<form>` submissions (and submitter `click` actions) while any
-//    lazy controller attached to or referenced by the form is still loading,
-//    replaying submitter click actions before re-submitting once ready.
+//    submission-required controller or pending buffered interaction for the
+//    form is still loading, surfacing a recoverable error if a required
+//    controller fails to load.
 
 const CONTROLLER_ATTR = "data-controller";
 const ACTION_ATTR = "data-action";
 const ACTION_OPTION_PATTERN = /:(capture|once|passive|prevent|self|stop)(?=$|:)/g;
-const FORM_ANCESTOR_EVENTS = new Set(["submit", "turbo:submit-start"]);
-const FORM_CONTROL_EVENTS = new Set([
+const FORM_SUBMIT_EVENTS = new Set([
   "submit",
+  "formdata",
   "turbo:submit-start",
-  "change",
-  "input",
-]);
-const SUBMITTER_EVENTS = new Set([
-  "click",
-  "submit",
-  "turbo:submit-start",
-  "change",
-  "input",
 ]);
 const NAVIGATION_KEYS = new Set([
   "ArrowDown",
@@ -43,10 +35,20 @@ const ARROW_OR_BOUNDARY_SCROLL_KEYS = new Set([
   "End",
 ]);
 const NON_BUBBLING_BUFFERED_EVENTS = new Set(["focus", "blur", "toggle"]);
+const COALESCED_BUFFERED_EVENTS = new Set([
+  "input",
+  "change",
+  "focus",
+  "blur",
+  "toggle",
+]);
 const NATIVE_CLICKABLE_SELECTOR = "button, a[href], summary";
 const INTERACTIVE_KEY_WIDGET_SELECTOR =
   "button, [role='button'], [aria-haspopup], [role='combobox'], [role='listbox'], [role='option'], [role='tab'], [role='slider'], [role='separator']";
 const MAX_BUFFERED_EVENTS_PER_CONTROLLER = 50;
+const FORM_LOAD_ERROR_ATTR = "data-lazy-load-error";
+const FORM_LOAD_ERROR_MESSAGE =
+  "Could not finish preparing this form. Please try again.";
 const STIMULUS_KEY_FILTER_MAP = {
   enter: "Enter",
   tab: "Tab",
@@ -240,6 +242,78 @@ function restoreControlState(target, snapshot) {
   }
 }
 
+function clearFormLoadError(form) {
+  form
+    .querySelectorAll(`[${FORM_LOAD_ERROR_ATTR}]`)
+    .forEach((node) => node.remove());
+}
+
+function showFormLoadError(form) {
+  if (!form.isConnected) return;
+  let banner = form.querySelector(`[${FORM_LOAD_ERROR_ATTR}]`);
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.setAttribute(FORM_LOAD_ERROR_ATTR, "true");
+    banner.setAttribute("role", "alert");
+    banner.setAttribute("aria-live", "assertive");
+    banner.className = "text-destructive text-sm my-2";
+    form.prepend(banner);
+  }
+  banner.textContent = FORM_LOAD_ERROR_MESSAGE;
+}
+
+function navigateAnchor(anchor) {
+  const rawHref = anchor.getAttribute("href");
+  if (!rawHref || rawHref === "#") return false;
+  if (
+    anchor.dataset.turboMethod ||
+    anchor.dataset.turboConfirm ||
+    anchor.hasAttribute("data-turbo-stream")
+  ) {
+    return false;
+  }
+
+  try {
+    if (rawHref.startsWith("#")) {
+      window.location.hash = rawHref;
+      return true;
+    }
+
+    const protocol = anchor.protocol;
+    if (protocol !== "http:" && protocol !== "https:") {
+      if (protocol === "mailto:" || protocol === "tel:") {
+        window.location.assign(anchor.href);
+        return true;
+      }
+      return false;
+    }
+
+    const turboDisabled = Boolean(anchor.closest('[data-turbo="false"]'));
+    if (
+      !turboDisabled &&
+      anchor.origin === window.location.origin &&
+      typeof window.Turbo?.visit === "function"
+    ) {
+      const explicitFrame = anchor.dataset.turboFrame;
+      const enclosingFrame = explicitFrame
+        ? null
+        : anchor.closest("turbo-frame")?.id;
+      const frame = explicitFrame || enclosingFrame;
+      const options = {};
+      if (frame && frame !== "_top") options.frame = frame;
+      if (anchor.dataset.turboAction) options.action = anchor.dataset.turboAction;
+      window.Turbo.visit(anchor.href, options);
+      return true;
+    }
+
+    window.location.assign(anchor.href);
+    return true;
+  } catch (error) {
+    console.error("Failed to navigate deferred anchor click", error);
+    return false;
+  }
+}
+
 function createSyntheticEvent(type, target, currentTarget, eventInit = null) {
   let synthetic;
   if (type === "click") {
@@ -311,6 +385,9 @@ export function lazyLoadControllersFrom(under, application, element = document) 
   const bufferedEvents = new Map();
   const pendingSubmits = new WeakSet();
   const suppressedFormSubmits = new WeakSet();
+  const pendingAnchorClicks = new WeakSet();
+  const pendingAnchorEntries = new Set();
+  let activeKeydownReplaySubmittedForms = null;
 
   const isRegistered = (identifier) =>
     Boolean(application.router?.modulesByIdentifier?.has(identifier));
@@ -330,6 +407,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     type,
     eventInit = null,
     detailsOpen = undefined,
+    controlState = null,
   ) => {
     let queue = bufferedEvents.get(identifier);
     if (!queue) {
@@ -367,6 +445,14 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       return;
     }
 
+    if (!COALESCED_BUFFERED_EVENTS.has(type)) {
+      if (queue.length >= MAX_BUFFERED_EVENTS_PER_CONTROLLER) {
+        queue.shift();
+      }
+      queue.push({ actionElement, target, type, eventInit });
+      return;
+    }
+
     const existingIndex = queue.findIndex(
       (entry) =>
         entry.actionElement === actionElement &&
@@ -375,8 +461,17 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     );
     if (existingIndex !== -1) {
       queue.splice(existingIndex, 1);
+    } else if (queue.length >= MAX_BUFFERED_EVENTS_PER_CONTROLLER) {
+      queue.shift();
     }
-    queue.push({ actionElement, target, type, eventInit, detailsOpen });
+    queue.push({
+      actionElement,
+      target,
+      type,
+      eventInit,
+      detailsOpen,
+      controlState,
+    });
   };
 
   const invokeControllerBindings = (
@@ -458,7 +553,20 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     return prevented;
   };
 
-  const replayBufferedEvents = (identifier) => {
+  const snapshotQueuedControlStates = (identifier) => {
+    const entries = bufferedEvents.get(identifier);
+    if (!entries || entries.length === 0) return null;
+
+    const states = new Map();
+    for (const { target } of entries) {
+      if (target.isConnected && !states.has(target)) {
+        states.set(target, snapshotControlState(target));
+      }
+    }
+    return states;
+  };
+
+  const replayBufferedEvents = (identifier, preConnectStates = null) => {
     const entries = bufferedEvents.get(identifier);
     if (!entries || entries.length === 0) return;
 
@@ -466,11 +574,14 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     const initialStates = new Map();
     for (const { target } of entries) {
       if (target.isConnected && !initialStates.has(target)) {
-        initialStates.set(target, snapshotControlState(target));
+        initialStates.set(
+          target,
+          preConnectStates?.get(target) ?? snapshotControlState(target),
+        );
       }
     }
 
-    const suppressedClicks = new WeakSet();
+    const suppressedClicks = new Map();
     let lastReplayedTarget = null;
     for (const {
       actionElement,
@@ -478,52 +589,97 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       type,
       eventInit,
       detailsOpen,
+      controlState,
     } of entries) {
-      if (!actionElement.isConnected || !target.isConnected) continue;
+      if (!actionElement.isConnected) continue;
+      if (!target.isConnected && type !== "click" && type !== "keydown") {
+        continue;
+      }
+      const replayTarget = target.isConnected ? target : actionElement;
 
       if (type === "click") {
-        const clickable = target.closest(NATIVE_CLICKABLE_SELECTOR);
-        if (clickable && suppressedClicks.has(clickable)) continue;
+        const clickable = replayTarget.closest(NATIVE_CLICKABLE_SELECTOR);
+        const suppressedCount = clickable
+          ? suppressedClicks.get(clickable) || 0
+          : 0;
+        if (suppressedCount > 0) {
+          if (suppressedCount === 1) {
+            suppressedClicks.delete(clickable);
+          } else {
+            suppressedClicks.set(clickable, suppressedCount - 1);
+          }
+          continue;
+        }
       }
 
       if (
         type === "toggle" &&
         typeof detailsOpen === "boolean" &&
-        target instanceof HTMLDetailsElement &&
-        target.open !== detailsOpen
+        replayTarget instanceof HTMLDetailsElement &&
+        replayTarget.open !== detailsOpen
       ) {
-        target.open = detailsOpen;
+        replayTarget.open = detailsOpen;
       }
 
-      // Restore a target's pre-replay live state only after another target's
-      // handler has run, so peer-field replays (e.g. total -> per-share) cannot
-      // clobber later edits while single-target edit sequences never revert.
-      if (lastReplayedTarget !== null && target !== lastReplayedTarget) {
-        restoreControlState(target, initialStates.get(target));
+      // Restore queued checkbox/radio state if connect() reset it (e.g.
+      // bulk-select#_updateView), and restore peer-field live values only after
+      // another target's handler has run so single-target edit sequences never
+      // revert.
+      if (
+        controlState?.kind === "checked" &&
+        replayTarget !== lastReplayedTarget
+      ) {
+        restoreControlState(replayTarget, controlState);
+      } else if (
+        lastReplayedTarget !== null &&
+        replayTarget !== lastReplayedTarget
+      ) {
+        restoreControlState(replayTarget, initialStates.get(replayTarget));
       }
-      lastReplayedTarget = target;
+      lastReplayedTarget = replayTarget;
+
+      const ownerForm =
+        type === "keydown" && eventInit?.key === "Enter"
+          ? ("form" in replayTarget &&
+            replayTarget.form instanceof HTMLFormElement
+              ? replayTarget.form
+              : null) || replayTarget.closest("form")
+          : null;
+      const hadPendingSubmitBeforeReplay = Boolean(
+        ownerForm && pendingSubmits.has(ownerForm),
+      );
+      const previousReplaySubmittedForms = activeKeydownReplaySubmittedForms;
+      const submittedDuringReplay =
+        type === "keydown" ? new Set() : null;
+      if (submittedDuringReplay) {
+        activeKeydownReplaySubmittedForms = submittedDuringReplay;
+      }
 
       try {
         const prevented = invokeControllerBindings(
           identifier,
           actionElement,
-          target,
+          replayTarget,
           type,
           eventInit,
         );
         if (prevented && type === "keydown") {
           if (eventInit?.key === "Enter" || eventInit?.key === " ") {
-            const clickable = target.closest(NATIVE_CLICKABLE_SELECTOR);
-            if (clickable) suppressedClicks.add(clickable);
-          }
-          if (eventInit?.key === "Enter") {
-            const ownerForm =
-              ("form" in target && target.form instanceof HTMLFormElement
-                ? target.form
-                : null) || target.closest("form");
-            if (ownerForm && pendingSubmits.has(ownerForm)) {
-              suppressedFormSubmits.add(ownerForm);
+            const clickable = replayTarget.closest(NATIVE_CLICKABLE_SELECTOR);
+            if (clickable) {
+              suppressedClicks.set(
+                clickable,
+                (suppressedClicks.get(clickable) || 0) + 1,
+              );
             }
+          }
+          if (
+            eventInit?.key === "Enter" &&
+            ownerForm &&
+            hadPendingSubmitBeforeReplay &&
+            !submittedDuringReplay.has(ownerForm)
+          ) {
+            suppressedFormSubmits.add(ownerForm);
           }
         }
       } catch (error) {
@@ -531,6 +687,8 @@ export function lazyLoadControllersFrom(under, application, element = document) 
           `Failed to replay buffered ${type} event for controller: ${identifier}`,
           error,
         );
+      } finally {
+        activeKeydownReplaySubmittedForms = previousReplaySubmittedForms;
       }
     }
   };
@@ -544,6 +702,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     if (!canLoadController(identifier)) return Promise.resolve(false);
 
     const moduleName = moduleNameFor(under, identifier);
+    let preConnectStates = null;
     const promise = import(moduleName)
       .then((module) => {
         if (!module.default) {
@@ -551,17 +710,18 @@ export function lazyLoadControllersFrom(under, application, element = document) 
           return false;
         }
         if (!isRegistered(identifier)) {
+          preConnectStates = snapshotQueuedControlStates(identifier);
           application.register(identifier, module.default);
         }
         return Promise.resolve(true);
       })
       .then((loaded) => {
+        loadingPromises.delete(identifier);
         if (loaded) {
-          replayBufferedEvents(identifier);
+          replayBufferedEvents(identifier, preConnectStates);
         } else {
           bufferedEvents.delete(identifier);
         }
-        loadingPromises.delete(identifier);
         return loaded;
       })
       .catch((error) => {
@@ -598,6 +758,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
 
     let eventInit = null;
     let detailsOpen;
+    let controlState = null;
     if (event.type === "focus" || event.type === "blur") {
       eventInit = { relatedTarget: event.relatedTarget ?? null };
     } else if (event.type === "toggle") {
@@ -617,6 +778,12 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       if (event.target instanceof HTMLDetailsElement) {
         detailsOpen = event.target.open;
       }
+    } else if (
+      (event.type === "input" || event.type === "change") &&
+      event.target instanceof HTMLInputElement &&
+      (event.target.type === "checkbox" || event.target.type === "radio")
+    ) {
+      controlState = { kind: "checked", checked: event.target.checked };
     }
 
     const traverseAncestors = !NON_BUBBLING_BUFFERED_EVENTS.has(event.type);
@@ -638,6 +805,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
             event.type,
             eventInit,
             detailsOpen,
+            controlState,
           );
         }
       }
@@ -715,70 +883,60 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     }
   };
 
-  const collectPendingControllersForForm = (form, submitter) => {
-    const candidates = new Set();
+  const collectPendingControllersForForm = (form) => {
+    const requiredCandidates = new Set();
+    const bufferedCandidates = new Set();
 
-    const addFromControllerAttr = (el) => {
-      for (const identifier of splitTokens(el.getAttribute(CONTROLLER_ATTR))) {
-        candidates.add(identifier);
-      }
-    };
-
-    const addFromActionAttr = (el, allowedEvents) => {
+    const addRequiredFromActionAttr = (el) => {
       for (const { eventName, identifier } of parseActionTokens(el)) {
         if (
-          allowedEvents.has(eventName) &&
+          FORM_SUBMIT_EVENTS.has(eventName) &&
           hasControllerAncestor(el, identifier)
         ) {
-          candidates.add(identifier);
+          requiredCandidates.add(identifier);
         }
       }
     };
 
-    addFromControllerAttr(form);
-    addFromActionAttr(form, FORM_CONTROL_EVENTS);
-
+    addRequiredFromActionAttr(form);
     for (
       let ancestor = form.parentElement;
       ancestor;
       ancestor = ancestor.parentElement
     ) {
-      addFromActionAttr(ancestor, FORM_ANCESTOR_EVENTS);
-    }
-
-    form.querySelectorAll(`[${CONTROLLER_ATTR}]`).forEach(addFromControllerAttr);
-    form.querySelectorAll(`[${ACTION_ATTR}]`).forEach((el) => {
-      addFromActionAttr(el, FORM_CONTROL_EVENTS);
-    });
-
-    for (const control of form.elements) {
-      if (!(control instanceof Element)) continue;
-      addFromControllerAttr(control);
-      addFromActionAttr(control, FORM_CONTROL_EVENTS);
-    }
-
-    if (submitter instanceof Element) {
-      addFromControllerAttr(submitter);
-      addFromActionAttr(submitter, SUBMITTER_EVENTS);
+      addRequiredFromActionAttr(ancestor);
     }
 
     for (const [identifier, entries] of bufferedEvents.entries()) {
+      if (requiredCandidates.has(identifier)) continue;
       if (
         entries.some(
           (entry) =>
             form.contains(entry.target) ||
+            form.contains(entry.actionElement) ||
             ("form" in entry.target && entry.target.form === form),
         )
       ) {
-        candidates.add(identifier);
+        bufferedCandidates.add(identifier);
       }
     }
 
-    return [...candidates].filter(
-      (identifier) =>
-        (!isRegistered(identifier) || loadingPromises.has(identifier)) &&
-        canLoadController(identifier),
-    );
+    const isPending = (identifier) =>
+      (!isRegistered(identifier) || loadingPromises.has(identifier)) &&
+      canLoadController(identifier);
+
+    const anchorPromises = [];
+    for (const entry of pendingAnchorEntries) {
+      if (entry.form === form) {
+        anchorPromises.push(entry.promise);
+      }
+    }
+
+    return {
+      requiredIds: [...requiredCandidates].filter(isPending),
+      bufferedIds: [...bufferedCandidates].filter(isPending),
+      anchorPromises,
+    };
   };
 
   const bufferClickUntilReady = (event) => {
@@ -835,32 +993,150 @@ export function lazyLoadControllersFrom(under, application, element = document) 
       event.stopImmediatePropagation();
 
       if (pendingSubmits.has(form)) return;
+      clearFormLoadError(form);
       suppressedFormSubmits.delete(form);
       pendingSubmits.add(form);
 
-      const pendingIds = [
+      const {
+        requiredIds: formRequiredIds,
+        bufferedIds,
+        anchorPromises,
+      } = collectPendingControllersForForm(form);
+      const requiredIds = [
         ...new Set([
           ...pendingClickTargets.map((item) => item.identifier),
-          ...collectPendingControllersForForm(form, clickableControl),
+          ...formRequiredIds,
         ]),
       ];
+      const requiredIdSet = new Set(requiredIds);
+      const optionalBufferedIds = bufferedIds.filter(
+        (id) => !requiredIdSet.has(id),
+      );
 
-      Promise.all(pendingIds.map((identifier) => loadController(identifier))).then(
-        (results) => {
-          const wasSuppressed = suppressedFormSubmits.delete(form);
-          pendingSubmits.delete(form);
-          if (
-            wasSuppressed ||
-            !results.every(Boolean) ||
-            !form.isConnected ||
-            !clickableControl.isConnected ||
-            clickableControl.form !== form ||
-            clickableControl.disabled
-          ) {
-            return;
+      Promise.all([
+        Promise.all(requiredIds.map((identifier) => loadController(identifier))),
+        Promise.all(
+          optionalBufferedIds.map((identifier) => loadController(identifier)),
+        ),
+        Promise.all(anchorPromises),
+      ]).then(([requiredResults, , anchorResults]) => {
+        const wasSuppressed = suppressedFormSubmits.delete(form);
+        pendingSubmits.delete(form);
+        if (wasSuppressed || !form.isConnected) return;
+        if (anchorResults.some((res) => res?.navigated)) return;
+
+        if (
+          !requiredResults.every(Boolean) ||
+          anchorResults.some((res) => res?.failed)
+        ) {
+          showFormLoadError(form);
+          return;
+        }
+
+        if (
+          !clickableControl.isConnected ||
+          clickableControl.form !== form ||
+          clickableControl.disabled
+        ) {
+          return;
+        }
+
+        let prevented = false;
+        let errored = false;
+        for (const { actionElement, identifier } of pendingClickTargets) {
+          if (!actionElement.isConnected) continue;
+          const replayTarget = clickTarget.isConnected
+            ? clickTarget
+            : actionElement;
+          try {
+            if (
+              invokeControllerBindings(
+                identifier,
+                actionElement,
+                replayTarget,
+                "click",
+                clickEventInit,
+              )
+            ) {
+              prevented = true;
+            }
+          } catch (error) {
+            prevented = true;
+            errored = true;
+            console.error(
+              `Failed to replay buffered click event for controller: ${identifier}`,
+              error,
+            );
           }
+        }
 
-          let prevented = false;
+        if (errored) {
+          showFormLoadError(form);
+          return;
+        }
+
+        if (
+          prevented ||
+          !form.isConnected ||
+          !clickableControl.isConnected ||
+          clickableControl.form !== form ||
+          clickableControl.disabled
+        ) {
+          return;
+        }
+        form.requestSubmit(clickableControl);
+      });
+      return;
+    }
+
+    if (clickableControl instanceof HTMLAnchorElement) {
+      // Leave modified clicks (Cmd/Ctrl/Shift/Alt), downloads, non-_self
+      // targets, and Turbo method/confirm/stream links untouched so native
+      // browser and Turbo handling stays intact.
+      const isModifiedClick =
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
+      const opensOutsideCurrentFrame =
+        clickableControl.hasAttribute("download") ||
+        (clickableControl.target && clickableControl.target !== "_self");
+      const handledByTurboSpecialLink = Boolean(
+        clickableControl.dataset.turboMethod ||
+          clickableControl.dataset.turboConfirm ||
+          clickableControl.hasAttribute("data-turbo-stream"),
+      );
+      if (
+        isModifiedClick ||
+        opensOutsideCurrentFrame ||
+        handledByTurboSpecialLink
+      ) {
+        return;
+      }
+
+      const clickTarget = event.target;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+
+      if (pendingAnchorClicks.has(clickableControl)) return;
+      pendingAnchorClicks.add(clickableControl);
+
+      const pendingIds = [
+        ...new Set(pendingClickTargets.map((item) => item.identifier)),
+      ];
+      const ownerForm = clickableControl.closest("form");
+      const entry = { form: ownerForm, promise: null };
+
+      const promise = Promise.all(
+        pendingIds.map((identifier) => loadController(identifier)),
+      ).then((results) => {
+        pendingAnchorClicks.delete(clickableControl);
+        pendingAnchorEntries.delete(entry);
+        if (!clickableControl.isConnected) {
+          return { navigated: false, failed: false };
+        }
+
+        let prevented = false;
+        let errored = false;
+        const allLoaded = results.every(Boolean);
+        if (allLoaded) {
           for (const { actionElement, identifier } of pendingClickTargets) {
             if (!actionElement.isConnected) continue;
             const replayTarget = clickTarget.isConnected
@@ -880,31 +1156,26 @@ export function lazyLoadControllersFrom(under, application, element = document) 
               }
             } catch (error) {
               prevented = true;
+              errored = true;
               console.error(
                 `Failed to replay buffered click event for controller: ${identifier}`,
                 error,
               );
             }
           }
+        }
 
-          if (
-            prevented ||
-            !form.isConnected ||
-            !clickableControl.isConnected ||
-            clickableControl.form !== form ||
-            clickableControl.disabled
-          ) {
-            return;
-          }
-          form.requestSubmit(clickableControl);
-        },
-      );
+        if (prevented || !clickableControl.isConnected) {
+          return { navigated: false, failed: errored };
+        }
+        const navigated = navigateAnchor(clickableControl);
+        return { navigated, failed: !allLoaded && !navigated };
+      });
+
+      entry.promise = promise;
+      pendingAnchorEntries.add(entry);
       return;
     }
-
-    // Leave real link navigation (including Cmd/Ctrl/Shift/Alt-click) untouched;
-    // buffer non-submit button/control clicks with modifier state preserved.
-    if (clickableControl instanceof HTMLAnchorElement) return;
 
     for (const { actionElement, identifier } of pendingClickTargets) {
       loadController(identifier);
@@ -923,37 +1194,61 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     if (!(form instanceof HTMLFormElement)) return;
     if (!isWithinScope(form)) return;
 
-    const pendingIds = collectPendingControllersForForm(form, event.submitter);
-    if (pendingIds.length === 0) return;
+    if (activeKeydownReplaySubmittedForms) {
+      activeKeydownReplaySubmittedForms.add(form);
+    }
+
+    const { requiredIds, bufferedIds, anchorPromises } =
+      collectPendingControllersForForm(form);
+    if (
+      requiredIds.length === 0 &&
+      bufferedIds.length === 0 &&
+      anchorPromises.length === 0
+    ) {
+      clearFormLoadError(form);
+      return;
+    }
 
     event.preventDefault();
     event.stopImmediatePropagation();
 
     if (pendingSubmits.has(form)) return;
+    clearFormLoadError(form);
     suppressedFormSubmits.delete(form);
     pendingSubmits.add(form);
 
     const submitter = event.submitter;
-    Promise.all(pendingIds.map((identifier) => loadController(identifier))).then(
-      (results) => {
-        const wasSuppressed = suppressedFormSubmits.delete(form);
-        pendingSubmits.delete(form);
-        if (wasSuppressed || !results.every(Boolean) || !form.isConnected) return;
+    Promise.all([
+      Promise.all(requiredIds.map((identifier) => loadController(identifier))),
+      Promise.all(bufferedIds.map((identifier) => loadController(identifier))),
+      Promise.all(anchorPromises),
+    ]).then(([requiredResults, , anchorResults]) => {
+      const wasSuppressed = suppressedFormSubmits.delete(form);
+      pendingSubmits.delete(form);
+      if (wasSuppressed || !form.isConnected) return;
+      if (anchorResults.some((res) => res?.navigated)) return;
 
-        if (submitter) {
-          if (
-            !submitter.isConnected ||
-            submitter.form !== form ||
-            submitter.disabled
-          ) {
-            return;
-          }
-          form.requestSubmit(submitter);
-        } else {
-          form.requestSubmit();
+      if (
+        !requiredResults.every(Boolean) ||
+        anchorResults.some((res) => res?.failed)
+      ) {
+        showFormLoadError(form);
+        return;
+      }
+
+      if (submitter) {
+        if (
+          !submitter.isConnected ||
+          submitter.form !== form ||
+          submitter.disabled
+        ) {
+          return;
         }
-      },
-    );
+        form.requestSubmit(submitter);
+      } else {
+        form.requestSubmit();
+      }
+    });
   };
 
   window.addEventListener("input", bufferActionEvent, { capture: true });
@@ -986,6 +1281,7 @@ export function lazyLoadControllersFrom(under, application, element = document) 
     window.removeEventListener("click", bufferClickUntilReady, { capture: true });
     window.removeEventListener("submit", deferSubmitUntilReady, { capture: true });
     bufferedEvents.clear();
+    pendingAnchorEntries.clear();
     originalDisconnect();
   };
 
