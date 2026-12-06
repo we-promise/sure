@@ -1,0 +1,75 @@
+# Ends a request from another thread at once by shutting its socket, which wakes a read blocked
+# in the sending thread; that thread closes the socket as it unwinds. Only the request's own
+# socket is shut, never RubyLLM's Faraday connection, which every thread shares. Used by
+# Ai::Gate to interrupt a background request, and by Ai::Conversation for a Stop or deadline
+# while the model is silent.
+#
+# Net::HTTP reports each connection it opens to the cutoffs of the fiber sending it
+# (Ai::Transport::Http::ProxyNetHttp). Net::HTTP has no public reader for its socket, so Watched
+# reads `@socket`; test/models/ai/gate_interrupt_test.rb pins it.
+class Ai::Transport::Cutoff
+  module Watched
+    attr_accessor :ai_cutoffs
+
+    private
+      def connect
+        super
+        ai_cutoffs.each { _1.connected(@socket.io) }
+      end
+  end
+
+  class << self
+    # The cutoff of the chat turn this fiber is sending, if any.
+    def current = Fiber[:ai_cutoff]
+
+    def during(cutoff)
+      previous = Fiber[:ai_cutoff]
+      Fiber[:ai_cutoff] = cutoff
+      yield
+    ensure
+      Fiber[:ai_cutoff] = previous
+    end
+
+    # The connection reports to the request's gate place and its chat turn, whichever it has.
+    def watch(http)
+      cutoffs = [ Ai::Gate.holder&.cutoff, current ].compact
+      http.extend(Watched).ai_cutoffs = cutoffs if cutoffs.any?
+      http
+    end
+  end
+
+  def initialize
+    @lock = Mutex.new
+    @requested = false
+    @cut = false
+  end
+
+  # Called once a connection is open. A request cut before that is shut at once.
+  def connected(socket)
+    @lock.synchronize do
+      @socket = socket
+      shut if @requested
+    end
+  end
+
+  def cut
+    @lock.synchronize do
+      @requested = true
+      shut if @socket
+    end
+  end
+
+  # Whether a connection was opened, so the request may have reached the server.
+  def connected? = !@socket.nil?
+
+  # Whether a cut shut an open connection: only then is that connection's error the cut's.
+  def cut? = @cut
+
+  private
+    def shut
+      @socket.to_io.shutdown(Socket::SHUT_RDWR)
+      @cut = true
+    rescue IOError, SystemCallError
+      # Already closed: the request has finished or failed on its own.
+    end
+end

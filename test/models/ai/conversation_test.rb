@@ -403,10 +403,30 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ [ "user", "What's my net worth?" ] ], body["messages"].map { [ _1["role"], _1["content"] ] }
   end
 
+  test "an external assistant is sent only the messages since its last reply, since its session holds the rest" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    @chat.messages.create!(role: "assistant", content: "You stopped this reply mid-sentence")
+    @chat.messages.create!(role: "user", content: "Never mind that.")
+    @chat.messages.create!(role: "user", content: "How many accounts do I have?")
+    sent = nil
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent = JSON.parse(request.body)
+      body = [ { choices: [ { index: 0, delta: { content: "One." } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n" }
+    end
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal [ "Never mind that.", "How many accounts do I have?" ], sent["messages"].map { _1["content"] }
+    assert_equal 5, @chat.messages.count, "the chat keeps every message, and the reply"
+  end
+
   test "an external assistant's turn has at least its endpoint's timeout, for a slow first run" do
     @chat.user.family.update!(assistant_type: "external")
     use_ai_routes(chat: %w[agent/openclaw/main])
     Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(90)
+    Concurrent::ScheduledTask.stubs(:execute).returns(nil)
     Concurrent::ScheduledTask.expects(:execute).with(600).returns(nil)
     stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return(status: 500, body: "{}")
 

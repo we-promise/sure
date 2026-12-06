@@ -10,5 +10,7 @@ de:
       misconfigured: Der KI-Anbieter ist nicht richtig eingerichtet. Wende dich an deine Administration.
       timed_out: Der Assistent hat zu lange für die Antwort gebraucht. Versuch es noch einmal.
       stopped: Du hast diese Antwort angehalten.
+      timed_out_external: Der Assistent hat zu lange für die Antwort gebraucht. Eine Aktion, die er schon begonnen hatte, wurde vielleicht noch abgeschlossen. Versuch es noch einmal.
+      stopped_external: Du hast diese Antwort angehalten. Eine Aktion, die der Assistent schon begonnen hatte, wurde vielleicht noch abgeschlossen.
       rate_limited: Der KI-Anbieter drosselt gerade die Anfragen. Versuch es in ein paar Minuten noch einmal.
       temporarily_unavailable: Der KI-Anbieter ist vorübergehend nicht erreichbar. Versuch es in ein paar Minuten noch einmal.
