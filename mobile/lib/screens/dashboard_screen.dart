@@ -183,10 +183,11 @@ class DashboardScreenState extends State<DashboardScreen> {
         widgetEpoch: widgetEpoch,
       );
 
-      // Reload accounts to show updated balances. After a successful sync the
-      // cache holds what the server just returned.
+      // Reload accounts to show updated balances. When the sync's account
+      // step succeeded the cache holds what the server just returned, even
+      // if uploading or downloading transactions failed.
       await _loadAccounts(
-        cacheIsFresh: transactionsProvider.error == null,
+        cacheIsFresh: transactionsProvider.lastSyncRefreshedAccounts,
         widgetEpoch: widgetEpoch,
       );
 

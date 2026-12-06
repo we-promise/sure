@@ -55,6 +55,11 @@ class TransactionsProvider with ChangeNotifier {
 
   bool get isLoading => _isLoading;
   String? get error => _error;
+
+  /// Whether the last [syncTransactions] rewrote the account cache from the
+  /// server, even if another step of it failed.
+  bool get lastSyncRefreshedAccounts => _lastSyncRefreshedAccounts;
+  bool _lastSyncRefreshedAccounts = false;
   bool get hasPendingTransactions => _transactions.any((t) =>
       t.syncStatus == SyncStatus.pending ||
       t.syncStatus == SyncStatus.pendingDelete);
@@ -611,6 +616,7 @@ class TransactionsProvider with ChangeNotifier {
     required String accessToken,
     int? widgetEpoch,
   }) async {
+    _lastSyncRefreshedAccounts = false;
     if (_connectivityService?.isOffline == true) {
       _error = 'Cannot sync while offline';
       notifyListeners();
@@ -625,6 +631,7 @@ class TransactionsProvider with ChangeNotifier {
         accessToken,
         sinceEpoch: widgetEpoch,
       );
+      _lastSyncRefreshedAccounts = result.accountsRefreshed;
 
       if (result.success) {
         // Reload from local storage
