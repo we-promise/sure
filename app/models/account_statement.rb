@@ -33,9 +33,23 @@ class AccountStatement < ApplicationRecord
   belongs_to :family
   belongs_to :account, optional: true
   belongs_to :suggested_account, class_name: "Account", optional: true
+  # Whose AI switch decides whether its search copy is made (Family#embedding_allowed_for?).
+  belongs_to :uploader, class_name: "User", optional: true
 
-  has_many :pdf_imports, -> { where(type: "PdfImport").ordered }, class_name: "PdfImport", dependent: :restrict_with_error
+  # An import is as private as its statement, so a statement stays while any
+  # import carries it. The foreign key refuses the DELETE too, for an import
+  # committed after this check.
+  has_many :imports, dependent: :restrict_with_error
+  has_many :pdf_imports, -> { where(type: "PdfImport").ordered }, class_name: "PdfImport"
   has_one_attached :original_file, dependent: :purge_later
+
+  # Every statement gets a search copy (a FamilyDocument), whichever way it was uploaded: the
+  # web vault, the MCP tool or PDF import. The copy follows the statement's account, keyed on the
+  # attribute so every writer is covered, and goes when the statement does.
+  after_create_commit :index_in_vector_store_later
+  after_save :note_account_link_change
+  after_commit :sync_vector_store_document_account!, if: :account_link_changed?
+  after_destroy_commit :remove_vector_store_document
 
   enum :source, { manual_upload: "manual_upload" }, validate: true, default: "manual_upload"
   enum :upload_status, { stored: "stored", failed: "failed" }, validate: true, default: "stored"
@@ -47,7 +61,7 @@ class AccountStatement < ApplicationRecord
   before_validation :normalize_currency
   before_validation :sync_review_status
   before_validation :note_edited_balances
-  before_validation :derive_detected_balances, if: -> { new_record? || will_save_change_to_account_id? || will_save_change_to_currency? }
+  before_validation :derive_detected_balances
 
   validates :filename, :content_type, :checksum, presence: true
   validates :byte_size, presence: true, numericality: { greater_than: 0, less_than_or_equal_to: MAX_FILE_SIZE }
@@ -79,6 +93,13 @@ class AccountStatement < ApplicationRecord
     )
   }
   scope :with_account, -> { where.not(account_id: nil) }
+  # viewable_by? in SQL, so lists filter before they paginate: a linked
+  # statement follows its account, an unlinked one is for statement managers.
+  scope :viewable_by, ->(user) {
+    family_statements = where(family_id: user.family_id)
+    linked = family_statements.where(account_id: user.accessible_accounts.select(:id))
+    statement_manager?(user) ? linked.or(family_statements.where(account_id: nil)) : linked
+  }
   scope :unmatched, -> { where(account_id: nil).where(review_status: "unmatched") }
   # Rejecting a suggestion leaves the statement accountless, so it stays in the inbox where it can be found and deleted.
   scope :inbox, -> { where(account_id: nil).where(review_status: %w[unmatched rejected]) }
@@ -93,18 +114,20 @@ class AccountStatement < ApplicationRecord
       user&.admin? || user&.member?
     end
 
-    def create_from_upload!(family:, account:, file:)
+    def create_from_upload!(family:, account:, file:, uploader: nil)
       prepared_upload = prepare_upload!(file)
-      create_from_prepared_upload!(family: family, account: account, prepared_upload: prepared_upload)
+      create_from_prepared_upload!(family:, account:, prepared_upload:, uploader:)
     end
 
-    def create_from_prepared_upload!(family:, account:, prepared_upload:)
+    # Without an uploader the statement gets no search copy until a PDF import reads it.
+    def create_from_prepared_upload!(family:, account:, prepared_upload:, uploader: nil)
       statement = nil
       duplicate = duplicate_for(family, prepared_upload)
       raise DuplicateUploadError, duplicate if duplicate
 
       statement = family.account_statements.build(
         account: account,
+        uploader: uploader,
         filename: prepared_upload.filename,
         content_type: prepared_upload.content_type,
         byte_size: prepared_upload.byte_size,
@@ -366,6 +389,40 @@ class AccountStatement < ApplicationRecord
     currency.presence || account&.currency || family.currency
   end
 
+  # Found by the statement id in the document's metadata, so a re-run, or PDF import having
+  # indexed the file already, can't make a second copy.
+  def vector_store_document
+    family.family_documents.search_copies.where("metadata->>'account_statement_id' = ?", id).first
+  end
+
+  def indexed_in_vector_store?
+    vector_store_document.present?
+  end
+
+  # Returns false rather than raising when no vector store is configured: an
+  # install with no embeddings endpoint must still be able to accept uploads.
+  def index_in_vector_store!
+    return false unless original_file.attached?
+
+    # Under the row lock: ProcessPdfJob makes the same check on another queue.
+    with_lock do
+      if (existing = vector_store_document)
+        existing.poll_index_later
+        next false
+      end
+
+      family.upload_document(
+        file_content: original_file.download,
+        filename: filename,
+        metadata: {
+          "type" => "account_statement",
+          "account_statement_id" => id,
+          "account_id" => account_id
+        }.compact
+      ).present?
+    end
+  end
+
   def pdf?
     content_type.in?(ALLOWED_EXTENSION_CONTENT_TYPES[".pdf"])
   end
@@ -379,20 +436,50 @@ class AccountStatement < ApplicationRecord
   end
 
   def latest_reusable_pdf_import
-    pdf_imports.where.not(status: :failed).order(created_at: :desc).first
+    pdf_imports.where.not(status: %i[failed cancelled]).order(created_at: :desc).first
   end
 
   # Whether `amount` is the figure the statement text already gave for this
-  # balance, whatever its sign: the detected value, signed for the account,
-  # then stands.
-  def detected_balance?(field, amount)
+  # balance in `currency`, whatever its sign, and the text marked it CR or DR:
+  # the detected value, signed for the account, then stands.
+  def detected_balance?(field, amount, currency: statement_currency)
     field = field.to_s
-    return false if pdf_output["balance_readings"].blank? || edited_balances.include?(field)
+    readings = pdf_output["balance_readings"]
+    return false if readings.blank? || edited_balances.include?(field)
 
-    self[field].present? && amount.present? && self[field].to_d.abs == amount.to_d.abs
+    balances = TextMetadataParser.balances_for(readings, classification: account&.classification, currency: currency)
+    return false if balances.nil? || readings.dig(balances.source, field, "side").blank?
+
+    detected = balances.public_send(field)
+    detected.present? && amount.present? && detected.to_d.abs == amount.to_d.abs
+  end
+
+  # Records the assigned balances in `fields` as edited, so they are never
+  # worked out again, unless the statement text gives the same figure in the
+  # statement's currency. Unlike note_edited_balances, a value equal to an
+  # earlier derivation still counts: the currency may have changed since.
+  def mark_balances_edited(fields)
+    readings = pdf_output["balance_readings"]
+    return if readings.blank?
+
+    derived = TextMetadataParser.balances_for(readings, classification: account&.classification, currency: statement_currency)
+    edited = fields.map(&:to_s).select { |field| derived&.public_send(field) != self[field] }
+    merge_pdf_output("edited_balances" => (edited_balances | edited)) if edited.any?
   end
 
   private
+
+    # `FamilyDocument#readable_by` filters on the document's own account_id, so a statement that
+    # changes accounts takes its search copy with it.
+    def sync_vector_store_document_account!
+      document = vector_store_document
+      return if document.nil?
+
+      document.update!(
+        account_id: account_id,
+        metadata: (document.metadata || {}).merge("account_id" => account_id).compact
+      )
+    end
 
     def reconciliation_check(key:, statement_amount:, ledger_amount:)
       difference = statement_amount.to_d - ledger_amount.to_d
@@ -437,13 +524,18 @@ class AccountStatement < ApplicationRecord
 
     # A balance written by anyone but derive_detected_balances (the form, the
     # AI extraction) is theirs from then on and is never worked out again.
-    # What the derivation wrote is remembered, so a save that fails
-    # validation and is retried does not count it as an edit.
+    # A value equal to what the derivation wrote, or would write now, is not
+    # an edit, so a save that fails validation and is retried, in the same
+    # object or through the form, keeps its balances derived.
     def note_edited_balances
-      return if pdf_output["balance_readings"].blank?
+      readings = pdf_output["balance_readings"]
+      return if readings.blank?
 
+      derived = TextMetadataParser.balances_for(readings, classification: account&.classification, currency: statement_currency)
       edited = BALANCE_FIELDS.select do |field|
-        will_save_change_to_attribute?(field) && !(@derived_balances&.key?(field) && @derived_balances[field] == self[field])
+        will_save_change_to_attribute?(field) &&
+          !(@derived_balances&.key?(field) && @derived_balances[field] == self[field]) &&
+          derived&.public_send(field) != self[field]
       end
       merge_pdf_output("edited_balances" => (edited_balances | edited)) if edited.any?
     end
@@ -451,8 +543,9 @@ class AccountStatement < ApplicationRecord
     # The detected balances follow the account and the currency: their CR/DR
     # sign and whether the summary table adds up come from the account's
     # classification, and "$" is read in the statement's currency. So they are
-    # worked out from the stored readings on upload and on every link, unlink,
-    # relink and currency change. An edited balance is left as it is.
+    # worked out from the stored readings on every validation, which leaves an
+    # unedited balance as it was unless the account or currency changed. An
+    # edited balance is left as it is.
     def derive_detected_balances
       readings = pdf_output["balance_readings"]
       return if readings.blank?
@@ -473,6 +566,50 @@ class AccountStatement < ApplicationRecord
 
       self.review_status = "linked" if account.present? && !linked?
       self.review_status = "unmatched" if account.blank? && linked?
+    end
+
+    # `saved_change_to_account_id?` at commit reads only the last save, and unlink! saves twice in
+    # one transaction, so the change is noted on each save and read once at commit.
+    def note_account_link_change
+      @account_link_changed ||= saved_change_to_account_id?
+    end
+
+    def account_link_changed?
+      changed = @account_link_changed
+      @account_link_changed = false
+      changed.present?
+    end
+
+    def index_in_vector_store_later
+      return unless uploader && family.embedding_allowed_for?(uploader)
+
+      IndexAccountStatementJob.perform_later(id)
+    end
+
+    # Never raises: the statement is already deleted. A copy left behind stays searchable, so it's
+    # recorded where support can see it.
+    def remove_vector_store_document
+      document = vector_store_document
+      return if document.nil?
+      return if family.remove_document(document)
+
+      DebugLogEntry.capture(
+        category: "documents",
+        level: "warn",
+        message: "Indexed copy of a deleted statement could not be removed and is still searchable",
+        source: "AccountStatement#remove_vector_store_document",
+        family: family,
+        metadata: { account_statement_id: id, family_document_id: document.id }
+      )
+    rescue StandardError => e
+      DebugLogEntry.capture(
+        category: "documents",
+        level: "warn",
+        message: "Could not remove the indexed copy of a deleted statement: #{e.class}: #{e.message}",
+        source: "AccountStatement#remove_vector_store_document",
+        family: family,
+        metadata: { account_statement_id: id }
+      )
     end
 
     def account_belongs_to_family

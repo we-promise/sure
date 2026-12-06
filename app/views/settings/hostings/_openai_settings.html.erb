@@ -65,7 +65,7 @@
                       [t(".json_mode_none"), "none"],
                       [t(".json_mode_json_object"), "json_object"]
                     ],
-                    ENV["LLM_JSON_MODE"].present? ? Provider::Openai::Concerns::JsonMode.configured_mode : Setting.openai_json_mode
+                    ENV["LLM_JSON_MODE"].present? ? Ai::LegacyEnvConfig.openai_json_mode : Setting.openai_json_mode
                   ),
                   { label: t(".json_mode_label") },
                   { disabled: ENV["LLM_JSON_MODE"].present?,
