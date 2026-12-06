@@ -130,6 +130,7 @@ module Ai::Transport::RubyLlmAdapter
       llm.with_tools(nil).with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
       llm.with_tool_options(concurrency: :threads, rounds: request.rounds, choice: nil)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
+      since_last_reply(llm) if endpoint.agent?
       if (window = request.model.context_window)
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
         drop_old_turns(llm, budget: window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions))
@@ -142,6 +143,15 @@ module Ai::Transport::RubyLlmAdapter
         chat.complete(&on_chunk)
       end
       Ai::Transport::Base::ConverseResponse.new(message:, usage: Ai::Tokens.from_ruby_llm(message&.tokens), finish_reason: message&.finish_reason)
+    end
+
+    # An external assistant keeps the chat in its own session (one per chat), and puts what it's
+    # sent ahead of the new message as the messages since its last reply. So it gets only those:
+    # the whole chat each turn would be stored again, every turn, and a stopped reply's text
+    # would sit beside the assistant's own record of that run.
+    def since_last_reply(llm)
+      last_reply = llm.messages.rindex { _1.role == :assistant }
+      llm.messages.slice!(0..last_reply) if last_reply
     end
 
     # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. The

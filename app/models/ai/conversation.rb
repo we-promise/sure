@@ -5,18 +5,23 @@
 # - the route, with failover only before the first chunk, since nothing shown can be taken back;
 # - the turn's bounds: Ai::LegacyEnvConfig.chat_tool_rounds rounds of tools, then an answer
 #   without them, and chat_turn_seconds, after which the turn is cancelled and says so;
-# - a Stop (Chat#stop!), which cancels the turn the same way and says so too;
+# - a Stop (Chat#stop!), which cancels the turn the same way and says so too. Either also cuts the
+#   turn's connection, since RubyLLM sees a cancel only between chunks;
 # - what the person sees: streamed text at most every BROADCAST_INTERVAL, and `reply_error` when
 #   the turn fails or ends without an answer.
 #
 # An external assistant (an agent endpoint, OpenClaw) answers with its own prompt and tools, which
 # reach Sure through MCP, so its turn gets neither. Its first turn on a new session can take
-# minutes on a local model, so its deadline is at least the endpoint's timeout. While it answers,
-# no new background request starts on the local hosts, which may serve its models.
+# minutes on a local model, so its deadline is at least the endpoint's timeout. It stops its run
+# when the connection closes, but an action it had started may finish, so a Stop or timeout after
+# the request reached it says so. While it answers, no new background request starts on the local
+# hosts, which may serve its models.
 #
 # Runs in ChatResponseJob, on the chat lane.
 class Ai::Conversation
   BROADCAST_INTERVAL = 0.1
+  # Seconds between checks for a Stop, which comes from another process.
+  STOP_CHECK = 1
   # The message for each failure, under chat.errors; any other is `default`.
   ERROR_MESSAGES = {
     Ai::Error::RateLimited => :rate_limited,
@@ -44,18 +49,19 @@ class Ai::Conversation
     plan = Ai.plan(:chat, family: user.family, user:)
     return fail_turn(:unavailable) unless plan
 
-    agent = plan.route.agent?
+    agent = @agent = plan.route.agent?
     # The message has been sent, so the typing hold ends: on the model's host, or for an external
     # assistant on every local host.
     ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
     Usage.capture("ai_assistant_served_daily")
     response = holding_background_off(agent) do
-      within_deadline(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
+      stoppable(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
     end
     check_answer(response)
     response
   rescue Ai::Error::Cancelled
-    fail_turn(@timed_out ? :timed_out : :stopped)
+    key = @timed_out ? :timed_out : :stopped
+    fail_turn(@agent && @cutoff.connected? ? :"#{key}_external" : key)
   rescue Ai::Error::Base => error
     capture_failure(error)
     fail_turn(ERROR_MESSAGES.find { |klass, _| error.is_a?(klass) }&.last || :default)
@@ -129,19 +135,26 @@ class Ai::Conversation
       end
     end
 
-    # A cancel from another thread, as a Stop would be: the text so far stays, a running tool
-    # finishes, and RubyLLM raises once it sees it (within a second).
-    def within_deadline(seconds)
+    # The deadline cancels the turn as a Stop does: the text so far stays and a running tool of
+    # Sure's finishes. RubyLLM looks for a cancel only between chunks, and a model can be silent
+    # for a minute (an external assistant running its tools), so the turn's connection is cut too.
+    def stoppable(seconds)
       @timed_out = false
-      timer = Concurrent::ScheduledTask.execute(seconds) do
+      cutoff = @cutoff = Ai::Transport::Cutoff.new
+      deadline = Concurrent::ScheduledTask.execute(seconds) do
         Rails.application.executor.wrap do
           @timed_out = true
           Chat.find(chat.id).cancel
+          cutoff.cut
         end
       end
-      yield
+      stop = Concurrent::TimerTask.execute(execution_interval: STOP_CHECK) do
+        Rails.application.executor.wrap { cutoff.cut if Chat.where(id: chat.id, cancelled: true).exists? }
+      end
+      Ai::Transport::Cutoff.during(cutoff) { yield }
     ensure
-      timer&.cancel
+      deadline&.cancel
+      stop&.shutdown
     end
 
     # A reasoning model can spend its whole output budget thinking and answer nothing.
