@@ -1131,7 +1131,7 @@ class Family::DataImporter
       claimed = split_rows.filter_map do |row|
         mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
       end
-      children = entry.child_entries.to_a
+      children = entry.child_entries.in_split_order.to_a
 
       split_rows.each do |row|
         next if row[:old_id].blank? || mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
@@ -1164,7 +1164,7 @@ class Family::DataImporter
           merchant_id: row[:merchant_id_provided] ? row[:merchant_id] : transaction.merchant_id,
           kind: row[:kind].presence || transaction.kind,
           # Runs only on lines split! just created. A line without its own
-          # label keeps the one split! set.
+          # label keeps whatever split! set, if anything.
           investment_activity_label: row[:investment_activity_label] || transaction.investment_activity_label
         )
         child_entry.update!(notes: row[:notes]) if row[:notes].present?

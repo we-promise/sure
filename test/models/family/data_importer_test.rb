@@ -4156,9 +4156,9 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     replay = parent.merge(split_lines: [ { id: "old-1", amount: "-50.00" }, { id: "new-2", amount: "-50.00" }, { id: "new-3", amount: "-50.00" } ])
     Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: replay } ]), import_session: session).import!
 
-    lines = @family.accounts.find_by!(name: "Alike Brokerage").entries.find_by!(name: "Deposit").child_entries.pluck(:entryable_id)
-    targets = session.source_mappings.where(source_type: "Transaction", source_id: %w[old-1 new-2 new-3]).pluck(:target_id)
-    assert_equal lines.sort, targets.sort
+    lines = @family.accounts.find_by!(name: "Alike Brokerage").entries.find_by!(name: "Deposit").child_entries.in_split_order.pluck(:entryable_id)
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[old-1 new-2 new-3]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "old-1" => lines[0], "new-2" => lines[1], "new-3" => lines[2] }, mappings)
   end
 
   test "a split line's activity label is restored" do
