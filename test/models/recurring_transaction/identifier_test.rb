@@ -943,6 +943,114 @@ class RecurringTransaction::IdentifierTest < ActiveSupport::TestCase
     end
   end
 
+  [
+    [ 5, Date.new(2026, 5, 1), 6, Date.new(2026, 5, 31) ],
+    [ 6, Date.new(2026, 6, 1), 8, Date.new(2026, 6, 30) ]
+  ].each do |recorded_count, recorded_date, payment_limit, shifted_watermark|
+    test "shifted month-end payments retain the identity of #{recorded_count} recorded installments" do
+      travel_to Date.new(2026, 6, 15) do
+        account = accounts(:depository)
+        recurring = @family.recurring_transactions.create!(
+          account: account, name: "Month-end shift", amount: 100, currency: "USD",
+          manual: false, status: "active", bill_type: "installment",
+          expected_day_of_month: 1, anchor_date: Date.new(2026, 1, 1),
+          end_mode: "after_count", end_after_count: payment_limit,
+          last_occurrence_date: recorded_date, next_expected_date: recorded_date.next_month,
+          occurrence_count: recorded_count
+        )
+        [ Date.new(2026, 3, 31), Date.new(2026, 4, 30), Date.new(2026, 5, 31) ].each do |date|
+          account.entries.create!(
+            name: recurring.name, date: date, amount: 100, currency: "USD", entryable: Transaction.new
+          )
+        end
+
+        2.times { @identifier.identify_recurring_patterns }
+
+        recurring.reload
+        assert_equal recorded_count, recurring.occurrence_count
+        assert_equal shifted_watermark, recurring.last_occurrence_date
+        assert_equal 31, recurring.expected_day_of_month
+
+        travel_to Date.new(2026, 6, 30)
+        account.entries.create!(
+          name: recurring.name, date: Date.current, amount: 100, currency: "USD", entryable: Transaction.new
+        )
+        2.times { @identifier.identify_recurring_patterns }
+
+        assert_equal 6, recurring.reload.occurrence_count
+        assert_equal Date.new(2026, 6, 30), recurring.last_occurrence_date
+      end
+    end
+  end
+
+  test "a shift from month end to day one moves the watermark with its installment" do
+    travel_to Date.new(2026, 6, 1) do
+      account = accounts(:depository)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Shift to day one", amount: 100, currency: "USD",
+        manual: false, status: "active", bill_type: "installment",
+        expected_day_of_month: 31, anchor_date: Date.new(2026, 1, 31),
+        end_mode: "after_count", end_after_count: 6,
+        last_occurrence_date: Date.new(2026, 5, 31),
+        next_expected_date: Date.new(2026, 6, 30), occurrence_count: 5
+      )
+      [ 3, 4, 5 ].each do |month|
+        account.entries.create!(
+          name: recurring.name, date: Date.new(2026, month, 1), amount: 100,
+          currency: "USD", entryable: Transaction.new
+        )
+      end
+
+      2.times { @identifier.identify_recurring_patterns }
+
+      assert_equal 5, recurring.reload.occurrence_count
+      assert_equal Date.new(2026, 5, 1), recurring.last_occurrence_date
+      assert_equal Date.new(2026, 6, 1), recurring.next_expected_date
+
+      account.entries.create!(
+        name: recurring.name, date: Date.new(2026, 6, 1), amount: 100,
+        currency: "USD", entryable: Transaction.new
+      )
+      2.times { @identifier.identify_recurring_patterns }
+
+      assert_equal 6, recurring.reload.occurrence_count
+      assert_equal Date.new(2026, 6, 1), recurring.last_occurrence_date
+    end
+  end
+
+  test "a manual finite plan keeps its watermark when the latest entry stops matching" do
+    travel_to Date.new(2026, 7, 16) do
+      account = accounts(:depository)
+      final_date = Date.new(2026, 6, 15)
+      recurring = @family.recurring_transactions.create!(
+        account: account, name: "Temporarily unmatched payment", amount: 100, currency: "USD",
+        manual: true, status: "active", bill_type: "installment",
+        expected_day_of_month: 15, anchor_date: Date.new(2026, 1, 15),
+        end_mode: "after_count", end_after_count: 6,
+        last_occurrence_date: final_date, next_expected_date: final_date, occurrence_count: 6
+      )
+      entries = (1..6).map do |month|
+        account.entries.create!(
+          name: recurring.name, date: Date.new(2026, month, 15), amount: 100,
+          currency: "USD", entryable: Transaction.new
+        )
+      end
+      entries.last.update!(name: "Unmatched payment")
+
+      @identifier.identify_recurring_patterns
+
+      assert_equal final_date, recurring.reload.last_occurrence_date
+      assert_equal final_date, recurring.next_expected_date
+      assert_equal 6, recurring.occurrence_count
+
+      entries.last.update!(name: recurring.name)
+      2.times { @identifier.identify_recurring_patterns }
+
+      assert_equal 6, recurring.reload.occurrence_count
+      assert_equal final_date, recurring.last_occurrence_date
+    end
+  end
+
   # A weekly cadence lands on a weekday, not near one day of the month, so the
   # variance refresh must keep every weekly payment instead of only the ones
   # that happen to sit within two days of expected_day_of_month.
