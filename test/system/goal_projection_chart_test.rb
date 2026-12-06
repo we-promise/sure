@@ -72,17 +72,22 @@ class GoalProjectionChartTest < ApplicationSystemTestCase
             .find((line) => line.getAttribute("y1") === line.getAttribute("y2") && !line.getAttribute("stroke-dasharray"));
           document.documentElement.setAttribute("data-theme", "light");
           const lightColors = [getComputedStyle(target).fill, getComputedStyle(today).fill, getComputedStyle(gridline).stroke];
+          window.__themeChangeSvg = svg;
           document.documentElement.setAttribute("data-theme", "dark");
           return {
-            sameSvg: root.querySelector("svg") === svg,
             tokens: [target.getAttribute("fill"), today.getAttribute("fill"), gridline.getAttribute("stroke")],
             lightColors,
             darkColors: [getComputedStyle(target).fill, getComputedStyle(today).fill, getComputedStyle(gridline).stroke]
           };
         })()
       JS
+      # A separate script: MutationObserver callbacks for the theme change run
+      # only once the script that made it has finished.
+      same_svg = page.evaluate_script(<<~JS)
+        document.querySelector("[data-controller='goal-projection-chart'] svg") === window.__themeChangeSvg
+      JS
 
-      assert result["sameSvg"], "theme changes should not rebuild the chart"
+      assert same_svg, "theme changes should not rebuild the chart"
       assert_equal [ "var(--utility-text-primary)", "var(--utility-text-secondary)", "var(--utility-border-subdued)" ], result["tokens"]
       result["lightColors"].zip(result["darkColors"]).each do |light, dark|
         refute_equal light, dark, "chart colors should follow the active theme"
