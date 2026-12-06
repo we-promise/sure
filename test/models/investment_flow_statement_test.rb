@@ -162,6 +162,25 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
     assert_equal Money.new(0, "USD"), totals.withdrawals
   end
 
+  test "a split investment contribution from a depository confirmed without editing counts once" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    split_then_confirm(family, from: accounts(:depository), to: accounts(:investment), kind: "investment_contribution")
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(250, "USD"), totals.contributions
+  end
+
+  test "a one-time part of a split contribution from a depository stays out of contributions" do
+    family = families(:dylan_family)
+    period = Period.custom(start_date: Date.current, end_date: Date.current)
+    inflow = split_then_confirm(family, from: accounts(:depository), to: accounts(:investment))
+    inflow.child_entries.find_by!(amount: -100).transaction.update!(kind: "one_time")
+
+    totals = InvestmentFlowStatement.new(family).period_totals(period: period)
+    assert_equal Money.new(150, "USD"), totals.contributions
+  end
+
   test "an unsplit contribution still counts beside the parts of a confirmed transfer leg" do
     family = families(:dylan_family)
     period = Period.custom(start_date: Date.current, end_date: Date.current)
@@ -260,12 +279,12 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
 
     # Splits the labelled leg (the inflow for a Contribution, the outflow for a
     # Withdrawal) while its match is still pending, then confirms the match:
-    # the parts keep the standard kind they were split with.
-    def split_then_confirm(family, from:, to:, label: "Contribution", confirm: true)
+    # the parts keep the kind they were split with.
+    def split_then_confirm(family, from:, to:, label: "Contribution", confirm: true, kind: "standard")
       contribution = label == "Contribution"
       inflow = to.entries.create!(
         name: "Transfer in", amount: -250, date: Date.current, currency: "USD",
-        entryable: Transaction.new(kind: "standard", investment_activity_label: (label if contribution))
+        entryable: Transaction.new(kind: kind, investment_activity_label: (label if contribution))
       )
       outflow = from.entries.create!(
         name: "Transfer out", amount: 250, date: Date.current, currency: "USD",
@@ -279,7 +298,7 @@ class InvestmentFlowStatementTest < ActiveSupport::TestCase
       sign = contribution ? -1 : 1
       labelled.split!([ { name: "Part 1", amount: 150 * sign }, { name: "Part 2", amount: 100 * sign } ])
       transfer.confirm! if confirm
-      assert_equal %w[standard standard], Entry.where(parent_entry_id: labelled.id).map { _1.transaction.kind }
+      assert_equal [ kind, kind ], Entry.where(parent_entry_id: labelled.id).map { _1.transaction.kind }
       labelled
     end
 

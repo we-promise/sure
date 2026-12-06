@@ -4,6 +4,9 @@ class InvestmentFlowStatement
   INVESTMENT_ACCOUNT_TYPES = %w[Investment Crypto].freeze
   private_constant :INVESTMENT_ACCOUNT_TYPES
 
+  PART_KINDS = %w[standard investment_contribution funds_movement].freeze
+  private_constant :PART_KINDS
+
   attr_reader :family, :user
 
   def initialize(family, user: nil)
@@ -77,8 +80,9 @@ class InvestmentFlowStatement
         .or(matched_flow(base, label: "Withdrawal", leg: :outflow_transaction_id, counterpart: :inflow_transaction))
     end
 
-    # A part of a split whose parent is the leg counts too, whatever its own kind: a part split
-    # before the match was confirmed stays standard, and the parent itself is excluded.
+    # A part of a split whose parent is the leg counts too, as long as its own kind is one
+    # reports include: a part split before the match was confirmed stays standard, and the
+    # parent itself is excluded.
     def matched_flow(base, label:, leg:, counterpart:)
       legs = Transfer
         .joins(counterpart => { entry: :account })
@@ -90,11 +94,13 @@ class InvestmentFlowStatement
         .where(entries: { account_id: family.accounts.where(accountable_type: INVESTMENT_ACCOUNT_TYPES).select(:id) })
 
       labelled.where(kind: "funds_movement", id: legs)
-        .or(labelled.where(entries: { parent_entry_id: Entry.where(entryable_type: "Transaction", entryable_id: legs).select(:id) }))
+        .or(labelled.where(kind: PART_KINDS, entries: { parent_entry_id: Entry.where(entryable_type: "Transaction", entryable_id: legs).select(:id) }))
     end
 
     def confirmed_transfer_leg_entries
       confirmed = Transfer.confirmed
+        .joins(inflow_transaction: { entry: :account })
+        .where(accounts: { family_id: family.id })
       Entry.where(entryable_type: "Transaction", entryable_id: confirmed.select(:inflow_transaction_id))
         .or(Entry.where(entryable_type: "Transaction", entryable_id: confirmed.select(:outflow_transaction_id)))
         .select(:id)
