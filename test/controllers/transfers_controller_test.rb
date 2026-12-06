@@ -1373,7 +1373,58 @@ class TransfersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Principal", transfer.reload.notes
   end
 
+  # A bunq self-transfer is a link the sync makes again on its own, so removing it has to
+  # reject the pair: destroying it would let the next sync recreate exactly what the person
+  # removed.
+  test "removing a bunq self-transfer rejects the pair so it stays removed" do
+    family = families(:dylan_family)
+    item = BunqItem.create!(family: family, name: "bunq", api_key: "sandbox_key")
+    main = bunq_account_for(item, id: "1", iban: "NL00BUNQ0000000001", name: "bunq Main")
+    savings = bunq_account_for(item, id: "2", iban: "NL00BUNQ0000000002", name: "bunq Savings")
+
+    outgoing = bunq_leg(main, amount: 25, counterparty_iban: savings.account_number)
+    incoming = bunq_leg(savings, amount: -25, counterparty_iban: main.account_number)
+    transfer = Transfer::Matcher.new(outgoing.transaction).match_with!(incoming.transaction)
+
+    assert_difference -> { Transfer.count } => -1, -> { RejectedTransfer.count } => 1 do
+      delete transfer_url(transfer)
+    end
+
+    assert_redirected_to transactions_url
+    assert_equal 0, BunqItem::SelfTransferLinker.new(item).link!
+    assert_nil outgoing.reload.transaction.transfer
+    assert_nil incoming.reload.transaction.transfer
+  end
+
   private
+
+    def bunq_account_for(item, id:, iban:, name:)
+      bunq_account = BunqAccount.create!(
+        bunq_item: item, bunq_account_id: id, name: name, currency: "EUR",
+        current_balance: 0, account_number: iban
+      )
+      account = Account.create!(
+        family: item.family, name: name, accountable: Depository.new(subtype: "checking"),
+        balance: 0, currency: "EUR"
+      )
+      AccountProvider.create!(account: account, provider: bunq_account)
+      bunq_account
+    end
+
+    # One bunq payment as the sync would have written it, with the counterparty IBAN that
+    # identifies its partner.
+    def bunq_leg(bunq_account, amount:, counterparty_iban:)
+      create_transaction(
+        account: bunq_account.account,
+        amount: amount,
+        date: Date.current,
+        currency: "EUR",
+        name: "B.O. Lorenzen",
+        source: "bunq",
+        external_id: SecureRandom.hex(4),
+        entryable: Transaction.new(extra: { "bunq" => { "counterparty_iban" => counterparty_iban } })
+      )
+    end
     def create_dated_transfer(date:, amount: 2000)
       outflow_entry = create_transaction(date: date, account: accounts(:depository), amount: amount)
       inflow_entry = create_transaction(date: date, account: accounts(:investment), amount: -amount)
