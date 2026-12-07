@@ -1019,6 +1019,23 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_old_protected")
   end
 
+  test "a non-importable event keeps the cash leg and counterpart of a trade the user protected" do
+    cash_account, cash_sure = create_linked_cash_account!
+    buy = order_execution_detail(event_id: "evt_protected_trade", quantity: "2.0", isin: "IE00B5BMR087", amount: "1024.92")
+    @tr_account.update!(raw_timeline_payload: [ buy ])
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+    @account.entries.find_by!(external_id: "trade_republic_event_evt_protected_trade").mark_user_modified!
+
+    @tr_account.update!(raw_timeline_payload: [ buy.merge(eventType: "ACCOUNT_TRANSFER_INCOMING") ])
+    TradeRepublicAccount::ActivitiesProcessor.new(@tr_account.reload).process
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert @account.entries.exists?(external_id: "trade_republic_event_evt_protected_trade")
+    assert cash_sure.entries.exists?(external_id: "trade_republic_event_evt_protected_trade")
+    assert @account.entries.exists?(external_id: "trade_republic_settlement_evt_protected_trade")
+  end
+
   test "an older securities transfer's warning names its account and connection" do
     import_event({
       id: "evt_old_ctx", timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING",

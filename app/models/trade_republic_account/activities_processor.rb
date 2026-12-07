@@ -832,6 +832,16 @@ class TradeRepublicAccount::ActivitiesProcessor
       end
     end
 
+    def protected_trade_for_cash_leg?(entry)
+      return false unless @trade_republic_account.cash? && entry.entryable_type == "Transaction"
+
+      linked_securities_accounts.any? do |securities_account|
+        securities_account.entries
+          .where(source: "trade_republic", entryable_type: "Trade", external_id: entry.external_id)
+          .any?(&:protected_from_sync?)
+      end
+    end
+
     def securities_account_with_trade(external_id, **conditions)
       linked_securities_accounts.find do |securities_account|
         securities_account.entries
@@ -1000,6 +1010,27 @@ class TradeRepublicAccount::ActivitiesProcessor
               trade_republic_account_id: @trade_republic_account.id,
               external_id: entry.external_id,
               protection_reason: entry.protection_reason || (entry.split_parent? || entry.split_child? ? :split : nil)
+            }
+          )
+          next
+        end
+
+        # A protected trade keeps its cash effect, so its cash leg (and with it
+        # the settlement counterpart) has to stay as the offset.
+        if protected_trade_for_cash_leg?(entry)
+          skipped_count += 1
+          DebugLogEntry.capture(
+            category: "sync",
+            level: "info",
+            message: "Kept cash leg #{entry.external_id} of a protected trade for non-importable event",
+            source: "trade_republic",
+            family: @trade_republic_account.trade_republic_item.family,
+            provider_key: "trade_republic",
+            account: account,
+            metadata: {
+              trade_republic_account_id: @trade_republic_account.id,
+              external_id: entry.external_id,
+              protection_reason: :protected_trade
             }
           )
           next
