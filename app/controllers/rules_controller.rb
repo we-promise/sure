@@ -69,8 +69,8 @@ class RulesController < ApplicationController
 
   def confirm
     @active_rules_above_count = @rule.active_rules_above.count
-    @unavailable_ai = unavailable_ai_actions(@rule.active_rules_above.to_a + [ @rule ])
-    @quote_ai_cost = quote_ai_cost?([ @rule ], @unavailable_ai)
+    @unavailable_ai = unavailable_ai_actions(@rule.active_rules_above.ids + [ @rule.id ])
+    @quote_ai_cost = quote_ai_cost?([ @rule.id ], @unavailable_ai)
     @selected_model, @estimated_cost = auto_categorize_estimate(@rule) if @quote_ai_cost
   end
 
@@ -122,8 +122,8 @@ class RulesController < ApplicationController
   def confirm_all
     @rules = Current.family.rules
     @total_affected_count = Rule.total_affected_resource_count(@rules)
-    @unavailable_ai = unavailable_ai_actions(@rules)
-    @quote_ai_cost = quote_ai_cost?(@rules, @unavailable_ai)
+    @unavailable_ai = unavailable_ai_actions(@rules.ids)
+    @quote_ai_cost = quote_ai_cost?(@rules.ids, @unavailable_ai)
 
     if @quote_ai_cost
       @selected_model, @estimated_cost = auto_categorize_estimate(
@@ -176,14 +176,19 @@ class RulesController < ApplicationController
 
     # The rules' AI actions that can't run now (AI not set up, or no consent). Such an action
     # changes nothing (Rule::ActionExecutor#enqueue_ai_job), so the confirm dialogs say so.
-    def unavailable_ai_actions(rules)
-      features = rules.flat_map { |rule| rule.actions.filter_map { _1.executor.ai_feature } }.uniq
+    #
+    # One query for the action types of all the rules, so the cost doesn't grow with the rules
+    # above. A saved type no executor knows is left to the runner's own failure handling.
+    def unavailable_ai_actions(rule_ids)
+      ai_features = Rule::Registry::TransactionResource.ai_features_by_action_type
+      types = Rule::Action.where(rule_id: rule_ids, action_type: ai_features.keys).distinct.pluck(:action_type)
+      features = ai_features.values_at(*types).uniq
       features.map { Ai.availability(_1, family: Current.family) }.reject(&:available?)
     end
 
     # Whether the confirm dialog quotes what auto-categorizing will cost.
-    def quote_ai_cost?(rules, unavailable)
-      rules.any? { |rule| rule.actions.any? { _1.action_type == "auto_categorize" } } &&
+    def quote_ai_cost?(rule_ids, unavailable)
+      Rule::Action.where(rule_id: rule_ids, action_type: "auto_categorize").exists? &&
         unavailable.none? { _1.feature == :categorize }
     end
 

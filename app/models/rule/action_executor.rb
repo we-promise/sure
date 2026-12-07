@@ -22,8 +22,12 @@ class Rule::ActionExecutor
   end
 
   # The Ai feature an AI action needs (Ai.available?), nil for any other action.
-  def ai_feature
+  def self.ai_feature
     nil
+  end
+
+  def ai_feature
+    self.class.ai_feature
   end
 
   def options
