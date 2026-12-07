@@ -310,4 +310,9 @@ class TransactionsHelperTest < ActionView::TestCase
     assert_equal "$30.00", receipt_item_amount({ "amount" => 30.0 }, receipt: { "currency" => "XXQ" }, fallback_currency: "USD")
     assert_nil receipt_item_amount({ "amount" => nil }, receipt: {}, fallback_currency: "USD")
   end
+
+  test "a receipt line's amount is shown after its discount" do
+    assert_equal "€24.00", receipt_item_amount({ "amount" => 30.0, "discount" => 6.0 }, receipt: { "currency" => "EUR" }, fallback_currency: "USD")
+    assert_equal "-€24.00", receipt_item_amount({ "amount" => -30.0, "discount" => 6.0 }, receipt: { "currency" => "EUR" }, fallback_currency: "USD")
+  end
 end
