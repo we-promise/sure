@@ -189,10 +189,10 @@ class Purchase < ApplicationRecord
   end
 
   # Called when the linked transaction is about to be deleted: an email purchase goes back to
-  # waiting for its payment, a receipt purchase stays as history without a transaction.
-  # The linked transaction is going away. Its receipt files may already have moved to the bank's
-  # booked copy of it, where nothing links them to this purchase any more: take them off every
-  # transaction, so a later link attaches them afresh.
+  # waiting for its payment, a receipt purchase stays as history without a transaction. The
+  # receipt files may already have moved to the bank's booked copy of the transaction, where
+  # nothing links them to this purchase any more, so they come off every transaction and a later
+  # link attaches them afresh.
   def release_transaction!
     transaction do
       ActiveStorage::Attachment.where(record_type: "Transaction", name: "attachments", blob_id: receipt_files.blobs.select(:id)).delete_all
