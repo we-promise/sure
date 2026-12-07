@@ -46,6 +46,36 @@ class CoverflexEntry::ProcessorTest < ActiveSupport::TestCase
     assert_not @account.entries.exists?(external_id: "coverflex_pending-1")
   end
 
+  test "rejects malformed settled movements rather than silently dropping them" do
+    valid = movement(id: "purchase-1", is_debit: true)
+    [
+      valid.except(:id),
+      valid.except(:is_debit),
+      valid.merge(is_debit: "invalid"),
+      valid.merge(amount: { amount: "invalid" }),
+      valid.merge(amount: { amount: "NaN" }),
+      valid.merge(amount: nil),
+      valid.merge(executed_at: "invalid")
+    ].each do |data|
+      assert_raises(Provider::Coverflex::MalformedResponseError) do
+        CoverflexEntry::Processor.new(data, coverflex_account: @coverflex_account).process
+      end
+    end
+    assert_not @account.entries.exists?(external_id: "coverflex_purchase-1")
+  end
+
+  test "reports a malformed settled movement with account context and rolls back processing" do
+    @coverflex_account.update!(raw_transactions_payload: [ movement(id: "bad", is_debit: true).except(:executed_at) ])
+
+    result = @item.process_accounts.sole
+
+    assert_not result[:success]
+    incident = DebugLogEntry.find_by!(message: "Failed to process Coverflex account")
+    assert_equal @coverflex_account.account_provider.id, incident.account_provider_id
+    assert_equal "Provider::Coverflex::MalformedResponseError", incident.metadata["error_class"]
+    assert_not @account.entries.exists?(external_id: "coverflex_bad")
+  end
+
   test "removes a previously imported movement once it is cancelled" do
     CoverflexEntry::Processor.new(movement(id: "purchase-2", is_debit: true), coverflex_account: @coverflex_account).process
     assert @account.entries.exists?(external_id: "coverflex_purchase-2")

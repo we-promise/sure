@@ -268,7 +268,7 @@ class Provider::Coverflex
       ) { |http| http.request(http_request) }
       response
     rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, EOFError, IOError, OpenSSL::SSL::SSLError,
-      Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::ETIMEDOUT => e
+      Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::ETIMEDOUT, Errno::EHOSTUNREACH, Errno::ENETUNREACH, Errno::EPIPE => e
       raise TransientError, "Coverflex request failed: #{e.class}"
     end
 

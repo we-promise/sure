@@ -28,11 +28,34 @@ class CoverflexItem::Importer
       coverflex_item.update_session!(session_blob: provider.refresh_session!)
       pockets = provider.get_pockets
       meal_pockets = pockets.select { |pocket| self.class.meal_pocket?(pocket) }
+      pocket_ids = meal_pockets.map do |pocket|
+        id = pocket.to_h.with_indifferent_access[:id].presence
+        raise Provider::Coverflex::MalformedResponseError, "Coverflex meal pocket did not contain an ID" if id.blank?
+
+        id.to_s
+      end
+      missing_accounts = coverflex_item.linked_coverflex_accounts.includes(account_provider: :account)
+        .where.not(account_id: pocket_ids).reject do |provider_account|
+          account = provider_account.current_account
+          account.nil? || account.pending_deletion? || account.disabled?
+        end
+      missing_accounts.each do |account|
+        DebugLogEntry.capture(
+          category: "provider_sync_error", level: "error",
+          message: "Linked Coverflex meal pocket missing from provider response",
+          source: self.class.name, provider_key: "coverflex", family: coverflex_item.family,
+          account_provider: account.account_provider,
+          metadata: { coverflex_item_id: coverflex_item.id, coverflex_account_id: account.id }
+        )
+      end
+      if missing_accounts.any?
+        raise Provider::Coverflex::MalformedResponseError, "Linked Coverflex meal pocket missing from provider response"
+      end
+
       history_imported = provider.history_authorized?
       snapshots = meal_pockets.map do |pocket|
         data = pocket.to_h.with_indifferent_access
-        id = data[:id].presence
-        raise Provider::Coverflex::MalformedResponseError, "Coverflex meal pocket did not contain an ID" if id.blank?
+        id = data[:id]
 
         account = coverflex_item.coverflex_accounts.find_by(account_id: id.to_s)
         start_date = movement_start_date(account)
@@ -93,7 +116,9 @@ class CoverflexItem::Importer
       by_id = {}
       (Array(existing) + Array(fresh)).each do |movement|
         id = CoverflexEntry::Processor.canonical_external_id(movement)
-        by_id[id] = movement if id.present?
+        raise Provider::Coverflex::MalformedResponseError, "Coverflex movement did not contain an ID" if id.blank?
+
+        by_id[id] = movement
       end
       by_id.values
     end

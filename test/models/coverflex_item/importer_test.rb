@@ -119,6 +119,74 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ { pocket_id: "meal-pocket-1", start_date: nil } ], provider.movement_requests
   end
 
+  test "fails the sync without processing a linked pocket missing from the response" do
+    missing = @item.coverflex_accounts.create!(
+      account_id: "missing-pocket", name: "Old wallet", currency: "EUR", current_balance: 80
+    )
+    account = Account.create!(
+      family: @item.family, name: "Old wallet", accountable: Depository.new(subtype: "checking"),
+      balance: 80, currency: "EUR"
+    )
+    link = AccountProvider.create!(account: account, provider: missing)
+    @item.stubs(:coverflex_provider).returns(FakeCoverflex.new)
+    @item.expects(:process_accounts).never
+    sync = @item.syncs.create!
+
+    assert_raises(ProviderItem::Syncer::SafeSyncError) { CoverflexItem::Syncer.new(@item).perform_sync(sync) }
+
+    incident = DebugLogEntry.find_by!(message: "Linked Coverflex meal pocket missing from provider response")
+    assert_equal link.id, incident.account_provider_id
+    assert_equal "new-refresh", JSON.parse(@item.reload.session_blob)["refresh_token"]
+    assert_equal BigDecimal("80"), missing.reload.current_balance
+    assert_not @item.coverflex_accounts.exists?(account_id: "meal-pocket-1")
+  end
+
+  test "does not fail when a missing pocket is linked only to a disabled account" do
+    missing = @item.coverflex_accounts.create!(
+      account_id: "missing-pocket", name: "Old wallet", currency: "EUR", current_balance: 80
+    )
+    account = Account.create!(
+      family: @item.family, name: "Old wallet", accountable: Depository.new(subtype: "checking"),
+      balance: 80, currency: "EUR"
+    )
+    AccountProvider.create!(account: account, provider: missing)
+    account.disable!
+
+    result = CoverflexItem::Importer.new(@item, provider: FakeCoverflex.new).import
+
+    assert result[:success]
+    assert_equal BigDecimal("80"), missing.reload.current_balance
+    assert @item.coverflex_accounts.exists?(account_id: "meal-pocket-1")
+  end
+
+  test "fails when the response has no meal pockets but a linked account exists" do
+    missing = @item.coverflex_accounts.create!(
+      account_id: "missing-pocket", name: "Old wallet", currency: "EUR", current_balance: 80
+    )
+    account = Account.create!(
+      family: @item.family, name: "Old wallet", accountable: Depository.new(subtype: "checking"),
+      balance: 80, currency: "EUR"
+    )
+    AccountProvider.create!(account: account, provider: missing)
+    provider = FakeCoverflex.new
+    provider.stubs(:get_pockets).returns([])
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      CoverflexItem::Importer.new(@item, provider: provider).import
+    end
+  end
+
+  test "rejects a movement without an ID instead of dropping it from the snapshot" do
+    provider = FakeCoverflex.new
+    provider.stubs(:get_movements).returns([ { status: "confirmed" } ])
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      CoverflexItem::Importer.new(@item, provider: provider).import
+    end
+
+    assert_empty @item.coverflex_accounts.reload
+  end
+
   test "keeps rotated tokens and releases the session lock after a later request fails" do
     provider = FakeCoverflex.new
     provider.stubs(:get_pockets).raises(Provider::Coverflex::TransientError, "temporary failure")
