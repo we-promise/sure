@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import vm from "node:vm";
+
+const source = (await readFile(new URL("../../app/javascript/controllers/app_layout_controller.js", import.meta.url), "utf8"))
+  .replace(/^import .*;\n/gm, "")
+  .replace("export default class extends Controller", "globalThis.AppLayoutController = class extends Controller");
+
+// Stands in for the browser's CloseWatcher: Android Back or Escape calls
+// requestClose() on the newest active watcher.
+class FakeCloseWatcher {
+  static all = [];
+
+  constructor() {
+    this.active = true;
+    this.onclose = null;
+    FakeCloseWatcher.all.push(this);
+  }
+
+  requestClose() {
+    if (!this.active) return;
+    this.active = false;
+    this.onclose?.();
+  }
+
+  destroy() {
+    this.active = false;
+  }
+}
+
+function controller({ closeWatcher = true } = {}) {
+  FakeCloseWatcher.all = [];
+  const classes = new Set(["hidden"]);
+  const sheet = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+  const globals = { Controller: class {}, markLayoutAnimating: () => {} };
+  if (closeWatcher) globals.CloseWatcher = FakeCloseWatcher;
+  const context = vm.createContext(globals);
+  vm.runInContext(source, context);
+  const instance = new context.AppLayoutController();
+  instance.mobileSidebarTarget = sheet;
+  return { instance, hidden: () => classes.has("hidden"), active: () => FakeCloseWatcher.all.filter((w) => w.active) };
+}
+
+test("a close request closes the open accounts sheet", () => {
+  const { instance, hidden, active } = controller();
+  instance.openMobileSidebar();
+  assert.equal(hidden(), false);
+  assert.equal(active().length, 1);
+
+  active()[0].requestClose();
+
+  assert.equal(hidden(), true);
+  assert.equal(active().length, 0);
+});
+
+test("closing with the X leaves no watcher to swallow the next Back", () => {
+  const { instance, hidden, active } = controller();
+  instance.openMobileSidebar();
+
+  instance.closeMobileSidebar();
+
+  assert.equal(hidden(), true);
+  assert.equal(active().length, 0);
+});
+
+test("leaving the page with the sheet open leaves no watcher behind", () => {
+  const { instance, active } = controller();
+  instance.openMobileSidebar();
+
+  instance.disconnect();
+
+  assert.equal(active().length, 0);
+});
+
+test("opening the sheet again keeps a single watcher", () => {
+  const { instance, active } = controller();
+  instance.openMobileSidebar();
+  instance.openMobileSidebar();
+
+  assert.equal(FakeCloseWatcher.all.length, 1);
+  assert.equal(active().length, 1);
+});
+
+test("each opening after a close gets a new watcher", () => {
+  const { instance, hidden, active } = controller();
+  instance.openMobileSidebar();
+  active()[0].requestClose();
+
+  instance.openMobileSidebar();
+  assert.equal(hidden(), false);
+  assert.equal(active().length, 1);
+  active()[0].requestClose();
+
+  assert.equal(hidden(), true);
+});
+
+test("without CloseWatcher the sheet still opens and closes", () => {
+  const { instance, hidden } = controller({ closeWatcher: false });
+  instance.openMobileSidebar();
+  assert.equal(hidden(), false);
+
+  instance.closeMobileSidebar();
+  instance.disconnect();
+
+  assert.equal(hidden(), true);
+});

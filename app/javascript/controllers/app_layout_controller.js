@@ -12,12 +12,27 @@ export default class extends Controller {
     "collapsedTransition",
   ];
 
+  #closeWatcher = null;
+
+  disconnect() {
+    this.#releaseCloseWatcher();
+  }
+
   openMobileSidebar() {
     this.mobileSidebarTarget.classList.remove("hidden");
+
+    // Android Back (and Escape) closes the sheet, as it already closes a
+    // modal <dialog>, instead of leaving the page. Without CloseWatcher the
+    // sheet keeps only its X.
+    if (typeof CloseWatcher === "function" && !this.#closeWatcher) {
+      this.#closeWatcher = new CloseWatcher();
+      this.#closeWatcher.onclose = () => this.closeMobileSidebar();
+    }
   }
 
   closeMobileSidebar() {
     this.mobileSidebarTarget.classList.add("hidden");
+    this.#releaseCloseWatcher();
   }
 
   toggleLeftSidebar() {
@@ -57,6 +72,12 @@ export default class extends Controller {
       el.classList.remove(...collapsedClasses);
       el.inert = false;
     }
+  }
+
+  // A watcher left active after the sheet is gone would swallow the next Back.
+  #releaseCloseWatcher() {
+    this.#closeWatcher?.destroy();
+    this.#closeWatcher = null;
   }
 
   #updateUserPreference(field, value) {
