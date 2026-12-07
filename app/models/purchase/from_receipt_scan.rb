@@ -81,14 +81,14 @@ class Purchase::FromReceiptScan
     attr_reader :scan, :extraction, :ai_metadata
 
     def replace_items(purchase)
-      categories = scan.family.categories.index_by { _1.name.downcase }
+      categories = scan.family.categories.to_a
       purchase.items.delete_all
       Array(extraction["line_items"]).each_with_index do |item, position|
         purchase.items.create!(
           name: item["name"].presence || "?",
           quantity: decimal(item["quantity"]),
           amount: decimal(item["amount"]).to_d - decimal(item["discount"]).to_d,
-          category: categories[item["category_name"].to_s.downcase],
+          category: Purchase::CategoryAllocator.category_named(categories, item["category_name"]),
           position:
         )
       end

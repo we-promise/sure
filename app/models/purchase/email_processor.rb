@@ -164,7 +164,7 @@ class Purchase::EmailProcessor
       )
       problems.each { |problem| purchase.flag!(problem["reason"], **problem.except("reason").symbolize_keys) }
 
-      categories = family.categories.index_by { _1.name.downcase }
+      categories = family.categories.to_a
       purchase.items.delete_all
       Array(extraction.items).each_with_index do |item, position|
         purchase.items.create!(
@@ -172,7 +172,7 @@ class Purchase::EmailProcessor
           quantity: decimal(item["quantity"]),
           unit_price: decimal(item["unit_price"]),
           amount: decimal(item["amount"]),
-          category: categories[item["category_name"].to_s.downcase],
+          category: Purchase::CategoryAllocator.category_named(categories, item["category_name"]),
           seller: item["seller"].presence,
           position:
         )

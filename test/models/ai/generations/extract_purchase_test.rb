@@ -35,6 +35,15 @@ class Ai::Generations::ExtractPurchaseTest < ActiveSupport::TestCase
     assert_equal %w[file-1.jpg file-2-page-1.png file-2-page-2.png], names
   end
 
+  test "a category named exactly is kept when another differs only in case" do
+    generation = Ai::Generations::ExtractPurchase.new(text: "Order", files: [], category_names: [ "food", "Food" ], family: @family, user: @user)
+    match = generation.matchers[:category_name]
+
+    assert_equal "food", match.call("food")
+    assert_equal "Food", match.call("Food")
+    assert_nil match.call("FOOD")
+  end
+
   test "an unknown category and receipt numbers outside the files are dropped" do
     answer = purchase_ai_answer(build_purchase_extraction(receipt_files: [ 1, 3 ], items: [
       { "name" => "Mug", "quantity" => 1, "unit_price" => 5, "amount" => 5, "category_name" => "food & drink", "seller" => nil },

@@ -29,10 +29,16 @@ class Ai::Generations::ExtractPurchase < Ai::Generation
 
   def needs = @files.any? ? %i[vision] : []
 
-  # The family's spelling of the category the model named, ignoring case; nil when none matches.
+  # The family's spelling of the category the model named: the exact name, else the one name that
+  # matches ignoring case and spaces; nil when none or several do.
   def matchers
-    names = @category_names.index_by(&:downcase)
-    { category_name: ->(name) { names[name.to_s.strip.downcase] } }
+    folded = @category_names.group_by { _1.strip.downcase }
+    { category_name: lambda { |name|
+      next name if @category_names.include?(name)
+
+      matches = folded[name.to_s.strip.downcase]
+      matches.first if matches&.one?
+    } }
   end
 
   # Each file as images, named after the file's number so the model can name its receipt.

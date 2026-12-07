@@ -29,6 +29,17 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("79.98"), @purchase.items.first.amount
   end
 
+  test "an item gets the category named exactly when another differs only in case" do
+    lower = @purchase.family.categories.create!(name: "food & drink", color: "#000000")
+    items = build_purchase_extraction.items.map(&:dup)
+    items[1]["category_name"] = "food & drink"
+    stub_purchase_extraction(build_purchase_extraction(items:))
+
+    process
+
+    assert_equal [ categories(:food_and_drink), lower ], @purchase.reload.items.map(&:category)
+  end
+
   # The order date comes from the email, not from when it was forwarded.
   test "the window starts at the order date even when forwarded ten days later" do
     travel_to Date.current + 10.days do

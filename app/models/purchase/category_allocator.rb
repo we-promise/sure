@@ -7,6 +7,14 @@ class Purchase::CategoryAllocator
   # become its own split.
   FOLD_SHARE = BigDecimal("0.05")
 
+  # The category with that exact name, else the one whose name matches ignoring case and spaces;
+  # nil when none or several do.
+  def self.category_named(categories, name)
+    return if name.blank?
+
+    categories.find { _1.name == name } || categories.select { _1.name.strip.casecmp?(name.to_s.strip) }.then { _1.first if _1.one? }
+  end
+
   # @param items [Array<Hash>] string keys "name", "amount", optional "discount", "category_name"
   # @param precision [Integer] the currency's decimal places, which the parts are rounded to
   def initialize(total:, items:, categories:, precision: 2)
@@ -26,7 +34,7 @@ class Purchase::CategoryAllocator
     # Items are scaled to the total, so a refund read with positive lines still splits.
     return [ group(nil, total, []) ] if items_total.zero?
 
-    grouped = nets.group_by { |item, _| category_for(item["category_name"]) }.map do |category, rows|
+    grouped = nets.group_by { |item, _| self.class.category_named(categories, item["category_name"]) }.map do |category, rows|
       group(category, rows.sum { |_, net| net * total / items_total }.round(precision), rows.map { |item, _| item["name"] })
     end
 
@@ -43,14 +51,6 @@ class Purchase::CategoryAllocator
       amount = ReceiptScan::Extraction.decimal(item["amount"]) || BigDecimal("0")
       discount = ReceiptScan::Extraction.decimal(item["discount"]) || BigDecimal("0")
       amount.negative? ? amount + discount : amount - discount
-    end
-
-    # The category with that exact name, else the one whose name matches ignoring case and spaces;
-    # nil when none or several do.
-    def category_for(name)
-      return if name.blank?
-
-      categories.find { _1.name == name } || categories.select { _1.name.strip.casecmp?(name.to_s.strip) }.then { _1.first if _1.one? }
     end
 
     def fold_small(groups)

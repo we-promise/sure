@@ -40,6 +40,18 @@ class Purchase::FromReceiptScanTest < ActiveSupport::TestCase
     assert_equal "cash", purchase.payment_method
   end
 
+  test "an item gets the category named exactly when another differs only in case" do
+    lower = @scan.family.categories.create!(name: "food & drink", color: "#000000")
+    @extraction["line_items"] = [
+      { "name" => "Cheese", "quantity" => "1", "amount" => "30.00", "category_name" => "Food & Drink" },
+      { "name" => "Bread", "quantity" => "1", "amount" => "20.00", "category_name" => "food & drink" }
+    ]
+
+    purchase = Purchase::FromReceiptScan.sync!(@scan, extraction_hash: @extraction, ai_metadata: {})
+
+    assert_equal [ categories(:food_and_drink), lower ], purchase.items.map(&:category)
+  end
+
   test "a scan without a transaction gives an unmatched purchase" do
     @scan.update!(linked_transaction: nil)
 
