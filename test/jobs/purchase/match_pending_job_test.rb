@@ -73,6 +73,19 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     end
   end
 
+  test "a payment changed after the matcher chose it is left for a later run, without an email or a log" do
+    entry = payment(date: @ordered_on + 1.day)
+    chosen = Entry.find(entry.id)
+    Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ chosen ]))
+    Entry.where(id: entry.id).update_all(amount: BigDecimal("300.00"))
+
+    assert_no_enqueued_emails { perform }
+
+    assert_equal "awaiting_payment", @purchase.reload.status
+    assert_nil @purchase.transaction_id
+    assert_not DebugLogEntry.exists?(source: "Purchase::MatchPendingJob")
+  end
+
   test "purchases older than the horizon are left alone" do
     @purchase.update!(ordered_on: Date.current - Purchase::MATCH_HORIZON_DAYS - 1.day)
     payment(date: @purchase.ordered_on)

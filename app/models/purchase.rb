@@ -130,12 +130,18 @@ class Purchase < ApplicationRecord
     end
   end
 
-  # Looks for the payment and records what was found. Returns the match kind.
+  # Looks for the payment and records what was found. Returns the match kind, or :stale when the
+  # payment found changed before it could be linked: the purchase is left as it was for a later run.
   def apply_match!
     result = Purchase::Matcher.new(self).result
     case result.kind
     when :single
-      link!(result.entries.first)
+      begin
+        link!(result.entries.first)
+      rescue Purchase::LinkError => e
+        Rails.logger.info("Purchase #{id} not linked to entry #{result.entries.first.id}: #{e.message}")
+        return :stale
+      end
     when :ambiguous
       update!(status: :needs_matching, match_candidate_entry_ids: result.entries.map(&:id))
     when :none

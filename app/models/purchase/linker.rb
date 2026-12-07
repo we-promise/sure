@@ -26,6 +26,10 @@ class Purchase::Linker
       if purchase.transaction_id.present? && purchase.transaction_id != transaction.id
         raise Purchase::LinkError, "The purchase is already linked to another transaction"
       end
+      # An automatic pick is checked again on the locked rows: a payment changed since the matcher
+      # chose it is left unlinked, so a later run can find the right one. A manual link is flagged.
+      reason = mismatch_reason(entry)
+      raise Purchase::LinkError, "The transaction no longer matches the order" if reason && !manual
 
       purchase.update!(
         linked_transaction: transaction,
@@ -37,8 +41,8 @@ class Purchase::Linker
       forget_candidate_elsewhere(entry)
       attach_receipt_files(transaction)
 
-      if (reason = mismatch_reason(entry))
-        purchase.flag!(reason, entry_id: entry.id) if manual
+      if reason
+        purchase.flag!(reason, entry_id: entry.id)
       else
         categorize(entry)
       end

@@ -65,6 +65,31 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal [ { "reason" => "amount_differs", "entry_id" => entry.id } ], @purchase.reload.review_reasons
   end
 
+  test "an automatic link to a payment whose amount changed since the matcher chose it is refused" do
+    @purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
+    entry = Entry.find(@entry.id)
+    Entry.where(id: entry.id).update_all(amount: 120)
+
+    assert_raises(Purchase::LinkError) { @purchase.link!(entry) }
+
+    @purchase.reload
+    assert_equal "awaiting_payment", @purchase.status
+    assert_nil @purchase.transaction_id
+    assert_empty @purchase.review_reasons
+    assert_nil entry.entryable.reload.extra["purchase"]
+    assert_empty entry.entryable.attachments
+  end
+
+  test "apply_match! leaves a purchase to match when its payment changed before the link" do
+    entry = Entry.find(@entry.id)
+    Purchase::Matcher.any_instance.stubs(:result).returns(Purchase::Matcher::Result.new(kind: :single, entries: [ entry ]))
+    Entry.where(id: entry.id).update_all(amount: 120)
+
+    assert_equal :stale, @purchase.apply_match!
+    assert_equal "awaiting_payment", @purchase.reload.status
+    assert_nil @purchase.transaction_id
+  end
+
   test "a category the user chose since the entry was loaded is left alone" do
     entry = Entry.find(@entry.id)
     entry.entryable
