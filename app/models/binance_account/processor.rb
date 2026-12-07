@@ -228,9 +228,10 @@ class BinanceAccount::Processor
 
       all_new = []
       current_start = start_time
+      end_time = Time.current.to_i * 1000
 
       loop do
-        current_end = [ current_start + 30.days.to_i * 1000, Time.current.to_i * 1000 ].min
+        current_end = [ current_start + 30.days.to_i * 1000, end_time ].min
 
         page = provider.get_all_p2p_trades(start_timestamp: current_start, end_timestamp: current_end)
 
@@ -246,7 +247,7 @@ class BinanceAccount::Processor
           all_new.concat(unique_page)
         end
 
-        break if current_end >= Time.current.to_i * 1000
+        break if current_end >= end_time
         current_start = current_end + 1
       end
 

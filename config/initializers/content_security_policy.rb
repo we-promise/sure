@@ -126,13 +126,35 @@ Rails.application.configure do
 
   # Every <script> element must carry this nonce to execute — an attacker
   # who injects a script tag via an XSS payload has no way to predict or
-  # read it (Rails ties it to the session id; browsers also hide nonce
-  # attributes from generic DOM access), so injected markup without the
-  # nonce is simply not executed. Deliberately NOT applied to style-src:
-  # nonces only cover <style> elements, not inline style="..." attributes,
-  # so it would give no benefit there and just make it look like inline
-  # styles need per-element upkeep they don't.
-  config.content_security_policy_nonce_generator = ->(request) { request.session.id.to_s }
+  # read it (browsers also hide nonce attributes from generic DOM access),
+  # so injected markup without the nonce is simply not executed.
+  #
+  # Requests negotiated as HTML (which includes Turbo Stream, Accept */* and
+  # a missing Accept header) keep the nonce in the session, so it stays the
+  # same across Turbo visits for as long as the session lasts. A session that
+  # arrived with its cookie starts from its session id; a request without
+  # the session cookie has no session id, so it gets a random nonce, which
+  # the session then keeps. The nonce is never empty. Every other response
+  # (JSON, or an Accept header Rails cannot parse) still carries the policy,
+  # so it gets a one-off nonce and leaves the session alone.
+  #
+  # Deliberately NOT applied to style-src: nonces only cover <style>
+  # elements, not inline style="..." attributes, so it would give no
+  # benefit there and just make it look like inline styles need
+  # per-element upkeep they don't.
+  config.content_security_policy_nonce_generator = ->(request) do
+    html = begin
+      request.format.html?
+    rescue ActionDispatch::Http::MimeNegotiation::InvalidType
+      false
+    end
+
+    if html
+      request.session[:csp_nonce] ||= request.session.id.to_s.presence || SecureRandom.hex(16)
+    else
+      SecureRandom.hex(16)
+    end
+  end
   config.content_security_policy_nonce_directives = %w[script-src]
 
   # CSP_REPORT_ONLY=true sends the same policy as
