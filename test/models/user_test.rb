@@ -1282,6 +1282,24 @@ class UserTest < ActiveSupport::TestCase
     assert_nil no_match.reload.category
   end
 
+  # A link made at the same time either commits before the transfer reads the purchases, and is
+  # dropped, or waits and finds the purchase in the new family.
+  test "transfer_to_family! locks the user's purchases before reading their links" do
+    user = users(:family_member)
+    Purchase.create!(family: user.family, user:, source: :email, status: :awaiting_payment)
+    sql = []
+    callback = ->(*, payload) { sql << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      user.transfer_to_family!(Family.create!(name: "Transferred Purchases Family"), role: "admin")
+    end
+
+    lock = sql.index { |q| q.include?("FOR UPDATE") && q.include?('"purchases"') }
+    read = sql.index { |q| q.include?('"purchases"."transaction_id" IS NOT NULL') }
+    assert lock, "purchases weren't locked"
+    assert lock < read
+  end
+
   test "transfer_to_family! moves unmapped FinanceKit items owned by the user" do
     user = users(:family_member)
     source_family = user.family

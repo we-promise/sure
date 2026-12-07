@@ -1063,6 +1063,9 @@ class User < ApplicationRecord
     # The user's purchases follow them. A link that would cross the families is dropped: theirs
     # to a transaction left behind, and other members' to a transaction that moves.
     def transfer_purchases!(new_family, accounts_to_move)
+      # Locked first, as the linker locks a purchase before linking it: a link made meanwhile is
+      # committed before the queries below see it, and one that waits finds the purchase moved.
+      purchases.order(:id).lock.pluck(:id)
       moving_transactions = Transaction.joins(:entry).where(entries: { account_id: accounts_to_move.map(&:id) }).select(:id)
       Purchase.where(transaction_id: moving_transactions).where.not(user_id: id).find_each(&:unlink!)
       purchases.where.not(transaction_id: nil).where.not(transaction_id: moving_transactions).find_each(&:unlink!)
