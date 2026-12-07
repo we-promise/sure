@@ -390,6 +390,27 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_enqueued_with(job: SyncJob)
   end
 
+  # The installed app's New transaction shortcut opens the form as a page of
+  # its own, so going back would open a blank form again.
+  test "saving from the new transaction page goes to the account, not back to the form" do
+    post transactions_url,
+         params: { entry: { account_id: @entry.account_id, name: "From the shortcut", date: Date.current, currency: "USD", amount: 100, nature: "outflow", entryable_type: "Transaction", entryable_attributes: { category_id: Category.first.id } } },
+         headers: { "Referer" => new_transaction_url(nature: "outflow") }
+    assert_redirected_to account_url(@entry.account)
+
+    post transactions_url(format: :turbo_stream),
+         params: { entry: { account_id: @entry.account_id, name: "From the shortcut", date: Date.current, currency: "USD", amount: 100, nature: "outflow", entryable_type: "Transaction", entryable_attributes: { category_id: Category.first.id } } },
+         headers: { "Referer" => new_transaction_url }
+    assert_includes response.body, %(target="#{account_path(@entry.account)}")
+  end
+
+  test "saving from the dialog over a page goes back to that page" do
+    post transactions_url(format: :turbo_stream),
+         params: { entry: { account_id: @entry.account_id, name: "From the dialog", date: Date.current, currency: "USD", amount: 100, nature: "outflow", entryable_type: "Transaction", entryable_attributes: { category_id: Category.first.id } } },
+         headers: { "Referer" => transactions_url(page: 2) }
+    assert_includes response.body, %(target="#{transactions_url(page: 2)}")
+  end
+
   test "resubmitting the same idempotency key does not create a duplicate transaction" do
     idempotency_key = SecureRandom.uuid
     params = {
