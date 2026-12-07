@@ -55,7 +55,7 @@ export default class extends Controller {
     document.addEventListener("click", this.handleOutsideClick);
     document.addEventListener("turbo:load", this.handleTurboLoad);
     this.contentTarget.addEventListener(
-      "turbo:submit-start",
+      "turbo:submit-end",
       this.markFrameStale,
     );
   }
@@ -66,13 +66,15 @@ export default class extends Controller {
     document.removeEventListener("click", this.handleOutsideClick);
     document.removeEventListener("turbo:load", this.handleTurboLoad);
     this.contentTarget.removeEventListener(
-      "turbo:submit-start",
+      "turbo:submit-end",
       this.markFrameStale,
     );
   }
 
   // A form submitted from the panel may change what the lazy frame shows
   // (e.g. the order of the applied tags), so the next open fetches it again.
+  // Marked on submit-end, once the response is in, so that fetch can't race
+  // the request and load the state from before it.
   markFrameStale = () => {
     this.frameStale = true;
   };
