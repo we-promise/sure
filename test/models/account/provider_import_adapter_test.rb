@@ -1968,6 +1968,33 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_not_equal receipt.id, entry.id
   end
 
+  test "a transfer of the same amount does not claim a receipt" do
+    receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+
+    entry = @adapter.import_transaction(
+      external_id: "up_round_up", amount: 61.37, currency: "USD",
+      date: Date.current, name: "Transfer to Savings", source: "up", kind: "funds_movement"
+    )
+
+    assert_not_equal receipt.id, entry.id
+    assert_equal "funds_movement", entry.transaction.kind
+    receipt.reload
+    assert_nil receipt.external_id
+    assert_equal "standard", receipt.transaction.kind
+  end
+
+  test "an internal movement of the same amount does not claim a receipt" do
+    receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+
+    entry = @adapter.import_transaction(
+      external_id: "simplefin_sweep", amount: 61.37, currency: "USD",
+      date: Date.current, name: "Sweep", source: "simplefin", investment_activity_label: "Sweep Out"
+    )
+
+    assert_not_equal receipt.id, entry.id
+    assert_nil receipt.reload.external_id
+  end
+
   test "a receipt deleted after it was picked is not claimed" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
     stale = Entry.find(receipt.id)
