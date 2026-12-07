@@ -35,6 +35,17 @@ class Ai::Generations::ExtractPurchaseTest < ActiveSupport::TestCase
     assert_equal %w[file-1.jpg file-2-page-1.png file-2-page-2.png], names
   end
 
+  # A server asked without a schema (json_object or none mode) has only the instructions to go by.
+  test "the instructions name every key of the answer's schema" do
+    instructions = Ai::Prompt.for(:extract_purchase, default: "extract_purchase", route: nil, family: @family, locale: nil,
+                                                     locals: generation.prompt_locals).instructions
+    schema = generation.schema
+    keys = schema[:properties].keys + schema.dig(:properties, :items, :items, :properties).keys +
+           schema.dig(:properties, :receipt_files, :items, :properties).keys
+
+    keys.each { assert_match(/\b#{_1}\b/, instructions) }
+  end
+
   test "a category named exactly is kept when another differs only in case" do
     generation = Ai::Generations::ExtractPurchase.new(text: "Order", files: [], category_names: [ "food", "Food" ], family: @family, user: @user)
     match = generation.matchers[:category_name]

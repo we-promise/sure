@@ -35,3 +35,8 @@ Rules:
     or invoice; not terms and conditions, return forms or adverts.
   - category_name must be one of the given category names exactly, or null.
   - Dates as YYYY-MM-DD.
+
+Answer with one JSON object and nothing else, with these keys: is_order (true or false),
+not_order_reason, merchant, order_number, order_date, currency, total, shipping_cost,
+discount_total, payment_method, items (a list of objects with name, quantity, unit_price,
+amount, category_name and seller) and receipt_files (a list of objects like {"number": 1}).
