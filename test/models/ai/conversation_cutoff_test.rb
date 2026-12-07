@@ -18,19 +18,27 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
       @requests = 0
       @server = TCPServer.new("127.0.0.1", 0)
       @events = Queue.new
+      @clients = Queue.new
+      @serving = Queue.new
       @thread = Thread.new { loop { serve(@server.accept) } rescue IOError }
     end
 
     def url = "http://127.0.0.1:#{@server.addr[1]}/v1/chat/completions"
 
+    # Closes the connections it accepted too, so their threads end with the test.
     def close
       @server.close
       @thread.join(2)
+      @clients.close
+      while (client = @clients.pop(timeout: 0)) do client.close rescue IOError end
+      @serving.close
+      while (thread = @serving.pop(timeout: 0)) do thread.join(2) end
     end
 
     private
       def serve(client)
-        Thread.new do
+        @clients << client
+        @serving << Thread.new do
           length = 0
           while (line = client.gets) && line != "\r\n"
             length = line.split(":", 2).last.to_i if line.downcase.start_with?("content-length:")

@@ -167,6 +167,8 @@ class Ai::Conversation
     # by a late error. Chat#stop! writes a Stop's error itself; an external assistant that was
     # already sent the request is said to have maybe acted.
     def check_run(cutoff, seconds)
+      # The connection open before the read, so a cut for this run can't shut the next run's.
+      opened = cutoff.socket
       row = Chat.where(id: chat.id)
       run, cancelled = row.pick(:claim_token, :cancelled)
       return unless run
@@ -178,12 +180,13 @@ class Ai::Conversation
       external = @agent && cutoff.connected?
       if !cancelled && !@timed_out && monotonic_now - @started_at >= seconds
         @timed_out = true
-        timed_out = row.where(claim_token: run).update_all(reply_error: I18n.t(external ? :timed_out_external : :timed_out, scope: "chat.errors"))
-        Chat.find(chat.id).cancel if timed_out == 1
+        # One statement, so the cancel can't reach a run that claims the chat after this one.
+        row.where(claim_token: run, cancelled: false)
+          .update_all(reply_error: I18n.t(external ? :timed_out_external : :timed_out, scope: "chat.errors"), cancelled: true)
       elsif cancelled && external
         warn_stopped_external(row.where(claim_token: run))
       end
-      cutoff.cut_open if cancelled || @timed_out
+      cutoff.cut_open(opened) if cancelled || @timed_out
     end
 
     # Chat#stop! wrote the Stop in its request's language, which needn't be this job's.

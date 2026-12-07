@@ -164,19 +164,22 @@ module Ai::Transport::RubyLlmAdapter
     # has answered in this chat it's sent only what came after its last answer, since its session
     # holds the rest; until then (a chat that moved to it) it gets the chat so far. Either way
     # without Sure's tool calls and results, so no result is sent without its call; text written
-    # beside the calls stays.
+    # beside the calls stays, but not a round after the last message, which the agent answers anew.
     def for_external_session(llm)
-      llm.messages = llm.messages.filter_map do |message|
+      provider = chat_provider.to_s
+      last_answer = llm.messages.rindex do |message|
+        message.role == :assistant && !message.tool_call? && message.content.present? && message.provider.to_s == provider
+      end
+      llm.messages.slice!(0..last_answer) if last_answer
+      last_asked = llm.messages.rindex { _1.role == :user } || -1
+      llm.messages = llm.messages.each_with_index.filter_map do |message, index|
         next if message.role == :tool
         next message unless message.tool_call?
+        # A round the turn didn't finish goes with its text: the agent answers the message afresh.
+        next if index > last_asked
 
         { role: :assistant, content: message.content, model: message.model, provider: message.provider } if message.content.present?
       end
-      provider = chat_provider.to_s
-      last_answer = llm.messages.rindex do |message|
-        message.role == :assistant && message.content.present? && message.provider.to_s == provider
-      end
-      llm.messages.slice!(0..last_answer) if last_answer
     end
 
     # The turn's last assistant message carries the tool calls of its round and any text.

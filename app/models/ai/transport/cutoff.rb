@@ -61,10 +61,13 @@ class Ai::Transport::Cutoff
     end
   end
 
-  # Shuts only the connection open now: a chat turn's later runs, for messages queued meanwhile,
-  # must still connect.
-  def cut_open
-    @lock.synchronize { shut if @socket }
+  # The connection open now, if any.
+  def socket = @lock.synchronize { @socket }
+
+  # Shuts `opened` if it's still the connection open: a chat turn's later runs, for messages
+  # queued meanwhile, must still connect.
+  def cut_open(opened)
+    @lock.synchronize { shut if opened && @socket.equal?(opened) }
   end
 
   # A new connection is about to open: its errors are its own, not those of one cut earlier in the

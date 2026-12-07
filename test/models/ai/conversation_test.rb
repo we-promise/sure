@@ -576,6 +576,30 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ "Never mind that.", "How many accounts do I have?" ], sent.last["messages"].map { _1["content"] }.compact_blank
   end
 
+  test "an external assistant resuming a turn that stopped after a tool round with text answers the person's message afresh" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    sent = []
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent << JSON.parse(request.body)
+      body = [ { choices: [ { index: 0, delta: { content: "One." } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n" }
+    end
+    Ai::Conversation.new(@chat).respond
+    answered_by = @chat.messages.where(role: "assistant").sole.ruby_llm_usages.sole
+    @chat.messages.create!(role: "user", content: "Check my accounts.")
+    round = @chat.messages.create!(role: "assistant", content: "Let me look.")
+    answered_by.dup.update!(message: round)
+    result = @chat.messages.create!(role: "tool", content: "[]")
+    RubyLLM::ActiveRecord::ToolCall.create!(message: round, result:, tool_call_id: "call_1", name: "get_accounts", arguments: {})
+
+    Ai::Conversation.new(Chat.find(@chat.id)).respond
+
+    assert_equal [ [ "user", "Check my accounts." ] ], sent.last["messages"].map { [ _1["role"], _1["content"] ] }.reject { _1.first == "system" }
+    assert_equal "One.", @chat.messages.reload.last.content
+    assert_not Chat.find(@chat.id).unanswered?
+  end
+
   test "a chat that moves to an external assistant gets the chat so far, without Sure's tool calls but with their text" do
     stub_replies tool_call(:get_accounts), "You have no accounts yet."
     Ai::Conversation.new(@chat).respond
