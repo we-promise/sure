@@ -13,8 +13,8 @@ import '../services/log_service.dart';
 import '../services/telemetry_service.dart';
 
 class AuthProvider with ChangeNotifier {
-  final AuthService _authService = AuthService();
-  final DeviceService _deviceService = DeviceService();
+  final AuthService _authService;
+  final DeviceService _deviceService;
 
   User? _user;
   AuthTokens? _tokens;
@@ -58,7 +58,9 @@ class AuthProvider with ChangeNotifier {
   bool get ssoAllowAccountCreation => _ssoAllowAccountCreation;
   bool get ssoHasPendingInvitation => _ssoHasPendingInvitation;
 
-  AuthProvider() {
+  AuthProvider({AuthService? authService, DeviceService? deviceService})
+      : _authService = authService ?? AuthService(),
+        _deviceService = deviceService ?? DeviceService() {
     _loadStoredAuth();
   }
 
@@ -568,7 +570,15 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> _refreshToken() async {
+  // The server revokes a refresh token when it is used, so a second refresh
+  // started alongside the first would fail and log the user out. Concurrent
+  // callers share the refresh in flight instead.
+  Future<bool>? _refreshInFlight;
+
+  Future<bool> _refreshToken() => _refreshInFlight ??=
+      _requestTokenRefresh().whenComplete(() => _refreshInFlight = null);
+
+  Future<bool> _requestTokenRefresh() async {
     if (_tokens == null) return false;
 
     try {
