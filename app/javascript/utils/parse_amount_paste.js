@@ -1,5 +1,6 @@
 import {
   exceedsAmountLimit,
+  isGroupedWholeNumberText,
   normalizeOperators,
   parseGroupedWholeNumber,
   readTypedAmount,
@@ -33,6 +34,41 @@ const stripCurrency = (value) =>
     .replace(new RegExp(`^${CURRENCY_SYMBOL}\\s*`), "")
     .replace(new RegExp(`\\s*${CURRENCY_SYMBOL}$`), "")
     .trim()
+
+const SPACE = /[\u0020\u00a0\u202f]/
+
+// Reads a number whose shape already says which separator groups and which
+// is the decimal point, with the same grouping rule as typing
+// (isGroupedWholeNumberText): one separator repeated is grouping in any
+// currency ("1.500.000", "1,00,000"); with both, the last is the decimal
+// point and comes once ("1.234,56", "12,34,567.89"); spaces only group
+// ("1 234,56", "1 234 567"). Returns the number as plain dot text, null when
+// such a shape does not group properly ("1.50.000", "1,5.25", "1 2 3"), and
+// undefined for a shape this does not settle: no separator, or one separator
+// once ("12,50", "1,234").
+function readGroupedText(number) {
+  const separators = number.match(/[.,]/g) ?? []
+  const kinds = new Set(separators)
+  const spaced = SPACE.test(number)
+  if (!spaced && separators.length <= 1) return undefined
+
+  if (kinds.size === 1 && separators.length > 1) {
+    const whole = parseGroupedWholeNumber(number)
+    return whole === null ? null : String(whole)
+  }
+
+  // The decimal point is the last separator, if any; what precedes it is the
+  // whole part, grouped by the other separator or by spaces.
+  const decimalAt = Math.max(number.lastIndexOf("."), number.lastIndexOf(","))
+  const whole = decimalAt === -1 ? number : number.slice(0, decimalAt)
+  const fraction = decimalAt === -1 ? "" : number.slice(decimalAt + 1)
+  if (decimalAt !== -1) {
+    if (!/^\d+$/.test(fraction) || whole.includes(number[decimalAt])) return null
+  }
+  if (!isGroupedWholeNumberText(whole)) return null
+
+  return `${whole.replace(/[^\d]/g, "")}${fraction ? `.${fraction}` : ""}`
+}
 
 // Parses text pasted into a money field, or returns null when the text is not
 // an amount at all. readAmountPaste returns the value with its exact dot text,
@@ -100,7 +136,9 @@ export function readAmountPaste(text, options = {}) {
     if (whole === null) return null
     plain = String(whole)
   } else {
-    plain = statementDecimalText(match[2], separator)
+    const grouped = readGroupedText(match[2])
+    if (grouped === null) return null
+    plain = grouped ?? statementDecimalText(match[2], separator)
     if (plain === null) return null
   }
 
