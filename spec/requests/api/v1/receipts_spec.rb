@@ -126,7 +126,7 @@ RSpec.describe 'API V1 Receipts', type: :request do
   end
 
   path '/api/v1/receipts/{id}' do
-    parameter name: :id, in: :path, type: :string, format: :uuid, required: true
+    parameter name: :id, in: :path, required: true, schema: { type: :string, format: :uuid }
 
     get 'Retrieve a receipt' do
       tags 'Receipts'

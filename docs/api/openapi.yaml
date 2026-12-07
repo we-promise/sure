@@ -9474,10 +9474,10 @@ paths:
     parameters:
     - name: id
       in: path
-      format: uuid
       required: true
       schema:
         type: string
+        format: uuid
     get:
       summary: Retrieve a receipt
       tags:
@@ -11197,16 +11197,16 @@ paths:
     parameters:
     - name: transaction_id
       in: path
-      format: uuid
       required: true
       schema:
         type: string
+        format: uuid
     - name: id
       in: path
-      format: uuid
       required: true
       schema:
         type: string
+        format: uuid
     - name: variant
       in: query
       required: false
@@ -11231,7 +11231,15 @@ paths:
               schema:
                 type: string
                 format: binary
+            image/jpg:
+              schema:
+                type: string
+                format: binary
             image/png:
+              schema:
+                type: string
+                format: binary
+            image/gif:
               schema:
                 type: string
                 format: binary
@@ -11240,28 +11248,12 @@ paths:
                 type: string
                 format: binary
             application/pdf:
-              schema:
-                type: string
-                format: binary
-            application/json:
               schema:
                 type: string
                 format: binary
         '404':
           description: transaction or attachment not found
           content:
-            image/jpeg:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-            image/png:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-            image/webp:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-            application/pdf:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
             application/json:
               schema:
                 "$ref": "#/components/schemas/ErrorResponse"

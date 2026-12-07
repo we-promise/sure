@@ -25,8 +25,8 @@ RSpec.describe 'API V1 Transaction Attachments', type: :request do
   end
 
   path '/api/v1/transactions/{transaction_id}/attachments/{id}' do
-    parameter name: :transaction_id, in: :path, type: :string, format: :uuid, required: true
-    parameter name: :id, in: :path, type: :string, format: :uuid, required: true
+    parameter name: :transaction_id, in: :path, required: true, schema: { type: :string, format: :uuid }
+    parameter name: :id, in: :path, required: true, schema: { type: :string, format: :uuid }
     parameter name: :variant, in: :query, required: false, schema: { type: :string, enum: %w[thumbnail] },
               description: 'thumbnail returns a small preview of an image attachment'
 
@@ -35,16 +35,17 @@ RSpec.describe 'API V1 Transaction Attachments', type: :request do
                   'Transaction JSON links each attachment here.'
       tags 'Transactions'
       security [ { apiKeyAuth: [] } ]
-      produces 'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'application/json'
 
+      # Media types per response: the file is sent with its own type (Transaction::ALLOWED_CONTENT_TYPES),
+      # an error as JSON.
       response '200', 'attachment file' do
-        schema type: :string, format: :binary
+        metadata[:response][:content] = Transaction::ALLOWED_CONTENT_TYPES.index_with { { schema: { type: :string, format: :binary } } }
         let(:id) { attachment.id }
         run_test!
       end
 
       response '404', 'transaction or attachment not found' do
-        schema '$ref' => '#/components/schemas/ErrorResponse'
+        metadata[:response][:content] = { 'application/json' => { schema: { '$ref' => '#/components/schemas/ErrorResponse' } } }
         let(:id) { SecureRandom.uuid }
         run_test!
       end
