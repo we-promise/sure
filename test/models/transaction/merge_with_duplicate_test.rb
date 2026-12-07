@@ -64,6 +64,16 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal posted_tx, scan.reload.linked_transaction
   end
 
+  test "a split pending entry is not merged, so its parts are kept" do
+    parts = @pending_entry.split!([ { name: "Coffee", amount: 6, category_id: nil }, { name: "Cake", amount: 4, category_id: nil } ])
+
+    assert_no_difference "Entry.count" do
+      assert_not @pending_entry.transaction.merge_with_duplicate!
+    end
+
+    assert_equal parts.map(&:id).sort, @pending_entry.reload.child_entries.pluck(:id).sort
+  end
+
   test "a receipt already on the posted transaction is kept" do
     pending_tx = @pending_entry.transaction
     pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "merchant" => "Pending receipt" }))

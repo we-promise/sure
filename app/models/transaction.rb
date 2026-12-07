@@ -747,6 +747,13 @@ class Transaction < ApplicationRecord
         raise ActiveRecord::Rollback
       end
 
+      # Destroying a split parent destroys its parts, and they can't simply move to the posted
+      # entry, whose amount may differ (a tip). The user unsplits first.
+      if pending_entry.split_parent?
+        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} is split")
+        raise ActiveRecord::Rollback
+      end
+
       # Capture after lock! (which reloads) to guarantee DB-fresh values and avoid
       # stale in-memory cached associations (e.g., loaded via touch: true).
       external_id        = pending_entry.external_id
