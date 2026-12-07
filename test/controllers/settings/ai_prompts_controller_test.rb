@@ -115,4 +115,15 @@ class Settings::AiPromptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "Multiple prompts are too long (maximum is 20,000 characters)", flash[:alert]
     assert_nil admin.family.reload.ai_prompt(:chat_system)
   end
+
+  test "AI that's on can be turned off even when chat has no model to run on" do
+    user = users(:family_admin)
+    user.update!(ai_enabled: true)
+    User.any_instance.stubs(:ai_available?).returns(false)
+    sign_in user
+
+    get settings_ai_prompts_path
+
+    assert_select "form[action='#{user_path(user)}'] button", text: I18n.t("settings.ai_prompts.show.disable_ai")
+  end
 end

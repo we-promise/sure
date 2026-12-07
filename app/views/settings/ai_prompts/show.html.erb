@@ -1,6 +1,7 @@
 <%= content_for :page_title, t(".page_title") %>
 
-<% if Current.user.ai_enabled? %>
+<%# The stored switch, not chat's availability: it also covers the family's background AI. %>
+<% if Current.user.ai_enabled %>
   <div class="mb-4 flex justify-end">
     <%= render DS::Button.new(
       text: t(".disable_ai"),

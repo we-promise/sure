@@ -48,11 +48,11 @@ class Ai::Conversation
     return fail_turn(:unavailable) unless plan
 
     agent = plan.route.agent?
-    # The message has been sent, so the typing hold ends: on the model's host, or for an external
-    # assistant on every local host.
-    ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
-    Usage.capture("ai_assistant_served_daily")
     response = holding_background_off(agent) do
+      # The message has been sent, so the typing hold ends: on the model's host, or for an external
+      # assistant on every local host, once its own hold keeps background work off them.
+      ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
+      Usage.capture("ai_assistant_served_daily")
       within_deadline(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
     end
     check_answer(response)

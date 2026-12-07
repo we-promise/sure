@@ -107,7 +107,8 @@ class Ai::LegacyEnvConfig
   end
 
   def self.fingerprint
-    [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) } ].hash
+    # chat_turn_seconds sets the external assistant's timeout.
+    [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) }, chat_turn_seconds ].hash
   end
 
   def build
