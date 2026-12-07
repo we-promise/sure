@@ -76,4 +76,25 @@ void main() {
 
     expect(sync.syncedAccounts, ['acct_2']);
   });
+
+  test('a background fetch syncs without the loading state', () async {
+    final loadingStates = <bool>[];
+    provider.addListener(() => loadingStates.add(provider.isLoading));
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
+
+    expect(sync.syncedAccounts, ['acct_1']);
+    expect(loadingStates, isNotEmpty);
+    expect(loadingStates, everyElement(isFalse));
+  });
+
+  test('a foreground fetch shows the loading state until it ends', () async {
+    final loadingStates = <bool>[];
+    provider.addListener(() => loadingStates.add(provider.isLoading));
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+
+    expect(loadingStates.first, isTrue);
+    expect(provider.isLoading, isFalse);
+  });
 }

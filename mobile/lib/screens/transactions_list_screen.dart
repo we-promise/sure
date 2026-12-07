@@ -80,7 +80,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
 
     _receiptPoll?.cancel();
     _receiptPoll = Timer(_receiptPollInterval, () {
-      if (mounted) _loadTransactions(forceSync: true);
+      if (mounted) _loadTransactions(forceSync: true, background: true);
     });
   }
 
@@ -153,8 +153,9 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
   }
 
   // forceSync: fetch from the server even when transactions are cached, for refreshes that
-  // wait on the server (a receipt being read, one just uploaded).
-  Future<void> _loadTransactions({bool forceSync = false}) async {
+  // wait on the server (a receipt being read, one just uploaded, a pull to refresh).
+  // background: keep the rows on screen instead of the loading spinner.
+  Future<void> _loadTransactions({bool forceSync = false, bool background = false}) async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final transactionsProvider = Provider.of<TransactionsProvider>(context, listen: false);
 
@@ -175,6 +176,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
       accessToken: accessToken,
       accountId: widget.account.id,
       forceSync: forceSync,
+      background: background,
     );
     if (!mounted) return;
 
@@ -190,6 +192,13 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
       ],
     ));
     _scheduleReceiptPoll();
+  }
+
+  // An explicit refresh asks the server, and gives receipts still being read
+  // a new polling window.
+  Future<void> _refresh() {
+    _receiptPollStarted = null;
+    return _loadTransactions(forceSync: true);
   }
 
   /// Ids of cached rows the transactions index flags as split parents.
@@ -612,7 +621,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
 
           if (transactionsProvider.error != null) {
             return RefreshIndicator(
-              onRefresh: _loadTransactions,
+              onRefresh: _refresh,
               child: CustomScrollView(
                 slivers: [
                   SliverFillRemaining(
@@ -628,7 +637,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
                           ),
                           const SizedBox(height: 16),
                           ElevatedButton(
-                            onPressed: _loadTransactions,
+                            onPressed: _refresh,
                             child: Text(l.transactionsListRetry),
                           ),
                         ],
@@ -644,7 +653,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
 
           if (allTransactions.isEmpty) {
             return RefreshIndicator(
-              onRefresh: _loadTransactions,
+              onRefresh: _refresh,
               child: CustomScrollView(
                 slivers: [
                   SliverFillRemaining(
@@ -701,7 +710,7 @@ class _TransactionsListScreenState extends State<TransactionsListScreen> {
           );
 
           return RefreshIndicator(
-            onRefresh: _loadTransactions,
+            onRefresh: _refresh,
             child: Column(
               children: [
                 Consumer<CategoriesProvider>(

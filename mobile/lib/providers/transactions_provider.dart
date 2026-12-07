@@ -114,14 +114,18 @@ class TransactionsProvider with ChangeNotifier {
   }
 
   /// Fetch transactions (offline-first approach)
+  ///
+  /// A [background] fetch leaves [isLoading] alone, so a list that refreshes
+  /// itself keeps showing its rows while the sync runs.
   Future<void> fetchTransactions({
     required String accessToken,
     String? accountId,
     bool forceSync = false,
+    bool background = false,
   }) async {
     _lastAccessToken = accessToken; // Store for auto-sync
     _currentAccountId = accountId; // Track current account
-    _isLoading = true;
+    if (!background) _isLoading = true;
     _error = null;
     notifyListeners();
 
@@ -191,7 +195,7 @@ class TransactionsProvider with ChangeNotifier {
       );
       _error = 'Something went wrong. Please try again.';
     } finally {
-      if (accountId == _currentAccountId) _isLoading = false;
+      if (!background && accountId == _currentAccountId) _isLoading = false;
       notifyListeners();
     }
   }
