@@ -7,6 +7,10 @@ class CoverflexItem::AccountFlow < ProviderItem::AccountFlow
 
   private
 
+    def cache_accounts?
+      false
+    end
+
     def provider_error_class
       Provider::Coverflex::Error
     end

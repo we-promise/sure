@@ -117,15 +117,22 @@ class CoverflexItem < ProviderItem
   end
 
   def verify_history_otp!(code)
+    failure = nil
     with_session_lock(wait: false) do
       with_lock do
         raise Provider::Coverflex::Error, "Wait for the Coverflex sync to finish before authorizing history" if syncing?
 
         provider = coverflex_provider
-        provider.verify_history_otp!(otp: code)
-        update_session!(session_blob: provider.session_blob)
+        begin
+          provider.verify_history_otp!(otp: code)
+        rescue Provider::Coverflex::Error => e
+          failure = e
+        ensure
+          update_session!(session_blob: provider.session_blob)
+        end
       end
     end
+    raise failure if failure
   end
 
   def process_accounts

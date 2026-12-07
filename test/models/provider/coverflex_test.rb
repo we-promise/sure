@@ -31,6 +31,24 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     assert_equal :coverflex_items, Provider::CoverflexAdapter.connection_declaration[:association]
   end
 
+  test "provider-kit UI translations are present in English and Portuguese" do
+    keys = %w[
+      coverflex_items.destroy.success
+      coverflex_items.link_accounts.link_failed
+      coverflex_items.link_accounts.no_accounts_selected
+      coverflex_items.link_existing_account.missing_parameters
+      coverflex_items.coverflex_item.delete
+      coverflex_items.coverflex_item.status_never
+      coverflex_items.setup_required.title
+    ]
+
+    [ :en, :"pt-PT" ].each do |locale|
+      keys.each do |key|
+        assert I18n.exists?(key, locale), "#{key} missing for #{locale}"
+      end
+    end
+  end
+
   test "authenticates, trusts the session and stores only session tokens" do
     provider = StubProvider.new([
       Response.new("201", { token: "access-token" }.to_json),
@@ -186,16 +204,44 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     assert_empty provider.requests
   end
 
-  test "a rejected history code preserves the challenge and keeps the regular session" do
+  test "a rejected history code clears the challenge and keeps the regular session" do
     provider = StubProvider.new([ Response.new("401", "{}") ], session_blob: {
       token: "access", history_challenge: { action: "movement_history", operation_id: "operation-1", expires_at: 10.minutes.from_now.to_i }
     }.to_json)
 
     assert_raises(Provider::Coverflex::HistoryVerificationError) { provider.verify_history_otp!(otp: "wrong-code") }
 
-    assert provider.history_verification_pending?
+    assert_not provider.history_verification_pending?
     assert_equal "access", JSON.parse(provider.session_blob)["token"]
+    assert_nil JSON.parse(provider.session_blob)["history_challenge"]
     refute_includes provider.session_blob, "wrong-code"
+  end
+
+  test "allows a replacement history challenge after a rejected code" do
+    first_challenge = Response.new(
+      "401", { operation_id: "operation-1" }.to_json,
+      { "WWW-Authenticate" => 'SCA claim="movement_history"' }
+    )
+    rejected_code = Response.new("401", "{}")
+    replacement_challenge = Response.new(
+      "401", { operation_id: "operation-2" }.to_json,
+      { "WWW-Authenticate" => 'SCA claim="movement_history"' }
+    )
+    provider = StubProvider.new([ first_challenge, rejected_code, replacement_challenge ], session_blob: { token: "access" }.to_json)
+
+    assert_raises(Provider::Coverflex::HistoryVerificationRequiredError) { provider.get_history_movements(pocket_id: "meal-pocket") }
+    assert_raises(Provider::Coverflex::HistoryVerificationError) { provider.verify_history_otp!(otp: "wrong-code") }
+    assert_raises(Provider::Coverflex::HistoryVerificationRequiredError) { provider.request_history_authorization!(pocket_id: "meal-pocket") }
+
+    assert_equal 3, provider.requests.size
+    assert_equal "operation-2", JSON.parse(provider.session_blob).dig("history_challenge", "operation_id")
+  end
+
+  test "normalizes EOF errors as transient request failures" do
+    Net::HTTP.expects(:start).raises(EOFError)
+    provider = Provider::Coverflex.new(session_blob: { token: "access" }.to_json)
+
+    assert_raises(Provider::Coverflex::TransientError) { provider.get_pockets }
   end
 
   test "history requests support the same movement date filter" do

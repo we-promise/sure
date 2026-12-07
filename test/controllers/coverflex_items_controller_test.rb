@@ -36,6 +36,43 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_includes response.body, I18n.t("providers.coverflex.name")
+    assert_includes response.body, I18n.t("coverflex_items.coverflex_item.status_never")
+    assert_includes response.body, I18n.t("coverflex_items.coverflex_item.delete")
+  end
+
+  test "setup empty state distinguishes no wallet from a linked wallet" do
+    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
+    CoverflexItem::AccountFlow.any_instance.stubs(:import_accounts_with_user_facing_error).returns(nil)
+    CoverflexItem::AccountFlow.any_instance.stubs(:unlinked_provider_accounts).returns([])
+
+    get setup_accounts_coverflex_item_url(item)
+    assert_response :success
+    assert_includes response.body, I18n.t("coverflex_items.setup_accounts.no_wallet_found")
+    refute_includes response.body, I18n.t("coverflex_items.setup_accounts.all_accounts_linked")
+
+    provider_account = item.coverflex_accounts.create!(account_id: "meal-pocket", name: "Meals", currency: "EUR")
+    account = Account.create!(
+      family: @family, name: "Meals", accountable: Depository.new(subtype: "checking"),
+      balance: 0, currency: "EUR"
+    )
+    AccountProvider.create!(account: account, provider: provider_account)
+
+    get setup_accounts_coverflex_item_url(item)
+    assert_response :success
+    assert_includes response.body, I18n.t("coverflex_items.setup_accounts.all_accounts_linked")
+  end
+
+  test "Coverflex error and setup dialogs render their localized labels" do
+    error_html = ApplicationController.render(
+      partial: "coverflex_items/api_error",
+      locals: { error_message: "Request failed", return_path: accounts_path }
+    )
+    setup_html = ApplicationController.render(partial: "coverflex_items/setup_required", locals: { provider_key: "coverflex" })
+
+    assert_includes error_html, I18n.t("coverflex_items.api_error.invalid_api_key_label")
+    assert_includes error_html, I18n.t("coverflex_items.api_error.check_provider_settings")
+    assert_includes setup_html, I18n.t("coverflex_items.setup_required.title")
+    refute_match(/Translation missing/, error_html + setup_html)
   end
 
   test "create asks for the SMS code without persisting or echoing the password" do
@@ -52,6 +89,17 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='coverflex_item[email]'][value='person@example.com']"
     assert_select "input[name='coverflex_item[password]'][data-controller='coverflex-login'][data-coverflex-login-otp-required='true']"
     assert_not_includes response.body, "secret"
+  end
+
+  test "create stops after reporting missing credentials" do
+    Provider::Coverflex.expects(:authenticate).never
+
+    assert_no_difference "CoverflexItem.count" do
+      post coverflex_items_url, params: { coverflex_item: { email: "person@example.com" } }, headers: TURBO
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("coverflex_items.create.credentials_required")
   end
 
   test "create reports rejected credentials" do
@@ -207,6 +255,22 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("coverflex_items.history.sync_in_progress")
   end
 
+  test "a rejected history code returns the form to request a replacement" do
+    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
+    item.stubs(:verify_history_otp!).raises(Provider::Coverflex::HistoryVerificationError)
+    item.stubs(:history_verification_pending?).returns(false)
+
+    patch coverflex_item_url(item), params: {
+      history_action: "verify",
+      coverflex_item: { history_otp: "wrong-code" }
+    }, headers: TURBO
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("coverflex_items.history.invalid_code")
+    assert_select "input[name='history_action'][value='request']"
+    assert_select "button[type='submit']", text: I18n.t("settings.providers.coverflex_panel.load_history")
+  end
+
   test "non-admins cannot request history verification" do
     sign_in users(:family_member)
     item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
@@ -278,6 +342,13 @@ class CoverflexReconnectConcurrencyTest < ActionDispatch::IntegrationTest
       name: "Coverflex", email: "old@example.com",
       session_blob: { token: "old", refresh_token: "old-refresh" }.to_json
     )
+  end
+
+  teardown do
+    if @item&.persisted?
+      @item.syncs.delete_all
+      @item.destroy!
+    end
   end
 
   test "reconnect cannot race a successful renewal" do

@@ -5,7 +5,7 @@ en:
       coverflex_panel:
         step_1_html: "Sign in to %{link} and check that your meal wallet is active."
         step_2: "Enter your Coverflex email and password. If prompted, enter the SMS verification code."
-        step_3: "Sure stores only encrypted session tokens, never your password or SMS code. Then link the meal wallet to an account."
+        step_3: "Sure stores session tokens and encrypts them when database encryption is configured; your password and SMS code are never stored. Then link the meal wallet to an account."
         email_label: Coverflex email
         email_placeholder: you@example.com
         password_label: Password

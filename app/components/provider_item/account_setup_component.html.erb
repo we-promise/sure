@@ -24,7 +24,11 @@
         <% end %>
         <% if provider_accounts.empty? %>
           <% unless api_error.present? %>
-            <%= render DS::EmptyState.new(icon: "check-circle", title: setup_t("no_accounts_to_setup"), description: setup_t("all_accounts_linked")) %>
+            <%= render DS::EmptyState.new(
+                  icon: "check-circle",
+                  title: setup_t("no_accounts_to_setup"),
+                  description: empty_state_description || setup_t("all_accounts_linked")
+                ) %>
           <% end %>
         <% else %>
           <%= render DS::Alert.new(title: setup_t("choose_account_type"), variant: :info) do %>

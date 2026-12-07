@@ -2,6 +2,7 @@
 
 require "json"
 require "net/http"
+require "openssl"
 require "securerandom"
 require "uri"
 
@@ -174,7 +175,10 @@ class Provider::Coverflex
       :post, "/sca/authenticate", token: access_token,
       body: { action: challenge.fetch("action"), operation_id: challenge.fetch("operation_id"), otp: otp.to_s.strip }
     )
-    raise HistoryVerificationError, "Coverflex history code was rejected (HTTP #{response.code})" if [ 400, 401, 403 ].include?(response.code.to_i)
+    if [ 400, 401, 403 ].include?(response.code.to_i)
+      @tokens.delete("history_challenge")
+      raise HistoryVerificationError, "Coverflex history code was rejected (HTTP #{response.code})"
+    end
     raise Error, "Coverflex history verification failed (HTTP #{response.code})" unless success?(response)
 
     token = response_data(response)["token"]
@@ -263,7 +267,8 @@ class Provider::Coverflex
         read_timeout: DEFAULT_TIMEOUT
       ) { |http| http.request(http_request) }
       response
-    rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::ETIMEDOUT => e
+    rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, EOFError, IOError, OpenSSL::SSL::SSLError,
+      Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::ETIMEDOUT => e
       raise TransientError, "Coverflex request failed: #{e.class}"
     end
 

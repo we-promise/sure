@@ -5,7 +5,7 @@ pt-PT:
       coverflex_panel:
         step_1_html: "Inicie sessão em %{link} e confirme que a carteira de refeição está ativa."
         step_2: "Indique o email e a palavra-passe Coverflex. Se solicitado, indique o código SMS."
-        step_3: "O Sure guarda apenas tokens de sessão encriptados, nunca a palavra-passe ou o código SMS. Depois, associe a carteira a uma conta."
+        step_3: "O Sure guarda tokens de sessão e encripta-os quando a encriptação da base de dados está configurada; a palavra-passe e o código SMS nunca são guardados. Depois, associe a carteira a uma conta."
         email_label: Email Coverflex
         email_placeholder: voce@exemplo.com
         password_label: Palavra-passe
