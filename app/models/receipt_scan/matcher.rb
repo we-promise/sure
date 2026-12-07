@@ -1,7 +1,8 @@
-# Looks for the bank's version of a receipt's payment on the account the user picked, for the
-# case where bank data arrived before the photo. A pending bank entry counts: the provider later
-# books that same entry, so attaching the receipt to it avoids a second expense. Name is deliberately ignored: receipt merchant
-# names and bank descriptions rarely agree.
+# Looks for the transaction already recorded for a receipt's payment on the account the user
+# picked: the bank's, when bank data arrived before the photo, or one typed or imported by hand.
+# A pending bank entry counts: the provider later books that same entry, so attaching the receipt
+# to it avoids a second expense. Name is deliberately ignored: receipt merchant names and bank
+# descriptions rarely agree.
 class ReceiptScan::Matcher
   Result = Data.define(:kind, :entries)
 
@@ -75,8 +76,8 @@ class ReceiptScan::Matcher
         .where.not("transactions.extra ? 'receipt'")
         # Transfers and card payments move money, they don't buy anything.
         .where("transactions.kind IS NULL OR transactions.kind NOT IN (?)", Transaction::TRANSFER_KINDS)
-        .where.not(id: Entry.where.not(parent_entry_id: nil).select(:parent_entry_id))
-        .where(excluded: false)
+        # A payment the user split is excluded, but it is still this payment; its parts are not.
+        .where("entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id)")
         .order(:date, :created_at)
     end
 end

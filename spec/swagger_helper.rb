@@ -1140,7 +1140,7 @@ RSpec.configure do |config|
             required: %w[status review_reasons line_items],
             properties: {
               scan_id: { type: :string, format: :uuid, nullable: true },
-              status: { type: :string, enum: %w[processing completed needs_review] },
+              status: { type: :string, enum: %w[processing completed needs_review failed] },
               merchant: { type: :string, nullable: true },
               review_reasons: { type: :array, items: { '$ref' => '#/components/schemas/ReceiptReviewReason' } },
               line_items: {
@@ -1149,9 +1149,9 @@ RSpec.configure do |config|
                   type: :object,
                   properties: {
                     name: { type: :string },
-                    quantity: { type: :string, nullable: true },
-                    amount: { type: :string, nullable: true },
-                    discount: { type: :string, nullable: true },
+                    quantity: { type: :number, nullable: true },
+                    amount: { type: :number, nullable: true },
+                    discount: { type: :number, nullable: true },
                     category_name: { type: :string, nullable: true }
                   }
                 }
@@ -1172,13 +1172,14 @@ RSpec.configure do |config|
           ReceiptReviewReason: {
             type: :object,
             required: %w[reason],
-            description: 'Why a receipt needs review, with details that depend on the reason.',
+            description: 'Why a receipt needs review, or why reading it failed, with details that depend on the reason.',
             properties: {
               reason: {
                 type: :string,
-                enum: %w[ai_unavailable missing_total non_positive_total missing_date future_date old_date invalid_nip
+                enum: %w[ai_unavailable missing_total zero_total missing_date future_date old_date invalid_nip
                          items_total_mismatch vat_total_mismatch currency_mismatch unknown_currency possible_duplicates
-                         duplicate_receipt too_many_attachments split_after_booking]
+                         duplicate_receipt too_many_attachments split_after_booking incomplete_reading
+                         transaction_deleted file_deleted access_lost unusable_answer read_failed]
               }
             },
             additionalProperties: true

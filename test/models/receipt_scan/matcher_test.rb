@@ -65,11 +65,14 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
     assert_equal [ pending ], result.entries
   end
 
-  test "ignores split parents and their children" do
+  test "a payment the user split is still the payment; its parts are not" do
     parent = add_entry(date: @date)
     parent.split!([ { name: "A", amount: @total - 10, category_id: nil }, { name: "B", amount: 10, category_id: nil } ])
 
-    assert_equal :none, match.kind
+    result = match
+
+    assert_equal :single, result.kind
+    assert_equal [ parent ], result.entries
   end
 
   test "ambiguous with two candidates" do

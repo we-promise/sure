@@ -2103,6 +2103,7 @@ components:
           - processing
           - completed
           - needs_review
+          - failed
         merchant:
           type: string
           nullable: true
@@ -2118,13 +2119,13 @@ components:
               name:
                 type: string
               quantity:
-                type: string
+                type: number
                 nullable: true
               amount:
-                type: string
+                type: number
                 nullable: true
               discount:
-                type: string
+                type: number
                 nullable: true
               category_name:
                 type: string
@@ -2155,14 +2156,15 @@ components:
       type: object
       required:
       - reason
-      description: Why a receipt needs review, with details that depend on the reason.
+      description: Why a receipt needs review, or why reading it failed, with details
+        that depend on the reason.
       properties:
         reason:
           type: string
           enum:
           - ai_unavailable
           - missing_total
-          - non_positive_total
+          - zero_total
           - missing_date
           - future_date
           - old_date
@@ -2175,6 +2177,12 @@ components:
           - duplicate_receipt
           - too_many_attachments
           - split_after_booking
+          - incomplete_reading
+          - transaction_deleted
+          - file_deleted
+          - access_lost
+          - unusable_answer
+          - read_failed
       additionalProperties: true
     ReceiptScan:
       type: object
@@ -9396,6 +9404,13 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ReceiptScan"
+        '200':
+          description: 'a retried upload: the scan the first request with this client_upload_id
+            made'
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ReceiptScan"
         '403':
           description: 'receipt scanning is not available: preview features off, or
             no AI provider that can read a receipt photo'
@@ -9433,11 +9448,19 @@ paths:
                   type: array
                   minItems: 1
                   maxItems: 5
-                  description: Up to 5 photos, or one PDF, of one receipt, 10 MB each
-                    (JPEG, PNG, WebP, HEIC, PDF). Send each file as a files[] part.
+                  description: Up to 5 photos or PDFs of one receipt, 10 MB each (JPEG,
+                    PNG, WebP, HEIC, PDF). Send each file as a files[] part. Every
+                    file is attached to the transaction; only the first is read, and
+                    a PDF read can have at most 5 pages.
                   items:
                     type: string
                     format: binary
+                client_upload_id:
+                  type: string
+                  format: uuid
+                  description: Optional. A UUID the client makes for this upload and
+                    sends again when it retries. A repeated request returns the scan
+                    the first one made, with status 200, instead of a second scan.
         required: true
         description: Receipt photos or PDF, as files[]
   "/api/v1/receipts/{id}":

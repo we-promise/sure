@@ -16,10 +16,17 @@ class ReceiptScan::Processor
   ai_feature :scan_receipt
 
   # Problems that make the extracted payment unreliable enough not to merge into a bank entry.
-  BLOCKING_PROBLEMS = %w[missing_total non_positive_total missing_date currency_mismatch unknown_currency].freeze
+  BLOCKING_PROBLEMS = %w[missing_total zero_total missing_date currency_mismatch unknown_currency].freeze
   # Why Ai::PdfReading gave up when a model answered every way it tried and no answer was usable:
   # the receipt was read and failed, unlike a file no route could read.
   UNUSABLE_ANSWERS = %w[InvalidOutput Refused ContextTooLong].freeze
+
+  # Whether a read is good enough to stop at: a later way may read a total or date this one
+  # couldn't. account: what the receipt's currency is checked against.
+  def self.acceptable?(value, account:)
+    extraction = ReceiptScan::Extraction.from_ai(value)
+    (ReceiptScan::Validator.new(extraction, account:).problems.map { _1["reason"] } & BLOCKING_PROBLEMS).empty?
+  end
 
   # By id alone: a family transfer moves the scan while it waits, and it is read in its new
   # family rather than left processing. The run's ids are the scans its upload queued.
@@ -38,11 +45,17 @@ class ReceiptScan::Processor
     return unless scan&.reload&.processing?
 
     unless (@placeholder = scan.linked_transaction)
-      record_failure(StandardError.new("The receipt's transaction was deleted"))
+      record_failure(StandardError.new("The receipt's transaction was deleted"), reason: :transaction_deleted)
       return
     end
     unless scan.file.attached?
-      record_failure(StandardError.new("The receipt's file was deleted"))
+      record_failure(StandardError.new("The receipt's file was deleted"), reason: :file_deleted)
+      return
+    end
+    # Checked before anything is sent: the owner may have taken the account back while the scan
+    # waited. It is checked again under the locks when the answer is applied.
+    unless uploader_can_write?
+      record_failure(StandardError.new("The uploader can no longer change this account"), reason: :access_lost)
       return
     end
 
@@ -69,12 +82,16 @@ class ReceiptScan::Processor
       :applied
     end
     case outcome
-    when :gone then record_failure(StandardError.new("The receipt's transaction was deleted"))
-    when :no_access then record_failure(StandardError.new("The uploader can no longer change this account"))
+    when :gone then record_failure(StandardError.new("The receipt's transaction was deleted"), reason: :transaction_deleted)
+    when :no_access then record_failure(StandardError.new("The uploader can no longer change this account"), reason: :access_lost)
     end
     outcome == :applied ? 1 : 0
-  rescue ActiveRecord::RecordNotFound
-    0   # the scan, or its uploader or account, was deleted while the receipt was read
+  rescue ActiveRecord::RecordNotFound => error
+    # A row the completion locks or reads was deleted while the receipt was read. Unless the scan
+    # went with it, it ends failed rather than stay processing: nothing reads it again.
+    @scan = ReceiptScan.find_by(id: scan.id)
+    record_failure(error, reason: :read_failed) if scan
+    0
   end
 
   # The file couldn't be read any way the uploader's routes offer (no model reads images and no
@@ -86,7 +103,9 @@ class ReceiptScan::Processor
     return unless scan && (@scan = ReceiptScan.find_by(id: scan.id))
 
     @placeholder = scan.linked_transaction
-    return record_failure(error) unless error.is_a?(Ai::Error::Unavailable) && UNUSABLE_ANSWERS.exclude?(error.reason.to_s)
+    unless error.is_a?(Ai::Error::Unavailable) && UNUSABLE_ANSWERS.exclude?(error.reason.to_s)
+      return record_failure(error, reason: error.is_a?(Ai::Error::Unavailable) ? :unusable_answer : :read_failed)
+    end
 
     scan.with_lock do
       next unless scan.processing?
@@ -114,20 +133,16 @@ class ReceiptScan::Processor
       nil
     end
 
-    # Whether the answer is good enough to stop at: a later way may read a total or date this one
-    # couldn't.
-    def acceptable?(value)
-      extraction = ReceiptScan::Extraction.from_ai(value)
-      (ReceiptScan::Validator.new(extraction, account: scan.account).problems.map { _1["reason"] } & BLOCKING_PROBLEMS).empty?
-    end
+    def acceptable?(value) = self.class.acceptable?(value, account: scan.account)
 
     # The uploader, then the account, then the scan: the order User#transfer_to_family! takes
     # them in, so a transfer and a scan finishing at the same time don't wait on each other. The
-    # placeholder is locked and read again last: the user may have edited it while the receipt
-    # was read.
+    # uploader is looked up rather than reloaded, since they may have been removed meanwhile (the
+    # scan's user_id is then nil once the scan is read again). The placeholder is locked and read
+    # again last: the user may have edited it while the receipt was read.
     def with_completion_locks
       ReceiptScan.transaction do
-        scan.user&.lock!
+        User.lock.find_by(id: scan.user_id)
         scan.account.lock!
         scan.lock!
         @placeholder = locked_placeholder
@@ -146,14 +161,18 @@ class ReceiptScan::Processor
       transaction
     end
 
-    # The upload's own rule, checked again: access can be lost while the receipt is read.
+    # The upload's own rule, checked again: access can be lost while the receipt is read, and a
+    # share can outlast a move of the account to another family.
     def uploader_can_write?
-      scan.user.present? && Account.writable_by(scan.user).exists?(scan.account_id)
+      scan.user.present? && scan.user.family_id == scan.family_id && Account.writable_by(scan.user).exists?(scan.account_id)
     end
 
     def apply_extraction
       @problems = ReceiptScan::Validator.new(extraction, account: scan.account).problems
       problems.each { |problem| scan.flag!(problem["reason"], **problem.except("reason").symbolize_keys) }
+      # No way of reading gave an answer that passed (a page went unread, or every answer had a
+      # blocking problem): the first answer is applied, for the user to check.
+      scan.flag!(:incomplete_reading) if @generation&.outcome&.passed? == false && problems.empty?
 
       transaction = resolve_transaction
       fill(transaction) if transaction == placeholder
@@ -164,12 +183,13 @@ class ReceiptScan::Processor
     end
 
     # Only a scan still processing fails: another run may have finished it meanwhile. The
-    # placeholder keeps what the user gave it, and its name says the receipt wasn't read.
-    def record_failure(error)
+    # placeholder keeps what the user gave it, and its name says the receipt wasn't read. `reason`
+    # goes to the review reasons, so the user can tell whether reading again may help.
+    def record_failure(error, reason:)
       failed = scan.with_lock do
         next false unless scan.processing?
 
-        scan.update!(status: :failed, error: error&.message)
+        scan.update!(status: :failed, error: error&.message, review_reasons: scan.review_reasons + [ { "reason" => reason.to_s } ])
         if (transaction = locked_placeholder)
           entry = transaction.entry
           entry.update!(name: I18n.t("receipt_scans.failed_name")) unless entry.locked?(:name)
@@ -215,14 +235,20 @@ class ReceiptScan::Processor
     # don't both merge: the second sees the first one's receipt and keeps its placeholder. What
     # the user added to the placeholder while the receipt was read (tags, notes, other files)
     # moves to the bank's transaction with the receipt.
+    #
+    # The transaction is locked before its entry, the order Entry#with_split_lock takes them in.
     def merge_into(bank_transaction)
-      bank_entry = bank_transaction.entry
-      bank_entry.lock!
-      bank_transaction.lock!
-      # The bank may have changed the entry since the matcher picked it (a pending booked at
-      # another amount, or one recognised as a transfer); then it is no longer this payment.
-      unless bank_entry.amount == extraction.total && bank_entry.currency == extraction.currency && !bank_entry.excluded? &&
-             Transaction::TRANSFER_KINDS.exclude?(bank_transaction.kind)
+      bank_transaction = Transaction.lock.find_by(id: bank_transaction.id)
+      bank_entry = bank_transaction && Entry.lock.find_by(id: bank_transaction.entry&.id)
+      return placeholder unless bank_entry
+
+      # The entry may have changed since the matcher picked it (a pending booked at another
+      # amount or date, one recognised as a transfer, or the user's own edit); then it is no
+      # longer this payment. A payment the user split is excluded, but still this payment.
+      window = ReceiptScan::MATCH_DATE_WINDOW.days
+      unless bank_entry.amount == extraction.total && bank_entry.currency == extraction.currency &&
+             (extraction.date - window..extraction.date + window).cover?(bank_entry.date) &&
+             (!bank_entry.excluded? || bank_entry.split_parent?) && Transaction::TRANSFER_KINDS.exclude?(bank_transaction.kind)
         return placeholder
       end
 
@@ -254,15 +280,18 @@ class ReceiptScan::Processor
       bank_transaction
     end
 
-    # Fills in what the user hasn't set themselves while the receipt was read.
+    # Fills in what the user hasn't set themselves while the receipt was read. An amount and its
+    # currency go together: when the user set either, neither is read. A date Entry can't hold
+    # (a misread decades back) stays in the receipt's details only.
     def fill(transaction)
       entry = transaction.entry
       read = {
         name: extraction.merchant.presence || I18n.t("receipt_scans.fallback_name"),
-        date: extraction.date,
+        date: (extraction.date if extraction.date && extraction.date > Entry.min_supported_date),
         amount: extraction.total,
         currency: (extraction.currency if ReceiptScan.known_currency?(extraction.currency))
       }.compact.reject { |attribute, _| entry.locked?(attribute) }
+      read.except!(:amount, :currency) if entry.locked?(:amount) || entry.locked?(:currency)
       entry.update!(read)
       entry.lock_saved_attributes!
       entry.sync_account_later
@@ -273,9 +302,10 @@ class ReceiptScan::Processor
       Money::Currency.new(code).default_precision
     end
 
+    # A payment the user already split keeps their parts.
     def categorize(entry)
-      return if extraction.total.nil? || entry.amount != extraction.total
-      return if entry.entryable.category_set_by_user?
+      return if extraction.total.nil? || entry.amount != extraction.total || entry.currency != extraction.currency
+      return if entry.split_parent? || entry.entryable.category_set_by_user?
 
       groups = ReceiptScan::CategoryAllocator.new(extraction, categories: family.categories, precision:).groups
       if groups.one?
