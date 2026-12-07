@@ -75,7 +75,8 @@ class PurchaseInbox::SenderResolver
       results = trusted_results
       return false unless results
 
-      methods = results.split(";").map(&:strip)
+      # RFC 8601 allows spaces around "=": "dkim = pass header.d = shop.example".
+      methods = results.gsub(/\s*=\s*/, "=").split(";").map(&:strip)
       methods.any? { |method| dmarc_pass?(method) || dkim_pass?(method) }
     end
 

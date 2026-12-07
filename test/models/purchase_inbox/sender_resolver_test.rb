@@ -87,6 +87,11 @@ class PurchaseInbox::SenderResolverTest < ActiveSupport::TestCase
     assert_nil resolve(mail.to_s).reason
   end
 
+  test "spaces around the equals signs of a trusted result still pass" do
+    assert_nil resolve(with_results("mx.google.com; dkim = pass header.d = bobdylan.com; dmarc=none")).reason
+    assert_nil resolve(with_results("mx.google.com; dkim=none; dmarc = pass header.from = bobdylan.com")).reason
+  end
+
   test "the topmost trusted header wins over a forged one further down" do
     raw = fixture("amazon_manual_forward.eml").sub(
       "Authentication-Results:",
