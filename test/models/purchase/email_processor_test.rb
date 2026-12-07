@@ -40,6 +40,17 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_equal [ categories(:food_and_drink), lower ], @purchase.reload.items.map(&:category)
   end
 
+  test "a manual forward that can't be unwrapped is read without its own date as the order's" do
+    @purchase.original_email.attach(io: StringIO.new(Mail.new(from: "bob@bobdylan.com", subject: "Fwd: order", date: "Sun, 22 Nov 2026 09:15:00 -0500", body: "Order total 249.99").to_s),
+                                     filename: "order.eml", content_type: "message/rfc822")
+    requests = stub_purchase_extraction
+
+    process
+
+    refute_includes requests.first.input, "Original-Date"
+    assert_includes requests.first.input, "Received-Date: Sun, 22 Nov 2026 09:15:00 -0500"
+  end
+
   # The order date comes from the email, not from when it was forwarded.
   test "the window starts at the order date even when forwarded ten days later" do
     travel_to Date.current + 10.days do

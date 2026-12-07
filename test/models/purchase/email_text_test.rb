@@ -23,6 +23,18 @@ class Purchase::EmailTextTest < ActiveSupport::TestCase
     assert_includes text, "Received-Date: Sun, 22 Nov 2026 09:15:00 -0500"
   end
 
+  test "a manual forward that can't be unwrapped doesn't give its own date as the order's" do
+    mail = Mail.new(from: "Bob <Bob@BobDylan.com>", subject: "Fwd: Your order", date: "Sun, 22 Nov 2026 09:15:00 -0500", body: "Order total 10.00")
+
+    text = Purchase::EmailText.new(mail, forwarders: [ "bob@bobdylan.com" ]).call.text
+
+    refute_includes text, "Original-Date"
+    refute_includes text, "Original-From"
+    assert_includes text, "Original-Subject: Fwd: Your order"
+    assert_includes text, "Received-Date: Sun, 22 Nov 2026 09:15:00 -0500"
+    assert_includes Purchase::EmailText.new(mail).call.text, "Original-Date: Sun, 22 Nov 2026 09:15:00 -0500"
+  end
+
   test "an automatically forwarded order uses its own headers" do
     text = text_for("amazon_auto_forward.eml").text
 

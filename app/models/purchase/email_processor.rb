@@ -34,7 +34,7 @@ class Purchase::EmailProcessor
     return unless purchase && (@purchase = Purchase.find_by(id: purchase.id))&.processing?
 
     mail = Mail.new(purchase.original_email.download)
-    @email_text = Purchase::EmailText.new(mail).call
+    @email_text = Purchase::EmailText.new(mail, forwarders: purchase.user.purchase_inbox_routes.sender.pluck(:value)).call
     @subject = mail.subject
     @files = email_text.files
     if files.any? && (@text_only || !self.class.reads_files?(family:, user: purchase.user))

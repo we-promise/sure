@@ -41,8 +41,12 @@ class Purchase::EmailText
     nil
   end
 
-  def initialize(mail)
+  # forwarders: the user's own addresses, those of their sender routes. A message from one of
+  # them that can't be unwrapped is their manual forward: its From and Date are the user's and the
+  # forwarding's, not the shop's and the order's.
+  def initialize(mail, forwarders: [])
     @mail = mail
+    @forwarders = forwarders.map { _1.to_s.downcase }
   end
 
   def call
@@ -63,7 +67,7 @@ class Purchase::EmailText
   end
 
   private
-    attr_reader :mail
+    attr_reader :mail, :forwarders
 
     # An order forwarded as an attachment sits in a message/rfc822 part.
     def innermost_message
@@ -152,6 +156,8 @@ class Purchase::EmailText
     end
 
     def own_headers(message)
+      return { "Original-Subject" => message.subject } if forwarders.include?(Array(message.from).first.to_s.downcase)
+
       {
         "Original-From" => message[:from]&.decoded,
         "Original-Date" => message[:date]&.decoded,
