@@ -48,15 +48,16 @@ class Ai::Conversation
   def respond
     return if chat.running? || !chat.unanswered?
 
+    @asked_at = Time.current
     plan = Ai.plan(:chat, family: user.family, user:)
     return fail_turn(:unavailable) unless plan
 
     agent = @agent = plan.route.agent?
-    # The message has been sent, so the typing hold ends: on the model's host, or for an external
-    # assistant on every local host.
-    ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
-    Usage.capture("ai_assistant_served_daily")
     response = holding_background_off(agent) do
+      # The message has been sent, so the typing hold ends: on the model's host, or for an external
+      # assistant on every local host, once its own hold keeps background work off them.
+      ChatReservation.release(agent ? Ai::Sequencer.local_endpoints : plan.routes.map(&:endpoint), user:)
+      Usage.capture("ai_assistant_served_daily")
       stoppable(turn_seconds(plan)) { answer(plan, **prompt_and_tools(agent)) }
     end
     check_answer(response)
@@ -118,7 +119,7 @@ class Ai::Conversation
     def request(route, instructions:, tools:)
       Ai::Transport::Base::ConverseRequest.new(
         feature: :chat, family: user.family, model: route.model, chat:, instructions:, tools:,
-        rounds: Ai::LegacyEnvConfig.chat_tool_rounds,
+        rounds: Ai::LegacyEnvConfig.chat_tool_rounds, history_tokens: Ai::LegacyEnvConfig.chat_history_tokens,
         headers: Ai::LegacyEnvConfig.chat_session_headers(route.endpoint, chat.id.to_s)
       )
     end
@@ -205,7 +206,7 @@ class Ai::Conversation
     end
 
     def fail_turn(key, **options)
-      chat.update!(reply_error: I18n.t(key, scope: "chat.errors", **options))
+      chat.fail_reply!(I18n.t(key, scope: "chat.errors", **options), asked_before: @asked_at)
       nil
     end
 

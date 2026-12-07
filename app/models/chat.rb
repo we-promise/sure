@@ -64,14 +64,15 @@ class Chat < ApplicationRecord
   end
 
   # Answers again after a failed or timed-out turn, finishing it rather than starting over: tools
-  # that ran keep their results, and an answer the deadline cut short is written again in full. A
-  # cancel left over from the deadline would stop it at once. Returns false, doing nothing, when
-  # no reply failed.
+  # that ran keep their results, and a reply the turn left unfinished (cut short, broken off or
+  # empty) is written again in full. A cancel left over from the deadline would stop it at once.
+  # Returns false, doing nothing, when no reply failed or the failed turn's run still holds the
+  # chat: clearing its cancel then would let it go on.
   def retry!
-    return false if reply_error.blank?
+    return false if reply_error.blank? || running?
 
     transaction do
-      stopped_answer&.destroy!
+      unfinished_reply&.destroy!
       update!(reply_error: nil, cancelled: false)
     end
     broadcast_status
@@ -79,10 +80,20 @@ class Chat < ApplicationRecord
     true
   end
 
-  # Ends the wait for a reply that never came, so the chat offers Retry.
-  def fail_reply!
-    update!(reply_error: I18n.t("chat.errors.default"))
+  # Ends a reply that failed or never came, so the chat offers Retry; an empty reply it left goes.
+  # Under the lock a new message takes. A person's message saved after `asked_before` (when the
+  # failed turn started) isn't the failed turn's, so it keeps its own chance of an answer, and a
+  # run that holds the chat by now is left to answer. Returns whether the reply was failed.
+  def fail_reply!(error = I18n.t("chat.errors.default"), asked_before: nil)
+    failed = with_lock do
+      last = messages.last
+      next false if running? || (asked_before && last&.role == "user" && last.created_at > asked_before)
+
+      last.destroy! if placeholder?(last)
+      update!(reply_error: error)
+    end
     broadcast_status
+    failed
   end
 
   # Whether a reply is on its way and nothing streams yet: the last message is the person's, a
@@ -131,7 +142,7 @@ class Chat < ApplicationRecord
     def awaiting_reply_after?(last)
       return false if last.nil?
 
-      last.role.in?(%w[user tool]) || (blank_reply?(last) && tool_round?(last))
+      last.role.in?(%w[user tool]) || (last.role == "assistant" && tool_round?(last))
     end
 
     # The reply a worker was writing when it died.
@@ -150,8 +161,10 @@ class Chat < ApplicationRecord
       before ? replies.where("(messages.created_at, messages.id) > (?, ?)", before.created_at, before.id) : replies
     end
 
-    def stopped_answer
+    # The last reply when it didn't finish: empty, or cut short (`cancelled`). One a failure broke
+    # off isn't kept: RubyLLM saves a reply's text only once it's whole.
+    def unfinished_reply
       last = messages.last
-      last if last&.role == "assistant" && last.finish_reason.to_s == "cancelled" && last.ruby_llm_tool_calls.none?
+      last if last&.role == "assistant" && !tool_round?(last) && (last.content.blank? || last.finish_reason.to_s == "cancelled")
     end
 end

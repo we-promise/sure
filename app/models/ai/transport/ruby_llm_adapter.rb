@@ -140,7 +140,8 @@ module Ai::Transport::RubyLlmAdapter
       llm.with_tools(nil).with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
       if endpoint.streaming
         llm.with_tool_options(concurrency: :threads, rounds: request.rounds + 1, choice: nil)
-        llm.before_message { llm.with_tool_options(choice: :none) if tool_rounds_this_turn(llm) >= request.rounds }
+        # Per request: a message that joins the turn starts its own count of rounds.
+        llm.before_message { llm.with_tool_options(choice: (:none if tool_rounds_this_turn(llm) >= request.rounds)) }
       else
         llm.with_tool_options(concurrency: :threads, rounds: request.rounds, choice: nil)
       end
@@ -148,10 +149,12 @@ module Ai::Transport::RubyLlmAdapter
       turn = tracked_turn(llm)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
       for_external_session(llm) if endpoint.agent?
+      budget = request.history_tokens
       if (window = request.model.context_window)
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
-        drop_old_turns(llm, budget: window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions))
+        budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
       end
+      drop_old_turns(llm, budget:) if budget
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
@@ -205,17 +208,18 @@ module Ai::Transport::RubyLlmAdapter
       llm.messages.reverse.take_while { _1.role != :user }.count(&:tool_call?)
     end
 
-    # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. Only
-    # turns up to the last finished answer go: what comes after it (a turn that failed once its
-    # tools ran, and the messages since) stays, or the model wouldn't know the tools ran and would
-    # run them again. The messages stay in the chat; the newest turn always goes on.
+    # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. A
+    # turn that failed once its tools ran, after the last finished answer, stays with every turn
+    # since, or the model wouldn't know the tools ran and would run them again; a failed turn that
+    # ran none can go. The messages stay in the chat; the newest turn always goes on.
     def drop_old_turns(llm, budget:)
       turns = llm.messages.reject { _1.role == :system }.slice_before { _1.role == :user }.to_a
       chars = turns.map { |turn| Assistant::TokenEstimator.char_length(turn.map { [ _1.content.to_s, _1.tool_calls&.values&.map(&:arguments) ] }) }
       left = chars.sum
       return if Assistant::TokenEstimator.from_chars(left) <= budget
 
-      droppable = [ (turns.rindex { finished_turn?(_1) } || -1) + 1, turns.size - 1 ].min
+      finished = turns.rindex { finished_turn?(_1) } || -1
+      droppable = (finished + 1...turns.size - 1).find { |index| ran_tools?(turns[index]) } || turns.size - 1
       dropping = 0
       while dropping < droppable && Assistant::TokenEstimator.from_chars(left) > budget * HISTORY_KEPT
         left -= chars[dropping]
@@ -229,6 +233,8 @@ module Ai::Transport::RubyLlmAdapter
       last = turn.last
       last.role == :assistant && !last.tool_call? && last.content.present?
     end
+
+    def ran_tools?(turn) = turn.any? { _1.role == :tool }
 
     # Each endpoint is its own RubyLLM provider for chat, so RubyLLM records which endpoint wrote
     # each message and strips one endpoint's reasoning and signatures before another sees them,

@@ -147,6 +147,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     Ai::Conversation.new(@chat).respond
 
     assert_equal I18n.t("chat.errors.no_answer", reason: "no text"), @chat.reload.reply_error
+    assert_equal "user", @chat.messages.last.role, "the empty reply stays, and Retry would find it answered"
   end
 
   test "a turn past its deadline stops and says so" do
@@ -437,6 +438,21 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     sent = RequestLog.requests.last
     assert_not sent.any? { |_, content| content.include?("Old answer") }, "the older turn is dropped"
     assert_includes sent.map(&:first), :tool, "the tool that ran is still in what the model sees"
+  end
+
+  test "a prompt too long for the window, which failed before any tool ran, is dropped from the next turn" do
+    use_ai_model_settings(context_window: 1_000, max_output_tokens: 500)
+    @chat.messages.create!(role: "user", content: "Too long " * 300)
+    @chat.update!(reply_error: I18n.t("chat.errors.too_long"))
+
+    stub_replies "Done."
+    RequestLog.record do
+      @chat.ask_assistant_later("A short one?")
+      perform_enqueued_jobs
+    end
+
+    assert_not RequestLog.requests.last.any? { |_, content| content.include?("Too long") }
+    assert_equal "Done.", @chat.reload.messages.last.content
   end
 
   test "retry after several tool rounds runs none of them again" do

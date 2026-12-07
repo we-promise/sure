@@ -88,6 +88,10 @@ class Ai::LegacyEnvConfig
 
   def self.chat_tool_rounds = ENV["ASSISTANT_MAX_TOOL_CALL_ITERATIONS"].to_i.then { _1.positive? ? _1 : CHAT_TOOL_ROUNDS }
 
+  # How much of a chat's history a turn sends, in estimated tokens, when set; otherwise what the
+  # model's context window leaves after the prompt and the answer.
+  def self.chat_history_tokens = ENV["LLM_MAX_HISTORY_TOKENS"].to_i.then { _1 if _1.positive? }
+
   def self.chat_turn_seconds
     configured = [ ENV["AI_RESPONSE_TIMEOUT"], Setting.ai_response_timeout ].map(&:to_i).find(&:positive?) || CHAT_TURN_SECONDS
     [ configured, CHAT_MIN_TURN_SECONDS ].max
@@ -103,7 +107,8 @@ class Ai::LegacyEnvConfig
   end
 
   def self.fingerprint
-    [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) } ].hash
+    # chat_turn_seconds sets the external assistant's timeout.
+    [ ENV.to_h.select { |name, _| name.start_with?(*ENV_PREFIXES) }.sort, SETTING_FIELDS.map { Setting.public_send(_1) }, chat_turn_seconds ].hash
   end
 
   def build

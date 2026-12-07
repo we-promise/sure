@@ -205,6 +205,18 @@ class ChatsControllerTest < ActionDispatch::IntegrationTest
     assert_equal chat, @user.reload.last_viewed_chat
   end
 
+  test "an answer's reasoning is a closed disclosure that stays open across updates" do
+    answer = messages(:chat1_assistant_response)
+    answer.update!(thinking_text: "The person asked about spending.")
+
+    get chat_url(chats(:one))
+
+    assert_select "details#reasoning_message_#{answer.id}[data-turbo-permanent]:not([open])" do
+      assert_select "summary", text: /Assistant reasoning/
+      assert_select "div", text: /The person asked about spending\./
+    end
+  end
+
   test "destroys chat" do
     assert_difference("Chat.count", -1) do
       delete chat_url(chats(:one))

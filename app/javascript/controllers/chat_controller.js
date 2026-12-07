@@ -41,7 +41,7 @@ export default class extends Controller {
     if (!this.hasInputTarget) return;
 
     const draft = this.inputTarget.value;
-    const text = element.textContent.trim();
+    const text = element.textContent;
     this.inputTarget.value = draft.trim() ? `${draft}\n\n${text}` : text;
     element.remove();
     this.autoResize();
