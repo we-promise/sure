@@ -97,10 +97,11 @@ class Ai::Transport::Base
     end
   end
 
-  # The assistant message that ended the turn (a RubyLLM::Message), its request's usage and why
-  # the model stopped. Each request's usage is also its own `llm_usages` row.
-  ConverseResponse = Data.define(:message, :usage, :finish_reason) do
-    def to_event = { content: message&.content, tool_calls: message&.tool_calls&.size.to_i }
+  # The assistant message that ended the turn (a RubyLLM::Message), why the model stopped, and
+  # across the turn's requests their summed usage and the tools called, by name, in order. Each
+  # request's usage is also its own `llm_usages` row.
+  ConverseResponse = Data.define(:message, :usage, :finish_reason, :tools) do
+    def to_event = { content: message&.content, tools: }
   end
 
   # `auto` moves on when more than this share of items came back blank or missing.

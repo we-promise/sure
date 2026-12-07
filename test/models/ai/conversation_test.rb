@@ -9,6 +9,19 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
   ai_capsule!
 
+  # A Langfuse client that logs each observation it's asked for, in order.
+  TraceLog = Struct.new(:log) do
+    def trace(**attributes) = record(:trace, attributes)
+    def generation(**attributes) = record(:generation, attributes)
+    def span(**attributes) = record(:span, attributes)
+    def end(**attributes) = log << [ :end, attributes ]
+
+    def record(kind, attributes)
+      log << [ kind, attributes ]
+      self
+    end
+  end
+
   setup do
     use_ai_routes(chat: %w[gpu/qwen3-8b])
     @chat = users(:family_admin).chats.create!(title: "Net worth")
@@ -36,6 +49,33 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal "get_accounts", call.name
     assert call.result.content.present?
     assert_equal "You have no accounts yet.", @chat.messages.last.content
+  end
+
+  test "the turn's event carries the usage of all its requests and the tools it called" do
+    stub_replies tool_call(:get_accounts), "You have no accounts yet."
+
+    events = capture_ai_events { Ai::Conversation.new(@chat).respond }
+
+    turn = events.find { _1.name == "converse.ai" }.payload
+    assert_equal [ "get_accounts" ], turn[:output][:tools]
+    assert_equal [ 2, 2 ], [ turn[:usage].input_tokens, turn[:usage].output_tokens ]
+  end
+
+  test "Langfuse gets a span under the turn's trace for each tool it ran" do
+    stub_replies tool_call(:get_accounts), "You have no accounts yet."
+    log = []
+    langfuse = Ai::Instrumentation::LangfuseSubscriber.new(client: TraceLog.new(log))
+    subscriptions = [ /\.ai\z/, Ai::Instrumentation::LangfuseSubscriber::TOOL_EVENT ].map { ActiveSupport::Notifications.subscribe(_1, langfuse) }
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal %i[trace generation end span end end], log.map(&:first)
+    span, ended = log[3].last, log[4].last
+    assert_equal "tool.get_accounts", span[:name]
+    assert_equal @chat.messages.find_by(role: "tool").content, ended[:output]
+    assert_operator span[:start_time], :<=, ended[:end_time]
+  ensure
+    subscriptions&.each { ActiveSupport::Notifications.unsubscribe(_1) }
   end
 
   test "after its rounds of tools, the model is asked to answer without them" do
