@@ -43,8 +43,9 @@ class MoneyMoneyImport::Converter
     "mm-#{kind}-#{rowid}"
   end
 
-  def initialize(source)
+  def initialize(source, family:)
     @source = source
+    @family = family
   end
 
   # Every record, in the order Family::DataImporter needs: accounts,
@@ -497,12 +498,17 @@ class MoneyMoneyImport::Converter
       key.zero? ? nil : self.class.source_id("category", key)
     end
 
-    # MoneyMoney stores the booking date as a unix timestamp.
+    # MoneyMoney stores the booking date as a unix timestamp: an absolute
+    # instant, not a calendar date. The day it books on is therefore the one
+    # the family lives in -- the same date the importer and a provider sync
+    # write. Reading it as a UTC date moved every late-evening booking one day
+    # early for a family east of UTC, and the import then found no matching
+    # bank row and duplicated it.
     def date_for(timestamp)
       seconds = timestamp.to_i
       return nil if seconds.zero?
 
-      Time.at(seconds).utc.to_date.iso8601
+      @family.local_date(Time.at(seconds)).iso8601
     end
 
     def rule_records

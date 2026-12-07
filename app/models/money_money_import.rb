@@ -473,7 +473,7 @@ class MoneyMoneyImport < Import
 
       with_database_file(io) do |path|
         source = MoneyMoneyImport::Source.new(path: path, password: password)
-        converter = MoneyMoneyImport::Converter.new(source)
+        converter = MoneyMoneyImport::Converter.new(source, family: family)
         [ converter.records, converter.summary ]
       end
     rescue MoneyMoneyImport::Source::WrongPassword

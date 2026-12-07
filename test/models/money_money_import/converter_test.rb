@@ -85,8 +85,9 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
   end
 
   setup do
+    @family = families(:empty)
     @source = FakeSource.new(self.class.fixture_rows)
-    @converter = MoneyMoneyImport::Converter.new(@source)
+    @converter = MoneyMoneyImport::Converter.new(@source, family: @family)
     @records = @converter.records
     @by_type = @records.group_by { |record| record["type"] }
   end
@@ -120,7 +121,22 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     rows[:split_children] = split_children
     rows[:accounts] = accounts if accounts
 
-    MoneyMoneyImport::Converter.new(FakeSource.new(rows)).records
+    MoneyMoneyImport::Converter.new(FakeSource.new(rows), family: @family).records
+  end
+
+  # The date the one booking with this timestamp books on for a family in the
+  # given zone. local_date only reads the zone off the family, so this needs no
+  # saved record.
+  def booked_on(timestamp, timezone)
+    rows = self.class.fixture_rows.deep_dup
+    rows[:transactions] = [ booking(90, 0).merge("timestamp" => timestamp) ]
+    rows[:split_children] = []
+
+    records = MoneyMoneyImport::Converter.new(
+      FakeSource.new(rows), family: Family.new(timezone: timezone)
+    ).records
+
+    records.find { |record| record["type"] == "Transaction" }["data"]["date"]
   end
 
   test "emits every supported record type" do
@@ -131,6 +147,17 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     assert_equal 3, @by_type["Rule"].size, "the wildcard-only rule cannot be expressed"
     assert_equal 1, @by_type["Budget"].size
     assert_equal 1, @by_type["BudgetCategory"].size, "only the non-zero budget"
+  end
+
+  # A MoneyMoney timestamp is an absolute instant, so the day it books on is the
+  # family's calendar day -- the same one a provider sync books the bank's row
+  # on. Reading it as a UTC date put every late-evening booking a day early for
+  # a family east of UTC, which is why the matching bank row was never found.
+  test "a booking books on the family's local date, not the UTC one" do
+    # 2023-11-14 23:53:20 UTC is 2023-11-15 00:53 in Berlin.
+    assert_equal "2023-11-15", booked_on(1_700_006_000, "Europe/Berlin")
+    # 2023-11-15 02:00 UTC is still 2023-11-14 21:00 in New York.
+    assert_equal "2023-11-14", booked_on(1_700_013_600, "America/New_York")
   end
 
   # The latest balance would be counted twice: Sure turns this value into an
@@ -384,7 +411,7 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
     ]
     rows[:split_children] = []
 
-    records = MoneyMoneyImport::Converter.new(FakeSource.new(rows)).records
+    records = MoneyMoneyImport::Converter.new(FakeSource.new(rows), family: @family).records
 
     assert_nil records.find { |r| r["type"] == "Transaction" }["data"]["merchant_id"]
     assert_nil records.find { |r| r["type"] == "Merchant" }
@@ -447,7 +474,7 @@ class MoneyMoneyImport::ConverterTest < ActiveSupport::TestCase
       { "rowid" => 9, "name" => "", "rules" => '"Shop"', "sort" => 1, "group_name" => "Living" }
     ]
     records = MoneyMoneyImport::Converter.new(
-      MoneyMoneyImport::ConverterTest::FakeSource.new(rows)
+      MoneyMoneyImport::ConverterTest::FakeSource.new(rows), family: @family
     ).records
     rule = records.find { |record| record["type"] == "Rule" }
 
@@ -513,7 +540,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     source = MoneyMoneyImport::ConverterTest::FakeSource.new(
       MoneyMoneyImport::ConverterTest.fixture_rows
     )
-    records = MoneyMoneyImport::Converter.new(source).records
+    records = MoneyMoneyImport::Converter.new(source, family: @family).records
     @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
   end
 
@@ -983,7 +1010,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     rows[:split_children] = []
 
     records = MoneyMoneyImport::Converter.new(
-      MoneyMoneyImport::ConverterTest::FakeSource.new(rows)
+      MoneyMoneyImport::ConverterTest::FakeSource.new(rows), family: @family
     ).records
     balances = records.select { |r| r["type"] == "Account" }.to_h { |r| [ r["data"]["name"], r["data"]["balance"] ] }
 
@@ -1071,6 +1098,31 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     assert_nil existing.reload.import_id
     assert_equal [ existing.id ], @import.summary["matched_entry_ids"]
     assert_equal false, @import.summary["matched_entry_ids_truncated"]
+  end
+
+  # The bank's row exists on the day the family's timezone puts the booking on.
+  # Reading the MoneyMoney timestamp as a UTC date looked for it a day early and
+  # imported a duplicate instead of adopting it.
+  test "a booking is matched on the day it books on in the family's timezone" do
+    @family.update!(timezone: "Europe/Berlin")
+    rows = MoneyMoneyImport::ConverterTest.fixture_rows.deep_dup
+    # 2023-11-14 23:53:20 UTC is 2023-11-15 00:53 in Berlin.
+    rows[:transactions].first["timestamp"] = 1_700_006_000
+    records = MoneyMoneyImport::Converter.new(
+      MoneyMoneyImport::ConverterTest::FakeSource.new(rows), family: @family
+    ).records
+    @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
+
+    checking = build_target_account
+    existing = build_existing_booking(checking, amount: 12.5, name: "Shop",
+      date: Date.new(2023, 11, 15))
+    map_account_to(checking)
+
+    @import.import!
+
+    assert_equal 1, checking.entries.where(name: "Shop").count, "the bank's row is adopted, not duplicated"
+    assert_equal existing.id, @import.reload.summary["matched_entry_ids"].first
+    assert_equal 1, @import.summary.dig("records", "transactions", "matched")
   end
 
   test "two equal existing bookings are ambiguous, so nothing is adopted" do
@@ -1291,7 +1343,7 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     ]
     rows[:split_children] = []
     records = MoneyMoneyImport::Converter.new(
-      MoneyMoneyImport::ConverterTest::FakeSource.new(rows)
+      MoneyMoneyImport::ConverterTest::FakeSource.new(rows), family: @family
     ).records
     @import.update!(raw_file_str: records.map(&:to_json).join("\n"))
 
@@ -1381,10 +1433,10 @@ class MoneyMoneyImport::PersistenceTest < ActiveSupport::TestCase
     # Stands in for what a bank sync would have imported: a provider-owned
     # entry with its own source and external id, on the same day and for the
     # same amount as the MoneyMoney booking in the fixture.
-    def build_existing_booking(account, amount:, name:, external_id: "42")
+    def build_existing_booking(account, amount:, name:, external_id: "42", date: nil)
       account.entries.create!(
         entryable: Transaction.new,
-        date: Time.at(1_700_000_000).utc.to_date,
+        date: date || Time.at(1_700_000_000).utc.to_date,
         amount: amount,
         currency: "EUR",
         name: name,
