@@ -3,6 +3,53 @@
 require "test_helper"
 
 class CoverflexItemTest < ActiveSupport::TestCase
+  test "setup counts exclude missing unlinked pockets but retain linked pockets" do
+    item = CoverflexItem.create!(
+      family: families(:empty), name: "Coverflex", email: "person@example.com",
+      session_blob: { token: "access", refresh_token: "refresh" }.to_json
+    )
+    missing = item.coverflex_accounts.create!(account_id: "missing", name: "Missing", currency: "EUR")
+    missing.update_sync_metadata!("missing" => true)
+    available = item.coverflex_accounts.create!(account_id: "available", name: "Available", currency: "EUR")
+    linked = item.coverflex_accounts.create!(account_id: "linked", name: "Linked", currency: "EUR")
+    linked.update_sync_metadata!("missing" => true)
+    account = Account.create!(
+      family: item.family, name: "Linked", accountable: Depository.new(subtype: "checking"),
+      balance: 0, currency: "EUR"
+    )
+    AccountProvider.create!(account: account, provider: linked)
+    CoverflexItem.any_instance.stubs(:import_latest_coverflex_data).returns(success: true)
+    CoverflexItem.any_instance.stubs(:process_accounts).returns([])
+    CoverflexItem.any_instance.stubs(:schedule_account_syncs).returns([])
+
+    sync = Sync.create!(syncable: item)
+    sync.perform
+
+    assert sync.reload.completed?
+    assert item.reload.pending_account_setup?
+    assert_equal 2, item.total_accounts_count
+    assert_equal 1, item.unlinked_accounts_count
+    assert_equal [ 2, 1, 1 ], sync.sync_stats.values_at("total_accounts", "linked_accounts", "unlinked_accounts")
+
+    available.update_sync_metadata!("missing" => true)
+    sync = Sync.create!(syncable: item)
+    sync.perform
+
+    assert sync.reload.completed?
+    assert_not item.reload.pending_account_setup?
+    assert_equal 1, item.total_accounts_count
+    assert_equal 0, item.unlinked_accounts_count
+    assert_equal [ 1, 1, 0 ], sync.sync_stats.values_at("total_accounts", "linked_accounts", "unlinked_accounts")
+
+    available.update_sync_metadata!("missing" => false)
+    sync = Sync.create!(syncable: item)
+    sync.perform
+
+    assert sync.reload.completed?
+    assert item.reload.pending_account_setup?
+    assert_equal [ 2, 1, 1 ], sync.sync_stats.values_at("total_accounts", "linked_accounts", "unlinked_accounts")
+  end
+
   test "broadcasts sync completion to linked accounts and family" do
     item = CoverflexItem.new
     account = mock("account")

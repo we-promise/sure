@@ -6,8 +6,7 @@ class CoverflexItem::AccountFlow < ProviderItem::AccountFlow
   end
 
   def unlinked_provider_accounts
-    accounts = super
-    accounts.where(id: accounts.reject(&:missing_from_provider?).map(&:id))
+    item.setup_provider_accounts.left_joins(:account_provider).where(account_providers: { id: nil })
   end
 
   def link_new_accounts!(account_ids:, accountable_type:)

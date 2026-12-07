@@ -265,10 +265,11 @@ class Provider::Coverflex
         uri.port,
         use_ssl: true,
         open_timeout: DEFAULT_TIMEOUT,
-        read_timeout: DEFAULT_TIMEOUT
+        read_timeout: DEFAULT_TIMEOUT,
+        write_timeout: DEFAULT_TIMEOUT
       ) { |http| http.request(http_request) }
       response
-    rescue Net::OpenTimeout, Net::ReadTimeout, SocketError, EOFError, IOError, OpenSSL::SSL::SSLError,
+    rescue Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout, SocketError, EOFError, IOError, OpenSSL::SSL::SSLError,
       Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::ETIMEDOUT, Errno::EHOSTUNREACH, Errno::ENETUNREACH, Errno::EPIPE => e
       raise TransientError, "Coverflex request failed: #{e.class}"
     end
