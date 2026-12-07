@@ -542,6 +542,19 @@ class ActiveStorageAuthorizationTest < ActionDispatch::IntegrationTest
     assert_response :redirect
   end
 
+  # The receipt didn't make it onto the transaction (it had no room left); the page hides it too.
+  test "a linked purchase's receipt file left off the transaction follows the transaction's account" do
+    purchase = purchases(:allegro_awaiting)
+    purchase.receipt_files.attach(io: StringIO.new("jpeg"), filename: "receipt.jpg", content_type: "image/jpeg")
+    hidden = Account.create!(family: purchase.family, owner: users(:family_member), name: "Member's", balance: 0, currency: "USD", accountable: Depository.new)
+    entry = hidden.entries.create!(name: "Allegro", date: Date.current, amount: 249.99, currency: "USD", entryable: Transaction.new)
+    purchase.update!(linked_transaction: entry.entryable, status: :matched)
+
+    sign_in users(:family_admin)
+    get rails_blob_path(purchase.receipt_files.first)
+    assert_response :not_found
+  end
+
   test "every attachment is either access-checked or intentionally public" do
     # Logos and avatars are not sensitive. Archived exports have no owning family;
     # ArchivedExportsController releases them by download token.

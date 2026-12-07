@@ -74,16 +74,14 @@ Rails.application.config.to_prepare do
       end
 
       # A forwarded order email may hold a delivery address, so only its owner gets it (mirrors
-      # PurchasesController#original_email). Receipt files also sit on the linked transaction, so
-      # whoever the transaction's account is shared with may see them too.
+      # PurchasesController#original_email). Receipt files go to whoever the purchase page shows
+      # them to: once linked, those the transaction's account is shared with, the owner included.
       def purchase_attachment_authorized?(attachment)
         purchase = attachment.record
         return false if purchase.nil? || purchase.family_id != Current.family&.id
-        return true if purchase.user_id == Current.user&.id
-        return false unless attachment.name == "receipt_files"
+        return purchase.user_id == Current.user&.id unless attachment.name == "receipt_files"
 
-        account = purchase.linked_transaction&.entry&.account
-        account.present? && account.shared_with?(Current.user)
+        purchase.receipt_documents_for(Current.user).any? { _1.blob_id == attachment.blob_id }
       rescue ActiveRecord::RecordNotFound, NoMethodError
         false
       end
