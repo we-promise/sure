@@ -864,7 +864,11 @@ class Account::ProviderImportAdapter
   #   statement import passes true, because the whole question it is asking is
   #   whether this transaction already arrived via sync.
   # @param exclude_receipts [Boolean] leaves out entries made from receipts, which
-  #   provider sync claims only through find_receipt_transaction's rules.
+  #   provider sync claims only through find_receipt_transaction's rules. Off by
+  #   default on purpose: for a CSV, PDF or Monarch import, a read receipt of the
+  #   same amount and date is the same payment, so matching it keeps the import
+  #   from adding a second expense. A receipt still being read, a zero-amount
+  #   placeholder or one paid in cash never matches either way.
   def find_duplicate_transaction(date:, amount:, currency:, name: nil, exclude_entry_ids: nil, date_window: 0, include_provider_entries: false, exclude_receipts: false)
     # Convert date to Date object if it's a string
     date = Date.parse(date.to_s) unless date.is_a?(Date)
