@@ -55,14 +55,6 @@ module Assistant::Function::SplitSupport
       response
     end
 
-    def not_splittable_reason(transaction, entry)
-      return "Transaction is part of a transfer" if transaction.transfer?
-      return "Transaction is already split" if entry.split_parent?
-      return "Transaction is pending" if transaction.pending?
-      return "Transaction is excluded" if entry.excluded?
-
-      "Transaction is not splittable"
-    end
 
     def serialize_split(entry)
       children = Transaction

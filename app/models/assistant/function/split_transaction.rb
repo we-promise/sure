@@ -5,10 +5,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
 
   MIN_SPLITS = 2
   MAX_SPLITS = 20
-  # entries.amount is decimal(19,4); rounding up front keeps children that sum
-  # to the parent as sent from summing to something else once stored.
-  AMOUNT_SCALE = 4
-  AMOUNT_LIMIT = BigDecimal(10)**15
+  NAME_LIMIT = 255
 
   class << self
     def name
@@ -92,7 +89,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
       return error("already_split", "Transaction is already split. Pass replace_existing: true with the full set of parts to replace them.")
     end
     if !replacing && !transaction.splittable?
-      return error("not_splittable", not_splittable_reason(transaction, entry))
+      return error("not_splittable", transaction.not_splittable_reason)
     end
 
     splits = build_splits(params["splits"], entry)
@@ -102,7 +99,7 @@ class Assistant::Function::SplitTransaction < Assistant::Function
     unless done
       entry.reload
       transaction.reload
-      return error("not_splittable", not_splittable_reason(transaction, entry))
+      return error("not_splittable", transaction.not_splittable_reason)
     end
 
     split_response(
@@ -120,47 +117,16 @@ class Assistant::Function::SplitTransaction < Assistant::Function
       unless raw.is_a?(Array) && raw.size.between?(MIN_SPLITS, MAX_SPLITS)
         return error("invalid_splits", "splits must be an array of #{MIN_SPLITS} to #{MAX_SPLITS} parts.")
       end
-      return error("invalid_splits", "Each split must be an object.") unless raw.all? { |s| s.is_a?(Hash) }
 
-      references_snapshot = split_references
-      sign = entry.amount.negative? ? -1 : 1
+      splits = Entry::SplitParts.parse(
+        raw, entry: entry, references: split_references,
+        magnitudes: true, exact: true, strict_booleans: true
+      )
 
-      splits = raw.each_with_index.map do |s, index|
-        position = index + 1
-
-        amount = parse_amount(s["amount"])
-        unless amount
-          return error("invalid_amount", "Split #{position} needs a positive amount with at most #{AMOUNT_SCALE} decimal places.")
+      splits.each_with_index do |split, index|
+        if split[:name].length > NAME_LIMIT
+          return error("invalid_name", "Split #{index + 1}: name must be at most #{NAME_LIMIT} characters.")
         end
-
-        %w[category_id merchant_id].each do |key|
-          next if s[key].nil? || s[key].is_a?(String)
-
-          return error("invalid_reference", "Split #{position}: #{key} must be an id.")
-        end
-        unless s["tag_ids"].nil? || (s["tag_ids"].is_a?(Array) && s["tag_ids"].all?(String))
-          return error("invalid_reference", "Split #{position}: tag_ids must be an array of tag ids.")
-        end
-
-        references = { category_id: s["category_id"], merchant_id: s["merchant_id"], tag_ids: s["tag_ids"] }
-        kind, id = references_snapshot.unknown(**references).first
-        return error("invalid_#{kind}", "Split #{position}: unknown #{kind} '#{id}'.") if kind
-
-        # MCP hands arguments over as sent, so "excluded": "true" arrives as a
-        # string. Reject it rather than store the part as included.
-        unless [ true, false, nil ].any? { |allowed| s["excluded"].equal?(allowed) }
-          return error("invalid_excluded", "Split #{position}: excluded must be true or false.")
-        end
-
-        name = s["name"].to_s.strip.presence || entry.name
-        return error("invalid_name", "Split #{position}: name must be at most 255 characters.") if name.length > 255
-
-        {
-          name: name,
-          amount: amount * sign,
-          excluded: s["excluded"] == true,
-          **references_snapshot.scope(**references)
-        }
       end
 
       total = splits.sum { |s| s[:amount] }
@@ -169,19 +135,20 @@ class Assistant::Function::SplitTransaction < Assistant::Function
       end
 
       splits
+    rescue Entry::SplitParts::Invalid => e
+      split_parts_error(e)
     end
 
-    # Rejects rather than rounds extra decimals, so the sum check runs on what
-    # the caller sent and not on silently adjusted values.
-    def parse_amount(value)
-      return nil unless value.is_a?(String) || value.is_a?(Numeric)
+    def split_parts_error(invalid)
+      prefix = invalid.position ? "Split #{invalid.position}: " : ""
 
-      amount = BigDecimal(value.to_s)
-      return nil unless amount.finite? && amount.positive? && amount < AMOUNT_LIMIT
-      return nil unless amount.round(AMOUNT_SCALE) == amount
-
-      amount
-    rescue ArgumentError, TypeError
-      nil
+      case invalid.code
+      when :unknown_reference
+        error("invalid_#{invalid.kind}", "#{prefix}unknown #{invalid.kind} '#{invalid.id}'.")
+      when :amount_out_of_range
+        error("invalid_amount", "#{prefix}#{invalid.message}.")
+      else
+        error(invalid.code.to_s, "#{prefix}#{invalid.message}.")
+      end
     end
 end
