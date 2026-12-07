@@ -396,6 +396,17 @@ class Transaction < ApplicationRecord
     end
   end
 
+  # The user picked the category the transaction already has. The save changes nothing, so
+  # nothing would record the choice; it becomes theirs as a change would make it: locked, and
+  # no longer the value any automatic source (AI, Bayes, a rule, a receipt) holds a claim on.
+  def claim_category_for_user!
+    with_lock do
+      DataEnrichment.where(enrichable_type: self.class.name, enrichable_id: id, attribute_name: "category_id")
+                    .update_all(Arel.sql(%(metadata = COALESCE(metadata, '{}'::jsonb) || '{"superseded": true}'::jsonb)))
+      lock_attr!(:category_id)
+    end
+  end
+
   # Marks the AI's and Bayes' category enrichments of the given transactions
   # superseded: their category changed, so it is no longer the value they
   # recorded as theirs, even where it later equals it again. Callers hold the

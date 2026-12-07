@@ -46,6 +46,18 @@ class TransactionTest < ActiveSupport::TestCase
     assert transaction.reload.category_set_by_user?
   end
 
+  test "picking the category an automatic source set makes it the user's" do
+    food = categories(:food_and_drink)
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.enrich_attribute(:category_id, food.id, source: "ai")
+    transaction.lock_attr!(:category_id)
+    assert_not transaction.reload.category_set_by_user?
+
+    transaction.claim_category_for_user!
+
+    assert transaction.reload.category_set_by_user?
+  end
+
   test "a rule that sets the category again claims it again" do
     food = categories(:food_and_drink)
     other = families(:dylan_family).categories.create!(name: "Household", color: "#000000")

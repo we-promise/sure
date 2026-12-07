@@ -25,6 +25,7 @@ class TransactionCategoriesController < ApplicationController
     end
 
     transaction.lock_saved_attributes!
+    transaction.claim_category_for_user! if transaction.category_id && !transaction.saved_change_to_category_id?
     @entry.lock_saved_attributes!
     @entry.apply_immediate_rules_later(changed_from: rule_input)
 
