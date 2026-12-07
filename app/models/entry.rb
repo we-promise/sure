@@ -787,7 +787,8 @@ class Entry < ApplicationRecord
           merchant_id: split_attrs[:merchant_id].presence || entryable.try(:merchant_id),
           tag_ids: split_attrs[:tag_ids] || [],
           **Transaction::COUNTERPARTY_ATTRIBUTES.index_with { |attribute| entryable.try(attribute) },
-          kind: entryable.try(:kind)
+          kind: entryable.try(:kind),
+          investment_activity_label: entryable.try(:investment_activity_label)
         )
         if lock_attributes
           locked_at = Time.current
