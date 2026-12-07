@@ -87,6 +87,30 @@ class BinanceAccount::ProcessorTest < ActiveSupport::TestCase
     assert_in_delta 1000.0, @account.balance, 0.01
   end
 
+  test "finishes P2P backfill when time advances during the final request" do
+    travel_to Time.utc(2026, 11, 4, 12) do
+      @family.update!(currency: "USD")
+      @item.update!(sync_start_date: 31.days.ago)
+      provider = mock
+      @item.stubs(:binance_provider).returns(provider)
+      @ba.stubs(:binance_item).returns(@item)
+      start_time = @item.sync_start_date.to_i * 1000
+      finish_time = Time.current.to_i * 1000
+      first_end = start_time + 30.days.to_i * 1000
+
+      provider.expects(:get_all_p2p_trades).with(start_timestamp: start_time, end_timestamp: first_end).returns([])
+      provider.expects(:get_all_p2p_trades).with do |start_timestamp:, end_timestamp:|
+        matches = start_timestamp == first_end + 1 && end_timestamp == finish_time
+        travel 2.seconds if matches
+        matches
+      end.returns([])
+
+      BinanceAccount::Processor.new(@ba).process
+
+      assert_equal [], @ba.reload.raw_transactions_payload["p2p"]
+    end
+  end
+
   test "processes futures trades correctly" do
     @family.update!(currency: "USD")
     @ba.update!(raw_payload: { "assets" => [ { "symbol" => "BTC", "total" => "1.0" } ] })

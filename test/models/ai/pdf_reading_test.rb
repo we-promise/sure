@@ -376,6 +376,31 @@ class Ai::PdfReadingTest < ActiveSupport::TestCase
     end
   end
 
+  test "a page read past the cover page is still labelled part of the document" do
+    units = [ Ai::PdfReading::Unit.text("COVER", page: 1), Ai::PdfReading::Unit.text("TRANSACTIONS", page: 2) ]
+    requests = stub_ai(:extract_pdf) do |request|
+      request.input.include?("COVER") ? { document_type: "other", summary: nil, extracted_data: nil } : { document_type: "bank_statement", summary: "YourBank", extracted_data: nil }
+    end
+    reader = reading(@bac)
+    reader.stubs(:units_for).returns([ units, "COVER\nTRANSACTIONS" ])
+
+    with_reading_routes(text_model.with(batch_size: 1)) { reader.read }
+
+    assert_match "(page 2 of 2, part of the document)", requests.last.input, "so page 2's count isn't saved as the statement's"
+  end
+
+  test "a text layer missing a page is not labelled the whole document" do
+    units = [ Ai::PdfReading::Unit.text("TRANSACTIONS", page: 1) ]
+    requests = stub_ai(:extract_pdf, returns: { document_type: "bank_statement", summary: "YourBank", extracted_data: nil })
+    reader = reading(@bac)
+    reader.stubs(:units_for).returns([ units, "TRANSACTIONS", [ 2 ] ])   # page 2 is a scan nothing read
+
+    with_reading_routes(text_model) { reader.read }
+
+    assert_match "(page 1, part of the document)", requests.sole.input, "with no total, since page 2 isn't among the units"
+    assert_no_match "the whole document", requests.sole.input
+  end
+
   test "read keeps the first answer when a lookahead batch cannot render" do
     units = [ Ai::PdfReading::Unit.text("COVER", page: 1), Ai::PdfReading::Unit.text("TRANSACTIONS", page: 2) ]
     first = Ai::Result.new(value: { document_type: "other", summary: nil, extracted_data: nil }, remaining: [ units.last ])
