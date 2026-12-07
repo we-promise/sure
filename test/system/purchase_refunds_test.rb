@@ -11,7 +11,7 @@ class PurchaseRefundsTest < ApplicationSystemTestCase
     refund = create_transaction(name: "Eight shirts returned", amount: -800)
 
     visit new_transaction_refund_path(refund)
-    select find("option[value='#{purchase.id}']").text, from: "Original purchase"
+    select_ds("Original purchase", purchase)
     click_button "Save refund"
     assert_text "Refund saved"
 
