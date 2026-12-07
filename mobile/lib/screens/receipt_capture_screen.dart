@@ -56,10 +56,13 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   String? _pickedAccountId;
   String? _rememberedAccountId;
   bool _uploading = false;
-  // Sent with every attempt at uploading these photos: when an attempt that
-  // looked failed did reach the server, the retry gets that scan back instead
-  // of adding the receipt twice. Replaced when the photos change.
+  // Sent with every attempt at uploading these photos to one account: when an
+  // attempt that looked failed did reach the server, the retry gets that scan
+  // back instead of adding the receipt twice. Replaced when the photos or the
+  // account change, so a receipt moved to another account isn't answered with
+  // the earlier account's scan.
   String _clientUploadId = const Uuid().v4();
+  String? _clientUploadAccountId;
   late final ReceiptsService _service = widget.service ?? ReceiptsService();
   late final PreferencesService _preferences =
       widget.preferences ?? PreferencesService.instance;
@@ -150,8 +153,13 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     if (!mounted || picked.isEmpty) return;
     setState(() {
       _photos.addAll(picked.take(_remainingSlots));
-      _clientUploadId = const Uuid().v4();
+      _startNewUpload();
     });
+  }
+
+  void _startNewUpload() {
+    _clientUploadId = const Uuid().v4();
+    _clientUploadAccountId = null;
   }
 
   Future<String?> _accessToken() {
@@ -175,12 +183,17 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
         throw const ReceiptUploadException('unauthorized', unauthorized: true);
       }
 
+      if (_clientUploadAccountId != null &&
+          _clientUploadAccountId != accountId) {
+        _startNewUpload();
+      }
+      _clientUploadAccountId = accountId;
       final scan = await _service.upload(
           accessToken: token,
           accountId: accountId,
           files: _photos,
           clientUploadId: _clientUploadId);
-      _clientUploadId = const Uuid().v4();
+      _startNewUpload();
       // Whichever list shows this account next must fetch the new row, even
       // with the account's transactions cached.
       transactions.markAccountStale(scan.accountId);
@@ -238,7 +251,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
                         ? null
                         : () => setState(() {
                               _photos.removeAt(index);
-                              _clientUploadId = const Uuid().v4();
+                              _startNewUpload();
                             }),
                   ),
                 ),

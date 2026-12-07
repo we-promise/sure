@@ -395,4 +395,34 @@ void main() {
     expect(find.text('There are no accounts to add this receipt to yet.'),
         findsOneWidget);
   });
+
+  testWidgets('moving the receipt to another account starts a new upload id',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final bodies = <String>[];
+    await pump(tester,
+        uploadedTo: bodies,
+        respond: (_) async => http.Response(
+            jsonEncode({'error': 'unavailable', 'message': 'Try later'}),
+            503));
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Checking'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Revolut').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+
+    expect(bodies[0], contains('acct_1'));
+    expect(bodies[1], contains('acct_2'));
+    final ids = bodies.map(uploadId).toList();
+    expect(ids[1], isNot(ids[0]));
+    expect(ids[2], ids[1]);
+  });
 }
