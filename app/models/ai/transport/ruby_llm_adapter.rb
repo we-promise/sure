@@ -162,7 +162,7 @@ module Ai::Transport::RubyLlmAdapter
       llm.messages.reject! { _1.role == :tool || _1.tool_call? }
       provider = chat_provider.to_s
       last_answer = llm.messages.rindex do |message|
-        message.role == :assistant && message.content.present? && message.ruby_llm_usage_entries.any? { _1.provider.to_s == provider }
+        message.role == :assistant && message.content.present? && message.provider.to_s == provider
       end
       llm.messages.slice!(0..last_answer) if last_answer
     end
