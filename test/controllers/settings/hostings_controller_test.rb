@@ -713,6 +713,86 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a malformed private key is rejected when no public key is configured" do
+    with_self_hosting do
+      patch settings_hosting_url, params: { setting: { web_push_vapid_private_key: "not-a-real-key" } }
+
+      assert_response :unprocessable_entity
+      assert_nil Setting.web_push_vapid_public_key
+      assert_nil Setting.web_push_vapid_private_key
+      assert_select "input[name='setting[web_push_vapid_private_key]'][value='']"
+    end
+  end
+
+  test "an environment public key takes precedence when validating a saved private key" do
+    with_self_hosting do
+      stored_pair = WebPush.generate_key
+      env_pair = WebPush.generate_key
+      Setting.web_push_vapid_public_key = stored_pair.public_key
+      Setting.web_push_vapid_private_key = stored_pair.private_key
+
+      ClimateControl.modify(WEB_PUSH_VAPID_PUBLIC_KEY: env_pair.public_key) do
+        patch settings_hosting_url, params: { setting: {
+          web_push_vapid_private_key: env_pair.private_key,
+          web_push_vapid_private_key_rendered: "********"
+        } }
+      end
+
+      assert_response :redirect
+      assert_equal stored_pair.public_key, Setting.web_push_vapid_public_key
+      assert_equal env_pair.private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "an unrelated update does not validate an unchanged mismatched push pair" do
+    with_self_hosting do
+      key_a = WebPush.generate_key
+      key_b = WebPush.generate_key
+      Setting.web_push_vapid_public_key = key_a.public_key
+      Setting.web_push_vapid_private_key = key_b.private_key
+
+      patch settings_hosting_url, params: { setting: { twelve_data_api_key: "new-provider-token" } }
+
+      assert_response :redirect
+      assert_equal "new-provider-token", Setting.twelve_data_api_key
+      assert_equal key_a.public_key, Setting.web_push_vapid_public_key
+      assert_equal key_b.private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
+  test "a mismatched replacement key remains in the form until the matching key is submitted" do
+    with_self_hosting do
+      old_pair = WebPush.generate_key
+      new_pair = WebPush.generate_key
+      Setting.web_push_vapid_public_key = old_pair.public_key
+      Setting.web_push_vapid_private_key = old_pair.private_key
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: new_pair.public_key,
+        web_push_vapid_public_key_rendered: old_pair.public_key,
+        web_push_vapid_private_key: "********",
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :unprocessable_entity
+      assert_equal old_pair.public_key, Setting.web_push_vapid_public_key
+      assert_equal old_pair.private_key, Setting.web_push_vapid_private_key
+      assert_select "input[name='setting[web_push_vapid_public_key]'][value='#{new_pair.public_key}']"
+      assert_select "input[name='setting[web_push_vapid_private_key]'][value='********']"
+
+      patch settings_hosting_url, params: { setting: {
+        web_push_vapid_public_key: new_pair.public_key,
+        web_push_vapid_public_key_rendered: old_pair.public_key,
+        web_push_vapid_private_key: new_pair.private_key,
+        web_push_vapid_private_key_rendered: "********"
+      } }
+
+      assert_response :redirect
+      assert_equal new_pair.public_key, Setting.web_push_vapid_public_key
+      assert_equal new_pair.private_key, Setting.web_push_vapid_private_key
+    end
+  end
+
   test "a stale blank subject does not clear a generated subject" do
     with_self_hosting do
       post generate_web_push_keys_settings_hosting_url

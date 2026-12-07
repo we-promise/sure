@@ -147,6 +147,7 @@ en:
         public_key_placeholder: URL-safe Base64 public key
         private_key_label: Private key
         private_key_placeholder: URL-safe Base64 private key
+        save_keys: Save browser notification settings
         subject_label: Contact URI
         subject_placeholder: mailto:you@example.com or https://sure.example.com
       llm_provider_selector:
@@ -370,6 +371,7 @@ en:
         unsupported_jev_endpoint: Jev endpoint must be an http(s) URL ending in /v1/systemone (TypeSafe, or a server speaking its protocol) or /alpha/decisions (Jev through OpenRouter).
         invalid_categorization_rate: "%{field} must be a number between 0 and 1."
         web_push_key_mismatch: The browser push keys do not form a matching pair. Paste both keys from a single pair.
+        web_push_private_key_invalid: The browser push private key is invalid. Paste a URL-safe Base64 private key from a VAPID key pair.
         scheduler_sync_failed: Settings saved, but failed to update the sync schedule. Please try again or check the server logs.
       generate_web_push_keys:
         success: Browser notification keys generated. Open Preferences and select "Enable this device" to turn on notifications.

@@ -43,10 +43,7 @@
   <%= styled_form_with model: Setting.new,
                        url: settings_hosting_path,
                        method: :patch,
-                       data: {
-                         controller: "auto-submit-form",
-                         "auto-submit-form-trigger-event-value": "blur"
-                       } do |form| %>
+                       class: "space-y-4" do |form| %>
     <div class="space-y-4">
       <% unless env_public %>
         <%= form.hidden_field :web_push_vapid_public_key_rendered, value: Setting.web_push_vapid_public_key %>
@@ -60,23 +57,22 @@
       <%= form.text_field :web_push_vapid_public_key,
                           label: t(".public_key_label"),
                           placeholder: t(".public_key_placeholder"),
-                          value: ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence || Setting.web_push_vapid_public_key,
-                          disabled: env_public,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          value: @web_push_vapid_public_key_input ||
+                            ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence || Setting.web_push_vapid_public_key,
+                          disabled: env_public %>
       <%= form.text_field :web_push_vapid_private_key,
                           label: t(".private_key_label"),
                           type: "password",
                           autocomplete: "new-password",
                           placeholder: t(".private_key_placeholder"),
                           value: has_private_key ? "********" : "",
-                          disabled: env_private,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: env_private %>
       <%= form.text_field :web_push_vapid_subject,
                           label: t(".subject_label"),
                           placeholder: t(".subject_placeholder"),
                           value: ENV["WEB_PUSH_VAPID_SUBJECT"].presence || Setting.web_push_vapid_subject,
-                          disabled: env_subject,
-                          data: { "auto-submit-form-target": "auto" } %>
+                          disabled: env_subject %>
+      <%= form.submit t(".save_keys") %>
     </div>
   <% end %>
 </div>

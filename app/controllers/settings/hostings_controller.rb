@@ -353,6 +353,9 @@ class Settings::HostingsController < ApplicationController
     @anthropic_model_input = hosting_params[:anthropic_model] if hosting_params.key?(:anthropic_model)
     @jev_endpoint_input = hosting_params[:jev_endpoint] if hosting_params.key?(:jev_endpoint)
     @jev_model_input = hosting_params[:jev_model] if hosting_params.key?(:jev_model)
+    if hosting_params.key?(:web_push_vapid_public_key)
+      @web_push_vapid_public_key_input = hosting_params[:web_push_vapid_public_key]
+    end
     flash.now[:alert] = error.message
     # Nothing was saved, so reload the agent options from the stored config;
     # otherwise the 422 page shows an empty, disabled agent dropdown.
@@ -618,11 +621,24 @@ class Settings::HostingsController < ApplicationController
       # is not the one derived from the private key, whatever request mix
       # produced it. Clearing one side is allowed: push just ends up
       # unconfigured, as before.
-      effective_public = new_public == :skip ? Setting.web_push_vapid_public_key : new_public
-      effective_private = new_private == :skip ? Setting.web_push_vapid_private_key : new_private
-      if effective_public.present? && effective_private.present? &&
-         web_push_derived_public_key(effective_private) != effective_public.to_s.delete("=")
-        raise Setting::ValidationError, t(".web_push_key_mismatch")
+      # Ignore an existing mismatch during unrelated settings edits. Validate
+      # only when this request changes either key, and compare the same
+      # environment-over-setting values WebPush::Client will use.
+      key_changed = new_public != :skip || new_private != :skip
+      if key_changed
+        effective_public = ENV["WEB_PUSH_VAPID_PUBLIC_KEY"].presence ||
+                           (new_public == :skip ? Setting.web_push_vapid_public_key : new_public)
+        effective_private = ENV["WEB_PUSH_VAPID_PRIVATE_KEY"].presence ||
+                            (new_private == :skip ? Setting.web_push_vapid_private_key : new_private)
+        derived_public = web_push_derived_public_key(effective_private) if effective_private.present?
+
+        if effective_private.present? && derived_public.nil?
+          raise Setting::ValidationError, t(".web_push_private_key_invalid")
+        end
+        if effective_public.present? && effective_private.present? &&
+           derived_public != effective_public.to_s.delete("=")
+          raise Setting::ValidationError, t(".web_push_key_mismatch")
+        end
       end
 
       # One transaction, as in generate_web_push_keys, so two concurrent saves
@@ -658,7 +674,12 @@ class Settings::HostingsController < ApplicationController
     # check treats as not matching.
     def web_push_derived_public_key(private_key)
       group = OpenSSL::PKey::EC::Group.new("prime256v1")
-      scalar = OpenSSL::BN.new(Base64.urlsafe_decode64(private_key.to_s), 2)
+      decoded = Base64.urlsafe_decode64(private_key.to_s)
+      return nil unless decoded.bytesize == 32
+
+      scalar = OpenSSL::BN.new(decoded, 2)
+      return nil if scalar.zero? || scalar >= group.order
+
       point = group.generator.mul(scalar)
       Base64.urlsafe_encode64(point.to_octet_string(:uncompressed), padding: false)
     rescue ArgumentError, OpenSSL::PKey::EC::Error, OpenSSL::BNError
