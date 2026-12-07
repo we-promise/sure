@@ -40,6 +40,8 @@ class Assistant::Function::UnsplitTransaction < Assistant::Function
     return error("not_split", "Transaction is not split.") unless entry.unsplit_once!
 
     split_response(entry, "Transaction '#{entry.name}' is no longer split.")
+  rescue Entry::SplitPartTransferredError => e
+    error("split_part_transferred", e.message)
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.presence&.join("; ") || e.message)
   end

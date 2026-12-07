@@ -49,4 +49,14 @@ class Assistant::Function::UnsplitTransactionTest < ActiveSupport::TestCase
     assert_equal "not_authorized", result[:error]
     assert entry.reload.split_parent?
   end
+
+  test "refuses while a part is a confirmed transfer leg" do
+    inflow = create_transaction(account: accounts(:investment), amount: -295, name: "Transfer in")
+    Transfer.create!(outflow_transaction: @children.first.transaction, inflow_transaction: inflow.transaction, status: "confirmed", amount: 295)
+
+    result = @function.call("id" => @entry.entryable_id)
+
+    assert_equal "split_part_transferred", result[:error]
+    assert @entry.reload.split_parent?
+  end
 end

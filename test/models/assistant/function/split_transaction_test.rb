@@ -211,4 +211,31 @@ class Assistant::Function::SplitTransactionTest < ActiveSupport::TestCase
 
     assert_equal "not_found", result[:error]
   end
+
+  test "rejects an excluded flag that is not a JSON boolean" do
+    [ "true", "false", 1, "yes" ].each do |value|
+      result = @function.call(
+        "id" => @transaction.id,
+        "splits" => [ { "amount" => "295", "excluded" => value }, { "amount" => "295" } ]
+      )
+
+      assert_equal "invalid_excluded", result[:error], value.inspect
+    end
+    assert_not @entry.reload.split_parent?
+  end
+
+  test "refuses to re-split while a part is a confirmed transfer leg" do
+    part = @entry.split!([ { name: "A", amount: 295 }, { name: "B", amount: 295 } ]).first
+    inflow = create_transaction(account: accounts(:investment), amount: -295, name: "Transfer in")
+    Transfer.create!(outflow_transaction: part.transaction, inflow_transaction: inflow.transaction, status: "confirmed", amount: 295)
+
+    result = @function.call(
+      "id" => @transaction.id,
+      "replace_existing" => true,
+      "splits" => [ { "amount" => "290" }, { "amount" => "300" } ]
+    )
+
+    assert_equal "split_part_transferred", result[:error]
+    assert_equal %w[A B], @entry.reload.child_entries.order(:name).pluck(:name)
+  end
 end

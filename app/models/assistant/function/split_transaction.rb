@@ -109,6 +109,8 @@ class Assistant::Function::SplitTransaction < Assistant::Function
       entry,
       "Transaction '#{entry.name}' #{replacing ? "re-split" : "split"} into #{splits.size} parts."
     )
+  rescue Entry::SplitPartTransferredError => e
+    error("split_part_transferred", e.message)
   rescue ActiveRecord::RecordInvalid => e
     error("validation_failed", e.record.errors.full_messages.presence&.join("; ") || e.message)
   end
@@ -143,6 +145,12 @@ class Assistant::Function::SplitTransaction < Assistant::Function
         references = { category_id: s["category_id"], merchant_id: s["merchant_id"], tag_ids: s["tag_ids"] }
         kind, id = references_snapshot.unknown(**references).first
         return error("invalid_#{kind}", "Split #{position}: unknown #{kind} '#{id}'.") if kind
+
+        # MCP hands arguments over as sent, so "excluded": "true" arrives as a
+        # string. Reject it rather than store the part as included.
+        unless [ true, false, nil ].any? { |allowed| s["excluded"].equal?(allowed) }
+          return error("invalid_excluded", "Split #{position}: excluded must be true or false.")
+        end
 
         name = s["name"].to_s.strip.presence || entry.name
         return error("invalid_name", "Split #{position}: name must be at most 255 characters.") if name.length > 255
