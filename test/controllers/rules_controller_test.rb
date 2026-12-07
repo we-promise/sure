@@ -704,6 +704,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
     assert_no_match "Merchants is unavailable", response.body
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "Categories and Merchants"), response.body
   end
 
   test "confirm loads the action types of the rules above in one query" do
