@@ -86,6 +86,48 @@ class Purchase::MatchPendingJobTest < ActiveJob::TestCase
     assert_not DebugLogEntry.exists?(source: "Purchase::MatchPendingJob")
   end
 
+  test "a matched email that couldn't be queued is queued by the next run" do
+    entry = payment(date: @ordered_on + 1.day)
+    ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)
+
+    perform
+
+    assert_equal entry.entryable, @purchase.reload.linked_transaction
+    assert_equal "matched", @purchase.pending_notification
+    assert DebugLogEntry.exists?(source: "Purchase::MatchPendingJob")
+
+    ActionMailer::Parameterized::MessageDelivery.any_instance.unstub(:deliver_later)
+    assert_enqueued_email_with PurchaseMailer, :matched, params: { purchase: @purchase } do
+      perform
+    end
+    assert_nil @purchase.reload.pending_notification
+  end
+
+  test "a deadline email that couldn't be queued is queued by the next run, once" do
+    travel_to @ordered_on + Purchase::DEADLINE_DAYS + 1.day do
+      ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError)
+      perform
+      assert_equal "unmatched", @purchase.reload.status
+      assert_equal "unmatched", @purchase.pending_notification
+
+      ActionMailer::Parameterized::MessageDelivery.any_instance.unstub(:deliver_later)
+      assert_enqueued_email_with PurchaseMailer, :unmatched, params: { purchase: @purchase } do
+        perform
+      end
+      assert_nil @purchase.reload.pending_notification
+
+      assert_no_enqueued_emails { perform }
+    end
+  end
+
+  test "a pending email is dropped when the purchase's status has changed since" do
+    @purchase.update!(status: :awaiting_payment, pending_notification: "matched")
+
+    assert_no_enqueued_emails { perform }
+
+    assert_nil @purchase.reload.pending_notification
+  end
+
   test "purchases older than the horizon are left alone" do
     @purchase.update!(ordered_on: Date.current - Purchase::MATCH_HORIZON_DAYS - 1.day)
     payment(date: @purchase.ordered_on)
