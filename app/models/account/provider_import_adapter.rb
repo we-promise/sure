@@ -32,11 +32,13 @@ class Account::ProviderImportAdapter
   # @param replace_extra_namespaces [Array<String>] Top-level `extra` keys the provider owns
   #   outright. Those branches are replaced rather than deep-merged, so a nested value the
   #   provider stops sending is actually removed instead of lingering.
+  # @param keep_extra_keys [Hash{String=>Array<String>}] Keys, per replaced namespace, that
+  #   keep their stored values when the incoming namespace carries none of them
   # @param name_extra_keys [Hash{String=>Array<String>}] Keys, per namespace, that `name`
   #   was built from. When a protected entry keeps its name, these keep their stored values
   #   too, so the name and the data it came from cannot drift apart.
   # @return [Entry] The created or updated entry
-  def import_transaction(external_id:, amount:, currency:, date:, name:, source:, category_id: nil, kind: nil, merchant: nil, notes: nil, pending_transaction_id: nil, extra: nil, investment_activity_label: nil, allow_heuristic_matching: true, replace_extra_namespaces: [], name_extra_keys: {})
+  def import_transaction(external_id:, amount:, currency:, date:, name:, source:, category_id: nil, kind: nil, merchant: nil, notes: nil, pending_transaction_id: nil, extra: nil, investment_activity_label: nil, allow_heuristic_matching: true, replace_extra_namespaces: [], name_extra_keys: {}, keep_extra_keys: {})
     raise ArgumentError, "external_id is required" if external_id.blank?
     raise ArgumentError, "source is required" if source.blank?
 
@@ -109,7 +111,7 @@ class Account::ProviderImportAdapter
           if skip_reason == "user_modified" && !entry.import_locked?
             owned = extra.is_a?(Hash) ? extra.deep_stringify_keys.slice(*replace_extra_namespaces.map(&:to_s)) : nil
             owned = keep_name_sources(entry, owned, name_extra_keys)
-            apply_provider_extra(entry, owned, replace_extra_namespaces)
+            apply_provider_extra(entry, owned, replace_extra_namespaces, keep_extra_keys)
           end
 
           record_skip(entry, skip_reason)
@@ -249,7 +251,7 @@ class Account::ProviderImportAdapter
       end
 
       # Persist extra provider metadata on the transaction (non-enriched; always merged)
-      apply_provider_extra(entry, extra, replace_extra_namespaces)
+      apply_provider_extra(entry, extra, replace_extra_namespaces, keep_extra_keys)
 
       # Auto-detect investment activity labels for investment accounts
       detected_label = investment_activity_label
@@ -1294,16 +1296,33 @@ class Account::ProviderImportAdapter
     #
     # @param entry [Entry] the entry being imported
     # @param extra [Hash, nil] provider metadata to apply
+    #
+    # keep_extra_keys exempts a group of keys from that: when the incoming
+    # namespace carries none of the group, the stored values stay. The group
+    # is kept or replaced as a whole, so a new value is never paired with the
+    # rest of an old one.
+    #
     # @param replace_extra_namespaces [Array<String>] branches to replace wholesale
+    # @param keep_extra_keys [Hash{String=>Array<String>}] key groups that survive a replace
     # @return [void]
-    def apply_provider_extra(entry, extra, replace_extra_namespaces)
+    def apply_provider_extra(entry, extra, replace_extra_namespaces, keep_extra_keys = {})
       return unless extra.present? && entry.entryable.is_a?(Transaction)
 
       existing = entry.transaction.extra || {}
       incoming = extra.is_a?(Hash) ? extra.deep_stringify_keys : {}
       replaced = replace_extra_namespaces.map(&:to_s).select { |ns| incoming.key?(ns) }
+      merged = existing.except(*replaced).deep_merge(incoming)
 
-      entry.transaction.extra = existing.except(*replaced).deep_merge(incoming)
+      keep_extra_keys.each do |namespace, keys|
+        ns = namespace.to_s
+        keys = Array(keys).map(&:to_s)
+        next unless replaced.include?(ns) && existing[ns].is_a?(Hash) && merged[ns].is_a?(Hash)
+        next if merged[ns].keys.intersect?(keys)
+
+        merged[ns] = existing[ns].slice(*keys).merge(merged[ns])
+      end
+
+      entry.transaction.extra = merged
       entry.transaction.save!
     end
 

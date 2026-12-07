@@ -130,6 +130,10 @@ nl:
       provider_extras: "Extra providergegevens"
       plaid_payment_meta_label: "Betalingsmetadata · %{name}"
       plaid_counterparty_label: "Tegenpartij %{index}"
+      counterparty_iban: "IBAN tegenpartij"
+      counterparty_account_number: "Rekening tegenpartij"
+      counterparty_bic: "BIC tegenpartij"
+      counterparty_bank_name: "Bank tegenpartij"
       provider_extra_fields:
         by_order_of: "In opdracht van"
         confidence_level: "Betrouwbaarheidsniveau"

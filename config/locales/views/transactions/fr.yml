@@ -336,6 +336,10 @@ fr:
       convert_to_trade_button: Convertir en transaction boursière
       convert_to_trade_description: Convertissez cette transaction en une transaction boursière d'achat ou de vente avec les détails du titre pour le suivi du portefeuille.
       convert_to_trade_title: Convertir en transaction boursière
+      counterparty_account_number: Compte de la contrepartie
+      counterparty_bank_name: Banque de la contrepartie
+      counterparty_bic: BIC de la contrepartie
+      counterparty_iban: IBAN de la contrepartie
       create_bill: Créer une facture
       date_label: Date
       delete: Supprimer

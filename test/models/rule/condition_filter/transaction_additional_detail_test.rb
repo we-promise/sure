@@ -46,6 +46,17 @@ class Rule::ConditionFilter::TransactionAdditionalDetailTest < ActiveSupport::Te
     assert_equal [ entry.id ], matching_entry_ids(value: "merchant_category_code=5411")
   end
 
+  # What makes a rule for rent or salary survive the bank rewording the name.
+  test "matches an Enable Banking transaction by its counterparty IBAN" do
+    rent = create_transaction(account: @account, name: "rent")
+    rent.transaction.update!(extra: { "enable_banking" => { "counterparty_iban" => "DE89370400440532013000" } }) # pipelock:ignore IBAN
+    other = create_transaction(account: @account, name: "other")
+    other.transaction.update!(extra: { "enable_banking" => { "counterparty_iban" => "GB82WEST12345698765432" } }) # pipelock:ignore IBAN
+
+    assert_equal [ rent.id ], matching_entry_ids(value: "counterparty_iban=DE89370400440532013000") # pipelock:ignore IBAN
+    assert_equal [ rent.id ], matching_entry_ids(value: "counterparty_iban=DE89", operator: "like")
+  end
+
   # A bare key is the "does this transaction carry the field at all" form.
   test "matches on field presence when no value is given" do
     with_mcc = redbark_entry("has-mcc", merchant_category_code: "5411")

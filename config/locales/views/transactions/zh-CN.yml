@@ -151,6 +151,10 @@ zh-CN:
       provider_extras: 提供商附加信息
       plaid_payment_meta_label: "支付元数据 · %{name}"
       plaid_counterparty_label: "交易对手方 %{index}"
+      counterparty_iban: "交易对手方 IBAN"
+      counterparty_account_number: "交易对手方账户"
+      counterparty_bic: "交易对手方 BIC"
+      counterparty_bank_name: "交易对手方银行"
       provider_extra_fields:
         by_order_of: 委托人
         confidence_level: 置信度

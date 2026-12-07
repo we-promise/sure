@@ -100,6 +100,10 @@ de:
       provider_extras: Anbieterdaten
       plaid_payment_meta_label: "Zahlungsdetails · %{name}"
       plaid_counterparty_label: "Gegenpartei %{index}"
+      counterparty_iban: "IBAN der Gegenpartei"
+      counterparty_account_number: "Konto der Gegenpartei"
+      counterparty_bic: "BIC der Gegenpartei"
+      counterparty_bank_name: "Bank der Gegenpartei"
       provider_extra_fields:
         by_order_of: Im Auftrag von
         confidence_level: Verlässlichkeit

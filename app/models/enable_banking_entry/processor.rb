@@ -161,6 +161,31 @@ class EnableBankingEntry::Processor
     compute_external_id(raw_transaction_data.with_indifferent_access.except(:transaction_id, :entry_reference))
   end
 
+  # The keys under extra["enable_banking"] that describe the other party's
+  # account and bank. They are kept or replaced together, never mixed.
+  COUNTERPARTY_ACCOUNT_KEYS = %w[
+    counterparty_iban counterparty_account_number counterparty_account_scheme
+    counterparty_bic counterparty_bank_name
+  ].freeze
+
+  # An account identifier as compared and stored: no whitespace, upper case.
+  #
+  # @return [String, nil]
+  def self.normalize_account_identifier(value)
+    value.to_s.gsub(/\s+/, "").upcase.presence
+  end
+
+  # ISO 13616 shape and ISO 7064 mod-97 check digits, on a normalized value.
+  # A masked IBAN ("DE89XXXXXXXXXXXXXX3000") fails the check digits.
+  #
+  # @return [Boolean]
+  def self.valid_iban?(value)
+    iban = value.to_s
+    return false unless iban.match?(/\A[A-Z]{2}\d{2}[A-Z0-9]{10,30}\z/)
+
+    (iban[4..] + iban[0, 4]).gsub(/[A-Z]/) { |letter| (letter.ord - 55).to_s }.to_i % 97 == 1
+  end
+
   def self.party_name(data, key)
     value = data[key]
     nested = value.is_a?(Hash) ? value[:name] : (value if value.is_a?(String))
@@ -377,6 +402,12 @@ class EnableBankingEntry::Processor
         allow_heuristic_matching: !plain_sibling_pending_match?,
         notes: notes,
         extra: extra,
+        # The namespace is a snapshot of what the ASPSP reports now, and declaring
+        # it is what lets an entry the user already edited gain new fields. The
+        # counterparty account outlives a snapshot that omits it: some ASPSPs
+        # send it on the pending row only.
+        replace_extra_namespaces: [ "enable_banking" ],
+        keep_extra_keys: { "enable_banking" => COUNTERPARTY_ACCOUNT_KEYS },
         investment_activity_label: investment_activity_label,
         # Claims that exact pending entry before the adapter falls back to
         # matching any pending entry of the same amount.
@@ -561,9 +592,54 @@ class EnableBankingEntry::Processor
 
       eb[:merchant_category_code] = data[:merchant_category_code] if data[:merchant_category_code].present?
       eb[:pending] = true if pending_payload?
+      eb.merge!(counterparty_account)
 
       eb.compact!
       eb.empty? ? nil : { enable_banking: eb }
+    end
+
+    # The other party's account and bank: the creditor's for a payment, the
+    # debtor's for a credit. Nothing is kept from the holder's own side, nor an
+    # ASPSP's echo of the holder's own IBAN on the counterparty side.
+    #
+    # Only a value that passes the IBAN check is stored as the IBAN, wherever
+    # the ASPSP put it: `iban`, `other` or the additional identifications, the
+    # last two labelled with the IBAN scheme. Anything else is stored under its
+    # own keys with the scheme that says what the number is (BBAN, sort code
+    # and account number, ...), and a masked or malformed IBAN with the IBAN
+    # scheme, so `counterparty_iban` always holds a real IBAN.
+    #
+    # @return [Hash{Symbol=>String}] only the keys the ASPSP supplied
+    def counterparty_account
+      side = credit_debit_indicator == "CRDT" ? :debtor : :creditor
+      identification = data[:"#{side}_account"]
+      identification = {} unless identification.is_a?(Hash)
+      agent = data[:"#{side}_agent"]
+      agent = {} unless agent.is_a?(Hash)
+
+      others = [ identification[:other], *Array.wrap(data[:"#{side}_account_additional_identification"]) ]
+        .select { |value| value.is_a?(Hash) && value[:identification].present? }
+      labelled_iban, other = others.partition { |value| value[:scheme_name].to_s.strip.casecmp?("IBAN") }
+      iban_candidates = [ identification[:iban], *labelled_iban.pluck(:identification) ]
+        .filter_map { |value| self.class.normalize_account_identifier(value) }
+      iban = iban_candidates.find { |value| self.class.valid_iban?(value) }
+
+      own_iban = self.class.normalize_account_identifier(enable_banking_account.try(:iban))
+      return {} if own_iban && (iban || iban_candidates.first) == own_iban
+
+      details = {}
+      if iban
+        details[:counterparty_iban] = iban
+      elsif other.any?
+        details[:counterparty_account_number] = other.first[:identification].to_s.strip
+        details[:counterparty_account_scheme] = other.first[:scheme_name].to_s.strip.presence
+      elsif iban_candidates.any?
+        details[:counterparty_account_number] = iban_candidates.first
+        details[:counterparty_account_scheme] = "IBAN"
+      end
+      details[:counterparty_bic] = self.class.normalize_account_identifier(agent[:bic_fi])
+      details[:counterparty_bank_name] = agent[:name].to_s.strip.presence
+      details.compact
     end
 
     def amount_value

@@ -264,8 +264,11 @@ module TransactionsHelper
   #     provider_extras: [ { key:, value:, multiline: } ],
   #       multiline marks values the view should render in a <pre> block
   #       rather than inline opposite their label.
+  #     counterparty_account: [ { key:, value: } ] — the other party's account
+  #       and bank, for :raw only
   #     raw: String (pretty JSON) — only set for :raw, where we have no
-  #       structured rendering for the provider
+  #       structured rendering for the provider; nil when the counterparty
+  #       account rows already show everything
   #   }
   def build_transaction_extra_details(obj)
     tx = obj.respond_to?(:transaction) ? obj.transaction : obj
@@ -337,14 +340,46 @@ module TransactionsHelper
         raw: nil
       }
     else
+      counterparty = extra.is_a?(Hash) ? counterparty_account_rows(extra["enable_banking"]) : []
+      rest = counterparty.any? ? without_counterparty_account(extra) : extra
+
       {
         kind: :raw,
         simplefin: {},
         plaid: {},
         provider_extras: [],
-        raw: pretty_json(extra)
+        counterparty_account: counterparty,
+        raw: rest.present? ? pretty_json(rest) : nil
       }
     end
+  end
+
+  # Labeled rows for the other party's account and bank, in the order a
+  # payment slip gives them. An account that has no IBAN shows its number with
+  # the scheme that says what kind of number it is.
+  #
+  # @param provider_extra [Hash, nil] the provider's namespace in Transaction#extra
+  # @return [Array<Hash>] rows of { key:, value: }; empty when nothing is stored
+  def counterparty_account_rows(provider_extra)
+    return [] unless provider_extra.is_a?(Hash)
+
+    number = provider_extra["counterparty_account_number"].presence
+    scheme = provider_extra["counterparty_account_scheme"].presence
+    number = "#{number} (#{scheme})" if number && scheme
+
+    [
+      [ t("transactions.show.counterparty_iban"), provider_extra["counterparty_iban"] ],
+      [ t("transactions.show.counterparty_account_number"), number ],
+      [ t("transactions.show.counterparty_bic"), provider_extra["counterparty_bic"] ],
+      [ t("transactions.show.counterparty_bank_name"), provider_extra["counterparty_bank_name"] ]
+    ].filter_map { |label, value| { key: label, value: value } if value.present? }
+  end
+
+  # `extra` without the counterparty account fields, and without the provider
+  # namespace when those were all it held.
+  def without_counterparty_account(extra)
+    remaining = extra["enable_banking"].except(*EnableBankingEntry::Processor::COUNTERPARTY_ACCOUNT_KEYS)
+    remaining.empty? ? extra.except("enable_banking") : extra.merge("enable_banking" => remaining)
   end
 
   # Flatten hashes into labeled rows; pretty-print remaining nested structures.

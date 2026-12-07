@@ -180,6 +180,24 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/für die am .* fällige Rechnung/, response.body)
   end
 
+  test "drawer shows the counterparty account an Enable Banking transaction carries" do
+    @entry.transaction.update!(extra: {
+      "enable_banking" => {
+        "counterparty_iban" => "DE89370400440532013000", # pipelock:ignore IBAN
+        "counterparty_bank_name" => "Example Bank"
+      }
+    })
+
+    get transaction_url(@entry), headers: { "Turbo-Frame" => "drawer" }
+
+    assert_response :success
+    assert_select "dt", text: "Counterparty IBAN"
+    assert_select "dd", text: "DE89370400440532013000" # pipelock:ignore IBAN
+    assert_select "dd", text: "Example Bank"
+    assert_select "dt", text: "Counterparty BIC", count: 0
+  end
+
+
   test "the drawer lists only the active bill a payment paid, not an ended twin's allocation" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
     due = Date.current.beginning_of_month + 8

@@ -137,6 +137,10 @@ en:
       provider_extras: "Provider extras"
       plaid_payment_meta_label: "Payment meta · %{name}"
       plaid_counterparty_label: "Counterparty %{index}"
+      counterparty_iban: "Counterparty IBAN"
+      counterparty_account_number: "Counterparty account"
+      counterparty_bic: "Counterparty BIC"
+      counterparty_bank_name: "Counterparty bank"
       # Provider field names. The set is open-ended — anything not listed falls
       # back to a humanized form of the provider's own identifier.
       provider_extra_fields:

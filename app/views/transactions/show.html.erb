@@ -223,7 +223,16 @@
               </div>
             <% end %>
           <% else %>
-            <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words"><%= details[:raw] %></pre>
+            <% if details[:counterparty_account].present? %>
+              <dl class="space-y-2">
+                <% details[:counterparty_account].each do |row| %>
+                  <%= render DS::DetailRow.new(label: row[:key], value: row[:value]) %>
+                <% end %>
+              </dl>
+            <% end %>
+            <% if details[:raw].present? %>
+              <pre class="text-xs text-secondary bg-surface-inset rounded p-2 overflow-auto whitespace-pre-wrap break-words"><%= details[:raw] %></pre>
+            <% end %>
           <% end %>
         </div>
       <% end %>

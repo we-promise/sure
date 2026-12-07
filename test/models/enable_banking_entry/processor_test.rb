@@ -719,6 +719,253 @@ class EnableBankingEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal true, eb_extra["pending"]
   end
 
+  # --- counterparty account ---
+
+  test "stores the creditor's account for an outgoing payment, normalized" do
+    tx = counterparty_tx(
+      "ref_cp_dbit",
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Landlord" },
+      creditor_account: { iban: "de89 3704 0044 0532 0130 00" }, # pipelock:ignore IBAN
+      debtor_account: { iban: "GB82WEST12345698765432" } # pipelock:ignore IBAN
+    )
+
+    eb_extra = process_counterparty_tx(tx)
+
+    assert_equal "DE89370400440532013000", eb_extra["counterparty_iban"] # pipelock:ignore IBAN
+    assert_not eb_extra.key?("counterparty_account_number")
+  end
+
+  test "stores the debtor's account for an incoming payment" do
+    tx = counterparty_tx(
+      "ref_cp_crdt",
+      credit_debit_indicator: "CRDT",
+      debtor: { name: "Employer" },
+      debtor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      creditor_account: { iban: "GB82WEST12345698765432" } # pipelock:ignore IBAN
+    )
+
+    assert_equal "DE89370400440532013000", process_counterparty_tx(tx)["counterparty_iban"] # pipelock:ignore IBAN
+  end
+
+  test "stores an account without an IBAN under its own number and scheme" do
+    tx = counterparty_tx(
+      "ref_cp_other",
+      credit_debit_indicator: "DBIT",
+      creditor_account: { other: { identification: " 12345698765432 ", scheme_name: "BBAN" } }
+    )
+
+    eb_extra = process_counterparty_tx(tx)
+
+    assert_equal "12345698765432", eb_extra["counterparty_account_number"]
+    assert_equal "BBAN", eb_extra["counterparty_account_scheme"]
+    assert_not eb_extra.key?("counterparty_iban")
+  end
+
+  test "reads an IBAN given as an other identification with the IBAN scheme" do
+    tx = counterparty_tx(
+      "ref_cp_other_iban",
+      credit_debit_indicator: "DBIT",
+      creditor_account: { other: { identification: "DE89 3704 0044 0532 0130 00", scheme_name: "IBAN" } } # pipelock:ignore IBAN
+    )
+
+    eb_extra = process_counterparty_tx(tx)
+
+    assert_equal "DE89370400440532013000", eb_extra["counterparty_iban"] # pipelock:ignore IBAN
+    assert_not eb_extra.key?("counterparty_account_number")
+  end
+
+  test "stores the counterparty's bank from its agent" do
+    tx = counterparty_tx(
+      "ref_cp_agent",
+      credit_debit_indicator: "DBIT",
+      creditor_agent: { bic_fi: "cobadeff xxx", name: " Example Bank " },
+      debtor_agent: { bic_fi: "NTSBDEB1XXX", name: "Own Bank" }
+    )
+
+    eb_extra = process_counterparty_tx(tx)
+
+    assert_equal "COBADEFFXXX", eb_extra["counterparty_bic"]
+    assert_equal "Example Bank", eb_extra["counterparty_bank_name"]
+    assert_not eb_extra.key?("counterparty_iban")
+  end
+
+  test "stores nothing when only the holder's own side carries an account" do
+    tx = counterparty_tx(
+      "ref_cp_own_side",
+      credit_debit_indicator: "DBIT",
+      debtor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      debtor_agent: { bic_fi: "NTSBDEB1XXX" },
+      creditor_account: { iban: " ", other: { identification: "" } },
+      creditor_agent: { bic_fi: nil, name: "" }
+    )
+
+    assert_nil process_counterparty_tx(tx)
+  end
+
+  test "does not store the holder's own IBAN echoed on the counterparty side" do
+    @enable_banking_account.update!(iban: "DE89 3704 0044 0532 0130 00") # pipelock:ignore IBAN
+    tx = counterparty_tx(
+      "ref_cp_echo",
+      credit_debit_indicator: "DBIT",
+      creditor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      creditor_agent: { bic_fi: "COBADEFFXXX" }
+    )
+
+    assert_nil process_counterparty_tx(tx)
+  end
+
+  test "the counterparty account is not part of the content fingerprint" do
+    base = {
+      booking_date: "2026-03-01",
+      transaction_amount: { amount: "42.00", currency: "EUR" },
+      credit_debit_indicator: "DBIT",
+      creditor: { name: "Landlord" },
+      remittance_information: [ "Rent" ]
+    }
+    with_account = base.merge(
+      creditor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      creditor_agent: { bic_fi: "COBADEFFXXX", name: "Example Bank" }
+    )
+
+    assert_equal EnableBankingEntry::Processor.compute_external_id(base),
+                 EnableBankingEntry::Processor.compute_external_id(with_account)
+  end
+
+  test "a re-sync adds the counterparty account to a transaction imported without it" do
+    stored = counterparty_tx("ref_cp_resync", credit_debit_indicator: "DBIT", merchant_category_code: "6513")
+    process_counterparty_tx(stored)
+
+    resent = stored.merge(creditor_account: { iban: "DE89370400440532013000" }) # pipelock:ignore IBAN
+
+    eb_extra = nil
+    assert_no_difference "@account.entries.count" do
+      eb_extra = process_counterparty_tx(resent)
+    end
+
+    assert_equal "DE89370400440532013000", eb_extra["counterparty_iban"] # pipelock:ignore IBAN
+    assert_equal "6513", eb_extra["merchant_category_code"]
+  end
+
+  test "a re-sync adds the counterparty account to a transaction the user edited" do
+    stored = counterparty_tx("ref_cp_edited", credit_debit_indicator: "DBIT", creditor: { name: "Landlord" })
+    process_counterparty_tx(stored)
+    entry = @account.entries.find_by!(external_id: "enable_banking_ref_cp_edited")
+    entry.update!(name: "Rent")
+    entry.mark_user_modified!
+
+    resent = stored.merge(creditor_account: { iban: "DE89370400440532013000" }) # pipelock:ignore IBAN
+    eb_extra = process_counterparty_tx(resent)
+
+    assert_equal "DE89370400440532013000", eb_extra["counterparty_iban"] # pipelock:ignore IBAN
+    assert_equal "Rent", entry.reload.name
+  end
+
+  test "a re-sync keeps a counterparty account the bank no longer reports, and refreshes the rest" do
+    stored = counterparty_tx(
+      "ref_cp_kept",
+      credit_debit_indicator: "DBIT",
+      merchant_category_code: "6513",
+      creditor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      creditor_agent: { bic_fi: "COBADEFFXXX" }
+    )
+    process_counterparty_tx(stored)
+
+    resent = stored.except(:creditor_account, :creditor_agent).merge(merchant_category_code: "6512")
+    eb_extra = process_counterparty_tx(resent)
+
+    assert_equal "DE89370400440532013000", eb_extra["counterparty_iban"] # pipelock:ignore IBAN
+    assert_equal "COBADEFFXXX", eb_extra["counterparty_bic"]
+    assert_equal "6512", eb_extra["merchant_category_code"]
+  end
+
+  test "a re-sync replaces the counterparty account as a whole" do
+    stored = counterparty_tx(
+      "ref_cp_replaced",
+      credit_debit_indicator: "DBIT",
+      creditor_account: { iban: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      creditor_agent: { bic_fi: "COBADEFFXXX", name: "Example Bank" }
+    )
+    process_counterparty_tx(stored)
+
+    resent = stored.except(:creditor_agent).merge(creditor_account: { iban: "GB82WEST12345698765432" }) # pipelock:ignore IBAN
+    eb_extra = process_counterparty_tx(resent)
+
+    assert_equal({ "counterparty_iban" => "GB82WEST12345698765432" }, eb_extra) # pipelock:ignore IBAN
+  end
+
+  test "a booked row that settles a pending one keeps the account only the pending row carried" do
+    pending = counterparty_tx(
+      "ref_cp_settles",
+      credit_debit_indicator: "DBIT",
+      status: "PDNG",
+      _pending: true,
+      creditor_account: { iban: "DE89370400440532013000" } # pipelock:ignore IBAN
+    )
+    assert_equal true, process_counterparty_tx(pending)["pending"]
+
+    booked = pending.except(:creditor_account, :_pending).merge(status: "BOOK", merchant_category_code: "6513")
+    eb_extra = process_counterparty_tx(booked)
+
+    assert_equal "DE89370400440532013000", eb_extra["counterparty_iban"] # pipelock:ignore IBAN
+    assert_not eb_extra.key?("pending")
+  end
+
+  test "stores a masked IBAN as an account number, not as the IBAN" do
+    tx = counterparty_tx(
+      "ref_cp_masked",
+      credit_debit_indicator: "DBIT",
+      creditor_account: { iban: "DE89XXXXXXXXXXXXXX3000" } # pipelock:ignore IBAN
+    )
+
+    eb_extra = process_counterparty_tx(tx)
+
+    assert_equal "DE89XXXXXXXXXXXXXX3000", eb_extra["counterparty_account_number"] # pipelock:ignore IBAN
+    assert_equal "IBAN", eb_extra["counterparty_account_scheme"]
+    assert_not eb_extra.key?("counterparty_iban")
+  end
+
+  test "takes the IBAN from the additional identifications when the account has none" do
+    tx = counterparty_tx(
+      "ref_cp_additional",
+      credit_debit_indicator: "CRDT",
+      debtor_account: { other: { identification: "12345698765432", scheme_name: "BBAN" } },
+      debtor_account_additional_identification: [
+        { identification: "DE89370400440532013000", scheme_name: "IBAN" } # pipelock:ignore IBAN
+      ]
+    )
+
+    eb_extra = process_counterparty_tx(tx)
+
+    assert_equal "DE89370400440532013000", eb_extra["counterparty_iban"] # pipelock:ignore IBAN
+    assert_not eb_extra.key?("counterparty_account_number")
+  end
+
+  test "valid_iban? checks shape and check digits" do
+    assert EnableBankingEntry::Processor.valid_iban?("DE89370400440532013000") # pipelock:ignore IBAN
+    assert EnableBankingEntry::Processor.valid_iban?("GB82WEST12345698765432") # pipelock:ignore IBAN
+    assert_not EnableBankingEntry::Processor.valid_iban?("DE88370400440532013000") # pipelock:ignore IBAN
+    assert_not EnableBankingEntry::Processor.valid_iban?("12345698765432")
+    assert_not EnableBankingEntry::Processor.valid_iban?(nil)
+  end
+
+  def counterparty_tx(reference, **fields)
+    {
+      entry_reference: reference,
+      transaction_id: nil,
+      booking_date: Date.current.to_s,
+      transaction_amount: { amount: "20.00", currency: "EUR" },
+      status: "BOOK"
+    }.merge(fields)
+  end
+
+  # Processes the row and returns what it stored under extra["enable_banking"].
+  def process_counterparty_tx(tx)
+    EnableBankingEntry::Processor.new(tx, enable_banking_account: @enable_banking_account).process
+    entry = @account.entries.find_by!(external_id: "enable_banking_#{tx[:entry_reference]}")
+    entry.transaction.extra&.dig("enable_banking")
+  end
+
   # --- unidentified_hold? unit tests ---
 
   test "unidentified_hold? returns true when counterparty is absent and remittance has masked card descriptor" do

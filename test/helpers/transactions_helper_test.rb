@@ -259,6 +259,44 @@ class TransactionsHelperTest < ActionView::TestCase
     assert_equal({ "someprovider" => { "a" => 1 } }, JSON.parse(details[:raw]))
   end
 
+  test "shows the counterparty account as labeled rows and keeps it out of the raw dump" do
+    details = build_transaction_extra_details(transaction_with({
+      "enable_banking" => {
+        "merchant_category_code" => "6513",
+        "counterparty_iban" => "DE89370400440532013000", # pipelock:ignore IBAN
+        "counterparty_bic" => "COBADEFFXXX",
+        "counterparty_bank_name" => "Example Bank"
+      }
+    }))
+
+    assert_equal :raw, details[:kind]
+    assert_equal [
+      { key: "Counterparty IBAN", value: "DE89370400440532013000" }, # pipelock:ignore IBAN
+      { key: "Counterparty BIC", value: "COBADEFFXXX" },
+      { key: "Counterparty bank", value: "Example Bank" }
+    ], details[:counterparty_account]
+    assert_equal({ "enable_banking" => { "merchant_category_code" => "6513" } }, JSON.parse(details[:raw]))
+  end
+
+  test "shows a counterparty account without an IBAN with its scheme, and no raw dump when nothing else is stored" do
+    details = build_transaction_extra_details(transaction_with({
+      "enable_banking" => {
+        "counterparty_account_number" => "12345698765432",
+        "counterparty_account_scheme" => "BBAN"
+      }
+    }))
+
+    assert_equal [ { key: "Counterparty account", value: "12345698765432 (BBAN)" } ], details[:counterparty_account]
+    assert_nil details[:raw]
+  end
+
+  test "leaves provider details without a counterparty account as a raw dump" do
+    details = build_transaction_extra_details(transaction_with({ "enable_banking" => { "merchant_category_code" => "6513" } }))
+
+    assert_empty details[:counterparty_account]
+    assert_equal({ "enable_banking" => { "merchant_category_code" => "6513" } }, JSON.parse(details[:raw]))
+  end
+
   test "the convert-to-trade picker looks a shared rate up once for all its securities" do
     securities = [ securities(:aapl), securities(:msft) ]
     securities.each do |security|

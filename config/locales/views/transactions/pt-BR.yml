@@ -137,6 +137,10 @@ pt-BR:
       provider_extras: Dados extras do provedor
       plaid_payment_meta_label: Dados do pagamento · %{name}
       plaid_counterparty_label: Contraparte %{index}
+      counterparty_iban: IBAN da contraparte
+      counterparty_account_number: Conta da contraparte
+      counterparty_bic: BIC da contraparte
+      counterparty_bank_name: Banco da contraparte
       provider_extra_fields:
         by_order_of: Por ordem de
         confidence_level: Nível de confiança

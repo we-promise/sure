@@ -101,6 +101,10 @@ nb:
       transaction_code: "Transaksjonskode"
       plaid_payment_meta_label: "Betalingsinformasjon · %{name}"
       plaid_counterparty_label: "Motpart %{index}"
+      counterparty_iban: "Motpartens IBAN"
+      counterparty_account_number: "Motpartens konto"
+      counterparty_bic: "Motpartens BIC"
+      counterparty_bank_name: "Motpartens bank"
       provider_extra_fields:
         by_order_of: "På vegne av"
         confidence_level: "Konfidensnivå"

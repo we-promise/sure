@@ -131,6 +131,10 @@ id:
       provider_extras: "Informasi tambahan penyedia"
       plaid_payment_meta_label: "Meta pembayaran · %{name}"
       plaid_counterparty_label: "Pihak lawan %{index}"
+      counterparty_iban: "IBAN pihak lawan"
+      counterparty_account_number: "Rekening pihak lawan"
+      counterparty_bic: "BIC pihak lawan"
+      counterparty_bank_name: "Bank pihak lawan"
       provider_extra_fields:
         by_order_of: "Atas perintah dari"
         confidence_level: "Tingkat keyakinan"

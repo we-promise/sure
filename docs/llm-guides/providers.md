@@ -101,6 +101,27 @@ Pending inclusion is provider- and layer-specific:
   budgeting, and keep the pending lookback wide enough that live holds stay in the
   payload instead of being pruned as stale.
 
+## Counterparty accounts
+
+[`EnableBankingEntry::Processor`](../../app/models/enable_banking_entry/processor.rb)
+stores the other party's account and bank under `extra["enable_banking"]` when the
+ASPSP sends them. The keys are `COUNTERPARTY_ACCOUNT_KEYS`: `counterparty_iban` (no
+whitespace, upper case, check digits verified), or `counterparty_account_number` with
+`counterparty_account_scheme` for an account without a valid IBAN, plus
+`counterparty_bic` and `counterparty_bank_name`. The counterparty is the creditor of a
+payment and the debtor of a credit; the holder's own side is never stored. The values
+are plain JSONB, like Fio's `counter_account` and Monobank's `counter_iban`, so the
+"Additional detail" rule condition matches them (`counterparty_iban=<IBAN>`). They are
+not part of `compute_external_id`.
+
+The processor passes `replace_extra_namespaces: ["enable_banking"]`, so an entry the
+user already edited gains the fields on the next sync, and
+`keep_extra_keys: { "enable_banking" => COUNTERPARTY_ACCOUNT_KEYS }`, so the stored
+account survives a re-delivery that omits it: some ASPSPs send it on the pending row
+only. The group is kept or replaced as a whole. The transaction drawer shows the
+fields as labeled rows through `counterparty_account_rows` in
+[`TransactionsHelper`](../../app/helpers/transactions_helper.rb).
+
 ## Exchange rate providers
 
 Exchange rate providers include
