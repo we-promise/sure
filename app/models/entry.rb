@@ -631,6 +631,20 @@ class Entry < ApplicationRecord
     excluded? || user_modified? || import_locked?
   end
 
+  # Whether a provider's pending hold claimed this receipt (Account::ProviderImportAdapter).
+  def claimed_receipt?
+    transaction? && entryable.from_receipt? && external_id.present?
+  end
+
+  # A receipt whose claiming hold disappeared goes back to waiting for its payment: no provider
+  # identity and no provider metadata, so the booking, under any id, can claim it again.
+  def release_receipt_claim!(provider)
+    Entry.transaction do
+      entryable.update!(extra: entryable.extra.except(provider.to_s))
+      update!(external_id: nil, source: nil)
+    end
+  end
+
   # Bulk-marks the entries of the given transactions as user-modified so a
   # later provider sync won't overwrite them (issue #1977). Used by merchant
   # merge/convert/unlink flows, which reassign merchant_id directly on
