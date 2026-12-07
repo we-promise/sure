@@ -61,6 +61,15 @@ en:
       duplicate: This order was already added from another email.
       already_linked: Its transaction already belongs to another purchase, so this one isn't linked.
       too_many_attachments: The linked transaction has no room for more attachments, so the receipt stays on this purchase only.
+      ai_unavailable: None of the AI models set up could read this receipt.
+      currency_mismatch: The receipt is in a different currency than the account, so it wasn't matched to a bank transaction.
+      duplicate_receipt: Another receipt on this account already records this payment.
+      invalid_nip: The tax ID read from the receipt isn't valid.
+      items_total_mismatch: The receipt items don't add up to the total.
+      old_date: The date read from the receipt is more than two years ago.
+      possible_duplicates: Several bank transactions could be this payment.
+      split_after_booking: The bank hasn't booked this payment yet. Split it by category once it's booked.
+      vat_total_mismatch: The VAT summary doesn't add up to the total.
     receipt:
       title: Receipt
       open: Open %{name}

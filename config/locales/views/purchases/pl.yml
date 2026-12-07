@@ -69,6 +69,15 @@ pl:
       duplicate: To zamówienie zostało już dodane z innego maila.
       already_linked: Jego transakcja należy już do innego zakupu, więc ten nie został powiązany.
       too_many_attachments: Powiązana transakcja nie ma miejsca na więcej załączników, więc paragon jest tylko przy tym zakupie.
+      ai_unavailable: Żaden ze skonfigurowanych modeli AI nie odczytał tego paragonu.
+      currency_mismatch: Paragon jest w innej walucie niż konto, więc nie dopasowano go do transakcji bankowej.
+      duplicate_receipt: Inny paragon na tym koncie już zapisuje tę płatność.
+      invalid_nip: NIP odczytany z paragonu jest nieprawidłowy.
+      items_total_mismatch: Pozycje paragonu nie sumują się do kwoty.
+      old_date: Data odczytana z paragonu jest sprzed ponad dwóch lat.
+      possible_duplicates: Ta płatność może być jedną z kilku transakcji bankowych.
+      split_after_booking: Bank nie zaksięgował jeszcze tej płatności. Podziel ją na kategorie po zaksięgowaniu.
+      vat_total_mismatch: Podsumowanie VAT nie sumuje się do kwoty.
     receipt:
       title: Paragon
       open: Otwórz %{name}
