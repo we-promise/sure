@@ -42,7 +42,7 @@ class TradesTest < ApplicationSystemTestCase
       const data = new DataTransfer()
       data.setData("text/plain", "0.123456789012345678")
       input.focus()
-      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
     JS
 
     assert_equal "0.123456789012345678", qty.value
