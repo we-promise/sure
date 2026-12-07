@@ -55,7 +55,7 @@ class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
     def split_tool_rounds(message_ids)
       ids = message_ids.map { quote(_1) }.join(", ")
       calls = select_all(<<~SQL, "tool calls").to_a.group_by { _1["message_id"] }
-        SELECT tc.*, m.chat_id, m.content AS message_content, m.ai_model, m.created_at AS message_created_at
+        SELECT tc.*, m.chat_id, m.content AS message_content, m.status AS message_status, m.ai_model, m.created_at AS message_created_at
         FROM tool_calls tc JOIN messages m ON m.id = tc.message_id
         WHERE tc.message_id IN (#{ids})
         ORDER BY tc.created_at, tc.provider_call_id NULLS LAST, tc.id
@@ -82,7 +82,8 @@ class MoveChatHistoryToRubyLlm < ActiveRecord::Migration[8.1]
                          thought_signature: thought_signature(row["extra_content"]),
                          created_at: row["created_at"], updated_at: now }
         end
-        if first["message_content"].present?
+        # A failed or unfinished reply's text was cut short: its tools ran, and Retry answers again.
+        if first["message_content"].present? && first["message_status"] == "complete"
           new_messages << { id: SecureRandom.uuid, chat_id: first["chat_id"], type: "Message", role: "assistant",
                             status: "complete", content: first["message_content"], ai_model: first["ai_model"],
                             created_at: at + Rational(rows.size + 1, 1_000_000), updated_at: now }

@@ -40,10 +40,9 @@ export default class extends Controller {
   withdrawnTargetConnected(element) {
     if (!this.hasInputTarget) return;
 
-    const draft = this.inputTarget.value.trim();
-    this.inputTarget.value = [draft, element.textContent.trim()]
-      .filter(Boolean)
-      .join("\n\n");
+    const draft = this.inputTarget.value;
+    const text = element.textContent.trim();
+    this.inputTarget.value = draft.trim() ? `${draft}\n\n${text}` : text;
     element.remove();
     this.autoResize();
     this.inputTarget.focus();

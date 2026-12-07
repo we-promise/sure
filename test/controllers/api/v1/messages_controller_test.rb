@@ -95,6 +95,28 @@ class Api::V1::MessagesControllerTest < ActionDispatch::IntegrationTest
     assert_nil @chat.reload.reply_error
   end
 
+  test "retry needs a key that can write" do
+    @chat.update!(reply_error: "The reply failed. Send your message again.")
+    read_key = ApiKey.create!(user: @user, name: "Chat Read Key", scopes: [ "read" ], source: "web", display_key: "test_read_#{SecureRandom.hex(8)}")
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: api_headers(read_key)
+    end
+
+    assert_response :forbidden
+    assert_equal "The reply failed. Send your message again.", @chat.reload.reply_error
+  end
+
+  test "retry is refused while a reply is on its way" do
+    @chat.messages.create!(role: "user", content: "And my debts?")
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) do
+      post "/api/v1/chats/#{@chat.id}/messages/retry", headers: api_headers(@write_key)
+    end
+
+    assert_response :unprocessable_entity
+  end
+
   test "retry is refused on an answered chat" do
     assert_no_enqueued_jobs(only: ChatResponseJob) do
       post "/api/v1/chats/#{@chat.id}/messages/retry", headers: api_headers(@write_key)

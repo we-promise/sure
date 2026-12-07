@@ -64,6 +64,9 @@ module Ai::Transport::RubyLlmAdapter
       @ruby_llm_contexts ||= {}
       @ruby_llm_contexts[timeout] ||= RubyLLM.context do |config|
         config.request_timeout = timeout
+        # RubyLLM resumes a persisted chat's run elsewhere once it goes this long without progress,
+        # so it outlasts a request waiting the whole timeout for its first byte, plus a claim's lease.
+        config.max_run_time = [ config.max_run_time, timeout + 60 ].max
         config.max_retries = 0
         config.http_proxy = Ai::Transport::Http.proxy_or_warn(ruby_llm_api_base)
         config.ssl = Ai::Transport::Http.faraday_ssl_options
@@ -157,9 +160,15 @@ module Ai::Transport::RubyLlmAdapter
     # An external assistant keeps the chat in a session of its own and brings its own tools. Once it
     # has answered in this chat it's sent only what came after its last answer, since its session
     # holds the rest; until then (a chat that moved to it) it gets the chat so far. Either way
-    # without Sure's tool calls and results, so no result is sent without its call.
+    # without Sure's tool calls and results, so no result is sent without its call; text written
+    # beside the calls stays.
     def for_external_session(llm)
-      llm.messages.reject! { _1.role == :tool || _1.tool_call? }
+      llm.messages = llm.messages.filter_map do |message|
+        next if message.role == :tool
+        next message unless message.tool_call?
+
+        { role: :assistant, content: message.content, model: message.model, provider: message.provider } if message.content.present?
+      end
       provider = chat_provider.to_s
       last_answer = llm.messages.rindex do |message|
         message.role == :assistant && message.content.present? && message.provider.to_s == provider

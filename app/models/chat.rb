@@ -49,11 +49,13 @@ class Chat < ApplicationRecord
   # stopped, with Retry. It says so now, under the lock a new message takes, so a turn that lets
   # go of the chat later never writes over a message sent after it. Messages queued for the turn
   # are taken back first, so it doesn't answer them; returns their texts, oldest first, for the
-  # person to send again.
+  # person to send again. The lock lets RubyLLM add a message to the chat (a foreign key's KEY
+  # SHARE) while it holds a queued row this waits for, which FOR UPDATE would deadlock.
   def stop!
-    withdrawn = with_lock do
+    withdrawn = with_lock("FOR NO KEY UPDATE") do
+      waiting = running? || unanswered?
       texts = queued_messages.select(&:withdraw).map(&:content)
-      update!(reply_error: I18n.t("chat.errors.stopped")) if running? || unanswered?
+      update!(reply_error: I18n.t("chat.errors.stopped")) if waiting
       cancel
       texts
     end
@@ -64,9 +66,9 @@ class Chat < ApplicationRecord
   # Answers again after a failed or timed-out turn, finishing it rather than starting over: tools
   # that ran keep their results, and an answer the deadline cut short is written again in full. A
   # cancel left over from the deadline would stop it at once. Returns false, doing nothing, when
-  # no reply failed or waits.
+  # no reply failed.
   def retry!
-    return false unless reply_error.present? || awaiting_reply?
+    return false if reply_error.blank?
 
     transaction do
       stopped_answer&.destroy!
@@ -107,9 +109,13 @@ class Chat < ApplicationRecord
     ids = answers.select { _1.role == "assistant" }.map(&:id)
     return {} if ids.empty?
 
-    answered_at = messages.visible.where(role: "assistant").pluck(:created_at, :id)
-    calls = RubyLLM::ActiveRecord::ToolCall.where(message: messages.where(role: "assistant")).includes(:message, :result).order(:created_at)
-    calls.group_by { |call| answered_at.find { |at, _| at > call.message.created_at }&.last }.slice(*ids)
+    replies = messages.where(role: "assistant").pluck(:id, Arel.sql("COALESCE(content, '') <> ''"))
+    calls = RubyLLM::ActiveRecord::ToolCall.where(message_id: replies.map(&:first)).includes(:result).order(:created_at, :id).group_by(&:message_id)
+    since_answer = []
+    replies.each_with_object({}) do |(id, answer), by_answer|
+      by_answer[id], since_answer = since_answer, [] if answer
+      since_answer.concat(calls.fetch(id, []))
+    end.slice(*ids)
   end
 
   # The id its tools' AI requests carry (Ai::CallContext.job).
