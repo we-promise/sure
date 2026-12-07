@@ -255,6 +255,20 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_select "form[action='#{reprocess_purchase_path(@awaiting)}']", count: 0
   end
 
+  test "a member who can only see a failed purchase gets no read-again button" do
+    @matched.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nOrder"), filename: "order.eml", content_type: "message/rfc822")
+    @matched.update!(status: :failed)
+    member = users(:family_member)
+    member.update!(preferences: member.preferences.merge("preview_features_enabled" => true))
+    accounts(:depository).account_shares.find_by(user: member).update!(permission: "read_only")
+    sign_in member
+
+    get purchase_url(@matched)
+
+    assert_response :success
+    assert_select "form[action='#{reprocess_purchase_path(@matched)}']", count: 0
+  end
+
   test "the original email downloads as an attachment, never inline" do
     @awaiting.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\n<script>x</script>"), filename: "order.eml", content_type: "message/rfc822")
 
