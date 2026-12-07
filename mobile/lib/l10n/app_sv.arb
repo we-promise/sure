@@ -422,7 +422,7 @@
   "receiptScannerFailed": "Det gick inte att öppna skannern: {message}",
   "receiptGalleryFailed": "Det gick inte att öppna dina foton: {message}",
   "receiptUploadFailed": "Det gick inte att ladda upp kvittot: {message}",
-  "receiptUploadTimedOut": "Uppladdningen tar för lång tid. Den kan fortfarande bli klar, så titta på kontot om en stund. Det är säkert att försöka igen: samma kvitto läggs inte till två gånger.",
+  "receiptUploadTimedOut": "Uppladdningen tar för lång tid och kan fortfarande bli klar. Det är säkert att försöka igen nu med samma foton: kvittot läggs inte till två gånger. Om du lämnar den här skärmen, titta på kontot innan du laddar upp kvittot igen.",
   "receiptRemovePhoto": "Ta bort foto",
   "addTransactionOption": "Transaktion",
   "receiptProcessing": "Kvittot bearbetas…",

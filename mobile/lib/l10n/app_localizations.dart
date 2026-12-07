@@ -2612,10 +2612,10 @@ abstract class AppLocalizations {
   /// **'Couldn\'t upload the receipt: {message}'**
   String receiptUploadFailed(String message);
 
-  /// Shown when a receipt upload gets no answer in time. The server deduplicates retries of the same photos.
+  /// Shown when a receipt upload gets no answer in time. The server deduplicates retries from the same capture screen only: reopening it starts a new upload.
   ///
   /// In en, this message translates to:
-  /// **'The upload is taking too long. It may still finish, so check the account in a moment. Trying again is safe: the same receipt won\'t be added twice.'**
+  /// **'The upload is taking too long and may still finish. Trying again now with the same photos is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.'**
   String get receiptUploadTimedOut;
 
   /// Tooltip of the button that removes a selected receipt photo.

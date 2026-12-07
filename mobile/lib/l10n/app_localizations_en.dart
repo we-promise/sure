@@ -1441,7 +1441,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiptUploadTimedOut =>
-      'The upload is taking too long. It may still finish, so check the account in a moment. Trying again is safe: the same receipt won\'t be added twice.';
+      'The upload is taking too long and may still finish. Trying again now with the same photos is safe: the receipt won\'t be added twice. If you leave this screen, check the account before uploading the receipt again.';
 
   @override
   String get receiptRemovePhoto => 'Remove photo';

@@ -308,7 +308,8 @@ void main() {
     expect(transactions.staleAccounts, isEmpty);
   });
 
-  testWidgets('a timed-out upload says a retry is safe', (tester) async {
+  testWidgets('a timed-out upload says a retry from this screen is safe',
+      (tester) async {
     SharedPreferences.setMockInitialValues({});
     await pump(tester,
         respond: (_) => Completer<http.Response>().future,
@@ -320,7 +321,11 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
 
-    expect(find.textContaining('Trying again is safe'), findsOneWidget);
+    expect(
+        find.textContaining(
+            'Trying again now with the same photos is safe'),
+        findsOneWidget);
+    expect(find.textContaining('If you leave this screen'), findsOneWidget);
     expect(find.textContaining('TimeoutException'), findsNothing);
     expect(uploadButton(tester).onPressed, isNotNull);
   });
