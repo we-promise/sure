@@ -57,6 +57,7 @@ pl:
       update:
         saved: Zapisano ustawienia skrzynki zamówień.
         incomplete: Uzupełnij serwer, adres, hasło i zaufany serwer poczty przed włączeniem skrzynki.
+        username_needs_domain: "Gdy ustawione są sklepy do automatycznego przekazywania, adres skrzynki musi być pełnym adresem, np. orders@example.com: z niego powstają adresy przekazywania. Nic nie zapisano."
       test_connection:
         success:
           one: "Połączono. W folderze jest %{count} mail. Serwery poczty z ostatniego maila: %{hosts}."

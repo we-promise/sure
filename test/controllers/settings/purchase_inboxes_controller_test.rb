@@ -98,6 +98,23 @@ class Settings::PurchaseInboxesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "mx.google.com", Setting.purchase_inbox_authserv_id
   end
 
+  test "automatic forwarding needs a login with a domain, since the plus address is built from it" do
+    patch settings_purchase_inbox_url, params: { setting: { host: "imap.example.com", username: "orders", shop_domains: "amazon.com" } }
+
+    assert_redirected_to settings_purchase_inbox_url
+    assert_equal I18n.t("settings.purchase_inboxes.update.username_needs_domain"), flash[:alert]
+    assert_nil Setting.purchase_inbox_username
+    assert_nil Setting.purchase_inbox_host
+
+    Setting.purchase_inbox_username = "orders"
+    patch settings_purchase_inbox_url, params: { setting: { shop_domains: "amazon.com" } }
+    assert_equal I18n.t("settings.purchase_inboxes.update.username_needs_domain"), flash[:alert]
+
+    patch settings_purchase_inbox_url, params: { setting: { username: "orders", shop_domains: "" } }
+    assert_equal I18n.t("settings.purchase_inboxes.update.saved"), flash[:notice]
+    assert_equal "orders", Setting.purchase_inbox_username
+  end
+
   test "can't be enabled without a trusted authentication host while authentication is required" do
     patch settings_purchase_inbox_url, params: { setting: {
       host: "imap.example.com", username: "orders@example.com", password: "x", authserv_id: "", require_sender_auth: "1", enabled: "1"

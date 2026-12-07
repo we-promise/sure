@@ -17,6 +17,10 @@ class Settings::PurchaseInboxesController < ApplicationController
   end
 
   def update
+    if tag_address_missing_domain?
+      return redirect_to settings_purchase_inbox_path, alert: t(".username_needs_domain")
+    end
+
     save_connection_settings
     enable = setting_params.key?(:enabled) ? setting_params[:enabled] == "1" : Setting.purchase_inbox_enabled
     # Checked on every save, so clearing a required field doesn't leave a mailbox that looks on
@@ -62,6 +66,16 @@ class Settings::PurchaseInboxesController < ApplicationController
       if values.key?(:shop_domains)
         Setting.purchase_inbox_shop_domains = values[:shop_domains].to_s.split(/[\s,]+/).map(&:downcase).compact_blank.uniq
       end
+    end
+
+    # Automatic forwarding finds the user by the plus tag on the mailbox's own address, which is
+    # built from the login, so a login without a domain would leave every tagged email unmatched.
+    def tag_address_missing_domain?
+      values = setting_params
+      username = values.key?(:username) ? values[:username].to_s.strip : Setting.purchase_inbox_username.to_s
+      shop_domains = values.key?(:shop_domains) ? values[:shop_domains].to_s.split(/[\s,]+/) : Array(Setting.purchase_inbox_shop_domains)
+
+      username.present? && shop_domains.compact_blank.any? && username.split("@", 2).second.blank?
     end
 
     def manageable_users

@@ -57,6 +57,7 @@ en:
       update:
         saved: Order mailbox settings saved.
         incomplete: Fill in the server, address, password and trusted mail server before turning the mailbox on.
+        username_needs_domain: "With shops for automatic forwarding set, the mailbox address must be a full address, e.g. orders@example.com: the forwarding addresses are built from it. Nothing was saved."
       test_connection:
         success:
           one: "Connected. %{count} email in the folder. Mail servers on the latest email: %{hosts}."
