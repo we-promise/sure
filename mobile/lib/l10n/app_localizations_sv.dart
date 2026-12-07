@@ -1411,67 +1411,67 @@ class AppLocalizationsSv extends AppLocalizations {
       'Det gick inte att kontrollera om transaktionen är uppdelad. Försök igen.';
 
   @override
-  String get receiptScanTitle => 'Scan receipt';
+  String get receiptScanTitle => 'Skanna kvitto';
 
   @override
-  String get receiptTakePhoto => 'Take photo';
+  String get receiptTakePhoto => 'Ta foto';
 
   @override
-  String get receiptChooseFromGallery => 'Choose from gallery';
+  String get receiptChooseFromGallery => 'Välj från galleriet';
 
   @override
   String receiptMaxPhotos(int count) {
-    return 'Up to $count photos of one receipt. The first one is read; the others are attached to the transaction.';
+    return 'Upp till $count foton av ett kvitto. Det första läses av, de andra bifogas transaktionen.';
   }
 
   @override
-  String get receiptAccountLabel => 'Paid from';
+  String get receiptAccountLabel => 'Betalt från';
 
   @override
   String get receiptNoAccounts =>
-      'There are no accounts to add this receipt to yet.';
+      'Det finns inga konton att lägga till kvittot på än.';
 
   @override
-  String get receiptUpload => 'Upload receipt';
+  String get receiptUpload => 'Ladda upp kvitto';
 
   @override
   String get receiptUploaded =>
-      'Receipt uploaded. Its transaction will be filled in shortly.';
+      'Kvittot har laddats upp. Transaktionen fylls i inom kort.';
 
   @override
   String receiptScannerFailed(String message) {
-    return 'Couldn\'t open the scanner: $message';
+    return 'Det gick inte att öppna skannern: $message';
   }
 
   @override
   String receiptGalleryFailed(String message) {
-    return 'Couldn\'t open your photos: $message';
+    return 'Det gick inte att öppna dina foton: $message';
   }
 
   @override
   String receiptUploadFailed(String message) {
-    return 'Couldn\'t upload the receipt: $message';
+    return 'Det gick inte att ladda upp kvittot: $message';
   }
 
   @override
   String get receiptUploadTimedOut =>
-      'The upload is taking too long. It may still finish, so check the account in a moment. Trying again is safe: the same receipt won\'t be added twice.';
+      'Uppladdningen tar för lång tid. Den kan fortfarande bli klar, så titta på kontot om en stund. Det är säkert att försöka igen: samma kvitto läggs inte till två gånger.';
 
   @override
-  String get receiptRemovePhoto => 'Remove photo';
+  String get receiptRemovePhoto => 'Ta bort foto';
 
   @override
-  String get addTransactionOption => 'Transaction';
+  String get addTransactionOption => 'Transaktion';
 
   @override
-  String get receiptProcessing => 'Processing receipt…';
+  String get receiptProcessing => 'Kvittot bearbetas…';
 
   @override
-  String get receiptNeedsReview => 'Needs review';
+  String get receiptNeedsReview => 'Behöver granskas';
 
   @override
-  String get receiptFailed => 'Couldn\'t read the receipt';
+  String get receiptFailed => 'Det gick inte att läsa kvittot';
 
   @override
-  String get receiptSectionTitle => 'Receipt';
+  String get receiptSectionTitle => 'Kvitto';
 }
