@@ -122,6 +122,10 @@ Render expects each button target branch to have a `render.yaml` at the reposito
 
 [![Deploy Sure on Weeny Cloud](https://weeny.cloud/deploy-on-weeny-cloud.svg)](https://weeny.cloud/deploy/sure)
 
+## Related finance tools
+
+- [ECB FX Rates Frankfurter MCP](https://mcpstamp.com/free-servers/ecb-fx-rates-frankfurter-mcp/) - Free zero-key MCP server for European Central Bank daily and historical foreign exchange rates.
+
 ## License and Trademarks
 
 Maybe and Sure are both distributed under
