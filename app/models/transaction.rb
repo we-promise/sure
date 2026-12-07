@@ -619,11 +619,16 @@ class Transaction < ApplicationRecord
     category.touch(:last_used_at) if saved_change_to_category_id? && category.present?
   end
 
-  # Deletes an attached file. A receipt's file is also its scan's, which lets go of it first, so
-  # the file itself is deleted.
+  # Deletes an attached file. A receipt's file is also its scan's, which lets go of it in the
+  # same database transaction, so the file itself can be deleted and a failure leaves the scan
+  # its file. The stored file is deleted last, as ActiveStorage::Attachment#purge does.
   def purge_attachment(attachment)
-    receipt_scan&.file_attachment&.then { _1.delete if _1.blob_id == attachment.blob_id }
-    attachment.purge
+    self.class.transaction do
+      receipt_scan&.file_attachment&.then { _1.delete if _1.blob_id == attachment.blob_id }
+      attachment.delete
+      touch if persisted?
+    end
+    attachment.blob&.purge
   end
 
   def from_receipt?

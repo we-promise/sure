@@ -3,6 +3,21 @@ require "test_helper"
 class TransactionTest < ActiveSupport::TestCase
   include EntriesTestHelper
 
+  test "a receipt's file stays with its scan when deleting it from the transaction fails" do
+    transaction = create_transaction(name: "Shop").transaction
+    transaction.attachments.attach(io: StringIO.new("receipt"), filename: "receipt.pdf", content_type: "application/pdf")
+    attachment = transaction.attachments.first
+    account = transaction.entry.account
+    scan = ReceiptScan.create!(family: account.family, user: users(:family_admin), account: account, status: :completed, linked_transaction: transaction)
+    scan.file.attach(attachment.blob)
+    attachment.stubs(:delete).raises(ActiveRecord::StatementInvalid, "connection lost")
+
+    assert_raises(ActiveRecord::StatementInvalid) { transaction.reload.purge_attachment(attachment) }
+
+    assert scan.reload.file.attached?
+    assert ActiveStorage::Blob.exists?(attachment.blob_id)
+  end
+
   test "a category the user sets back after a rule's stays the user's" do
     food = categories(:food_and_drink)
     other = families(:dylan_family).categories.create!(name: "Household", color: "#000000")
