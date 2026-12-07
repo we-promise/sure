@@ -222,9 +222,10 @@ module Ai::Transport::RubyLlmAdapter
       llm.messages.reject! { dropped.include?(_1) }
     end
 
+    # A reply a Stop or failure cut short isn't the turn's answer.
     def finished_turn?(turn)
       last = turn.last
-      last.role == :assistant && !last.tool_call? && last.content.present?
+      last.role == :assistant && !last.tool_call? && last.content.present? && !last.finish_reason.to_s.in?(%w[cancelled error])
     end
 
     def ran_tools?(turn) = turn.any? { _1.role == :tool }
