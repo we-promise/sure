@@ -152,19 +152,22 @@ class Purchase < ApplicationRecord
   end
 
   # Re-checks the stored AI read against the current total rules, without calling the AI again.
-  # Clears an items_mismatch the rules now accept; returns whether it did.
+  # Clears an items_mismatch the rules now accept; returns whether it did. Under the purchase's
+  # lock, so a read or flag saved meanwhile isn't overwritten.
   def revalidate_items_total!
-    raw = ai_metadata["raw_output"]
-    return false unless raw.is_a?(Hash) && review_reasons.any? { _1["reason"] == "items_mismatch" }
+    with_lock do
+      raw = ai_metadata["raw_output"]
+      next false unless raw.is_a?(Hash) && review_reasons.any? { _1["reason"] == "items_mismatch" }
 
-    problems = Purchase::Validator.new(Purchase::Validator.extraction_from(raw), family:).problems
-    return false if problems.any? { _1["reason"] == "items_mismatch" }
+      problems = Purchase::Validator.new(Purchase::Validator.extraction_from(raw), family:).problems
+      next false if problems.any? { _1["reason"] == "items_mismatch" }
 
-    update!(
-      review_reasons: review_reasons.reject { _1["reason"] == "items_mismatch" },
-      ai_metadata: ai_metadata.merge("validation" => Array(ai_metadata["validation"]).reject { _1["reason"] == "items_mismatch" })
-    )
-    true
+      update!(
+        review_reasons: review_reasons.reject { _1["reason"] == "items_mismatch" },
+        ai_metadata: ai_metadata.merge("validation" => Array(ai_metadata["validation"]).reject { _1["reason"] == "items_mismatch" })
+      )
+      true
+    end
   end
 
   # The shop's domain for its logo, unless it is the domain the user forwards from: a manual
