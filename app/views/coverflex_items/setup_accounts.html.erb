@@ -7,5 +7,8 @@
       account_type_options: @account_type_options,
       displayable_account_type_options: @displayable_account_type_options,
       subtype_options: @subtype_options,
-      defaults: coverflex_account_setup_defaults(@coverflex_accounts)
+      defaults: coverflex_account_setup_defaults(@coverflex_accounts),
+      empty_state_description: t(
+        @coverflex_item.accounts.exists? ? "coverflex_items.setup_accounts.all_accounts_linked" : "coverflex_items.setup_accounts.no_wallet_found"
+      )
     ) %>

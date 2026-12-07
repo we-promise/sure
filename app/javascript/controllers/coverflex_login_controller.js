@@ -1,6 +1,12 @@
 import { Controller } from "@hotwired/stimulus";
 
 export default class extends Controller {
+  captureSubmittedPassword(event) {
+    if (this.element.form === event.target) {
+      this.submittedPassword = this.element.value;
+    }
+  }
+
   preservePassword(event) {
     const stream = event.target;
     const panel = document.getElementById(stream.target);
@@ -13,9 +19,11 @@ export default class extends Controller {
           'input[data-coverflex-login-otp-required="true"]',
         ) || [],
       ).find((field) => field.dataset.coverflexLoginForm === form);
-    if (!findField(stream.templateElement?.content)) return;
+    const challengeField = findField(stream.templateElement?.content);
+    const password = this.submittedPassword;
+    this.submittedPassword = null;
+    if (!challengeField || password == null) return;
 
-    const password = this.element.value;
     const render = event.detail.render;
     event.detail.render = async (streamElement) => {
       await render(streamElement);

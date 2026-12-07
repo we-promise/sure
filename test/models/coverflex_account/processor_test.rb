@@ -31,6 +31,18 @@ class CoverflexAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("123.45"), @account.reload.balance
   end
 
+  test "updates a same-day anchor currency when linking a wallet with a different currency" do
+    @account.update!(currency: "USD")
+    @account.set_current_balance(80, schedule_sync: false)
+    @provider_account.stubs(:current_account).returns(@account)
+
+    CoverflexAccount::Processor.new(@provider_account).process
+
+    anchor = @account.valuations.current_anchor.sole.entry
+    assert_equal BigDecimal("123.45"), anchor.amount
+    assert_equal "EUR", anchor.currency
+  end
+
   test "reports a failure to create the balance anchor" do
     @provider_account.stubs(:current_account).returns(@account)
     @account.stubs(:set_current_balance).returns(Account::CurrentBalanceManager::Result.new(success?: false, error: "anchor failed"))

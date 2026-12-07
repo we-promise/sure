@@ -4,7 +4,7 @@ en:
     history:
       code_sent: Enter the additional Coverflex SMS code to authorize older history.
       sync_started: The older-history sync has been scheduled. If Coverflex asks for verification again, return here to enter the SMS code.
-      invalid_code: The history code is invalid or expired. Try again, or request a new code.
+      invalid_code: The history code was rejected or expired. Request a new code below and try again.
       connection_failed: Could not authorize older history. Check the Coverflex connection or wait before requesting another code.
       sync_in_progress: Wait for the current sync to finish before authorizing older history.
     create:
@@ -46,7 +46,10 @@ en:
       no_name_placeholder: "(No name)"
       configure_name_in_coverflex: Configure a name for this wallet in Coverflex.
       unexpected_error: Could not load the Coverflex meal wallet. Try again later.
+    errors:
+      unexpected_error: An unexpected Coverflex error occurred. Try again later.
     setup_required:
+      title: Coverflex connection required
       heading: Coverflex setup required
       description: Connect Coverflex in Provider Settings before linking a meal wallet.
       setup_steps: Setup steps
@@ -77,6 +80,7 @@ en:
       creating_accounts: Creating account...
       no_accounts_to_setup: No wallets to set up
       all_accounts_linked: The Coverflex meal wallet is already set up.
+      no_wallet_found: No Coverflex meal wallet was found.
       api_error: "Coverflex API error: %{message}"
     subtype_select:
       placeholder:
@@ -92,6 +96,50 @@ en:
       creation_failed_count: "Could not create %{count} account(s)."
       partial_success: "Created %{created_count} account(s); %{failed_count} failed."
       partial_skipped: "Created %{created_count} account(s); %{skipped_count} were skipped."
+    destroy:
+      success: Coverflex connection removed.
+    link_accounts:
+      all_already_linked:
+        one: "The selected wallet (%{names}) is already linked."
+        other: "All %{count} selected wallets are already linked: %{names}"
+      api_error: "Coverflex API error: %{message}"
+      invalid_account_names:
+        one: Cannot link a wallet with a blank name.
+        other: "Cannot link %{count} wallets with blank names."
+      invalid_account_type: Unsupported Coverflex account type.
+      link_failed: Failed to link the selected Coverflex wallet.
+      no_accounts_selected: Select a Coverflex meal wallet first.
+      no_api_token: Connect your Coverflex account in Provider Settings first.
+      partial_invalid: "Linked %{created_count} wallet(s); %{already_linked_count} were already linked and %{invalid_count} had invalid names."
+      partial_success: "Linked %{created_count} wallet(s). %{already_linked_count} were already linked: %{already_linked_names}"
+      select_connection: Choose a Coverflex connection before linking a wallet.
+      success:
+        one: Successfully linked %{count} Coverflex wallet.
+        other: "Successfully linked %{count} Coverflex wallets."
+    link_existing_account:
+      account_already_linked: This account is already linked to a provider.
+      api_error: "Coverflex API error: %{message}"
+      invalid_account_name: The Coverflex wallet has no name.
+      missing_parameters: Select both an account and a Coverflex wallet.
+      no_account_specified: No account specified.
+      no_api_token: Connect your Coverflex account in Provider Settings first.
+      provider_account_already_linked: This Coverflex wallet is already linked to an account.
+      provider_account_not_found: The selected Coverflex wallet could not be found.
+      select_connection: Choose a Coverflex connection before linking a wallet.
+      success: "Linked %{account_name} to Coverflex."
+    coverflex_item:
+      delete: Delete connection
+      deletion_in_progress: deletion in progress...
+      error: Error
+      no_accounts_description: This connection has no linked meal wallets yet.
+      no_accounts_title: No meal wallets
+      setup_action: Set up wallet
+      setup_description: "%{linked} of %{total} wallets linked. Choose account types for newly imported Coverflex wallets."
+      setup_needed: New wallets ready to set up
+      status: "Synced %{timestamp} ago"
+      status_never: Never synced
+      status_with_summary: "Last synced %{timestamp} ago • %{summary}"
+      syncing: Syncing...
     api_error:
       title: Coverflex connection error
       unable_to_connect: Unable to connect to Coverflex

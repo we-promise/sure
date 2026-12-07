@@ -9,7 +9,8 @@ const source = (await readFile(new URL("../../app/javascript/controllers/coverfl
 
 function setup({ challenge = true, contains = true, action = "replace", form = "new", challengeForm = form } = {}) {
   const replacement = { value: "", dataset: { coverflexLoginForm: challengeForm } };
-  const original = { value: "private-password", dataset: { coverflexLoginForm: form } };
+  const formElement = {};
+  const original = { value: "private-password", dataset: { coverflexLoginForm: form }, form: formElement };
   let rendered = false;
   const oldPanel = { contains: (element) => contains && element === original };
   const newPanel = { querySelectorAll: () => [replacement] };
@@ -27,11 +28,14 @@ function setup({ challenge = true, contains = true, action = "replace", form = "
   };
   const render = async () => { rendered = true; };
   const event = { target: stream, detail: { render } };
-  return { instance, event, render, replacement };
+  const submitEvent = { target: formElement };
+  return { instance, event, render, replacement, original, submitEvent };
 }
 
 test("keeps the password only in the replacement form when an SMS code is required", async () => {
-  const { instance, event, replacement } = setup();
+  const { instance, event, replacement, original, submitEvent } = setup();
+  instance.captureSubmittedPassword(submitEvent);
+  original.value = "edited-after-submit";
   instance.preservePassword(event);
   await event.detail.render(event.target);
   assert.equal(replacement.value, "private-password");
@@ -39,7 +43,8 @@ test("keeps the password only in the replacement form when an SMS code is requir
 
 test("does not preserve the password for unrelated or non-OTP updates", () => {
   for (const options of [{ challenge: false }, { contains: false }, { action: "update" }, { form: "first", challengeForm: "second" }]) {
-    const { instance, event, render, replacement } = setup(options);
+    const { instance, event, render, replacement, submitEvent } = setup(options);
+    instance.captureSubmittedPassword(submitEvent);
     instance.preservePassword(event);
     assert.equal(event.detail.render, render);
     assert.equal(replacement.value, "");
@@ -47,7 +52,8 @@ test("does not preserve the password for unrelated or non-OTP updates", () => {
 });
 
 test("keeps a reconnect password only for the challenged connection", async () => {
-  const { instance, event, replacement } = setup({ form: "connection-2" });
+  const { instance, event, replacement, submitEvent } = setup({ form: "connection-2" });
+  instance.captureSubmittedPassword(submitEvent);
   instance.preservePassword(event);
   await event.detail.render(event.target);
   assert.equal(replacement.value, "private-password");

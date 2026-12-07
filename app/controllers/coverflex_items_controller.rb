@@ -144,7 +144,10 @@ class CoverflexItemsController < ProviderItemsController
     def authenticate(attributes, fallback_email: nil, stored_session_blob: nil)
       email = attributes[:email].presence || fallback_email
       password = attributes[:password].to_s
-      return render_provider_panel("coverflex", alert: t("coverflex_items.create.credentials_required")) if email.blank? || password.blank?
+      if email.blank? || password.blank?
+        render_provider_panel("coverflex", alert: t("coverflex_items.create.credentials_required"))
+        return nil
+      end
 
       email_digest = Digest::SHA256.hexdigest(email.strip.downcase)
       challenge = session[:coverflex_login_challenge]

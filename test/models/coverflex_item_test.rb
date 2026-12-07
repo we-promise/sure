@@ -49,11 +49,30 @@ class CoverflexItemTest < ActiveSupport::TestCase
     item.stubs(:coverflex_provider).returns(provider)
     provider.expects(:history_verification_pending?).returns(false)
     provider.expects(:refresh_session!).returns(rotated)
-    provider.expects(:request_history_authorization!).raises(Provider::Coverflex::Error)
+    provider.expects(:request_history_authorization!).raises(Provider::Coverflex::TransientError)
     provider.expects(:session_blob).returns(rotated)
 
-    assert_raises(Provider::Coverflex::Error) { item.request_history_authorization! }
+    assert_raises(Provider::Coverflex::TransientError) { item.request_history_authorization! }
 
     assert_equal rotated, item.reload.session_blob
+  end
+
+  test "persists a cleared history challenge after rejecting an OTP" do
+    item = CoverflexItem.create!(
+      family: families(:empty), name: "Coverflex", email: "person@example.com",
+      session_blob: {
+        token: "access",
+        history_challenge: { action: "movement_history", operation_id: "operation-1", expires_at: 10.minutes.from_now.to_i }
+      }.to_json
+    )
+    cleared = { token: "access" }.to_json
+    provider = mock("coverflex")
+    item.stubs(:coverflex_provider).returns(provider)
+    provider.expects(:verify_history_otp!).with(otp: "wrong-code").raises(Provider::Coverflex::HistoryVerificationError)
+    provider.expects(:session_blob).returns(cleared)
+
+    assert_raises(Provider::Coverflex::HistoryVerificationError) { item.verify_history_otp!("wrong-code") }
+
+    assert_equal cleared, item.reload.session_blob
   end
 end
