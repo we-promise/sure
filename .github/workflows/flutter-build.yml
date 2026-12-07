@@ -130,7 +130,7 @@ jobs:
         run: |
           if [ "${{ steps.check_secrets.outputs.has_keystore }}" == "true" ]; then
             echo "Building signed release APK..."
-            flutter build apk --release --build-name="$SURE_BUILD_NAME" --build-number="$SURE_BUILD_NUMBER"
+            flutter build apk --release --obfuscate --split-debug-info=build/symbols --build-name="$SURE_BUILD_NAME" --build-number="$SURE_BUILD_NUMBER"
           else
             echo "Building debug-signed APK..."
             flutter build apk --debug --build-name="$SURE_BUILD_NAME" --build-number="$SURE_BUILD_NUMBER"
@@ -149,7 +149,7 @@ jobs:
       - name: Build App Bundle (Release)
         if: steps.check_secrets.outputs.has_keystore == 'true'
         working-directory: mobile
-        run: flutter build appbundle --release --build-name="$SURE_BUILD_NAME" --build-number="$SURE_BUILD_NUMBER"
+        run: flutter build appbundle --release --obfuscate --split-debug-info=build/symbols --build-name="$SURE_BUILD_NAME" --build-number="$SURE_BUILD_NUMBER"
 
       - name: Upload AAB artifact
         if: steps.check_secrets.outputs.has_keystore == 'true'
@@ -158,6 +158,19 @@ jobs:
           name: app-release-aab
           path: mobile/build/app/outputs/bundle/release/app-release.aab
           retention-days: 30
+
+      - name: Upload Android debug symbols
+        if: steps.check_secrets.outputs.has_keystore == 'true'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          # Dart obfuscation symbols (flutter symbolize) + R8 mapping (Sentry /
+          # Play Console deobfuscation). Required to decode release crashes.
+          name: android-debug-symbols
+          path: |
+            mobile/build/symbols/**
+            mobile/build/app/outputs/mapping/release/mapping.txt
+          retention-days: 30
+          if-no-files-found: warn
 
   build-ios:
     name: Build iOS IPA
@@ -220,7 +233,7 @@ jobs:
       - name: Build iOS (No Code Signing)
         working-directory: mobile
         # Unsigned validation artifact, not a store upload; do not inherit the +0 placeholder.
-        run: flutter build ios --release --no-codesign --build-name="$SURE_BUILD_NAME" --build-number=1
+        run: flutter build ios --release --no-codesign --obfuscate --split-debug-info=build/symbols --build-name="$SURE_BUILD_NAME" --build-number=1
 
       - name: Create IPA archive info
         working-directory: mobile
@@ -238,3 +251,12 @@ jobs:
             mobile/build/ios/iphoneos/Runner.app
             mobile/build/ios-build-info.txt
           retention-days: 30
+
+      - name: Upload iOS debug symbols
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          # Dart obfuscation symbols (flutter symbolize). iOS has no R8 layer.
+          name: ios-debug-symbols
+          path: mobile/build/symbols/**
+          retention-days: 30
+          if-no-files-found: warn
