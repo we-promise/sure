@@ -29,7 +29,12 @@ function setup({ coarse = true, wide = false, scrollTop = 0, openDialog = false,
   const visits = [];
   const document = new FakeTarget();
   document.activeElement = activeElement;
-  document.querySelector = (selector) => (selector === "dialog[open]" && openDialog ? {} : null);
+  document.grabbed = false;
+  document.querySelector = (selector) => {
+    if (selector === "dialog[open]") return openDialog ? {} : null;
+    if (selector === '[aria-grabbed="true"]') return document.grabbed ? {} : null;
+    return null;
+  };
 
   const element = new FakeTarget();
   element.scrollTop = scrollTop;
@@ -313,6 +318,20 @@ test("a touch cancelled while refreshing does not allow a second visit", () => {
   pull(200);
   element.dispatch("touchend", { touches: [] });
   assert.equal(visits.length, 1);
+});
+
+test("a press-and-hold reorder dragged down from the top does not refresh", () => {
+  const { element, document, indicator, visits, touch } = setup();
+
+  element.dispatch("touchstart", touch(100, 100));
+  element.dispatch("touchmove", touch(100, 104));
+  // The sortable list's hold delay passes and it marks the item it drags.
+  document.grabbed = true;
+  element.dispatch("touchmove", touch(100, 300));
+  element.dispatch("touchend", { touches: [] });
+
+  assert.equal(visits.length, 0);
+  assert.equal(indicator.hidden, true);
 });
 
 test("disconnecting removes every listener", () => {

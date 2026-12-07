@@ -82,9 +82,11 @@ export default class extends Controller {
     const touch = event.touches[0];
     const dx = touch.clientX - this._startX;
     const dy = touch.clientY - this._startY;
-    // Scrolling down, a sideways swipe, or a page or inner scroller under the
-    // finger that is not at its top is not a pull.
+    // Scrolling down, a sideways swipe, a page or inner scroller under the
+    // finger that is not at its top, or a press-and-hold reorder that a
+    // sortable list has picked up is not a pull.
     if (
+      document.querySelector('[aria-grabbed="true"]') ||
       dy <= 0 ||
       Math.abs(dx) > dy ||
       this.element.scrollTop > 0 ||
