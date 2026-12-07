@@ -66,13 +66,35 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
     assert_not_includes evaluate["results"].first["flags"], "currency_mismatch"
   end
 
-  test "counts a failed extraction as wrong on every field" do
+  test "counts a failed extraction as wrong on every field, and as needing review" do
     stub_ai(:scan_receipt, raises: Ai::Error::InvalidOutput.new("boom"))
 
     report = evaluate
 
     assert_equal 0.0, report["accuracy"]["total"]
     assert report["results"].first["error"].present?
+    assert_equal 1.0, report["flag_rate"]
+  end
+
+  test "a receipt expected in no currency isn't flagged for a currency mismatch" do
+    write_pair("a", total: "50.00")
+    FileUtils.rm(@dir.join("b.jpg"))
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(total: 50.0, currency: "EUR", date: "2026-11-14"))
+
+    assert_not_includes evaluate["results"].first["flags"], "currency_mismatch"
+  end
+
+  test "a reading with a page left unread is flagged as an upload is" do
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
+    DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUMA 50.00", "" ])   # page 2 is a scan
+    DocumentFile::PageImages.stubs(:page_count).returns(2)
+    FileUtils.rm(@dir.glob("*"))
+    FileUtils.cp(file_fixture("receipts/receipt.pdf"), @dir.join("a.pdf"))
+    File.write(@dir.join("a.json"), { total: "50.00", currency: "USD" }.to_json)
+    ReceiptScan.stubs(:extraction_available?).returns(true)
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(total: 50.0, currency: "USD", date: "2026-11-14", line_items: []))
+
+    assert_equal [ "incomplete_reading" ], evaluate["results"].first["flags"]
   end
 
   test "a file that isn't a receipt is counted as wrong rather than stopping the run" do

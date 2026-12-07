@@ -31,7 +31,8 @@ class ReceiptScan::Evaluation
     report = {
       "count" => results.size,
       "accuracy" => FIELDS.index_with { |field| accuracy(results, field) },
-      "flag_rate" => ratio(results.count { _1["flags"].any? }, results.size),
+      # Receipts an upload would leave for the user: flagged, or not read at all.
+      "flag_rate" => ratio(results.count { _1["flags"].any? || _1["error"] }, results.size),
       "mean_latency_seconds" => results.empty? ? 0.0 : (results.sum { _1["latency_seconds"] } / results.size).round(2),
       "results" => results
     }
@@ -62,7 +63,7 @@ class ReceiptScan::Evaluation
         # The lane an upload's job reads in. Run from evals:receipts, outside a job.
         outcome = Ai::Sequencer.with_lane(:prompt) do
           reading.answer(Ai::Generations::ScanReceipt, category_names: family.categories.pluck(:name),
-                                                       accept: ->(value) { ReceiptScan::Processor.acceptable?(value, account: expected_account(expected)) })
+                                                       accept: ->(value) { ReceiptScan::Processor.acceptable?(value, account: expected_account(expected, value)) })
         end
       rescue Ai::Error::Base, DocumentFile::Error => e
         error = e
@@ -77,13 +78,20 @@ class ReceiptScan::Evaluation
       end
 
       extraction = ReceiptScan::Extraction.from_ai(outcome.value)
-      flags = ReceiptScan::Validator.new(extraction, account: expected_account(expected)).problems.map { _1["reason"] }
+      flags = ReceiptScan::Validator.new(extraction, account: expected_account(expected, outcome.value)).problems.map { _1["reason"] }
+      # As an upload flags it: no way of reading passed, and nothing else explains why.
+      flags << "incomplete_reading" if flags.empty? && outcome.passed? == false
       { "name" => name, "read_with" => outcome.way.to_s, "model" => outcome.model, "scores" => scores(extraction, expected),
         "flags" => flags, "latency_seconds" => latency }
     end
 
-    # The account an upload would have gone to, for the currency checks.
-    def expected_account(expected) = ExpectedAccount.new(expected["currency"].to_s.upcase.presence)
+    # The account an upload would have gone to, for the currency checks. A receipt expected in no
+    # particular currency is read as going to an account in the currency read (or the family's,
+    # when that is unknown), so it isn't flagged for a mismatch nobody expected.
+    def expected_account(expected, value)
+      read = ReceiptScan::Extraction.from_ai(value).currency
+      ExpectedAccount.new(expected["currency"].to_s.upcase.presence || (read if ReceiptScan.known_currency?(read)) || family.currency)
+    end
 
     def scores(extraction, expected)
       FIELDS.each_with_object({}) do |field, scores|

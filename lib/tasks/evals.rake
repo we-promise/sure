@@ -315,7 +315,7 @@ namespace :evals do
 
     puts "Receipts: #{report["count"]}"
     report["accuracy"].each { |field, value| puts format("  %-9s %5.1f%%", field, value * 100) }
-    puts format("Flagged for review: %.1f%%", report["flag_rate"] * 100)
+    puts format("Flagged for review or not read: %.1f%%", report["flag_rate"] * 100)
     puts "Mean latency: #{report["mean_latency_seconds"]}s"
   end
 
