@@ -44,20 +44,35 @@ class LazyChartControllerLoadingTest < ApplicationSystemTestCase
     assert_empty d3_preloads, "Expected no D3/chart/sankey-util modulepreloads on settings page, got: #{d3_preloads.inspect}"
   end
 
-  test "chart controllers load lazily, inject D3 modulepreloads to flatten waterfall, and render SVGs" do
+  test "chart controllers load lazily on first Turbo visit, inject D3 modulepreloads, and render D3 SVGs" do
     visit settings_profile_path
     assert_selector "form"
 
-    assert_equal false, page.evaluate_script(
-      "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('time-series-chart'))"
-    )
+    assert_equal false, page.evaluate_script(<<~JS)
+      Boolean(
+        window.Stimulus?.router?.modulesByIdentifier?.has("time-series-chart") ||
+        window.Stimulus?.router?.modulesByIdentifier?.has("net-worth-chart") ||
+        window.Stimulus?.router?.modulesByIdentifier?.has("donut-chart")
+      )
+    JS
 
-    visit root_path
-    assert_selector "[data-controller~='time-series-chart'] svg, [data-controller~='donut-chart'] svg"
+    page.execute_script(<<~JS)
+      window.__lazyChartTurboDoc = document;
+      window.Turbo.visit(#{root_path.to_json});
+    JS
 
-    assert_equal true, page.evaluate_script(
-      "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('time-series-chart') || window.Stimulus?.router?.modulesByIdentifier?.has('donut-chart'))"
-    )
+    assert_selector "[data-controller~='time-series-chart'] > svg, [data-controller~='net-worth-chart'] > svg, [data-controller~='donut-chart'] [data-donut-chart-target='chartContainer'] > svg"
+
+    assert_equal true, page.evaluate_script("window.__lazyChartTurboDoc === document"),
+      "Expected Turbo visit to render the dashboard chart in the existing document without a full reload"
+
+    assert_equal true, page.evaluate_script(<<~JS)
+      Boolean(
+        window.Stimulus?.router?.modulesByIdentifier?.has("time-series-chart") ||
+        window.Stimulus?.router?.modulesByIdentifier?.has("net-worth-chart") ||
+        window.Stimulus?.router?.modulesByIdentifier?.has("donut-chart")
+      )
+    JS
 
     preloaded_hrefs = page.evaluate_script(<<~JS)
       Array.from(document.head.querySelectorAll('link[rel="modulepreload"]'), (l) => l.getAttribute("href") || "")
