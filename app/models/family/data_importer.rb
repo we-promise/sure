@@ -1138,12 +1138,12 @@ class Family::DataImporter
 
     # Keeps a file line's mapping only while it names a line of this split that
     # no earlier file line kept; a re-split since may have deleted it. Every
-    # other file line maps to the first unclaimed split line with the same name
-    # and amount, or to nothing, so later records never reach a deleted or
-    # shared line.
+    # other line this file lists maps to the first unclaimed split line with
+    # the same name and amount, or to nothing, so none of them points at a
+    # deleted line or one another file line uses.
     def map_replayed_split_lines(entry, split_rows)
       children = entry.child_entries.in_split_order.to_a
-      rows = split_rows.select { |row| row[:old_id].present? }
+      rows = split_rows.select { |row| row[:old_id].present? }.uniq { |row| row[:old_id] }
       claimed = []
 
       unmatched = rows.reject do |row|

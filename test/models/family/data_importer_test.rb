@@ -4192,6 +4192,20 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal({ "a" => children[0], "x" => children[1] }, mappings)
   end
 
+  test "a session re-import keeps the mapping of a line id the file lists twice" do
+    account = { type: "Account", data: { id: "brokerage", name: "Twice Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "1", amount: "-50.00", name: "A" }, { id: "2", amount: "-50.00", name: "B" } ] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent } ]), import_session: session).import!
+
+    twice = parent.merge(split_lines: [ { id: "1", amount: "-50.00", name: "A" }, { id: "1", amount: "-50.00", name: "A" } ])
+    Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: twice } ]), import_session: session).import!
+
+    line_a = @family.accounts.find_by!(name: "Twice Brokerage").entries.find_by!(name: "Deposit").child_entries.find_by!(name: "A")
+    assert_equal [ line_a.entryable_id ], session.source_mappings.where(source_type: "Transaction", source_id: "1").pluck(:target_id)
+  end
+
   test "a split line's activity label is restored" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
