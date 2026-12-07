@@ -105,9 +105,10 @@ class ReceiptDetailsSection extends StatelessWidget {
                 title: Text(item.name),
                 subtitle:
                     item.categoryName == null ? null : Text(item.categoryName!),
-                trailing: item.amount == null
+                trailing: item.netAmount == null
                     ? null
-                    : Text(MoneyMasker.mask(item.amount!, hidden: hideAmounts)),
+                    : Text(
+                        MoneyMasker.mask(item.netAmount!, hidden: hideAmounts)),
               ),
           ],
         ),

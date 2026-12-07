@@ -48,6 +48,30 @@ void main() {
     expect(transaction.attachments.single.isImage, isTrue);
   });
 
+  test('a line item shows its amount after the discount', () {
+    ReceiptLineItem item(Object? amount, Object? discount) =>
+        ReceiptLineItem.fromJson({'name': 'Cheese', 'amount': amount, 'discount': discount});
+
+    expect(item(30, 5).netAmount, '25');
+    expect(item(30.0, 5.5).netAmount, '24.5');
+    expect(item('30.00', '0.99').netAmount, '29.01');
+    expect(item('12,50', '2,50').netAmount, '10.00');
+    // A refund line's discount makes the negative amount smaller.
+    expect(item(-30.0, 5.0).netAmount, '-25.0');
+    expect(item('0.50', '1.00').netAmount, '-0.50');
+    // No discount, or one that can't be read, leaves the amount as it was.
+    expect(item('30.00', null).netAmount, '30.00');
+    expect(item('30.00', 0).netAmount, '30.00');
+    expect(item('30.00', 'n/a').netAmount, '30.00');
+    expect(item(null, 5).netAmount, isNull);
+  });
+
+  test('a line discount survives the offline database round trip', () {
+    const item = ReceiptLineItem(name: 'Cheese', amount: '30.00', discount: '5.00');
+
+    expect(ReceiptLineItem.fromJson(item.toJson()).netAmount, '25.00');
+  });
+
   test('a transaction without a receipt has no receipt state', () {
     final transaction = Transaction.fromJson({...base(), 'receipt': null});
 

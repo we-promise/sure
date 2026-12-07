@@ -271,18 +271,75 @@ class TransactionReceipt {
 
 class ReceiptLineItem {
   final String name;
+
+  /// The line total before its discount, as read from the receipt.
   final String? amount;
+
+  /// The line's discount as a positive number, also on a refund line.
+  final String? discount;
   final String? categoryName;
 
-  const ReceiptLineItem({required this.name, this.amount, this.categoryName});
+  const ReceiptLineItem({required this.name, this.amount, this.discount, this.categoryName});
 
-  Map<String, dynamic> toJson() => {'name': name, 'amount': amount, 'category_name': categoryName};
+  /// What the line cost after its discount, in the decimals the receipt used.
+  /// The discount makes a refund line's negative amount smaller, as on the
+  /// server. Without a readable discount this is [amount] unchanged.
+  String? get netAmount {
+    final amount = this.amount;
+    final discount = this.discount;
+    if (amount == null || discount == null) return amount;
+
+    final gross = _Decimal.tryParse(amount);
+    final off = _Decimal.tryParse(discount);
+    if (gross == null || off == null || off.units == BigInt.zero) return amount;
+
+    final scale = gross.scale > off.scale ? gross.scale : off.scale;
+    final grossUnits = gross.unitsAt(scale);
+    final offUnits = off.unitsAt(scale);
+    final net = grossUnits.isNegative ? grossUnits + offUnits : grossUnits - offUnits;
+    return _Decimal(net, scale).toString();
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'name': name, 'amount': amount, 'discount': discount, 'category_name': categoryName};
 
   factory ReceiptLineItem.fromJson(Map<String, dynamic> json) => ReceiptLineItem(
         name: json['name']?.toString() ?? '',
         amount: json['amount']?.toString(),
+        discount: json['discount']?.toString(),
         categoryName: json['category_name']?.toString(),
       );
+}
+
+/// A decimal number as whole units of 10^-[scale], so line arithmetic keeps
+/// the receipt's cents exact.
+class _Decimal {
+  final BigInt units;
+  final int scale;
+
+  const _Decimal(this.units, this.scale);
+
+  static final _pattern = RegExp(r'^(-?)(\d+)(?:[.,](\d+))?$');
+
+  /// Reads "12.99", "12,99" or "-3"; null for anything else.
+  static _Decimal? tryParse(String text) {
+    final match = _pattern.firstMatch(text.trim());
+    if (match == null) return null;
+    final fraction = match.group(3) ?? '';
+    final units = BigInt.parse('${match.group(2)}$fraction');
+    return _Decimal(match.group(1) == '-' ? -units : units, fraction.length);
+  }
+
+  BigInt unitsAt(int scale) => units * BigInt.from(10).pow(scale - this.scale);
+
+  @override
+  String toString() {
+    final digits = units.abs().toString().padLeft(scale + 1, '0');
+    final sign = units.isNegative ? '-' : '';
+    if (scale == 0) return '$sign$digits';
+    final split = digits.length - scale;
+    return '$sign${digits.substring(0, split)}.${digits.substring(split)}';
+  }
 }
 
 class TransactionAttachment {

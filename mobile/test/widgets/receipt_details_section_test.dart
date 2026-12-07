@@ -77,6 +77,21 @@ void main() {
     expect(find.text('Some new check'), findsOneWidget);
   });
 
+  testWidgets('shows an item amount after its discount', (tester) async {
+    await pump(
+      tester,
+      TransactionReceipt(
+        status: 'completed',
+        lineItems: const [
+          ReceiptLineItem(name: 'Cheese', amount: '30.00', discount: '5.00')
+        ],
+      ),
+    );
+
+    expect(find.text('25.00'), findsOneWidget);
+    expect(find.text('30.00'), findsNothing);
+  });
+
   testWidgets('masks item amounts when amounts are hidden', (tester) async {
     await pump(
       tester,
