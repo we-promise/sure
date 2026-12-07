@@ -20,11 +20,15 @@ class ChatResumeJob < ApplicationJob
   def perform
     lost = waiting.where("#{WAITING_SINCE} >= ?", UNANSWERED_WITHIN.ago)
     (Chat.interrupted.to_a + lost).uniq.each { ChatResponseJob.perform_later(_1) }
-    waiting.where("#{WAITING_SINCE} < ?", UNANSWERED_WITHIN.ago).find_each(&:fail_reply!)
+    # Checked again under the lock Chat#ask_assistant_later takes, so a message sent meanwhile isn't
+    # given this one's error.
+    expired.find_each { |chat| chat.with_lock { chat.fail_reply! if expired.exists?(chat.id) } }
   end
 
   private
     def waiting
       Chat.where(claim_token: nil, reply_error: nil).where("#{WAITING_SINCE} < ?", UNANSWERED_AFTER.ago)
     end
+
+    def expired = waiting.where("#{WAITING_SINCE} < ?", UNANSWERED_WITHIN.ago)
 end

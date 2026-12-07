@@ -98,6 +98,18 @@ class MoveChatHistoryToRubyLlmMigrationTest < ActiveSupport::TestCase
     assert_equal "The reply failed.", Chat.find(chat).reply_error
   end
 
+  test "a failed reply's cut-short text isn't kept as an answer, but its tools' results are, and Retry is offered" do
+    chat = old_chat
+    old_message(chat, "UserMessage", "Accounts?", at: @t)
+    round = old_message(chat, "AssistantMessage", "You have tw", at: @t + 1, status: "failed")
+    old_tool_call(round, provider_call_id: "call_e", name: "get_accounts", arguments: {}, result: { accounts: [] }, at: @t + 2)
+
+    migrate_up
+
+    assert_equal %w[user assistant tool], Chat.find(chat).messages.pluck(:role)
+    assert_equal I18n.t("chat.errors.default"), Chat.find(chat).reply_error
+  end
+
   test "a chat whose reply never came offers Retry instead of waiting for it" do
     unanswered = old_chat
     old_message(unanswered, "UserMessage", "Hi", at: @t)

@@ -30,6 +30,7 @@
             <%= render "chats/ai_greeting", context: "chat" %>
           </div>
         <% end %>
+        <%= render "chats/withdrawn", texts: @withdrawn if @withdrawn.present? %>
       </div>
 
       <div class="px-4">
@@ -38,7 +39,7 @@
 
       <%# DESKTOP - Chat form %>
       <div class="px-4 pt-4 lg:pt-0 lg:mt-auto sticky lg:static left-0 bottom-0 w-full bg-surface">
-        <%= render "chats/chat_composer", chat: @chat, message_hint: flash[:message_hint] %>
+        <%= render "chats/chat_composer", chat: @chat %>
       </div>
     </div>
   <% end %>

@@ -17,6 +17,13 @@ class Chats::QueuedMessagesControllerTest < ActionDispatch::IntegrationTest
     assert_empty @chat.queued_messages
   end
 
+  test "without JavaScript the chat page shows the text taken back" do
+    delete chat_queued_message_url(@chat, @queued)
+
+    assert_response :success
+    assert_select "##{@chat.messages_target} [data-chat-target=withdrawn]", text: "And my debts?"
+  end
+
   test "a message the turn already took stays sent" do
     @queued.withdraw
 

@@ -69,4 +69,23 @@ class ChatTest < ActiveSupport::TestCase
     assert_equal [ "get_accounts" ], calls[answer.id].map(&:name)
     assert_equal({ "accounts" => [] }, calls[answer.id].first.result.tool_result)
   end
+
+  test "calls go to the answer after them in the chat's order, also when the two share a timestamp" do
+    chat = chats(:one)
+    at = 1.minute.from_now
+    id = ->(n) { "00000000-0000-4000-8000-00000000000#{n}" }   # the chat orders a shared timestamp by id
+    round = chat.messages.create!(id: id.(1), role: "assistant", content: nil, created_at: at)
+    result = chat.messages.create!(id: id.(2), role: "tool", content: "[]", created_at: at)
+    call = RubyLLM::ActiveRecord::ToolCall.create!(message: round, result:, tool_call_id: "call_same", name: "get_balance_sheet", arguments: {})
+    answer = chat.messages.create!(id: id.(3), role: "assistant", content: "Your net worth is $10.", created_at: at)
+
+    assert_equal [ call ], chat.tool_calls_by_answer([ answer ])[answer.id]
+  end
+
+  test "retry does nothing while a reply is on its way" do
+    chat = chats(:one)
+    chat.messages.create!(role: "user", content: "And my debts?")
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) { assert_not chat.retry! }
+  end
 end
