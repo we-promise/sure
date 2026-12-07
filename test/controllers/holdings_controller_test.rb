@@ -483,6 +483,19 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
   end
 
+  test "managed mode cannot import manual prices by direct POST" do
+    security = offline_security_held_by(accounts(:investment))
+
+    Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
+    post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+      prices_text: "#{2.days.ago.to_date.iso8601}, 21.5"
+    }
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+    assert_empty security.prices
+  end
+
   test "imports closes and syncs the account" do
     security = offline_security_held_by(accounts(:investment))
     Account.any_instance.expects(:sync_later).once
@@ -596,6 +609,26 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_select "input[name='currency'][value='EUR']", count: 1
+  end
+
+  test "currency choices are limited to accounts the importer will accept" do
+    account = accounts(:investment)
+    security = offline_security_held_by(account)
+
+    # A holding with no trade behind it in a second writable account: a
+    # forward sync would purge it, so the importer rejects its currency.
+    other = account.dup
+    other.update!(name: "Second #{SecureRandom.hex(3)}")
+    other.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 5, price: 20,
+                           amount: 100, currency: "EUR")
+
+    with_self_hosting do
+      get manual_prices_holding_path(Holding.find_by!(security: security))
+    end
+
+    assert_response :success
+    assert_select "input[name='currency'][value='USD']", count: 1
+    assert_select "select[name='currency']", count: 0
   end
 
   test "resyncs every writable account holding the security" do

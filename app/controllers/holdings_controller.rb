@@ -198,7 +198,7 @@ class HoldingsController < ApplicationController
 
   def import_manual_prices
     eligibility = manual_price_eligibility
-    unless eligibility.eligible?
+    unless eligibility&.eligible?
       redirect_to account_path(@holding.account, tab: "holdings"), alert: t("holdings.manual_prices.unavailable")
       return
     end

@@ -37,12 +37,15 @@ class Security::ManualPriceEligibility
     existing = security.prices.distinct.order(:currency).pluck(:currency)
     return existing if existing.any?
 
+    # The importer validates against these same accounts, so offer only the
+    # currencies it can actually accept rather than any writable account's.
+    scope = referencing_accounts.select(:id)
     from_trades = Trade.joins(:entry)
-      .where(security: security, entries: { account_id: accounts.select(:id) })
+      .where(security: security, entries: { account_id: scope })
       .where.not(currency: nil).distinct.order(:currency).pluck(:currency)
     return from_trades if from_trades.any?
 
-    Holding.where(security: security, account_id: accounts.select(:id))
+    Holding.where(security: security, account_id: scope)
       .where.not(currency: nil).distinct.order(:currency).pluck(:currency)
   end
 
