@@ -23,14 +23,14 @@ class SimplefinAccount::Liabilities::CreditProcessor
     end
 
     def update_credit_attributes
-      # SimpleFin provides available_balance which could be credit limit for cards
+      # SimpleFIN reports remaining credit in available-balance for credit cards.
       available_balance = simplefin_account.available_balance
 
       if available_balance.present?
-        credit_limit = parse_decimal(available_balance)
-        if credit_limit > 0
+        remaining_credit = parse_decimal(available_balance)
+        if remaining_credit >= 0
           import_adapter.update_accountable_attributes(
-            attributes: { available_credit: credit_limit },
+            attributes: { available_credit: remaining_credit },
             source: "simplefin"
           )
         end

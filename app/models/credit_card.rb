@@ -62,13 +62,13 @@ class CreditCard < ApplicationRecord
 
     if provider_limit&.to_d&.positive?
       Money.new(provider_limit.to_d, account.currency)
-    elsif simplefin_remaining_credit?(providers) && available_credit.present?
+    elsif simplefin_observation_matching?(providers) && available_credit.present?
       # SimpleFIN reports current balance and remaining credit together. With
-      # current debt, remaining credit recovers total capacity; explicit
-      # provider limits above take precedence when present.
+      # signed current balance, remaining credit recovers total capacity;
+      # explicit provider limits above take precedence when present.
       remaining = [ available_credit.to_d, BigDecimal("0") ].max
-      used = [ account.balance.to_d, BigDecimal("0") ].max
-      amount = remaining + used
+      signed_balance = account.balance.to_d
+      amount = remaining + signed_balance
       Money.new(amount, account.currency) if amount.positive?
     elsif available_credit.present? && available_credit.to_d.positive? && available_credit_is_limit?(providers)
       Money.new(available_credit.to_d, account.currency)
@@ -79,10 +79,30 @@ class CreditCard < ApplicationRecord
     providers.any? { |provider| provider.is_a?(SimplefinAccount) } || account.simplefin_account.present?
   end
 
+  def simplefin_observation_matching?(providers)
+    return false unless available_credit.present?
+
+    provider = providers.find { |candidate| candidate.is_a?(SimplefinAccount) } || account.simplefin_account
+    return false if provider.blank? || provider.available_balance.blank?
+
+    provider.available_balance.to_d == available_credit.to_d
+  end
+
   def available_credit_is_limit?(providers)
-    providers.empty? || providers.any? { |provider|
+    return true if providers.empty?
+    return true if providers.any? { |provider|
       provider.respond_to?(:treat_balance_as_available_credit?) && provider.treat_balance_as_available_credit?
     }
+    return false if simplefin_remaining_credit?(providers)
+    return false if providers.any? { |provider| provider.is_a?(BrexAccount) }
+    return false if providers.any? { |provider|
+      provider.is_a?(EnableBankingAccount) && !provider.treat_balance_as_available_credit?
+    }
+
+    # Providers that do not write available_credit must not erase a limit
+    # entered on the credit-card form. Only reject providers known to store
+    # remaining headroom rather than total capacity.
+    true
   end
 
   def minimum_payment_money

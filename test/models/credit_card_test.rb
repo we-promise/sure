@@ -111,6 +111,19 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(10_000, account.currency), card.credit_limit_money
   end
 
+  test "credit limit preserves a manual limit on provider-linked cards" do
+    account = accounts(:credit_card)
+    provider = PlaidAccount.new
+    provider_link = Struct.new(:provider).new(provider)
+    account.stubs(:account_providers).returns([ provider_link ])
+    account.stubs(:simplefin_account).returns(nil)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 10_000
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
   test "credit limit accepts zero remaining credit when deriving total capacity for SimpleFIN" do
     account = accounts(:credit_card)
     provider = SimplefinAccount.new(available_balance: 0)
@@ -123,6 +136,34 @@ class CreditCardTest < ActiveSupport::TestCase
     card.available_credit = 0
 
     assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
+  test "SimpleFIN capacity reconstruction preserves an overpaid signed balance" do
+    account = accounts(:credit_card)
+    provider = SimplefinAccount.new(available_balance: 10_200)
+    provider_link = Struct.new(:provider).new(provider)
+    account.stubs(:account_providers).returns([ provider_link ])
+    account.stubs(:simplefin_account).returns(nil)
+    account.stubs(:balance).returns(-200)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 10_200
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
+  test "SimpleFIN capacity inference requires matching current provider observation" do
+    account = accounts(:credit_card)
+    provider = SimplefinAccount.new(available_balance: 45_000)
+    provider_link = Struct.new(:provider).new(provider)
+    account.stubs(:account_providers).returns([ provider_link ])
+    account.stubs(:simplefin_account).returns(nil)
+    account.stubs(:balance).returns(60_000)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 40_000
+
+    assert_nil card.credit_limit_money
   end
 
   test "credit limit reads remaining-credit providers without treating available credit as total when absent" do
