@@ -9411,6 +9411,13 @@ paths:
             application/json:
               schema:
                 "$ref": "#/components/schemas/ReceiptScan"
+        '409':
+          description: client_upload_id belongs to an upload on an account the user
+            can no longer see
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
         '403':
           description: 'receipt scanning is not available: preview features off, or
             no AI provider that can read a receipt photo'

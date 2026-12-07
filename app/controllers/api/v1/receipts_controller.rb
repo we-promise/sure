@@ -21,7 +21,7 @@ class Api::V1::ReceiptsController < Api::V1::BaseController
     end
     # A retry of an upload that already went through (the response was lost, or the client gave
     # up waiting) gets the scan it made, not a second one.
-    return render(:show, status: :ok) if client_upload_id && existing_upload(client_upload_id)
+    return render_retried_upload(client_upload_id) if client_upload_id && current_resource_owner.receipt_scans.exists?(client_upload_id:)
 
     account = target_account
     return if performed?
@@ -39,9 +39,9 @@ class Api::V1::ReceiptsController < Api::V1::BaseController
     render_validation_error(e.message)
   rescue ActiveRecord::RecordNotUnique
     # The same upload's first request committed while this one was storing its files.
-    raise unless client_upload_id && existing_upload(client_upload_id)
+    raise unless client_upload_id && current_resource_owner.receipt_scans.exists?(client_upload_id:)
 
-    render :show, status: :ok
+    render_retried_upload(client_upload_id)
   end
 
   def show
@@ -55,9 +55,16 @@ class Api::V1::ReceiptsController < Api::V1::BaseController
   end
 
   private
-    # The scan this user's earlier request with the same client_upload_id made, if any.
-    def existing_upload(client_upload_id)
-      @scan = current_resource_owner.receipt_scans.find_by(client_upload_id:)
+    # The scan this user's earlier request with the same client_upload_id made, under the rule
+    # `show` reads scans by. One the user can no longer see (the account was unshared, deleted or
+    # moved) is a conflict rather than a second upload under the same id.
+    def render_retried_upload(client_upload_id)
+      @scan = family.receipt_scans
+        .where(user: current_resource_owner, account_id: current_resource_owner.accessible_accounts.visible.select(:id))
+        .find_by(client_upload_id:)
+      return render :show, status: :ok if @scan
+
+      render_json({ error: "conflict", message: "client_upload_id belongs to an upload you can no longer see." }, status: :conflict)
     end
 
     def ensure_write_scope

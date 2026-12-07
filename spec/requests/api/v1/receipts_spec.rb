@@ -89,6 +89,18 @@ RSpec.describe 'API V1 Receipts', type: :request do
         run_test!
       end
 
+      response '409', 'client_upload_id belongs to an upload on an account the user can no longer see' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+        let(:account_id) { account.id }
+        let(:files) { [ receipt_file ] }
+        let(:client_upload_id) { SecureRandom.uuid }
+        before do
+          ReceiptScan.create!(family:, user:, account:, client_upload_id:)
+          account.update_columns(status: 'pending_deletion')
+        end
+        run_test!
+      end
+
       response '403', 'receipt scanning is not available: preview features off, or no AI provider that can read a receipt photo' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         before { allow(ReceiptScan).to receive(:extraction_available?).and_return(false) }

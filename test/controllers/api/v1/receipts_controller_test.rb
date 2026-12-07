@@ -68,6 +68,22 @@ class Api::V1::ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal first_id, JSON.parse(response.body)["id"]
   end
 
+  test "a retry doesn't return a scan on an account the user can no longer see" do
+    upload_id = SecureRandom.uuid
+    post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: upload_id },
+                              headers: api_headers(@api_key)
+    assert_response :accepted
+    @account.update_columns(status: "pending_deletion")
+
+    assert_no_difference "ReceiptScan.count" do
+      post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: upload_id },
+                                headers: api_headers(@api_key)
+    end
+
+    assert_response :conflict
+    assert_nil JSON.parse(response.body)["id"]
+  end
+
   test "a client_upload_id that isn't a UUID is refused" do
     assert_no_difference "ReceiptScan.count" do
       post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: "retry-1" },
