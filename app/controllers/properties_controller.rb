@@ -208,7 +208,8 @@ class PropertiesController < ApplicationController
             "name" => params.dig(:account, :name),
             "address" => avm_address_params.to_h,
             "external_id" => avm_external_id_param,
-            "data" => @avm_preview.to_h.transform_values(&:to_s)
+            "data" => @avm_preview.to_h.except(:history).transform_values(&:to_s),
+            "history" => @avm_preview.history&.map { |date, value| [ date.iso8601, value.to_s ] }
           },
           expires_in: 1.hour,
           purpose: avm_preview_token_purpose
@@ -271,7 +272,8 @@ class PropertiesController < ApplicationController
         external_id: raw["external_id"].presence,
         valuation_low: raw["valuation_low"].presence&.to_d,
         valuation_high: raw["valuation_high"].presence&.to_d,
-        confidence: raw["confidence"].presence
+        confidence: raw["confidence"].presence,
+        history: payload["history"]&.map { |date, value| [ Date.iso8601(date), value.to_d ] }
       )
     end
 

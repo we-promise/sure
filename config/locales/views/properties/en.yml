@@ -27,6 +27,7 @@ en:
       realie: Realie
       chimnie: Chimnie
       terrascoutx: TerraScoutX
+      tapline: Tapline
     new:
       title: Enter property manually
       next: "Next"
@@ -46,12 +47,17 @@ en:
       avm_preview_description: "Here's what %{provider} found. Review the details before adding the property — nothing has been created yet."
       avm_descriptions:
         terrascoutx: "Enter a name for the property and its address. %{provider} will look up the property details and the county's assessed value from its latest tax roll. That is not a current market estimate."
+        tapline: "Enter a name for the property and its address, with the unit number for an apartment or condo. %{provider} will look up the property details, Zillow's Zestimate and its monthly history for the last ten years."
       avm_roll_value_notes:
         terrascoutx: "%{provider} reports the county's assessed value from its latest tax roll. It is not a current market estimate, so it can differ from what the property would sell for."
       avm_preview_no_record: "%{provider} couldn't find a property record at this address, so the value shown is an estimate based on the surrounding area. Double-check the address before continuing."
       avm_preview_back: "Back"
       avm_preview_uprn: "UPRN"
       avm_preview_range: "Estimate range"
+      avm_preview_history: "Value history"
+      avm_preview_history_since:
+        one: "1 month, from %{date}"
+        other: "%{count} months, from %{date}"
       avm_preview_confidence: "Confidence"
       avm_confidence:
         high: "High"

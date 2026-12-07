@@ -266,6 +266,13 @@ en:
         label: API Key
         placeholder: Enter your TerraScoutX API key here
         usage: "%{used} of %{limit} monthly requests used"
+      tapline_settings:
+        title: Tapline
+        description: Enter your Tapline API key to look up US property details and Zillow's Zestimate when adding a property. Tapline is a paid API, not affiliated with Zillow; each request spends credits from your Tapline account. Adding a property takes three requests (address search, the home, its value history); a refresh takes two. Sure caps requests at 100 per month, shared between property lookups and daily valuation refreshes. Change the cap with the TAPLINE_MAX_REQUESTS_PER_MONTH environment variable.
+        env_configured_message: Successfully configured through the TAPLINE_API_KEY environment variable.
+        label: API Key
+        placeholder: Enter your Tapline API key here
+        usage: "%{used} of %{limit} monthly requests used"
       tiingo_settings:
         title: Tiingo
         description: Enter the API token provided by Tiingo. Free tier supports 50 unique symbols per hour with 30+ years of historical data.

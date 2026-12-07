@@ -538,6 +538,7 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     Provider::Registry.stubs(:rentcast).returns(nil)
     Provider::Registry.stubs(:realie).returns(nil)
     Provider::Registry.stubs(:terrascoutx).returns(nil)
+    Provider::Registry.stubs(:tapline).returns(nil)
 
     get new_property_path(step: "method_select")
 
@@ -893,6 +894,43 @@ class PropertiesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "GB", account.property.address.country
     assert_equal "GBP", account.entries.valuations.last.currency
     assert_equal "Chimnie valuation", account.entries.valuations.last.name
+  end
+
+  test "Tapline confirm backfills the value history shown on the preview" do
+    data = Provider::PropertyValuationConcept::PropertyValuation.new(
+      valuation: 1_104_700, currency: "USD", property_type: "condominium", year_built: 1961, area_value: 985, area_unit: "sqft",
+      valuation_low: 1_038_418, valuation_high: 1_182_029,
+      history: [ [ 2.months.ago.to_date, 1_090_000.to_d ], [ 1.month.ago.to_date, 1_100_000.to_d ], [ Date.current, 1_104_000.to_d ] ]
+    )
+    provider = mock
+    provider.expects(:fetch_property_valuation).with(
+      line1: "1426 Taylor St #2", locality: "San Francisco", region: "CA", postal_code: "94133", include_history: true
+    ).once.returns(Provider::Response.new(success?: true, data: data, error: nil))
+    Provider::Registry.stubs(:tapline).returns(provider)
+
+    post properties_path, params: {
+      avm_provider: "tapline",
+      account: {
+        name: "Taylor St condo",
+        accountable_type: "Property",
+        address: { line1: "1426 Taylor St #2", locality: "San Francisco", region: "CA", postal_code: "94133" }
+      }
+    }
+
+    assert_response :success
+    assert_match "Value history", response.body
+    token = css_select("input[name='avm_preview_token']").first["value"]
+
+    assert_difference -> { Account.count } => 1 do
+      post properties_path, params: { avm_provider: "tapline", avm_step: "confirm", avm_preview_token: token, account: { accountable_type: "Property" } }
+    end
+
+    account = Account.order(:created_at).last
+    assert_equal 1_104_700, account.balance
+    valuations = account.entries.valuations.order(:date)
+    assert_equal [ 2.months.ago.to_date, 1.month.ago.to_date, Date.current ], valuations.map(&:date)
+    assert_equal [ 1_090_000, 1_100_000, 1_104_700 ], valuations.map(&:amount)
+    assert_equal [ "Tapline valuation" ], valuations.map(&:name).uniq
   end
 
   test "refresh_valuation queues a forced refresh of the property" do
