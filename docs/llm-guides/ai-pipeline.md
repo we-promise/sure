@@ -72,9 +72,10 @@ flowchart LR
   RubyLLM's persisted chat with Sure's tools (`Ai::Conversation::SureTool`), bounds the turn by
   rounds of tools and a deadline, and writes `chats.reply_error` from the `Ai::Error`. Each
   endpoint chats as a RubyLLM provider of its own (`sure_<endpoint name>`), so a reloaded chat
-  sent to another endpoint carries none of the first one's reasoning. A worker that stops
-  mid-turn releases its claim (`config/initializers/sidekiq.rb`) and `ChatResumeJob` answers
-  the chat again; a tool that already ran keeps its result.
+  sent to another endpoint carries none of the first one's reasoning. A worker that dies
+  mid-turn leaves a claim that lapses within a minute, and `ChatResumeJob` answers the chat
+  again: a tool that already ran keeps its result, and one that had started isn't run again
+  (the model is told it was interrupted).
 
 **Tests**
 
@@ -503,3 +504,27 @@ flowchart LR
 - Live tests in `test/models/ai/live/`: `embed_live_test` (venus llama.cpp) and `ocr_live_test`
   (Cohere `parse-v5.0` and a local OCR model recorded; Mistral skipped without a key), skipped
   without a cassette or key.
+
+## Upgrading RubyLLM
+
+The Gemfile allows patch releases only (`~> 2.2.3`). Chat leans on the persisted chat's exact
+behaviour (claims, interrupted tool calls, queued messages, cancel), so a minor release is a
+change to review like Sure's own, Dependabot's included. Before merging a bump:
+
+- **Read the changelog** for the persisted chat, tools, streaming, errors, usage and its ledger,
+  and the defaults Sure overrides: `max_retries` 0, `request_timeout`, the system role (RubyLLM
+  sends `developer`), `protocol:` always passed (`:openai` defaults to the Responses API), the
+  Responses API's `store: false`, OpenRouter's app headers, `split_think_tags`,
+  `auto_upload_large_files` off, and `RubyLLM::Accounting::Usage.ledger = nil`. The railtie's
+  side effects are listed in `config/initializers/ruby_llm.rb`.
+- **Usage counts.** RubyLLM's `input_tokens` excludes cached tokens, and fixes to a provider's
+  counting change `llm_usages` from one release to the next.
+- **Tables.** Run `bin/rails g ruby_llm:upgrade` and compare its migration with
+  `CreateRubyLlmRecords`, the `ruby_llm_usages` operation and status lists included.
+- **The model registry.** Once a chat has run, RubyLLM reads its model list (prices,
+  capabilities) from `ruby_llm_models`, not from the gem, so a bump doesn't bring new models
+  or prices on its own.
+- **Tests:** `bin/rails test test/models/ai test/architecture test/system/chats_test.rb`, then
+  the live cassettes again (`RECORD_CASSETTES=1`) on the PR's `ai-live` run.
+- **One live chat** on a dev server, with a tool round, a Stop, and a second message sent
+  mid-turn. Write in the PR what ran and on which provider.

@@ -142,6 +142,7 @@ module Ai::Transport::RubyLlmAdapter
         llm.with_tool_options(concurrency: :threads, rounds: request.rounds, choice: nil)
       end
       llm.around_join(&KEEP_QUEUED_ID)
+      turn = tracked_turn(llm)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
       for_external_session(llm) if endpoint.agent?
       if (window = request.model.context_window)
@@ -150,7 +151,7 @@ module Ai::Transport::RubyLlmAdapter
       end
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
-      Ai::Transport::Base::ConverseResponse.new(message:, usage: Ai::Tokens.from_ruby_llm(message&.tokens), finish_reason: message&.finish_reason)
+      Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
     end
 
     # An external assistant keeps the chat in a session of its own and brings its own tools. Once it
@@ -172,9 +173,22 @@ module Ai::Transport::RubyLlmAdapter
       llm.with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
       llm.with_tool_options(rounds: request.rounds)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
+      turn = tracked_turn(llm)
       mapping_errors { llm.ask(request.prompt) }
       message = llm.messages.reverse.find { _1.role == :assistant }
-      Ai::Transport::Base::ConverseResponse.new(message:, usage: Ai::Tokens.from_ruby_llm(message&.tokens), finish_reason: message&.finish_reason)
+      Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
+    end
+
+    # The summed usage of the replies a turn writes and the tools they call, filled in as it runs.
+    def tracked_turn(llm)
+      turn = { usage: Ai::Tokens.new, tools: [] }
+      llm.after_message do |message|
+        next unless message.role == :assistant
+
+        turn[:usage] += Ai::Tokens.from_ruby_llm(message.tokens)
+        turn[:tools].concat(message.tool_calls.to_h.values.map(&:name))
+      end
+      turn
     end
 
     # The rounds of tool calls since the person last wrote, including those of a turn this one resumes.
