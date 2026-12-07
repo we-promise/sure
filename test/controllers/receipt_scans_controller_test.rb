@@ -96,6 +96,17 @@ class ReceiptScansControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, ERB::Util.html_escape(I18n.t("transactions.receipt.reasons.items_total_mismatch"))
   end
 
+  test "transaction page leaves the receipt panel out without preview features" do
+    set_preview(false)
+    entry = entries(:transaction)
+    entry.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "merchant" => "Corner Grocer", "review_reasons" => [] } })
+
+    get transaction_url(entry)
+
+    assert_response :success
+    refute_includes response.body, I18n.t("transactions.receipt.status.needs_review")
+  end
+
   test "transaction page says a receipt couldn't be read" do
     set_preview(true)
     entry = entries(:transaction)
