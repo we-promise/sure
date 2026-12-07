@@ -40,7 +40,7 @@ class LoanRateChangesTest < ApplicationSystemTestCase
       const data = new DataTransfer()
       data.setData("text/plain", "0.125")
       input.focus()
-      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
       if (input.value === "") input.value = "0.125"
       input.dispatchEvent(new Event("input", { bubbles: true }))
     JS
