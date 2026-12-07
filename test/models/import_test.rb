@@ -1,6 +1,84 @@
 require "test_helper"
 
 class ImportTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
+  test "publish_later releases the claim when enqueueing raises" do
+    import = imports(:transaction)
+    import.stubs(:publishable?).returns(true)
+    ImportJob.stubs(:perform_later).raises(StandardError, "queue down")
+
+    assert_raises(Import::EnqueueFailedError) { import.publish_later }
+
+    assert import.reload.pending?, "the failed enqueue must not block a retry"
+  end
+
+  test "publish_later releases the claim when enqueueing returns nothing" do
+    import = imports(:transaction)
+    import.stubs(:publishable?).returns(true)
+    ImportJob.stubs(:perform_later).returns(nil)
+
+    assert_raises(Import::EnqueueFailedError) { import.publish_later }
+
+    assert import.reload.pending?
+  end
+
+  test "publish_later invalidates a reread claim when it takes the publish claim" do
+    import = imports(:pdf_with_rows)
+    import.update!(status: :pending, reread_token: "old-attempt")
+    import.stubs(:publishable?).returns(true)
+
+    assert_enqueued_with(job: ImportJob) { import.publish_later }
+
+    import.reload
+    assert import.importing?
+    assert_not_equal "old-attempt", import.reread_token, "a delayed reread must not find its claim on a published import"
+  end
+
+  test "publish_later does not release a newer claim when an older enqueue fails" do
+    import = imports(:transaction)
+    import.stubs(:publishable?).returns(true)
+    newer_token = SecureRandom.uuid
+    ImportJob.stubs(:perform_later)
+              .with { import.reload.update!(status: :importing, reread_token: newer_token); true }
+              .raises(StandardError, "queue down")
+
+    assert_raises(Import::EnqueueFailedError) { import.publish_later }
+
+    import.reload
+    assert import.importing?
+    assert_equal newer_token, import.reread_token
+  end
+
+  test "publish_later refuses an import already reverting" do
+    import = imports(:transaction)
+    import.update!(status: :reverting)
+    import.stubs(:publishable?).returns(true)
+
+    assert_raises(Import::AlreadyClaimedError) { import.publish_later }
+    assert import.reload.reverting?, "a second claim must not take over a revert in flight"
+  end
+
+  test "parse_csv_str handles a quoted multi-line header followed by CRLF rows" do
+    csv = Import.parse_csv_str("\"Date\nPosted\",Amount\r\n2024-01-01,5\r\n2024-01-02,6\r\n")
+
+    assert_equal [ "Date\nPosted", "Amount" ], csv.headers
+    assert_equal [ "5", "6" ], csv.map { |row| row["Amount"] }
+  end
+
+  test "parse_csv_str handles mixed LF and CRLF line endings" do
+    csv = Import.parse_csv_str("date,amount\n2024-01-01,5\r\n2024-01-02,6\r\n")
+
+    assert_equal [ "date", "amount" ], csv.headers
+    assert_equal [ "5", "6" ], csv.map { |row| row["amount"] }
+  end
+
+  test "parse_csv_str handles CR-only line endings" do
+    csv = Import.parse_csv_str("date,amount\r2024-01-01,5\r")
+
+    assert_equal [ "5" ], csv.map { |row| row["amount"] }
+  end
+
   test "publish skips imports in terminal statuses" do
     import = imports(:transaction)
     import.update_columns(status: "complete")
@@ -8,6 +86,23 @@ class ImportTest < ActiveSupport::TestCase
     import.expects(:import!).never
 
     import.publish
+
+    assert_equal "complete", import.reload.status
+  end
+
+  test "publish schedules the catch-up sync for scheduled entries it created" do
+    import = imports(:transaction)
+    account = accounts(:depository)
+    import.define_singleton_method(:import!) do
+      account.entries.create!(
+        name: "Upcoming bill", date: 3.days.from_now.to_date, amount: 100, currency: "USD",
+        entryable: Transaction.new, import: self
+      )
+    end
+
+    assert_enqueued_jobs 1, only: EntryScheduledSyncJob do
+      import.publish
+    end
 
     assert_equal "complete", import.reload.status
   end
@@ -23,6 +118,87 @@ class ImportTest < ActiveSupport::TestCase
     assert_equal "reverting", import.reload.status
   end
 
+  test "publish_later enqueues the publish with its claim token" do
+    import = imports(:pdf_with_rows)
+    import.update!(status: :pending, reread_token: "old-attempt")
+    import.stubs(:publishable?).returns(true)
+
+    assert_enqueued_with(job: ImportJob) { import.publish_later }
+
+    token = import.reload.reread_token
+    assert_equal token, enqueued_jobs.last[:args].last.with_indifferent_access[:publish_token]
+  end
+
+  test "publish with a stale token leaves a newer reread claim intact" do
+    import = imports(:pdf_with_rows)
+    import.update_columns(status: "importing", reread_token: "current")
+    import.expects(:import!).never
+
+    import.publish(publish_token: "stale")
+
+    import.reload
+    assert import.importing?
+    assert_equal "current", import.reread_token
+  end
+
+  test "publish that can't check its claim raises, so the job is retried" do
+    import = imports(:transaction)
+    import.update_columns(status: "importing", reread_token: "current")
+    import.stubs(:with_lock).raises(ActiveRecord::ConnectionFailed, "connection lost")
+    import.expects(:import!).never
+
+    assert_raises(ActiveRecord::ConnectionFailed) { import.publish(publish_token: "current") }
+    assert import.reload.importing?
+  end
+
+  test "publish with the current token consumes the claim before importing" do
+    import = imports(:transaction)
+    import.update_columns(status: "importing", reread_token: "current")
+    import.stubs(:import!)
+
+    import.publish(publish_token: "current")
+
+    assert import.reload.complete?
+    assert_nil import.reread_token
+  end
+
+  test "publish_later refuses blank row dates with a correction message" do
+    import = imports(:transaction)
+    import.update_columns(status: "pending", reread_token: nil)
+    import.rows.first.update_columns(date: "")
+    import.stubs(:publishable?).returns(true)
+
+    assert_no_enqueued_jobs do
+      error = assert_raises(Import::InvalidRowDataError) { import.publish_later }
+      assert_equal I18n.t("imports.errors.blank_dates"), error.message
+    end
+
+    assert import.reload.pending?
+    assert_nil import.reread_token
+  end
+
+  test "publish refuses blank row dates before importing" do
+    import = imports(:transaction)
+    import.update_columns(status: "pending", reread_token: nil)
+    import.rows.first.update_columns(date: "")
+    import.expects(:import!).never
+
+    import.publish
+
+    assert import.reload.failed?
+    assert_equal I18n.t("imports.errors.blank_dates"), import.error
+  end
+
+  test "a blank row date is reported as a row data error" do
+    import = imports(:transaction)
+    row = import.rows.first
+    row.update_columns(date: "")
+
+    error = assert_raises(Import::InvalidRowDataError) { row.date_iso }
+
+    assert_equal I18n.t("imports.errors.blank_dates"), error.message
+  end
+
   test "clean fails stuck imports but leaves PdfImports to their own reclaim" do
     stuck_csv = imports(:transaction)
     stuck_csv.update_columns(status: "importing", updated_at: 7.hours.ago)
@@ -34,6 +210,20 @@ class ImportTest < ActiveSupport::TestCase
 
     assert_equal "failed", stuck_csv.reload.status
     assert_equal "importing", stuck_pdf.reload.status
+  end
+
+  test "clean leaves cancelled imports alone" do
+    cancelled = imports(:transaction)
+    cancelled.update_columns(status: "cancelled", updated_at: 7.hours.ago)
+    cancelled_pdf = imports(:pdf)
+    cancelled_pdf.update_columns(status: "cancelled", updated_at: 7.hours.ago)
+
+    Import.clean
+    PdfImport.clean
+
+    assert_equal "cancelled", cancelled.reload.status
+    assert_equal "cancelled", cancelled_pdf.reload.status
+    assert_not cancelled.presumed_lost?
   end
 
   test "clean leaves session-owned chunks to ImportSession.clean" do
@@ -123,9 +313,13 @@ class ImportTest < ActiveSupport::TestCase
   test "force_fail! refuses terminal statuses" do
     import = imports(:transaction)
     import.update_columns(status: "complete", updated_at: 2.hours.ago)
+    cancelled = imports(:pdf)
+    cancelled.update_columns(status: "cancelled", updated_at: 2.hours.ago)
 
     assert_not import.force_fail!
     assert_equal "complete", import.reload.status
+    assert_not cancelled.force_fail!
+    assert_equal "cancelled", cancelled.reload.status
   end
 
   test "force_fail! releases a lost PdfImport claim back to pending" do
@@ -134,6 +328,16 @@ class ImportTest < ActiveSupport::TestCase
 
     assert pdf.force_fail!
     assert_equal "pending", pdf.reload.status
+  end
+
+  test "force_fail! completes a lost PdfImport publish whose ledger transaction committed" do
+    pdf = imports(:pdf_with_rows)
+    pdf.update_columns(status: "importing", updated_at: 2.hours.ago)
+    pdf.stubs(:data_committed?).returns(true)
+    Family.any_instance.expects(:sync_later)
+
+    assert pdf.force_fail!
+    assert pdf.reload.complete?
   end
 
   # Category/Merchant/Rule imports attach nothing to the import (their records
@@ -214,4 +418,70 @@ class ImportTest < ActiveSupport::TestCase
 
     assert_equal Date.new(2024, 5, 15), Date.strptime("15/05/24", import.date_format)
   end
+
+  test "parse_csv_str keeps a quote that is part of the value" do
+    csv = Import.parse_csv_str("name\nO'Brien\n")
+
+    assert_equal "O'Brien", csv.first["name"]
+  end
+
+  test "parse_csv_str preserves a literal leading apostrophe before a formula marker" do
+    csv = Import.parse_csv_str("name\n'+44 Taxis\n+44 Taxis\n")
+
+    assert_equal [ "'+44 Taxis", "+44 Taxis" ], csv["name"]
+  end
+
+  test "an import is viewable by the family unless its statement is private" do
+    member = users(:family_member)
+    assert TransactionImport.create!(family: member.family).viewable_by?(member)
+
+    pdf_import = PdfImport.create_from_statement!(statement: statement_on(accounts(:investment)))
+
+    assert pdf_import.viewable_by?(users(:family_admin))
+    assert_not pdf_import.viewable_by?(member)
+    assert_not pdf_import.viewable_by?(nil)
+  end
+
+  test "viewable_by hides an import whose statement the user cannot view" do
+    family = families(:dylan_family)
+    guest = family.users.create!(first_name: "Guest", last_name: "Viewer", email: "guest-#{SecureRandom.hex(4)}@example.com",
+                                 password: "password", role: "guest", onboarded_at: Time.current)
+    plain = TransactionImport.create!(family: family)
+    plain_on_private_account = TransactionImport.create!(family: family, account: accounts(:investment))
+    on_private_account = PdfImport.create_from_statement!(statement: statement_on(accounts(:investment)))
+    on_shared_account = PdfImport.create_from_statement!(statement: statement_on(accounts(:depository)))
+    unlinked = PdfImport.create_from_statement!(statement: statement_on(nil))
+    other_family = TransactionImport.create!(family: families(:empty))
+    all = [ plain, plain_on_private_account, on_private_account, on_shared_account, unlinked, other_family ]
+
+    visible = ->(user) { Import.viewable_by(user).where(id: all.map(&:id)).pluck(:id).sort }
+
+    assert_equal [ plain, plain_on_private_account, on_private_account, on_shared_account, unlinked ].map(&:id).sort, visible.(users(:family_admin))
+    assert_equal [ plain, plain_on_private_account, on_shared_account, unlinked ].map(&:id).sort, visible.(users(:family_member))
+    assert_equal [ plain, plain_on_private_account ].map(&:id).sort, visible.(guest)
+    assert_equal [ other_family.id ], visible.(users(:empty))
+  end
+
+  test "a statement cannot be deleted while an import carries it, so the import stays private" do
+    member = users(:family_member)
+    statement = statement_on(accounts(:investment))
+    pdf_import = PdfImport.create_from_statement!(statement: statement)
+    transaction_import = TransactionImport.create!(family: statement.family, account: accounts(:investment), account_statement: statement)
+    pdf_import.destroy!
+
+    assert_not statement.reload.destroy
+    assert AccountStatement.exists?(statement.id)
+    assert_equal statement.id, transaction_import.reload.account_statement_id
+    assert_not Import.viewable_by(member).exists?(transaction_import.id)
+  end
+
+  private
+    def statement_on(account)
+      AccountStatement.create_from_upload!(
+        family: families(:dylan_family),
+        account: account,
+        file: uploaded_file(filename: "statement-#{SecureRandom.hex(4)}.pdf", content_type: "application/pdf",
+                            content: file_fixture("imports/sample_bank_statement.pdf").binread + SecureRandom.hex(8))
+      )
+    end
 end
