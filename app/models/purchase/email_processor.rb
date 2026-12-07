@@ -180,16 +180,18 @@ class Purchase::EmailProcessor
     end
 
     # The files are uploaded before they're attached: matching reloads the purchase before this
-    # step commits, which would drop uploads Active Storage leaves for after the commit. Files
-    # from an earlier read are deleted only once this one is saved.
+    # step commits, which would drop uploads Active Storage leaves for after the commit. Each
+    # upload is deleted from storage if the step rolls back, a later upload failing included.
+    # Files from an earlier read are deleted only once this one is saved.
     def keep_receipt_files
       replaced = ActiveStorage::Blob.where(id: purchase.receipt_files_attachments.select(:blob_id)).to_a
       purchase.receipt_files.detach
-      blobs = receipt_file_numbers.map do |number|
-        file = files[number - 1]
-        ActiveStorage::Blob.create_and_upload!(io: StringIO.new(file[:data]), filename: file[:filename], content_type: file[:content_type])
-      end
+      blobs = []
       ActiveRecord::Base.current_transaction.after_rollback { blobs.each(&:delete) }
+      receipt_file_numbers.each do |number|
+        file = files[number - 1]
+        blobs << ActiveStorage::Blob.create_and_upload!(io: StringIO.new(file[:data]), filename: file[:filename], content_type: file[:content_type])
+      end
       purchase.receipt_files.attach(blobs) if blobs.any?
       ActiveRecord.after_all_transactions_commit { replaced.each(&:purge_later) }
     end

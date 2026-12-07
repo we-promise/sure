@@ -129,6 +129,18 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_empty @purchase.reload.receipt_files
   end
 
+  test "a receipt uploaded before another upload failed is deleted from storage" do
+    attach_email_with_files
+    stub_purchase_extraction(build_purchase_extraction(receipt_files: [ 1, 2 ]))
+    uploaded = mock("uploaded blob")
+    uploaded.expects(:delete).once
+    ActiveStorage::Blob.stubs(:create_and_upload!).returns(uploaded).then.raises(Errno::ECONNRESET)
+
+    process
+
+    assert_empty @purchase.reload.receipt_files
+  end
+
   test "a receipt replaced by a new read is removed once the read is saved" do
     old = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("old receipt"), filename: "old.jpg", content_type: "image/jpeg")
     @purchase.receipt_files.attach(old)
