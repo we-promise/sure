@@ -997,6 +997,39 @@ class TradeRepublicAccountActivitiesProcessorTest < ActiveSupport::TestCase
     assert_equal "2023-11-23", log.metadata["date"]
   end
 
+  test "an older securities transfer removes what an earlier sync booked for it, unless the user protected it" do
+    cash_account, cash_sure = create_linked_cash_account!
+    adapter = Account::ProviderImportAdapter.new(cash_sure)
+    booked = %w[evt_old_booked evt_old_protected].map do |event_id|
+      adapter.import_transaction(
+        external_id: "trade_republic_event_#{event_id}", amount: BigDecimal("450.00"), currency: "EUR",
+        date: Date.parse("2023-11-23"), name: "Fund", source: "trade_republic", investment_activity_label: "Buy"
+      )
+    end
+    booked.last.mark_user_modified!
+    base = {
+      timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING", category: "orderExecution",
+      title: "Fund", subtitle: "Securities transfer", status: "EXECUTED", detail: nil
+    }
+    cash_account.update!(raw_timeline_payload: [ base.merge(id: "evt_old_booked"), base.merge(id: "evt_old_protected") ])
+
+    TradeRepublicAccount::ActivitiesProcessor.new(cash_account.reload).process
+
+    assert_not Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_old_booked")
+    assert Entry.exists?(account: cash_sure, external_id: "trade_republic_event_evt_old_protected")
+  end
+
+  test "an older securities transfer's warning names its account and connection" do
+    import_event({
+      id: "evt_old_ctx", timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING",
+      title: "Fund", subtitle: "Securities transfer", status: "EXECUTED", detail: nil
+    })
+
+    log = DebugLogEntry.find_by!("message LIKE ?", "%ACCOUNT_TRANSFER_INCOMING%")
+    assert_equal @account, log.account
+    assert_equal @tr_account.account_provider, log.account_provider
+  end
+
   test "each older securities transfer gets its own log entry with the ISIN when the detail has one" do
     base = { timestamp: "2023-11-23T09:00:00.000+0000", eventType: "ACCOUNT_TRANSFER_INCOMING", title: "Fund", status: "EXECUTED" }
     @tr_account.update!(raw_timeline_payload: [

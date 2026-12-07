@@ -1144,6 +1144,18 @@ class TradeRepublicClientTest < ActiveSupport::TestCase
     assert_not Provider::TradeRepublicClient.requires_trade_detail?("eventType" => "ACCOUNT_TRANSFER_INCOMING")
   end
 
+  test "an older securities transfer stays unknown and needs no detail even when a copy carries an order execution category" do
+    event = {
+      "id" => "evt_old_cat", "eventType" => "ACCOUNT_TRANSFER_INCOMING", "category" => "orderExecution",
+      "title" => "Fund", "subtitle" => "Securities transfer", "status" => "EXECUTED"
+    }
+
+    assert_equal :unknown, Provider::TradeRepublicTimelineEvent.classify(event)
+    assert_not Provider::TradeRepublicTimelineEvent.importable?(event)
+    assert_not Provider::TradeRepublicClient.incomplete_trade_detail_event?(event)
+    assert_match(/add it manually/, Provider::TradeRepublicTimelineEvent.unsupported_reason(event))
+  end
+
   test "a pre-determined tax base keeps the debit from the timeline item, and a detail with tax breakdown tables still reads the total" do
     item = {
       "id" => "evt_tax_base", "eventType" => "PRE_DETERMINED_TAX_BASE", "title" => "Fund",

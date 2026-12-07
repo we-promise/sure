@@ -8,13 +8,6 @@ class TradeRepublicAccount::ActivitiesProcessor
   # Shares moved into or out of Trade Republic from/to another broker
   # (Depotübertrag): a quantity change with no cash impact.
   SECURITIES_TRANSFER_EVENT_TYPES = %w[SSP_SECURITIES_TRANSFER_INCOMING SSP_SECURITIES_TRANSFER_OUTGOING].freeze
-  # Event types that are known but can't be imported. They are logged once per
-  # event with the reason, so the user knows to add them manually.
-  UNSUPPORTED_EVENT_REASONS = {
-    # The older form of the securities transfer (late 2023 and 2024). A booking
-    # and its later removal share the type and the same detail.
-    "ACCOUNT_TRANSFER_INCOMING" => "a securities transfer's direction and price are not in the detail; add it manually"
-  }.freeze
   PRIVATE_MARKETS_TRADE_EVENT_TYPE = "PRIVATE_MARKET_FUND_TRADE_EXECUTED"
   # The bonus units Trade Republic adds to a Private Markets order ("1 %
   # Bonus"). The statement credits their value and buys them with it in one
@@ -60,9 +53,6 @@ class TradeRepublicAccount::ActivitiesProcessor
       event = event.with_indifferent_access
       classification = classify_timeline_event(event)
       next if classification == :ignored
-
-      # Whatever category a stored copy carries, these are never imported.
-      classification = :unknown if UNSUPPORTED_EVENT_REASONS.key?(event[:eventType].to_s)
       next if lifecycle_blocks_import?(event)
       # After routing, so split portfolio/cash connections log an unknown
       # event once (from the cash side) instead of twice.
@@ -949,7 +939,9 @@ class TradeRepublicAccount::ActivitiesProcessor
     # on import but never delete existing entries. Stamp duty items are the
     # exception: they carry no merchant text, so their subtitle only states
     # the item's state. A cancelled or voided stamp duty charge removes what
-    # earlier syncs booked for it, the charge or a refund.
+    # earlier syncs booked for it, the charge or a refund. An event of a type
+    # that can't be imported removes what a stored copy with an importable
+    # category may have booked before.
     def reconcile_non_importable_entries!
       explicit_ids = []
       heuristic_ids = []
@@ -957,13 +949,14 @@ class TradeRepublicAccount::ActivitiesProcessor
         next unless event.is_a?(Hash)
 
         cancellation = Provider::TradeRepublicTimelineEvent.stamp_duty_cancellation?(event)
-        next unless cancellation || lifecycle_blocks_import?(event)
+        unsupported = Provider::TradeRepublicTimelineEvent.unsupported_reason(event).present?
+        next unless cancellation || unsupported || lifecycle_blocks_import?(event)
 
         event_id = event["id"].presence || event[:id].presence
         next if event_id.blank?
 
         stamp_duty = (event["eventType"] || event[:eventType]).to_s == Provider::TradeRepublicTimelineEvent::STAMP_DUTY_EVENT_TYPE
-        explicit = stamp_duty || explicit_lifecycle_block?(event)
+        explicit = stamp_duty || unsupported || explicit_lifecycle_block?(event)
         (explicit ? explicit_ids : heuristic_ids) << "trade_republic_event_#{event_id}"
       end
       return if explicit_ids.empty? && heuristic_ids.empty?
@@ -1082,7 +1075,7 @@ class TradeRepublicAccount::ActivitiesProcessor
     end
 
     def record_unknown_event(event)
-      reason = UNSUPPORTED_EVENT_REASONS[event[:eventType].to_s]
+      reason = Provider::TradeRepublicTimelineEvent.unsupported_reason(event)
       return if reason && unsupported_event_logged?(event)
 
       detail = event[:detail].is_a?(Hash) ? event[:detail].with_indifferent_access : {}
@@ -1093,6 +1086,8 @@ class TradeRepublicAccount::ActivitiesProcessor
           (reason ? " #{event[:eventType]}: #{reason}" : " (no guessed mapping)"),
         source: "trade_republic",
         family: @trade_republic_account.trade_republic_item.family,
+        account: account,
+        account_provider: @trade_republic_account.account_provider,
         provider_key: "trade_republic",
         metadata: {
           event_id: event[:id],

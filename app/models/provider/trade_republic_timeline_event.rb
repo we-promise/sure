@@ -120,6 +120,16 @@ module Provider::TradeRepublicTimelineEvent
     TRADING_SAVINGSPLAN_EXECUTION_FAILED
   ].freeze
 
+  # Event types that are known but can't be imported, with the reason. They
+  # classify as unknown whatever category a stored copy carries, so neither the
+  # client nor the account processors spend detail requests or imports on
+  # them; the account processor logs each event once with its reason.
+  UNSUPPORTED_EVENT_REASONS = {
+    # The older form of the securities transfer (late 2023 and 2024). A booking
+    # and its later removal share the type and the same detail.
+    "ACCOUNT_TRANSFER_INCOMING" => "a securities transfer's direction and price are not in the detail; add it manually"
+  }.freeze
+
   # Timeline rows that omit eventType/category but are clearly administrative.
   # Titles are compared case-insensitively after strip.
   IGNORED_TITLES = [
@@ -149,10 +159,17 @@ module Provider::TradeRepublicTimelineEvent
       event_type = event[:eventType].to_s
       return :ignored if IGNORED_EVENT_TYPES.include?(event_type)
       return :ignored if ignored_title?(event)
+      return :unknown if UNSUPPORTED_EVENT_REASONS.key?(event_type)
 
       return :financial if KNOWN_ACTIVITY_CATEGORIES.include?(resolved_category(event))
 
       :unknown
+    end
+
+    def unsupported_reason(event)
+      return nil unless event.is_a?(Hash)
+
+      UNSUPPORTED_EVENT_REASONS[event.with_indifferent_access[:eventType].to_s]
     end
 
     def importable?(event)
