@@ -199,6 +199,22 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_not @purchase.reload.categories_held_back?
   end
 
+  test "applying categories locks the payment before checking its amount" do
+    @purchase.items.where(name: "Soap").update_all(category_id: @food.id)
+    @entry.entryable.update!(category: @shopping)
+    @entry.entryable.lock_attr!(:category_id)
+    @purchase.link!(@entry)
+
+    order = sequence("lock before check")
+    Transaction.any_instance.expects(:lock!).in_sequence(order).returns(true)
+    Entry.any_instance.expects(:lock!).in_sequence(order).returns(true)
+    Purchase::Linker.any_instance.expects(:mismatch_reason).in_sequence(order).returns(nil)
+
+    @purchase.apply_categories!(users(:family_admin))
+
+    assert_equal @food, @entry.reload.entryable.category
+  end
+
   test "nothing is held back when the user's category already is the order's" do
     @purchase.items.where(name: "Soap").update_all(category_id: @food.id)
     @entry.entryable.update!(category: @food)

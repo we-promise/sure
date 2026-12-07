@@ -69,7 +69,11 @@ class Purchase::Linker
       transaction = purchase.linked_transaction
       raise Purchase::LinkError, "The purchase isn't linked to a transaction" unless purchase.matched? && transaction
 
+      # Locked in link!'s order and held until the categories are set, so the amount checked below
+      # can't change before then.
+      transaction.lock!
       entry = transaction.entry
+      entry.lock!
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry, user)
       raise Purchase::LinkError, "The transaction doesn't match the order" if mismatch_reason(entry)
 
