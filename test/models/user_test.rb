@@ -1268,6 +1268,20 @@ class UserTest < ActiveSupport::TestCase
     assert_not_includes Purchase.visible_to(users(:family_admin)), loses_link
   end
 
+  test "transfer_to_family! gives the user's purchase items the new family's categories of the same name" do
+    user = users(:family_member)
+    new_family = Family.create!(name: "Transferred Purchases Family")
+    new_food = new_family.categories.create!(name: "food & drink", color: "#000000")
+    purchase = Purchase.create!(family: user.family, user:, source: :email, status: :awaiting_payment)
+    same_name = purchase.items.create!(name: "Coffee", amount: 10, category: categories(:food_and_drink), position: 0)
+    no_match = purchase.items.create!(name: "Soap", amount: 5, category: user.family.categories.create!(name: "Household", color: "#000000"), position: 1)
+
+    user.transfer_to_family!(new_family, role: "admin")
+
+    assert_equal new_food, same_name.reload.category
+    assert_nil no_match.reload.category
+  end
+
   test "transfer_to_family! moves unmapped FinanceKit items owned by the user" do
     user = users(:family_member)
     source_family = user.family

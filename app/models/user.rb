@@ -1072,7 +1072,18 @@ class User < ApplicationRecord
       Purchase.where(receipt_scan_id: moving_scans).where.not(user_id: id).update_all(receipt_scan_id: nil, updated_at: Time.current)
       purchases.where.not(receipt_scan_id: nil).where.not(receipt_scan_id: moving_scans).update_all(receipt_scan_id: nil, updated_at: Time.current)
 
+      move_purchase_item_categories!(new_family)
       purchases.update_all(family_id: new_family.id, updated_at: Time.current)
+    end
+
+    # Item categories belong to the old family: each item takes the new family's category of the
+    # same name, as the linker matches them, or none.
+    def move_purchase_item_categories!(new_family)
+      new_ids = new_family.categories.pluck(:name, :id).to_h { |name, id| [ name.downcase, id ] }
+      items = PurchaseItem.where(purchase_id: purchases.select(:id)).where.not(category_id: nil).includes(:category)
+      items.group_by { new_ids[_1.category.name.downcase] }.each do |category_id, moved|
+        PurchaseItem.where(id: moved.map(&:id)).update_all(category_id:, updated_at: Time.current)
+      end
     end
 
     def apply_ui_layout_defaults
