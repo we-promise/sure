@@ -101,7 +101,7 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     process
 
     assert_equal [ "file-1.jpg", "file-2-page-1.png" ], requests.first.attachments.map(&:filename)
-    assert_includes requests.first.input, "1. receipt.jpg; 2. terms.pdf"
+    assert_includes requests.first.input, "1. \"receipt.jpg\"; 2. \"terms.pdf\""
 
     @purchase.reload
     assert_equal [ "receipt.jpg" ], @purchase.receipt_files.map { _1.filename.to_s }

@@ -23,8 +23,11 @@ class Ai::Generations::ExtractPurchase < Ai::Generation
 
   def arguments = { text: @text, files: @files, category_names: @category_names }
 
+  # The email's own <email> tags can't close the prompt's, and each file name is a quoted string
+  # that can't run on into the prompt's own words.
   def prompt_locals
-    { text: @text, files: @files.map(&:filename), images: attachments.map(&:filename), category_names: @category_names }
+    { text: @text.to_s.gsub(%r{</?\s*email\b[^>]*>}i) { _1.tr("<>", "[]") },
+      files: @files.map { JSON.generate(_1.filename) }, images: attachments.map(&:filename), category_names: @category_names }
   end
 
   def needs = @files.any? ? %i[vision] : []
