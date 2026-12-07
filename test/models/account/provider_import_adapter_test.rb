@@ -2111,6 +2111,51 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal({ "receipt" => { "status" => "completed" } }, receipt.transaction.extra)
   end
 
+  test "a pending claim of an import-locked receipt is booked onto it under a new id" do
+    receipt = @account.entries.create!(
+      date: Date.current - 3.days, amount: 61.37, currency: "USD", name: "Corner Grocer", import_locked: true,
+      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+    )
+
+    pending = @adapter.import_transaction(
+      external_id: "simplefin_locked_pending", amount: 61.37, currency: "USD", date: Date.current - 2.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true, "memo" => "card" } }
+    )
+    assert_equal receipt.id, pending.id
+    assert_equal({ "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } }, receipt.reload.transaction.extra)
+
+    assert_no_difference "@account.entries.count" do
+      booked = @adapter.import_transaction(
+        external_id: "simplefin_locked_booked", amount: 61.37, currency: "USD", date: Date.current,
+        name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+      )
+
+      assert_equal receipt.id, booked.id
+      assert_not booked.reload.transaction.pending?
+    end
+  end
+
+  test "a pending claim of an import-locked receipt is booked under the same id" do
+    receipt = @account.entries.create!(
+      date: Date.current - 3.days, amount: 61.37, currency: "USD", name: "Corner Grocer", import_locked: true,
+      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } })
+    )
+    @adapter.import_transaction(
+      external_id: "simplefin_locked_same_id", amount: 61.37, currency: "USD", date: Date.current - 2.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+    assert receipt.reload.transaction.pending?
+
+    @adapter.import_transaction(
+      external_id: "simplefin_locked_same_id", amount: 61.37, currency: "USD", date: Date.current,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+    )
+
+    receipt.reload
+    assert_not receipt.transaction.pending?
+    assert_equal "Corner Grocer", receipt.name
+  end
+
   test "a statement import row finds a receipt entry within its window" do
     receipt = create_receipt_entry(date: Date.current - 3.days, amount: 61.37)
 

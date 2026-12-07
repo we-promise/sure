@@ -62,9 +62,10 @@ class Account::ProviderImportAdapter
       # that the provider now delivers as booked under the same id becomes a normal
       # entry again. Entries the user excluded are never touched. An import_locked
       # entry that is not user_modified keeps its pending flag below, so it stays
-      # excluded rather than being re-excluded on every sync.
+      # excluded rather than being re-excluded on every sync. An import_locked receipt
+      # is the exception: the booking clears its pending flag below.
       if entry.persisted? && !incoming_pending && entry.auto_excluded_pending? &&
-          (entry.user_modified? || !entry.import_locked?)
+          (entry.user_modified? || !entry.import_locked? || entry.transaction.from_receipt?)
         entry.update!(excluded: false) # also drops the mark (Entry callback)
       end
 
@@ -82,12 +83,16 @@ class Account::ProviderImportAdapter
           # (setting user_modified=true) would see the pending badge stuck forever.
           # Excluded and import_locked entries are intentionally left untouched, except a
           # split parent: it is excluded because its parts carry the amounts, not by the user.
+          # An import-locked receipt is the other exception: only the receipt claim below
+          # writes a pending flag on it, so the provider's booking clears that flag.
           #
           # Load-bearing even though the namespace refresh below usually rewrites the
           # same branch: an entry that is both user_modified and import_locked reaches
           # here (determine_skip_reason reports user_modified first) but is excluded
           # from that refresh, so this is the only thing that clears its pending flag.
-          clears_pending = skip_reason == "user_modified" || (skip_reason == "excluded" && entry.split_parent?)
+          clears_pending = skip_reason == "user_modified" ||
+            (skip_reason == "excluded" && entry.split_parent?) ||
+            (skip_reason == "import_locked" && entry.transaction.from_receipt?)
           if clears_pending && !incoming_pending && entry.entryable.is_a?(Transaction)
             if entry.transaction.pending?
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
@@ -147,8 +152,14 @@ class Account::ProviderImportAdapter
           entry = scheduled
           entry.assign_attributes(external_id: external_id, source: source, date: date)
         elsif receipt&.import_locked?
-          # An import owns this entry: link the provider's id and change nothing else.
+          # An import owns this entry: link the provider's id and change nothing else, except the
+          # provider's pending flag. A booking under a new id finds its pending entry by that flag,
+          # and would otherwise import the same payment a second time.
           receipt.update!(external_id: external_id, source: source)
+          if incoming_pending
+            apply_provider_extra(receipt, pending_flags_from(extra), [])
+            mirror_pending_to_split_parts(receipt)
+          end
           record_skip(receipt, "import_locked")
           return receipt
         elsif receipt
@@ -1448,6 +1459,16 @@ class Account::ProviderImportAdapter
         part.transaction.update!(extra: part_extra) if part_extra != (part.transaction.extra || {})
         part.update!(excluded: false) if !parent_pending && part.auto_excluded_pending? # also drops the mark
       end
+    end
+
+    # Only the pending flags out of a provider payload, for an entry that takes nothing else.
+    #
+    # @param extra [Hash] the incoming provider metadata
+    # @return [Hash] each pending provider namespace with just its pending flag
+    def pending_flags_from(extra)
+      extra.deep_stringify_keys.slice(*Transaction::PENDING_PROVIDERS).filter_map do |provider, data|
+        [ provider, { "pending" => data["pending"] } ] if data.is_a?(Hash) && data.key?("pending")
+      end.to_h
     end
 
     # Removes the pending flag every provider writes under its own namespace,
