@@ -57,7 +57,8 @@ class DeliverInsightNotificationJobWebPushTest < ActiveJob::TestCase
     family.insights.where.not(id: [ @insight.id, other.id ]).update_all(status: "read")
     family.insights.create!(insight_type: "idle_cash", priority: "low", status: "acknowledged",
       title: "Done", body: "body", dedup_key: "idle_cash:badge-done", generated_at: Time.current)
-    assert_equal 2, family.insights.visible.active.count
+    create_hidden_unread_insight(family)
+    assert_equal 2, family.insights.unread.count
 
     delivery = enqueue_delivery
     @client.expects(:deliver).with do |subscription:, payload:|
@@ -396,6 +397,13 @@ class DeliverInsightNotificationJobWebPushTest < ActiveJob::TestCase
   end
 
   private
+    # Active, but about an account nobody can see, so the feed hides it.
+    def create_hidden_unread_insight(family)
+      family.insights.create!(insight_type: "idle_cash", priority: "low", status: "active",
+        title: "Hidden", body: "body", dedup_key: "idle_cash:badge-hidden", generated_at: Time.current,
+        metadata: { "account_id" => SecureRandom.uuid })
+    end
+
     def enqueue_delivery
       PushDelivery.record_for_insight!(@insight)
       PushDelivery.enqueue_insight_deliveries(@insight)

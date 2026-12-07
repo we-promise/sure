@@ -139,7 +139,7 @@ class WebPushSubscription < ApplicationRecord
         data: { path: delivery.insight ? "/insights#insight_#{delivery.insight_id}" : "/insights" }
       }
     end
-    payload[:badge] = user.family.insights.visible.active.count if delivery.insight
+    payload[:badge] = user.family.insights.unread.count if delivery.insight
     WebPush::Client.new.deliver(subscription: self, payload: payload)
   rescue WebPush::Client::TransientError => e
     raise PushDelivery::TransientError, e.message

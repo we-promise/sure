@@ -136,7 +136,9 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "both lightbulb badges hand the unread count to the app icon badge" do
-    unread = @user.family.insights.visible.active.count
+    create_hidden_unread_insight
+    unread = @user.family.insights.unread.count
+    assert_operator unread, :<, @user.family.insights.active.count, "the hidden insight must not count"
     assert_operator unread, :>, 0, "fixtures need an unread insight"
 
     get root_url
@@ -153,7 +155,8 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "acknowledge hands the new count to the app icon badge" do
-    unread = @user.family.insights.active.count
+    create_hidden_unread_insight
+    unread = @user.family.insights.unread.count
 
     patch acknowledge_insight_url(@insight), as: :turbo_stream
 
@@ -359,5 +362,12 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
 
     def disable_preview_features
       @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => false))
+    end
+
+    # Active, but about an account nobody can see, so the feed hides it.
+    def create_hidden_unread_insight
+      @user.family.insights.create!(insight_type: "idle_cash", priority: "low", status: "active",
+        title: "Hidden", body: "body", dedup_key: "idle_cash:badge-hidden", generated_at: Time.current,
+        metadata: { "account_id" => SecureRandom.uuid })
     end
 end
