@@ -52,14 +52,34 @@ class CreditCard < ApplicationRecord
     return nil if account.blank?
 
     providers = account.account_providers.map(&:provider).compact
-    provider_limit = providers.filter_map { |provider| provider.credit_limit if provider.respond_to?(:credit_limit) }
-      .find(&:positive?)
+    provider_limit = providers.filter_map { |provider|
+      if provider.respond_to?(:credit_limit) && provider.credit_limit&.to_d&.positive?
+        provider.credit_limit
+      elsif provider.respond_to?(:account_limit) && provider.account_limit&.to_d&.positive?
+        provider.account_limit
+      end
+    }.first
 
-    if provider_limit&.positive?
+    if provider_limit&.to_d&.positive?
       Money.new(provider_limit.to_d, account.currency)
+    elsif remaining_credit_source?(providers) && available_credit.present? && available_credit.to_d.positive?
+      # SimpleFIN, Brex, and normal Enable Banking cards report remaining
+      # credit. With current debt, remaining credit recovers total capacity;
+      # Brex's explicit account_limit above takes precedence when present.
+      remaining = available_credit.to_d
+      used = [ account.balance.to_d, BigDecimal("0") ].max
+      Money.new(remaining + used, account.currency)
     elsif available_credit.present? && available_credit.to_d.positive?
+      # Manual cards and available-credit provider modes store the limit.
       Money.new(available_credit.to_d, account.currency)
     end
+  end
+
+  def remaining_credit_source?(providers)
+    providers.any? { |provider| provider.is_a?(SimplefinAccount) } ||
+      account.simplefin_account.present? ||
+      providers.any? { |provider| provider.is_a?(BrexAccount) } ||
+      providers.any? { |provider| provider.is_a?(EnableBankingAccount) && !provider.treat_balance_as_available_credit? }
   end
 
   def minimum_payment_money

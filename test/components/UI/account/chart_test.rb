@@ -433,15 +433,27 @@ class UI::Account::ChartTest < ViewComponent::TestCase
 
   test "credit card change removes percentage and keeps a signed amount" do
     trend = Trend.new(
-      current: Money.new(6_945.46, "INR"),
-      previous: Money.new(0, "INR"),
+      current: Money.new(6_946.46, "INR"),
+      previous: Money.new(1, "INR"),
       favorable_direction: "down"
     )
 
     render_credit_limit(limit: 100_000, used: 6_005.47, trend: trend)
 
     assert_includes page.text.squish, "+₹6,945.46 vs. start of year"
+    assert_no_text trend.percent_formatted
     assert_no_text "738.9"
+  end
+
+  test "shared trend change keeps percentage by default and honors an explicit override" do
+    trend = Trend.new(current: Money.new(2, "INR"), previous: Money.new(1, "INR"), favorable_direction: "down")
+    locals = { trend: trend, comparison_label: "vs. last quarter" }
+
+    rendered = ApplicationController.render(partial: "shared/trend_change", locals: locals)
+    assert_includes rendered, trend.percent_formatted
+
+    rendered = ApplicationController.render(partial: "shared/trend_change", locals: locals.merge(show_percentage: false))
+    assert_not_includes rendered, trend.percent_formatted
   end
 
   private

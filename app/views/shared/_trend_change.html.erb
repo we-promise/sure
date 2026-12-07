@@ -1,7 +1,7 @@
 <%# locals: { trend:, comparison_label: nil, show_percentage: true, signed_amount: false } %>
 <%
-  show_percentage = !defined?(show_percentage) || show_percentage
-  signed_amount = defined?(signed_amount) && signed_amount
+  show_percentage = local_assigns.fetch(:show_percentage, true)
+  signed_amount = local_assigns.fetch(:signed_amount, false)
 %>
 
 <p class="text-sm privacy-sensitive" style="color: <%= trend.color %>">
