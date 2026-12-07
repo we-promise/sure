@@ -8,11 +8,12 @@ const source = await readFile(
   "utf8",
 );
 
-function worker(windows = []) {
+function worker(windows = [], navigator = undefined) {
   const handlers = new Map();
   const shown = [];
   const opened = [];
   const self = {
+    navigator,
     location: { origin: "https://sure.example" },
     addEventListener: (name, handler) => handlers.set(name, handler),
     registration: {
@@ -105,4 +106,58 @@ test("failed existing-window navigation falls back to a new insight window", asy
   await dispatch(state, "notificationclick", { notification: { data: { path: "/insights" }, close() {} } });
   assert.equal(focused, false);
   assert.deepEqual(state.opened, ["https://sure.example/insights"]);
+});
+
+function badgeNavigator({ rejects = false } = {}) {
+  const calls = [];
+  const settle = (call) => {
+    calls.push(call);
+    return rejects ? Promise.reject(new DOMException("Not allowed", "NotAllowedError")) : Promise.resolve();
+  };
+  return {
+    calls,
+    setAppBadge: (count) => settle(["set", count]),
+    clearAppBadge: () => settle(["clear"]),
+  };
+}
+
+test("a push sets the app icon badge to the unread insight count it carries", async () => {
+  const navigator = badgeNavigator();
+  const state = worker([], navigator);
+  await dispatch(state, "push", { data: { json: () => ({ title: "Sure", body: "x", badge: 3 }) } });
+  assert.equal(state.shown.length, 1);
+  assert.deepEqual(navigator.calls, [["set", 3]]);
+});
+
+test("a push carrying a count of 0 clears the app icon badge", async () => {
+  const navigator = badgeNavigator();
+  const state = worker([], navigator);
+  await dispatch(state, "push", { data: { json: () => ({ title: "Sure", body: "x", badge: 0 }) } });
+  assert.deepEqual(navigator.calls, [["clear"]]);
+});
+
+test("a push without a valid count leaves the app icon badge alone", async () => {
+  for (const badge of [undefined, null, "3", -1, 1.5, Number.NaN]) {
+    const navigator = badgeNavigator();
+    const state = worker([], navigator);
+    await dispatch(state, "push", { data: { json: () => ({ title: "Sure", body: "x", badge }) } });
+    assert.equal(state.shown.length, 1);
+    assert.deepEqual(navigator.calls, [], `badge ${String(badge)} must not touch the app icon`);
+  }
+});
+
+test("without the Badging API a push still shows its notification", async () => {
+  for (const navigator of [undefined, {}]) {
+    const state = worker([], navigator);
+    await dispatch(state, "push", { data: { json: () => ({ title: "Sure", body: "x", badge: 2 }) } });
+    assert.equal(state.shown.length, 1);
+  }
+});
+
+test("a refused badge update does not fail the push", async () => {
+  const navigator = badgeNavigator({ rejects: true });
+  const state = worker([], navigator);
+  await dispatch(state, "push", { data: { json: () => ({ title: "Sure", body: "x", badge: 2 }) } });
+  assert.equal(state.shown.length, 1);
+  assert.deepEqual(navigator.calls, [["set", 2]]);
 });

@@ -135,6 +135,33 @@ class InsightsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-insights-badge]", count: 2
   end
 
+  test "both lightbulb badges hand the unread count to the app icon badge" do
+    unread = @user.family.insights.visible.active.count
+    assert_operator unread, :>, 0, "fixtures need an unread insight"
+
+    get root_url
+
+    assert_select "[data-insights-badge][data-controller~=app-badge][data-app-badge-count-value=?]", unread.to_s, count: 2
+  end
+
+  test "with nothing unread the app icon badge is handed 0 so it clears" do
+    @user.family.insights.active.update_all(status: "read")
+
+    get root_url
+
+    assert_select "[data-insights-badge][data-controller~=app-badge][data-app-badge-count-value=?]", "0", count: 2
+  end
+
+  test "acknowledge hands the new count to the app icon badge" do
+    unread = @user.family.insights.active.count
+
+    patch acknowledge_insight_url(@insight), as: :turbo_stream
+
+    assert_select "turbo-stream[action=replace][targets=?]", "[data-insights-badge]" do
+      assert_select "template [data-insights-badge][data-app-badge-count-value=?]", (unread - 1).to_s
+    end
+  end
+
   test "acknowledge refreshes the unread badge in both lightbulb copies" do
     unread = @user.family.insights.active.count
     assert_operator unread, :>, 1, "fixtures need more than one unread insight"

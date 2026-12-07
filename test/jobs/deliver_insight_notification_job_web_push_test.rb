@@ -50,6 +50,30 @@ class DeliverInsightNotificationJobWebPushTest < ActiveJob::TestCase
     assert_equal "accepted", delivery.reload.status
   end
 
+  test "carries the unread insight count the lightbulb shows, for the app icon badge" do
+    family = @user.family
+    other = family.insights.create!(insight_type: "idle_cash", priority: "low", status: "active",
+      title: "Other", body: "body", dedup_key: "idle_cash:badge", generated_at: Time.current)
+    family.insights.where.not(id: [ @insight.id, other.id ]).update_all(status: "read")
+    family.insights.create!(insight_type: "idle_cash", priority: "low", status: "acknowledged",
+      title: "Done", body: "body", dedup_key: "idle_cash:badge-done", generated_at: Time.current)
+    assert_equal 2, family.insights.visible.active.count
+
+    delivery = enqueue_delivery
+    @client.expects(:deliver).with do |subscription:, payload:|
+      payload[:badge] == 2
+    end.returns(:accepted)
+    DeliverInsightNotificationJob.perform_now(push_delivery_id: delivery.id)
+  end
+
+  test "a test notification leaves the app icon badge alone" do
+    delivery = @subscription.request_test_notification!
+    @client.expects(:deliver).with do |subscription:, payload:|
+      payload[:body] == I18n.t("web_push.notification.test_body") && !payload.key?(:badge)
+    end.returns(:accepted)
+    DeliverInsightNotificationJob.perform_now(push_delivery_id: delivery.id)
+  end
+
   test "localizes the generic payload with the family locale" do
     @insight.family.update!(locale: "de")
     delivery = enqueue_delivery
