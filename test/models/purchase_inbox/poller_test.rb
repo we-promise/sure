@@ -34,6 +34,9 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
       @calls << [ :uid_fetch, uid, attrs ]
       if attrs == [ "RFC822.SIZE" ]
         [ FetchData.new({ "RFC822.SIZE" => raw.bytesize }) ]
+      elsif attrs == "ENVELOPE"
+        from = [ Net::IMAP::Address.new("Shop", nil, "orders", "shop.example") ]
+        [ FetchData.new({ "ENVELOPE" => Net::IMAP::Envelope.new(nil, "=?UTF-8?Q?Zam=C3=B3wienie?=", from) }) ]
       elsif attrs == "BODY.PEEK[HEADER.FIELDS (AUTHENTICATION-RESULTS)]"
         headers = raw.split(/\r?\n\r?\n/, 2).first.lines.chunk_while { |_, line| line.start_with?(" ", "\t") }
                      .select { _1.first.match?(/\AAuthentication-Results:/i) }.join
@@ -119,13 +122,19 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_includes imap.calls, [ :disconnect ]
   end
 
-  test "skips and marks seen a message that's too large" do
+  test "skips, marks seen and lists as rejected a message that's too large" do
     imap = FakeImap.new(messages: { 7 => "x" * (PurchaseInbox::Poller::MAX_BYTES + 1) })
 
     assert_no_difference -> { ActionMailbox::InboundEmail.count } do
       assert_equal 0, poll(imap)
     end
     assert_equal [ 7 ], imap.seen
+    assert_not imap.calls.any? { _1.first == :uid_fetch && _1.last == "BODY.PEEK[]" }
+
+    entry = DebugLogEntry.where(source: "PurchasesMailbox", level: "info").last
+    assert_equal "too_large", entry.metadata["reason"]
+    assert_equal "orders@shop.example", entry.metadata["from"]
+    assert_equal "Zamówienie", entry.metadata["subject"]
   end
 
   test "a message already received and routed is not stored or routed again" do

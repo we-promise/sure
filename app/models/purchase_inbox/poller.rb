@@ -66,7 +66,7 @@ class PurchaseInbox::Poller
       size = imap.uid_fetch(uid, [ "RFC822.SIZE" ])&.first&.attr&.fetch("RFC822.SIZE", 0).to_i
       if size > MAX_BYTES
         imap.uid_store(uid, "+FLAGS", [ :Seen ])
-        Rails.logger.warn("PurchaseInbox: skipped message #{uid} of #{size} bytes")
+        reject_too_large(imap, uid, size)
         return false
       end
 
@@ -88,6 +88,24 @@ class PurchaseInbox::Poller
 
       ActionMailbox::InboundEmail.where(message_checksum: OpenSSL::Digest::SHA1.hexdigest(raw)).select(&:pending?).each(&:route_later)
       false
+    end
+
+    # Listed with the mailbox's rejected emails, by its sender and subject from the envelope: the
+    # message itself isn't fetched.
+    def reject_too_large(imap, uid, size)
+      envelope = imap.uid_fetch(uid, "ENVELOPE")&.first&.attr&.fetch("ENVELOPE", nil)
+      sender = envelope&.from&.first
+      DebugLogEntry.capture(
+        category: "purchase_inbox",
+        level: "info",
+        message: "Order email rejected: too_large",
+        source: "PurchasesMailbox",
+        metadata: {
+          reason: "too_large", size:,
+          from: sender && [ sender.mailbox, sender.host ].compact.join("@"),
+          subject: envelope&.subject && Mail::Encodings.value_decode(envelope.subject)
+        }
+      )
     end
 
     def move_to_processed(imap, uid)
