@@ -141,6 +141,8 @@ if receipt.is_a?(Hash)
     json.scan_id receipt["scan_id"]
     json.status receipt["status"]
     json.merchant receipt["merchant"]
+    # The currency the line items are in; null when none known was read, and the transaction's applies.
+    json.currency(ReceiptScan.known_currency?(receipt["currency"]) ? receipt["currency"] : nil)
     json.review_reasons Array(receipt["review_reasons"])
     json.line_items Array(receipt["line_items"])
   end

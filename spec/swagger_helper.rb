@@ -1142,6 +1142,9 @@ RSpec.configure do |config|
               scan_id: { type: :string, format: :uuid, nullable: true },
               status: { type: :string, enum: %w[processing completed needs_review failed] },
               merchant: { type: :string, nullable: true },
+              currency: { type: :string, nullable: true,
+                          description: 'ISO 4217 currency of the line-item amounts; null when no known currency was read, ' \
+                                       "and the transaction's currency applies." },
               review_reasons: { type: :array, items: { '$ref' => '#/components/schemas/ReceiptReviewReason' } },
               line_items: {
                 type: :array,

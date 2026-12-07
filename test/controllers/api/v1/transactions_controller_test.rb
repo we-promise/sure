@@ -2371,7 +2371,7 @@ end
 
   test "transaction JSON includes receipt and attachments" do
     @transaction.update!(extra: { "receipt" => {
-      "scan_id" => "abc", "status" => "needs_review", "merchant" => "Corner Grocer",
+      "scan_id" => "abc", "status" => "needs_review", "merchant" => "Corner Grocer", "currency" => "EUR",
       "review_reasons" => [ { "reason" => "items_total_mismatch" } ],
       "line_items" => [ { "name" => "Cheese", "amount" => "30.00", "category_name" => "Food & Drink" } ]
     } })
@@ -2383,12 +2383,24 @@ end
     body = JSON.parse(response.body)
     assert_equal "needs_review", body.dig("receipt", "status")
     assert_equal "Corner Grocer", body.dig("receipt", "merchant")
+    assert_equal "EUR", body.dig("receipt", "currency")
     assert_equal [ "items_total_mismatch" ], body.dig("receipt", "review_reasons").map { _1["reason"] }
     assert_equal "Cheese", body.dig("receipt", "line_items", 0, "name")
     attachment = body["attachments"].first
     assert_equal "r.jpg", attachment["filename"]
     assert_equal "image/jpeg", attachment["content_type"]
     assert attachment["url"].present?
+  end
+
+  test "transaction JSON has a null receipt currency when the one read is unknown" do
+    @transaction.update!(extra: { "receipt" => { "status" => "completed", "currency" => "ZZZ" } })
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    receipt = JSON.parse(response.body)["receipt"]
+    assert receipt.key?("currency")
+    assert_nil receipt["currency"]
   end
 
   test "transaction JSON has null receipt when the stored receipt is not an object" do
