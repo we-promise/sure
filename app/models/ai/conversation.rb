@@ -153,12 +153,25 @@ class Ai::Conversation
         Rails.application.executor.wrap { I18n.with_locale(locale) { check_run(cutoff, seconds) } }
       end
       response = Ai::Transport::Cutoff.during(cutoff) { yield }
-      Chat.where(id: chat.id, claim_token: nil, reply_error: CUT_SHORT.flat_map { in_every_locale(_1) }).update_all(reply_error: nil)
+      clear_answered_cut
       response
     ensure
       timer&.shutdown
       # A Stop the timer didn't see before the reply ended.
       warn_stopped_external(Chat.where(id: chat.id)) if @agent && cutoff&.connected?
+    end
+
+    # A run cut short whose queued messages a later run of the turn answered: the turn ended well.
+    # Under the lock a new message takes, and not once the person has asked again, so a Stop of
+    # that message keeps its notice.
+    def clear_answered_cut
+      Chat.transaction do
+        row = Chat.lock("FOR NO KEY UPDATE").find(chat.id)
+        next unless row.claim_token.nil? && row.reply_error.in?(CUT_SHORT.flat_map { in_every_locale(_1) })
+        next if row.messages.last&.role == "user"
+
+        row.update_columns(reply_error: nil)
+      end
     end
 
     # Each run (a claim on the chat) has a deadline of its own: when one cancels a run while
@@ -174,7 +187,8 @@ class Ai::Conversation
       return unless run
 
       if run != @run
-        row.where(claim_token: run).update_all(reply_error: nil) if @run && !cancelled
+        # The earlier run's cut, unless a Stop of this run has landed since the read.
+        row.where(claim_token: run, cancelled: false, reply_error: CUT_SHORT.flat_map { in_every_locale(_1) }).update_all(reply_error: nil) if @run
         @run, @started_at, @timed_out = run, monotonic_now, false
       end
       external = @agent && cutoff.connected?

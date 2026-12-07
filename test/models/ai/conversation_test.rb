@@ -597,6 +597,20 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ "Never mind that.", "How many accounts do I have?" ], sent.last["messages"].map { _1["content"] }.compact_blank
   end
 
+  test "a turn that ends as the person asks again and stops keeps that Stop's notice" do
+    conversation = Ai::Conversation.new(@chat)
+    conversation.define_singleton_method(:answer) do |*, **|
+      answer = chat.messages.create!(role: "assistant", content: "Your net worth is $10.")
+      Chat.find(chat.id).ask_assistant_later("And my debts?")
+      Chat.find(chat.id).stop!
+      Ai::Transport::Base::ConverseResponse.new(message: answer.to_llm, finish_reason: "stop", usage: Ai::Tokens.new, tools: [])
+    end
+
+    conversation.respond
+
+    assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
+  end
+
   test "a message that joins an external assistant's turn is sent without what its session already holds" do
     @chat.user.family.update!(assistant_type: "external")
     use_ai_routes(chat: %w[agent/openclaw/main])

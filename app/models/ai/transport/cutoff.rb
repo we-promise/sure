@@ -78,7 +78,7 @@ class Ai::Transport::Cutoff
   def connected? = !@socket.nil?
 
   # Whether a cut shut an open connection: only then is that connection's error the cut's.
-  def cut? = @cut
+  def cut? = @lock.synchronize { @cut }
 
   private
     def shut
