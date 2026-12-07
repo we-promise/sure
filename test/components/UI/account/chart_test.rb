@@ -382,7 +382,85 @@ class UI::Account::ChartTest < ViewComponent::TestCase
     end
   end
 
+  test "credit card shows used and available credit against the total limit" do
+    render_credit_limit(limit: 100_000, used: 6_005.47)
+
+    progress = page.find("[role='progressbar']")
+    assert_equal "Credit limit used", progress[:"aria-label"]
+    assert_equal "0", progress[:"aria-valuemin"]
+    assert_equal "100", progress[:"aria-valuemax"]
+    assert_equal "6", progress[:"aria-valuenow"]
+    assert_match(/width:\s*6\.00547%/, page.find("[data-testid='credit-limit-fill']")[:style])
+    assert_selector "[data-testid='credit-limit-fill'].bg-destructive.rounded-full.min-w-2\\.5"
+    assert_selector "[role='progressbar'].h-1.w-full.rounded-full.bg-surface-inset"
+    assert_selector "[data-testid='credit-limit'].w-full.sm\\:w-90.sm\\:max-w-full"
+    assert_text "6% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹93,994.53 available"
+  end
+
+  test "credit card shows under one percent without rounding it up" do
+    render_credit_limit(limit: 100_000, used: 50)
+
+    assert_text "<1% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹99,950.00 available"
+    assert_equal "0", page.find("[role='progressbar']")[:"aria-valuenow"]
+    assert_match(/width:\s*0\.05%/, page.find("[data-testid='credit-limit-fill']")[:style])
+  end
+
+  test "credit card fills the bar and shows the excess when over limit" do
+    render_credit_limit(limit: 100_000, used: 120_000)
+
+    progress = page.find("[role='progressbar']")
+    assert_equal "100", progress[:"aria-valuenow"]
+    assert_match(/width:\s*100%/, page.find("[data-testid='credit-limit-fill']")[:style])
+    assert_text "120% of ₹1,00,000.00 limit used"
+    assert_includes page.text.squish, "₹20,000.00 over limit"
+    assert_no_text "₹0.00 available"
+  end
+
+  test "credit card omits the limit group when no positive limit is known" do
+    render_credit_limit(limit: nil, used: 1_000)
+
+    assert_no_selector "[data-testid='credit-limit']"
+    assert_no_selector "[role='progressbar']"
+    assert_no_text "limit used"
+    assert_no_text "over limit"
+
+    render_inline(UI::Account::Chart.new(account: accounts(:investment)))
+    assert_no_selector "[data-testid='credit-limit']"
+    assert_no_selector "[role='progressbar']"
+  end
+
+  test "credit card change removes percentage and keeps a signed amount" do
+    trend = Trend.new(
+      current: Money.new(6_945.46, "INR"),
+      previous: Money.new(0, "INR"),
+      favorable_direction: "down"
+    )
+
+    render_credit_limit(limit: 100_000, used: 6_005.47, trend: trend)
+
+    assert_includes page.text.squish, "+₹6,945.46 vs. start of year"
+    assert_no_text "738.9"
+  end
+
   private
+    def render_credit_limit(limit:, used:, trend: nil)
+      account = accounts(:credit_card)
+      card = account.credit_card
+      card.stubs(:credit_limit_money).returns(limit ? Money.new(limit, "INR") : nil)
+      account.stubs(:credit_card).returns(card)
+      account.stubs(:balance).returns(used)
+      account.stubs(:currency).returns("INR")
+
+      component = UI::Account::Chart.new(account: account)
+      component.stubs(:series).returns([])
+      component.stubs(:trend).returns(trend || Trend.new(current: Money.new(1, "INR"), previous: Money.new(1, "INR"), favorable_direction: "down"))
+      component.stubs(:comparison_label).returns("vs. start of year")
+
+      render_inline(component)
+    end
+
     # The activity `q` each period link carries: one per preset, and the
     # custom row's when a custom range is shown.
     def period_links(period, activity_filters)

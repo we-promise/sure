@@ -149,6 +149,62 @@ class UI::Account::Chart < ApplicationComponent
     converted_balance_money&.then { |money| signed_format(money) }
   end
 
+  def credit_limit?
+    credit_limit_money&.positive? || false
+  end
+
+  def credit_limit_money
+    return nil unless account.credit_card?
+
+    @credit_limit_money ||= account.credit_card.credit_limit_money
+  end
+
+  def credit_limit_percent
+    return BigDecimal("0") unless credit_limit?
+
+    credit_limit_used_amount / credit_limit_amount * 100
+  end
+
+  def credit_limit_percent_label
+    percent = credit_limit_percent
+    if percent.positive? && percent < 1
+      I18n.t("UI.account.chart.credit_limit.under_one_percent")
+    else
+      "#{percent.round}%"
+    end
+  end
+
+  def credit_limit_aria_valuenow
+    credit_limit_percent.round.clamp(0, 100)
+  end
+
+  def credit_limit_fill_percent
+    value = credit_limit_percent.clamp(BigDecimal("0"), BigDecimal("100")).to_s("F")
+    return value unless value.include?(".")
+
+    value.sub(/0+\z/, "").sub(/\.\z/, "")
+  end
+
+  def credit_limit_used_amount
+    [ account.balance.to_d, BigDecimal("0") ].max
+  end
+
+  def credit_limit_amount
+    credit_limit_money.amount
+  end
+
+  def credit_limit_over_limit?
+    credit_limit_used_amount > credit_limit_amount
+  end
+
+  def credit_limit_available_money
+    Money.new(credit_limit_amount - credit_limit_used_amount, account.currency)
+  end
+
+  def credit_limit_over_limit_money
+    Money.new(credit_limit_used_amount - credit_limit_amount, account.currency)
+  end
+
   # Label displayed above the main indicator, based on account type and chart view.
   def title
     case account.accountable_type

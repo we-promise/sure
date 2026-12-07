@@ -51,8 +51,60 @@
   </div>
 
   <%= turbo_frame_tag dom_id(@account, :chart_details) do %>
-    <div class="px-4">
-      <%= render partial: "shared/trend_change", locals: { trend: trend, comparison_label: comparison_label } %>
+    <div class="px-4 space-y-2">
+      <%= render partial: "shared/trend_change", locals: {
+            trend: trend,
+            comparison_label: comparison_label,
+            show_percentage: !account.credit_card?,
+            signed_amount: account.credit_card?
+          } %>
+
+      <% if account.credit_card? && credit_limit? %>
+        <div class="w-full space-y-1.5 privacy-sensitive sm:w-90 sm:max-w-full" data-testid="credit-limit">
+          <div
+            role="progressbar"
+            aria-valuenow="<%= credit_limit_aria_valuenow %>"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-label="<%= t("UI.account.chart.credit_limit.aria_label") %>"
+            class="h-1 w-full overflow-hidden rounded-full bg-surface-inset">
+            <% if credit_limit_used_amount.positive? %>
+              <div
+                class="h-full min-w-2.5 rounded-full bg-destructive"
+                style="width: <%= credit_limit_fill_percent %>%;"
+                data-testid="credit-limit-fill"></div>
+            <% end %>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 text-sm text-secondary">
+            <span class="inline-flex min-w-0 items-center gap-1.5">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" aria-hidden="true"></span>
+              <span>
+                <%= t("UI.account.chart.credit_limit.percent_of_limit_used",
+                      percent: credit_limit_percent_label,
+                      limit: helpers.format_money(credit_limit_money)) %>
+              </span>
+            </span>
+
+            <span class="inline-flex shrink-0 items-center gap-1.5">
+              <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-subdued" aria-hidden="true"></span>
+              <span>
+                <% if credit_limit_over_limit? %>
+                  <span class="font-medium text-primary">
+                    <%= helpers.format_money(credit_limit_over_limit_money) %>
+                  </span>
+                  <%= t("UI.account.chart.credit_limit.over_limit_suffix") %>
+                <% else %>
+                  <span class="font-medium text-primary">
+                    <%= helpers.format_money(credit_limit_available_money) %>
+                  </span>
+                  <%= t("UI.account.chart.credit_limit.available_suffix") %>
+                <% end %>
+              </span>
+            </span>
+          </div>
+        </div>
+      <% end %>
     </div>
 
     <% if loan_chart? %>

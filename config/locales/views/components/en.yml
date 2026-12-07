@@ -60,6 +60,12 @@ en:
           start_principal: The principal balance at the beginning of this day
           start_value: The asset value at the beginning of this day
       chart:
+        credit_limit:
+          aria_label: Credit limit used
+          available_suffix: available
+          over_limit_suffix: over limit
+          percent_of_limit_used: "%{percent} of %{limit} limit used"
+          under_one_percent: "<1%"
         loan:
           actual: Recorded balance
           scheduled: Original schedule

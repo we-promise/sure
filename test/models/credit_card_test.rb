@@ -34,6 +34,27 @@ class CreditCardTest < ActiveSupport::TestCase
     assert card.valid?
   end
 
+  test "credit limit uses available credit when no provider limit is known" do
+    account = accounts(:credit_card)
+    account.stubs(:account_providers).returns([])
+    card = account.credit_card
+    card.available_credit = 10_000
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
+  test "credit limit is absent when no positive limit is known" do
+    account = accounts(:credit_card)
+    account.stubs(:account_providers).returns([])
+    card = account.credit_card
+
+    card.available_credit = nil
+    assert_nil card.credit_limit_money
+
+    card.available_credit = 0
+    assert_nil card.credit_limit_money
+  end
+
   test "a card with no account has no statement cycle" do
     assert_not CreditCard.new(statement_close_day: 25, due_day: 5).statement_cycle_configured?
   end

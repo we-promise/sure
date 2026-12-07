@@ -48,6 +48,20 @@ class CreditCard < ApplicationRecord
     available_credit ? Money.new(available_credit, account.currency) : nil
   end
 
+  def credit_limit_money
+    return nil if account.blank?
+
+    providers = account.account_providers.map(&:provider).compact
+    provider_limit = providers.filter_map { |provider| provider.credit_limit if provider.respond_to?(:credit_limit) }
+      .find(&:positive?)
+
+    if provider_limit&.positive?
+      Money.new(provider_limit.to_d, account.currency)
+    elsif available_credit.present? && available_credit.to_d.positive?
+      Money.new(available_credit.to_d, account.currency)
+    end
+  end
+
   def minimum_payment_money
     minimum_payment ? Money.new(minimum_payment, account.currency) : nil
   end
