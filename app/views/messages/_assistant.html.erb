@@ -4,13 +4,15 @@
 
 <div id="<%= dom_id(message) %>">
   <% if message.thinking_text.present? %>
-    <details id="<%= dom_id(message, :reasoning) %>" class="group mb-2" data-turbo-permanent>
-      <summary class="flex items-center gap-2 cursor-pointer">
-        <p class="text-secondary text-sm"><%= t("messages.assistant.reasoning") %></p>
-        <%= icon("chevron-down", class: "group-open:transform group-open:rotate-180") %>
-      </summary>
+    <%= render DS::Disclosure.new(variant: :inline, id: dom_id(message, :reasoning), class: "mb-2", data: { turbo_permanent: true }) do |disclosure| %>
+      <% disclosure.with_summary_content do %>
+        <div class="flex items-center gap-2">
+          <p class="text-secondary text-sm"><%= t("messages.assistant.reasoning") %></p>
+          <%= disclosure_chevron %>
+        </div>
+      <% end %>
       <div class="prose prose--ai-chat text-secondary"><%= markdown(message.thinking_text) %></div>
-    </details>
+    <% end %>
   <% end %>
 
   <% if text.present? %>

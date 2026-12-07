@@ -53,9 +53,19 @@ class ChatResumeJobTest < ActiveJob::TestCase
     assert_nil chat.reload.reply_error
   end
 
+  test "a Retry starts the wait again, so an old message isn't failed before its reply job runs" do
+    chat = chat_asked(1.hour.ago)
+    chat.update!(reply_error: "The reply failed.")
+    chat.retry!
+
+    assert_no_changes -> { chat.reload.reply_error } do
+      ChatResumeJob.perform_now
+    end
+  end
+
   private
     def chat_asked(at)
-      chat = @user.chats.create!(title: "Question")
+      chat = @user.chats.create!(title: "Question", created_at: at, updated_at: at)
       chat.messages.create!(role: "user", content: "Hi", created_at: at)
       chat
     end

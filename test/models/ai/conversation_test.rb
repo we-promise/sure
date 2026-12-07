@@ -138,6 +138,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     Ai::Conversation.new(@chat).respond
 
     assert_equal I18n.t("chat.errors.no_answer", reason: "no text"), @chat.reload.reply_error
+    assert_equal "user", @chat.messages.last.role, "the empty reply stays, and Retry would find it answered"
   end
 
   test "a turn past its deadline stops and says so" do

@@ -30,5 +30,6 @@ class ChatResumeJob < ApplicationJob
       Chat.where(claim_token: nil, reply_error: nil).where("#{WAITING_SINCE} < ?", UNANSWERED_AFTER.ago)
     end
 
-    def expired = waiting.where("#{WAITING_SINCE} < ?", UNANSWERED_WITHIN.ago)
+    # A Retry (it saves the chat) starts the wait again.
+    def expired = waiting.where("GREATEST(#{WAITING_SINCE}, chats.updated_at) < ?", UNANSWERED_WITHIN.ago)
 end

@@ -86,6 +86,17 @@ class Assistant::ExternalTest < ActiveSupport::TestCase
     assert @chat.reload.awaiting_reply?
   end
 
+  test "a reply broken off by a failure stays to read, and Retry writes it again" do
+    Assistant::External::Client.any_instance.stubs(:chat).yields("Your net worth").raises(Errno::ECONNRESET)
+
+    with_env_overrides(CONFIGURED) { Assistant::External.new(@chat).respond }
+    broken = @chat.messages.where(role: "assistant").sole
+
+    assert_equal [ "Your net worth", "error" ], [ broken.content, broken.finish_reason.to_s ]
+    assert @chat.reload.retry!
+    assert_not Message.exists?(broken.id)
+  end
+
   private
     def sse(*texts, model: "m")
       texts.map { %(data: {"choices":[{"delta":{"content":#{_1.to_json}}}],"model":"#{model}"}\n\n) }.join + "data: [DONE]\n\n"

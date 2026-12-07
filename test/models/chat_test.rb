@@ -105,4 +105,58 @@ class ChatTest < ActiveSupport::TestCase
 
     assert_no_enqueued_jobs(only: ChatResponseJob) { assert_not chat.retry! }
   end
+
+  test "retry waits while the failed turn's run still holds the chat, so its cancel stands" do
+    chat = chats(:one)
+    chat.update!(reply_error: "The assistant took too long to answer.", cancelled: true)
+    chat.update_columns(claim_token: "running", claimed_until: 1.minute.from_now)
+
+    assert_no_enqueued_jobs(only: ChatResponseJob) { assert_not chat.retry! }
+    assert chat.reload.cancelled
+  end
+
+  test "retry writes again a reply that a failure broke off" do
+    chat = chats(:one)
+    broken = chat.messages.create!(role: "assistant", content: "Your net worth is", finish_reason: "error", created_at: 1.minute.from_now)
+    chat.update!(reply_error: "The reply failed.")
+
+    assert chat.retry!
+    assert_not Message.exists?(broken.id)
+  end
+
+  test "retry keeps a finished answer" do
+    chat = chats(:one)
+    answer = messages(:chat1_assistant_response)
+    chat.update!(reply_error: "The reply failed.")
+
+    assert chat.retry!
+    assert Message.exists?(answer.id)
+  end
+
+  test "a failed reply leaves no empty reply behind" do
+    chat = chats(:one)
+    empty = chat.messages.create!(role: "assistant", content: "", created_at: 1.minute.from_now)
+
+    assert chat.fail_reply!("The reply failed.")
+    assert_not Message.exists?(empty.id)
+    assert_equal "The reply failed.", chat.reload.reply_error
+  end
+
+  test "a turn's failure doesn't fall on a message sent after it started" do
+    chat = chats(:one)
+    asked_at = 1.minute.ago
+    chat.messages.create!(role: "user", content: "And my debts?")
+
+    assert_not chat.fail_reply!("The reply failed.", asked_before: asked_at)
+    assert_nil chat.reload.reply_error
+    assert chat.unanswered?
+  end
+
+  test "a round of tool calls written with text is still unanswered until its results come" do
+    chat = chats(:one)
+    round = chat.messages.create!(role: "assistant", content: "Let me look.", created_at: 1.minute.from_now)
+    RubyLLM::ActiveRecord::ToolCall.create!(message: round, tool_call_id: "call_text", name: "get_accounts", arguments: {})
+
+    assert chat.reload.unanswered?
+  end
 end

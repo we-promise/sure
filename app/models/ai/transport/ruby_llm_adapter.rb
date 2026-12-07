@@ -137,17 +137,20 @@ module Ai::Transport::RubyLlmAdapter
       llm.with_tools(nil).with_tools(*request.tools.map { _1.for_protocol(STRICT_TOOL_OPTIONS[ruby_llm_protocol]) })
       if endpoint.streaming
         llm.with_tool_options(concurrency: :threads, rounds: request.rounds + 1, choice: nil)
-        llm.before_message { llm.with_tool_options(choice: :none) if tool_rounds_this_turn(llm) >= request.rounds }
+        # Per request: a message that joins the turn starts its own count of rounds.
+        llm.before_message { llm.with_tool_options(choice: (:none if tool_rounds_this_turn(llm) >= request.rounds)) }
       else
         llm.with_tool_options(concurrency: :threads, rounds: request.rounds, choice: nil)
       end
       llm.around_join(&KEEP_QUEUED_ID)
       turn = tracked_turn(llm)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
+      budget = request.history_tokens
       if (window = request.model.context_window)
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
-        drop_old_turns(llm, budget: window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions))
+        budget ||= window - request.model.max_output_tokens.to_i - Assistant::TokenEstimator.estimate(request.instructions)
       end
+      drop_old_turns(llm, budget:) if budget
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
