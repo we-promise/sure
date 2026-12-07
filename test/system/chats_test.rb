@@ -203,7 +203,7 @@ class ChatsTest < ApplicationSystemTestCase
 
     within "#chat-container" do
       assert_text I18n.t("chats.status.queued")
-      click_on I18n.t("chats.status.withdraw")
+      click_on I18n.t("chats.status.withdraw"), enable_aria_label: true
       assert_no_text I18n.t("chats.status.queued")
       assert_equal "And my debts?", find("textarea").value
     end
