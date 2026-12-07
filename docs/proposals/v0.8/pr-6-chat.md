@@ -322,8 +322,8 @@ The result is `chat-storage-spike-report.md` part 2, the rewrite of §8.4, and u
 5. The gate interrupt on llama.cpp with a persisted chat, live.
 
 **E. UI prototype (1 day). Done 2026-12-03** (3 system tests in headless Chromium, 7 screenshots for the report):
-- **Gem bug: refreshes never arrive.** `MessageBroadcasting` calls `broadcast_refresh_to chat, request_id: nil`; turbo-rails 2.0.16's model method takes no keywords, so the hash becomes part of the stream name. Appends and replaces still work, but the waiting indicator, Stop, the queued bubble and `reply_error` never draw. turbo-rails 2.0.21 added the keyword, and with 2.0.23 every case passes with no override, so 6a bumps turbo-rails (Sure pins 2.0.16). Filed as crmne/ruby_llm#1923.
-- A refresh during a stream wipes the streamed text unless the gem's `chat-message` Stimulus controller is on the page. 6a uses it (a one-line re-export, `data-streaming` and the source/output targets) instead of the old `chat_controller` streaming code.
+- **Gem bug: refreshes never arrive.** `MessageBroadcasting` calls `broadcast_refresh_to chat, request_id: nil`; turbo-rails 2.0.16's model method takes no keywords, so the hash becomes part of the stream name. Appends and replaces still work, but the waiting indicator, Stop, the queued bubble and `reply_error` never draw. turbo-rails 2.0.21 added the keyword, and with 2.0.23 every case passes with no override, but 6a doesn't need the bump: it turns the gem's broadcasts off and sends each message's partial itself, because a page refresh never reaches the chat in the permanent sidebar frame. turbo-rails stays at 2.0.16. Filed as crmne/ruby_llm#1923.
+- A refresh during a stream wipes the streamed text unless the gem's `chat-message` Stimulus controller is on the page. 6a sends no refresh, so it doesn't use that controller.
 - Stop keeps the text so far, marked Stopped, but a message queued during the reply is then answered anyway, so 6b's Stop also withdraws queued messages.
 - A refresh closes an open reasoning disclosure; it gets a stable id and `data-turbo-permanent`.
 - A call waiting for approval shows "Wants to use", not "Used".
@@ -348,7 +348,7 @@ Screenshots go into the report. Throwaway code.
 ## Target design (6a unless noted)
 
 - **`Chat`.** `acts_as_chat owner: :family` (through the user); the gem's `has_many :messages` already orders by `created_at, id`. `Chat.start!` builds the chat with the routed model (`Chat.new(...).with_model(...)`), since a chat saved without one gets RubyLLM's default model. `assume_model_exists` isn't stored, so the driver sets the model before every turn. Methods: `#ask`, `#retry!`, `#stop!` (6b) and `#prompt_locals`.
-- **`Message`.** `acts_as_message broadcasts: true` (needs turbo-rails 2.0.21 or later, spike E), `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API.
+- **`Message`.** `acts_as_message broadcasts: false`: each message appends, replaces and removes its own partial, and `Chat#broadcast_status` redraws the status line (the gem's refreshes don't reach the sidebar frame). `scope :visible, -> { where(role: %w[user assistant]).where.not(content: [nil, ""]) }` for views and the API.
 - **`Ai::Conversation#respond(chat, user:)`.** Runs in `ChatResponseJob` on `ai_interactive`, in the `ai_chat` capsule. Each turn:
   1. `Ai::Router#resolve(:chat)`;
   2. the endpoint's provider slug and context, which carry the gate;
@@ -388,7 +388,7 @@ Each PR follows the stack's rules:
   - `Ai::Conversation`, `ChatAgent` and `SureTool`;
   - `converse` on `Compatible` and `Anthropic`, with a provider slug per endpoint;
   - `ChatResponseJob`, the reaper and the Sidekiq hooks;
-  - throttled streaming through the gem's `chat-message` Stimulus controller, with turbo-rails bumped to 2.0.23;
+  - streamed text throttled to 10 updates a second, through Sure's own partials (no turbo-rails bump, no `chat-message` controller);
   - `reply_error`;
   - the reasoning disclosure from `thinking_text`;
   - the prompt ERB under its byte-equality test;

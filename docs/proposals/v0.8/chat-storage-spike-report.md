@@ -133,8 +133,8 @@ results file (`SPIKE_A_RESULTS.md` … `SPIKE_E_RESULTS.md`) has the full table.
 | D | A reasoning model that spends its output budget ends with `content: nil` and no `reply_error` | Empty-answer guard |
 | D | Kilo's gateway refuses `store` and `previous_response_id` | Confirms dropping chaining |
 | D | OpenClaw's first turn on a new session took 290–523 s on llama.cpp; its replies have no `usage` | 6d's deadline allows a slow first run; the turn is counted with no tokens |
-| E | On turbo-rails before 2.0.21, the gem's refresh broadcasts go to `<chat>:request_id`, which no page subscribes to | 6a bumps turbo-rails; crmne/ruby_llm#1923 |
-| E | A refresh during a stream wipes the streamed text without the gem's `chat-message` Stimulus controller | 6a uses it |
+| E | On turbo-rails before 2.0.21, the gem's refresh broadcasts go to `<chat>:request_id`, which no page subscribes to | 6a turns the gem's broadcasts off and sends each message's partial, so no bump; crmne/ruby_llm#1923 |
+| E | A refresh during a stream wipes the streamed text without the gem's `chat-message` Stimulus controller | 6a sends no refresh, so the controller isn't used |
 | E | After Stop, a message queued during the reply is still answered | 6b's Stop withdraws queued messages |
 
 ## What passed as planned

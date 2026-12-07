@@ -1857,10 +1857,11 @@ What happens to today's chat classes in PR 6:
   no key ordering of its own.
 - **Tools carry the job's lane.** Tool threads inherit fiber storage, so `Fiber[:ai_capsule]` and
   the lane follow with no `SureTool` code (spike B).
-- **Streaming.** `acts_as_message broadcasts: true` appends each chunk to the reply and refreshes
-  the page on every commit; the gem's `chat-message` Stimulus controller keeps streamed text
-  through a refresh. It needs turbo-rails 2.0.21 or later (crmne/ruby_llm#1923). Chunk
-  broadcasts are throttled in `respond`'s chunk block.
+- **Streaming.** `acts_as_message broadcasts: false`: each message appends and replaces its own
+  partial, and `Chat#broadcast_status` redraws the status line, because the gem's page refresh
+  never reaches the chat in the permanent sidebar frame. So turbo-rails isn't bumped and the
+  gem's `chat-message` controller isn't used (crmne/ruby_llm#1923 stays open for apps that
+  refresh). Chunk broadcasts are throttled in `respond`'s chunk block.
 - **The route chooses the model.** The chat form's hidden `ai_model` field and the API's `model`
   parameter are accepted and ignored; `messages.ai_model` records the model that served the turn.
 - **Storage.** `ruby_llm_models`, `ruby_llm_tool_calls` (unique per message, not globally),
