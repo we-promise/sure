@@ -32,7 +32,10 @@
   <% end %>
 
   <% if @purchase.review_reasons.any? %>
-    <%= render DS::Alert.new(variant: :warning, message: @purchase.review_reasons.map { purchase_review_reason(@purchase, _1) }.uniq.to_sentence) %>
+    <%# A total that didn't add up is described with its amounts. %>
+    <div class="privacy-sensitive">
+      <%= render DS::Alert.new(variant: :warning, message: @purchase.review_reasons.map { purchase_review_reason(@purchase, _1) }.uniq.to_sentence) %>
+    </div>
   <% end %>
 
   <% receipt_documents = @purchase.receipt_documents_for(Current.user) %>

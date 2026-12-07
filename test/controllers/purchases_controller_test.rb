@@ -280,6 +280,7 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
 
     refute_includes response.body, "<script>alert(1)</script>"
     assert_includes response.body, "&lt;script&gt;"
+    assert_select "pre.privacy-sensitive", text: /notes/
   end
 
   test "only the purchase's owner can download the original email" do
@@ -311,6 +312,7 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "$73.58"
     assert_includes response.body, "$10.95"
     assert_includes response.body, "$80.00"
+    assert_select ".privacy-sensitive", text: /\$73\.58/
   end
 
   private
