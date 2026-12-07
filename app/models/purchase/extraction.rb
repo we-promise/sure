@@ -31,6 +31,6 @@ Purchase::Extraction = Data.define(
 
   # A date, or a date and time, with nothing after it: "2026-11-05 or 2026-11-20" is no date.
   def self.date(value)
-    ReceiptScan::Extraction.date(value) if value.to_s.match?(/\A\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?\z/)
+    ReceiptScan::Extraction.date(value.to_s[0, 10]) if value.to_s.match?(/\A\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?\z/)
   end
 end
