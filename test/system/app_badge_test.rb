@@ -16,9 +16,8 @@ class AppBadgeTest < ApplicationSystemTestCase
   test "a page restored from cache on Back leaves the badge alone, and the next visit updates it" do
     # Only the cached copy keeps this marker, so Back below is a cache restore.
     page.execute_script("document.querySelector('main').dataset.cachedCopy = 'yes'")
-    find("a[href='#{transactions_path}']", match: :first).click
-    assert_current_path transactions_path
-    assert_operator badge_calls.size, :>, 0, "the new page updates the badge"
+    visit_transactions_with_a_link
+    assert_badge_updated "the new page updates the badge"
 
     page.execute_script("window.badgeCalls = []")
     page.go_back
@@ -26,12 +25,29 @@ class AppBadgeTest < ApplicationSystemTestCase
     sleep 0.3
     assert_equal [], badge_calls
 
-    find("a[href='#{transactions_path}']", match: :first).click
-    assert_current_path transactions_path
-    assert_operator badge_calls.size, :>, 0, "a fresh visit after Back updates the badge again"
+    visit_transactions_with_a_link
+    assert_badge_updated "a fresh visit after Back updates the badge again"
   end
 
   private
+    # Turbo changes the URL as soon as it shows its cached copy of the page as
+    # a preview, which can be well before the server's page arrives, so wait
+    # for the server's page itself.
+    def visit_transactions_with_a_link
+      page.execute_script("document.body.dataset.beforeVisit = 'yes'")
+      find("a[href='#{transactions_path}']", match: :first).click
+      assert_current_path transactions_path
+      assert_selector "html:not([data-turbo-preview]) body:not([data-before-visit])", visible: :all
+    end
+
+    def assert_badge_updated(message)
+      page.document.synchronize do
+        raise Capybara::ExpectationNotMet if badge_calls.empty?
+      end
+    rescue Capybara::ExpectationNotMet
+      flunk message
+    end
+
     def record_badge_calls
       page.execute_script(<<~JS)
         window.badgeCalls = []
