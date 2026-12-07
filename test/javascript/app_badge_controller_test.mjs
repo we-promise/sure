@@ -7,12 +7,30 @@ const source = (await readFile(new URL("../../app/javascript/controllers/app_bad
   .replace(/^import .*;\n/m, "")
   .replace("export default class extends Controller", "globalThis.AppBadgeController = class extends Controller");
 
-function connect(count, navigator) {
-  const context = vm.createContext({ Controller: class {}, navigator });
+// One page: the controller module loads once and listens on this document.
+function page(navigator) {
+  const listeners = new Map();
+  const attributes = new Set();
+  const document = {
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    documentElement: { hasAttribute: (name) => attributes.has(name) },
+  };
+  const context = vm.createContext({ Controller: class {}, navigator, document });
   vm.runInContext(source, context);
-  const instance = new context.AppBadgeController();
-  instance.countValue = count;
-  return instance.connect();
+
+  return {
+    dispatch: (type, detail = {}) => listeners.get(type)?.({ detail }),
+    attributes,
+    connect(count) {
+      const instance = new context.AppBadgeController();
+      instance.countValue = count;
+      return instance.connect();
+    },
+  };
+}
+
+function connect(count, navigator) {
+  return page(navigator).connect(count);
 }
 
 function badgeNavigator({ rejects = false } = {}) {
@@ -43,5 +61,56 @@ test("does nothing where the Badging API is missing", async () => {
 test("a refused badge update is swallowed", async () => {
   const navigator = badgeNavigator({ rejects: true });
   await connect(2, navigator);
+  assert.deepEqual(navigator.calls, [["set", 2]]);
+});
+
+// Back and Forward render Turbo's cached copy of a page, whose count can be
+// older than the one already on the icon.
+test("a page restored from cache on Back leaves the badge alone", async () => {
+  const navigator = badgeNavigator();
+  const app = page(navigator);
+
+  await app.connect(0);
+  app.dispatch("turbo:visit", { action: "restore" });
+  await app.connect(3);
+  app.dispatch("turbo:load");
+
+  assert.deepEqual(navigator.calls, [["clear"]]);
+});
+
+test("the cached preview shown before a fresh page leaves the badge alone", async () => {
+  const navigator = badgeNavigator();
+  const app = page(navigator);
+
+  app.dispatch("turbo:visit", { action: "advance" });
+  app.attributes.add("data-turbo-preview");
+  await app.connect(3);
+  app.attributes.delete("data-turbo-preview");
+  await app.connect(1);
+  app.dispatch("turbo:load");
+
+  assert.deepEqual(navigator.calls, [["set", 1]]);
+});
+
+test("a fresh page visit still sets the badge", async () => {
+  const navigator = badgeNavigator();
+  const app = page(navigator);
+
+  app.dispatch("turbo:visit", { action: "advance" });
+  await app.connect(2);
+
+  assert.deepEqual(navigator.calls, [["set", 2]]);
+});
+
+test("a stream replacement after a restored page still sets the badge", async () => {
+  const navigator = badgeNavigator();
+  const app = page(navigator);
+
+  app.dispatch("turbo:visit", { action: "restore" });
+  await app.connect(3);
+  app.dispatch("turbo:load");
+  // Acknowledging an insight on the restored page streams a new badge in.
+  await app.connect(2);
+
   assert.deepEqual(navigator.calls, [["set", 2]]);
 });
