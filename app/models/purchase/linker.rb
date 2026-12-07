@@ -148,7 +148,9 @@ class Purchase::Linker
         transaction.enrich_attribute(:category_id, category.id, source: "purchase", ignore_locks: true)
         transaction.lock_attr!(:category_id)
       elsif groups.many?
-        entry.split_once!(groups.map { |group| split_for(group) }, lock_attributes: true)
+        # The parts carry the transaction's tags, as the receipt scan's split does.
+        tag_ids = transaction.tag_ids
+        entry.split_once!(groups.map { |group| split_for(group, tag_ids:) }, lock_attributes: true)
       end
     end
 
@@ -169,8 +171,8 @@ class Purchase::Linker
       end
     end
 
-    def split_for(group)
+    def split_for(group, tag_ids:)
       label = group[:category]&.name || I18n.t("purchases.uncategorized_split_name")
-      { name: [ purchase.merchant, label ].compact.join(" — "), amount: group[:amount], category_id: group[:category]&.id }
+      { name: [ purchase.merchant, label ].compact.join(" — "), amount: group[:amount], category_id: group[:category]&.id, tag_ids: }
     end
 end

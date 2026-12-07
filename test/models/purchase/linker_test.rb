@@ -33,6 +33,16 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_equal [ @household, @food ], children.map { _1.entryable.category }
   end
 
+  test "the split parts keep the transaction's tags" do
+    @entry.entryable.update!(tags: [ tags(:one) ])
+
+    @purchase.link!(@entry)
+
+    children = @entry.reload.child_entries
+    assert_equal 2, children.count
+    children.each { assert_equal [ tags(:one) ], _1.entryable.tags.to_a }
+  end
+
   test "a currency with three decimals splits to its smallest unit" do
     @purchase.update!(total: BigDecimal("1.001"), currency: "KWD")
     @purchase.items.first.update!(amount: BigDecimal("0.5005"))
