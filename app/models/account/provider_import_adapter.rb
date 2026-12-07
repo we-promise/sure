@@ -137,10 +137,13 @@ class Account::ProviderImportAdapter
         # A transfer or internal movement is not the purchase on a receipt, and the kind it sets
         # below would take the receipt out of budgets.
         transfer_like = Transaction::TRANSFER_KINDS.include?(kind.to_s) || Transaction::INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
-        receipt = claimable_receipt(date:, amount:, currency:) unless scheduled || linked_pending || transfer_like
+        # A booking whose hold already claimed a receipt settles that hold (pending reconciliation
+        # below), rather than taking another receipt of the same amount.
+        held_receipt = !incoming_pending && !scheduled && !linked_pending && !transfer_like && held_receipt?(date:, amount:, currency:, source:)
+        receipt = claimable_receipt(date:, amount:, currency:) unless scheduled || linked_pending || transfer_like || held_receipt
         # A receipt the claim above passed over (excluded, paid in cash, still being read) stays
         # unclaimed rather than taken as a same-day duplicate.
-        duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency, exclude_receipts: true) unless scheduled || receipt || linked_pending
+        duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency, exclude_receipts: true) unless scheduled || receipt || linked_pending || held_receipt
 
         if scheduled
           # A bill or paycheck the user entered ahead of time has now been
@@ -1324,8 +1327,19 @@ class Account::ProviderImportAdapter
     # sees what the other wrote, rather than both missing each other and keeping two entries for
     # one payment. pick rather than lock!, which would reload the caller's account object.
     def claimable_receipt(date:, amount:, currency:)
-      Account.where(id: account.id).lock.pick(:id)
+      lock_account_for_receipts
       unclaimed(find_receipt_transaction(date:, amount:, currency:), date:, amount:, currency:)
+    end
+
+    # Whether the pending this booking would settle claimed a receipt. Looked up under the account
+    # lock too: a finishing scan can attach its receipt to that pending meanwhile.
+    def held_receipt?(date:, amount:, currency:, source:)
+      lock_account_for_receipts
+      find_pending_transaction(date:, amount:, currency:, source:)&.transaction&.from_receipt? || false
+    end
+
+    def lock_account_for_receipts
+      Account.where(id: account.id).lock.pick(:id)
     end
 
     # Locks a candidate for the rest of the import's transaction and drops it if another import

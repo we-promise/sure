@@ -2065,6 +2065,22 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert receipt.reload.transaction.pending?
   end
 
+  test "a booking settles the hold that claimed a receipt rather than claiming another receipt of the same amount" do
+    held = create_receipt_entry(date: Date.current - 2.days, amount: 61.37)
+    @adapter.import_transaction(external_id: "simplefin_hold", amount: 61.37, currency: "USD", date: Date.current - 2.days,
+                                name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } })
+    assert_equal "simplefin_hold", held.reload.external_id
+    other = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+
+    entry = @adapter.import_transaction(external_id: "simplefin_booked", amount: 61.37, currency: "USD", date: Date.current,
+                                        name: "CARD CORNER GROCER", source: "simplefin")
+
+    assert_equal held.id, entry.id
+    assert_equal "simplefin_booked", held.reload.external_id
+    assert_not held.transaction.pending?
+    assert_nil other.reload.external_id
+  end
+
   test "a transfer of the same amount does not claim a receipt" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
 
