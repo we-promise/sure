@@ -18,12 +18,22 @@ export default class extends Controller {
   // come back open on Back with no watcher to close it.
   #closeBeforeCache = () => this.closeMobileSidebar();
 
+  // A broadcast refresh morphs the page without caching it, and the server's
+  // markup hides the sheet again.
+  #releaseIfHidden = () => {
+    if (this.mobileSidebarTarget.classList.contains("hidden")) {
+      this.#releaseCloseWatcher();
+    }
+  };
+
   connect() {
     document.addEventListener("turbo:before-cache", this.#closeBeforeCache);
+    document.addEventListener("turbo:morph", this.#releaseIfHidden);
   }
 
   disconnect() {
     document.removeEventListener("turbo:before-cache", this.#closeBeforeCache);
+    document.removeEventListener("turbo:morph", this.#releaseIfHidden);
     this.#releaseCloseWatcher();
   }
 

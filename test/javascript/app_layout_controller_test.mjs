@@ -32,7 +32,7 @@ class FakeCloseWatcher {
 function controller({ closeWatcher = true } = {}) {
   FakeCloseWatcher.all = [];
   const classes = new Set(["hidden"]);
-  const sheet = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
+  const sheet = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c), contains: (c) => classes.has(c) } };
   const listeners = new Map();
   const document = {
     addEventListener: (type, fn) => listeners.set(type, fn),
@@ -47,7 +47,14 @@ function controller({ closeWatcher = true } = {}) {
   vm.runInContext(source, context);
   const instance = new context.AppLayoutController();
   instance.mobileSidebarTarget = sheet;
-  return { instance, document, hidden: () => classes.has("hidden"), active: () => FakeCloseWatcher.all.filter((w) => w.active) };
+  return {
+    instance,
+    document,
+    hidden: () => classes.has("hidden"),
+    // A morph refresh writes the server's markup back, where the sheet is hidden.
+    hideByMorph: () => classes.add("hidden"),
+    active: () => FakeCloseWatcher.all.filter((w) => w.active),
+  };
 }
 
 test("a close request closes the open accounts sheet", () => {
@@ -125,6 +132,42 @@ test("the sheet is closed before Turbo caches the page", () => {
 
   assert.equal(hidden(), true);
   assert.equal(active().length, 0);
+});
+
+// A Turbo broadcast refresh morphs the page in place: no before-cache, no
+// disconnect, and the sheet comes back hidden from the server's markup.
+test("a morph that hides the sheet releases its watcher", () => {
+  const { instance, document, hideByMorph, active } = controller();
+  instance.connect();
+  instance.openMobileSidebar();
+
+  hideByMorph();
+  document.dispatch("turbo:morph");
+
+  assert.equal(active().length, 0);
+});
+
+test("a morph that leaves the sheet open keeps its watcher", () => {
+  const { instance, document, hidden, active } = controller();
+  instance.connect();
+  instance.openMobileSidebar();
+
+  document.dispatch("turbo:morph");
+
+  assert.equal(hidden(), false);
+  assert.equal(active().length, 1);
+});
+
+test("a disconnected layout stops listening for morphs", () => {
+  const { instance, document, hideByMorph, active } = controller();
+  instance.connect();
+  instance.disconnect();
+  instance.openMobileSidebar();
+
+  hideByMorph();
+  document.dispatch("turbo:morph");
+
+  assert.equal(active().length, 1);
 });
 
 test("a disconnected layout stops closing the sheet on cache", () => {

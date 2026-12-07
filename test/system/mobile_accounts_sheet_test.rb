@@ -60,6 +60,19 @@ class MobileAccountsSheetTest < ApplicationSystemTestCase
     assert_no_selector SHEET
   end
 
+  test "a morph refresh that hides the sheet releases its watcher" do
+    page.execute_script("document.getElementById('main').dataset.beforeMorph = 'yes'")
+    open_sheet
+
+    # What a Turbo broadcast refresh calls: a morph that skips the snapshot
+    # cache, so turbo:before-cache does not fire.
+    page.execute_script("Turbo.session.refresh(document.baseURI)")
+
+    assert_no_selector SHEET
+    assert_no_selector "#main[data-before-morph]", visible: :all
+    assert_equal [ true ], page.evaluate_script("window.closeWatchers.map((watcher) => watcher.destroyed)")
+  end
+
   private
     def open_sheet
       find("[data-action='app-layout#openMobileSidebar']").click
