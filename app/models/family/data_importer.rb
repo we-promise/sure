@@ -200,6 +200,18 @@ class Family::DataImporter
       end
     end
 
+    def forget_source!(mapping_key, source_id)
+      @id_mappings[mapping_key].delete(source_id)
+      return unless @import_session
+
+      ImportSourceMapping.where(
+        import_session_id: @import_session.id,
+        family_id: @family.id,
+        source_type: MAPPING_TYPES.fetch(mapping_key),
+        source_id: source_id
+      ).delete_all
+    end
+
     def map_source!(mapping_key, source_id, target)
       return if source_id.blank? || target.blank?
 
@@ -1124,25 +1136,34 @@ class Family::DataImporter
       end
     end
 
-    # Points each file line this session hasn't mapped yet at the first split
-    # line with the same name and amount that no other file line claims, so
-    # later records in the file can still refer to it.
+    # Keeps a file line's mapping only while it names a line of this split that
+    # no earlier file line kept; a re-split since may have deleted it. Every
+    # other file line maps to the first unclaimed split line with the same name
+    # and amount, or to nothing, so later records never reach a deleted or
+    # shared line.
     def map_replayed_split_lines(entry, split_rows)
-      claimed = split_rows.filter_map do |row|
-        mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
-      end
       children = entry.child_entries.in_split_order.to_a
+      rows = split_rows.select { |row| row[:old_id].present? }
+      claimed = []
 
-      split_rows.each do |row|
-        next if row[:old_id].blank? || mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+      unmatched = rows.reject do |row|
+        target = mapped_id(:transactions, row[:old_id], record_type: "Transaction", required: false)
+        keep = target && claimed.exclude?(target) && children.any? { |child| child.entryable_id == target }
+        claimed << target if keep
+        keep
+      end
 
+      unmatched.each do |row|
         fit = children.find do |child|
           claimed.exclude?(child.entryable_id) && child.amount == row[:amount] && child.name == row[:name]
         end
-        next unless fit
 
-        map_source!(:transactions, row[:old_id], fit.entryable)
-        claimed << fit.entryable_id
+        if fit
+          map_source!(:transactions, row[:old_id], fit.entryable)
+          claimed << fit.entryable_id
+        else
+          forget_source!(:transactions, row[:old_id])
+        end
       end
     end
 

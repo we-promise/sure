@@ -4161,6 +4161,37 @@ class Family::DataImporterTest < ActiveSupport::TestCase
     assert_equal({ "old-1" => lines[0], "new-2" => lines[1], "new-3" => lines[2] }, mappings)
   end
 
+  test "a session re-import after a re-split maps file lines to the split's current lines only" do
+    account = { type: "Account", data: { id: "brokerage", name: "Resplit Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    records = build_ndjson([ account, { type: "Transaction", data: {
+      id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+      split_lines: [ { id: "split-a", amount: "-60.00", name: "A" }, { id: "split-b", amount: "-40.00", name: "B" } ] } } ])
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    Family::DataImporter.new(@family, records, import_session: session).import!
+    parent = @family.accounts.find_by!(name: "Resplit Brokerage").entries.find_by!(name: "Deposit")
+    parent.resplit!([ { name: "A", amount: -60 }, { name: "C", amount: -40 } ])
+
+    Family::DataImporter.new(@family, records, import_session: session).import!
+
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[split-a split-b]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "split-a" => parent.child_entries.find_by!(name: "A").entryable_id }, mappings)
+  end
+
+  test "a session re-import never maps two file lines to the same split line" do
+    account = { type: "Account", data: { id: "brokerage", name: "Claim Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } }
+    parent = { id: "split-parent", account_id: "brokerage", date: "2024-01-15", amount: "-100.00", name: "Deposit", currency: "USD", excluded: true,
+               split_lines: [ { id: "a", amount: "-50.00" }, { id: "b", amount: "-50.00" } ] }
+    session = @family.import_sessions.create!(expected_chunks: 1)
+    [ %w[a b], %w[x b], %w[a x] ].each do |ids|
+      lines = ids.map { |id| { id: id, amount: "-50.00" } }
+      Family::DataImporter.new(@family, build_ndjson([ account, { type: "Transaction", data: parent.merge(split_lines: lines) } ]), import_session: session).import!
+    end
+
+    children = @family.accounts.find_by!(name: "Claim Brokerage").entries.find_by!(name: "Deposit").child_entries.in_split_order.pluck(:entryable_id)
+    mappings = session.source_mappings.where(source_type: "Transaction", source_id: %w[a x]).pluck(:source_id, :target_id).to_h
+    assert_equal({ "a" => children[0], "x" => children[1] }, mappings)
+  end
+
   test "a split line's activity label is restored" do
     ndjson = build_ndjson([
       { type: "Account", data: { id: "brokerage", name: "Brokerage", balance: "0", currency: "USD", accountable_type: "Investment", accountable: {} } },
