@@ -1,0 +1,82 @@
+# Connecting Your Bank with Pluggy
+
+[Pluggy](https://pluggy.ai) is a banking and investment aggregator for Brazil, built on Open Finance. Connect it to Sure to sync your **accounts**, **transactions** and **credit cards**.
+
+> [!NOTE]
+> Pluggy covers Brazilian institutions. For banks elsewhere, see [Plaid](plaid.md) and the other providers.
+
+> [!IMPORTANT]
+> Setting up a data provider is an **admin** action. If you're not an admin, ask your Sure administrator to configure Pluggy.
+
+> [!WARNING]
+> The steps on Pluggy's side below were last checked on **7 December 2026**, against Pluggy's documentation. Pluggy may have changed its dashboard, plans or connectors since. If a step no longer matches, follow Pluggy's own instructions and tell us so we can update this page.
+
+Each bank is **its own connection** in Sure. Connections from the same Pluggy application share its client ID and secret, and when you add a second bank you can copy them from one of your own connections.
+
+## Option A: Meu Pluggy (free, for personal use)
+
+[Meu Pluggy](https://meu.pluggy.ai) lets you share your own banks' data with a Pluggy application of your own, for free.
+
+1. **Connect your banks in Meu Pluggy.** Sign in at [meu.pluggy.ai](https://meu.pluggy.ai) and connect each bank through Open Finance.
+2. **Create an application.** In the [Pluggy dashboard](https://dashboard.pluggy.ai), add the **MeuPluggy** connector to your application and create a development application. Copy its **client ID** and **client secret**. New applications start with sandbox connectors only; MeuPluggy is what reaches your real banks.
+3. **Authorize MeuPluggy for each bank** in the application's demo (Pluggy Connect inside the dashboard). Each authorization creates one **Item**, one per bank.
+4. **Copy each Item ID** from the dashboard.
+5. In Sure, open **Settings → Bank sync → Pluggy** and add a connection per bank: its client ID and secret (or "Same as" one of your connections) and its **Item ID**. Sure checks the Item ID with Pluggy before saving it.
+
+When a bank's consent is renewed in Meu Pluggy, it may come back under a new Item ID: paste it into that connection's **Item ID** field.
+
+## Option B: Pluggy Connect (commercial Pluggy plan)
+
+With a commercial plan, you can connect a bank without copying Item IDs:
+
+1. In **Settings → Bank sync → Pluggy**, enter your client ID and secret.
+2. Click **Open Pluggy Connect**, choose your bank and log in. The connection is created when the widget finishes.
+
+When such a connection's login fails or its consent expires, open it in **Settings → Bank sync → Pluggy** and click **Reconnect**: you log in again through Pluggy Connect on the same connection, and it syncs. Deleting a Pluggy Connect connection also deletes its item at Pluggy, which wipes the stored bank login and revokes the consent. Meu Pluggy items are never deleted at Pluggy.
+
+## After the first sync
+
+- **Accounts are created automatically** on a connection's first sync, with their type detected from Pluggy's: checking accounts, credit cards and loans. Accounts Pluggy reports later wait for **Set Up New Accounts** on the connection's card, where you choose their type or skip them.
+- **Transactions** are read in full on the first sync, then from 60 days before the last sync, so card purchases that stay pending until their bill closes are updated. A card purchase already on a bill counts as posted. Pending transactions follow the instance's "include pending transactions" setting (`PLUGGY_INCLUDE_PENDING=0` or `1` overrides it).
+- **Foreign card purchases** are booked in the card's currency, at the amount the bill charges, with the original amount kept on the transaction.
+- **Accounts Pluggy stops listing** are removed if nothing is linked to them; a linked one keeps its history.
+
+## When a connection needs attention
+
+A connection's card shows **Needs attention** when Pluggy can no longer update the bank: its login failed, it waits for an MFA code, the authorization was revoked or the consent expired. Pluggy keeps serving the data it read last, so balances stay but stop updating. Renew the consent in Meu Pluggy (Option A) or use **Reconnect** (Option B), then sync.
+
+Pluggy limits requests per minute. A sync that hits the limit waits the time Pluggy asks for (up to a minute) and tries again.
+
+## What works and what doesn't
+
+Pluggy support is **alpha**. It has been used daily, through **Meu Pluggy**, with Nubank, C6 Bank, Itaú and Mercado Pago: their checking accounts and the Nubank and C6 credit cards. **Pluggy Connect** and loans are covered by automated tests only, not yet with a real bank. Other banks and account types may work, but nobody has confirmed it yet.
+
+Works:
+
+- Balances and transactions of checking accounts and credit cards, pending card purchases, and foreign card purchases.
+- Connections that need the user, Reconnect (Pluggy Connect), and syncs that hit Pluggy's rate limit.
+
+Doesn't, or only partly:
+
+- **Investments** show only the balance Pluggy reports for the bank's investment account, not their positions.
+- **Meu Pluggy doesn't tell Sure which bank a connection is**: its API reports Meu Pluggy itself as the institution. Sure can't name the connection after the bank on its own, as it does for Pluggy Connect; type the bank's name in the connection's **Connection name** field.
+- **A credit card payment can show up before the account that paid it.** Pluggy refreshes each account on its own, and a bank can post the card's credit before the checking account's debit (Nubank does, by a day or more). Until both are in, the card's "Pagamento recebido" is an uncategorized inflow, counted as income. The sync that brings the debit matches the two as a credit card payment, so leave it as it is: don't categorize it or match it by hand meanwhile.
+- **Accounts without a name in Pluggy can't be linked.** Set a name on Pluggy's side and sync again.
+- **No webhooks**: changes reach Sure on its next sync, not as they happen.
+
+If something here is out of date, or you've used a bank or account type not listed above, tell us so we can update this page.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `PLUGGY_API_BASE_URL` | `https://api.pluggy.ai` | Pluggy's API. |
+| `PLUGGY_INCLUDE_PENDING` | _(the instance setting)_ | `0` leaves pending transactions out, `1` imports them. |
+| `PLUGGY_INCLUDE_SANDBOX` | on in development and test | `1` lists Pluggy's sandbox banks in Pluggy Connect. |
+| `PLUGGY_REDIRECT_URL` | `sureapp://oauth/callback` | Where Pluggy Connect returns after a bank's OAuth login. |
+
+Sure does not receive Pluggy's webhooks: connections sync on Sure's schedule, or when you click **Sync**.
+
+---
+
+← Back to the [Onboarding Guide](../onboarding/guide.md)

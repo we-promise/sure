@@ -1,0 +1,25 @@
+<%= render ProviderItem::PanelComponent.new(
+      items: local_assigns[:pluggy_items] || @pluggy_items || Current.family.pluggy_items.active.ordered,
+      new_item: local_assigns[:new_item] || Current.family.pluggy_items.build(name: t("pluggy_items.provider_panel.default_connection_name")),
+      error_message: local_assigns[:error_message] || @error_message
+    ) do |panel| %>
+  <% panel.with_setup_steps do %>
+    <div class="space-y-3">
+      <% unless PluggyItem.encryption_ready? %>
+        <%= render DS::Alert.new(title: t("pluggy_items.provider_panel.encryption_warning.title"),
+                                 message: t("pluggy_items.provider_panel.encryption_warning.message"),
+                                 variant: :warning) %>
+      <% end %>
+
+      <%= render "settings/providers/setup_steps",
+                 eyebrow: t("pluggy_items.provider_panel.instructions.eyebrow"),
+                 steps: [
+                   t("pluggy_items.provider_panel.instructions.connect_banks_html", link: link_to("Meu Pluggy", "https://meu.pluggy.ai", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                   t("pluggy_items.provider_panel.instructions.create_application_html", link: link_to(t("pluggy_items.provider_panel.instructions.dashboard"), "https://dashboard.pluggy.ai", target: "_blank", rel: "noopener noreferrer", class: "text-link underline")),
+                   t("pluggy_items.provider_panel.instructions.authorize_meu_pluggy"),
+                   t("pluggy_items.provider_panel.instructions.copy_item_id")
+                 ],
+                 help: { url: "https://github.com/we-promise/sure/blob/main/docs/providers/pluggy.md", text: t("pluggy_items.provider_panel.instructions.help_text") } %>
+    </div>
+  <% end %>
+<% end %>

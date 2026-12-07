@@ -1,0 +1,258 @@
+# frozen_string_literal: true
+
+require "test_helper"
+
+class PluggyItemsControllerTest < ActionDispatch::IntegrationTest
+  setup do
+    sign_in users(:family_admin)
+    SyncJob.stubs(:perform_later)
+
+    @family = families(:dylan_family)
+    @own_item = PluggyItem.create!(
+      family: @family,
+      owner: users(:family_admin),
+      name: "Nubank",
+      client_id: "own_client",
+      client_secret: "own_secret",
+      pluggy_item_id: "item-nubank"
+    )
+  end
+
+  test "create with an Item ID checks it with Pluggy, saves the connection for its owner and starts a sync" do
+    stub_upstream_item(clientUserId: "pluggy_#{@family.id}")
+
+    assert_difference -> { @family.pluggy_items.count }, 1 do
+      post pluggy_items_url, params: { pluggy_item: new_item_params }
+    end
+
+    assert_redirected_to accounts_path
+    item = @family.pluggy_items.find_by!(pluggy_item_id: "item-itau")
+    assert_equal users(:family_admin), item.owner
+    assert_equal "client", item.client_id
+  end
+
+  test "create accepts a Meu Pluggy item, which carries no clientUserId" do
+    stub_upstream_item(connector: { id: PluggyItem::MEU_PLUGGY_CONNECTOR_ID })
+
+    assert_difference -> { @family.pluggy_items.count }, 1 do
+      post pluggy_items_url, params: { pluggy_item: new_item_params }
+    end
+  end
+
+  test "create names a blank connection with the default name" do
+    stub_upstream_item(clientUserId: "pluggy_#{@family.id}")
+
+    post pluggy_items_url, params: { pluggy_item: new_item_params(name: "") }
+
+    assert_equal I18n.t("pluggy_items.default_connection_name"), @family.pluggy_items.find_by!(pluggy_item_id: "item-itau").name
+  end
+
+  test "create refuses an item another family's application created" do
+    stub_upstream_item(clientUserId: "pluggy_someone-else")
+
+    assert_no_difference -> { PluggyItem.count } do
+      post pluggy_items_url, params: { pluggy_item: new_item_params }, as: :turbo_stream
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, %(target="pluggy-providers-panel")
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_not_owned")
+    # The form keeps what was typed, except the secret.
+    assert_includes response.body, %(value="item-itau")
+    assert_includes response.body, %(value="client")
+    assert_not_includes response.body, %(value="secret")
+  end
+
+  test "create tells an unknown Item ID apart from an unreachable Pluggy" do
+    Provider::Pluggy.stubs(:get_item).raises(Provider::Pluggy::Error.new("Not found", :not_found))
+    post pluggy_items_url, params: { pluggy_item: new_item_params }, as: :turbo_stream
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_not_found")
+
+    Provider::Pluggy.stubs(:get_item).raises(Provider::Pluggy::Error.new("Pluggy request failed (502)", :fetch_failed))
+    post pluggy_items_url, params: { pluggy_item: new_item_params }, as: :turbo_stream
+    assert_includes response.body, I18n.t("pluggy_items.errors.pluggy_unreachable")
+
+    Provider::Pluggy.stubs(:get_item).raises(Provider::Pluggy::AuthenticationError.new("Invalid credentials", :unauthorized))
+    post pluggy_items_url, params: { pluggy_item: new_item_params }, as: :turbo_stream
+    assert_includes response.body, I18n.t("pluggy_items.errors.invalid_credentials")
+  end
+
+  test "create requires an Item ID and refuses one already connected" do
+    Provider::Pluggy.expects(:get_item).never
+
+    post pluggy_items_url, params: { pluggy_item: new_item_params(pluggy_item_id: "") }, as: :turbo_stream
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_id_required")
+
+    post pluggy_items_url, params: { pluggy_item: new_item_params(pluggy_item_id: " item-nubank ") }, as: :turbo_stream
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_already_connected")
+  end
+
+  test "create copies the credentials from one of the user's own connections" do
+    stub_upstream_item(clientUserId: "pluggy_#{@family.id}")
+
+    post pluggy_items_url, params: {
+      pluggy_item: { name: "Itaú", pluggy_item_id: "item-itau", credentials_from: @own_item.id }
+    }
+
+    item = @family.pluggy_items.find_by!(pluggy_item_id: "item-itau")
+    assert_equal "own_client", item.client_id
+    assert_equal "own_secret", item.client_secret
+  end
+
+  test "create does not copy the credentials of a connection someone else owns" do
+    @own_item.update!(owner: users(:family_member))
+    Provider::Pluggy.expects(:get_item).never
+
+    assert_no_difference -> { PluggyItem.count } do
+      post pluggy_items_url, params: {
+        pluggy_item: { name: "Itaú", pluggy_item_id: "item-itau", credentials_from: @own_item.id }
+      }, as: :turbo_stream
+    end
+
+    assert_includes response.body, I18n.t("pluggy_items.errors.credentials_required")
+  end
+
+  test "update with blank credentials keeps the stored ones and does not call Pluggy for a rename" do
+    Provider::Pluggy.expects(:get_item).never
+
+    patch pluggy_item_url(@own_item), params: { pluggy_item: { name: "Nubank PF", client_id: "", client_secret: "" } }, as: :turbo_stream
+
+    assert_turbo_stream action: "replace", target: "pluggy-providers-panel"
+    @own_item.reload
+    assert_equal "Nubank PF", @own_item.name
+    assert_equal "own_client", @own_item.client_id
+    assert_equal "own_secret", @own_item.client_secret
+  end
+
+  test "a new Item ID is checked with Pluggy before it is saved" do
+    stub_upstream_item(clientUserId: "pluggy_someone-else")
+
+    patch pluggy_item_url(@own_item), params: { pluggy_item: { pluggy_item_id: "item-renewed" } }, as: :turbo_stream
+
+    assert_includes response.body, I18n.t("pluggy_items.errors.item_not_owned")
+    assert_equal "item-nubank", @own_item.reload.pluggy_item_id
+  end
+
+  test "a new secret goes to the owner's other connections on the same application, and nowhere else" do
+    sibling = PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Itaú",
+                                 client_id: "own_client", client_secret: "own_secret", pluggy_item_id: "item-itau")
+    other_app = PluggyItem.create!(family: @family, owner: users(:family_admin), name: "Inter",
+                                   client_id: "other_client", client_secret: "other_secret", pluggy_item_id: "item-inter")
+    someone_else = PluggyItem.create!(family: @family, owner: users(:family_member), name: "BB",
+                                      client_id: "own_client", client_secret: "own_secret", pluggy_item_id: "item-bb")
+    stub_upstream_item(clientUserId: "pluggy_#{@family.id}")
+
+    patch pluggy_item_url(@own_item), params: { pluggy_item: { client_secret: "rotated_secret" } }, as: :turbo_stream
+
+    assert_equal "rotated_secret", @own_item.reload.client_secret
+    assert_equal "rotated_secret", sibling.reload.client_secret
+    assert_equal "other_secret", other_app.reload.client_secret
+    assert_equal "own_secret", someone_else.reload.client_secret
+  end
+
+  test "connect_token creates a widget token with the posted credentials" do
+    Provider::Pluggy.expects(:connect_token)
+      .with(has_entries(client_id: "client", client_secret: "secret", client_user_id: "pluggy_#{@family.id}"))
+      .returns("connect-token")
+
+    post connect_token_pluggy_items_url, params: { pluggy_item: { client_id: "client", client_secret: "secret" } }, as: :json
+
+    assert_response :success
+    assert_equal "connect-token", response.parsed_body["access_token"]
+    assert_equal "no-store", response.headers["Cache-Control"]
+  end
+
+  test "connect_token can use the credentials of one of the user's own connections" do
+    Provider::Pluggy.expects(:connect_token).with(has_entries(client_id: "own_client", client_secret: "own_secret")).returns("connect-token")
+
+    post connect_token_pluggy_items_url, params: { pluggy_item: { credentials_from: @own_item.id } }, as: :json
+
+    assert_response :success
+  end
+
+  test "connect_token without credentials, or with ones Pluggy rejects, answers with a message" do
+    post connect_token_pluggy_items_url, params: { pluggy_item: { client_id: "" } }, as: :json
+    assert_response :unprocessable_entity
+    assert_equal I18n.t("pluggy_items.connect_token.credentials_required"), response.parsed_body["error"]
+
+    Provider::Pluggy.stubs(:connect_token).raises(Provider::Pluggy::AuthenticationError.new("Invalid credentials", :unauthorized))
+    post connect_token_pluggy_items_url, params: { pluggy_item: { client_id: "c", client_secret: "s" } }, as: :json
+    assert_response :unprocessable_entity
+    assert_equal I18n.t("pluggy_items.connect_token.failed"), response.parsed_body["error"]
+  end
+
+  test "connect_token for a reconnect opens the widget on that connection's own item" do
+    Provider::Pluggy.expects(:connect_token)
+      .with(has_entries(client_id: "own_client", client_secret: "own_secret", item_id: "item-nubank"))
+      .returns("connect-token")
+
+    post connect_token_pluggy_items_url, params: { pluggy_item: { reconnect: @own_item.id, client_id: "other", client_secret: "other" } }, as: :json
+
+    assert_response :success
+  end
+
+  test "connect_token will not reconnect another family's connection" do
+    other = PluggyItem.create!(family: families(:empty), name: "Alheio", client_id: "c", client_secret: "s", pluggy_item_id: "item-alheio")
+    Provider::Pluggy.expects(:connect_token).never
+
+    post connect_token_pluggy_items_url, params: { pluggy_item: { reconnect: other.id } }, as: :json
+
+    assert_response :unprocessable_entity
+  end
+
+  test "a non-admin cannot create a connect token" do
+    sign_in users(:family_member)
+    Provider::Pluggy.expects(:connect_token).never
+
+    post connect_token_pluggy_items_url, params: { pluggy_item: { client_id: "c", client_secret: "s" } }
+
+    assert_response :redirect
+  end
+
+  test "set up accounts lists the connection's accounts that are not linked yet" do
+    @own_item.pluggy_accounts.create!(account_id: "acc-poupanca", name: "Poupança", account_type: "BANK", currency: "BRL", current_balance: 50)
+
+    get setup_accounts_pluggy_item_url(@own_item)
+
+    assert_response :success
+    assert_includes response.body, "Poupança"
+  end
+
+  test "select accounts asks which connection when the family has several" do
+    PluggyItem.create!(family: @family, name: "Itaú", client_id: "c", client_secret: "s", pluggy_item_id: "item-itau")
+
+    get select_accounts_pluggy_items_url, params: { accountable_type: "Depository" }
+
+    assert_redirected_to settings_providers_path
+    assert_equal I18n.t("pluggy_items.select_accounts.select_connection"), flash[:alert]
+  end
+
+  test "link accounts links the chosen connection's account, not the newest connection's" do
+    newer = PluggyItem.create!(family: @family, name: "Itaú", client_id: "c", client_secret: "s", pluggy_item_id: "item-itau")
+    Provider::Pluggy.expects(:get_accounts)
+      .with(has_entries(item_id: "item-nubank"))
+      .returns([ { "id" => "acc-nu", "name" => "Conta Nubank", "type" => "BANK", "currencyCode" => "BRL", "balance" => 10 } ])
+
+    assert_difference "AccountProvider.count", 1 do
+      post link_accounts_pluggy_items_url, params: {
+        pluggy_item_id: @own_item.id,
+        account_ids: [ "acc-nu" ],
+        accountable_type: "Depository"
+      }
+    end
+
+    assert_redirected_to accounts_path
+    assert_equal 1, @own_item.pluggy_accounts.where(account_id: "acc-nu").count
+    assert_equal 0, newer.pluggy_accounts.count
+  end
+
+  private
+
+    def new_item_params(**overrides)
+      { name: "Itaú", client_id: "client", client_secret: "secret", pluggy_item_id: "item-itau" }.merge(overrides)
+    end
+
+    def stub_upstream_item(**attributes)
+      Provider::Pluggy.stubs(:get_item).returns({ id: "item-itau", connector: { id: 201 } }.merge(attributes).with_indifferent_access)
+    end
+end
