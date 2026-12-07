@@ -28,6 +28,9 @@ docker() {
       echo DATA_PROBE_REACHED >> "$WORK/trace"
       # Old data is still 16: the image/data version mismatch must be allowed.
       printf 'root 16 -\nno_target\n\n'
+      if [ "$INCOMPLETE" = true ]; then
+        printf 'major=16\nconfig=the old mount\nputback=restore-saved-data\n'
+      fi
       ;;
     'run --rm --entrypoint pg_dump running-image --version')
       echo OLD_DATA_ACCEPTED >> "$WORK/trace"
@@ -54,7 +57,9 @@ services:
       POSTGRES_DB: sure
 $pgdata
     image: target-image
+$TMPFS
     volumes:
+$BEFORE_MOUNT
       - type: volume
         source: postgres-data
         target: $mount
@@ -63,6 +68,8 @@ $EXTRA_MOUNT
     environment:
       PGDATA: /ignored/web/value
     image: sure-image
+    tmpfs:
+      - /var/lib/postgresql/18/docker:size=1g
     volumes:
       - type: volume
         source: storage
@@ -75,7 +82,12 @@ YAML
   status=0
   sh "$WORK/run" > "$WORK/output" 2>&1 || status=$?
   cases=$((cases + 1))
-  if [ "$expected" = accept ]; then
+  if [ "$expected" = recovery ]; then
+    if [ "$status" = 1 ] && grep -q 'an earlier upgrade-postgres run did not finish' "$WORK/output" && grep -q 'restore-saved-data' "$WORK/output" && [ "$(cat "$WORK/trace")" = DATA_PROBE_REACHED ]; then
+      printf 'ok - %s\n' "$label"
+      return
+    fi
+  elif [ "$expected" = accept ]; then
     if [ "$status" = 1 ] && grep -q 'needs a Sure version' "$WORK/output" && grep -q OLD_DATA_ACCEPTED "$WORK/trace" && grep -q DATA_PROBE_REACHED "$WORK/trace" && ! grep -q UNEXPECTED_DOCKER "$WORK/trace"; then
       printf 'ok - %s\n' "$label"
       return
@@ -89,6 +101,10 @@ YAML
   failures=$((failures + 1))
 }
 EXTRA_MOUNT=''
+BEFORE_MOUNT=''
+TMPFS=''
+INCOMPLETE=false
+export INCOMPLETE
 run_case 'old mount fails before data access' /var/lib/postgresql/data '' 'Keep the same volume'
 run_case 'nested target mount is unsupported' /var/lib/postgresql/18/docker '' 'single db data volume'
 run_case 'default 18 layout accepts existing 16 data' /var/lib/postgresql '' accept
@@ -113,5 +129,45 @@ EXTRA_MOUNT='      - type: bind
         source: /tmp/config
         target: /etc/postgresql'
 run_case 'unrelated config mount allowed' /var/lib/postgresql '' accept
+EXTRA_MOUNT=''
+run_case 'trailing slash mount accepted' /var/lib/postgresql/ '' accept
+run_case 'repeated trailing slashes accepted' /var/lib/postgresql/// '' accept
+BEFORE_MOUNT='      - type: volume
+        source: unrelated
+        target: /var/lib/postgresql-backups'
+run_case 'selection and validation ignore sibling-prefix mounts' /var/lib/postgresql/ '' accept
+BEFORE_MOUNT='      - type: volume
+        source: unrelated
+        target: /var/lib/postgresql:other'
+run_case 'volume targets do not interpret colons as tmpfs options' /var/lib/postgresql '' accept
+BEFORE_MOUNT='      - type: volume
+        source: postgres-data
+        target: /var/lib/postgresql/'
+run_case 'normalization still rejects multiple data mounts' /var/lib/postgresql/ '' 'remove overlapping PostgreSQL mounts'
+BEFORE_MOUNT=''
+for destination in /var/lib/postgresql /var/lib/postgresql/18/docker /var/lib/postgresql/18/docker:size=1g /var/lib/ /var /; do
+  TMPFS="    tmpfs:
+      - $destination"
+  run_case "service tmpfs rejected at $destination" /var/lib/postgresql '' 'tmpfs mounts overlapping PostgreSQL storage'
+done
+TMPFS='    tmpfs:
+      - "/var/lib/postgresql/18/docker/:rw,size=1g"'
+run_case 'quoted service tmpfs with options rejected' /var/lib/postgresql '' 'tmpfs mounts overlapping PostgreSQL storage'
+TMPFS="    tmpfs:
+      - '/var/lib/postgresql/18/docker/:rw,size=1g'"
+run_case 'single-quoted tmpfs with options rejected' /var/lib/postgresql '' 'tmpfs mounts overlapping PostgreSQL storage'
+TMPFS='    tmpfs:
+      - /tmp:rw,size=1g
+      - /var/lib/postgresql-backups:size=1g'
+run_case 'unrelated service tmpfs allowed' /var/lib/postgresql '' accept
+TMPFS=''
+EXTRA_MOUNT='      - type: tmpfs
+        target: /var/lib/postgresql/18/docker'
+run_case 'long-syntax tmpfs rejected without inherited volume source' /var/lib/postgresql '' 'tmpfs mounts overlapping PostgreSQL storage'
+EXTRA_MOUNT=''
+INCOMPLETE=true
+run_case 'invalid mount prevents reading interrupted-upgrade marker' /var/lib/postgresql/data '' 'Keep the same volume'
+run_case 'invalid PGDATA prevents reading interrupted-upgrade marker' /var/lib/postgresql '      PGDATA: /var/lib/postgresql/data' 'Remove the PGDATA override'
+run_case 'corrected target exposes saved recovery instructions without starting services' /var/lib/postgresql/ '' recovery
 printf '%s cases, %s failures\n' "$cases" "$failures"
 [ "$failures" -eq 0 ]
