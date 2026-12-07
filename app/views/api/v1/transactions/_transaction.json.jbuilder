@@ -133,9 +133,10 @@ end
 json.created_at transaction.created_at.iso8601
 json.updated_at transaction.updated_at.iso8601
 
-# Receipt the transaction was created from or matched to (see ReceiptScan), or null.
+# Receipt the transaction was created from or matched to (see ReceiptScan), or null. Imported
+# metadata can hold anything under "receipt"; only an object is a receipt.
 receipt = transaction.extra.is_a?(Hash) ? transaction.extra["receipt"] : nil
-if receipt
+if receipt.is_a?(Hash)
   json.receipt do
     json.scan_id receipt["scan_id"]
     json.status receipt["status"]

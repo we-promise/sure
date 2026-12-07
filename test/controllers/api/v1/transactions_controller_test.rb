@@ -2391,6 +2391,15 @@ end
     assert attachment["url"].present?
   end
 
+  test "transaction JSON has null receipt when the stored receipt is not an object" do
+    @transaction.update!(extra: { "receipt" => [] })
+
+    get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
+
+    assert_response :success
+    assert_nil JSON.parse(response.body)["receipt"]
+  end
+
   test "transaction JSON has null receipt and empty attachments by default" do
     get api_v1_transaction_url(@transaction), headers: api_headers(@read_only_api_key)
 
