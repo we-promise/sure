@@ -67,11 +67,12 @@ Sidekiq.configure_server do |config|
     chain.add JobUsageTracking
   end
 
-  # At startup: app classes aren't loadable yet when this file runs.
-  config.on(:startup) do
-    config[:fetch_class] = ChatReservation::Fetch
-    config[:labels] << BackgroundJobHealth::ONE_AI_THREAD_LABEL if BackgroundJobHealth.one_ai_thread_worker?(config)
-  end
+  # The web reads this worker's gates (Ai::Gate::State): each heartbeat, every 10 s, refreshes them.
+  config.on(:beat) { Ai::Sequencer.publish_gates }
+
+  # At startup: app classes aren't loadable yet when this file runs. Ai::LaneFetch orders the AI
+  # queues when Setting.ai_local_chat_first is on.
+  config.on(:startup) { config[:fetch_class] = Ai::LaneFetch }
 
   # Initialize auto-sync scheduler when Sidekiq server starts
   config.on(:startup) do
