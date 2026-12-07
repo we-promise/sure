@@ -131,6 +131,13 @@ class Settings::PurchaseInboxesControllerTest < ActionDispatch::IntegrationTest
     assert_nil Setting.purchase_inbox_host
   end
 
+  test "the connection test says it uses the saved settings" do
+    get settings_purchase_inbox_url
+
+    assert_select "form[action='#{test_connection_settings_purchase_inbox_path}'] button", text: I18n.t("settings.purchase_inboxes.connection_form.test_connection")
+    assert_includes response.body, I18n.t("settings.purchase_inboxes.connection_form.test_connection_hint")
+  end
+
   test "test connection shows what the server answered" do
     PurchaseInbox::Poller.stubs(:test_connection).returns(ok: true, message_count: 3, authserv_ids: [ "mx.google.com" ], error: nil)
 

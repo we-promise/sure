@@ -60,6 +60,9 @@
     </div>
   <% end %>
 
-  <%= render DS::Button.new(text: t(".test_connection"), href: test_connection_settings_purchase_inbox_path,
-                            method: :post, variant: :outline, size: :sm, icon: "plug") %>
+  <div class="flex flex-wrap items-center gap-3">
+    <%= render DS::Button.new(text: t(".test_connection"), href: test_connection_settings_purchase_inbox_path,
+                              method: :post, variant: :outline, size: :sm, icon: "plug") %>
+    <p class="text-sm text-secondary"><%= t(".test_connection_hint") %></p>
+  </div>
 </div>
