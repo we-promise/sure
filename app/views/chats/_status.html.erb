@@ -14,8 +14,9 @@
             href: chat_response_path(chat), method: :post) %>
     </div>
   <% else %>
-    <%= render "chats/thinking" if chat.awaiting_reply? %>
-    <% if chat.running? || chat.unanswered? %>
+    <% awaiting = chat.awaiting_reply? %>
+    <%= render "chats/thinking" if awaiting %>
+    <% if awaiting || chat.running? || chat.unanswered? %>
       <div class="flex justify-center mb-2">
         <%= render DS::Button.new(text: t("chats.status.stop"), variant: :outline, size: :sm, icon: "square",
               href: chat_response_path(chat), method: :delete) %>

@@ -15,7 +15,7 @@ class Api::V1::ChatsController < Api::V1::BaseController
 
   def show
     return unless @chat
-    @pagy, @messages = pagy(@chat.messages.visible, items: 50)
+    @pagy, @messages = pagy(@chat.messages.visible.displayed, items: 50)
     @tool_calls = @chat.tool_calls_by_answer(@messages)
   end
 
