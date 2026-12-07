@@ -1,5 +1,7 @@
 <%= render DS::Dialog.new do |dialog| %>
-  <% dialog.with_header(title: t(".title"), subtitle: t(".subtitle", total: purchase_amount(@purchase, @purchase.total))) %>
+  <% dialog.with_header(title: t(".title")) do %>
+    <p class="text-sm text-secondary privacy-sensitive"><%= t(".subtitle", total: purchase_amount(@purchase, @purchase.total)) %></p>
+  <% end %>
   <% dialog.with_body do %>
     <div class="space-y-3">
       <% if @candidates.any? %>

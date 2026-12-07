@@ -22,6 +22,12 @@ class PurchaseLinksControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Corner shop"
   end
 
+  test "the dialog's total is hidden in privacy mode" do
+    get new_purchase_link_url(@purchase)
+
+    assert_select "header p.privacy-sensitive", text: /249\.99/
+  end
+
   test "links the chosen transaction" do
     post purchase_link_url(@purchase), params: { entry_id: @entry.id }
 
