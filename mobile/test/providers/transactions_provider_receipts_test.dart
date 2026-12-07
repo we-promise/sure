@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sure_mobile/models/offline_transaction.dart';
@@ -30,9 +32,17 @@ class _CachedStorage implements OfflineStorageService {
 class _CountingSync implements SyncService {
   final List<String?> syncedAccounts = [];
 
+  /// When set, the next sync waits for it before answering with its result.
+  Completer<SyncResult>? pending;
+
   @override
   Future<SyncResult> syncFromServer({required String accessToken, String? accountId}) async {
     syncedAccounts.add(accountId);
+    final pending = this.pending;
+    if (pending != null) {
+      this.pending = null;
+      return pending.future;
+    }
     return SyncResult(success: true, syncedCount: 0);
   }
 
@@ -75,6 +85,22 @@ void main() {
     await provider.fetchTransactions(accessToken: 't', accountId: 'acct_2');
 
     expect(sync.syncedAccounts, ['acct_2']);
+  });
+
+  test('a receipt uploaded during a sync keeps the account stale', () async {
+    final firstSync = sync.pending = Completer<SyncResult>();
+    final running = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+    expect(sync.syncedAccounts, ['acct_1']);
+
+    provider.markAccountStale('acct_1');
+    firstSync.complete(SyncResult(success: true, syncedCount: 0));
+    await running;
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1');
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1');
+
+    expect(sync.syncedAccounts, ['acct_1', 'acct_1']);
   });
 
   test('a background fetch syncs without the loading state', () async {

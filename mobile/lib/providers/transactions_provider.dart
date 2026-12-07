@@ -36,9 +36,13 @@ class TransactionsProvider with ChangeNotifier {
   /// every sync. Server ids are never reused, so keeping them is safe.
   final Set<String> _destroyedSplitChildIds = {};
 
-  /// Accounts whose post-split refresh has not completed (offline or failed);
-  /// the next fetch for them syncs even when not forced.
-  final Set<String> _accountsNeedingResync = {};
+  /// Accounts whose post-split refresh has not completed (offline or failed),
+  /// or that changed away from their list; the next fetch for them syncs even
+  /// when not forced. Each mark holds the order it was made in, so a sync only
+  /// clears the marks that existed when it started: a later change may be
+  /// missing from that sync's results.
+  final Map<String, int> _accountsNeedingResync = {};
+  int _resyncMarkCount = 0;
 
   /// Tail of the post-split refresh chain, so refreshes run one at a time.
   Future<void> _splitRefreshTail = Future<void>.value();
@@ -110,7 +114,7 @@ class TransactionsProvider with ChangeNotifier {
   /// transactions are cached, after a change made away from its list, such as
   /// a receipt uploaded to it.
   void markAccountStale(String accountId) {
-    _accountsNeedingResync.add(accountId);
+    _accountsNeedingResync[accountId] = ++_resyncMarkCount;
   }
 
   /// Fetch transactions (offline-first approach)
@@ -151,9 +155,9 @@ class TransactionsProvider with ChangeNotifier {
       _log.debug('TransactionsProvider',
           'Online: $isOnline, ForceSync: $forceSync, LocalEmpty: ${localTransactions.isEmpty}');
 
-      final needsResync = accountId == null
-          ? _accountsNeedingResync.isNotEmpty
-          : _accountsNeedingResync.contains(accountId);
+      final resyncMarks = Map.of(_accountsNeedingResync)
+        ..removeWhere((id, _) => accountId != null && id != accountId);
+      final needsResync = resyncMarks.isNotEmpty;
       if (isOnline &&
           (forceSync || needsResync || localTransactions.isEmpty)) {
         _log.debug(
@@ -169,11 +173,11 @@ class TransactionsProvider with ChangeNotifier {
           _log.info('TransactionsProvider',
               'Sync successful, synced ${result.syncedCount} transactions');
           await _dropDestroyedSplitChildren();
-          if (accountId == null) {
-            _accountsNeedingResync.clear();
-          } else {
-            _accountsNeedingResync.remove(accountId);
-          }
+          resyncMarks.forEach((id, mark) {
+            if (_accountsNeedingResync[id] == mark) {
+              _accountsNeedingResync.remove(id);
+            }
+          });
           // Reload from local storage after sync
           final updatedTransactions = await _offlineStorage.getTransactions(
             accountId: accountId,
@@ -416,7 +420,7 @@ class TransactionsProvider with ChangeNotifier {
     List<String> removedChildIds = const [],
   }) {
     _destroyedSplitChildIds.addAll(removedChildIds);
-    _accountsNeedingResync.add(accountId);
+    markAccountStale(accountId);
     final run = _splitRefreshTail.catchError((Object _) {}).then(
           (_) => _refreshAfterSplitChange(
             accessToken: accessToken,
