@@ -18,6 +18,14 @@ class PurchaseMailerTest < ActionMailer::TestCase
     assert_includes body, "Starbucks"
   end
 
+  test "a default category is named in the recipient's language" do
+    @user.update!(locale: "pl")
+
+    mail = PurchaseMailer.with(purchase: @purchase).processed
+
+    [ mail.text_part, mail.html_part ].each { assert_includes _1.body.decoded, "Jedzenie i napoje" }
+  end
+
   test "a purchase whose shop wasn't read gets a heading without one" do
     @purchase.update!(merchant: nil)
 
