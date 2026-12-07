@@ -235,6 +235,52 @@ pl:
       co zaksięgowana transakcja poniżej. Jeśli tak, połącz je, aby uniknąć podwójnego
       liczenia.
     potential_duplicate_title: Wykryto możliwy duplikat
+    receipt:
+      amount: Kwota
+      category: Kategoria
+      due_date: Termin płatności
+      item: Pozycja
+      line_items: Pozycje paragonu
+      merchant: Sprzedawca
+      nip: NIP
+      open_match: Otwórz
+      reasons:
+        access_lost: Nie możesz już dodawać transakcji do tego konta, więc paragon nie
+          został odczytany.
+        ai_unavailable: Żaden ze skonfigurowanych modeli AI nie odczytał tego paragonu.
+          Uzupełnij transakcję samodzielnie.
+        currency_mismatch: Paragon jest w innej walucie niż konto, więc nie został dopasowany
+          do transakcji bankowej.
+        duplicate_receipt: Inny paragon na tym koncie już opisuje tę płatność.
+        file_deleted: Plik paragonu został usunięty, zanim udało się go odczytać.
+        future_date: Data odczytana z paragonu jest w przyszłości.
+        incomplete_reading: Części paragonu nie udało się odczytać, np. jednej ze stron.
+          Sprawdź kwoty.
+        invalid_nip: NIP odczytany z paragonu jest nieprawidłowy.
+        items_total_mismatch: Pozycje paragonu nie sumują się do kwoty całkowitej.
+        missing_date: Nie udało się odczytać daty.
+        missing_total: Nie udało się odczytać kwoty całkowitej.
+        old_date: Data odczytana z paragonu jest starsza niż dwa lata.
+        possible_duplicates: Kilka transakcji bankowych może być tą płatnością. Usuń tę,
+          której nie potrzebujesz.
+        read_failed: Podczas odczytu paragonu coś poszło nie tak. Prześlij go ponownie
+          albo uzupełnij transakcję samodzielnie.
+        split_after_booking: Bank jeszcze nie zaksięgował tej płatności. Podziel ją na
+          kategorie po zaksięgowaniu.
+        too_many_attachments: Pasująca transakcja bankowa ma już zbyt wiele załączników.
+        transaction_deleted: Transakcja paragonu została usunięta, zanim paragon został
+          odczytany.
+        unknown_currency: Nie udało się odczytać waluty.
+        unusable_answer: Model AI nie zrozumiał tego paragonu. Uzupełnij transakcję samodzielnie.
+        vat_total_mismatch: Podsumowanie VAT nie sumuje się do kwoty całkowitej.
+        zero_total: Kwota całkowita odczytana z paragonu wynosi zero.
+      review_title: Sprawdź ten paragon
+      status:
+        completed: Paragon odczytany
+        failed: Nie udało się odczytać paragonu
+        needs_review: Do sprawdzenia
+        processing: Odczytywanie paragonu…
+      uncategorized: Bez kategorii
     search:
       filters:
         account: Konto
@@ -359,6 +405,7 @@ pl:
         liczenia.
       potential_duplicate_title: Wykryto możliwy duplikat
       provider_extras: Dodatkowe dane dostawcy
+      receipt: Paragon
       settings: Ustawienia
       tab_transactions: Transakcje
       tab_upcoming: Nadchodzące
