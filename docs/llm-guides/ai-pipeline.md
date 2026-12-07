@@ -211,8 +211,9 @@ flowchart LR
 2. Write `app/models/ai/generations/<name>.rb`: `feature`, `prompt`, `schema` (a constant or a
    method, valid in OpenAI's strict mode), and for a list `batch`, `merge … by:`, `required` and
    `blank_item`. `prompt_locals` gives the templates their data.
-3. Write the prompt folder. ERB runs as RubyLLM renders it, with no trim mode, so check the
-   rendered text; shared parts go in `app/prompts/shared/_<name>.txt.erb`.
+3. Write the prompt folder. RubyLLM renders templates and partials with `trim_mode: "-"`.
+   Use `-%>` to keep a newline after an ERB tag in the source file without adding it to the
+   rendered prompt. Check the rendered text; shared parts go in `app/prompts/shared/_<name>.txt.erb`.
 4. Make a domain class its requester (`include Ai::Requester`, `ai_feature :key`,
    `from_ai_job`, `ai_generation`, `apply_ai`, `ai_finished`, `ai_failed`) and list it in
    `Ai::Requesters`. Start it with `Ai::GenerationRun.enqueue(:key, family:, ids:)`.
