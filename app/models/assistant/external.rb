@@ -91,7 +91,8 @@ class Assistant::External
     reply.update!(ai_model: model) if model.present?
   rescue => error
     Rails.logger.error("[Assistant::External] #{error.class}: #{error.message}") unless error.is_a?(Assistant::Error)
-    reply.destroy! if reply&.persisted? && reply.content.blank?
+    # Text that came before the failure stays to read; Retry writes the reply again.
+    reply.content.blank? ? reply.destroy! : reply.update!(finish_reason: "error") if reply&.persisted?
     chat.update!(reply_error: error.is_a?(Assistant::Error) ? error.message : I18n.t("chat.errors.default"))
     nil
   end
