@@ -215,6 +215,49 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     assert_equal [ "0.25" ], page.evaluate_script("window.changes")
   end
 
+  test "a paste into an expression goes in at the cursor or over the selection, wherever that is" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    # [text, selection start, selection end, pasted, result]
+    [
+      [ "12.50+4.30", 0, 0, "10", "1012.50+4.30" ],         # at the start
+      [ "12.50+4.30", 6, 6, "10", "12.50+104.30" ],         # after the operator
+      [ "12.50+4.30", 2, 2, "10", "1210.50+4.30" ],         # inside a number
+      [ "12.50+4.30", 10, 10, "10", "12.50+4.3010" ],       # at the end
+      [ "12.50+4.30", 6, 10, "10", "12.50+10" ],            # over a selected operand
+      [ "12.50+4.30", 0, 10, "10", "10.00" ],               # over everything
+      [ "2*(3+", 5, 5, "$1,234.56", "2*(3+1234.56" ],       # a statement amount
+      [ "12.50", 2, 2, "10", "10.00" ]                      # a plain amount is replaced
+    ].each do |text, from, to, pasted, result|
+      page.execute_script(<<~JS, amount, text, from, to)
+        const [input, text, from, to] = arguments
+        input.value = text
+        input.focus()
+        input.setSelectionRange(from, to)
+      JS
+      paste_into amount, pasted
+      assert_selector(AMOUNT) { |input| input.value == result }
+    end
+  end
+
+  test "dropped text into an expression goes where it is dropped" do
+    visit new_transaction_path
+    amount = find(AMOUNT)
+    amount.send_keys "12.50+"
+    page.execute_script(<<~JS, amount)
+      const input = arguments[0]
+      input.setSelectionRange(input.value.length, input.value.length)
+      const data = new DataTransfer()
+      data.setData("text/plain", "4.30")
+      if (input.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertFromDrop", dataTransfer: data, bubbles: true, cancelable: true }))) {
+        input.setRangeText("4.30", input.selectionStart, input.selectionEnd, "end")
+        input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromDrop" }))
+      }
+    JS
+    assert_selector(AMOUNT) { |input| input.value == "12.50+4.30" }
+    assert_selector "[data-money-field-target='preview']", exact_text: "= 16.80"
+  end
+
   private
     def set_by_script(input, text)
       page.execute_script(<<~JS, input, text)
@@ -272,13 +315,15 @@ class MoneyFieldExactValueTest < ApplicationSystemTestCase
     end
 
     # Fires a real paste event, as for text copied from another field or a statement.
+    # clipboardData is set on the event, not passed to it: Firefox ignores it
+    # in the ClipboardEvent constructor.
     def paste_into(input, text)
       page.execute_script(<<~JS, input, text)
         const [input, text] = arguments
         const data = new DataTransfer()
         data.setData("text/plain", text)
         input.focus()
-        if (input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))) {
+        if (input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))) {
           input.setRangeText(text, input.selectionStart, input.selectionEnd, "end")
           input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
         }

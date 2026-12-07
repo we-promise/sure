@@ -492,13 +492,15 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     end
 
     # Fires a real paste event, as for text copied from a statement.
+    # clipboardData is set on the event, not passed to it: Firefox ignores it
+    # in the ClipboardEvent constructor.
     def paste_into(input, text)
       page.execute_script(<<~JS, input, text)
         const [input, text] = arguments
         const data = new DataTransfer()
         data.setData("text/plain", text)
         input.focus()
-        if (input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))) {
+        if (input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))) {
           input.setRangeText(text, input.selectionStart, input.selectionEnd, "end")
           input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
         }
