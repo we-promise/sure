@@ -74,7 +74,7 @@ Stimulus controllers:
 
 - `app/javascript/controllers/goal_stepper_controller.js` — two-step create modal.
 - `app/javascript/controllers/goal_pledge_preview_controller.js` — live amount-impact preview + helper-text toggle.
-- `app/javascript/controllers/goal_projection_chart_controller.js` — D3 projection chart on show.
+- `app/javascript/chart_controllers/goal_projection_chart_controller.js` — D3 projection chart on show.
 - `app/javascript/controllers/goals_filter_controller.js` — index filter chips + search, with URL state.
 
 Schema / migrations:

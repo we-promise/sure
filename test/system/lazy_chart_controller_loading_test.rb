@@ -1,0 +1,129 @@
+require "application_system_test_case"
+
+class LazyChartControllerLoadingTest < ApplicationSystemTestCase
+  setup do
+    sign_in users(:family_admin)
+  end
+
+  test "non-chart pages do not download, preload, or register D3 chart controllers" do
+    visit settings_profile_path
+    assert_selector "form"
+
+    chart_identifiers = %w[
+      bar-chart
+      donut-chart
+      goal-projection-chart
+      loan-payoff-chart
+      multi-series-chart
+      net-worth-chart
+      preview-sankey-chart
+      sankey-chart
+      spending-chart
+      spending-treemap
+      time-series-chart
+    ]
+
+    registered_charts = page.evaluate_script(<<~JS)
+      #{chart_identifiers.to_json}.filter((id) =>
+        window.Stimulus?.router?.modulesByIdentifier?.has(id)
+      )
+    JS
+    assert_empty registered_charts, "Expected no D3 chart controllers on settings page, got: #{registered_charts.inspect}"
+
+    loaded_d3_resources = page.evaluate_script(<<~JS)
+      performance.getEntriesByType("resource")
+        .map((entry) => entry.name)
+        .filter((name) => /\\/d3(\\.|-)|chart_controller/.test(name))
+    JS
+    assert_empty loaded_d3_resources, "Expected no D3 or chart controller downloads on settings page, got: #{loaded_d3_resources.inspect}"
+
+    d3_preloads = page.evaluate_script(<<~JS)
+      Array.from(document.head.querySelectorAll('link[rel="modulepreload"]'), (l) => l.getAttribute("href"))
+        .filter((href) => /\\/d3(\\.|-)|chart_controllers\\/|sankey_(zoom|labels|align|subcategories)/.test(href || ""))
+    JS
+    assert_empty d3_preloads, "Expected no D3/chart/sankey-util modulepreloads on settings page, got: #{d3_preloads.inspect}"
+  end
+
+  test "chart controllers load lazily, inject D3 modulepreloads to flatten waterfall, and render SVGs" do
+    visit settings_profile_path
+    assert_selector "form"
+
+    assert_equal false, page.evaluate_script(
+      "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('time-series-chart'))"
+    )
+
+    visit root_path
+    assert_selector "[data-controller~='time-series-chart'] svg, [data-controller~='donut-chart'] svg"
+
+    assert_equal true, page.evaluate_script(
+      "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('time-series-chart') || window.Stimulus?.router?.modulesByIdentifier?.has('donut-chart'))"
+    )
+
+    preloaded_hrefs = page.evaluate_script(<<~JS)
+      Array.from(document.head.querySelectorAll('link[rel="modulepreload"]'), (l) => l.getAttribute("href") || "")
+    JS
+    assert preloaded_hrefs.any? { |href| href.include?("d3-scale") }, "Expected dynamic D3 modulepreloads on chart page"
+    assert preloaded_hrefs.any? { |href| href.include?("internmap") }, "Expected transitive D3 leaf modulepreloads on chart page"
+  end
+
+  test "dynamically inserted chart controllers lazy-load and scope sankey preloads to sankey charts" do
+    visit settings_profile_path
+    assert_selector "form"
+
+    assert_equal false, page.evaluate_script(
+      "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('bar-chart') || window.Stimulus?.router?.modulesByIdentifier?.has('net-worth-chart'))"
+    )
+
+    page.execute_script(<<~JS)
+      const bar = document.createElement("div");
+      bar.id = "dynamic-lazy-bar-chart";
+      bar.setAttribute("data-controller", "bar-chart");
+      document.body.appendChild(bar);
+
+      const netWorth = document.createElement("div");
+      netWorth.id = "dynamic-lazy-net-worth-chart";
+      netWorth.setAttribute("data-controller", "net-worth-chart");
+      document.body.appendChild(netWorth);
+    JS
+
+    assert_selector "#dynamic-lazy-bar-chart", visible: :all
+    assert_selector "#dynamic-lazy-net-worth-chart", visible: :all
+
+    page.document.synchronize do
+      registered = page.evaluate_script(<<~JS)
+        Boolean(
+          window.Stimulus?.router?.modulesByIdentifier?.has("bar-chart") &&
+          window.Stimulus?.router?.modulesByIdentifier?.has("net-worth-chart")
+        )
+      JS
+      raise Capybara::ExpectationNotMet, "lazy chart controllers did not register" unless registered
+    end
+
+    preloaded_before_sankey = page.evaluate_script(<<~JS)
+      Array.from(document.head.querySelectorAll('link[rel="modulepreload"]'), (l) => l.getAttribute("href") || "")
+    JS
+    assert preloaded_before_sankey.any? { |href| href.include?("d3-scale") }, "Expected core D3 modulepreload for bar-chart"
+    assert preloaded_before_sankey.any? { |href| href.include?("time_series_chart_controller") }, "Expected superclass time_series_chart_controller modulepreload for net-worth-chart"
+    assert preloaded_before_sankey.none? { |href| href.include?("d3-sankey") }, "Expected d3-sankey modulepreload to stay deferred until a sankey chart loads"
+
+    page.execute_script(<<~JS)
+      const sankey = document.createElement("div");
+      sankey.id = "dynamic-lazy-sankey-chart";
+      sankey.setAttribute("data-controller", "sankey-chart");
+      document.body.appendChild(sankey);
+    JS
+
+    page.document.synchronize do
+      registered = page.evaluate_script(
+        "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('sankey-chart'))"
+      )
+      raise Capybara::ExpectationNotMet, "sankey-chart controller did not register" unless registered
+    end
+
+    preloaded_after_sankey = page.evaluate_script(<<~JS)
+      Array.from(document.head.querySelectorAll('link[rel="modulepreload"]'), (l) => l.getAttribute("href") || "")
+    JS
+    assert preloaded_after_sankey.any? { |href| href.include?("d3-sankey") }, "Expected d3-sankey modulepreload when sankey-chart loads"
+    assert preloaded_after_sankey.any? { |href| href.include?("sankey_zoom") }, "Expected sankey_zoom modulepreload when sankey-chart loads"
+  end
+end
