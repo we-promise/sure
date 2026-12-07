@@ -115,6 +115,7 @@ class Purchase::EmailTextTest < ActiveSupport::TestCase
     mail = Mail.new(from: "bob@bobdylan.com", subject: "Order", body: "Order")
     mail.add_file(filename: "terms.pdf", content: build_pdf(pages: 6))
     mail.add_file(filename: "broken.pdf", content: "%PDF-1.4\n" + ("x" * 25_000))
+    mail.add_file(filename: "locked.pdf", content: build_pdf(user_password: true))
 
     assert_empty Purchase::EmailText.new(mail).call.files
   end

@@ -45,8 +45,8 @@ module PurchaseTestHelper
   end
 
   # A valid PDF with the given number of blank pages, padded with an unused stream so it passes
-  # the minimum attachment size.
-  def build_pdf(pages: 1, padding: 25_000)
+  # the minimum attachment size. With user_password it is encrypted with a password nobody knows.
+  def build_pdf(pages: 1, padding: 25_000, user_password: false)
     page_ids = (0...pages).map { |index| 4 + index }
     objects = {
       1 => "<< /Type /Catalog /Pages 2 0 R >>",
@@ -64,7 +64,8 @@ module PurchaseTestHelper
     xref_at = pdf.bytesize
     pdf << "xref\n0 #{objects.size + 1}\n0000000000 65535 f \n"
     offsets.sort.each { |_, offset| pdf << format("%010d 00000 n \n", offset) }
-    pdf << "trailer\n<< /Size #{objects.size + 1} /Root 1 0 R >>\nstartxref\n#{xref_at}\n%%EOF\n"
+    encrypt = " /Encrypt << /Filter /Standard /V 1 /R 2 /O <#{"ab" * 32}> /U <#{"cd" * 32}> /P -4 >> /ID [<#{"01" * 16}> <#{"01" * 16}>]" if user_password
+    pdf << "trailer\n<< /Size #{objects.size + 1} /Root 1 0 R#{encrypt} >>\nstartxref\n#{xref_at}\n%%EOF\n"
     pdf
   end
 end

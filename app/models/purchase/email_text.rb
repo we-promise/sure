@@ -17,9 +17,6 @@ class Purchase::EmailText
   MAX_FILES = 5
   # All of an email's files together, kept well inside a request's size once encoded.
   MAX_FILES_BYTES = 20.megabytes
-  # Receipts and invoices run to a page or two; longer PDFs are terms, catalogues or manuals,
-  # and the model accepts at most 100 PDF pages per request.
-  MAX_PDF_PAGES = 5
 
   FORWARD_MARKERS = [
     /-{3,}\s*Forwarded message\s*-{3,}/i,
@@ -112,20 +109,14 @@ class Purchase::EmailText
 
       file = DocumentFile.new(data, content_type:, filename: part.filename.presence || "attachment")
       if file.pdf?
-        { data: file.data, content_type: DocumentFile::PDF, filename: file.filename } if readable_short_pdf?(file.data)
+        # Receipts and invoices run to a page or two; longer PDFs are terms, catalogues or manuals.
+        # page_count raises for a PDF that can't be opened, a password-protected one included.
+        { data: file.data, content_type: DocumentFile::PDF, filename: file.filename } if file.page_count <= Ai::Generations::ScanReceipt::MAX_PAGES
       elsif file.image?
         { data: file.clean_image, content_type: DocumentFile::ImageCleaner::CONTENT_TYPE, filename: "#{File.basename(file.filename, ".*")}.jpg" }
       end
-    rescue DocumentFile::Error, Vips::Error
+    rescue DocumentFile::Error
       nil
-    end
-
-    # Encrypted or broken PDFs would make the model reject the whole request.
-    def readable_short_pdf?(bytes)
-      reader = PDF::Reader.new(StringIO.new(bytes))
-      reader.objects.trailer[:Encrypt].nil? && reader.page_count <= MAX_PDF_PAGES
-    rescue StandardError
-      false
     end
 
     def readable_body(message)
