@@ -16,7 +16,7 @@ class PurchasesController < ApplicationController
     scope = scope.where(ordered_on: start_date..) if start_date
     scope = scope.where(ordered_on: ..end_date) if end_date
     @month_totals = Purchase::Summary.month_totals(scope, currency: Current.family.currency)
-    @pagy, @purchases = pagy(scope.order(Arel.sql("purchases.ordered_on DESC NULLS LAST"), created_at: :desc), limit: 25)
+    @pagy, @purchases = pagy(scope.order(Arel.sql("purchases.ordered_on DESC NULLS LAST"), created_at: :desc), limit: safe_per_page(20))
   end
 
   def show

@@ -212,6 +212,15 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "the list takes the chosen page size" do
+    12.times { |i| Purchase.create!(family: @user.family, user: @user, source: :email, status: :awaiting_payment, merchant: "Shop #{i}", ordered_on: Date.current) }
+
+    get purchases_url(per_page: 10)
+
+    assert_response :success
+    assert_equal 10, css_select("a[href^='/purchases/']").map { _1["href"] }.grep(%r{\A/purchases/[0-9a-f-]{36}\z}).uniq.size
+  end
+
   test "dismiss stops matching" do
     post dismiss_purchase_url(@awaiting)
 
