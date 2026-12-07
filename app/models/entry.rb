@@ -637,11 +637,46 @@ class Entry < ApplicationRecord
   end
 
   # A receipt whose claiming hold disappeared goes back to waiting for its payment: no provider
-  # identity and no provider metadata, so the booking, under any id, can claim it again.
+  # identity and no provider metadata, so the booking, under any id, can claim it again. Its
+  # split parts lose the hold's pending flag with it, and what the stale-pending cleanup excluded
+  # (the receipt, or its parts) counts again.
+  #
+  # Checked again under the locks: the caller read the entry before them, and a sync that has
+  # booked the receipt since (another id, or no longer pending) keeps it. Returns true when it
+  # released the claim.
   def release_receipt_claim!(provider)
-    Entry.transaction do
-      entryable.update!(extra: entryable.extra.except(provider.to_s))
+    provider = provider.to_s
+    claimed_id = external_id
+    with_split_lock do |txn|
+      next false unless txn&.from_receipt? && source == provider && external_id == claimed_id &&
+                        Transaction.pending_extra?(txn.extra.slice(provider))
+
+      txn.update!(extra: txn.extra.except(provider))
       update!(external_id: nil, source: nil)
+      update!(excluded: false) if auto_excluded_pending? && !txn.pending? # also drops the mark
+      sync_split_parts_pending!
+      true
+    end
+  end
+
+  # A split's parts are the parent's money, and reports read each transaction's own pending
+  # flag, so the parts take the parent's provider pending flags whenever those change. A part
+  # the stale-pending cleanup excluded counts again once its parent is no longer pending, as an
+  # automatically excluded pending entry does when its booking arrives.
+  def sync_split_parts_pending!
+    parent_extra = entryable.extra || {}
+    parent_pending = entryable.pending?
+
+    child_entries.where(entryable_type: "Transaction").includes(:entryable).find_each do |part|
+      part_extra = Transaction.without_pending_flags(part.transaction.extra)
+      Transaction::PENDING_PROVIDERS.each do |provider|
+        next unless parent_extra[provider].is_a?(Hash) && parent_extra[provider].key?("pending")
+
+        namespace = part_extra[provider].is_a?(Hash) ? part_extra[provider] : {}
+        part_extra[provider] = namespace.merge("pending" => parent_extra[provider]["pending"])
+      end
+      part.transaction.update!(extra: part_extra) if part_extra != (part.transaction.extra || {})
+      part.update!(excluded: false) if !parent_pending && part.auto_excluded_pending? # also drops the mark
     end
   end
 

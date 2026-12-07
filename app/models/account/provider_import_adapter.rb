@@ -1453,28 +1453,12 @@ class Account::ProviderImportAdapter
       owned
     end
 
-    # A split's parts are the parent's money, and reports read each transaction's own pending
-    # flag, so the parts take the parent's provider pending flags whenever those change. A part
-    # the stale-pending cleanup excluded counts again once its parent is booked, as an
-    # automatically excluded pending entry does when its booking arrives.
+    # The parts of a split take the parent's pending flags (Entry#sync_split_parts_pending!).
     #
     # @param entry [Entry] the entry whose pending flags just changed
     # @return [void]
     def mirror_pending_to_split_parts(entry)
-      parent_extra = entry.transaction.extra || {}
-      parent_pending = entry.transaction.pending?
-
-      entry.child_entries.where(entryable_type: "Transaction").includes(:entryable).find_each do |part|
-        part_extra = clear_pending_flags_from_extra(part.transaction.extra)
-        Transaction::PENDING_PROVIDERS.each do |provider|
-          next unless parent_extra[provider].is_a?(Hash) && parent_extra[provider].key?("pending")
-
-          namespace = part_extra[provider].is_a?(Hash) ? part_extra[provider] : {}
-          part_extra[provider] = namespace.merge("pending" => parent_extra[provider]["pending"])
-        end
-        part.transaction.update!(extra: part_extra) if part_extra != (part.transaction.extra || {})
-        part.update!(excluded: false) if !parent_pending && part.auto_excluded_pending? # also drops the mark
-      end
+      entry.sync_split_parts_pending!
     end
 
     # Only the pending flags out of a provider payload, for an entry that takes nothing else.
@@ -1494,14 +1478,6 @@ class Account::ProviderImportAdapter
     # @param extra [Hash, nil] the transaction's current extra
     # @return [Hash] a copy with the pending flags removed
     def clear_pending_flags_from_extra(extra)
-      ex = (extra || {}).deep_dup
-      ex = {} unless ex.is_a?(Hash)
-      Transaction::PENDING_PROVIDERS.each do |provider|
-        next unless ex.key?(provider)
-        next unless ex[provider].is_a?(Hash)
-        ex[provider].delete("pending")
-        ex.delete(provider) if ex[provider].empty?
-      end
-      ex
+      Transaction.without_pending_flags(extra)
     end
 end

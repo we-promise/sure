@@ -601,6 +601,46 @@ class EntryTest < ActiveSupport::TestCase
     assert_includes account.entries.stale_pending(days: 5), part
   end
 
+  test "releasing a receipt claim counts again what the stale-pending cleanup excluded" do
+    account = accounts(:depository)
+    receipt = create_transaction(account: account, date: 20.days.ago.to_date, amount: 30,
+                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+    part = receipt.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    unsplit = create_transaction(account: account, date: 20.days.ago.to_date, amount: 35,
+                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+    [ receipt, unsplit ].each.with_index do |entry, index|
+      entry.update!(external_id: "hold_#{index}", source: "up")
+      entry.transaction.update!(extra: entry.transaction.extra.merge("up" => { "pending" => true }))
+      entry.sync_split_parts_pending!
+    end
+    Entry.auto_exclude_stale_pending(account: account, mark: true)
+    assert part.reload.excluded?
+    assert unsplit.reload.excluded?
+
+    [ receipt, unsplit ].each { assert Entry.find(_1.id).release_receipt_claim!("up") }
+
+    assert_not part.reload.excluded?
+    assert_not part.transaction.reload.pending?
+    assert_not unsplit.reload.excluded?
+    assert receipt.reload.excluded?, "a split parent stays excluded"
+  end
+
+  test "releasing a receipt claim leaves a part the user excluded excluded" do
+    account = accounts(:depository)
+    receipt = create_transaction(account: account, date: 2.days.ago.to_date, amount: 30,
+                                 entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" } }))
+    part = receipt.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    part.update!(excluded: true)
+    receipt.update!(external_id: "hold", source: "up")
+    receipt.transaction.update!(extra: receipt.transaction.extra.merge("up" => { "pending" => true }))
+    receipt.sync_split_parts_pending!
+
+    assert receipt.release_receipt_claim!("up")
+
+    assert part.reload.excluded?
+    assert_not part.transaction.reload.pending?
+  end
+
   test "reconcile_pending_duplicates excludes a pending with one unambiguous booked match" do
     account = accounts(:depository)
     pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)

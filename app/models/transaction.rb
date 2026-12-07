@@ -316,6 +316,20 @@ class Transaction < ApplicationRecord
     false
   end
 
+  # A copy of the metadata with every provider's pending flag removed, dropping a provider
+  # namespace that held nothing else.
+  def self.without_pending_flags(extra)
+    ex = (extra || {}).deep_dup
+    ex = {} unless ex.is_a?(Hash)
+    PENDING_PROVIDERS.each do |provider|
+      next unless ex[provider].is_a?(Hash)
+
+      ex[provider].delete("pending")
+      ex.delete(provider) if ex[provider].empty?
+    end
+    ex
+  end
+
   # Pending transaction scopes - filter based on provider pending flags in extra JSONB
   # Works with any provider that stores pending status in extra["provider_name"]["pending"]
   scope :pending, -> { where(Transaction.pending_sql) }
