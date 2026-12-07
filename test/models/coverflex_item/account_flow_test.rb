@@ -13,19 +13,21 @@ class CoverflexItem::AccountFlowTest < ActiveSupport::TestCase
   end
 
   test "does not reuse or write cached account snapshots" do
+    cache = ActiveSupport::Cache::MemoryStore.new
+    Rails.stubs(:cache).returns(cache)
     key = CoverflexItem::AccountFlow.cache_key(@family, @item)
-    Rails.cache.write(key, [])
+    cache.write(key, [])
     @item.coverflex_accounts.create!(account_id: "meal-pocket", name: "Meals", currency: "EUR", current_balance: 10)
 
     preload = @flow.preload_payload
+    assert_equal [], cache.read(key)
     selection = @flow.select_accounts_result(accountable_type: "Depository")
+    assert_equal [], cache.read(key)
 
     assert preload[:success]
     assert preload[:has_accounts]
     assert_not preload[:cached]
     assert_equal :success, selection.status
     assert_equal "meal-pocket", selection.available_accounts.sole[:id]
-  ensure
-    Rails.cache.delete(key) if key
   end
 end

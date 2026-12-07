@@ -256,9 +256,14 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
   end
 
   test "a rejected history code returns the form to request a replacement" do
-    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
-    item.stubs(:verify_history_otp!).raises(Provider::Coverflex::HistoryVerificationError)
-    item.stubs(:history_verification_pending?).returns(false)
+    pending_blob = JSON.parse(SESSION_BLOB).merge(
+      "history_challenge" => { action: "movement_history", operation_id: "operation-1", expires_at: 10.minutes.from_now.to_i }
+    ).to_json
+    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: pending_blob)
+    Provider::Coverflex.any_instance.expects(:request)
+      .with(:post, "/sca/authenticate", token: "access",
+        body: { action: "movement_history", operation_id: "operation-1", otp: "wrong-code" })
+      .returns(stub(code: "400"))
 
     patch coverflex_item_url(item), params: {
       history_action: "verify",
@@ -269,6 +274,7 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, I18n.t("coverflex_items.history.invalid_code")
     assert_select "input[name='history_action'][value='request']"
     assert_select "button[type='submit']", text: I18n.t("settings.providers.coverflex_panel.load_history")
+    assert_not JSON.parse(item.reload.session_blob).key?("history_challenge")
   end
 
   test "non-admins cannot request history verification" do

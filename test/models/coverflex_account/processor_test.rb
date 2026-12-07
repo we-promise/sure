@@ -43,6 +43,23 @@ class CoverflexAccount::ProcessorTest < ActiveSupport::TestCase
     assert_equal "EUR", anchor.currency
   end
 
+  test "preserves a future anchor's amount and currency when importing a historical balance" do
+    @account.update!(currency: "USD")
+    @account.set_current_balance(80, date: Date.current + 1.day, schedule_sync: false)
+    anchor = @account.valuations.current_anchor.sole.entry
+    @provider_account.stubs(:current_account).returns(@account)
+
+    CoverflexAccount::Processor.new(@provider_account).process
+
+    anchor.reload
+    assert_equal Date.current + 1.day, anchor.date
+    assert_equal BigDecimal("80"), anchor.amount
+    assert_equal "USD", anchor.currency
+    historical = @account.entries.valuations.find_by!(date: Date.current)
+    assert_equal BigDecimal("123.45"), historical.amount
+    assert_equal "EUR", historical.currency
+  end
+
   test "reports a failure to create the balance anchor" do
     @provider_account.stubs(:current_account).returns(@account)
     @account.stubs(:set_current_balance).returns(Account::CurrentBalanceManager::Result.new(success?: false, error: "anchor failed"))
