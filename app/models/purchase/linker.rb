@@ -15,6 +15,10 @@ class Purchase::Linker
     Purchase.transaction do
       # Checked on the locked purchase: a family transfer may have moved it since it was loaded.
       purchase.lock!
+      # The amount and the user's category are checked below on current rows: the transaction,
+      # then the entry, the order Entry#with_split_lock takes them in. Locking reads them again.
+      transaction.lock!
+      entry.lock!
       raise Purchase::LinkError, "The account can't be changed by this user" unless annotatable?(entry)
       existing = Purchase.where(transaction_id: transaction.id).where.not(id: purchase.id)
       raise Purchase::LinkError, "The transaction already belongs to another purchase" if existing.exists?

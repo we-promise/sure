@@ -54,6 +54,29 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     assert_not entry.reload.split_parent?
   end
 
+  # A candidate is loaded before the purchase is locked; the bank or the user may change it meanwhile.
+  test "an amount changed since the entry was loaded is checked as it is now" do
+    entry = Entry.find(@entry.id)
+    Entry.where(id: entry.id).update_all(amount: 120)
+
+    @purchase.link!(entry, manual: true)
+
+    assert_not entry.reload.split_parent?
+    assert_equal [ { "reason" => "amount_differs", "entry_id" => entry.id } ], @purchase.reload.review_reasons
+  end
+
+  test "a category the user chose since the entry was loaded is left alone" do
+    entry = Entry.find(@entry.id)
+    entry.entryable
+    @entry.entryable.update!(category: @shopping)
+    @entry.entryable.lock_attr!(:category_id)
+
+    @purchase.link!(entry)
+
+    assert_equal @shopping, @entry.reload.entryable.category
+    assert_not @entry.split_parent?
+  end
+
   test "a currency with three decimals splits to its smallest unit" do
     @purchase.update!(total: BigDecimal("1.001"), currency: "KWD")
     @purchase.items.first.update!(amount: BigDecimal("0.5005"))
