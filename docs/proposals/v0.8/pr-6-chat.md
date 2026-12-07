@@ -23,7 +23,7 @@ This plan covers:
 - the migrations, in detail;
 - the simplifications and improvements PR 6 makes;
 - what to take from rubyllm-workbench;
-- delivery as feature PRs (6a–6e, then 6f) that **continue stack #5504** above #6087. There is no new stack.
+- delivery as feature PRs (6a–6e, then 6f and 6g) that **continue stack #5504** above #6087. There is no new stack.
 
 **PR size:** about 1,000–3,000 added lines each, as a guide, not a rule. The count excludes `db/schema.rb`, cassettes and generated OpenAPI. Deletions don't count.
 
@@ -368,7 +368,7 @@ Screenshots go into the report. Throwaway code.
 
 ## Delivery: PR 6 continues stack #5504
 
-The PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6e → 6c**. 6c is last because it needs #5708 in the trunk. 6f (the prompt move) can go in anywhere after 6a.
+The PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6e → 6c**. 6c is last because it needs #5708 in the trunk. 6f (the prompt move) can go in anywhere after 6a; 6g (chat retention) after 6e.
 
 Each PR follows the stack's rules:
 - branch `feat/ai-chat-*`, with a worktree at `~/src/sure-ai-chat-*`;
@@ -456,6 +456,16 @@ Each PR follows the stack's rules:
 - **Gains:** a locale variant and a route-named prompt for chat, and a shadow comparison that records which prompt ran.
 - **Tests:** a byte-equality test against today's output for a family with accounts and categories, one with none, a large family and a small window, and the new-household intro; an override; a locale file.
 - **Check:** an eval run on a local model and on a hosted one before it lands, since the prompt's prefix is what a server's cache keys on. No prompt change in the same PR.
+
+**6g. Delete chats older than an admin-set age** (`feat/ai-chat-retention`; about 150 added plus tests; after 6e, since it deletes 6a's tables' rows and must not delete a chat Stop or the deadline still holds).
+Nothing deletes chats today: they go only when a person deletes one or `InactiveFamilyCleanerJob` deletes the family, and `WeeklyCleanup::ChatCreator` adds one a week per admin of a preview-enabled family. `ChatResumeJob` checks every idle chat each minute, so its work grows with every chat ever kept.
+- **Setting:** `Setting.chat_retention_days`, default 0, which keeps every chat. The instance admin sets it on the self-hosting page (en and de).
+- **Job:** `ChatCleanerJob`, daily from `config/schedule.yml` on `scheduled`, beside `SessionCleanerJob` and `DebugLogCleanupJob`; not part of `WeeklyCleanupJob`, which writes a report for preview families and would tie deletion to the preview flag.
+- **Age:** a chat's age is its last message's `created_at`, or its own when it has none, so a long-running chat still in use stays.
+- **Kept:** a chat that holds a claim or has a queued message.
+- **Deleted with a chat:** its messages, tool calls, queued messages and `ruby_llm_usages` rows, in batches and without each message's Turbo broadcast. `llm_usages`, the store Sure shows, stays, so cost history is kept; `users.last_viewed_chat_id` is nullified.
+- **Not a replacement for bounding `ChatResumeJob`:** with the default of 0 nothing is deleted, so that job's scan still needs a lower time bound of its own.
+- **Tests:** 0 deletes nothing; a chat past the age goes with its rows; a recent message keeps an old chat; a chat with a claim or a queued message stays; `llm_usages` survive; the setting on the hostings page.
 
 ## Verification
 
