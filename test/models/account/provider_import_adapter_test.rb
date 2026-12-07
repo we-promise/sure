@@ -2156,6 +2156,44 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal "Corner Grocer", receipt.name
   end
 
+  test "a booking under a new id finds the pending that claimed a receipt dated before its window" do
+    receipt = create_receipt_entry(date: Date.current - 9.days, amount: 61.37)
+    pending = @adapter.import_transaction(
+      external_id: "simplefin_early_receipt_pending", amount: 61.37, currency: "USD", date: Date.current - 6.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+    assert_equal receipt.id, pending.id
+
+    assert_no_difference "@account.entries.count" do
+      booked = @adapter.import_transaction(
+        external_id: "simplefin_early_receipt_booked", amount: 61.37, currency: "USD", date: Date.current,
+        name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+      )
+
+      assert_equal receipt.id, booked.id
+      assert_not booked.reload.transaction.pending?
+    end
+  end
+
+  test "a booking under a new id finds the pending that claimed a receipt dated after the booking" do
+    receipt = create_receipt_entry(date: Date.current - 2.days, amount: 61.37)
+    pending = @adapter.import_transaction(
+      external_id: "simplefin_late_receipt_pending", amount: 61.37, currency: "USD", date: Date.current - 5.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+    assert_equal receipt.id, pending.id
+
+    assert_no_difference "@account.entries.count" do
+      booked = @adapter.import_transaction(
+        external_id: "simplefin_late_receipt_booked", amount: 61.37, currency: "USD", date: Date.current - 3.days,
+        name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+      )
+
+      assert_equal receipt.id, booked.id
+      assert_not booked.reload.transaction.pending?
+    end
+  end
+
   test "a statement import row finds a receipt entry within its window" do
     receipt = create_receipt_entry(date: Date.current - 3.days, amount: 61.37)
 

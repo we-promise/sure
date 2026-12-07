@@ -571,6 +571,36 @@ class EntryTest < ActiveSupport::TestCase
     assert entry.saved_changes_affect_balances?
   end
 
+  test "a pending that claimed a receipt goes stale a receipt window later than a plain pending" do
+    account = accounts(:depository)
+    window = ReceiptScan::MATCH_DATE_WINDOW
+    plain = create_pending(account, date: 9.days.ago.to_date, amount: 25)
+    receipt = create_transaction(
+      account: account, date: 9.days.ago.to_date, amount: 30,
+      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } })
+    )
+    old_receipt = create_transaction(
+      account: account, date: (9 + window).days.ago.to_date, amount: 35,
+      entryable: Transaction.new(extra: { "receipt" => { "status" => "completed" }, "simplefin" => { "pending" => true } })
+    )
+
+    stale = account.entries.stale_pending(days: 8)
+
+    assert_includes stale, plain
+    assert_not_includes stale, receipt
+    assert_includes stale, old_receipt
+  end
+
+  test "the pending parts of a split go stale with their receipt, not before it" do
+    account = accounts(:depository)
+    parent = create_transaction(account: account, date: 9.days.ago.to_date, amount: 30)
+    part = parent.split!([ { name: "Food", amount: 30, category_id: nil } ]).first
+    part.transaction.update!(extra: { "simplefin" => { "pending" => true } })
+
+    assert_not_includes account.entries.stale_pending(days: 8), part
+    assert_includes account.entries.stale_pending(days: 5), part
+  end
+
   test "reconcile_pending_duplicates excludes a pending with one unambiguous booked match" do
     account = accounts(:depository)
     pending = create_pending(account, date: 3.days.ago.to_date, amount: 25)

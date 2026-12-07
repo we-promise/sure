@@ -207,8 +207,17 @@ class Entry < ApplicationRecord
   scope :excluding_scheduled, -> { where("entries.date <= ?", Date.current) }
 
   # Find stale pending transactions (pending for more than X days with no matching posted version)
+  #
+  # A pending that claimed a receipt keeps the receipt's date, which can be up to
+  # ReceiptScan::MATCH_DATE_WINDOW days before the provider's, and a split's parts share
+  # their parent's date. Those get that much longer, so they aren't excluded before their
+  # booking can arrive.
   scope :stale_pending, ->(days: 8) {
-    pending.where("entries.date < ?", days.days.ago.to_date)
+    cutoff = days.days.ago.to_date
+    pending.where(<<~SQL.squish, cutoff:, receipt_cutoff: cutoff - ReceiptScan::MATCH_DATE_WINDOW.days)
+      entries.date < :receipt_cutoff
+      OR (entries.date < :cutoff AND entries.parent_entry_id IS NULL AND NOT (transactions.extra ? 'receipt'))
+    SQL
   }
 
   # Ids among `entry_ids` that have split children, as a Set, in one query that

@@ -983,7 +983,7 @@ class Account::ProviderImportAdapter
     # 2. Same source (simplefin)
     # 3. Same amount (exact match - this is the strongest signal)
     # 4. Same currency
-    # 5. Date within window (pending can post days later)
+    # 5. Date within window (pending can post days later), widened for a receipt
     # 6. Is a Transaction (not Trade or Valuation)
     # 7. Has pending=true in transaction.extra[<provider>]["pending"] for any provider
     #    in Transaction::PENDING_PROVIDERS
@@ -992,7 +992,13 @@ class Account::ProviderImportAdapter
       .where(source: source)
       .where(amount: amount)
       .where(currency: currency)
-      .where(date: (date - date_window.days)..date) # Pending must be ON or BEFORE posted date
+      # Pending must be ON or BEFORE posted date. A pending that claimed a receipt carries the
+      # receipt's date instead, up to ReceiptScan::MATCH_DATE_WINDOW days either side of its own.
+      .where(
+        "entries.date BETWEEN :from AND :to OR (transactions.extra ? 'receipt' AND entries.date BETWEEN :receipt_from AND :receipt_to)",
+        from: date - date_window.days, to: date,
+        receipt_from: date - (date_window + ReceiptScan::MATCH_DATE_WINDOW).days, receipt_to: date + ReceiptScan::MATCH_DATE_WINDOW.days
+      )
       .where(Transaction.pending_sql("transactions"))
       # A split parent is always excluded (its parts carry the amounts), so its
       # exclusion says nothing about whether the pending is stale: a receipt split
