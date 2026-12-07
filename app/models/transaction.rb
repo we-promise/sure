@@ -766,6 +766,13 @@ class Transaction < ApplicationRecord
       posted_tx = posted_entry.entryable
       posted_tx.lock! if posted_tx.is_a?(Transaction)
 
+      # A transaction keeps one receipt, and the pending one's scan would be destroyed with its
+      # entry, so two receipts are two purchases until the user says otherwise.
+      if posted_tx.is_a?(Transaction) && posted_tx.from_receipt? && pending_entry.entryable.try(:from_receipt?)
+        Rails.logger.info("merge_with_duplicate! rejected: pending entry #{pending_entry_id} and posted entry #{posted_entry.id} both have a receipt")
+        raise ActiveRecord::Rollback
+      end
+
       # Moving the attachments bypasses validation, so refuse a merge that would
       # leave the posted transaction over the limit instead of dropping files.
       if posted_tx.is_a?(Transaction) && pending_entry.entryable.is_a?(Transaction) &&
@@ -897,10 +904,10 @@ class Transaction < ApplicationRecord
       carry_over_receipt(from:, to:)
     end
 
-    # A receipt read onto the pending transaction moves with its scan, unless the posted one
-    # already has a receipt of its own, which is kept.
+    # A receipt read onto the pending transaction moves with its scan. merge_with_duplicate!
+    # refuses a merge where the posted transaction has a receipt too.
     def carry_over_receipt(from:, to:)
-      return if from.extra["receipt"].blank? || to.extra["receipt"].present?
+      return if from.extra["receipt"].blank?
 
       to.update!(extra: to.extra.merge("receipt" => from.extra["receipt"]))
       ReceiptScan.where(transaction_id: from.id).update_all(transaction_id: to.id, updated_at: Time.current)

@@ -74,14 +74,20 @@ class Transaction::MergeWithDuplicateTest < ActiveSupport::TestCase
     assert_equal parts.map(&:id).sort, @pending_entry.reload.child_entries.pluck(:id).sort
   end
 
-  test "a receipt already on the posted transaction is kept" do
+  test "a pending and a posted transaction that both have a receipt are not merged" do
     pending_tx = @pending_entry.transaction
-    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "merchant" => "Pending receipt" }))
-    @posted_entry.transaction.update!(extra: { "receipt" => { "merchant" => "Posted receipt" } })
+    pending_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: pending_tx)
+    pending_tx.update!(extra: pending_tx.extra.merge("receipt" => { "scan_id" => pending_scan.id, "merchant" => "Pending receipt" }))
+    posted_tx = @posted_entry.transaction
+    posted_scan = ReceiptScan.create!(family: @family, user: users(:family_admin), account: @account, status: :completed, linked_transaction: posted_tx)
+    posted_tx.update!(extra: { "receipt" => { "scan_id" => posted_scan.id, "merchant" => "Posted receipt" } })
 
-    pending_tx.merge_with_duplicate!
+    assert_no_difference [ "Entry.count", "ReceiptScan.count" ] do
+      assert_not pending_tx.merge_with_duplicate!
+    end
 
-    assert_equal "Posted receipt", @posted_entry.transaction.reload.extra.dig("receipt", "merchant")
+    assert_equal pending_tx, pending_scan.reload.linked_transaction
+    assert_equal "Posted receipt", posted_tx.reload.extra.dig("receipt", "merchant")
   end
 
   test "destroys the pending entry on successful merge" do
