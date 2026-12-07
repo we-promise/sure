@@ -492,7 +492,8 @@ class Balance::MaterializerTest < ActiveSupport::TestCase
   # fallback's. The fallback standing aside must not lose the lock, but trades
   # entered after it still carry their own cost, even when backdated.
   test "a locked cost basis survives the trade fallback and blends later-entered trades" do
-    travel_to Time.current
+    # Keep the later entry timestamp on the same holding date, even near midnight.
+    travel_to Time.zone.local(2026, 12, 7, 12)
     account, security = linked_account_with_trade
     Security::Price.create!(security: security, date: 6.days.ago.to_date, price: 200)
     Balance::Materializer.new(account, strategy: :reverse).materialize_balances
