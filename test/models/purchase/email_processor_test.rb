@@ -86,6 +86,47 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     assert_equal [ [ "receipt.jpg", "image/jpeg", true ], [ "terms.pdf", "application/pdf", false ] ],
                  @purchase.ai_metadata["files"].map { [ _1["filename"], _1["content_type"], _1["receipt"] ] }
     assert @purchase.ai_metadata["files"].all? { _1["bytes"].positive? }
+    assert_equal @purchase.ai_metadata["files"].first["bytes"], @purchase.receipt_files.first.download.bytesize
+  end
+
+  # Matching reloads the purchase before the step commits; the receipt's bytes must be stored by then.
+  test "the receipt's file is stored for a card order linked to its payment and for a cash order" do
+    { "card" => "matched", "cash" => "unmatched" }.each do |payment_method, status|
+      purchase = create_email_purchase
+      @purchase = purchase
+      attach_email_with_files
+      payment(date: @ordered_on + 1.day) if payment_method == "card"
+      stub_purchase_extraction(build_purchase_extraction(payment_method:, order_number: "#{payment_method}-1", receipt_files: [ 1 ]))
+
+      process(purchase)
+
+      purchase.reload
+      assert_equal status, purchase.status
+      assert purchase.receipt_files.first.download.start_with?("\xFF\xD8".b), "#{payment_method} receipt not stored"
+      assert_equal purchase.receipt_files.blobs.pluck(:id), purchase.linked_transaction.attachments.blobs.pluck(:id) if purchase.matched?
+    end
+  end
+
+  test "a receipt uploaded by a read that is rolled back is deleted from storage" do
+    attach_email_with_files
+    stub_purchase_extraction(build_purchase_extraction(receipt_files: [ 1 ]))
+    Purchase.any_instance.stubs(:paid_by_cash?).raises(ActiveRecord::StatementInvalid, "db gone")
+    ActiveStorage::Blob.any_instance.expects(:delete).once
+
+    process
+
+    assert_empty @purchase.reload.receipt_files
+  end
+
+  test "a receipt replaced by a new read is removed once the read is saved" do
+    old = ActiveStorage::Blob.create_and_upload!(io: StringIO.new("old receipt"), filename: "old.jpg", content_type: "image/jpeg")
+    @purchase.receipt_files.attach(old)
+    attach_email_with_files
+    stub_purchase_extraction(build_purchase_extraction(receipt_files: [ 1 ]))
+
+    assert_enqueued_with(job: ActiveStorage::PurgeJob, args: [ old ]) { process }
+
+    assert_equal [ "receipt.jpg" ], @purchase.reload.receipt_files.map { _1.filename.to_s }
   end
 
   test "with no model that reads images the order is read from its text" do
