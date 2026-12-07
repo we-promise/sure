@@ -1,0 +1,19 @@
+<div class="flex items-center justify-between gap-4">
+  <div class="space-y-1">
+    <h2 class="font-medium"><%= t(".title") %></h2>
+    <p class="text-secondary text-sm"><%= t(".description") %></p>
+  </div>
+
+  <%= form_with model: Setting.new,
+                url: settings_hosting_path,
+                method: :patch,
+                data: { controller: "auto-submit-form", auto_submit_form_trigger_event_value: "change" } do |form| %>
+    <%= form.label :chat_retention_days, t(".title"), class: "sr-only" %>
+    <%= form.number_field :chat_retention_days,
+                          value: Setting.chat_retention_days,
+                          min: Setting::CHAT_RETENTION_DAYS_RANGE.min,
+                          max: Setting::CHAT_RETENTION_DAYS_RANGE.max,
+                          class: "rounded-lg border border-primary px-3 py-2 text-sm bg-container text-primary w-24",
+                          data: { auto_submit_form_target: "auto" } %>
+  <% end %>
+</div>

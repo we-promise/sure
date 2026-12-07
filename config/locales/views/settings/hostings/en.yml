@@ -119,6 +119,9 @@ en:
         title: Local model, one household
         description: For one household running a local model on its own hardware, with one worker process. Reads uploaded PDFs and indexes documents before categorizing transactions or detecting merchants, and lets chat and other waiting requests interrupt them on the local model; typing in the chat box holds that work back for a minute. Leave it off when many families or users share the AI, so background work keeps moving.
         env_configured_message: Set by the AI_LOCAL_CHAT_FIRST environment variable.
+      chat_retention_settings:
+        title: Delete unused chats after (days)
+        description: Each night, chats nobody has written in for this many days are deleted with their messages. AI usage and its cost stay in the usage history. 0 keeps every chat.
       brand_fetch_settings:
         description: Enter the Client ID provided by Brandfetch
         env_configured_message: You have successfully configured your Brandfetch Client ID through the BRAND_FETCH_CLIENT_ID environment variable.
@@ -343,6 +346,7 @@ en:
         invalid_onboarding_state: Invalid onboarding state
         invalid_sync_time: Invalid sync time format. Please use HH:MM format (e.g., 02:30).
         invalid_llm_budget: "%{field} must be a whole number ≥ %{minimum}."
+        invalid_chat_retention_days: "Days before unused chats are deleted must be a whole number from 0 to %{maximum}."
         invalid_page_cache_days: "Days to keep cached pages must be a whole number from %{minimum} to %{maximum}."
         invalid_page_cache_max_mb: "Max cache size must be a whole number of megabytes from %{minimum} to %{maximum}."
         invalid_page_cache_cooldown_minutes: "Minutes between rebuilds must be a whole number from %{minimum} to %{maximum}."

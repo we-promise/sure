@@ -37,7 +37,7 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
     # These tests persist global Setting.* values; reset them so state can't
     # leak into later (order-dependent) tests.
     %i[anthropic_access_token anthropic_base_url anthropic_model jev_api_key jev_endpoint jev_model categorization_provider llm_provider twelve_data_api_key openai_access_token openai_request_timeout ai_response_timeout ai_health_probe_timeout external_assistant_url external_assistant_token external_assistant_model external_assistant_agent_id rentcast_api_key realie_api_key chimnie_api_key terrascoutx_api_key demo_family_refresh_enabled demo_family_refresh_family_id
-       market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes].each do |key|
+       market_data_sync_enabled market_data_sync_time market_data_sync_timezone page_cache_days page_cache_max_mb page_cache_cooldown_minutes chat_retention_days].each do |key|
       Setting.public_send("#{key}=", nil)
     end
   end
@@ -356,6 +356,26 @@ class Settings::HostingsControllerTest < ActionDispatch::IntegrationTest
 
       patch settings_hosting_url, params: { setting: { ai_local_chat_first: "0" } }
       assert_not Setting.ai_local_chat_first
+    end
+  end
+
+  test "an admin sets how long unused chats are kept, and a blank keeps them all" do
+    @provider.stubs(:usage).returns(@usage_response)
+
+    with_self_hosting do
+      get settings_hosting_url
+      assert_select "input[type=number][name='setting[chat_retention_days]']"
+
+      patch settings_hosting_url, params: { setting: { chat_retention_days: "90" } }
+      assert_equal 90, Setting.chat_retention_days
+
+      patch settings_hosting_url, params: { setting: { chat_retention_days: "-1" } }
+      assert_response :unprocessable_entity
+      assert_includes response.body, Setting::CHAT_RETENTION_DAYS_RANGE.max.to_s
+      assert_equal 90, Setting.chat_retention_days
+
+      patch settings_hosting_url, params: { setting: { chat_retention_days: "" } }
+      assert_equal 0, Setting.chat_retention_days
     end
   end
 
