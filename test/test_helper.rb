@@ -105,6 +105,10 @@ module ActiveSupport
     Ai::Sequencer.ask_servers = false
     setup { Ai::Sequencer.forget_gates }
 
+    # RubyLLM::TestHelper clears its scripted replies in an `after` hook, which ActiveSupport's
+    # test case doesn't run, so a test's unused replies would answer the next test's requests.
+    teardown { RubyLLM::TestHelper::Script.clear if defined?(RubyLLM::TestHelper::Script) }
+
     include SqlQueryCapture
     include AiTestHelper
 
