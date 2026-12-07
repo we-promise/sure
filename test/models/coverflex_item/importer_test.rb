@@ -134,7 +134,7 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
 
     assert_raises(ProviderItem::Syncer::SafeSyncError) { CoverflexItem::Syncer.new(@item).perform_sync(sync) }
 
-    incident = DebugLogEntry.find_by!(message: "Linked Coverflex meal pocket missing from provider response")
+    incident = DebugLogEntry.find_by!(message: "Coverflex meal pocket missing from provider response")
     assert_equal link.id, incident.account_provider_id
     assert_equal "new-refresh", JSON.parse(@item.reload.session_blob)["refresh_token"]
     assert_equal BigDecimal("80"), missing.reload.current_balance
@@ -185,6 +185,102 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
     end
 
     assert_empty @item.coverflex_accounts.reload
+  end
+
+  test "hides missing unlinked pockets from setup and restores them on a later successful fetch" do
+    missing = @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1", name: "Meals", currency: "EUR", current_balance: 80,
+      raw_transactions_payload: [ { id: "older-purchase" } ]
+    )
+    missing.update_sync_metadata!("movements_fetched_on" => "2026-11-01")
+    provider = FakeCoverflex.new
+    provider.stubs(:get_pockets).returns([])
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert missing.reload.missing_from_provider?
+    assert DebugLogEntry.exists?(message: "Coverflex meal pocket missing from provider response")
+    flow = CoverflexItem::AccountFlow.new(family: @item.family, item: @item)
+    assert_empty flow.unlinked_provider_accounts
+    assert_equal :empty, flow.select_accounts_result(accountable_type: "Depository").status
+    result = flow.complete_setup!(account_types: { missing.id => "Depository" }, account_subtypes: {})
+    assert_equal 0, result.created_count
+    assert_equal 1, result.skipped_count
+
+    provider.unstub(:get_pockets)
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_not missing.reload.missing_from_provider?
+    assert_equal Date.new(2026, 10, 25), provider.movement_requests.last[:start_date]
+    assert_equal [ missing.id ], flow.unlinked_provider_accounts.map(&:id)
+  end
+
+  test "uses each pocket's successful fetch date for both movement endpoints" do
+    account = @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1", name: "Meals", currency: "EUR", current_balance: 80,
+      raw_transactions_payload: [ { id: "older-purchase" } ]
+    )
+    account.update_sync_metadata!("movements_fetched_on" => "2026-11-01")
+    provider = FakeHistoryCoverflex.new
+    provider.complete_history_backfill!
+    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-06 12:00"))
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_equal Date.new(2026, 10, 25), provider.movement_requests.sole[:start_date]
+    assert_equal Date.new(2026, 10, 25), provider.history_requests.sole[:start_date]
+    assert_equal Date.current, account.reload.movements_fetched_on
+  end
+
+  test "does not advance coverage when an explicit start date leaves a gap" do
+    account = @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1", name: "Meals", currency: "EUR", current_balance: 80
+    )
+    account.update_sync_metadata!("movements_fetched_on" => "2026-11-01")
+
+    CoverflexItem::Importer.new(@item, provider: FakeCoverflex.new, sync_start_date: Date.new(2026, 12, 1)).import
+
+    assert_equal Date.new(2026, 11, 1), account.reload.movements_fetched_on
+  end
+
+  test "rejects non-finite pocket balances without persisting an account" do
+    provider = FakeCoverflex.new
+    provider.stubs(:get_pockets).returns([
+      { id: "meal-pocket-1", type: "meals", balance: { amount: "NaN", currency: "EUR" } }
+    ])
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      CoverflexItem::Importer.new(@item, provider: provider).import
+    end
+    assert_empty @item.coverflex_accounts.reload
+  end
+
+  test "preserves an existing wallet balance when the provider sends a non-finite value" do
+    account = @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1", name: "Meals", currency: "EUR", current_balance: 80
+    )
+    provider = FakeCoverflex.new
+    provider.stubs(:get_pockets).returns([
+      { id: "meal-pocket-1", type: "meals", balance: { amount: "Infinity", currency: "EUR" } }
+    ])
+
+    assert_raises(Provider::Coverflex::MalformedResponseError) do
+      CoverflexItem::Importer.new(@item, provider: provider).import
+    end
+    assert_equal BigDecimal("80"), account.reload.current_balance
+  end
+
+  test "fetches the full movement history for a legacy pocket without coverage metadata" do
+    @item.coverflex_accounts.create!(
+      account_id: "meal-pocket-1", name: "Meals", currency: "EUR", current_balance: 80,
+      raw_transactions_payload: [ { id: "older-purchase" } ]
+    )
+    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-06 12:00"))
+    provider = FakeCoverflex.new
+
+    CoverflexItem::Importer.new(@item, provider: provider).import
+
+    assert_nil provider.movement_requests.sole[:start_date]
   end
 
   test "keeps rotated tokens and releases the session lock after a later request fails" do
@@ -242,7 +338,7 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
     assert_equal "confirmed", movements.find { |movement| movement["id"] == "purchase-1" }["status"]
   end
 
-  test "uses the last completed sync with overlap and preserves older movements" do
+  test "uses the pocket's last fetch with overlap and preserves older movements" do
     account = @item.coverflex_accounts.create!(
       account_id: "meal-pocket-1",
       name: "Meal wallet",
@@ -250,7 +346,7 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
       current_balance: 100,
       raw_transactions_payload: [ { id: "older-purchase", description: "Older lunch" } ]
     )
-    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-04 12:00"))
+    account.update_sync_metadata!("movements_fetched_on" => "2026-12-04")
     provider = FakeCoverflex.new
 
     CoverflexItem::Importer.new(@item, provider: provider).import
@@ -299,7 +395,7 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
       account_id: "meal-pocket-1", name: "Meal wallet", currency: "EUR", current_balance: 100,
       raw_transactions_payload: [ { id: "existing-purchase" } ]
     )
-    @item.stubs(:last_synced_at).returns(Time.zone.parse("2026-12-04 12:00"))
+    account.update_sync_metadata!("movements_fetched_on" => "2026-12-04")
     provider = FakeHistoryCoverflex.new
 
     CoverflexItem::Importer.new(@item, provider: provider).import
@@ -310,7 +406,7 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
 
     CoverflexItem::Importer.new(@item, provider: provider).import
 
-    assert_equal Date.new(2026, 11, 27), provider.history_requests.last[:start_date]
+    assert_equal Date.current - 7, provider.history_requests.last[:start_date]
   end
 
   test "keeps recent sync working when history authorization expires and records the incident" do

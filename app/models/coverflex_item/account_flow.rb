@@ -5,6 +5,11 @@ class CoverflexItem::AccountFlow < ProviderItem::AccountFlow
     %i[session_blob]
   end
 
+  def unlinked_provider_accounts
+    accounts = super
+    accounts.where(id: accounts.reject(&:missing_from_provider?).map(&:id))
+  end
+
   private
 
     def cache_accounts?
@@ -21,7 +26,7 @@ class CoverflexItem::AccountFlow < ProviderItem::AccountFlow
     end
 
     def fetch_accounts
-      item.coverflex_accounts.map do |account|
+      item.coverflex_accounts.reject(&:missing_from_provider?).map do |account|
         {
           id: account.account_id,
           name: account.name,
@@ -30,6 +35,10 @@ class CoverflexItem::AccountFlow < ProviderItem::AccountFlow
           raw_payload: account.raw_payload
         }
       end
+    end
+
+    def provider_account_offered_as?(provider_account, _accountable_type)
+      !provider_account.missing_from_provider?
     end
 
     def provider_account_snapshot_changed?(coverflex_account, account_data)

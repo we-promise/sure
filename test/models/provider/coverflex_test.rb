@@ -11,6 +11,7 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
 
   class StubProvider < Provider::Coverflex
     attr_reader :requests
+    attr_accessor :on_request
 
     def initialize(responses, session_blob: nil)
       super(session_blob: session_blob)
@@ -22,6 +23,7 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
 
       def request(method, path, body: nil, params: {}, token: nil, sca_token: nil)
         @requests << { method: method, path: path, body: body, params: params, token: token, sca_token: sca_token }
+        on_request&.call(@requests.last)
         @responses.shift
       end
   end
@@ -138,6 +140,18 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
       { pocket_id: "meal-pocket", pagination: "no", "filters[movement_from]" => "2026-11-27" },
       provider.requests.first[:params]
     )
+  end
+
+  test "rejects malformed movement containers for recent and historical requests" do
+    [ [], "invalid", nil ].each do |container|
+      [ :get_movements, :get_history_movements ].each do |method|
+        provider = StubProvider.new(
+          [ Response.new("200", { movements: container }.to_json) ],
+          session_blob: { token: "access" }.to_json
+        )
+        assert_raises(Provider::Coverflex::MalformedResponseError) { provider.public_send(method, pocket_id: "meal-pocket") }
+      end
+    end
   end
 
   test "does not classify a temporary renewal failure as expired credentials" do
@@ -297,6 +311,11 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
       Response.new("200", { data: { access_token: "new-access", refresh_token: "new-refresh" } }.to_json),
       Response.new("200", { pockets: [] }.to_json)
     ], session_blob: { token: "old-access", refresh_token: "old-refresh" }.to_json) { |blob| persisted << JSON.parse(blob) }
+    provider.on_request = lambda do |request|
+      if request[:path] == "/pockets" && request[:token] == "new-access"
+        assert_equal "new-refresh", persisted.sole["refresh_token"]
+      end
+    end
 
     assert_empty provider.get_pockets
 

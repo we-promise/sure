@@ -124,6 +124,7 @@ class CoverflexItem < ProviderItem
 
         provider = coverflex_provider
         begin
+          update_session!(session_blob: provider.refresh_session!)
           provider.verify_history_otp!(otp: code)
         rescue Provider::Coverflex::Error => e
           failure = e

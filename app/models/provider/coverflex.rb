@@ -127,7 +127,7 @@ class Provider::Coverflex
       params: params
     )
     data = response_data(response)
-    movements = data.dig("movements", "list")
+    movements = data["movements"].is_a?(Hash) ? data["movements"]["list"] : nil
     raise MalformedResponseError, "Coverflex movements response was malformed" unless movements.is_a?(Array)
 
     movements
@@ -206,7 +206,8 @@ class Provider::Coverflex
     raise AuthenticationError, "Coverflex session needs to be reconnected" if [ 401, 403 ].include?(response.code.to_i)
     raise Error, "Coverflex history request failed (HTTP #{response.code})" unless success?(response)
 
-    movements = response_data(response).dig("movements", "list")
+    container = response_data(response)["movements"]
+    movements = container.is_a?(Hash) ? container["list"] : nil
     raise MalformedResponseError, "Coverflex history response was malformed" unless movements.is_a?(Array)
 
     movements
