@@ -9,9 +9,8 @@
 # - adds an after_destroy hook to Active Storage blobs, guarded by `ruby_llm_provider_files`,
 #   a table Sure doesn't create;
 # - installs its usage ledger, which would record every call in `ruby_llm_usages`. Sure records
-#   usage in `llm_usages`; the persisted chat still writes its own rows there, because RubyLLM
-#   reads them to know which model wrote each message. Turned off by a hook registered after
-#   initialization, so it runs after the railtie's (test/models/ai/ruby_llm_setup_test.rb).
+#   usage in `llm_usages`, so Ai::RubyLlmInternals turns it off, from a hook registered after
+#   initialization so that it runs after the railtie's.
 #
 # Don't add `ruby_llm-monitoring`: it rewrites app-wide inflections, after which Zeitwerk
 # expects `LLMUsage` instead of `LlmUsage`.
@@ -32,5 +31,5 @@ RubyLLM.configure do |config|
 end
 
 Rails.application.config.after_initialize do
-  ActiveSupport.on_load(:active_record) { RubyLLM::Accounting::Usage.ledger = nil }
+  ActiveSupport.on_load(:active_record) { Ai::RubyLlmInternals.turn_off_usage_ledger }
 end
