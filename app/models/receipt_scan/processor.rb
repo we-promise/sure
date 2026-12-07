@@ -212,9 +212,11 @@ class ReceiptScan::Processor
     end
 
     # The transaction this receipt ends up on: the bank's, when exactly one bank entry is this
-    # payment, otherwise the placeholder.
+    # payment, otherwise the placeholder. A reading no way passed (a page went unread) may hold
+    # only part of the receipt, such as one page's subtotal, so it is not matched to a payment.
     def resolve_transaction
       return placeholder if (problems.map { _1["reason"] } & BLOCKING_PROBLEMS).any?
+      return placeholder if @generation&.outcome&.passed? == false
 
       match = ReceiptScan::Matcher.new(scan, extraction).result
       case match.kind

@@ -753,6 +753,25 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_nil ReceiptScan.last_passing_way(account: @account, model: "qwen3-8b")
   end
 
+  test "a reading with a page left unread isn't matched to a bank entry of the same amount" do
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # reads text only, no OCR
+    DocumentFile::TextLayer.stubs(:pages).returns([ "CORNER GROCER\nSUBTOTAL 50.00", "" ])   # page 2 is a scan
+    DocumentFile::PageImages.stubs(:page_count).returns(2)
+    bank = Entry.create!(account: @account, name: "CARD OTHER SHOP", date: @date, currency: "USD",
+                         amount: BigDecimal("50.00"), entryable: Transaction.new)
+    scan = upload("receipt.pdf", "application/pdf")
+    placeholder = scan.linked_transaction
+    stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
+
+    process(scan)
+
+    assert_equal placeholder, scan.reload.linked_transaction
+    assert Entry.exists?(placeholder.entry.id)
+    assert_equal BigDecimal("50.00"), placeholder.entry.reload.amount
+    assert_nil bank.entryable.reload.extra["receipt"]
+    assert_equal [ "incomplete_reading" ], scan.review_reasons.map { _1["reason"] }
+  end
+
   test "a date Entry can't hold stays in the receipt's details only" do
     scan = upload("rotated.jpg", "image/jpeg")
     stub_extraction(date: "1990-05-01", line_items: [ item("Cheese", "50.00", "Food & Drink") ])
