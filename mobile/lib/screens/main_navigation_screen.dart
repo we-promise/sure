@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import '../widgets/sure_logo.dart';
@@ -203,11 +202,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   void _openReceiptCapture() {
-    final accounts = context.read<AccountsProvider>().accounts;
     Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => ReceiptCaptureScreen(accounts: accounts),
-      ),
+      MaterialPageRoute(builder: (_) => const ReceiptCaptureScreen()),
     );
   }
 

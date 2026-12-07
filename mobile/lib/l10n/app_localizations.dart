@@ -2576,6 +2576,12 @@ abstract class AppLocalizations {
   /// **'Paid from'**
   String get receiptAccountLabel;
 
+  /// Shown under the empty account picker on the receipt capture screen once accounts have loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no accounts to add this receipt to yet.'**
+  String get receiptNoAccounts;
+
   /// Button that uploads the receipt photos.
   ///
   /// In en, this message translates to:

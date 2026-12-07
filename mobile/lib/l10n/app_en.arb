@@ -1350,6 +1350,9 @@
   "receiptAccountLabel": "Paid from",
   "@receiptAccountLabel": { "description": "Label of the account picker on the receipt capture screen." },
 
+  "receiptNoAccounts": "There are no accounts to add this receipt to yet.",
+  "@receiptNoAccounts": { "description": "Shown under the empty account picker on the receipt capture screen once accounts have loaded." },
+
   "receiptUpload": "Upload receipt",
   "@receiptUpload": { "description": "Button that uploads the receipt photos." },
 

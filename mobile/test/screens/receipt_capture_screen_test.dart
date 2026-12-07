@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sure_mobile/l10n/app_localizations.dart';
 import 'package:sure_mobile/models/account.dart';
+import 'package:sure_mobile/providers/accounts_provider.dart';
 import 'package:sure_mobile/providers/privacy_provider.dart';
 import 'package:sure_mobile/providers/transactions_provider.dart';
 import 'package:sure_mobile/screens/receipt_capture_screen.dart';
@@ -43,6 +44,26 @@ class _RecordingTransactionsProvider extends TransactionsProvider {
 
   @override
   void markAccountStale(String accountId) => staleAccounts.add(accountId);
+}
+
+class _FakeAccountsProvider extends AccountsProvider {
+  List<Account> _loaded = [];
+  bool _loading = true;
+
+  void finishLoading(List<Account> accounts) {
+    _loaded = accounts;
+    _loading = false;
+    notifyListeners();
+  }
+
+  @override
+  List<Account> get accounts => _loaded;
+
+  @override
+  bool get isLoading => _loading;
+
+  @override
+  bool get isInitializing => _loading;
 }
 
 void main() {
@@ -80,6 +101,7 @@ void main() {
     Future<http.Response> Function(int attempt)? respond,
     Duration timeout = ReceiptsService.defaultTimeout,
     PreferencesService? preferences,
+    AccountsProvider? accountsProvider,
   }) async {
     var attempts = 0;
     await tester.pumpWidget(MultiProvider(
@@ -88,6 +110,9 @@ void main() {
               create: (_) => PrivacyProvider(initialHidden: hideAmounts)),
           ChangeNotifierProvider<TransactionsProvider>.value(
               value: transactions),
+          if (accountsProvider != null)
+            ChangeNotifierProvider<AccountsProvider>.value(
+                value: accountsProvider),
         ],
         child: MaterialApp(
           theme: SureTheme.light,
@@ -99,7 +124,7 @@ void main() {
             GlobalCupertinoLocalizations.delegate,
           ],
           home: ReceiptCaptureScreen(
-            accounts: accounts,
+            accounts: accountsProvider == null ? accounts : null,
             initialAccountId: initialAccountId,
             preferences: preferences,
             accessTokenLoader: () async => 'token',
@@ -120,7 +145,12 @@ void main() {
             }), timeout: timeout),
           ),
         )));
-    await tester.pumpAndSettle();
+    // An indeterminate progress bar never settles.
+    if (accountsProvider?.isLoading ?? false) {
+      await tester.pump();
+    } else {
+      await tester.pumpAndSettle();
+    }
   }
 
   String uploadId(String body) => RegExp(
@@ -334,5 +364,35 @@ void main() {
     expect(find.textContaining('Receipt uploaded'), findsOneWidget);
     expect(find.textContaining("Couldn't upload"), findsNothing);
     expect(bodies, hasLength(1));
+  });
+
+  testWidgets('accounts that load after the screen opens can be picked',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final accountsProvider = _FakeAccountsProvider();
+    await pump(tester, accountsProvider: accountsProvider);
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(uploadButton(tester).onPressed, isNull);
+
+    accountsProvider.finishLoading(accounts);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Checking'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(uploadButton(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('says so when there are no accounts once loading ends',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final accountsProvider = _FakeAccountsProvider()..finishLoading([]);
+    await pump(tester, accountsProvider: accountsProvider);
+
+    expect(find.text('There are no accounts to add this receipt to yet.'),
+        findsOneWidget);
   });
 }

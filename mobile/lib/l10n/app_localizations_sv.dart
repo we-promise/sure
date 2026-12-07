@@ -1428,6 +1428,10 @@ class AppLocalizationsSv extends AppLocalizations {
   String get receiptAccountLabel => 'Paid from';
 
   @override
+  String get receiptNoAccounts =>
+      'There are no accounts to add this receipt to yet.';
+
+  @override
   String get receiptUpload => 'Upload receipt';
 
   @override

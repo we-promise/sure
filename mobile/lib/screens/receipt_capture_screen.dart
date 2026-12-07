@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/account.dart';
+import '../providers/accounts_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
 import '../providers/transactions_provider.dart';
@@ -21,7 +22,9 @@ import '../utils/money_masker.dart';
 class ReceiptCaptureScreen extends StatefulWidget {
   static const maxPhotos = 5;
 
-  final List<Account> accounts;
+  /// The accounts to choose from. When null, the screen follows
+  /// [AccountsProvider], so accounts that load after it opens still appear.
+  final List<Account>? accounts;
   final String? initialAccountId;
   final ReceiptsService? service;
   final PreferencesService? preferences;
@@ -33,7 +36,7 @@ class ReceiptCaptureScreen extends StatefulWidget {
 
   const ReceiptCaptureScreen({
     super.key,
-    required this.accounts,
+    this.accounts,
     this.initialAccountId,
     this.service,
     this.preferences,
@@ -48,10 +51,10 @@ class ReceiptCaptureScreen extends StatefulWidget {
 
 class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   final List<XFile> _photos = [];
-  String? _accountId;
-  // Set once the user picks an account or uploads, so the remembered one,
-  // read asynchronously, doesn't replace the selection.
-  bool _accountPicked = false;
+  // The user's choice, also pinned when an upload starts. It wins over the
+  // initial account and the remembered one, which is read asynchronously.
+  String? _pickedAccountId;
+  String? _rememberedAccountId;
   bool _uploading = false;
   // Sent with every attempt at uploading these photos: when an attempt that
   // looked failed did reach the server, the retry gets that scan back instead
@@ -64,18 +67,24 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   @override
   void initState() {
     super.initState();
-    _accountId = widget.accounts.isNotEmpty ? widget.accounts.first.id : null;
-    if (widget.accounts
-        .any((account) => account.id == widget.initialAccountId)) {
-      _accountId = widget.initialAccountId;
-      return;
-    }
     _preferences.getLastReceiptAccountId().then((lastId) {
-      if (!mounted || lastId == null || _accountPicked) return;
-      if (widget.accounts.any((account) => account.id == lastId)) {
-        setState(() => _accountId = lastId);
+      if (mounted && lastId != null) {
+        setState(() => _rememberedAccountId = lastId);
       }
     });
+  }
+
+  String? _selectedAccountId(List<Account> accounts) {
+    bool listed(String? id) =>
+        id != null && accounts.any((account) => account.id == id);
+    for (final id in [
+      _pickedAccountId,
+      widget.initialAccountId,
+      _rememberedAccountId
+    ]) {
+      if (listed(id)) return id;
+    }
+    return accounts.isNotEmpty ? accounts.first.id : null;
   }
 
   int get _remainingSlots => ReceiptCaptureScreen.maxPhotos - _photos.length;
@@ -150,16 +159,15 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     return context.read<AuthProvider>().getValidAccessToken();
   }
 
-  Future<void> _upload() async {
+  Future<void> _upload(String accountId) async {
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final transactions = context.read<TransactionsProvider>();
-    final accountId = _accountId!;
 
     setState(() {
       _uploading = true;
-      _accountPicked = true;
+      _pickedAccountId = accountId;
     });
     try {
       final token = await _accessToken();
@@ -199,9 +207,15 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final hideAmounts = context.watch<PrivacyProvider>().hidden;
+    final accountsProvider =
+        widget.accounts == null ? context.watch<AccountsProvider>() : null;
+    final accounts = widget.accounts ?? accountsProvider!.accounts;
+    final accountsLoading = accountsProvider != null &&
+        (accountsProvider.isLoading || accountsProvider.isInitializing);
+    final accountId = _selectedAccountId(accounts);
     final canAddMore =
         _photos.length < ReceiptCaptureScreen.maxPhotos && !_uploading;
-    final canUpload = _photos.isNotEmpty && _accountId != null && !_uploading;
+    final canUpload = _photos.isNotEmpty && accountId != null && !_uploading;
 
     return Scaffold(
       appBar: AppBar(title: Text(l.receiptScanTitle)),
@@ -253,11 +267,11 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
             ),
             const SizedBox(height: 24),
             DropdownButtonFormField<String>(
-              value: _accountId,
+              value: accountId,
               isExpanded: true,
               decoration: InputDecoration(labelText: l.receiptAccountLabel),
               items: [
-                for (final account in widget.accounts)
+                for (final account in accounts)
                   DropdownMenuItem(
                     value: account.id,
                     child: _AccountOption(
@@ -266,14 +280,19 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
               ],
               onChanged: _uploading
                   ? null
-                  : (value) => setState(() {
-                        _accountPicked = true;
-                        _accountId = value;
-                      }),
+                  : (value) => setState(() => _pickedAccountId = value),
             ),
+            if (accounts.isEmpty) ...[
+              const SizedBox(height: 8),
+              if (accountsLoading)
+                const LinearProgressIndicator()
+              else
+                Text(l.receiptNoAccounts,
+                    style: Theme.of(context).textTheme.bodySmall),
+            ],
             const SizedBox(height: 24),
             FilledButton(
-              onPressed: canUpload ? _upload : null,
+              onPressed: canUpload ? () => _upload(accountId) : null,
               child: _uploading
                   ? const SizedBox(
                       width: 20,
