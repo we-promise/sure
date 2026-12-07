@@ -157,6 +157,21 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal entry.amount, entry.child_entries.sum(:amount)
   end
 
+  test "a receipt in a currency with more decimals than an amount stores splits to the stored decimals" do
+    @account.update!(currency: "BTC")
+    scan = upload("rotated.jpg", "image/jpeg")
+    stub_extraction(total: BigDecimal("0.001"), currency: "BTC",
+                    line_items: [ item("Cheese", "0.00036", "Food & Drink"), item("Soap", "0.00036", "Household"),
+                                  item("Gift card", "0.00028", "Not a category") ])
+
+    process(scan)
+
+    entry = scan.reload.linked_transaction.entry.reload
+    assert entry.split_parent?
+    assert_equal BigDecimal("0.001"), entry.amount
+    assert_equal entry.amount, entry.child_entries.sum(:amount)
+  end
+
   test "single category sets category without split" do
     scan = upload("rotated.jpg", "image/jpeg")
     stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])

@@ -72,7 +72,7 @@ class ReceiptScan::Processor
     return 0 unless scan
 
     @extraction = ReceiptScan::Extraction.from_ai(result.value)
-    # Amounts are kept to the currency's decimals, so the split parts can add up to the total.
+    # Amounts are kept to the decimals they are stored with, so the split parts add up to the total.
     @extraction = extraction.with(total: extraction.total.round(precision)) if extraction.total
 
     outcome = with_completion_locks do
@@ -302,9 +302,11 @@ class ReceiptScan::Processor
       entry.sync_account_later
     end
 
+    # The currency's decimals, but no more than an entry's amount stores (BTC has eight, the
+    # column four): parts rounded finer would be rounded again on save and could exceed the total.
     def precision
       code = ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : scan.account.currency
-      Money::Currency.new(code).default_precision
+      [ Money::Currency.new(code).default_precision, Entry.columns_hash["amount"].scale ].min
     end
 
     # A payment the user already split keeps their parts.
