@@ -23,8 +23,10 @@ ReceiptScan::Extraction = Data.define(
     )
   end
 
+  # Only a whole YYYY-MM-DD: strptime alone takes "2026-11-15/2026-11-16" as the first day.
   def self.date(value)
-    Date.strptime(value.to_s, "%Y-%m-%d")
+    text = value.to_s
+    Date.strptime(text, "%Y-%m-%d") if text.match?(/\A\d{4}-\d{2}-\d{2}\z/)
   rescue Date::Error
     nil
   end
