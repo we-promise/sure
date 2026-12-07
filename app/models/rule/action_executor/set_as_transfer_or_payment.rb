@@ -19,6 +19,12 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
     target_account = family.accounts.find_by_id(value)
     return 0 unless target_account
     scope = transaction_scope.with_entry
+    # Refunds and purchases with linked refunds cannot become transfer legs
+    # (Transfer#transfer_has_no_refunds); skip them so the rest of the rule
+    # still applies instead of aborting on the first such match.
+    scope = scope
+      .where.not(transactions: { kind: "refund" })
+      .where("NOT EXISTS (SELECT 1 FROM transactions linked_refunds WHERE linked_refunds.refund_of_id = transactions.id)")
     # Checked once per run, not per transaction.
     reconcile_pledges = target_account.linked_to_goal?
 
@@ -26,9 +32,17 @@ class Rule::ActionExecutor::SetAsTransferOrPayment < Rule::ActionExecutor
       entry = txn.entry
       unless txn.transfer?
         transfer = build_transfer(target_account, entry)
-        Transfer.transaction do
-          transfer.save!
-          transfer.confirm!
+        begin
+          Transfer.transaction do
+            transfer.save!
+            transfer.confirm!
+          end
+        rescue ActiveRecord::RecordInvalid => e
+          # A transaction classified as refund (or a purchase with a linked
+          # refund) racing in after the scope filter can't become a transfer
+          # leg; skip it per-transaction instead of aborting remaining matches.
+          raise unless e.record.errors.of_kind?(:base, :refund_links_present)
+          next
         end
 
         transfer.sync_account_later
