@@ -2443,6 +2443,31 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert parts.none? { _1.transaction.reload.pending? }
   end
 
+  test "parts excluded by a cleanup that marks nothing, as SimpleFIN's, count again once their receipt's claim is booked" do
+    receipt = create_receipt_entry(date: Date.current - 12.days, amount: 61.37)
+    parts = receipt.split!([ { name: "Food", amount: 41.37, category_id: nil }, { name: "Home", amount: 20, category_id: nil } ])
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_unmarked", amount: 61.37, currency: "USD", date: Date.current - 10.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+    plain = @account.entries.create!(
+      date: Date.current - 20.days, amount: 5, currency: "USD", name: "Old hold", external_id: "simplefin_old_hold", source: "simplefin",
+      entryable: Transaction.new(extra: { "simplefin" => { "pending" => true } })
+    )
+    Entry.auto_exclude_stale_pending(account: @account)
+    assert parts.all? { _1.reload.excluded? }
+    assert plain.reload.excluded?
+    assert_not plain.auto_excluded_pending?, "only split parts are marked when the caller doesn't ask"
+
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_unmarked_booked", amount: 61.37, currency: "USD", date: Date.current - 5.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+    )
+
+    assert parts.none? { _1.reload.excluded? }
+    assert parts.none? { _1.transaction.reload.pending? }
+  end
+
   # ============================================================================
   # Pending→Posted Transaction Reconciliation Tests
   # ============================================================================

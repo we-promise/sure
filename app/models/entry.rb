@@ -275,33 +275,40 @@ class Entry < ApplicationRecord
   # @param mark [Boolean] Remember on the transaction that the exclusion was automatic,
   #   so an import that later books the same bank id can re-activate the entry
   #   (see Account::ProviderImportAdapter). Entries excluded by the user carry no mark.
+  #   The parts of a split are marked either way: no import finds a part by its id,
+  #   and the mark is how they count again once their parent is booked
+  #   (see #sync_split_parts_pending!).
   # @return [Integer] Number of entries excluded
   def self.auto_exclude_stale_pending(account:, days: 8, mark: false)
     stale_entries = account.entries.stale_pending(days: days).where(excluded: false)
-    count = stale_entries.count
+    return 0 unless stale_entries.exists?
 
-    if count > 0
-      if mark
-        transaction do
-          # Re-check under a row lock: an entry the user excluded, or the import
-          # claimed, since the query above keeps its state and gets no mark.
-          # Transactions first, then entries: the same order as a Transaction
-          # save, which touches its entry, so the two cannot deadlock.
-          transaction_ids = Transaction.where(id: stale_entries.select(:entryable_id)).order(:id).lock.pluck(:id)
-          ids = stale_entries.where(entryable_id: transaction_ids).order(:id).lock("FOR UPDATE OF entries").pluck(:id)
-
-          Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
-            .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
-          count = Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
-        end
-      else
-        stale_entries.update_all(excluded: true, updated_at: Time.current)
-      end
-      Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
+    count = if mark
+      exclude_marking_automatic(stale_entries)
+    else
+      stale_entries.where(parent_entry_id: nil).update_all(excluded: true, updated_at: Time.current) +
+        exclude_marking_automatic(stale_entries.where.not(parent_entry_id: nil))
     end
+    Rails.logger.info("Auto-excluded #{count} stale pending transaction(s) for account #{account.id} (#{account.name})") if count > 0
 
     count
   end
+
+  # Excludes the entries and marks the exclusion automatic. Re-checked under a row lock: an
+  # entry the user excluded, or the import claimed, since the query keeps its state and gets no
+  # mark. Transactions first, then entries: the same order as a Transaction save, which touches
+  # its entry, so the two cannot deadlock.
+  def self.exclude_marking_automatic(stale_entries)
+    transaction do
+      transaction_ids = Transaction.where(id: stale_entries.select(:entryable_id)).order(:id).lock.pluck(:id)
+      ids = stale_entries.where(entryable_id: transaction_ids).order(:id).lock("FOR UPDATE OF entries").pluck(:id)
+
+      Transaction.where(id: Entry.where(id: ids).select(:entryable_id))
+        .update_all([ "extra = COALESCE(extra, '{}'::jsonb) || jsonb_build_object(?::text, true)", AUTO_EXCLUDED_PENDING_KEY ])
+      Entry.where(id: ids).update_all(excluded: true, updated_at: Time.current)
+    end
+  end
+  private_class_method :exclude_marking_automatic
 
   def excluded=(value)
     @excluded_assigned = true
