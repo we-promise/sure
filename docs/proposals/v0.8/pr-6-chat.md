@@ -433,7 +433,8 @@ Each PR follows the stack's rules:
 - `Chats::AnswersController#create`: `answer`/`decline`, then the job is enqueued.
 - Stop denies pending approvals.
 - The API shows a pending approval read-only (Minitest and rswag documentation).
-- Tests: a double click, a deny, and a cancel while waiting.
+- **Parallel tools follow the same annotations.** 6a runs every call in a round in a thread of its own (`concurrency: :threads`), writes included, so two writes the model asks for in one round run at once and in no set order. A round runs its calls in threads only when every call is `:read_only`; otherwise one at a time, in the model's order (workbench comparison, R11). To check: whether the setting can change per round (an `after_message` on the assistant message that carries the calls), or else one at a time whenever a write tool is offered.
+- Tests: a double click, a deny, a cancel while waiting, and a round with two writes that run in order.
 
 ## Verification
 
