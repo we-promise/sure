@@ -83,4 +83,13 @@ class PurchaseTest < ActiveSupport::TestCase
 
     assert_not Purchase.exists?(purchase.id)
   end
+
+  test "one forwarded email gives a user one purchase" do
+    user = users(:family_admin)
+    Purchase.create!(family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: "<order-1@shop.test>")
+
+    assert_raises(ActiveRecord::RecordNotUnique) do
+      Purchase.create!(family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: "<order-1@shop.test>")
+    end
+  end
 end

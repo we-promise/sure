@@ -2120,6 +2120,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_100300) do
     t.index ["family_id"], name: "index_purchases_on_family_id"
     t.index ["receipt_scan_id"], name: "index_purchases_on_receipt_scan_id", unique: true
     t.index ["transaction_id"], name: "index_purchases_on_transaction_id", unique: true
+    t.index ["user_id", "inbound_email_message_id"], name: "index_purchases_on_user_id_and_inbound_email_message_id", unique: true, where: "(inbound_email_message_id IS NOT NULL)"
     t.index ["user_id"], name: "index_purchases_on_user_id"
   end
 

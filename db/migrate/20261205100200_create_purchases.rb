@@ -29,6 +29,8 @@ class CreatePurchases < ActiveRecord::Migration[8.1]
     add_index :purchases, [ :family_id, :status ]
     add_index :purchases, [ :family_id, :ordered_on ]
     add_index :purchases, "family_id, lower(merchant), lower(order_number)", name: "index_purchases_on_family_merchant_order_number"
+    # One purchase per forwarded email and user, however many times the email is routed.
+    add_index :purchases, %i[user_id inbound_email_message_id], unique: true, where: "inbound_email_message_id IS NOT NULL"
 
     create_table :purchase_items, id: :uuid do |t|
       t.references :purchase, null: false, foreign_key: { on_delete: :cascade }, type: :uuid, index: false
