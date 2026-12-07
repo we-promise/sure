@@ -1,0 +1,244 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+import vm from "node:vm";
+
+const source = (await readFile(new URL("../../app/javascript/controllers/pull_to_refresh_controller.js", import.meta.url), "utf8"))
+  .replace(/^import .*;\n/m, "")
+  .replace("export default class extends Controller", "globalThis.PullToRefreshController = class extends Controller");
+
+class FakeTarget {
+  constructor() {
+    this.listeners = new Map();
+  }
+
+  addEventListener(type, listener) {
+    this.listeners.set(type, listener);
+  }
+
+  removeEventListener(type) {
+    this.listeners.delete(type);
+  }
+
+  dispatch(type, event = {}) {
+    this.listeners.get(type)?.(event);
+  }
+}
+
+function setup({ coarse = true, scrollTop = 0, openDialog = false, activeElement = null } = {}) {
+  const visits = [];
+  const document = new FakeTarget();
+  document.activeElement = activeElement;
+  document.querySelector = (selector) => (selector === "dialog[open]" && openDialog ? {} : null);
+
+  const element = new FakeTarget();
+  element.scrollTop = scrollTop;
+  const indicator = { hidden: true, dataset: {}, style: {} };
+
+  const context = vm.createContext({
+    Controller: class {},
+    document,
+    window: {
+      location: { href: "http://example.test/transactions" },
+      matchMedia: (query) => ({ matches: query === "(pointer: coarse)" && coarse }),
+    },
+    Turbo: { visit: (url, options) => visits.push([url, options]) },
+    Math,
+  });
+  vm.runInContext(source, context);
+
+  const controller = new context.PullToRefreshController();
+  controller.element = element;
+  controller.indicatorTarget = indicator;
+  controller.hasIndicatorTarget = true;
+  controller.connect();
+
+  const target = { closest: (selector) => (selector === "[data-pull-to-refresh-ignore]" ? target.ignored : null), ignored: null };
+  const touch = (x, y) => ({ touches: [{ clientX: x, clientY: y }], target });
+  const pull = (dy, { dx = 0 } = {}) => {
+    element.dispatch("touchstart", touch(100, 100));
+    element.dispatch("touchmove", touch(100 + dx / 2, 100 + dy / 2));
+    element.dispatch("touchmove", touch(100 + dx, 100 + dy));
+  };
+
+  return { controller, element, document, indicator, visits, target, touch, pull };
+}
+
+test("a pull past the threshold from the top refreshes the page with a morph refresh", () => {
+  const { element, indicator, visits, pull } = setup();
+
+  pull(200);
+  assert.equal(indicator.hidden, false);
+  assert.equal(indicator.dataset.state, "armed");
+  element.dispatch("touchend");
+
+  assert.deepEqual(JSON.parse(JSON.stringify(visits)), [["http://example.test/transactions", { action: "replace" }]]);
+  assert.equal(indicator.dataset.state, "refreshing");
+});
+
+test("the threshold is reached at 140px of finger travel and not before", () => {
+  const short = setup();
+  short.pull(138);
+  short.element.dispatch("touchend");
+  assert.equal(short.visits.length, 0);
+
+  const exact = setup();
+  exact.pull(140);
+  exact.element.dispatch("touchend");
+  assert.equal(exact.visits.length, 1);
+});
+
+test("a short pull puts the indicator away without refreshing", () => {
+  const { element, indicator, visits, pull } = setup();
+
+  pull(60);
+  assert.equal(indicator.hidden, false);
+  assert.equal(indicator.dataset.state, "pulling");
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+  assert.equal(indicator.hidden, true);
+  assert.equal(indicator.dataset.state, undefined);
+  assert.equal(indicator.style.transform, "");
+});
+
+test("a touch that is cancelled does not refresh", () => {
+  const { element, indicator, visits, pull } = setup();
+
+  pull(200);
+  element.dispatch("touchcancel");
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+  assert.equal(indicator.hidden, true);
+});
+
+test("the indicator stops following the finger at its maximum", () => {
+  const { indicator, pull } = setup();
+
+  pull(1000);
+  assert.equal(indicator.style.transform, "translateY(100px) rotate(360deg)");
+});
+
+test("a page scrolled away from the top is scrolled, not refreshed", () => {
+  const { element, indicator, visits, pull } = setup({ scrollTop: 1 });
+
+  pull(200);
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+  assert.equal(indicator.hidden, true);
+});
+
+test("a pull stops when the page starts scrolling during it", () => {
+  const { element, visits, touch } = setup();
+
+  element.dispatch("touchstart", touch(100, 100));
+  element.dispatch("touchmove", touch(100, 200));
+  element.scrollTop = 5;
+  element.dispatch("touchmove", touch(100, 400));
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+});
+
+test("dragging up or sideways is not a pull", () => {
+  const up = setup();
+  up.pull(-200);
+  up.element.dispatch("touchend");
+  assert.equal(up.visits.length, 0);
+
+  const sideways = setup();
+  sideways.pull(200, { dx: 250 });
+  sideways.element.dispatch("touchend");
+  assert.equal(sideways.visits.length, 0);
+});
+
+test("a mouse or trackpad does not pull", () => {
+  const { element, indicator, visits, pull } = setup({ coarse: false });
+
+  pull(200);
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+  assert.equal(indicator.hidden, true);
+});
+
+test("an open dialog keeps the page from refreshing under it", () => {
+  const { element, visits, pull } = setup({ openDialog: true });
+
+  pull(200);
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+});
+
+test("a focused text field keeps its unsaved input", () => {
+  for (const activeElement of [
+    { tagName: "INPUT", type: "text" },
+    { tagName: "INPUT", type: "number" },
+    { tagName: "TEXTAREA" },
+    { tagName: "SELECT" },
+    { tagName: "DIV", isContentEditable: true },
+  ]) {
+    const { element, visits, pull } = setup({ activeElement });
+    pull(200);
+    element.dispatch("touchend");
+    assert.equal(visits.length, 0, JSON.stringify(activeElement));
+  }
+});
+
+test("a focused checkbox or button does not block the pull", () => {
+  for (const activeElement of [{ tagName: "INPUT", type: "checkbox" }, { tagName: "BUTTON" }]) {
+    const { element, visits, pull } = setup({ activeElement });
+    pull(200);
+    element.dispatch("touchend");
+    assert.equal(visits.length, 1, JSON.stringify(activeElement));
+  }
+});
+
+test("an element marked to be ignored keeps its own gesture", () => {
+  const { element, visits, target, pull } = setup();
+  target.ignored = {};
+
+  pull(200);
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+});
+
+test("two fingers are a pinch, not a pull", () => {
+  const { element, visits, target } = setup();
+
+  element.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 100 }, { clientX: 200, clientY: 100 }], target });
+  element.dispatch("touchmove", { touches: [{ clientX: 100, clientY: 400 }], target });
+  element.dispatch("touchend");
+
+  assert.equal(visits.length, 0);
+});
+
+test("the refreshed page puts the spinner away, and a second pull refreshes again", () => {
+  const { element, document, indicator, visits, pull } = setup();
+
+  pull(200);
+  element.dispatch("touchend");
+  pull(200);
+  element.dispatch("touchend");
+  assert.equal(visits.length, 1, "a pull while refreshing starts no second visit");
+
+  document.dispatch("turbo:morph");
+  assert.equal(indicator.hidden, true);
+
+  pull(200);
+  element.dispatch("touchend");
+  assert.equal(visits.length, 2);
+});
+
+test("disconnecting removes every listener", () => {
+  const { controller, element, document } = setup();
+
+  controller.disconnect();
+
+  assert.equal(element.listeners.size, 0);
+  assert.equal(document.listeners.size, 0);
+});

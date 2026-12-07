@@ -1,0 +1,142 @@
+import { Controller } from "@hotwired/stimulus";
+
+// Pull farther than this, in pixels after damping, and let go to refresh.
+const THRESHOLD = 70;
+// The indicator stops following the finger here.
+const MAX_PULL = 100;
+// The finger moves this far for each pixel the indicator moves.
+const DAMPING = 2;
+
+// Connects to data-controller="pull-to-refresh", on the page's scroller.
+//
+// The layout turns off native overscroll (<html> is overflow-hidden and
+// overscroll-none, <main> scrolls), so neither the browser's pull-to-refresh
+// nor any reload control exists in the installed app. A touch that starts with
+// the scroller at the top and drags down past the threshold refreshes the page
+// with the layout's morph refresh, which keeps the scroll position.
+export default class extends Controller {
+  static targets = ["indicator"];
+
+  connect() {
+    this._onTouchStart = (event) => this.#start(event);
+    this._onTouchMove = (event) => this.#move(event);
+    this._onTouchEnd = () => this.#end();
+    this._onTouchCancel = () => this.#reset();
+    this._onLoad = () => this.#reset();
+
+    this.element.addEventListener("touchstart", this._onTouchStart, {
+      passive: true,
+    });
+    this.element.addEventListener("touchmove", this._onTouchMove, {
+      passive: true,
+    });
+    this.element.addEventListener("touchend", this._onTouchEnd);
+    this.element.addEventListener("touchcancel", this._onTouchCancel);
+    // A morph refresh keeps this element and its controller, so the spinner
+    // is put away once the refreshed page has rendered.
+    document.addEventListener("turbo:load", this._onLoad);
+    document.addEventListener("turbo:morph", this._onLoad);
+  }
+
+  disconnect() {
+    this.element.removeEventListener("touchstart", this._onTouchStart);
+    this.element.removeEventListener("touchmove", this._onTouchMove);
+    this.element.removeEventListener("touchend", this._onTouchEnd);
+    this.element.removeEventListener("touchcancel", this._onTouchCancel);
+    document.removeEventListener("turbo:load", this._onLoad);
+    document.removeEventListener("turbo:morph", this._onLoad);
+  }
+
+  #start(event) {
+    this._tracking = false;
+    if (this._refreshing || event.touches.length !== 1) return;
+    if (!window.matchMedia("(pointer: coarse)").matches) return;
+    // Unsaved input would be lost, and a dialog or a nested scroller has a
+    // gesture of its own.
+    if (document.querySelector("dialog[open]")) return;
+    if (this.#isEditing(document.activeElement)) return;
+    if (event.target.closest?.("[data-pull-to-refresh-ignore]")) return;
+
+    const touch = event.touches[0];
+    this._startX = touch.clientX;
+    this._startY = touch.clientY;
+    this._distance = 0;
+    this._tracking = true;
+  }
+
+  #move(event) {
+    if (!this._tracking) return;
+
+    const touch = event.touches[0];
+    const dx = touch.clientX - this._startX;
+    const dy = touch.clientY - this._startY;
+    // Scrolling down, a sideways swipe, or a page that is not at the top is
+    // not a pull.
+    if (dy <= 0 || Math.abs(dx) > dy || this.element.scrollTop > 0) {
+      this.#reset();
+      return;
+    }
+
+    this._distance = Math.min(dy / DAMPING, MAX_PULL);
+    this.#show(this._distance);
+  }
+
+  #end() {
+    if (!this._tracking) return;
+    this._tracking = false;
+
+    if (this._distance >= THRESHOLD) {
+      this.#refresh();
+    } else {
+      this.#reset();
+    }
+  }
+
+  #refresh() {
+    this._refreshing = true;
+    this.#show(THRESHOLD);
+    this.indicatorTarget.dataset.state = "refreshing";
+    // The same morph refresh as the sync toast's Refresh.
+    Turbo.visit(window.location.href, { action: "replace" });
+  }
+
+  #show(distance) {
+    const indicator = this.indicatorTarget;
+    indicator.hidden = false;
+    indicator.dataset.state = distance >= THRESHOLD ? "armed" : "pulling";
+    indicator.style.transform = `translateY(${distance}px) rotate(${distance * 3.6}deg)`;
+    indicator.style.opacity = Math.min(distance / THRESHOLD, 1);
+  }
+
+  #reset() {
+    this._tracking = false;
+    this._refreshing = false;
+    this._distance = 0;
+    if (!this.hasIndicatorTarget) return;
+
+    const indicator = this.indicatorTarget;
+    indicator.hidden = true;
+    delete indicator.dataset.state;
+    indicator.style.transform = "";
+    indicator.style.opacity = "";
+  }
+
+  #isEditing(element) {
+    if (!element) return false;
+    if (element.isContentEditable) return true;
+    if (element.tagName === "TEXTAREA" || element.tagName === "SELECT")
+      return true;
+    if (element.tagName !== "INPUT") return false;
+    return ![
+      "button",
+      "checkbox",
+      "radio",
+      "submit",
+      "reset",
+      "range",
+      "color",
+      "file",
+      "image",
+    ].includes(element.type);
+  }
+}
