@@ -29,9 +29,11 @@ class CoverflexAccount::Processor
       )
       raise ProcessingError, "Failed to set current balance: #{result.error}" unless result.success?
 
-      anchor = account.valuations.current_anchor.includes(:entry)
-        .max_by { |valuation| [ valuation.entry.date, valuation.entry.created_at, valuation.entry.id ] }
-      anchor.entry.update!(currency: account.currency) if anchor && anchor.entry.currency != account.currency
+      unless result.historical?
+        anchor = account.valuations.current_anchor.includes(:entry)
+          .max_by { |valuation| [ valuation.entry.date, valuation.entry.created_at, valuation.entry.id ] }
+        anchor.entry.update!(currency: account.currency) if anchor && anchor.entry.currency != account.currency
+      end
     end
   end
 end
