@@ -1,4 +1,4 @@
-<h1><%= t(".heading", merchant: @purchase.merchant || t("purchase_mailer.unknown_merchant")) %></h1>
+<h1><%= purchase_heading %></h1>
 <p><%= t(".summary", date: @purchase.ordered_on ? l(@purchase.ordered_on, format: :long) : "—", total: purchase_total) %></p>
 <%= render "purchase_mailer/items", purchase: @purchase %>
 <% if @purchase.matched? %>

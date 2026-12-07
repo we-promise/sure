@@ -6,6 +6,7 @@ pl:
     processed:
       subject: "Odczytano zamówienie: %{merchant}, %{total}"
       heading: "Odczytaliśmy Twoje zamówienie z %{merchant}"
+      heading_unknown_merchant: Odczytaliśmy Twoje zamówienie
       summary: "Zamówione %{date}, kwota %{total}."
       waiting: Czekamy, aż płatność pojawi się na Twoich kontach, i powiążemy ją automatycznie.
       needs_matching: Ta płatność może być jedną z kilku transakcji, więc nie jest jeszcze powiązana.
@@ -13,13 +14,16 @@ pl:
     matched:
       subject: "Znaleziono płatność: %{merchant}, %{total}"
       heading: "Znaleźliśmy płatność za Twoje zamówienie z %{merchant}"
+      heading_unknown_merchant: Znaleźliśmy płatność za Twoje zamówienie
     unmatched:
       subject: "Nie znaleziono jeszcze płatności: %{merchant}, %{total}"
       heading: "Nie znaleźliśmy płatności za Twoje zamówienie z %{merchant}"
+      heading_unknown_merchant: Nie znaleźliśmy płatności za Twoje zamówienie
       body: "Przez %{days} dni od zamówienia nie pojawiła się transakcja na kwotę %{total}."
     needs_matching:
       subject: "Wybierz płatność: %{merchant}, %{total}"
       heading: "Która płatność dotyczy Twojego zamówienia z %{merchant}?"
+      heading_unknown_merchant: Która płatność dotyczy Twojego zamówienia?
       body: "Kilka transakcji na kwotę %{total} może być tym zamówieniem, więc pozycje nie są jeszcze przypisane do żadnej z nich."
     rejected:
       subject: "Nie dodano maila: %{merchant}"

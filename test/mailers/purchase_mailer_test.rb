@@ -18,6 +18,18 @@ class PurchaseMailerTest < ActionMailer::TestCase
     assert_includes body, "Starbucks"
   end
 
+  test "a purchase whose shop wasn't read gets a heading without one" do
+    @purchase.update!(merchant: nil)
+
+    %i[processed matched unmatched needs_matching].each do |action|
+      mail = PurchaseMailer.with(purchase: @purchase).public_send(action)
+
+      body = mail.text_part.body.decoded
+      assert_includes body, I18n.t("purchase_mailer.#{action}.heading_unknown_merchant")
+      refute_includes body, "from your order"
+    end
+  end
+
   test "an unknown currency is shown as read, not a crash" do
     @purchase.update!(currency: "ZL", total: BigDecimal("12.50"))
 

@@ -1,4 +1,4 @@
-<%= t(".heading", merchant: @purchase.merchant || t("purchase_mailer.unknown_merchant")) %>
+<%= purchase_heading %>
 
 <%= t(".summary", date: @purchase.ordered_on ? l(@purchase.ordered_on, format: :long) : "—", total: purchase_total) %>
 

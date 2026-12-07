@@ -1,6 +1,6 @@
 # Tells a user what became of an order email they forwarded to the order mailbox.
 class PurchaseMailer < ApplicationMailer
-  helper_method :purchase_total, :purchase_transaction_entry
+  helper_method :purchase_heading, :purchase_total, :purchase_transaction_entry
 
   def processed
     purchase_mail(:processed)
@@ -50,6 +50,12 @@ class PurchaseMailer < ApplicationMailer
 
     def merchant_name
       @purchase.merchant.presence || t("purchase_mailer.unknown_merchant")
+    end
+
+    # "…your order from Allegro", or just "…your order" when the shop wasn't read.
+    def purchase_heading
+      key = @purchase.merchant.present? ? "heading" : "heading_unknown_merchant"
+      t("purchase_mailer.#{action_name}.#{key}", merchant: @purchase.merchant)
     end
 
     def purchase_total

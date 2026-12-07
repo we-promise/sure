@@ -6,6 +6,7 @@ en:
     processed:
       subject: "Order read: %{merchant}, %{total}"
       heading: "We read your order from %{merchant}"
+      heading_unknown_merchant: We read your order
       summary: "Ordered on %{date}, total %{total}."
       waiting: We're waiting for the payment to show up in your accounts and will link it automatically.
       needs_matching: More than one transaction could be this payment, so it isn't linked yet.
@@ -13,13 +14,16 @@ en:
     matched:
       subject: "Payment found: %{merchant}, %{total}"
       heading: "We found the payment for your order from %{merchant}"
+      heading_unknown_merchant: We found the payment for your order
     unmatched:
       subject: "No payment found yet: %{merchant}, %{total}"
       heading: "We haven't found the payment for your order from %{merchant}"
+      heading_unknown_merchant: We haven't found the payment for your order
       body: "No transaction of %{total} has shown up in the %{days} days since the order."
     needs_matching:
       subject: "Pick the payment: %{merchant}, %{total}"
       heading: "Which payment was your order from %{merchant}?"
+      heading_unknown_merchant: Which payment was your order?
       body: "Several transactions of %{total} could be this order, so its items aren't recorded on any of them yet."
     rejected:
       subject: "Email not added: %{merchant}"
