@@ -24,9 +24,10 @@ module PurchaseInbox
     )
   end
 
-  # PURCHASE_INBOX_IMAP_PORT; empty or missing means IMAPS (993), never port 0.
+  # PURCHASE_INBOX_IMAP_PORT; empty, missing or not a port number means IMAPS (993), never port 0.
   def env_port(value)
-    value.to_s.strip.presence&.to_i || 993
+    port = Integer(value.to_s.strip, 10, exception: false)
+    port&.between?(1, 65_535) ? port : 993
   end
 
   # PURCHASE_INBOX_IMAP_SSL; only an explicit "false" turns TLS off, so an empty variable

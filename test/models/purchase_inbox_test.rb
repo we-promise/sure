@@ -6,6 +6,10 @@ class PurchaseInboxTest < ActiveSupport::TestCase
     assert_equal 993, PurchaseInbox.env_port("")
     assert_equal 993, PurchaseInbox.env_port(" ")
     assert_equal 143, PurchaseInbox.env_port("143")
+    assert_equal 143, PurchaseInbox.env_port(" 143 ")
+    assert_equal 993, PurchaseInbox.env_port("abc")
+    assert_equal 993, PurchaseInbox.env_port("0")
+    assert_equal 993, PurchaseInbox.env_port("70000")
   end
 
   test "TLS stays on unless the variable explicitly turns it off" do
