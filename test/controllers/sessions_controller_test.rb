@@ -74,6 +74,21 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     [ code, verifier ]
   end
 
+  def stub_sso_only(providers, auto_redirect: true)
+    AuthConfig.stubs(:sso_auto_redirect_enabled?).returns(auto_redirect)
+    AuthConfig.stubs(:local_login_enabled?).returns(false)
+    AuthConfig.stubs(:local_admin_override_enabled?).returns(false)
+    AuthConfig.stubs(:sso_providers).returns(providers)
+  end
+
+  def one_sso_provider
+    [ { id: "oidc", strategy: "openid_connect", name: "openid_connect", label: "Sign in with Keycloak", icon: "key", issuer: "https://test.example.com" } ]
+  end
+
+  def two_sso_providers
+    one_sso_provider + [ { id: "google", strategy: "google_oauth2", name: "google_oauth2", label: "Sign in with Google", icon: "google" } ]
+  end
+
   # Build authenticated claims that exercise provider and issuer checks in callbacks.
   def setup_omniauth_mock(provider:, uid:, email:, name:, first_name: nil, last_name: nil, issuer: "https://test.example.com", id_token: nil)
     OmniAuth.config.mock_auth[:openid_connect] = OmniAuth::AuthHash.new({
@@ -1678,17 +1693,6 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
   # ── SSO auto-redirect ──
 
-  def stub_sso_only(providers, auto_redirect: true)
-    Rails.configuration.x.auth.stubs(:sso_auto_redirect_enabled).returns(auto_redirect)
-    AuthConfig.stubs(:local_login_enabled?).returns(false)
-    AuthConfig.stubs(:local_admin_override_enabled?).returns(false)
-    AuthConfig.stubs(:sso_providers).returns(providers)
-  end
-
-  def one_sso_provider
-    [ { name: "openid_connect", strategy: "openid_connect", label: "IdP" } ]
-  end
-
   test "sign-in page starts the only SSO provider when auto-redirect is on" do
     stub_sso_only(one_sso_provider)
 
@@ -1716,15 +1720,27 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :success
     assert_no_match(/id="sso_form"/, @response.body)
+    assert_match(/Sign in with Keycloak/, @response.body)
   end
 
   test "sign-in page does not auto-redirect with more than one SSO provider" do
-    stub_sso_only(one_sso_provider + [ { name: "google_oauth2", strategy: "google_oauth2", label: "Google" } ])
+    stub_sso_only(two_sso_providers)
 
     get new_session_path
 
     assert_response :success
     assert_no_match(/id="sso_form"/, @response.body)
+  end
+
+  test "sign-in page loads the SSO providers once" do
+    AuthConfig.stubs(:sso_auto_redirect_enabled?).returns(true)
+    AuthConfig.stubs(:local_login_enabled?).returns(false)
+    AuthConfig.stubs(:local_admin_override_enabled?).returns(false)
+    AuthConfig.expects(:sso_providers).once.returns(two_sso_providers)
+
+    get new_session_path
+
+    assert_response :success
   end
 
   test "sign-in page does not auto-redirect while the local login form is visible" do

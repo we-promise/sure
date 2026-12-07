@@ -10,6 +10,8 @@ class SessionsController < ApplicationController
 
   layout "auth"
 
+  helper_method :sso_providers
+
   # Handle GET /sessions (usually from browser back button)
   def index
     redirect_to new_session_path
@@ -22,7 +24,7 @@ class SessionsController < ApplicationController
 
     # A flash means the user just logged out or a sign-in failed. Starting the
     # flow again would sign them straight back in or loop on the error.
-    if flash.empty? && (provider = AuthConfig.sso_auto_redirect_provider)
+    if flash.empty? && (provider = AuthConfig.sso_auto_redirect_provider(sso_providers))
       @provider = provider[:name].to_s
       render :mobile_sso_start, layout: false
       return
@@ -430,6 +432,12 @@ class SessionsController < ApplicationController
   end
 
   private
+    # AuthConfig.sso_providers is not memoized and reads the providers again on
+    # every call, so the sign-in page loads them once per request.
+    def sso_providers
+      @sso_providers ||= AuthConfig.sso_providers
+    end
+
     # Store the provider identity and trusted issuer for deferred account linking.
     def pending_oidc_auth(auth, issuer)
       {
