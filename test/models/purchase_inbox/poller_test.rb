@@ -1,6 +1,8 @@
 require "test_helper"
 
 class PurchaseInbox::PollerTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   FetchData = Struct.new(:attr)
 
   # Stands in for Net::IMAP: holds messages by UID and records what the poller did to them.
@@ -126,12 +128,30 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_equal [ 7 ], imap.seen
   end
 
-  test "a message already received is not stored twice" do
+  test "a message already received and routed is not stored or routed again" do
     poll(FakeImap.new(messages: { 7 => @raw }))
+    ActionMailbox::InboundEmail.update_all(status: :delivered)
+    imap = FakeImap.new(messages: { 8 => @raw })
 
     assert_no_difference -> { ActionMailbox::InboundEmail.count } do
-      poll(FakeImap.new(messages: { 8 => @raw }))
+      assert_no_enqueued_jobs(only: ActionMailbox::RoutingJob) { assert_equal 0, poll(imap) }
     end
+    assert_equal [ 8 ], imap.seen
+  end
+
+  # The routing job is queued after the inbound email commits; a queue that is down then would
+  # leave the stored email pending, with nothing left to route it.
+  test "a message whose routing couldn't be queued stays unseen and is routed on the next poll" do
+    ActionMailbox::RoutingJob.stubs(:perform_later).raises(RuntimeError, "queue down")
+    imap = FakeImap.new(messages: { 7 => @raw })
+
+    assert_raises(RuntimeError) { poll(imap) }
+    assert_empty imap.seen
+
+    ActionMailbox::RoutingJob.unstub(:perform_later)
+    assert_enqueued_jobs(1, only: ActionMailbox::RoutingJob) { assert_equal 0, poll(imap) }
+    assert_equal [ 7 ], imap.seen
+    assert_equal 1, ActionMailbox::InboundEmail.count
   end
 
   test "takes at most fifty messages per run" do

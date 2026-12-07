@@ -79,10 +79,14 @@ class PurchaseInbox::Poller
       stored
     end
 
+    # A message stored by an earlier poll comes back nil (Action Mailbox swallows the duplicate).
+    # Its routing is queued only after its commit, so a queue that was down then left it pending
+    # with nothing to route it: queue it again. Should that raise, the message stays unseen for the
+    # next poll. Routing the same email twice reuses its purchase.
     def store(raw)
-      ActionMailbox::InboundEmail.create_and_extract_message_id!(raw)
-      true
-    rescue ActiveRecord::RecordNotUnique
+      return true if ActionMailbox::InboundEmail.create_and_extract_message_id!(raw)
+
+      ActionMailbox::InboundEmail.where(message_checksum: OpenSSL::Digest::SHA1.hexdigest(raw)).select(&:pending?).each(&:route_later)
       false
     end
 
