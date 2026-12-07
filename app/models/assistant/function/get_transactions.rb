@@ -50,8 +50,9 @@ class Assistant::Function::GetTransactions < Assistant::Function
           user asks when a payment was actually made.
 
         Note: `total_income` and `total_expenses` are computed over the whole
-        filtered set and exclude tax-advantaged accounts, so they do not always
-        equal the sum of the rows on this page.
+        filtered set, exclude tax-advantaged accounts, and leave excluded rows
+        out (which still appear in the list with `excluded: true`), so they do
+        not always equal the sum of the rows on this page.
 
         Note on pagination:
 
@@ -171,6 +172,11 @@ class Assistant::Function::GetTransactions < Assistant::Function
   end
 
   def call(params = {})
+    # A provider outside strict mode may send keys the schema does not
+    # declare; Transaction::Search must only see the declared filters.
+    unknown = params.keys - params_schema[:properties].keys.map(&:to_s)
+    raise ArgumentError, "Unknown arguments: #{unknown.join(", ")}" if unknown.any?
+
     search_params = params.except("order", "page", "page_size", "sort_by")
     search_params["status"] = search_params.delete("statuses") if search_params.key?("statuses")
 
