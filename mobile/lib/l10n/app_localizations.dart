@@ -2653,6 +2653,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Receipt'**
   String get receiptSectionTitle;
+
+  /// Receipt review reason `access_lost` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'You can no longer add transactions to this account, so the receipt wasn\'t read.'**
+  String get receiptReasonAccessLost;
+
+  /// Receipt review reason `ai_unavailable` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'None of the AI models set up could read this receipt. Fill in the transaction yourself.'**
+  String get receiptReasonAiUnavailable;
+
+  /// Receipt review reason `currency_mismatch` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The receipt is in a different currency than the account, so it was not matched to a bank transaction.'**
+  String get receiptReasonCurrencyMismatch;
+
+  /// Receipt review reason `duplicate_receipt` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Another receipt on this account already records this payment.'**
+  String get receiptReasonDuplicateReceipt;
+
+  /// Receipt review reason `file_deleted` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The receipt\'s file was deleted before it could be read.'**
+  String get receiptReasonFileDeleted;
+
+  /// Receipt review reason `future_date` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The date read from the receipt is in the future.'**
+  String get receiptReasonFutureDate;
+
+  /// Receipt review reason `incomplete_reading` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Part of the receipt couldn\'t be read, for example a scanned page. Check the amounts.'**
+  String get receiptReasonIncompleteReading;
+
+  /// Receipt review reason `invalid_nip` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The tax ID read from the receipt is not valid.'**
+  String get receiptReasonInvalidNip;
+
+  /// Receipt review reason `items_total_mismatch` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The receipt items don\'t add up to the total.'**
+  String get receiptReasonItemsTotalMismatch;
+
+  /// Receipt review reason `missing_date` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The date could not be read.'**
+  String get receiptReasonMissingDate;
+
+  /// Receipt review reason `missing_total` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The total could not be read.'**
+  String get receiptReasonMissingTotal;
+
+  /// Receipt review reason `old_date` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The date read from the receipt is more than two years ago.'**
+  String get receiptReasonOldDate;
+
+  /// Receipt review reason `possible_duplicates` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Several bank transactions could be this payment. Delete the one you don\'t need.'**
+  String get receiptReasonPossibleDuplicates;
+
+  /// Receipt review reason `read_failed` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.'**
+  String get receiptReasonReadFailed;
+
+  /// Receipt review reason `split_after_booking` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The bank hasn\'t booked this payment yet. Split it by category once it\'s booked.'**
+  String get receiptReasonSplitAfterBooking;
+
+  /// Receipt review reason `too_many_attachments` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The matching bank transaction already has too many attachments.'**
+  String get receiptReasonTooManyAttachments;
+
+  /// Receipt review reason `transaction_deleted` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The receipt\'s transaction was deleted before the receipt was read.'**
+  String get receiptReasonTransactionDeleted;
+
+  /// Receipt review reason `unknown_currency` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The currency could not be read.'**
+  String get receiptReasonUnknownCurrency;
+
+  /// Receipt review reason `unusable_answer` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI model couldn\'t make sense of this receipt. Fill in the transaction yourself.'**
+  String get receiptReasonUnusableAnswer;
+
+  /// Receipt review reason `vat_total_mismatch` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The VAT summary doesn\'t add up to the total.'**
+  String get receiptReasonVatTotalMismatch;
+
+  /// Receipt review reason `zero_total` on the transaction screen.
+  ///
+  /// In en, this message translates to:
+  /// **'The total read from the receipt is zero.'**
+  String get receiptReasonZeroTotal;
 }
 
 class _AppLocalizationsDelegate

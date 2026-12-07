@@ -1394,5 +1394,68 @@
   "@receiptFailed": { "description": "Badge on a transaction whose receipt couldn't be read." },
 
   "receiptSectionTitle": "Receipt",
-  "@receiptSectionTitle": { "description": "Heading of the receipt section on the transaction screen." }
+  "@receiptSectionTitle": { "description": "Heading of the receipt section on the transaction screen." },
+
+  "receiptReasonAccessLost": "You can no longer add transactions to this account, so the receipt wasn't read.",
+  "@receiptReasonAccessLost": { "description": "Receipt review reason `access_lost` on the transaction screen." },
+
+  "receiptReasonAiUnavailable": "None of the AI models set up could read this receipt. Fill in the transaction yourself.",
+  "@receiptReasonAiUnavailable": { "description": "Receipt review reason `ai_unavailable` on the transaction screen." },
+
+  "receiptReasonCurrencyMismatch": "The receipt is in a different currency than the account, so it was not matched to a bank transaction.",
+  "@receiptReasonCurrencyMismatch": { "description": "Receipt review reason `currency_mismatch` on the transaction screen." },
+
+  "receiptReasonDuplicateReceipt": "Another receipt on this account already records this payment.",
+  "@receiptReasonDuplicateReceipt": { "description": "Receipt review reason `duplicate_receipt` on the transaction screen." },
+
+  "receiptReasonFileDeleted": "The receipt's file was deleted before it could be read.",
+  "@receiptReasonFileDeleted": { "description": "Receipt review reason `file_deleted` on the transaction screen." },
+
+  "receiptReasonFutureDate": "The date read from the receipt is in the future.",
+  "@receiptReasonFutureDate": { "description": "Receipt review reason `future_date` on the transaction screen." },
+
+  "receiptReasonIncompleteReading": "Part of the receipt couldn't be read, for example a scanned page. Check the amounts.",
+  "@receiptReasonIncompleteReading": { "description": "Receipt review reason `incomplete_reading` on the transaction screen." },
+
+  "receiptReasonInvalidNip": "The tax ID read from the receipt is not valid.",
+  "@receiptReasonInvalidNip": { "description": "Receipt review reason `invalid_nip` on the transaction screen." },
+
+  "receiptReasonItemsTotalMismatch": "The receipt items don't add up to the total.",
+  "@receiptReasonItemsTotalMismatch": { "description": "Receipt review reason `items_total_mismatch` on the transaction screen." },
+
+  "receiptReasonMissingDate": "The date could not be read.",
+  "@receiptReasonMissingDate": { "description": "Receipt review reason `missing_date` on the transaction screen." },
+
+  "receiptReasonMissingTotal": "The total could not be read.",
+  "@receiptReasonMissingTotal": { "description": "Receipt review reason `missing_total` on the transaction screen." },
+
+  "receiptReasonOldDate": "The date read from the receipt is more than two years ago.",
+  "@receiptReasonOldDate": { "description": "Receipt review reason `old_date` on the transaction screen." },
+
+  "receiptReasonPossibleDuplicates": "Several bank transactions could be this payment. Delete the one you don't need.",
+  "@receiptReasonPossibleDuplicates": { "description": "Receipt review reason `possible_duplicates` on the transaction screen." },
+
+  "receiptReasonReadFailed": "Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.",
+  "@receiptReasonReadFailed": { "description": "Receipt review reason `read_failed` on the transaction screen." },
+
+  "receiptReasonSplitAfterBooking": "The bank hasn't booked this payment yet. Split it by category once it's booked.",
+  "@receiptReasonSplitAfterBooking": { "description": "Receipt review reason `split_after_booking` on the transaction screen." },
+
+  "receiptReasonTooManyAttachments": "The matching bank transaction already has too many attachments.",
+  "@receiptReasonTooManyAttachments": { "description": "Receipt review reason `too_many_attachments` on the transaction screen." },
+
+  "receiptReasonTransactionDeleted": "The receipt's transaction was deleted before the receipt was read.",
+  "@receiptReasonTransactionDeleted": { "description": "Receipt review reason `transaction_deleted` on the transaction screen." },
+
+  "receiptReasonUnknownCurrency": "The currency could not be read.",
+  "@receiptReasonUnknownCurrency": { "description": "Receipt review reason `unknown_currency` on the transaction screen." },
+
+  "receiptReasonUnusableAnswer": "The AI model couldn't make sense of this receipt. Fill in the transaction yourself.",
+  "@receiptReasonUnusableAnswer": { "description": "Receipt review reason `unusable_answer` on the transaction screen." },
+
+  "receiptReasonVatTotalMismatch": "The VAT summary doesn't add up to the total.",
+  "@receiptReasonVatTotalMismatch": { "description": "Receipt review reason `vat_total_mismatch` on the transaction screen." },
+
+  "receiptReasonZeroTotal": "The total read from the receipt is zero.",
+  "@receiptReasonZeroTotal": { "description": "Receipt review reason `zero_total` on the transaction screen." }
 }

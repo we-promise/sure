@@ -61,7 +61,7 @@ class ReceiptDetailsSection extends StatelessWidget {
             for (final reason in receipt.reviewReasons)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
-                child: Text(_humanize(reason),
+                child: Text(_reasonText(l, reason),
                     style: textTheme.bodySmall
                         ?.copyWith(color: colorScheme.error)),
               ),
@@ -115,8 +115,34 @@ class ReceiptDetailsSection extends StatelessWidget {
     );
   }
 
-  // Review reasons come as API keys (items_total_mismatch); the web app shows
-  // the full sentences.
+  // Review reasons come as API keys (items_total_mismatch). A key this version
+  // of the app doesn't know yet is shown as words rather than hidden.
+  static String _reasonText(AppLocalizations l, String reason) =>
+      switch (reason) {
+        'access_lost' => l.receiptReasonAccessLost,
+        'ai_unavailable' => l.receiptReasonAiUnavailable,
+        'currency_mismatch' => l.receiptReasonCurrencyMismatch,
+        'duplicate_receipt' => l.receiptReasonDuplicateReceipt,
+        'file_deleted' => l.receiptReasonFileDeleted,
+        'future_date' => l.receiptReasonFutureDate,
+        'incomplete_reading' => l.receiptReasonIncompleteReading,
+        'invalid_nip' => l.receiptReasonInvalidNip,
+        'items_total_mismatch' => l.receiptReasonItemsTotalMismatch,
+        'missing_date' => l.receiptReasonMissingDate,
+        'missing_total' => l.receiptReasonMissingTotal,
+        'old_date' => l.receiptReasonOldDate,
+        'possible_duplicates' => l.receiptReasonPossibleDuplicates,
+        'read_failed' => l.receiptReasonReadFailed,
+        'split_after_booking' => l.receiptReasonSplitAfterBooking,
+        'too_many_attachments' => l.receiptReasonTooManyAttachments,
+        'transaction_deleted' => l.receiptReasonTransactionDeleted,
+        'unknown_currency' => l.receiptReasonUnknownCurrency,
+        'unusable_answer' => l.receiptReasonUnusableAnswer,
+        'vat_total_mismatch' => l.receiptReasonVatTotalMismatch,
+        'zero_total' => l.receiptReasonZeroTotal,
+        _ => _humanize(reason),
+      };
+
   static String _humanize(String reason) {
     final text = reason.replaceAll('_', ' ');
     return text.isEmpty ? text : '${text[0].toUpperCase()}${text.substring(1)}';

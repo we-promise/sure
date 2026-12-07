@@ -8,9 +8,12 @@ import 'package:sure_mobile/widgets/receipt_details_section.dart';
 
 void main() {
   Future<void> pump(WidgetTester tester, TransactionReceipt? receipt,
-          {Map<String, String>? headers, bool hideAmounts = false}) =>
+          {Map<String, String>? headers,
+          bool hideAmounts = false,
+          Locale? locale}) =>
       tester.pumpWidget(MaterialApp(
         theme: SureTheme.light,
+        locale: locale,
         supportedLocales: AppLocalizations.supportedLocales,
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -40,10 +43,38 @@ void main() {
 
     expect(find.text('Receipt'), findsOneWidget);
     expect(find.text('Needs review'), findsOneWidget);
-    expect(find.text('Items total mismatch'), findsOneWidget);
+    expect(find.text("The receipt items don't add up to the total."),
+        findsOneWidget);
     expect(find.text('Cheese'), findsOneWidget);
     expect(find.text('Food & Drink'), findsOneWidget);
     expect(find.text('30.00'), findsOneWidget);
+  });
+
+  testWidgets('shows review reasons in the app language', (tester) async {
+    await pump(
+      tester,
+      TransactionReceipt(
+        status: 'needs_review',
+        reviewReasons: const ['items_total_mismatch'],
+      ),
+      locale: const Locale('sv'),
+    );
+
+    expect(find.text('Kvittots varor summerar inte till totalbeloppet.'),
+        findsOneWidget);
+  });
+
+  testWidgets('shows a review reason the app does not know as words',
+      (tester) async {
+    await pump(
+      tester,
+      TransactionReceipt(
+        status: 'needs_review',
+        reviewReasons: const ['some_new_check'],
+      ),
+    );
+
+    expect(find.text('Some new check'), findsOneWidget);
   });
 
   testWidgets('masks item amounts when amounts are hidden', (tester) async {

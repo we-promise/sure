@@ -1460,4 +1460,85 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get receiptSectionTitle => 'Receipt';
+
+  @override
+  String get receiptReasonAccessLost =>
+      'You can no longer add transactions to this account, so the receipt wasn\'t read.';
+
+  @override
+  String get receiptReasonAiUnavailable =>
+      'None of the AI models set up could read this receipt. Fill in the transaction yourself.';
+
+  @override
+  String get receiptReasonCurrencyMismatch =>
+      'The receipt is in a different currency than the account, so it was not matched to a bank transaction.';
+
+  @override
+  String get receiptReasonDuplicateReceipt =>
+      'Another receipt on this account already records this payment.';
+
+  @override
+  String get receiptReasonFileDeleted =>
+      'The receipt\'s file was deleted before it could be read.';
+
+  @override
+  String get receiptReasonFutureDate =>
+      'The date read from the receipt is in the future.';
+
+  @override
+  String get receiptReasonIncompleteReading =>
+      'Part of the receipt couldn\'t be read, for example a scanned page. Check the amounts.';
+
+  @override
+  String get receiptReasonInvalidNip =>
+      'The tax ID read from the receipt is not valid.';
+
+  @override
+  String get receiptReasonItemsTotalMismatch =>
+      'The receipt items don\'t add up to the total.';
+
+  @override
+  String get receiptReasonMissingDate => 'The date could not be read.';
+
+  @override
+  String get receiptReasonMissingTotal => 'The total could not be read.';
+
+  @override
+  String get receiptReasonOldDate =>
+      'The date read from the receipt is more than two years ago.';
+
+  @override
+  String get receiptReasonPossibleDuplicates =>
+      'Several bank transactions could be this payment. Delete the one you don\'t need.';
+
+  @override
+  String get receiptReasonReadFailed =>
+      'Something went wrong while the receipt was read. Upload it again, or fill in the transaction yourself.';
+
+  @override
+  String get receiptReasonSplitAfterBooking =>
+      'The bank hasn\'t booked this payment yet. Split it by category once it\'s booked.';
+
+  @override
+  String get receiptReasonTooManyAttachments =>
+      'The matching bank transaction already has too many attachments.';
+
+  @override
+  String get receiptReasonTransactionDeleted =>
+      'The receipt\'s transaction was deleted before the receipt was read.';
+
+  @override
+  String get receiptReasonUnknownCurrency => 'The currency could not be read.';
+
+  @override
+  String get receiptReasonUnusableAnswer =>
+      'The AI model couldn\'t make sense of this receipt. Fill in the transaction yourself.';
+
+  @override
+  String get receiptReasonVatTotalMismatch =>
+      'The VAT summary doesn\'t add up to the total.';
+
+  @override
+  String get receiptReasonZeroTotal =>
+      'The total read from the receipt is zero.';
 }
