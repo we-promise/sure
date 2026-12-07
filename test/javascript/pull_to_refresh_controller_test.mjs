@@ -25,7 +25,7 @@ class FakeTarget {
   }
 }
 
-function setup({ coarse = true, scrollTop = 0, openDialog = false, activeElement = null } = {}) {
+function setup({ coarse = true, wide = false, scrollTop = 0, openDialog = false, activeElement = null } = {}) {
   const visits = [];
   const document = new FakeTarget();
   document.activeElement = activeElement;
@@ -40,7 +40,7 @@ function setup({ coarse = true, scrollTop = 0, openDialog = false, activeElement
     document,
     window: {
       location: { href: "http://example.test/transactions" },
-      matchMedia: (query) => ({ matches: query === "(pointer: coarse)" && coarse }),
+      matchMedia: (query) => ({ matches: (query === "(pointer: coarse)" && coarse) || (query === "(min-width: 1024px)" && wide) }),
     },
     Turbo: { visit: (url, options) => visits.push([url, options]) },
     Math,
@@ -53,7 +53,12 @@ function setup({ coarse = true, scrollTop = 0, openDialog = false, activeElement
   controller.hasIndicatorTarget = true;
   controller.connect();
 
-  const target = { closest: (selector) => (selector === "[data-pull-to-refresh-ignore]" ? target.ignored : null), ignored: null };
+  const target = {
+    closest: (selector) => (selector === "[data-pull-to-refresh-ignore]" ? target.ignored : null),
+    ignored: null,
+    scrollTop: 0,
+    parentElement: element,
+  };
   const touch = (x, y) => ({ touches: [{ clientX: x, clientY: y }], target });
   const pull = (dy, { dx = 0 } = {}) => {
     element.dispatch("touchstart", touch(100, 100));
@@ -256,6 +261,58 @@ test("lifting the pulling finger while another is still down does not refresh", 
   element.dispatch("touchend", { touches: [{ clientX: 300, clientY: 20 }] });
 
   assert.equal(visits.length, 0);
+});
+
+test("a drag inside an inner scroller that is scrolled down scrolls it, not the page", () => {
+  const scrolled = setup();
+  scrolled.target.parentElement = { scrollTop: 40, parentElement: scrolled.element };
+  scrolled.pull(200);
+  scrolled.element.dispatch("touchend", { touches: [] });
+  assert.equal(scrolled.visits.length, 0);
+  assert.equal(scrolled.indicator.hidden, true);
+
+  const atTop = setup();
+  atTop.target.parentElement = { scrollTop: 0, parentElement: atTop.element };
+  atTop.pull(200);
+  atTop.element.dispatch("touchend", { touches: [] });
+  assert.equal(atTop.visits.length, 1, "an inner scroller at its top still lets the page refresh");
+});
+
+test("an inner scroller that starts scrolling during the pull stops it", () => {
+  const { element, target, visits, touch } = setup();
+  const inner = { scrollTop: 0, parentElement: element };
+  target.parentElement = inner;
+
+  element.dispatch("touchstart", touch(100, 100));
+  element.dispatch("touchmove", touch(100, 200));
+  inner.scrollTop = 5;
+  element.dispatch("touchmove", touch(100, 400));
+  element.dispatch("touchend", { touches: [] });
+
+  assert.equal(visits.length, 0);
+});
+
+test("a large touch screen, where the indicator is hidden, does not pull", () => {
+  const { element, indicator, visits, pull } = setup({ wide: true });
+
+  pull(200);
+  element.dispatch("touchend", { touches: [] });
+
+  assert.equal(visits.length, 0);
+  assert.equal(indicator.hidden, true);
+});
+
+test("a touch cancelled while refreshing does not allow a second visit", () => {
+  const { element, indicator, visits, pull } = setup();
+
+  pull(200);
+  element.dispatch("touchend", { touches: [] });
+  element.dispatch("touchcancel");
+  assert.equal(indicator.dataset.state, "refreshing", "the spinner stays up until the page has refreshed");
+
+  pull(200);
+  element.dispatch("touchend", { touches: [] });
+  assert.equal(visits.length, 1);
 });
 
 test("disconnecting removes every listener", () => {

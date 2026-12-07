@@ -21,7 +21,9 @@ export default class extends Controller {
     this._onTouchStart = (event) => this.#start(event);
     this._onTouchMove = (event) => this.#move(event);
     this._onTouchEnd = (event) => this.#end(event);
-    this._onTouchCancel = () => this.#reset();
+    this._onTouchCancel = () => {
+      if (this._tracking) this.#reset();
+    };
     this._onLoad = () => this.#reset();
 
     this.element.addEventListener("touchstart", this._onTouchStart, {
@@ -51,6 +53,9 @@ export default class extends Controller {
     this._tracking = false;
     if (this._refreshing || event.touches.length !== 1) return;
     if (!window.matchMedia("(pointer: coarse)").matches) return;
+    // The indicator is phone-only (lg:hidden), so larger touch screens do not
+    // pull either.
+    if (window.matchMedia("(min-width: 1024px)").matches) return;
     // Unsaved input would be lost, and a dialog or a nested scroller has a
     // gesture of its own.
     if (document.querySelector("dialog[open]")) return;
@@ -60,6 +65,7 @@ export default class extends Controller {
     const touch = event.touches[0];
     this._startX = touch.clientX;
     this._startY = touch.clientY;
+    this._target = event.target;
     this._distance = 0;
     this._tracking = true;
   }
@@ -76,9 +82,14 @@ export default class extends Controller {
     const touch = event.touches[0];
     const dx = touch.clientX - this._startX;
     const dy = touch.clientY - this._startY;
-    // Scrolling down, a sideways swipe, or a page that is not at the top is
-    // not a pull.
-    if (dy <= 0 || Math.abs(dx) > dy || this.element.scrollTop > 0) {
+    // Scrolling down, a sideways swipe, or a page or inner scroller under the
+    // finger that is not at its top is not a pull.
+    if (
+      dy <= 0 ||
+      Math.abs(dx) > dy ||
+      this.element.scrollTop > 0 ||
+      this.#innerScrolled()
+    ) {
       this.#reset();
       return;
     }
@@ -126,6 +137,17 @@ export default class extends Controller {
     delete indicator.dataset.state;
     indicator.style.transform = "";
     indicator.style.opacity = "";
+  }
+
+  #innerScrolled() {
+    for (
+      let node = this._target;
+      node && node !== this.element;
+      node = node.parentElement
+    ) {
+      if (node.scrollTop > 0) return true;
+    }
+    return false;
   }
 
   #isEditing(element) {
