@@ -24,14 +24,19 @@ class ReceiptsService {
 
   ReceiptsService({http.Client? client}) : _client = client ?? http.Client();
 
+  /// [clientUploadId] names one receipt across attempts. The server answers a
+  /// repeated id with the scan it already created (200) instead of creating a
+  /// second one (202), so a retry after a lost response is safe.
   Future<ReceiptScan> upload({
     required String accessToken,
     required String accountId,
     required List<XFile> files,
+    required String clientUploadId,
   }) async {
     final request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/v1/receipts'))
       ..headers.addAll(ApiConfig.getAuthHeaders(accessToken))
-      ..fields['account_id'] = accountId;
+      ..fields['account_id'] = accountId
+      ..fields['client_upload_id'] = clientUploadId;
 
     for (final (index, file) in files.indexed) {
       request.files.add(http.MultipartFile.fromBytes(

@@ -2,6 +2,7 @@ import 'package:cunning_document_scanner/cunning_document_scanner.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 
 import '../l10n/app_localizations.dart';
 import '../models/account.dart';
@@ -49,6 +50,10 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   // asynchronously, doesn't replace their choice.
   bool _accountPicked = false;
   bool _uploading = false;
+  // Sent with every attempt at uploading these photos: when an attempt that
+  // looked failed did reach the server, the retry gets that scan back instead
+  // of adding the receipt twice. Replaced when the photos change.
+  String _clientUploadId = const Uuid().v4();
   late final ReceiptsService _service = widget.service ?? ReceiptsService();
 
   @override
@@ -131,6 +136,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     if (!mounted || picked.isEmpty) return;
     setState(() {
       _photos.addAll(picked.take(_remainingSlots));
+      _clientUploadId = const Uuid().v4();
     });
   }
 
@@ -152,7 +158,11 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
         throw const ReceiptUploadException('unauthorized', unauthorized: true);
 
       await _service.upload(
-          accessToken: token, accountId: accountId, files: _photos);
+          accessToken: token,
+          accountId: accountId,
+          files: _photos,
+          clientUploadId: _clientUploadId);
+      _clientUploadId = const Uuid().v4();
       await PreferencesService.instance.setLastReceiptAccountId(accountId);
 
       messenger.showSnackBar(SnackBar(content: Text(l.receiptUploaded)));
@@ -192,7 +202,10 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
                     removeTooltip: l.receiptRemovePhoto,
                     onRemove: _uploading
                         ? null
-                        : () => setState(() => _photos.removeAt(index)),
+                        : () => setState(() {
+                              _photos.removeAt(index);
+                              _clientUploadId = const Uuid().v4();
+                            }),
                   ),
                 ),
               ),

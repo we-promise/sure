@@ -46,7 +46,9 @@ void main() {
     Future<List<XFile>?> Function(int maxPages)? scanDocument,
     Future<List<XFile>> Function()? pickFromGallery,
     bool hideAmounts = false,
+    Future<http.Response> Function(int attempt)? respond,
   }) async {
+    var attempts = 0;
     await tester.pumpWidget(ChangeNotifierProvider<PrivacyProvider>(
         create: (_) => PrivacyProvider(initialHidden: hideAmounts),
         child: MaterialApp(
@@ -67,6 +69,8 @@ void main() {
             service: ReceiptsService(client: MockClient((request) async {
               uploadedTo
                   ?.add(utf8.decode(request.bodyBytes, allowMalformed: true));
+              attempts++;
+              if (respond != null) return respond(attempts);
               return http.Response(
                   jsonEncode({
                     'id': 's',
@@ -79,6 +83,11 @@ void main() {
         )));
     await tester.pumpAndSettle();
   }
+
+  String uploadId(String body) => RegExp(
+          r'name="client_upload_id"\r\n\r\n([^\r]+)')
+      .firstMatch(body)!
+      .group(1)!;
 
   FilledButton uploadButton(WidgetTester tester) => tester.widget<FilledButton>(
       find.widgetWithText(FilledButton, 'Upload receipt'));
@@ -198,5 +207,33 @@ void main() {
     expect(find.text('€250.40'), findsNothing);
     expect(find.text('€••••'), findsOneWidget);
     expect(find.text('EUR'), findsOneWidget);
+  });
+
+  testWidgets('a retry sends the same upload id; changed photos get a new one',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final bodies = <String>[];
+    await pump(tester,
+        uploadedTo: bodies,
+        respond: (_) async => http.Response(
+            jsonEncode({'error': 'unavailable', 'message': 'Try later'}),
+            503));
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+
+    final ids = bodies.map(uploadId).toList();
+    expect(ids, hasLength(3));
+    expect(ids[0], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-')));
+    expect(ids[1], ids[0]);
+    expect(ids[2], isNot(ids[0]));
   });
 }

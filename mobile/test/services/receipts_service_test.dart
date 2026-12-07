@@ -34,6 +34,7 @@ void main() {
         accessToken: 'token',
         accountId: 'acct_1',
         files: [photo('a.jpg'), photo('b.jpg')],
+        clientUploadId: 'upload-1',
       );
 
       expect(sent.method, 'POST');
@@ -41,6 +42,7 @@ void main() {
       expect(sent.headers['content-type'], startsWith('multipart/form-data'));
       final body = utf8.decode(sent.bodyBytes, allowMalformed: true);
       expect(body, contains('name="account_id"'));
+      expect(body, contains('name="client_upload_id"\r\n\r\nupload-1'));
       expect('name="files[]"'.allMatches(body).length, 2);
       expect(body, contains('filename="a.jpg"'));
       expect(scan.id, 'scan_1');
@@ -60,6 +62,7 @@ void main() {
       await service.upload(
         accessToken: 'token',
         accountId: 'a',
+        clientUploadId: 'upload-1',
         files: [XFile.fromData(Uint8List.fromList([0xFF, 0xD8]), path: '/tmp/image_picker_123.jpg')],
       );
 
@@ -78,10 +81,26 @@ void main() {
       await service.upload(
         accessToken: 'token',
         accountId: 'a',
+        clientUploadId: 'upload-1',
         files: [XFile.fromData(Uint8List.fromList([1]), mimeType: 'image/jpeg')],
       );
 
       expect(utf8.decode(sent.bodyBytes, allowMalformed: true), contains('filename="receipt-1.jpg"'));
+    });
+
+    test('takes 200, a repeated upload id, as success', () async {
+      final service = ReceiptsService(
+        client: MockClient((_) async => http.Response(
+              jsonEncode({'id': 'scan_1', 'status': 'needs_review', 'account_id': 'acct_1'}),
+              200,
+            )),
+      );
+
+      final scan = await service.upload(
+          accessToken: 'token', accountId: 'acct_1', clientUploadId: 'upload-1', files: [photo('a.jpg')]);
+
+      expect(scan.id, 'scan_1');
+      expect(scan.status, 'needs_review');
     });
 
     test('maps a 422 message to ReceiptUploadException', () async {
@@ -93,7 +112,8 @@ void main() {
       );
 
       expect(
-        () => service.upload(accessToken: 'token', accountId: 'acct_1', files: [photo('a.jpg')]),
+        () => service.upload(
+            accessToken: 'token', accountId: 'acct_1', clientUploadId: 'upload-1', files: [photo('a.jpg')]),
         throwsA(isA<ReceiptUploadException>()
             .having((e) => e.message, 'message', 'A receipt can have at most 5 files.')),
       );
