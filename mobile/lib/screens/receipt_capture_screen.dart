@@ -8,6 +8,7 @@ import '../l10n/app_localizations.dart';
 import '../models/account.dart';
 import '../providers/auth_provider.dart';
 import '../providers/privacy_provider.dart';
+import '../providers/transactions_provider.dart';
 import '../services/app_lock_guard.dart';
 import '../services/preferences_service.dart';
 import '../services/receipts_service.dart';
@@ -153,6 +154,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
+    final transactions = context.read<TransactionsProvider>();
     final accountId = _accountId!;
 
     setState(() {
@@ -164,12 +166,15 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       if (token == null)
         throw const ReceiptUploadException('unauthorized', unauthorized: true);
 
-      await _service.upload(
+      final scan = await _service.upload(
           accessToken: token,
           accountId: accountId,
           files: _photos,
           clientUploadId: _clientUploadId);
       _clientUploadId = const Uuid().v4();
+      // Whichever list shows this account next must fetch the new row, even
+      // with the account's transactions cached.
+      transactions.markAccountStale(scan.accountId);
       try {
         await _preferences.setLastReceiptAccountId(accountId);
       } catch (_) {

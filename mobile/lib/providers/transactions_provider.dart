@@ -106,6 +106,13 @@ class TransactionsProvider with ChangeNotifier {
   // Helper to check if object is still valid
   bool get mounted => !_isDisposed;
 
+  /// Makes the next fetch of [accountId] sync from the server even when its
+  /// transactions are cached, after a change made away from its list, such as
+  /// a receipt uploaded to it.
+  void markAccountStale(String accountId) {
+    _accountsNeedingResync.add(accountId);
+  }
+
   /// Fetch transactions (offline-first approach)
   Future<void> fetchTransactions({
     required String accessToken,

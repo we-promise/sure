@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sure_mobile/l10n/app_localizations.dart';
 import 'package:sure_mobile/models/account.dart';
 import 'package:sure_mobile/providers/privacy_provider.dart';
+import 'package:sure_mobile/providers/transactions_provider.dart';
 import 'package:sure_mobile/screens/receipt_capture_screen.dart';
 import 'package:sure_mobile/services/preferences_service.dart';
 import 'package:sure_mobile/services/receipts_service.dart';
@@ -37,6 +38,13 @@ class _FakePreferences implements PreferencesService {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _RecordingTransactionsProvider extends TransactionsProvider {
+  final List<String> staleAccounts = [];
+
+  @override
+  void markAccountStale(String accountId) => staleAccounts.add(accountId);
+}
+
 void main() {
   final accounts = [
     Account(
@@ -55,8 +63,11 @@ void main() {
   final photo = XFile.fromData(Uint8List.fromList([0xFF, 0xD8]),
       path: '/photos/r.jpg', mimeType: 'image/jpeg');
 
+  late _RecordingTransactionsProvider transactions;
+
   setUp(() {
     PreferencesService.resetForTest();
+    transactions = _RecordingTransactionsProvider();
   });
 
   Future<void> pump(
@@ -71,8 +82,13 @@ void main() {
     PreferencesService? preferences,
   }) async {
     var attempts = 0;
-    await tester.pumpWidget(ChangeNotifierProvider<PrivacyProvider>(
-        create: (_) => PrivacyProvider(initialHidden: hideAmounts),
+    await tester.pumpWidget(MultiProvider(
+        providers: [
+          ChangeNotifierProvider<PrivacyProvider>(
+              create: (_) => PrivacyProvider(initialHidden: hideAmounts)),
+          ChangeNotifierProvider<TransactionsProvider>.value(
+              value: transactions),
+        ],
         child: MaterialApp(
           theme: SureTheme.light,
           supportedLocales: AppLocalizations.supportedLocales,
@@ -149,6 +165,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(bodies.single, contains('acct_2'));
+    expect(transactions.staleAccounts, ['acct_2']);
     expect(
         await PreferencesService.instance.getLastReceiptAccountId(), 'acct_2');
   });
@@ -258,6 +275,7 @@ void main() {
     expect(ids[0], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-')));
     expect(ids[1], ids[0]);
     expect(ids[2], isNot(ids[0]));
+    expect(transactions.staleAccounts, isEmpty);
   });
 
   testWidgets('a timed-out upload says a retry is safe', (tester) async {
