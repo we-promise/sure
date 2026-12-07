@@ -87,6 +87,20 @@ class Ai::ConversationCutoffTest < ActiveSupport::TestCase
     turn&.join(1)
   end
 
+  test "a Stop sent in another language than the worker's still warns that the assistant may have acted" do
+    @chat.user.family.update!(assistant_type: "external")
+    route_chat_to(:agent, "openclaw/main")
+    turn = Thread.new { Rails.application.executor.wrap { Ai::Conversation.new(@chat).respond } }
+    assert_equal :request, @agent.events.pop(timeout: 5)
+
+    I18n.with_locale(:de) { @chat.stop! }
+
+    assert turn.join(5)
+    assert_equal I18n.t("chat.errors.stopped_external", locale: :de), @chat.reload.reply_error
+  ensure
+    turn&.join(1)
+  end
+
   test "the deadline ends a turn whose model is still silent, and says it took too long" do
     route_chat_to(:gpu, "qwen3-8b")
     # Time to send the request under a loaded parallel run; the read timeout is 30 s.

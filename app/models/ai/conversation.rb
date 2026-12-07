@@ -147,14 +147,17 @@ class Ai::Conversation
     # shut too.
     def stoppable(seconds)
       cutoff = Ai::Transport::Cutoff.new
+      locale = I18n.locale
       timer = Concurrent::TimerTask.execute(execution_interval: CHECK) do
-        Rails.application.executor.wrap { check_run(cutoff, seconds) }
+        Rails.application.executor.wrap { I18n.with_locale(locale) { check_run(cutoff, seconds) } }
       end
       response = Ai::Transport::Cutoff.during(cutoff) { yield }
-      Chat.where(id: chat.id, claim_token: nil, reply_error: CUT_SHORT.map { I18n.t(_1, scope: "chat.errors") }).update_all(reply_error: nil)
+      Chat.where(id: chat.id, claim_token: nil, reply_error: CUT_SHORT.flat_map { in_every_locale(_1) }).update_all(reply_error: nil)
       response
     ensure
       timer&.shutdown
+      # A Stop the timer didn't see before the reply ended.
+      warn_stopped_external(Chat.where(id: chat.id)) if @agent && cutoff&.connected?
     end
 
     # Each run (a claim on the chat) has a deadline of its own: when one cancels a run while
@@ -177,10 +180,19 @@ class Ai::Conversation
         timed_out = row.where(claim_token: run).update_all(reply_error: I18n.t(external ? :timed_out_external : :timed_out, scope: "chat.errors"))
         Chat.find(chat.id).cancel if timed_out == 1
       elsif cancelled && external
-        row.where(claim_token: run, reply_error: I18n.t("chat.errors.stopped")).update_all(reply_error: I18n.t("chat.errors.stopped_external"))
+        warn_stopped_external(row.where(claim_token: run))
       end
       cutoff.cut_open if cancelled || @timed_out
     end
+
+    # Chat#stop! wrote the Stop in its request's language, which needn't be this job's.
+    def warn_stopped_external(row)
+      I18n.available_locales.map { |locale| %i[stopped stopped_external].map { I18n.t(_1, scope: "chat.errors", locale:) } }.uniq.each do |stopped, external|
+        row.where(reply_error: stopped).update_all(reply_error: external)
+      end
+    end
+
+    def in_every_locale(key) = I18n.available_locales.map { I18n.t(key, scope: "chat.errors", locale: _1) }.uniq
 
     def monotonic_now = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 

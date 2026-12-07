@@ -33,6 +33,7 @@ class Ai::Transport::Cutoff
     # The connection reports to the request's gate place and its chat turn, whichever it has.
     def watch(http)
       cutoffs = [ Ai::Gate.holder&.cutoff, current ].compact
+      cutoffs.each(&:attempting)
       http.extend(Watched).ai_cutoffs = cutoffs if cutoffs.any?
       http
     end
@@ -65,6 +66,10 @@ class Ai::Transport::Cutoff
   def cut_open
     @lock.synchronize { shut if @socket }
   end
+
+  # A new connection is about to open: its errors are its own, not those of one cut earlier in the
+  # chat turn. A cut requested before it connects still shuts it (#connected).
+  def attempting = @lock.synchronize { @cut = false }
 
   # Whether a connection was opened, so the request may have reached the server.
   def connected? = !@socket.nil?
