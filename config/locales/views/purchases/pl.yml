@@ -23,7 +23,7 @@ pl:
         other: "%{count} pozycji"
       to_match: Do dopasowania
       to_match_waiting: Czekają na płatność
-      to_match_none: Wszystkie zamówienia opłacone
+      to_match_none: Żaden zakup nie czeka na dopasowanie
       top_merchant: Najczęściej
       top_merchant_orders:
         one: "%{count} zamówienie w tym miesiącu"

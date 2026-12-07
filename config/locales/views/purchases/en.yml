@@ -17,7 +17,7 @@ en:
         other: "%{count} items"
       to_match: To match
       to_match_waiting: Waiting for a payment
-      to_match_none: Every order is paid
+      to_match_none: No purchases need matching
       top_merchant: Top shop
       top_merchant_orders:
         one: "%{count} order this month"

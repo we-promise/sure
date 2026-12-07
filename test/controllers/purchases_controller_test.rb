@@ -315,6 +315,14 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_select ".privacy-sensitive", text: /\$73\.58/
   end
 
+  test "with nothing to match the summary doesn't claim every order is paid" do
+    Purchase.where(id: @awaiting.id).update_all(status: "dismissed")
+
+    get purchases_url
+
+    assert_includes response.body, I18n.t("purchases.summary.to_match_none")
+  end
+
   private
     def hold_back_categories
       transaction = @matched.linked_transaction
