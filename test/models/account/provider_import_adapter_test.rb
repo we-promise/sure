@@ -2204,6 +2204,65 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     end
   end
 
+  test "the parts of a split receipt are pending while the claim is, and count once booked under the same id" do
+    receipt = create_receipt_entry(date: Date.current - 3.days, amount: 61.37)
+    parts = receipt.split!([ { name: "Food", amount: 41.37, category_id: nil }, { name: "Home", amount: 20, category_id: nil } ])
+
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_same_id", amount: 61.37, currency: "USD", date: Date.current - 2.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+
+    assert parts.all? { _1.transaction.reload.pending? }
+    assert_empty Transaction.excluding_pending.where(id: parts.map(&:entryable_id))
+
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_same_id", amount: 61.37, currency: "USD", date: Date.current,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+    )
+
+    assert parts.none? { _1.transaction.reload.pending? }
+    assert_equal 2, Transaction.excluding_pending.where(id: parts.map(&:entryable_id)).count
+  end
+
+  test "the parts of a split receipt count once its pending claim is booked under a new id" do
+    receipt = create_receipt_entry(date: Date.current - 3.days, amount: 61.37)
+    parts = receipt.split!([ { name: "Food", amount: 41.37, category_id: nil }, { name: "Home", amount: 20, category_id: nil } ])
+
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_pending", amount: 61.37, currency: "USD", date: Date.current - 2.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+    assert parts.all? { _1.transaction.reload.pending? }
+
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_booked", amount: 61.37, currency: "USD", date: Date.current,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+    )
+
+    assert parts.none? { _1.transaction.reload.pending? }
+    assert parts.none? { _1.reload.excluded? }
+  end
+
+  test "parts the stale-pending cleanup excluded count again once their receipt's claim is booked" do
+    receipt = create_receipt_entry(date: Date.current - 12.days, amount: 61.37)
+    parts = receipt.split!([ { name: "Food", amount: 41.37, category_id: nil }, { name: "Home", amount: 20, category_id: nil } ])
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_stale", amount: 61.37, currency: "USD", date: Date.current - 10.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+    )
+    Entry.auto_exclude_stale_pending(account: @account, mark: true)
+    assert parts.all? { _1.reload.excluded? }
+
+    @adapter.import_transaction(
+      external_id: "simplefin_parts_stale_booked", amount: 61.37, currency: "USD", date: Date.current - 5.days,
+      name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => false } }
+    )
+
+    assert parts.none? { _1.reload.excluded? }
+    assert parts.none? { _1.transaction.reload.pending? }
+  end
+
   # ============================================================================
   # Pending→Posted Transaction Reconciliation Tests
   # ============================================================================

@@ -91,6 +91,7 @@ class Account::ProviderImportAdapter
           if clears_pending && !incoming_pending && entry.entryable.is_a?(Transaction)
             if entry.transaction.pending?
               entry.transaction.update!(extra: clear_pending_flags_from_extra(entry.transaction.extra))
+              mirror_pending_to_split_parts(entry)
             end
           end
           # Refresh the provider's own namespaces on a protected entry. Without this
@@ -226,6 +227,7 @@ class Account::ProviderImportAdapter
 
       # Track if this is a new posted transaction (for fuzzy suggestion after save)
       is_new_posted = entry.new_record? && !incoming_pending
+      stored_as_pending = entry.persisted? && Transaction.pending_extra?(entry.transaction.attribute_in_database("extra"))
 
       # Preserve the original pending date across all syncs:
       # - First claim: pending_entry_date is captured from the pending match above
@@ -329,6 +331,7 @@ class Account::ProviderImportAdapter
 
       entry.save!
       entry.transaction.save! if entry.transaction.changed?
+      mirror_pending_to_split_parts(entry) if stored_as_pending != entry.transaction.pending?
 
       # Auto-resolve any open Goal pledges on this account whose tolerance
       # window matches the posted transaction. Idempotent via the partial-unique
@@ -1421,6 +1424,30 @@ class Account::ProviderImportAdapter
       end
 
       owned
+    end
+
+    # A split's parts are the parent's money, and reports read each transaction's own pending
+    # flag, so the parts take the parent's provider pending flags whenever those change. A part
+    # the stale-pending cleanup excluded counts again once its parent is booked, as an
+    # automatically excluded pending entry does when its booking arrives.
+    #
+    # @param entry [Entry] the entry whose pending flags just changed
+    # @return [void]
+    def mirror_pending_to_split_parts(entry)
+      parent_extra = entry.transaction.extra || {}
+      parent_pending = entry.transaction.pending?
+
+      entry.child_entries.where(entryable_type: "Transaction").includes(:entryable).find_each do |part|
+        part_extra = clear_pending_flags_from_extra(part.transaction.extra)
+        Transaction::PENDING_PROVIDERS.each do |provider|
+          next unless parent_extra[provider].is_a?(Hash) && parent_extra[provider].key?("pending")
+
+          namespace = part_extra[provider].is_a?(Hash) ? part_extra[provider] : {}
+          part_extra[provider] = namespace.merge("pending" => parent_extra[provider]["pending"])
+        end
+        part.transaction.update!(extra: part_extra) if part_extra != (part.transaction.extra || {})
+        part.update!(excluded: false) if !parent_pending && part.auto_excluded_pending? # also drops the mark
+      end
     end
 
     # Removes the pending flag every provider writes under its own namespace,
