@@ -52,6 +52,7 @@ zh-CN:
       currency_must_be_an_iso_4217_code: "币种须为 ISO 4217 代码。"
       date_appears_more_than_once_in_this_batch: "同一日期重复出现。"
       every_row_in_one_request_must_use_the_same_currency: "所有行必须使用同一币种。"
+      no_trade_or_holding_of_this_security_records_a_currency_so_none_can_be_chosen_for_its_prices: "该标的没有记录币种的交易或持仓，无法为其价格确定币种。"
     errors:
       security_collision: 无法重新映射：您已在 %{date} 拥有 %{ticker} 的持仓。
     cost_basis_sources:

@@ -52,6 +52,7 @@ en:
       currency_must_be_an_iso_4217_code: "Currency must be an ISO 4217 code."
       date_appears_more_than_once_in_this_batch: "The same date appears more than once."
       every_row_in_one_request_must_use_the_same_currency: "Every row must use the same currency."
+      no_trade_or_holding_of_this_security_records_a_currency_so_none_can_be_chosen_for_its_prices: "No trade or holding records a currency for this security, so a currency cannot be chosen for its prices."
     errors:
       security_collision: "Cannot remap: you already have a holding for %{ticker} on %{date}."
     cost_basis_sources:

@@ -572,36 +572,6 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 10_000 - 2 * 200, account.cash_balance
   end
 
-  private
-    def assert_turbo_stream_redirect_to(url)
-      assert_response :success
-      assert_equal "text/vnd.turbo-stream.html", response.media_type
-      assert_includes response.body, %(action="redirect")
-      assert_includes response.body, %(target="#{ERB::Util.html_escape(url)}")
-    end
-
-    # A linked account whose provider sends no holdings, holding 2 shares
-    # bought five days ago at 200.
-    def linked_account_with_trade(family)
-      account = family.accounts.create!(
-        name: "Linked brokerage", balance: 10_000, cash_balance: 10_000, currency: "USD", accountable: Investment.new
-      )
-      item = family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
-      account.account_providers.create!(provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
-      security = Security.create!(ticker: "TRDX", name: "Traded")
-      (5.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
-      account.entries.create!(
-        name: "Buy", date: 5.days.ago.to_date, amount: 400, currency: "USD",
-        entryable: Trade.new(qty: 2, price: 200, security: security, currency: "USD", investment_activity_label: "Buy")
-      )
-      account.entries.create!(
-        name: "Balance", date: 1.day.ago.to_date, amount: 10_000, currency: "USD",
-        entryable: Valuation.new(kind: "current_anchor")
-      )
-      account.auto_share_with_family!
-      [ account, security ]
-    end
-
   test "manual prices are offered for an offline security with a trade in a self-hosted instance" do
     security = offline_security_held_by(accounts(:investment))
     holding = Holding.find_by!(security: security)
@@ -672,6 +642,19 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to account_path(account, tab: "holdings")
     assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+  end
+
+  test "managed mode cannot import manual prices by direct POST" do
+    security = offline_security_held_by(accounts(:investment))
+
+    Rails.configuration.stubs(:app_mode).returns("managed".inquiry)
+    post import_manual_prices_holding_path(Holding.find_by!(security: security)), params: {
+      prices_text: "#{2.days.ago.to_date.iso8601}, 21.5"
+    }
+
+    assert_redirected_to account_path(accounts(:investment), tab: "holdings")
+    assert_equal I18n.t("holdings.manual_prices.unavailable"), flash[:alert]
+    assert_empty security.prices
   end
 
   test "imports closes and syncs the account" do
@@ -789,6 +772,40 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='currency'][value='EUR']", count: 1
   end
 
+  test "currency choices are limited to accounts the importer will accept" do
+    family = accounts(:investment).family
+    security = Security.create!(ticker: "MYFUND#{SecureRandom.hex(3).upcase}", name: "My Fund", offline: true)
+
+    # A linked account's provider-sourced holding survives a sync without a
+    # trade, so it is eligible. With no trades or prices, USD comes from the
+    # holdings fallback that this test is meant to exercise.
+    linked = family.accounts.create!(
+      name: "Linked", balance: 10_000, cash_balance: 10_000, currency: "USD", accountable: Investment.new
+    )
+    item = family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+    linked.account_providers.create!(provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+    linked.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 5, price: 20,
+                            amount: 100, currency: "USD")
+    linked.auto_share_with_family!
+
+    # A holding with no trade behind it in a second unlinked account: a
+    # forward sync would purge it, so the importer rejects its currency.
+    other = family.accounts.create!(
+      name: "Second #{SecureRandom.hex(3)}", balance: 100, cash_balance: 100, currency: "EUR",
+      accountable: Investment.new
+    )
+    other.holdings.create!(security: security, date: 3.days.ago.to_date, qty: 5, price: 20,
+                           amount: 100, currency: "EUR")
+
+    with_self_hosting do
+      get manual_prices_holding_path(linked.holdings.find_by!(security: security))
+    end
+
+    assert_response :success
+    assert_select "input[name='currency'][value='USD']", count: 1
+    assert_select "select[name='currency']", count: 0
+  end
+
   test "resyncs every writable account holding the security" do
     security = offline_security_held_by(accounts(:investment))
     second = accounts(:investment).dup
@@ -812,6 +829,35 @@ class HoldingsControllerTest < ActionDispatch::IntegrationTest
   end
 
   private
+    def assert_turbo_stream_redirect_to(url)
+      assert_response :success
+      assert_equal "text/vnd.turbo-stream.html", response.media_type
+      assert_includes response.body, %(action="redirect")
+      assert_includes response.body, %(target="#{ERB::Util.html_escape(url)}")
+    end
+
+    # A linked account whose provider sends no holdings, holding 2 shares
+    # bought five days ago at 200.
+    def linked_account_with_trade(family)
+      account = family.accounts.create!(
+        name: "Linked brokerage", balance: 10_000, cash_balance: 10_000, currency: "USD", accountable: Investment.new
+      )
+      item = family.coinstats_items.create!(name: "CoinStats", api_key: "test-key")
+      account.account_providers.create!(provider: item.coinstats_accounts.create!(name: "Provider", currency: "USD"))
+      security = Security.create!(ticker: "TRDX", name: "Traded")
+      (5.days.ago.to_date..Date.current).each { |date| Security::Price.create!(security: security, date: date, price: 200) }
+      account.entries.create!(
+        name: "Buy", date: 5.days.ago.to_date, amount: 400, currency: "USD",
+        entryable: Trade.new(qty: 2, price: 200, security: security, currency: "USD", investment_activity_label: "Buy")
+      )
+      account.entries.create!(
+        name: "Balance", date: 1.day.ago.to_date, amount: 10_000, currency: "USD",
+        entryable: Valuation.new(kind: "current_anchor")
+      )
+      account.auto_share_with_family!
+      [ account, security ]
+    end
+
     def offline_security_held_by(account)
       security = Security.create!(ticker: "MYFUND#{SecureRandom.hex(3).upcase}", name: "My Fund", offline: true)
       account.entries.create!(
