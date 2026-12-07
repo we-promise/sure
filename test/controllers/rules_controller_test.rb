@@ -649,7 +649,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     get confirm_rule_url(rule)
 
     assert_response :success
-    assert_match "AI will not run for", response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
@@ -660,7 +660,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     get confirm_all_rules_url
 
     assert_response :success
-    assert_match "AI will not run for", response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_no_match I18n.t("rules.apply_all.ai_cost_title"), response.body
   end
 
@@ -674,7 +674,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
 
     get confirm_rule_url(rule)
 
-    assert_match "AI will not run for", response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
@@ -686,11 +686,11 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
 
     get confirm_rule_url(rule)
     assert_response :success
-    assert_match "AI will not run for: Categories", response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
 
     get confirm_all_rules_url
     assert_response :success
-    assert_match "AI will not run for: Categories", response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
   end
 
   test "confirm names only the AI feature that will not run" do
@@ -702,9 +702,8 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     get confirm_rule_url(rule)
 
     assert_response :success
-    assert_match "AI will not run for: Categories", response.body
-    assert_no_match "Merchants will not", response.body
-    assert_no_match "AI will not run for: Categories and Merchants", response.body
+    assert_match I18n.t("rules.ai_unavailable.title", features: "Categories"), response.body
+    assert_no_match "Merchants is unavailable", response.body
   end
 
   test "confirm loads the action types of the rules above in one query" do
@@ -736,7 +735,7 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
 
     get confirm_rule_url(rule)
 
-    assert_no_match "AI will not run for", response.body
+    assert_no_match I18n.t("rules.ai_unavailable.title", features: "").strip, response.body
     assert_match I18n.t("rules.confirm.ai_cost_title"), response.body
   end
 
