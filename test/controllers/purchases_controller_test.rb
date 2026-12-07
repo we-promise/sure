@@ -191,7 +191,7 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     get purchase_url(@matched)
 
     assert_select "[data-testid=purchase-receipt]" do
-      assert_select "img[src*='receipt.jpg']"
+      assert_select "img.privacy-sensitive[src*='receipt.jpg']"
       assert_select "a[href*='invoice.pdf']", text: /invoice\.pdf/
     end
   end

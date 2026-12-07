@@ -8,7 +8,7 @@
         <%= link_to url, target: "_blank", rel: "noopener", class: "block rounded-lg focus-ring",
                          "aria-label": t("purchases.receipt.open", name: file.filename) do %>
           <%= image_tag url, alt: "", loading: "lazy",
-                class: "h-40 w-auto max-w-full rounded-lg border border-secondary bg-container-inset object-cover" %>
+                class: "privacy-sensitive h-40 w-auto max-w-full rounded-lg border border-secondary bg-container-inset object-cover" %>
         <% end %>
       <% else %>
         <%= link_to url, target: "_blank", rel: "noopener",
