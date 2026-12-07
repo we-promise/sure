@@ -244,6 +244,14 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     assert_raises(Provider::Coverflex::TransientError) { provider.get_pockets }
   end
 
+  test "normalizes unreachable network and broken pipe errors as transient failures" do
+    provider = Provider::Coverflex.new(session_blob: { token: "access" }.to_json)
+    [ Errno::EHOSTUNREACH, Errno::ENETUNREACH, Errno::EPIPE ].each do |error|
+      Net::HTTP.expects(:start).raises(error)
+      assert_raises(Provider::Coverflex::TransientError) { provider.get_pockets }
+    end
+  end
+
   test "history requests support the same movement date filter" do
     provider = StubProvider.new([ Response.new("200", { movements: { list: [] } }.to_json) ], session_blob: { token: "access", history_token: "sca" }.to_json)
 

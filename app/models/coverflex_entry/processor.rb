@@ -21,9 +21,16 @@ class CoverflexEntry::Processor
   end
 
   def process
-    return if account.blank? || external_id.blank?
-    return remove_cancelled_entry if cancelled?
-    return if !settled? || amount.nil? || date.nil?
+    return if account.blank?
+    if cancelled?
+      raise Provider::Coverflex::MalformedResponseError, "Coverflex cancelled movement did not contain an ID" if external_id.blank?
+
+      return remove_cancelled_entry
+    end
+    return unless settled?
+    if external_id.blank? || amount.nil? || date.nil?
+      raise Provider::Coverflex::MalformedResponseError, "Coverflex settled movement was malformed"
+    end
 
     import_adapter.import_transaction(
       external_id: external_id,
@@ -82,11 +89,15 @@ class CoverflexEntry::Processor
     def amount
       return @amount if defined?(@amount)
 
-      raw_amount = data.dig(:amount, :amount)
-      debit = ActiveModel::Type::Boolean.new.cast(data[:is_debit])
-      return @amount = nil if raw_amount.nil? || data[:is_debit].nil?
+      raw_amount = data[:amount].is_a?(Hash) ? data[:amount][:amount] : nil
+      raw_debit = data[:is_debit]
+      return @amount = nil unless [ true, false, 1, 0, "true", "false", "1", "0" ].include?(raw_debit)
+      return @amount = nil if raw_amount.nil?
 
       value = BigDecimal(raw_amount.to_s).abs / 100
+      return @amount = nil unless value.finite?
+
+      debit = ActiveModel::Type::Boolean.new.cast(raw_debit)
       @amount = debit ? value : -value
     rescue ArgumentError
       @amount = nil
