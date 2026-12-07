@@ -82,7 +82,7 @@ These facts were checked on the #5896 tip `fa1e34290` with RubyLLM 2.2.3, the la
 
 ### Related work
 - **#5784 (4c)**, **#5896 (capsule-only)**, **#6086 (`DocumentFile`)** and **#6087 (the shared document reading)** sit below PR 6 in the stack.
-- **#5711 (dgilperez):** Retry after a failed reply that ran tools. Port its 8 tests, not its code. Tell the author once.
+- **#5711 (dgilperez):** Retry after a failed reply that ran tools. Port the cases that still apply to the new driver (about a dozen of its 29 tests), not its code. Tell the author once.
 - **#5948 (mrkaye97):** the chat Stop button. A follow-up was promised in a review comment there (2026-12-01). If it merges into `main` first, 6b replaces its stop with `chat.cancel` and keeps its tests; otherwise 6b supersedes it, with one comment.
 - **#5708 (dgilperez, stacked on #5734):** `annotate :read_only/:additive/:destructive`. 6c needs it, which is why 6c is last.
 - **#3783:** per-user notes go into the prompt locals.
@@ -415,7 +415,7 @@ Each PR follows the stack's rules:
 - `DELETE chats/:id/response` calls `chat.cancel`: the text so far stays, shown as Stopped, and a running tool finishes. Queued messages are withdrawn too, and their text goes back into the composer.
 - Steering, with the queued bubble and `queued_messages#destroy`.
 - The API retry is fixed and returns the new reply.
-- #5711's eight tests are ported, plus #5948's if it has merged.
+- #5711's cases that still apply are ported (the Retry and new-message cases after a failed tool turn, several rounds, a broken stream, a second retry, and the trimmed window); its migration, formatter, Responses-chain and watchdog tests went with the code they covered. #5948's too, if it has merged.
 - en and de strings.
 
 **6d. The external assistant and chat's entry points** (`feat/ai-chat-external`; about 1,500 added).
