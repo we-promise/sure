@@ -29,11 +29,13 @@ class Purchase::Validator
 
     def date_problem
       date = extraction.order_date
+      # The order's date is the shop's local one: compare it with the family's today, not UTC's.
+      today = Time.current.in_time_zone(family.resolved_time_zone).to_date
       if date.nil?
         { "reason" => "missing_date" }
-      elsif date > Date.current
+      elsif date > today
         { "reason" => "future_date", "date" => date.iso8601 }
-      elsif date < Date.current - 1.year
+      elsif date < today - 1.year
         { "reason" => "too_old", "date" => date.iso8601 }
       end
     end

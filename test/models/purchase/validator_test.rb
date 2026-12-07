@@ -49,6 +49,15 @@ class Purchase::ValidatorTest < ActiveSupport::TestCase
     assert_includes reasons(order_date: Date.current - 1.year - 1.day), "too_old"
   end
 
+  test "an order placed today in the family's time zone isn't in the future while UTC is still on yesterday" do
+    @family.update!(timezone: "Asia/Tokyo")
+
+    travel_to Time.utc(2026, 11, 20, 23, 30) do
+      assert_not_includes reasons(order_date: Date.new(2026, 11, 21)), "future_date"
+      assert_includes reasons(order_date: Date.new(2026, 11, 22)), "future_date"
+    end
+  end
+
   test "unknown currency" do
     assert_includes reasons(currency: "XYZ"), "unknown_currency"
     assert_includes reasons(currency: nil), "unknown_currency"
