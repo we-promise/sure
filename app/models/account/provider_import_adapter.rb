@@ -1392,7 +1392,7 @@ class Account::ProviderImportAdapter
         reason = "refund_sign"
       elsif transaction.purchase_refunds.exists?
         incoming = begin amount.to_d rescue nil end
-        if incoming && (incoming <= 0 || Transaction.linked_refund_total(transaction) > incoming + BigDecimal("0.0001"))
+        if incoming && (incoming <= 0 || Transaction.linked_refund_total(transaction) > incoming)
           reason = "purchase_below_refunds"
         end
       end

@@ -25,6 +25,21 @@ class IncomeStatement::SankeyTest < ActiveSupport::TestCase
     assert_balanced(result)
   end
 
+  test "refunds neither add income nor inflate existing income in refund-only or mixed categories" do
+    # refund-only category
+    refund_only = @family.categories.create!(name: "RefundOnly", color: "#123456")
+    create_transaction(account: @account, amount: -80, category: refund_only, kind: "refund", date: @month)
+
+    # mixed: ordinary income + refund in a category with no purchase in period
+    mixed = @family.categories.create!(name: "Mixed", color: "#123456")
+    create_transaction(account: @account, amount: -100, category: mixed, date: @month)
+    create_transaction(account: @account, amount: -50, category: mixed, kind: "refund", date: @month + 1.day)
+
+    result = graph
+    assert_equal "100.0", result[:income]
+    assert_equal "0.0", result[:spending]
+  end
+
   test "zero net parent retains both directions and same-category refunds net once" do
     transaction(150, @parent)
     transaction(-50, @parent)

@@ -16,6 +16,7 @@ en:
     saved: Refund saved
     cleared: Refund classification removed
     mark: Mark as refund
+    link_on_purchase: Link refund
     edit: Link or change purchase
     clear: Remove refund classification
     category_credit: "%{category} refunds"

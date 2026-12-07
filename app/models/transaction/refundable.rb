@@ -124,7 +124,7 @@ module Transaction::Refundable
         total = self.class.linked_refund_total(purchase, exclude_transaction_id: id) +
           self.class.refund_amount_in(purchase.entry.currency, self)
         purchase_amount = purchase.entry.amount.to_d
-        errors.add(:base, :refund_exceeds_purchase) if total > purchase_amount + BigDecimal("0.0001")
+        errors.add(:base, :refund_exceeds_purchase) if total > purchase_amount
       elsif !refund? && purchase_refunds.exists?
         # The purchase amount itself changed; existing linked refunds must
         # still fit under it.
@@ -132,7 +132,7 @@ module Transaction::Refundable
 
         total = self.class.linked_refund_total(self)
         purchase_amount = entry.amount.to_d
-        errors.add(:base, :refund_exceeds_purchase) if total > purchase_amount + BigDecimal("0.0001")
+        errors.add(:base, :refund_exceeds_purchase) if total > purchase_amount
       end
     end
 

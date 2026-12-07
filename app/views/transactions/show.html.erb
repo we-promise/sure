@@ -201,6 +201,11 @@
     <p class="text-sm text-secondary"><%= t("refunds.pending_note") %></p>
   <% end %>
 <% end %>
+<% if preview_features_enabled? && can_edit_entry? && @entry.transaction.refundable_purchase? %>
+  <% dialog.with_section(title: t("refunds.title")) do %>
+    <%= render DS::Link.new(text: t("refunds.link_on_purchase"), href: new_transaction_refund_path(@entry), frame: :modal, icon: "undo-2") %>
+  <% end %>
+<% end %>
 <% if preview_features_enabled? && can_edit_entry? && (@entry.transaction.refund? || @entry.transaction.refundable?) %>
       <% dialog.with_section(title: t(@entry.transaction.refund? ? "refunds.manage" : "refunds.title")) do %>
         <div class="space-y-3">

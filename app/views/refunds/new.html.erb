@@ -2,7 +2,6 @@
   <% dialog.with_header(title: t("refunds.title")) %>
   <% dialog.with_body do %>
     <div class="space-y-4">
-      <p class="text-sm text-secondary"><%= t("refunds.description") %></p>
       <%= styled_form_with url: new_transaction_refund_path(@entry), method: :get, class: "space-y-2" do |f| %>
         <%= f.text_field :search, label: t("refunds.search"), value: @search %>
       <% end %>

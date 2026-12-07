@@ -16,16 +16,17 @@ class IncomeStatement::CategoryNetting
   def groups
     expense = @statement.expense_totals(period: @period).category_totals.index_by { |ct| self.class.key(ct.category) }
     income = @statement.income_totals(period: @period).category_totals.index_by { |ct| self.class.key(ct.category) }
-    entries = (expense.keys | income.keys).sort.map do |key|
-      category = (expense[key] || income[key]).category
+    refunds = @statement.refund_totals(period: @period).category_totals.index_by { |ct| self.class.key(ct.category) }
+    entries = (expense.keys | income.keys | refunds.keys).sort.map do |key|
+      category = (expense[key] || income[key] || refunds[key]).category
       income_total = (income[key]&.total || 0).to_d
       expense_total = (expense[key]&.total || 0).to_d
       {
         category: category,
         net: expense_total - income_total,
         income_total: income_total,
-        # Negative net purely from a purchase refund is not income.
-        refund_only: income_total.zero? && expense_total.negative?
+        # Refunds reduce spending; they don't add income.
+        refund_total: (refunds[key]&.total || 0).to_d
       }
     end
     children = entries.select { |entry| entry[:category].subcategory? }.group_by { |entry| entry[:category].parent_id }
@@ -36,7 +37,7 @@ class IncomeStatement::CategoryNetting
         direct: root[:net] - subs.sum { |sub| sub[:net] },
         children: subs,
         income_total: root[:income_total],
-        refund_only: root[:refund_only] && subs.none? { |sub| sub[:income_total].positive? }
+        refund_total: root[:refund_total]
       }
     end
   end
@@ -53,11 +54,15 @@ class IncomeStatement::CategoryNetting
     end
 
     def side_total(group, side)
-      root_amount = side == :income && group[:refund_only] ? 0 : side_amount(group[:direct], side)
-      child_amount = group[:children].sum do |child|
-        side == :income && child[:refund_only] ? 0 : side_amount(child[:net], side)
+      if side == :income
+        root_amount = [ side_amount(group[:direct], side) - group.fetch(:refund_total, 0), 0 ].max
+        child_amount = group[:children].sum do |child|
+          [ side_amount(child[:net], side) - child.fetch(:refund_total, 0), 0 ].max
+        end
+        root_amount + child_amount
+      else
+        side_amount(group[:direct], side) + group[:children].sum { |child| side_amount(child[:net], side) }
       end
-      root_amount + child_amount
     end
   end
 end

@@ -2814,4 +2814,20 @@ end
       assert_nil refund.transaction.reload.refund_of_id
       member_key.destroy!
     end
+
+    test "lowering a purchase below linked refunds is rejected" do
+      purchase = create_transaction(account: @account, amount: 240, name: "Purchase")
+      refund = create_transaction(account: @account, amount: -150, name: "Refund")
+      refund.transaction.mark_as_refund!(purchase: purchase.transaction)
+
+      patch api_v1_transaction_url(purchase.entryable_id),
+        params: { transaction: { amount: "100", nature: "expense" } },
+        headers: api_headers(@api_key), as: :json
+
+      assert_response :unprocessable_entity
+      assert_equal 240, purchase.reload.amount
+      body = response.parsed_body
+      assert_equal "validation_failed", body["error"]
+      assert (body["errors"].is_a?(Array) ? body["errors"].join(" ") : body.to_s).match?(/refund/i)
+    end
 end

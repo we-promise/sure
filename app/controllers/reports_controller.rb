@@ -662,10 +662,11 @@ class ReportsController < ApplicationController
         .joins(entry: :account)
         .where(accounts: { family_id: Current.family.id, status: [ "draft", "active" ] })
         .merge(Account.included_in_reports)
-        .where(entries: { entryable_type: "Transaction", excluded: false, date: @period.date_range })
+        .where(entries: { entryable_type: "Transaction", excluded: false })
         .merge(Entry.excluding_scheduled)
         .where.not(kind: excluded_kinds)
-        .includes(entry: :account, category: :parent)
+        .where(refund_aware_period_scope_sql, period_scope_params)
+        .includes(entry: :account, category: :parent, refund_of: :category)
       transactions = exclude_tax_advantaged_accounts(transactions)
 
       apply_transaction_filters(transactions)
@@ -808,7 +809,9 @@ class ReportsController < ApplicationController
 
       # Process transactions
       transactions.each do |transaction|
-        process_entry.call(transaction.category, transaction.entry, false)
+        purchase = transaction.refund? ? transaction.refund_of : nil
+        reported_category = purchase&.category || transaction.category
+        process_entry.call(reported_category, transaction.entry, false)
       end
 
       # Process trades
@@ -1106,6 +1109,14 @@ class ReportsController < ApplicationController
         liability_groups: liability_groups,
         breakdown_series: breakdown_series
       }
+    end
+
+    def refund_aware_period_scope_sql
+      "(transactions.kind != 'refund' AND entries.date BETWEEN :start_date AND :end_date) OR (transactions.kind = 'refund' AND transactions.refund_of_id IS NOT NULL AND EXISTS (SELECT 1 FROM transactions purchase_transactions JOIN entries purchase_entries ON purchase_entries.entryable_id = purchase_transactions.id AND purchase_entries.entryable_type = 'Transaction' WHERE purchase_transactions.id = transactions.refund_of_id AND purchase_entries.date BETWEEN :start_date AND :end_date)) OR (transactions.kind = 'refund' AND transactions.refund_of_id IS NULL AND entries.date BETWEEN :start_date AND :end_date)".squish
+    end
+
+    def period_scope_params
+      { start_date: @period.start_date, end_date: @period.end_date }
     end
 
     def apply_transaction_filters(scope)

@@ -185,9 +185,62 @@ class Transaction::RefundableTest < ActiveSupport::TestCase
     assert @credit.transaction.reload.standard?
   end
 
+  test "caps total linked refunds at purchase amount" do
+    # concern scenario: 300 refund against 240 purchase
+    @purchase.update!(amount: 240)
+    @credit.update!(amount: -300)
+    assert_raises(ActiveRecord::RecordInvalid) { @credit.transaction.mark_as_refund!(purchase: @purchase.transaction) }
+
+    @credit.reload.update!(amount: -150)
+    @credit.transaction.mark_as_refund!(purchase: @purchase.transaction)
+
+    second = create_transaction(amount: -150)
+    assert_raises(ActiveRecord::RecordInvalid) { second.transaction.mark_as_refund!(purchase: @purchase.transaction) }
+  end
+
+  test "rechecks purchase amount and refund amount when either side is edited" do
+    @purchase.update!(amount: 240)
+    @credit.update!(amount: -150)
+    @credit.transaction.mark_as_refund!(purchase: @purchase.transaction)
+
+    assert_raises(ActiveRecord::RecordInvalid) { @purchase.update!(amount: 100) }
+    assert_equal 240, @purchase.reload.amount
+
+    assert_raises(ActiveRecord::RecordInvalid) { @credit.update!(amount: -300) }
+    assert_equal(-150, @credit.reload.amount)
+
+    # equality at the cap is allowed
+    @purchase.update!(amount: 150)
+    assert_equal 150, @purchase.reload.amount
+  end
+
   test "manual refund classification is protected from provider enrichment" do
     @credit.transaction.mark_as_refund!(purchase: @purchase.transaction)
     @credit.transaction.enrich_attribute(:kind, "standard", source: "plaid")
     assert @credit.transaction.reload.refund?
+  end
+
+  test "rejects refunds dated before their purchase on create and date edits both directions" do
+    purchase = create_transaction(amount: 1000, date: Date.current, name: "Purchase")
+    original_purchase_date = purchase.date
+    refund = create_transaction(amount: -500, date: Date.current, name: "Refund")
+
+    # create linked while refund predates purchase
+    refund.update!(date: purchase.date - 1.day)  # unlinked date edit ok
+    assert_raises(ActiveRecord::RecordInvalid) { refund.transaction.mark_as_refund!(purchase: purchase.transaction) }
+
+    refund.reload.update!(date: purchase.date + 1.day)
+    refund.transaction.mark_as_refund!(purchase: purchase.transaction)
+
+    # refund date edited backwards
+    assert_raises(ActiveRecord::RecordInvalid) { refund.update!(date: purchase.date - 1.day) }
+    assert_equal purchase.date + 1.day, refund.reload.date
+
+    # purchase date edited past refund
+    assert_raises(ActiveRecord::RecordInvalid) { purchase.update!(date: refund.date + 1.day) }
+    assert_equal original_purchase_date, purchase.reload.date
+
+    # purchase date earlier than purchase original but still <= refunds ok
+    purchase.update!(date: refund.date - 1.day)
   end
 end

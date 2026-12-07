@@ -1215,10 +1215,10 @@ class Entry < ApplicationRecord
 
         total = Transaction.linked_refund_total(purchase, exclude_transaction_id: record.id) + refund_amount_in(purchase.entry.currency)
         purchase_amount = purchase.entry.amount.to_d
-        errors.add(:amount, :refund_exceeds_purchase) if total > purchase_amount + BigDecimal("0.0001")
+        errors.add(:amount, :refund_exceeds_purchase) if total > purchase_amount
       elsif record.purchase_refunds.exists?
         total = Transaction.linked_refund_total(record)
-        errors.add(:amount, :refund_exceeds_purchase) if total > amount.to_d + BigDecimal("0.0001")
+        errors.add(:amount, :refund_exceeds_purchase) if total > amount.to_d
       end
     end
 

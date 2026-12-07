@@ -420,6 +420,48 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
     assert_equal purchase.transaction.category, refund.transaction.category
   end
 
+  test "lowering a purchase below linked refunds is rejected with visible validation" do
+    purchase = create_transaction(amount: 240, name: "Purchase")
+    refund = create_transaction(amount: -150, name: "Refund")
+    refund.transaction.mark_as_refund!(purchase: purchase.transaction)
+
+    patch transaction_path(purchase), params: { entry: { name: purchase.name, amount: "100", nature: "outflow" } }
+
+    assert_response :unprocessable_entity
+    assert_equal 240, purchase.reload.amount
+  end
+
+  test "refund created from the new-transaction form locks saved category and merchant" do
+    @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
+    merchant = @user.family.merchants.create!(name: "Store", type: "FamilyMerchant")
+    purchase = create_transaction(amount: 1000, category: categories(:one))
+
+    post transactions_url, params: {
+      entry: {
+        account_id: @entry.account_id,
+        name: "Returned order",
+        date: Date.current,
+        currency: "USD",
+        amount: 800,
+        nature: "inflow",
+        entryable_type: "Transaction",
+        refund: "1",
+        refund_of_entry_id: purchase.id,
+        entryable_attributes: { category_id: categories(:food_and_drink).id, merchant_id: merchant.id }
+      }
+    }
+
+    refund = Entry.find_by!(name: "Returned order")
+    transaction = refund.transaction
+
+    assert transaction.refund?
+    assert transaction.locked?(:category_id), transaction.locked_attributes.inspect
+    assert transaction.locked?(:merchant_id), transaction.locked_attributes.inspect
+    assert_equal purchase.transaction.category, transaction.category
+    assert_equal merchant, transaction.merchant
+    # match lock ordering vs plain income
+  end
+
   test "creates an unlinked refund when no purchase is selected" do
     @user.update!(preferences: (@user.preferences || {}).merge("preview_features_enabled" => true))
 
