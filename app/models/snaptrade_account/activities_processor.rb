@@ -112,7 +112,7 @@ class SnaptradeAccount::ActivitiesProcessor
   end
 
   def process
-    activities_data = dedupe_card_activities(@snaptrade_account.raw_activities_payload)
+    activities_data, split_fill_copies = dedupe_split_fills(dedupe_card_activities(@snaptrade_account.raw_activities_payload))
     return { trades: 0, transactions: 0, failed: 0 } if activities_data.blank?
 
     Rails.logger.info "SnaptradeAccount::ActivitiesProcessor - Processing #{activities_data.size} activities"
@@ -143,6 +143,7 @@ class SnaptradeAccount::ActivitiesProcessor
         }
       )
     end
+    remove_split_fill_copies(split_fill_copies)
 
     { trades: @trades_count, transactions: @transactions_count, failed: @failed_count }
   end
@@ -708,6 +709,83 @@ class SnaptradeAccount::ActivitiesProcessor
       return activities if drop_ids.empty?
 
       activities.reject { |activity| activity.is_a?(Hash) && drop_ids.include?(activity.with_indifferent_access[:id].to_s) }
+    end
+
+    # A partly filled order can arrive as one row per fill, each repeating the
+    # whole order's units and amount, once in full and once rounded or
+    # truncated. Imported as given, the account holds the order twice. Rows
+    # are one order only when type, symbol, trade time, price and amount all
+    # match and the shorter units are the full units cut to their precision;
+    # identical units are left alone, since two equal orders can share all of
+    # these. The full-precision row is imported, unless the user protected a
+    # stored copy, which is then kept instead. Returns the rows to import and
+    # which stored copy each dropped row should give way to.
+    def dedupe_split_fills(activities)
+      return [ activities, {} ] if activities.blank? || account.nil?
+
+      rows = activities.grep(Hash).map(&:with_indifferent_access).select do |row|
+        %w[BUY SELL].include?(row[:type].to_s.upcase) && row[:id].present? && split_fill_time(row) &&
+          units(row)&.nonzero? && cash_amount(row).present?
+      end
+      return [ activities, {} ] if rows.size < 2
+
+      stored = account.entries.trades.where(external_id: rows.map { |row| row[:id].to_s }, source: "snaptrade").index_by(&:external_id)
+      replaced_by = {}
+
+      rows.group_by { |row| split_fill_key(row) }.each_value do |group|
+        full = group.max_by { |row| [ split_fill_precision(row), row[:id].to_s ] }
+        copies = group.select { |row| split_fill_copy?(row, of: full) }
+        next if copies.empty?
+
+        members = [ full, *copies ]
+        protected_rows = members.select { |row| stored[row[:id].to_s]&.protected_from_sync? }
+        keeper = protected_rows.first || full
+        (members - protected_rows - [ keeper ]).each { |row| replaced_by[row[:id].to_s] = keeper[:id].to_s }
+      end
+      return [ activities, {} ] if replaced_by.empty?
+
+      kept = activities.reject { |activity| activity.is_a?(Hash) && replaced_by.key?(activity.with_indifferent_access[:id].to_s) }
+      [ kept, replaced_by ]
+    end
+
+    # Run after the import, so a stored copy goes only once the row that
+    # replaces it is in the account.
+    def remove_split_fill_copies(replaced_by)
+      return if replaced_by.empty?
+
+      present = account.entries.trades.where(external_id: replaced_by.values, source: "snaptrade").pluck(:external_id).to_set
+      account.entries.trades.where(external_id: replaced_by.keys, source: "snaptrade").find_each do |entry|
+        next if entry.protected_from_sync? || !present.include?(replaced_by[entry.external_id])
+
+        capture_debug_log(
+          level: "info",
+          message: "Removed trade #{entry.external_id}, a repeat of fill #{replaced_by[entry.external_id]} of the same order",
+          metadata: { activity_id: entry.external_id, kept_activity_id: replaced_by[entry.external_id], reason: "split_fill_copy" }
+        )
+        entry.destroy!
+      end
+    end
+
+    def split_fill_key(row)
+      [ row[:type].to_s.upcase, trade_ticker_and_symbol_data(row).first, split_fill_time(row), parse_decimal(row[:price]), cash_amount(row) ]
+    end
+
+    def split_fill_time(row)
+      Time.iso8601(row[:trade_date].to_s)
+    rescue ArgumentError
+      nil
+    end
+
+    def split_fill_precision(row)
+      fraction = units(row).to_s("F").split(".").last
+      fraction == "0" ? 0 : fraction.length
+    end
+
+    def split_fill_copy?(row, of:)
+      return false if row.equal?(of) || units(row) == units(of)
+
+      digits = split_fill_precision(row)
+      [ units(of).round(digits), units(of).truncate(digits) ].include?(units(row))
     end
 
     # Groups of rows that are copies of one charge: a posted purchase with its
