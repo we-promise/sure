@@ -70,6 +70,8 @@ en:
       possible_duplicates: Several bank transactions could be this payment.
       split_after_booking: The bank hasn't booked this payment yet. Split it by category once it's booked.
       vat_total_mismatch: The VAT summary doesn't add up to the total.
+      zero_total: The total read from the receipt is zero.
+      incomplete_reading: Part of the receipt couldn't be read, for example a scanned page.
     receipt:
       title: Receipt
       open: Open %{name}

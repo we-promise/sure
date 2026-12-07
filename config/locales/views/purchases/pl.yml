@@ -78,6 +78,8 @@ pl:
       possible_duplicates: Ta płatność może być jedną z kilku transakcji bankowych.
       split_after_booking: Bank nie zaksięgował jeszcze tej płatności. Podziel ją na kategorie po zaksięgowaniu.
       vat_total_mismatch: Podsumowanie VAT nie sumuje się do kwoty.
+      zero_total: Kwota odczytana z paragonu wynosi zero.
+      incomplete_reading: Nie udało się odczytać części paragonu, na przykład zeskanowanej strony.
     receipt:
       title: Paragon
       open: Otwórz %{name}
