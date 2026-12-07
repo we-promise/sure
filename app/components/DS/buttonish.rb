@@ -8,7 +8,7 @@ class DS::Buttonish < DesignSystemComponent
       icon_classes: "text-inverse"
     },
     secondary: {
-      container_classes: "text-primary bg-gray-200 theme-dark:bg-gray-700 hover:bg-gray-300 active:bg-gray-300 theme-dark:hover:bg-gray-600 theme-dark:active:bg-gray-600 disabled:bg-gray-200 theme-dark:disabled:bg-gray-600",
+      container_classes: "text-primary bg-gray-200 theme-dark:bg-gray-700 hover:button-bg-secondary-strong-hover active:button-bg-secondary-strong-hover disabled:bg-gray-200 theme-dark:disabled:bg-gray-600",
       icon_classes: "text-primary"
     },
     # A tinted call to action for navigation that leaves the app. Backed by the

@@ -29,5 +29,10 @@ class DS::ButtonishTest < ViewComponent::TestCase
         pressed = hover_class.split(":").map { |part| part == "hover" ? "active" : part }.join(":")
         assert_includes classes, pressed
       end
+
+      # Pressed colours come from design tokens, never the raw palette.
+      classes.select { |c| c.split(":").include?("active") }.each do |pressed|
+        refute_match(/-(gray|red|green|blue|yellow|orange|violet|indigo)-\d+\z/, pressed)
+      end
     end
 end
