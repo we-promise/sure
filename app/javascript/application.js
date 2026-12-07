@@ -64,6 +64,11 @@ document.addEventListener("turbo:load", ({ detail: { url } }) => {
   }
 });
 
+// iOS Safari applies :active on touch only when a touch listener sits on the
+// tapped element or an ancestor, so the pressed (active:) styles need one. It
+// is passive and does nothing, so scrolling never waits on it.
+document.addEventListener("touchstart", () => {}, { passive: true });
+
 Turbo.StreamActions.redirect = function () {
   // Use "replace" to avoid adding form submission to browser history
   Turbo.visit(this.target, { action: "replace" });

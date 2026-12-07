@@ -8,7 +8,7 @@ class DS::Link < DS::Buttonish
       # Underline + `text-link` so the link is distinguishable by more
       # than color alone (WCAG 1.4.1). Keyboard focus uses the canonical
       # `.focus-ring` (#2136) so every primitive shares one indicator.
-      container_classes: "text-link underline underline-offset-2 hover:no-underline focus-ring",
+      container_classes: "text-link underline underline-offset-2 hover:no-underline active:no-underline focus-ring",
       icon_classes: "text-secondary"
     }
   ).freeze
