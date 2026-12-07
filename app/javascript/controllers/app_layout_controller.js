@@ -14,7 +14,16 @@ export default class extends Controller {
 
   #closeWatcher = null;
 
+  // Turbo caches the page as it leaves it. Closed first, the sheet doesn't
+  // come back open on Back with no watcher to close it.
+  #closeBeforeCache = () => this.closeMobileSidebar();
+
+  connect() {
+    document.addEventListener("turbo:before-cache", this.#closeBeforeCache);
+  }
+
   disconnect() {
+    document.removeEventListener("turbo:before-cache", this.#closeBeforeCache);
     this.#releaseCloseWatcher();
   }
 

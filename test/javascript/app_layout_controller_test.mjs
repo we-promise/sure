@@ -33,13 +33,21 @@ function controller({ closeWatcher = true } = {}) {
   FakeCloseWatcher.all = [];
   const classes = new Set(["hidden"]);
   const sheet = { classList: { add: (c) => classes.add(c), remove: (c) => classes.delete(c) } };
-  const globals = { Controller: class {}, markLayoutAnimating: () => {} };
+  const listeners = new Map();
+  const document = {
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    removeEventListener: (type, fn) => {
+      if (listeners.get(type) === fn) listeners.delete(type);
+    },
+    dispatch: (type) => listeners.get(type)?.(),
+  };
+  const globals = { Controller: class {}, markLayoutAnimating: () => {}, document };
   if (closeWatcher) globals.CloseWatcher = FakeCloseWatcher;
   const context = vm.createContext(globals);
   vm.runInContext(source, context);
   const instance = new context.AppLayoutController();
   instance.mobileSidebarTarget = sheet;
-  return { instance, hidden: () => classes.has("hidden"), active: () => FakeCloseWatcher.all.filter((w) => w.active) };
+  return { instance, document, hidden: () => classes.has("hidden"), active: () => FakeCloseWatcher.all.filter((w) => w.active) };
 }
 
 test("a close request closes the open accounts sheet", () => {
@@ -104,4 +112,28 @@ test("without CloseWatcher the sheet still opens and closes", () => {
   instance.disconnect();
 
   assert.equal(hidden(), true);
+});
+
+// Turbo caches the page as it leaves it. An account tapped in the sheet would
+// otherwise come back open on Back, with no watcher, so the next Back leaves.
+test("the sheet is closed before Turbo caches the page", () => {
+  const { instance, document, hidden, active } = controller();
+  instance.connect();
+  instance.openMobileSidebar();
+
+  document.dispatch("turbo:before-cache");
+
+  assert.equal(hidden(), true);
+  assert.equal(active().length, 0);
+});
+
+test("a disconnected layout stops closing the sheet on cache", () => {
+  const { instance, document, hidden } = controller();
+  instance.connect();
+  instance.disconnect();
+  instance.openMobileSidebar();
+
+  document.dispatch("turbo:before-cache");
+
+  assert.equal(hidden(), false);
 });
