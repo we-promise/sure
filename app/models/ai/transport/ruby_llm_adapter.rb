@@ -182,15 +182,26 @@ module Ai::Transport::RubyLlmAdapter
       llm.messages.reverse.take_while { _1.role != :user }.count(&:tool_call?)
     end
 
-    # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. The
-    # messages stay in the chat; the newest turn always goes.
+    # Leaves whole turns out of the in-memory chat, oldest first, so no call loses its result. Only
+    # turns up to the last finished answer go: what comes after it (a turn that failed once its
+    # tools ran, and the messages since) stays, or the model wouldn't know the tools ran and would
+    # run them again. The messages stay in the chat; the newest turn always goes on.
     def drop_old_turns(llm, budget:)
       turns = llm.messages.reject { _1.role == :system }.slice_before { _1.role == :user }.to_a
       return if history_tokens(turns.flatten) <= budget
 
+      droppable = (turns.rindex { finished_turn?(_1) } || -1) + 1
       dropped = []
-      dropped.concat(turns.shift) while turns.size > 1 && history_tokens(turns.flatten) > budget * HISTORY_KEPT
+      while droppable.positive? && turns.size > 1 && history_tokens(turns.flatten) > budget * HISTORY_KEPT
+        dropped.concat(turns.shift)
+        droppable -= 1
+      end
       llm.messages.reject! { |message| dropped.any? { _1.equal?(message) } }
+    end
+
+    def finished_turn?(turn)
+      last = turn.last
+      last.role == :assistant && !last.tool_call? && last.content.present?
     end
 
     def history_tokens(messages)
