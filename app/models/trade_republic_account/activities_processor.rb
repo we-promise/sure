@@ -832,14 +832,10 @@ class TradeRepublicAccount::ActivitiesProcessor
       end
     end
 
-    def protected_trade_for_cash_leg?(entry)
+    def trade_for_cash_leg?(entry)
       return false unless @trade_republic_account.cash? && entry.entryable_type == "Transaction"
 
-      linked_securities_accounts.any? do |securities_account|
-        securities_account.entries
-          .where(source: "trade_republic", entryable_type: "Trade", external_id: entry.external_id)
-          .any?(&:protected_from_sync?)
-      end
+      securities_account_with_trade(entry.external_id).present?
     end
 
     def securities_account_with_trade(external_id, **conditions)
@@ -1015,14 +1011,16 @@ class TradeRepublicAccount::ActivitiesProcessor
           next
         end
 
-        # A protected trade keeps its cash effect, so its cash leg (and with it
-        # the settlement counterpart) has to stay as the offset.
-        if protected_trade_for_cash_leg?(entry)
+        # While a linked trade with the same event id is still there (protected
+        # by the user, or left by a failed portfolio pass), its cash leg and the
+        # settlement counterpart stay as the offset. A successful portfolio pass
+        # runs first and removes an unprotected trade.
+        if trade_for_cash_leg?(entry)
           skipped_count += 1
           DebugLogEntry.capture(
             category: "sync",
             level: "info",
-            message: "Kept cash leg #{entry.external_id} of a protected trade for non-importable event",
+            message: "Kept cash leg #{entry.external_id} of a remaining trade for non-importable event",
             source: "trade_republic",
             family: @trade_republic_account.trade_republic_item.family,
             provider_key: "trade_republic",
@@ -1030,7 +1028,7 @@ class TradeRepublicAccount::ActivitiesProcessor
             metadata: {
               trade_republic_account_id: @trade_republic_account.id,
               external_id: entry.external_id,
-              protection_reason: :protected_trade
+              protection_reason: :remaining_trade
             }
           )
           next
