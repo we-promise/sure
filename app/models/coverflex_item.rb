@@ -208,12 +208,18 @@ class CoverflexItem < ProviderItem
     linked_coverflex_accounts.count
   end
 
+  def setup_provider_accounts
+    unlinked = coverflex_accounts.left_joins(:account_provider).where(account_providers: { id: nil })
+    missing_ids = unlinked.select(&:missing_from_provider?).map(&:id)
+    coverflex_accounts.where.not(id: missing_ids)
+  end
+
   def unlinked_accounts_count
-    coverflex_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).count
+    setup_provider_accounts.left_joins(:account_provider).where(account_providers: { id: nil }).count
   end
 
   def total_accounts_count
-    coverflex_accounts.count
+    setup_provider_accounts.count
   end
 
   def sync_status_summary

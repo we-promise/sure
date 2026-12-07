@@ -258,6 +258,20 @@ class Provider::CoverflexTest < ActiveSupport::TestCase
     assert_raises(Provider::Coverflex::TransientError) { provider.get_pockets }
   end
 
+  test "bounds and normalizes write timeouts" do
+    provider = Provider::Coverflex.new
+    start = ->(_host, _port, **options, &block) do
+      assert_equal Provider::Coverflex::DEFAULT_TIMEOUT, options[:write_timeout]
+      raise Net::WriteTimeout
+    end
+
+    Net::HTTP.stub(:start, start) do
+      assert_raises(Provider::Coverflex::TransientError) do
+        provider.authenticate(email: "person@example.com", password: "secret")
+      end
+    end
+  end
+
   test "normalizes unreachable network and broken pipe errors as transient failures" do
     provider = Provider::Coverflex.new(session_blob: { token: "access" }.to_json)
     [ Errno::EHOSTUNREACH, Errno::ENETUNREACH, Errno::EPIPE ].each do |error|
