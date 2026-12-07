@@ -1329,12 +1329,16 @@ class Account::ProviderImportAdapter
     end
 
     # Locks a candidate for the rest of the import's transaction and drops it if another import
-    # claimed it, it was deleted, or it no longer matches, since it was found.
+    # claimed it, it was deleted, or it no longer matches, since it was found. Its transaction is
+    # locked before the entry, the order Entry#with_split_lock takes them in, so a split started
+    # meanwhile and this claim, which saves the transaction's pending flag, wait for each other
+    # rather than deadlock.
     def unclaimed(entry, date:, amount:, currency:)
       return unless entry
 
       date = Date.parse(date.to_s) unless date.is_a?(Date)
       begin
+        Transaction.where(id: entry.entryable_id).lock.pick(:id)
         entry.lock!
       rescue ActiveRecord::RecordNotFound
         return

@@ -2045,6 +2045,26 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_operator account_lock, :<, receipt_lookup
   end
 
+  test "a receipt's transaction is locked before its entry, the order a split takes them in" do
+    receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      @adapter.import_transaction(
+        external_id: "simplefin_receipt_lock_order", amount: 61.37, currency: "USD",
+        date: Date.current, name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
+      )
+    end
+
+    transaction_lock = queries.index { _1.match?(/FROM "transactions".*FOR UPDATE/m) }
+    entry_lock = queries.index { _1.match?(/FROM "entries".*FOR UPDATE/m) }
+    assert transaction_lock, "the claim should lock the receipt's transaction"
+    assert entry_lock, "the claim should lock the receipt's entry"
+    assert_operator transaction_lock, :<, entry_lock
+    assert receipt.reload.transaction.pending?
+  end
+
   test "a transfer of the same amount does not claim a receipt" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
 
