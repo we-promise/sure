@@ -25,7 +25,7 @@ class ReceiptScan::Evaluation
   def run
     raise ArgumentError, "No AI model that can read a receipt photo is routed for receipts" unless ReceiptScan.extraction_available?(family:, user:)
     # The report is written to report.json, which would overwrite that receipt's expected values.
-    raise ArgumentError, "Rename the receipt called #{REPORT}: the report is written to #{REPORT}.json" if receipts.any? { _1.first == REPORT }
+    raise ArgumentError, "Rename the receipt called #{REPORT}: the report is written to #{REPORT}.json" if receipts.any? { _1.first.casecmp?(REPORT) }
 
     results = receipts.map { |name, path, expected| evaluate(name, path, expected) }
     report = {
@@ -61,7 +61,8 @@ class ReceiptScan::Evaluation
         reading = Ai::PdfReading.new(file:, family:, user:, feature: :scan_receipt, max_pages: Ai::Generations::ScanReceipt::MAX_PAGES)
         # The lane an upload's job reads in. Run from evals:receipts, outside a job.
         outcome = Ai::Sequencer.with_lane(:prompt) do
-          reading.answer(Ai::Generations::ScanReceipt, category_names: family.categories.pluck(:name))
+          reading.answer(Ai::Generations::ScanReceipt, category_names: family.categories.pluck(:name),
+                                                       accept: ->(value) { ReceiptScan::Processor.acceptable?(value, account: expected_account(expected)) })
         end
       rescue Ai::Error::Base, DocumentFile::Error => e
         error = e
@@ -76,10 +77,13 @@ class ReceiptScan::Evaluation
       end
 
       extraction = ReceiptScan::Extraction.from_ai(outcome.value)
-      flags = ReceiptScan::Validator.new(extraction, account: ExpectedAccount.new(expected["currency"])).problems.map { _1["reason"] }
+      flags = ReceiptScan::Validator.new(extraction, account: expected_account(expected)).problems.map { _1["reason"] }
       { "name" => name, "read_with" => outcome.way.to_s, "model" => outcome.model, "scores" => scores(extraction, expected),
         "flags" => flags, "latency_seconds" => latency }
     end
+
+    # The account an upload would have gone to, for the currency checks.
+    def expected_account(expected) = ExpectedAccount.new(expected["currency"].to_s.upcase.presence)
 
     def scores(extraction, expected)
       FIELDS.each_with_object({}) do |field, scores|

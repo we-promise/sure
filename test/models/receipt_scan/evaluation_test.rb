@@ -52,6 +52,20 @@ class ReceiptScan::EvaluationTest < ActiveSupport::TestCase
     assert_empty requests
   end
 
+  test "a receipt named Report stops the run too, since report.json may be the same file" do
+    write_pair("Report", total: "50.00", currency: "USD")
+
+    assert_raises(ArgumentError) { evaluate }
+  end
+
+  test "an expected currency written in lower case is checked as the code" do
+    write_pair("a", total: "50.00", currency: "usd")
+    FileUtils.rm(@dir.join("b.jpg"))
+    stub_ai(:scan_receipt, returns: receipt_ai_answer(total: 50.0, currency: "USD"))
+
+    assert_not_includes evaluate["results"].first["flags"], "currency_mismatch"
+  end
+
   test "counts a failed extraction as wrong on every field" do
     stub_ai(:scan_receipt, raises: Ai::Error::InvalidOutput.new("boom"))
 
