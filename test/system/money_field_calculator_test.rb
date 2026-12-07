@@ -25,6 +25,9 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
   end
 
   test "on a touch screen the operator row docks at the bottom and the field keeps its size" do
+    # A touch screen (pointer: coarse) exists only through Chrome DevTools;
+    # Firefox and other WebDriver browsers skip this test.
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
     browser = page.driver.browser
     browser.manage.window.resize_to(390, 844)
     browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
