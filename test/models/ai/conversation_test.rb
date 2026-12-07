@@ -440,6 +440,27 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_includes sent.map(&:first), :tool, "the tool that ran is still in what the model sees"
   end
 
+  test "a new message after a turn stopped once its tool ran keeps that turn when the history is trimmed" do
+    use_ai_model_settings(context_window: 1_000, max_output_tokens: 500)
+    @chat.messages.create!(role: "assistant", content: "Old answer " * 50)
+    @chat.messages.create!(role: "user", content: "Another question?")
+    stub_replies tool_call(:get_accounts), RubyLLM::ServerError.new("boom")
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    Ai::Conversation.new(@chat).respond
+    @chat.messages.create!(role: "assistant", content: "You have", finish_reason: "cancelled")
+    @chat.update!(reply_error: I18n.t("chat.errors.stopped"))
+
+    stub_replies "Done."
+    RequestLog.record do
+      @chat.ask_assistant_later("Did it work?")
+      perform_enqueued_jobs
+    end
+
+    sent = RequestLog.requests.last
+    assert_not sent.any? { |_, content| content.include?("Old answer") }, "the older turn is dropped"
+    assert_includes sent.map(&:first), :tool, "the tool that ran is still in what the model sees"
+  end
+
   test "a prompt too long for the window, which failed before any tool ran, is dropped from the next turn" do
     use_ai_model_settings(context_window: 1_000, max_output_tokens: 500)
     @chat.messages.create!(role: "user", content: "Too long " * 300)
@@ -574,6 +595,23 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     Ai::Conversation.new(Chat.find(@chat.id)).respond
 
     assert_equal [ "Never mind that.", "How many accounts do I have?" ], sent.last["messages"].map { _1["content"] }.compact_blank
+  end
+
+  test "a message that joins an external assistant's turn is sent without what its session already holds" do
+    @chat.user.family.update!(assistant_type: "external")
+    use_ai_routes(chat: %w[agent/openclaw/main])
+    sent = []
+    stub_request(:post, "https://agent.example.test/v1/chat/completions").to_return do |request|
+      sent << JSON.parse(request.body)["messages"].map { [ _1["role"], _1["content"] ] }
+      Chat.find(@chat.id).ask_assistant_later("And my debts?") if sent.one?
+      body = [ { choices: [ { index: 0, delta: { content: "Answer #{sent.size}." } } ] }, { choices: [ { index: 0, delta: {}, finish_reason: "stop" } ] } ]
+      { status: 200, headers: { "Content-Type" => "text/event-stream" }, body: body.map { "data: #{_1.to_json}\n\n" }.join + "data: [DONE]\n\n" }
+    end
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal [ [ [ "user", "What's my net worth?" ] ], [ [ "user", "And my debts?" ] ] ], sent
+    assert_equal [ "What's my net worth?", "Answer 1.", "And my debts?", "Answer 2." ], @chat.messages.reload.map(&:content)
   end
 
   test "an external assistant resuming a turn that stopped after a tool round with text answers the person's message afresh" do

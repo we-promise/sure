@@ -1,7 +1,7 @@
 # What the RubyLLM transports share: one RubyLLM context per endpoint, errors mapped onto
 # Ai::Error, the probe calls and chat turns. Only RubyLLM's public API is used (context, chat,
-# generate, the persisted chat, the with_* setters, Tool), so an upgrade can't break Sure through
-# a private method.
+# generate, the persisted chat, the with_* setters, Tool), and Ai::RubyLlmInternals, so an upgrade
+# can't break Sure through a private method unnoticed.
 module Ai::Transport::RubyLlmAdapter
   OPENROUTER_APP_NAME = "Sure".freeze
   OPENROUTER_APP_URL = "https://sure.am".freeze
@@ -34,6 +34,28 @@ module Ai::Transport::RubyLlmAdapter
   # it was queued still names it.
   KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
   CHAT_PROVIDER_LOCK = Mutex.new
+
+  # An external assistant keeps the chat in a session of its own and brings its own tools. Once it
+  # has answered in this chat (as the endpoint `provider`) it's sent only what came after its last
+  # answer, since its session holds the rest; until then (a chat that moved to it) it gets the chat
+  # so far. Either way without Sure's tool calls and results, so no result is sent without its
+  # call; text written beside the calls stays, but not a round after the last message, which the
+  # agent answers afresh.
+  def self.for_agent_session(messages, provider)
+    instructions, messages = messages.partition { _1.role == :system }
+    last_answer = messages.rindex do |message|
+      message.role == :assistant && !message.tool_call? && message.content.present? && message.provider.to_s == provider.to_s
+    end
+    messages = messages.drop(last_answer + 1) if last_answer
+    last_asked = messages.rindex { _1.role == :user } || -1
+    instructions + messages.each_with_index.filter_map do |message, index|
+      next if message.role == :tool
+      next message unless message.tool_call?
+      next if index > last_asked
+
+      RubyLLM::Message.new(role: :assistant, content: message.content, model: message.model, provider: message.provider) if message.content.present?
+    end
+  end
 
   private
     def run_probe(model, check, timeout:)
@@ -148,7 +170,6 @@ module Ai::Transport::RubyLlmAdapter
       llm.around_join(&KEEP_QUEUED_ID)
       turn = tracked_turn(llm)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
-      for_external_session(llm) if endpoint.agent?
       budget = request.history_tokens
       if (window = request.model.context_window)
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
@@ -158,28 +179,6 @@ module Ai::Transport::RubyLlmAdapter
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
-    end
-
-    # An external assistant keeps the chat in a session of its own and brings its own tools. Once it
-    # has answered in this chat it's sent only what came after its last answer, since its session
-    # holds the rest; until then (a chat that moved to it) it gets the chat so far. Either way
-    # without Sure's tool calls and results, so no result is sent without its call; text written
-    # beside the calls stays, but not a round after the last message, which the agent answers anew.
-    def for_external_session(llm)
-      provider = chat_provider.to_s
-      last_answer = llm.messages.rindex do |message|
-        message.role == :assistant && !message.tool_call? && message.content.present? && message.provider.to_s == provider
-      end
-      llm.messages.slice!(0..last_answer) if last_answer
-      last_asked = llm.messages.rindex { _1.role == :user } || -1
-      llm.messages = llm.messages.each_with_index.filter_map do |message, index|
-        next if message.role == :tool
-        next message unless message.tool_call?
-        # A round the turn didn't finish goes with its text: the agent answers the message afresh.
-        next if index > last_asked
-
-        { role: :assistant, content: message.content, model: message.model, provider: message.provider } if message.content.present?
-      end
     end
 
     # The turn's last assistant message carries the tool calls of its round and any text.
@@ -232,9 +231,10 @@ module Ai::Transport::RubyLlmAdapter
       llm.messages.reject! { dropped.include?(_1) }
     end
 
+    # A reply a Stop or failure cut short isn't the turn's answer.
     def finished_turn?(turn)
       last = turn.last
-      last.role == :assistant && !last.tool_call? && last.content.present?
+      last.role == :assistant && !last.tool_call? && last.content.present? && !last.finish_reason.to_s.in?(%w[cancelled error])
     end
 
     def ran_tools?(turn) = turn.any? { _1.role == :tool }
@@ -247,10 +247,14 @@ module Ai::Transport::RubyLlmAdapter
       slug = :"sure_#{endpoint.name.parameterize(separator: "_")}"
       # A class per slug: registering sets the class's slug, which names the `<slug>_protocol`
       # setting it reads and the endpoint RubyLLM records on each message.
-      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols ]) do
+      agent = endpoint.agent?
+      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols, agent ]) do
         base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
         protocols = chat_protocols
-        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }
+        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }.tap do |provider_class|
+          # On every request: RubyLLM re-reads the chat as it claims it, and queued messages join.
+          Ai::RubyLlmInternals.filter_sent_messages(provider_class) { |messages, slug| Ai::Transport::RubyLlmAdapter.for_agent_session(messages, slug) } if agent
+        end
       end
       CHAT_PROVIDER_LOCK.synchronize do
         RubyLLM::Provider.register(slug, provider) unless RubyLLM::Provider.providers[slug] == provider

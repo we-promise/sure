@@ -27,13 +27,11 @@ class Chat < ApplicationRecord
   # step; if that turn ends first, the job answers it. Returns the message or the queued message.
   # The row lock holds off a worker's claim until the message is saved, and a worker re-reads the
   # history when it claims, so a message saved as a turn starts is never left out of it.
-  # (RubyLLM's ask_later would load the chat on its last endpoint, which only a worker running a
-  # turn has configured.)
   def ask_assistant_later(content)
     message = with_lock do
       if running?
         update!(reply_error: nil) if reply_error?
-        RubyLLM::ActiveRecord::ChatQueue.new(self).push(content:, attachments: nil, steer: true, sender: nil)
+        Ai::RubyLlmInternals.queue_message(self, content)
       else
         # A Stop that found no turn running would otherwise stop this message's reply.
         update!(reply_error: nil, cancelled: false)
