@@ -368,7 +368,7 @@ Screenshots go into the report. Throwaway code.
 
 ## Delivery: PR 6 continues stack #5504
 
-The four PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6e → 6c**. 6c is last because it needs #5708 in the trunk. 6f (the prompt move) can go in anywhere after 6a.
+The PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6e → 6c**. 6c is last because it needs #5708 in the trunk. 6f (the prompt move) can go in anywhere after 6a.
 
 Each PR follows the stack's rules:
 - branch `feat/ai-chat-*`, with a worktree at `~/src/sure-ai-chat-*`;
