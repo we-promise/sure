@@ -56,6 +56,17 @@ class Purchase::CategoryAllocatorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.03"), groups.sum { _1[:amount] }
   end
 
+  # The rounding shortfall goes to a group in the total's sign, so the returned item's group
+  # stays negative instead of being pushed over zero.
+  test "a rounding shortfall doesn't flip a group of the opposite sign" do
+    amounts = %w[-7.96 6.32 13.63 14.50 18.29 19.11]
+    categories = Array.new(amounts.size) { |i| @family.categories.create!(name: "Cat #{i}", color: "#000000") }
+    groups = allocate(total: "0.05", items: categories.zip(amounts).map { |category, amount| item(category.name, amount, category.name) })
+
+    assert_equal BigDecimal("0.05"), groups.sum { _1[:amount] }
+    assert groups.find { _1[:category] == categories.first }[:amount].negative?, groups.map { _1[:amount] }.inspect
+  end
+
   test "a currency with three decimals splits to the tenth of a cent" do
     groups = allocate(total: "1.001", precision: 3, items: [
       item("Cheese", "0.5005", "Food & Drink"),

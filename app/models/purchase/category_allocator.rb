@@ -66,13 +66,14 @@ class Purchase::CategoryAllocator
     end
 
     # Rounding each group to the currency's smallest unit can leave the sum a few units off the
-    # total. A shortfall goes to the largest group; an excess comes off the largest groups a unit
-    # at a time, so no group crosses zero. A group left at zero joins the largest.
+    # total. A shortfall goes to the largest group in the total's sign; an excess comes off the
+    # largest groups a unit at a time, so no group crosses zero. A group left at zero joins the
+    # largest.
     def settle_rounding(groups)
       cent = BigDecimal("1e-#{precision}") * (total.negative? ? -1 : 1)
       missing = ((total - groups.sum { _1[:amount] }) / cent).round
       if missing >= 0
-        groups.first[:amount] += cent * missing
+        (groups.find { (_1[:amount] * cent).positive? } || groups.first)[:amount] += cent * missing
       else
         (-missing).times { groups.max_by { _1[:amount].abs }[:amount] -= cent }
       end
