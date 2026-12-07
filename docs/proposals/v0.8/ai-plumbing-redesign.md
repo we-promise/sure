@@ -1828,8 +1828,9 @@ What happens to today's chat classes in PR 6:
 
 - **One turn per chat.** The gem claims a run with a 60-second lease renewed every 15 seconds,
   claims each tool call before it runs, and `Chat.interrupted` finds lapsed claims. Two Retry
-  requests at once are one turn, and a double-clicked approval is one decision. Sidekiq's
-  `:shutdown` hook calls `RunClaims.process_exits_by`; `Ai::Conversation::ResumeJob` (every
+  requests at once are one turn, and a double-clicked approval is one decision. A job Sidekiq
+  stops at its shutdown timeout lets go of its claim and is requeued, so no `:shutdown` hook is
+  needed (built in 6a, tested); `ChatResumeJob` (every
   minute) resumes interrupted chats and re-enqueues chats whose last message is an unanswered
   user message with no claim.
 - **Retry** is `POST chats/:id/response`: on an answered chat it returns the latest message

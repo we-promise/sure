@@ -363,7 +363,7 @@ Screenshots go into the report. Throwaway code.
 - **`Ai::Conversation::ChatAgent < RubyLLM::Agent`.** `chat_class Chat`, `tool_options concurrency: :threads`, and no model, instructions or fallbacks of its own.
 - **`Ai::Conversation::SureTool`.** Calls each function through `FunctionToolCaller`, so a tool's errors are still Sure's data, and never raises: an error RubyLLM sees leaves the round open and the tool runs again (spike B). `requires_approval` comes from the policy (6c).
 - **Transports.** `converse` on `Compatible` (with agent mode in 6d) and on `Anthropic`. Each endpoint's provider is registered at boot from `Ai::Config`.
-- **`Ai::Conversation::ResumeJob`.** Runs every minute from sidekiq-cron (`config/schedule.yml`), recovering `Chat.interrupted` and unanswered chats. Sidekiq's `:shutdown` hook calls `RubyLLM::ActiveRecord::RunClaims.process_exits_by(Time.current + timeout)`.
+- **`ChatResumeJob`** (built in 6a, beside `ChatResponseJob`; the plan first called it `Ai::Conversation::ResumeJob`). Runs every minute from sidekiq-cron (`config/schedule.yml`), recovering `Chat.interrupted` and unanswered chats. No Sidekiq `:shutdown` hook: a job stopped at the shutdown timeout lets go of its claim and is requeued (tested), so `RunClaims.process_exits_by` isn't called.
 - **Instrumentation.** `UsageSubscriber` with `operation: chat` unchanged, and the Langfuse subscriber with the session set to the chat id.
 
 ## Delivery: PR 6 continues stack #5504
