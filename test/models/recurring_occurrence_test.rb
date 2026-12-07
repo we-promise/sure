@@ -173,6 +173,15 @@ class RecurringOccurrenceTest < ActiveSupport::TestCase
     end
   end
 
+  test "owed summary goes by the snoozed date, like the Bills overview" do
+    travel_to Date.new(2026, 9, 15) do
+      create_occurrence(due_on: Date.new(2026, 9, 25)).snooze!(Date.new(2026, 10, 3))
+
+      assert_equal({ owed_count: 0, overdue_count: 0 },
+                   RecurringOccurrence.owed_summary_for(users(:family_admin)))
+    end
+  end
+
   # Overdue, because a status change regenerates the future and would delete
   # a row still to come before the summary ever got to filter it. Pausing
   # stores inactive; paused only arrives by import or the v1 API.

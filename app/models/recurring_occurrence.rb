@@ -61,7 +61,7 @@ class RecurringOccurrence < ApplicationRecord
     series_ids = user.family.recurring_transactions.payable.accessible_by(user).select(:id)
     owed = user.family.recurring_occurrences.open_status
                .where(recurring_transaction_id: series_ids)
-               .where("due_on <= ?", Date.current.end_of_month)
+               .where("#{EFFECTIVE_DUE_ON_SQL} <= ?", Date.current.end_of_month)
                .includes(:recurring_transaction)
                .to_a
 
