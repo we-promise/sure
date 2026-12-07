@@ -77,13 +77,16 @@ class Assistant::External
     raise Assistant::Error, I18n.t("chat.errors.unavailable") unless self.class.configured? && self.class.allowed_user?(chat.user)
 
     messages = conversation_messages
-    reply = chat.messages.create!(role: "assistant", content: "", ai_model: "external-agent")
+    reply = nil
+    # Created with the first text, so a worker that dies before it leaves the message unanswered,
+    # for ChatResumeJob.
     model = Ai::Sequencer.external_chat(chat.user) do
       build_client.chat(messages:, user: "sure-family-#{chat.user.family_id}") do |text|
+        reply ||= chat.messages.create!(role: "assistant", content: "", ai_model: "external-agent")
         reply.update!(content: reply.content + text)
       end
     end
-    raise Assistant::Error, I18n.t("chat.errors.no_answer", reason: "empty") if reply.content.blank?
+    raise Assistant::Error, I18n.t("chat.errors.no_answer", reason: "empty") if reply.nil? || reply.content.blank?
 
     reply.update!(ai_model: model) if model.present?
   rescue => error

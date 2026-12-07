@@ -62,17 +62,22 @@ class Ai::Conversation
   private
     def user = chat.user
 
-    # Routes marked down are tried last, and only when every route is: someone is waiting.
+    # Routes marked down are tried last, and only when every route is: someone is waiting. The next
+    # route is tried only while nothing has happened yet: no text shown and no tool run, which
+    # would also give it a fresh count of tool rounds.
     def answer(plan, instructions:, tools:)
       routes = plan.routes.partition { Ai::DownMarks.state(_1) == :up }.flatten
+      results = tool_results
       routes.each_with_index do |route, index|
         @streamed = false
         return route.transport.converse(request(route, instructions:, tools:), &streamer)
       rescue *Ai::DownMarks::FAILOVER => error
         Ai::DownMarks.mark(route, error)
-        raise if @streamed || index == routes.size - 1
+        raise if @streamed || tool_results > results || index == routes.size - 1
       end
     end
+
+    def tool_results = chat.messages.where(role: "tool").count
 
     def request(route, instructions:, tools:)
       Ai::Transport::Base::ConverseRequest.new(
@@ -119,9 +124,9 @@ class Ai::Conversation
             row.where(reply_error: timed_out).update_all(reply_error: nil)
           end
           run = token if token
-          if token && monotonic_now - started_at >= seconds && row.where(reply_error: timed_out).none?
+          if token && monotonic_now - started_at >= seconds && row.where(reply_error: timed_out).none? &&
+              row.where(claim_token: token).update_all(reply_error: timed_out) == 1
             Chat.find(chat.id).cancel
-            row.update_all(reply_error: timed_out)
           end
         end
       end

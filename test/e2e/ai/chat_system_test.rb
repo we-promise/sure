@@ -30,6 +30,7 @@ class AiE2eChatSystemTest < ApplicationSystemTestCase
 
       assert answer, "no answer: #{chat.reload.reply_error.inspect}"
       assert RubyLLM::ActiveRecord::ToolCall.where(message: chat.messages).exists?, "the assistant didn't call a tool"
+      assert_nil chat.reload.reply_error, "the turn failed"
 
       visit chat_path(chat)
       assert_selector "##{ActionView::RecordIdentifier.dom_id(answer)}", text: /\S/

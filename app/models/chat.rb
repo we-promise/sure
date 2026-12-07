@@ -64,9 +64,9 @@ class Chat < ApplicationRecord
   # Answers again after a failed or timed-out turn, finishing it rather than starting over: tools
   # that ran keep their results, and an answer the deadline cut short is written again in full. A
   # cancel left over from the deadline would stop it at once. Returns false, doing nothing, when
-  # no reply failed or waits.
+  # no reply failed.
   def retry!
-    return false unless reply_error.present? || awaiting_reply?
+    return false if reply_error.blank?
 
     transaction do
       stopped_answer&.destroy!
@@ -107,9 +107,13 @@ class Chat < ApplicationRecord
     ids = answers.select { _1.role == "assistant" }.map(&:id)
     return {} if ids.empty?
 
-    answered_at = messages.visible.where(role: "assistant").pluck(:created_at, :id)
-    calls = RubyLLM::ActiveRecord::ToolCall.where(message: messages.where(role: "assistant")).includes(:message, :result).order(:created_at)
-    calls.group_by { |call| answered_at.find { |at, _| at > call.message.created_at }&.last }.slice(*ids)
+    replies = messages.where(role: "assistant").pluck(:id, Arel.sql("COALESCE(content, '') <> ''"))
+    calls = RubyLLM::ActiveRecord::ToolCall.where(message_id: replies.map(&:first)).includes(:result).order(:created_at, :id).group_by(&:message_id)
+    since_answer = []
+    replies.each_with_object({}) do |(id, answer), by_answer|
+      by_answer[id], since_answer = since_answer, [] if answer
+      since_answer.concat(calls.fetch(id, []))
+    end.slice(*ids)
   end
 
   # The id its tools' AI requests carry (Ai::CallContext.job).

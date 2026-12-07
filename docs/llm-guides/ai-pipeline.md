@@ -529,6 +529,8 @@ change to review like Sure's own, Dependabot's included. Before merging a bump:
   capabilities) from `ruby_llm_models`, not from the gem, so a bump doesn't bring new models
   or prices on its own.
 - **Tests:** `bin/rails test test/models/ai test/architecture test/system/chats_test.rb`, then
-  the live cassettes again (`RECORD_CASSETTES=1`) on the PR's `ai-live` run.
-- **One live chat** on a dev server, with a tool round, a Stop, and a second message sent
-  mid-turn. Write in the PR what ran and on which provider.
+  the PR's `ai-live` run, which calls the providers live (`AI_LIVE=1`). Recording the cassettes
+  again is a separate run, with `RECORD_CASSETTES=1`, `AI_LIVE` unset and the providers' keys.
+- **One live chat** on a dev server, with a tool round, a turn stopped by a short
+  `AI_RESPONSE_TIMEOUT`, and a second message sent mid-turn. Write in the PR what ran and on
+  which provider.
