@@ -27,6 +27,10 @@ class Rule::ActionExecutor::AutoCategorize < Rule::ActionExecutor
     end
   end
 
+  def ai_feature
+    :categorize
+  end
+
   def claimed_attributes
     [ :category_id ]
   end

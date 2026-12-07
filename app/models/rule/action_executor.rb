@@ -21,6 +21,11 @@ class Rule::ActionExecutor
     "function"
   end
 
+  # The Ai feature an AI action needs (Ai.available?), nil for any other action.
+  def ai_feature
+    nil
+  end
+
   def options
     nil
   end
@@ -158,7 +163,12 @@ class Rule::ActionExecutor
     # awaits the job and its transactions, and the job counts them down and hears back once
     # (RuleRun#complete_job!). The block starts the run (Ai::GenerationRun.enqueue). Inside
     # Rule::ActionExecutor.queue_ai_jobs_after it runs once every action has; on its own, at once.
+    #
+    # With the feature unavailable (AI not set up, or no consent) nothing is counted or queued: the
+    # action changes nothing and the rule run ends as a success, not a failure.
     def enqueue_ai_job(scope, rule_run:, &queue)
+      return 0 unless Ai.available?(ai_feature, family:)
+
       transactions = scope.select(:id).to_a   # one read, so the count matches what's queued
       count = transactions.size
       Rails.logger.info("Scheduling #{key} for #{count} transactions")

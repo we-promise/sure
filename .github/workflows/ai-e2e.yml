@@ -37,7 +37,7 @@ jobs:
 
     services:
       postgres:
-        image: pgvector/pgvector:pg16   # documents need the vector extension
+        image: pgvector/pgvector:pg18-trixie   # documents need the vector extension
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -103,7 +103,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -121,7 +121,7 @@ jobs:
       - name: Install packages
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends -y poppler-utils   # OCR renders pages
+          sudo apt-get install --no-install-recommends -y libvips poppler-utils   # Rails image backend and OCR rendering
 
       - name: Checkout code
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1

@@ -640,6 +640,55 @@ class RulesControllerTest < ActionDispatch::IntegrationTest
     assert_match "jev-latest", response.body
   end
 
+  test "confirm says an AI action will not run, and quotes no cost, when AI isn't set up" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    rule.actions.create!(action_type: "auto_detect_merchants")
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm_all says an AI action will not run when AI isn't set up" do
+    rules(:one).actions.create!(action_type: "auto_categorize")
+    use_no_ai
+
+    get confirm_all_rules_url
+
+    assert_response :success
+    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.apply_all.ai_cost_title"), response.body
+  end
+
+  test "confirm warns about an AI action in an active rule above, which runs first" do
+    family = @user.family
+    family.rules.destroy_all
+    above = family.rules.create!(name: "Above", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "auto_detect_merchants") ])
+    rule = family.rules.create!(name: "Applied", resource_type: "transaction", active: true, actions: [ Rule::Action.new(action_type: "exclude_transaction") ])
+    assert_equal [ above ], rule.active_rules_above.to_a
+    use_no_ai
+
+    get confirm_rule_url(rule)
+
+    assert_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_no_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
+  test "confirm doesn't warn about an AI action that will run" do
+    rule = rules(:one)
+    rule.actions.create!(action_type: "auto_categorize")
+    use_ai_routes
+
+    get confirm_rule_url(rule)
+
+    assert_no_match I18n.t("rules.ai_unavailable.title"), response.body
+    assert_match I18n.t("rules.confirm.ai_cost_title"), response.body
+  end
+
   test "confirm says the active rules above run first" do
     family = @user.family
     family.rules.destroy_all
