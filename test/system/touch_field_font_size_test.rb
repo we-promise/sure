@@ -59,7 +59,8 @@ class TouchFieldFontSizeTest < ApplicationSystemTestCase
 
     def open_page(spec)
       visit instance_exec(&spec[:path])
-      find("summary", text: I18n.t(spec[:section])).click if spec[:section]
+      # Section titles render uppercase, so match the title case-insensitively.
+      find("summary", text: /\A#{Regexp.escape(I18n.t(spec[:section]))}\z/i).click if spec[:section]
       assert_selector spec[:field]
     end
 
