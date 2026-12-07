@@ -16,6 +16,12 @@ class ReceiptScan::MatcherTest < ActiveSupport::TestCase
     assert_equal :skip, match(payment_method: "cash").kind
   end
 
+  test "skips a receipt paid partly in cash, whose total is not the card charge" do
+    add_entry(date: @date)
+
+    assert_equal :skip, match(payment_method: "mixed").kind
+  end
+
   test "skips invoice" do
     assert_equal :skip, match(document_kind: "invoice").kind
   end

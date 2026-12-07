@@ -1900,6 +1900,32 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_not_equal receipt.id, entry.id
   end
 
+  test "a bank charge does not claim a receipt paid partly in cash" do
+    receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "mixed" } })
+
+    entry = @adapter.import_transaction(
+      external_id: "simplefin_receipt_mixed", amount: 61.37, currency: "USD",
+      date: Date.current, name: "CARD OTHER SHOP", source: "simplefin"
+    )
+
+    assert_not_equal receipt.id, entry.id
+  end
+
+  test "a same-day statement row does not merge into a receipt paid partly in cash" do
+    receipt = create_receipt_entry(date: Date.current, amount: 61.37)
+    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "mixed" } })
+
+    assert_nil @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD")
+  end
+
+  test "a same-day statement row merges into a receipt paid by card" do
+    receipt = create_receipt_entry(date: Date.current, amount: 61.37)
+    receipt.entryable.update!(extra: { "receipt" => { "status" => "completed", "payment_method" => "card" } })
+
+    assert_equal receipt, @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD")
+  end
+
   test "a zero amount booking does not claim a receipt that was never read" do
     failed = @account.entries.create!(
       date: Date.current, amount: 0, currency: "USD", name: "Processing receipt…",

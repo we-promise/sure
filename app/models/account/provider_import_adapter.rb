@@ -868,7 +868,7 @@ class Account::ProviderImportAdapter
   #   default on purpose: for a CSV, PDF or Monarch import, a read receipt of the
   #   same amount and date is the same payment, so matching it keeps the import
   #   from adding a second expense. A receipt still being read, a zero-amount
-  #   placeholder or one paid in cash never matches either way.
+  #   placeholder or one paid fully or partly in cash never matches either way.
   def find_duplicate_transaction(date:, amount:, currency:, name: nil, exclude_entry_ids: nil, date_window: 0, include_provider_entries: false, exclude_receipts: false)
     # Convert date to Date object if it's a string
     date = Date.parse(date.to_s) unless date.is_a?(Date)
@@ -894,9 +894,9 @@ class Account::ProviderImportAdapter
                    .where(parent_entry_id: nil)
 
     # A zero-amount receipt is a placeholder whose receipt was never read, not a payment, and a
-    # receipt paid in cash is another expense than a bank charge of the same amount.
+    # receipt paid fully or partly in cash is another expense than a bank charge of its total.
     query = query.where.not("transactions.extra ? 'receipt'") if exclude_receipts || amount.to_d.zero?
-    query = query.where("transactions.extra -> 'receipt' ->> 'payment_method' IS DISTINCT FROM 'cash'")
+    query = query.where(ReceiptScan::NOT_ONE_BANK_CHARGE_SQL)
 
     query = if date_window.to_i.zero?
       query.where(date: date)
@@ -952,7 +952,7 @@ class Account::ProviderImportAdapter
   #
   # A zero amount never matches: that is a placeholder whose receipt was never read. Entries the
   # user excluded don't either, except a split parent, which is always excluded, nor receipts
-  # paid in cash.
+  # paid fully or partly in cash.
   def find_receipt_transaction(date:, amount:, currency:, date_window: ReceiptScan::MATCH_DATE_WINDOW)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
     return if amount.to_d.zero?
@@ -964,8 +964,8 @@ class Account::ProviderImportAdapter
       .where("transactions.extra ? 'receipt'")
       .where("transactions.extra -> 'receipt' ->> 'status' IS DISTINCT FROM 'processing'")
       .where("entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id)")
-      # Paid in cash: a bank charge of the same amount is another expense.
-      .where("transactions.extra -> 'receipt' ->> 'payment_method' IS DISTINCT FROM 'cash'")
+      # Paid fully or partly in cash: a bank charge of the total is another expense.
+      .where(ReceiptScan::NOT_ONE_BANK_CHARGE_SQL)
       .to_a
       .min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end

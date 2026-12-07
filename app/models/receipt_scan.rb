@@ -8,6 +8,11 @@ class ReceiptScan < ApplicationRecord
   ACCEPTED_CONTENT_TYPES = %w[image/jpeg image/png image/webp image/heic image/heif application/pdf].freeze
   # Days either side of the receipt date in which a bank transaction counts as the same payment.
   MATCH_DATE_WINDOW = 3
+  # Ways of paying whose receipt total is not one bank charge: in cash, or partly in cash
+  # (the reading gives no card share).
+  NOT_ONE_BANK_CHARGE = %w[cash mixed].freeze
+  NOT_ONE_BANK_CHARGE_SQL = "COALESCE(transactions.extra -> 'receipt' ->> 'payment_method', '') " \
+                            "NOT IN (#{NOT_ONE_BANK_CHARGE.map { "'#{_1}'" }.join(", ")})".freeze
 
   belongs_to :family
   belongs_to :account

@@ -34,7 +34,7 @@ class ReceiptScan::Matcher
 
     def skip?
       extraction.document_kind != "receipt" ||
-        extraction.payment_method == "cash" ||
+        ReceiptScan::NOT_ONE_BANK_CHARGE.include?(extraction.payment_method) ||
         extraction.currency != scan.account.currency ||
         extraction.total.nil? || !extraction.total.positive? ||
         extraction.date.nil?
