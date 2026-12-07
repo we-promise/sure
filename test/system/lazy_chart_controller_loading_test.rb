@@ -1,6 +1,8 @@
 require "application_system_test_case"
 
 class LazyChartControllerLoadingTest < ApplicationSystemTestCase
+  include EntriesTestHelper
+
   setup do
     sign_in users(:family_admin)
   end
@@ -130,7 +132,7 @@ class LazyChartControllerLoadingTest < ApplicationSystemTestCase
       window.Turbo.visit(#{root_path.to_json});
     JS
 
-    assert_selector "[data-controller~='time-series-chart'] > svg, [data-controller~='net-worth-chart'] > svg, [data-controller~='donut-chart'] [data-donut-chart-target='chartContainer'] > svg"
+    assert_selector "#dashboard_sections #net-worth-chart [data-controller~='time-series-chart'] > svg"
 
     assert_equal true, page.evaluate_script("window.__lazyChartTurboDoc === document"),
       "Expected Turbo visit to render the dashboard chart in the existing document without a full reload"
@@ -209,5 +211,155 @@ class LazyChartControllerLoadingTest < ApplicationSystemTestCase
     JS
     assert preloaded_after_sankey.any? { |href| href.include?("d3-sankey") }, "Expected d3-sankey modulepreload when sankey-chart loads"
     assert preloaded_after_sankey.any? { |href| href.include?("sankey_zoom") }, "Expected sankey_zoom modulepreload when sankey-chart loads"
+  end
+
+  test "cash flow preview sort controls stay disabled until lazy preview-sankey-chart connects" do
+    user = users(:family_admin)
+    month = Date.current.beginning_of_month
+    user.update!(preferences: user.preferences.merge("preview_features_enabled" => true, "cashflow_preview_enabled" => true))
+
+    shopping = user.family.categories.create!(name: "Lazy Sankey Shopping", color: "#123456")
+    groceries = user.family.categories.create!(name: "Lazy Sankey Groceries", parent: shopping)
+    account = user.family.accounts.create!(name: "Lazy Sankey Checking", currency: "USD", balance: 0, accountable: Depository.new)
+    create_transaction(account: account, category: shopping, amount: 120, date: month)
+    create_transaction(account: account, category: groceries, amount: 60, date: month)
+
+    visit settings_profile_path
+    assert_selector "form"
+
+    assert_equal false, page.evaluate_script(
+      "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('preview-sankey-chart'))"
+    )
+
+    begin
+      page.execute_script(<<~JS)
+        localStorage.removeItem("cashflowSankeySortOrder");
+        window.__lazyChartTurboDoc = document;
+        window.__originalStimulusRegister = window.Stimulus.register.bind(window.Stimulus);
+        window.__releasePreviewSankey = null;
+        window.Stimulus.register = (identifier, controllerConstructor) => {
+          if (identifier === "preview-sankey-chart") {
+            window.__releasePreviewSankey = () => {
+              window.Stimulus.register = window.__originalStimulusRegister;
+              window.__originalStimulusRegister(identifier, controllerConstructor);
+            };
+            return;
+          }
+          return window.__originalStimulusRegister(identifier, controllerConstructor);
+        };
+        window.Turbo.visit(#{root_path(start_date: month.iso8601, end_date: Date.current.iso8601).to_json});
+      JS
+
+      # Cash Flow JSON finishes and reveals the preview section while the lazy
+      # preview-sankey-chart controller has not registered yet.
+      assert_selector "#cashflow-preview [data-cash-flow-target='content']:not([hidden])"
+      assert_equal true, page.evaluate_script("window.__lazyChartTurboDoc === document")
+
+      page.document.synchronize do
+        ready_to_release = page.evaluate_script("typeof window.__releasePreviewSankey === 'function'")
+        raise Capybara::ExpectationNotMet, "preview-sankey-chart lazy import did not reach register" unless ready_to_release
+      end
+
+      assert_equal false, page.evaluate_script(
+        "Boolean(window.Stimulus?.router?.modulesByIdentifier?.has('preview-sankey-chart'))"
+      )
+      assert_selector "#cashflow-preview button[data-preview-sankey-chart-target='sortSegment'][disabled]", count: 3
+      assert_selector "#cashflow-preview button[data-preview-sankey-chart-target='sortSegment'][disabled]", visible: :all, count: 6
+
+      page.execute_script("window.__releasePreviewSankey()")
+
+      assert_selector "#cashflow-preview svg[data-sort-order='auto'] .sankey-link"
+      assert_selector "#cashflow-preview button[data-preview-sankey-chart-target='sortSegment']:not([disabled])", count: 3
+
+      within "#cashflow-preview" do
+        click_button "Largest first"
+      end
+
+      assert_selector "#cashflow-preview button[data-sort-order='descending'][aria-pressed='true']"
+      assert_selector "#cashflow-preview svg[data-sort-order='descending'] .sankey-link"
+
+      # A broadcast morph refresh re-renders server markup (with disabled="disabled"
+      # and default sort); the connected controller must block re-disabling during
+      # morph and keep the selected sort order enabled and active afterward.
+      page.execute_script(<<~JS)
+        window.__sankeyMorphCount = 0;
+        window.__preventedDisabledMorphCount = 0;
+        window.__onLazySankeyMorph = () => { window.__sankeyMorphCount += 1; };
+        window.__onLazySankeyBeforeMorphAttr = (event) => {
+          if (
+            event.detail.attributeName === "disabled" &&
+            event.target.matches("#cashflow-preview button[data-preview-sankey-chart-target='sortSegment']") &&
+            event.defaultPrevented
+          ) {
+            window.__preventedDisabledMorphCount += 1;
+          }
+        };
+        document.addEventListener("turbo:morph", window.__onLazySankeyMorph);
+        document.addEventListener("turbo:before-morph-attribute", window.__onLazySankeyBeforeMorphAttr);
+        document.querySelectorAll("#cashflow-preview svg").forEach((svg) => svg.setAttribute("data-stale", ""));
+        window.Turbo.session.refresh(window.location.href);
+      JS
+
+      page.document.synchronize do
+        morphed = page.evaluate_script("window.__sankeyMorphCount === 1")
+        raise Capybara::ExpectationNotMet, "Expected Turbo morph refresh to finish" unless morphed
+      end
+
+      assert_selector "#cashflow-preview svg:not([data-stale])[data-sort-order='descending'] .sankey-link"
+      assert_selector "#cashflow-preview button[data-preview-sankey-chart-target='sortSegment']:not([disabled])", count: 3
+      assert_selector "#cashflow-preview button[data-sort-order='descending'][aria-pressed='true']:not([disabled])"
+      assert_operator page.evaluate_script("window.__preventedDisabledMorphCount"), :>=, 3,
+        "Expected turbo:before-morph-attribute handler to prevent re-disabling active sort buttons"
+
+      within "#cashflow-preview" do
+        click_button "Smallest first"
+      end
+      assert_selector "#cashflow-preview button[data-sort-order='ascending'][aria-pressed='true']"
+      assert_selector "#cashflow-preview svg[data-sort-order='ascending'] .sankey-link"
+
+      # Turbo cache preparation disables sort controls; navigating away and back
+      # reconnects the controller and re-enables them with the saved sort order.
+      cache_snapshot = page.evaluate_script(<<~JS)
+        (() => {
+          document.dispatchEvent(new Event("turbo:before-cache"));
+          const buttons = Array.from(
+            document.querySelectorAll("#cashflow-preview button[data-preview-sankey-chart-target='sortSegment']")
+          );
+          return {
+            total: buttons.length,
+            allDisabled: buttons.every((btn) => btn.disabled),
+            svgs: document.querySelectorAll("#cashflow-preview [data-preview-sankey-chart-target='chart'] svg").length,
+          };
+        })()
+      JS
+      assert_equal({ "total" => 6, "allDisabled" => true, "svgs" => 0 }, cache_snapshot)
+
+      page.execute_script("window.Turbo.visit(#{settings_profile_path.to_json})")
+      assert_selector "form"
+
+      page.execute_script("window.Turbo.visit(#{root_path(start_date: month.iso8601, end_date: Date.current.iso8601).to_json})")
+      assert_selector "#cashflow-preview svg[data-sort-order='ascending'] .sankey-link"
+      assert_selector "#cashflow-preview button[data-preview-sankey-chart-target='sortSegment']:not([disabled])", count: 3
+      assert_selector "#cashflow-preview button[data-sort-order='ascending'][aria-pressed='true']:not([disabled])"
+    ensure
+      page.execute_script(<<~JS)
+        if (window.__originalStimulusRegister) {
+          window.Stimulus.register = window.__originalStimulusRegister;
+        }
+        if (window.__onLazySankeyMorph) {
+          document.removeEventListener("turbo:morph", window.__onLazySankeyMorph);
+        }
+        if (window.__onLazySankeyBeforeMorphAttr) {
+          document.removeEventListener("turbo:before-morph-attribute", window.__onLazySankeyBeforeMorphAttr);
+        }
+        delete window.__originalStimulusRegister;
+        delete window.__releasePreviewSankey;
+        delete window.__sankeyMorphCount;
+        delete window.__preventedDisabledMorphCount;
+        delete window.__onLazySankeyMorph;
+        delete window.__onLazySankeyBeforeMorphAttr;
+        localStorage.removeItem("cashflowSankeySortOrder");
+      JS
+    end
   end
 end

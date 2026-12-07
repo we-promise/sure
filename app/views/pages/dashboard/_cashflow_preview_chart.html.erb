@@ -26,7 +26,8 @@
         <% sc.with_segment(
              t("pages.dashboard.cashflow_preview.#{key}"),
              active: order == "auto",
-             class: "text-xs",
+             disabled: true,
+             class: "text-xs disabled:opacity-50 disabled:cursor-not-allowed",
              data: { preview_sankey_chart_target: "sortSegment", sort_order: order, action: "preview-sankey-chart#setSort" }
            ) %>
       <% end %>
