@@ -46,6 +46,16 @@ class Purchase::CategoryAllocatorTest < ActiveSupport::TestCase
     assert_equal BigDecimal("0.03"), groups.sum { _1[:amount] }
   end
 
+  # Six groups of 0.005 round up to 0.01 each, three units over the total: the excess comes off
+  # three groups, which reach zero and fold away rather than going negative.
+  test "a tiny total over many categories takes the excess off without going below zero" do
+    categories = Array.new(6) { |i| @family.categories.create!(name: "Cat #{i}", color: "#000000") }
+    groups = allocate(total: "0.03", items: categories.map { item(_1.name, "1.00", _1.name) })
+
+    assert_equal [ BigDecimal("0.01") ] * 3, groups.map { _1[:amount] }
+    assert_equal BigDecimal("0.03"), groups.sum { _1[:amount] }
+  end
+
   test "a currency with three decimals splits to the tenth of a cent" do
     groups = allocate(total: "1.001", precision: 3, items: [
       item("Cheese", "0.5005", "Food & Drink"),
