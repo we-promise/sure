@@ -114,6 +114,37 @@ void main() {
     expect(loadingStates, everyElement(isFalse));
   });
 
+  test('a foreground fetch ends loading after another account was opened', () async {
+    final firstSync = sync.pending = Completer<SyncResult>();
+    final foreground = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_2', forceSync: true, background: true);
+    expect(provider.isLoading, isTrue);
+
+    firstSync.complete(SyncResult(success: true, syncedCount: 0));
+    await foreground;
+
+    expect(provider.isLoading, isFalse);
+  });
+
+  test('loading lasts until the last foreground fetch ends', () async {
+    final firstSync = sync.pending = Completer<SyncResult>();
+    final first = provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+    final secondSync = sync.pending = Completer<SyncResult>();
+    final second = provider.fetchTransactions(accessToken: 't', accountId: 'acct_2', forceSync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    firstSync.complete(SyncResult(success: true, syncedCount: 0));
+    await first;
+    expect(provider.isLoading, isTrue);
+
+    secondSync.complete(SyncResult(success: true, syncedCount: 0));
+    await second;
+    expect(provider.isLoading, isFalse);
+  });
+
   test('a foreground fetch shows the loading state until it ends', () async {
     final loadingStates = <bool>[];
     provider.addListener(() => loadingStates.add(provider.isLoading));

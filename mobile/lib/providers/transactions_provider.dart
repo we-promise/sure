@@ -22,6 +22,9 @@ class TransactionsProvider with ChangeNotifier {
 
   List<OfflineTransaction> _transactions = [];
   bool _isLoading = false;
+  // Foreground fetches still running. Loading ends with the last of them,
+  // whichever account each was for.
+  int _foregroundFetches = 0;
   String? _error;
   ConnectivityService? _connectivityService;
   String? _lastAccessToken;
@@ -129,7 +132,10 @@ class TransactionsProvider with ChangeNotifier {
   }) async {
     _lastAccessToken = accessToken; // Store for auto-sync
     _currentAccountId = accountId; // Track current account
-    if (!background) _isLoading = true;
+    if (!background) {
+      _foregroundFetches++;
+      _isLoading = true;
+    }
     _error = null;
     notifyListeners();
 
@@ -199,7 +205,10 @@ class TransactionsProvider with ChangeNotifier {
       );
       _error = 'Something went wrong. Please try again.';
     } finally {
-      if (!background && accountId == _currentAccountId) _isLoading = false;
+      if (!background) {
+        _foregroundFetches--;
+        if (_foregroundFetches == 0) _isLoading = false;
+      }
       notifyListeners();
     }
   }
