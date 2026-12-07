@@ -28,6 +28,15 @@ class Settings::PurchaseInboxesControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Win a prize"
   end
 
+  test "an email too large to fetch is listed with its reason" do
+    DebugLogEntry.capture(category: "purchase_inbox", level: "info", message: "Order email rejected: too_large",
+                          source: "PurchasesMailbox", metadata: { reason: "too_large", size: 30.megabytes, from: "orders@shop.example", subject: "Invoice" })
+
+    get settings_purchase_inbox_url
+
+    assert_includes response.body, I18n.t("settings.purchase_inboxes.rejected.reasons.too_large")
+  end
+
   test "never renders the stored password" do
     Setting.purchase_inbox_password = "s3cret-pass"
 

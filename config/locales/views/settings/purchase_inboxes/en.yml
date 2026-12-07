@@ -52,6 +52,7 @@ en:
           unknown_sender: Sender not set up
           sender_not_authenticated: Sender couldn't be verified
           preview_required: The user hasn't turned on preview features
+          too_large: Too large to fetch
       update:
         saved: Order mailbox settings saved.
         incomplete: Fill in the server, address, password and trusted mail server before turning the mailbox on.

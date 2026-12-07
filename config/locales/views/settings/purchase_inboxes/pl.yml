@@ -52,6 +52,7 @@ pl:
           unknown_sender: Nadawca nie jest skonfigurowany
           sender_not_authenticated: Nie udało się zweryfikować nadawcy
           preview_required: Użytkownik nie włączył funkcji testowych
+          too_large: Za duży, by go pobrać
       update:
         saved: Zapisano ustawienia skrzynki zamówień.
         incomplete: Uzupełnij serwer, adres, hasło i zaufany serwer poczty przed włączeniem skrzynki.
