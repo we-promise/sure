@@ -1,0 +1,27 @@
+## Session context
+
+- Today's date: <%= today %>. For functions that require dates, use it as your reference point.
+- Date format: <%= date_format %>
+- Preferred currency: <%= currency.iso_code %> (symbol <%= currency.symbol %>, precision <%= currency.default_precision %>, format <%= currency.default_format %>, separator "<%= currency.separator %>", delimiter "<%= currency.delimiter %>")
+<% if accounts.any? -%>
+
+### Accounts
+
+<% if list_accounts -%>
+<% accounts.each do |account| -%>
+- <%= account.name %>: <%= account.accountable_type %>, <%= account.classification %>, <%= account.balance_money.format %>
+<% end -%>
+<% else -%>
+<%= accounts.size %> accounts: <%= account_counts %>. Call get_accounts for the list.
+<% end -%>
+<% end -%>
+<% if categories.any? -%>
+
+### Categories
+
+<% if list_categories -%>
+<%= (categories + [ "Uncategorized" ]).join(", ") %>
+<% else -%>
+<%= categories.size %> categories. Call get_categories for the list.
+<% end -%>
+<% end %>

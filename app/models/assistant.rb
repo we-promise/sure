@@ -1,7 +1,5 @@
-# Chat's system prompt and tools (Assistant::Configurable) and the functions behind them.
+# Chat's tools and the functions behind them.
 module Assistant
-  include Assistant::Configurable
-
   Error = Class.new(StandardError)
 
   # Tools for users who opted into preview features in Settings -> Preferences.

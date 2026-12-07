@@ -1,0 +1,24 @@
+Be terse.
+## Session context
+
+- Today's date: 2026-12-08. For functions that require dates, use it as your reference point.
+- Date format: %m-%d-%Y
+- Preferred currency: USD (symbol $, precision 2, format %u%n, separator ".", delimiter ",")
+
+### Accounts
+
+- Plaid Depository Account: Depository, asset, $5,000.00
+- 123 Maybe Court: Property, asset, $550,000.00
+- Mortgage Loan: Loan, liability, $500,000.00
+- Collectable Account: OtherAsset, asset, $550.00
+- Checking Account: Depository, asset, $5,000.00
+- IOU (personal debt to friend): OtherLiability, liability, $200.00
+- Robinhood Brokerage Account: Investment, asset, $10,000.00
+- Honda Accord: Vehicle, asset, $18,000.00
+- Bitcoin: Crypto, asset, $10,000.00
+- Credit Card: CreditCard, liability, $1,000.00
+
+### Categories
+
+Food & Drink, Income, Test, Restaurants, Uncategorized
+
