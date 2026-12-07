@@ -431,6 +431,27 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_includes sent.map(&:first), :tool, "the tool that ran is still in what the model sees"
   end
 
+  test "a new message after a turn stopped once its tool ran keeps that turn when the history is trimmed" do
+    use_ai_model_settings(context_window: 1_000, max_output_tokens: 500)
+    @chat.messages.create!(role: "assistant", content: "Old answer " * 50)
+    @chat.messages.create!(role: "user", content: "Another question?")
+    stub_replies tool_call(:get_accounts), RubyLLM::ServerError.new("boom")
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    Ai::Conversation.new(@chat).respond
+    @chat.messages.create!(role: "assistant", content: "You have", finish_reason: "cancelled")
+    @chat.update!(reply_error: I18n.t("chat.errors.stopped"))
+
+    stub_replies "Done."
+    RequestLog.record do
+      @chat.ask_assistant_later("Did it work?")
+      perform_enqueued_jobs
+    end
+
+    sent = RequestLog.requests.last
+    assert_not sent.any? { |_, content| content.include?("Old answer") }, "the older turn is dropped"
+    assert_includes sent.map(&:first), :tool, "the tool that ran is still in what the model sees"
+  end
+
   test "a prompt too long for the window, which failed before any tool ran, is dropped from the next turn" do
     use_ai_model_settings(context_window: 1_000, max_output_tokens: 500)
     @chat.messages.create!(role: "user", content: "Too long " * 300)
