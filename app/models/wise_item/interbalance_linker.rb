@@ -42,10 +42,12 @@ class WiseItem::InterbalanceLinker
     resource_ids.first.present? && resource_ids.uniq.one? && transfer.notes.blank? && !transfer.fee_transactions.exists?
   end
 
+  # Removing one of these links rejects it instead of destroying it, so it stays
+  # removed: the next Wise sync would make it again. Listed in
+  # Transfer::RELINKING_LINKER_NAMES.
   # Whether the linker links a transfer's legs again on the next sync after
   # a person removes the transfer: one of the links it makes, between two
-  # balances of one connection. Removing such a link rejects it instead
-  # (TransfersController#destroy), so it stays removed.
+  # balances of one connection.
   def self.relinks?(transfer)
     entries = [ transfer.inflow_transaction&.entry, transfer.outflow_transaction&.entry ]
     return false unless entries.all? { |entry| entry&.source == "wise" }

@@ -218,6 +218,26 @@ class Transfer < ApplicationRecord
     end
   end
 
+  # Provider syncs that recreate a link they made themselves. A link a person
+  # removes is rejected rather than destroyed when its provider would make it again
+  # on the next sync: destroying it is undone by the next sync, rejecting it sticks.
+  # A provider with own-account linking adds its linker's name here; the class is
+  # resolved when the question is asked, so this list holds no provider constants and
+  # nothing has to be eagerly loaded.
+  RELINKING_LINKER_NAMES = %w[WiseItem::InterbalanceLinker].freeze
+
+  # The linkers are named, not held: a process that never loaded a provider's linker
+  # class (development and non-CI tests run lazily) would otherwise find an empty
+  # registry and destroy a link that provider's next sync recreates.
+  def self.relinking_linkers
+    RELINKING_LINKER_NAMES.filter_map(&:safe_constantize)
+  end
+
+  # Whether removing this transfer has to reject it instead of destroying it.
+  def relinked_by_provider_sync?
+    self.class.relinking_linkers.any? { |linker| linker.relinks?(self) }
+  end
+
   # Auto-matched transfers start out pending and leave both transactions as
   # they were, so an unconfirmed suggestion never moves budgets or reports.
   # The transfer kinds (and the Investment Contributions category) only apply
