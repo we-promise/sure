@@ -773,7 +773,7 @@ class Entry < ApplicationRecord
   # when it split.
   def split_once!(splits, lock_attributes: false)
     with_split_lock do |txn|
-      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending?
+      next false if split_parent? || excluded? || txn&.transfer? || txn&.pending? || txn&.receipt_processing?
 
       split!(splits, lock_attributes: lock_attributes)
       true

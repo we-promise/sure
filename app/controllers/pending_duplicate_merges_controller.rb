@@ -77,6 +77,7 @@ class PendingDuplicateMergesController < ApplicationController
         .where(currency: @transaction.entry.currency)
         .where.not(id: @transaction.entry.id)
         .where(Transaction.not_pending_sql)
+        .where(Transaction::RECEIPT_READ_SQL)
         .first
     end
 

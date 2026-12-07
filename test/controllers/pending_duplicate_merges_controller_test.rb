@@ -43,6 +43,20 @@ class PendingDuplicateMergesControllerTest < ActionDispatch::IntegrationTest
     assert_nil Entry.find_by(id: pending_transaction.id), "Pending entry should be deleted after merge"
   end
 
+  test "create refuses a receipt still being read as the posted transaction" do
+    pending_transaction = create_pending_transaction(amount: -50, account: @account)
+    placeholder = create_transaction(amount: 0, account: @account)
+    placeholder.transaction.update!(extra: { "receipt" => { "status" => "processing" } })
+
+    assert_no_difference "Entry.count" do
+      post transaction_pending_duplicate_merges_path(pending_transaction), params: {
+        pending_duplicate_merges: { posted_entry_id: placeholder.id }
+      }
+    end
+
+    assert_equal I18n.t("pending_duplicate_merges.create.invalid_transaction"), flash[:alert]
+  end
+
   test "create redirects back to referer after successful merge" do
     pending_transaction = create_pending_transaction(amount: -50, account: @account)
     posted_transaction = create_transaction(amount: -50, account: @account)

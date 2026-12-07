@@ -179,10 +179,13 @@ class ReceiptScan::Processor
 
       transaction = resolve_transaction
       fill(transaction) if transaction == placeholder
-      categorize(transaction.entry)
-
+      # Recorded as read before the split: a receipt still being read can't be split.
       scan.update!(status: :completed) if scan.processing?
       write_receipt_extra(transaction)
+
+      flagged = scan.review_reasons.size
+      categorize(transaction.entry)
+      write_receipt_extra(transaction) if scan.review_reasons.size != flagged
     end
 
     # Only a scan still processing fails: another run may have finished it meanwhile. The

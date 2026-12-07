@@ -660,6 +660,15 @@ class Transaction < ApplicationRecord
     extra.is_a?(Hash) && extra.key?("receipt")
   end
 
+  # A receipt still being read: its amount is a placeholder until the reading fills it in.
+  def receipt_processing?
+    receipt = extra.is_a?(Hash) && extra["receipt"]
+    receipt.is_a?(Hash) && receipt["status"] == "processing"
+  end
+
+  # Leaves out receipts still being read, for queries joining transactions.
+  RECEIPT_READ_SQL = "transactions.extra -> 'receipt' ->> 'status' IS DISTINCT FROM 'processing'".freeze
+
   def pending?
     self.class.pending_extra?(extra)
   end
@@ -796,6 +805,13 @@ class Transaction < ApplicationRecord
       posted_tx = posted_entry.entryable
       posted_tx.lock! if posted_tx.is_a?(Transaction)
 
+      # A receipt still being read has no amount yet; the reading fills it in later and would
+      # not see the bank's.
+      if posted_tx.is_a?(Transaction) && posted_tx.receipt_processing?
+        Rails.logger.info("merge_with_duplicate! rejected: posted entry #{posted_entry.id} is a receipt still being read")
+        raise ActiveRecord::Rollback
+      end
+
       # A transaction keeps one receipt, and the pending one's scan would be destroyed with its
       # entry, so two receipts are two purchases until the user says otherwise.
       if posted_tx.is_a?(Transaction) && posted_tx.from_receipt? && pending_entry.entryable.try(:from_receipt?)
@@ -912,6 +928,7 @@ class Transaction < ApplicationRecord
       .where.not(id: entry.id)
       .where(currency: currency)
       .where(Transaction.not_pending_sql)
+      .where(RECEIPT_READ_SQL)
       .order(date: :desc, created_at: :desc)
       .limit(limit)
       .offset(offset)
