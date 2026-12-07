@@ -512,9 +512,10 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal [ [ "user", "What's my net worth?" ] ], body["messages"].map { [ _1["role"], _1["content"] ] }
   end
 
-  test "a chat that moves to an external assistant sends it none of Sure's earlier tool calls" do
+  test "a chat that moves to an external assistant sends it none of Sure's earlier tool calls, but their text" do
     stub_replies tool_call(:get_accounts), "You have no accounts yet."
     Ai::Conversation.new(@chat).respond
+    @chat.messages.where(role: "assistant").first.update!(content: "Let me look.")
     RubyLLM::TestHelper::Script.clear
     @chat.user.family.update!(assistant_type: "external")
     use_ai_routes(chat: %w[agent/openclaw/main])
@@ -528,8 +529,9 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     @chat.ask_assistant_later("And now?")
     Ai::Conversation.new(Chat.find(@chat.id)).respond
 
-    assert_equal [ [ "user", "What's my net worth?" ], [ "assistant", "You have no accounts yet." ], [ "user", "And now?" ] ],
+    assert_equal [ [ "user", "What's my net worth?" ], [ "assistant", "Let me look." ], [ "assistant", "You have no accounts yet." ], [ "user", "And now?" ] ],
                  sent["messages"].map { [ _1["role"], _1["content"] ] }
+    assert sent["messages"].none? { _1.key?("tool_calls") }
   end
 
   test "an external assistant's turn has at least its endpoint's timeout, for a slow first run" do

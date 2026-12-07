@@ -251,6 +251,13 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
     assert_not config.routes_for(:bill_setup).any?(&:agent?)
   end
 
+  test "the external assistant may wait as long as a chat turn longer than its 15 minutes" do
+    env = { "EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token" }
+
+    assert_equal 900, build(env).routes_for(:chat).last.endpoint.timeout_seconds
+    assert_equal 1_200, build(env.merge("AI_RESPONSE_TIMEOUT" => "1200")).routes_for(:chat).last.endpoint.timeout_seconds
+  end
+
   test "the Jev host shown to members is never the raw endpoint, which can carry credentials" do
     assert_equal "jev.example.test", Ai::LegacyEnvConfig::Jev.host_for("https://user:secret@jev.example.test/v1/systemone")
     assert_equal Ai::LegacyEnvConfig::Jev::UNREADABLE_HOST, Ai::LegacyEnvConfig::Jev.host_for("https://user:secret@bad host/v1")

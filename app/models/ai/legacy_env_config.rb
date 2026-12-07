@@ -253,7 +253,8 @@ class Ai::LegacyEnvConfig
       allowed = env("EXTERNAL_ASSISTANT_ALLOWED_EMAILS").to_s.split(",").map { _1.strip.downcase }.compact_blank
       endpoint = Ai::Config::Endpoint.new(
         name: "external_assistant", protocol: :compatible, base_url: config.url, api_key: config.token,
-        location: Ai::Config::Endpoint.location_for(config.url), timeout_seconds: EXTERNAL_ASSISTANT_TIMEOUT, agent: true,
+        # A longer turn (AI_RESPONSE_TIMEOUT) is also how long the agent may take to send its first byte.
+        location: Ai::Config::Endpoint.location_for(config.url), timeout_seconds: [ EXTERNAL_ASSISTANT_TIMEOUT, self.class.chat_turn_seconds ].max, agent: true,
         agent_settings: { allowed_emails: allowed, agent_id: config.agent_id }
       )
       Ai::Config::Model.new(endpoint:, name: config.model)

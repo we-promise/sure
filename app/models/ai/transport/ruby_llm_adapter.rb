@@ -64,6 +64,9 @@ module Ai::Transport::RubyLlmAdapter
       @ruby_llm_contexts ||= {}
       @ruby_llm_contexts[timeout] ||= RubyLLM.context do |config|
         config.request_timeout = timeout
+        # RubyLLM resumes a persisted chat's run elsewhere once it goes this long without progress,
+        # so it outlasts a request waiting the whole timeout for its first byte, plus a claim's lease.
+        config.max_run_time = [ config.max_run_time, timeout + 60 ].max
         config.max_retries = 0
         config.http_proxy = Ai::Transport::Http.proxy_or_warn(ruby_llm_api_base)
         config.ssl = Ai::Transport::Http.faraday_ssl_options
@@ -155,9 +158,15 @@ module Ai::Transport::RubyLlmAdapter
     end
 
     # An external assistant brings its own tools, so the calls Sure's tools made in earlier turns,
-    # and their results, stay out of what it's sent (a chat can move to it from the built-in one).
+    # and their results, stay out of what it's sent (a chat can move to it from the built-in one);
+    # text written beside the calls stays.
     def without_sure_tools(llm)
-      llm.messages.reject! { _1.role == :tool || _1.tool_call? }
+      llm.messages = llm.messages.filter_map do |message|
+        next if message.role == :tool
+        next message unless message.tool_call?
+
+        { role: :assistant, content: message.content, model: message.model, provider: message.provider } if message.content.present?
+      end
     end
 
     # The turn's last assistant message carries the tool calls of its round and any text.
