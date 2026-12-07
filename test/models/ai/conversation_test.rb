@@ -212,6 +212,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
     queued = @chat.ask_assistant_later("And my debts?")
     assert_equal [ "And my debts?" ], @chat.queued_messages.map(&:content)
+    assert queued.steer?, "joins the running turn"
 
     @chat.update_columns(claim_token: nil, claimed_until: nil)
     stub_replies "You have no debts."

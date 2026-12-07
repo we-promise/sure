@@ -33,7 +33,7 @@ class Chat < ApplicationRecord
     message = with_lock do
       if running?
         update!(reply_error: nil) if reply_error?
-        ruby_llm_queued_messages.create!(content:)
+        RubyLLM::ActiveRecord::ChatQueue.new(self).push(content:, attachments: nil, steer: true, sender: nil)
       else
         # A Stop that found no turn running would otherwise stop this message's reply.
         update!(reply_error: nil, cancelled: false)
