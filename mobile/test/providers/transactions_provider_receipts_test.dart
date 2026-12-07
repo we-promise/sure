@@ -35,9 +35,17 @@ class _CountingSync implements SyncService {
   /// When set, the next sync waits for it before answering with its result.
   Completer<SyncResult>? pending;
 
+  /// When set, the next sync throws it.
+  Object? failure;
+
   @override
   Future<SyncResult> syncFromServer({required String accessToken, String? accountId}) async {
     syncedAccounts.add(accountId);
+    final failure = this.failure;
+    if (failure != null) {
+      this.failure = null;
+      throw failure;
+    }
     final pending = this.pending;
     if (pending != null) {
       this.pending = null;
@@ -143,6 +151,27 @@ void main() {
     secondSync.complete(SyncResult(success: true, syncedCount: 0));
     await second;
     expect(provider.isLoading, isFalse);
+  });
+
+  test('a failed background fetch keeps the cached rows without an error', () async {
+    sync.pending = Completer<SyncResult>()..complete(SyncResult(success: false, error: 'Server error'));
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
+
+    expect(provider.error, isNull);
+    expect(provider.transactions, hasLength(1));
+
+    sync.failure = StateError('offline');
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true, background: true);
+
+    expect(provider.error, isNull);
+    expect(provider.transactions, hasLength(1));
+  });
+
+  test('a failed foreground fetch reports the error', () async {
+    sync.pending = Completer<SyncResult>()..complete(SyncResult(success: false, error: 'Server error'));
+    await provider.fetchTransactions(accessToken: 't', accountId: 'acct_1', forceSync: true);
+
+    expect(provider.error, 'Server error');
   });
 
   test('a foreground fetch shows the loading state until it ends', () async {

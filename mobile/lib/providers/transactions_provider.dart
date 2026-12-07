@@ -195,7 +195,7 @@ class TransactionsProvider with ChangeNotifier {
           _error = null;
         } else {
           _log.error('TransactionsProvider', 'Sync failed: ${result.error}');
-          _error = result.error;
+          _reportFetchError(result.error, background: background);
         }
       }
     } catch (e) {
@@ -203,7 +203,8 @@ class TransactionsProvider with ChangeNotifier {
         'TransactionsProvider',
         'fetchTransactions failed with ${e.runtimeType}',
       );
-      _error = 'Something went wrong. Please try again.';
+      _reportFetchError('Something went wrong. Please try again.',
+          background: background);
     } finally {
       if (!background) {
         _foregroundFetches--;
@@ -211,6 +212,14 @@ class TransactionsProvider with ChangeNotifier {
       }
       notifyListeners();
     }
+  }
+
+  // A background fetch refreshes rows the user is already looking at, so
+  // when it fails they stay on screen; only a list with nothing to show
+  // reports the error.
+  void _reportFetchError(String? message, {required bool background}) {
+    if (background && _transactions.isNotEmpty) return;
+    _error = message;
   }
 
   /// Create a new transaction (offline-first)
