@@ -38,7 +38,7 @@
 # 1. Copy pipelock.example.yaml alongside this file (or customize it).
 # 2. Read the full setup guide:
 #
-# https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md
+# https://github.com/giacomoplos/sure/blob/main/docs/hosting/docker.md
 #
 # Troubleshooting:
 # ----------------
@@ -82,7 +82,7 @@ x-rails-env: &rails_env
   # it already runs with (the old default if you never set one), or data
   # already encrypted under keys derived from it becomes unreadable. See
   # "Upgrading an install that is already running" in docs/hosting/docker.md.
-  SECRET_KEY_BASE: "${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in your .env file. New install: openssl rand -hex 64. Existing install: keep the key it already runs with, do not generate a new one; see https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md#upgrading-an-install-that-is-already-running-keep-your-secret_key_base}"
+  SECRET_KEY_BASE: "${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in your .env file. New install: openssl rand -hex 64. Existing install: keep the key it already runs with, do not generate a new one; see https://github.com/giacomoplos/sure/blob/main/docs/hosting/docker.md#upgrading-an-install-that-is-already-running-keep-your-secret_key_base}"
   # Optional but recommended: set these explicitly instead of relying on the
   # SECRET_KEY_BASE auto-derivation fallback. Generate with: bin/rails db:encryption:init
   # Set all three or none. Adding them to an instance that already has data
@@ -96,6 +96,10 @@ x-rails-env: &rails_env
   DB_HOST: db
   DB_PORT: 5432
   REDIS_URL: redis://redis:6379/1
+  # Langfuse tracing is enabled only with all three values.
+  LANGFUSE_HOST: ${LANGFUSE_HOST:-}
+  LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+  LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
   # Seconds a missed scheduled job may run late (default 600); see docs/hosting/docker.md
   SIDEKIQ_CRON_GRACE_PERIOD_SECONDS: ${SIDEKIQ_CRON_GRACE_PERIOD_SECONDS:-}
   # Optional privacy policy and terms URLs for the footer links; see docs/hosting/docker.md
@@ -338,7 +342,7 @@ services:
       - sure_net
 
   web:
-    image: ghcr.io/we-promise/sure:${SURE_IMAGE_TAG:-stable}
+    image: ${SURE_IMAGE:-ghcr.io/giacomoplos/sure}:${SURE_IMAGE_TAG:-latest}
     volumes:
       - app-storage:/rails/storage
     ports:
@@ -370,7 +374,7 @@ services:
       - sure_net
 
   worker:
-    image: ghcr.io/we-promise/sure:${SURE_IMAGE_TAG:-stable}
+    image: ${SURE_IMAGE:-ghcr.io/giacomoplos/sure}:${SURE_IMAGE_TAG:-latest}
     command: bundle exec sidekiq
     volumes:
       - app-storage:/rails/storage
@@ -433,13 +437,13 @@ services:
         echo "Nothing was changed and your data is safe."
         if [ "$$found" -lt "$$want" ]; then
           echo "To upgrade it (a backup is taken first), run this from the folder with your compose file:"
-          echo "  curl -fsSL -o sure-backup https://raw.githubusercontent.com/we-promise/sure/main/bin/sure-backup"
+          echo "  curl -fsSL -o sure-backup https://raw.githubusercontent.com/giacomoplos/sure/main/bin/sure-backup"
           echo "  sh sure-backup upgrade-postgres"
           echo "To stay on PostgreSQL $$found instead, set x-db-image AND the db volume mount back."
         else
           echo "Set x-db-image and the db volume mount to match PostgreSQL $$found."
         fi
-        echo "Details: https://github.com/we-promise/sure/blob/main/docs/hosting/docker.md#postgresql-major-version-upgrades"
+        echo "Details: https://github.com/giacomoplos/sure/blob/main/docs/hosting/docker.md#postgresql-major-version-upgrades"
         exit 1
     volumes:
       - postgres-data:/pgdata:ro
@@ -471,7 +475,7 @@ services:
     # See docs/hosting/docker.md "Backups, upgrades and rollbacks".
     profiles:
       - backup
-    image: ghcr.io/we-promise/sure:${SURE_IMAGE_TAG:-stable}
+    image: ${SURE_IMAGE:-ghcr.io/giacomoplos/sure}:${SURE_IMAGE_TAG:-latest}
     # Root so it can write the host's backup folder; uploaded files keep their owner.
     user: "0"
     entrypoint: ["bin/sure-backup"]

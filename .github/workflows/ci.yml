@@ -3,6 +3,10 @@ name: CI
 on:
   workflow_call:
     inputs:
+      ref:
+        description: "Commit to verify for a manually selected build"
+        required: false
+        type: string
       require_js_dependency_audit:
         description: "Fail the workflow when the importmap JavaScript dependency audit cannot complete"
         required: false
@@ -19,6 +23,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
@@ -40,6 +45,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
@@ -76,6 +82,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
@@ -94,6 +101,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Setup Node.js environment
         uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -121,8 +129,6 @@ jobs:
         shard: [ 1, 2 ]
 
     env:
-      PLAID_CLIENT_ID: foo
-      PLAID_SECRET: bar
       DATABASE_URL: postgres://postgres:postgres@localhost:5432 # pipelock:ignore
       REDIS_URL: redis://localhost:6379
       RAILS_ENV: test
@@ -151,6 +157,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
@@ -234,8 +241,6 @@ jobs:
     timeout-minutes: 10
 
     env:
-      PLAID_CLIENT_ID: foo
-      PLAID_SECRET: bar
       DATABASE_URL: postgres://postgres:postgres@localhost:5432 # pipelock:ignore
       REDIS_URL: redis://localhost:6379
       RAILS_ENV: test
@@ -264,6 +269,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
@@ -292,8 +298,6 @@ jobs:
         shard: [ 1, 2, 3 ]
 
     env:
-      PLAID_CLIENT_ID: foo
-      PLAID_SECRET: bar
       DATABASE_URL: postgres://postgres:postgres@localhost:5432 # pipelock:ignore
       REDIS_URL: redis://localhost:6379
       RAILS_ENV: test
@@ -329,6 +333,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
           persist-credentials: false
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@f9c4492e86def3e644ab32a0ef185eda5b0c20d0 # v1.342.0
