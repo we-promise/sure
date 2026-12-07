@@ -148,6 +148,9 @@ class Purchase::Linker
         transaction.enrich_attribute(:category_id, category.id, source: "purchase", ignore_locks: true)
         transaction.lock_attr!(:category_id)
       elsif groups.many?
+        # A total finer than the currency's smallest unit can't be split into parts that add up to it.
+        return if purchase.total != purchase.total.round(precision)
+
         # The parts carry the transaction's tags, as the receipt scan's split does.
         tag_ids = transaction.tag_ids
         entry.split_once!(groups.map { |group| split_for(group, tag_ids:) }, lock_attributes: true)

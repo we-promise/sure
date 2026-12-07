@@ -43,6 +43,17 @@ class Purchase::LinkerTest < ActiveSupport::TestCase
     children.each { assert_equal [ tags(:one) ], _1.entryable.tags.to_a }
   end
 
+  # The entry can hold an amount finer than its currency; parts rounded to the currency can't add up to it.
+  test "a total finer than the currency's smallest unit links without splitting" do
+    @purchase.update!(total: BigDecimal("100.001"))
+    entry = create_transaction(account: accounts(:depository), amount: BigDecimal("100.001"), date: Date.current - 1.day, name: "Allegro")
+
+    @purchase.link!(entry)
+
+    assert_equal "matched", @purchase.reload.status
+    assert_not entry.reload.split_parent?
+  end
+
   test "a currency with three decimals splits to its smallest unit" do
     @purchase.update!(total: BigDecimal("1.001"), currency: "KWD")
     @purchase.items.first.update!(amount: BigDecimal("0.5005"))
