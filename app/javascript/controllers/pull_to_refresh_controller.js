@@ -20,7 +20,7 @@ export default class extends Controller {
   connect() {
     this._onTouchStart = (event) => this.#start(event);
     this._onTouchMove = (event) => this.#move(event);
-    this._onTouchEnd = () => this.#end();
+    this._onTouchEnd = (event) => this.#end(event);
     this._onTouchCancel = () => this.#reset();
     this._onLoad = () => this.#reset();
 
@@ -66,6 +66,12 @@ export default class extends Controller {
 
   #move(event) {
     if (!this._tracking) return;
+    // Touches lists every finger on the screen, so this also sees a second
+    // finger that went down outside this element: a pinch, not a pull.
+    if (event.touches.length !== 1) {
+      this.#reset();
+      return;
+    }
 
     const touch = event.touches[0];
     const dx = touch.clientX - this._startX;
@@ -81,11 +87,12 @@ export default class extends Controller {
     this.#show(this._distance);
   }
 
-  #end() {
+  #end(event) {
     if (!this._tracking) return;
     this._tracking = false;
 
-    if (this._distance >= THRESHOLD) {
+    // Another finger still down means the gesture was not a one-finger pull.
+    if (this._distance >= THRESHOLD && event.touches.length === 0) {
       this.#refresh();
     } else {
       this.#reset();
