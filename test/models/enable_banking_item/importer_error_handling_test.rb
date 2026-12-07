@@ -326,4 +326,22 @@ class EnableBankingItem::ImporterErrorHandlingTest < ActiveSupport::TestCase
     assert_not result
     assert_not @enable_banking_item.reload.requires_update?
   end
+
+  test "handle_sync_error per-account EXPIRED_SESSION flips requires_update" do
+    error = Provider::EnableBanking::EnableBankingError.new("Invalid credentials or expired JWT", :unauthorized, response_data: { error: "EXPIRED_SESSION" })
+    message = @importer.send(:handle_sync_error, error)
+
+    assert_equal I18n.t("enable_banking_items.errors.session_invalid"), message
+    assert @enable_banking_item.reload.requires_update?
+  end
+
+  test "fetch_and_update_balance flips requires_update on EXPIRED_SESSION" do
+    enable_banking_account = EnableBankingAccount.new(uid: "test_uid")
+    def @mock_provider.get_account_balances(**args)
+      raise Provider::EnableBanking::EnableBankingError.new("Unauthorized", :unauthorized, response_data: { error: "EXPIRED_SESSION" })
+    end
+
+    assert_not @importer.send(:fetch_and_update_balance, enable_banking_account)
+    assert @enable_banking_item.reload.requires_update?
+  end
 end
