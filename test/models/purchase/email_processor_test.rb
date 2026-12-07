@@ -197,7 +197,10 @@ class Purchase::EmailProcessorTest < ActiveSupport::TestCase
     perform_enqueued_jobs(only: Ai::GenerationJob, at: Time.current)
 
     assert_equal 1, requests.size
-    assert_not @purchase.reload.processing?
+    @purchase.reload
+    assert_equal other, @purchase.family
+    assert @purchase.awaiting_payment?, @purchase.status
+    assert_equal [ "Amazon.com", BigDecimal("249.99") ], [ @purchase.merchant, @purchase.total ]
   end
 
   test "a purchase deleted while its email was read ends the run quietly" do
