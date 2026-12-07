@@ -20,6 +20,36 @@ zh-CN:
       success: 市场数据同步成功。
       unavailable: 离线证券无法同步市场数据。
       provider_error: 无法获取最新价格。请几分钟后再试。
+    import_manual_prices:
+      success: 价格已保存，账户正在更新。
+      error: 价格未保存。
+    manual_prices:
+      title: 录入收盘价
+      description: "为 %{ticker} 添加每日收盘价，Sure 会用它们计算持仓价值。"
+      back: 返回持仓
+      prices_label: 收盘价
+      prices_placeholder: "2026-12-01, 105.50"
+      prices_hint: "每行一条。币种：%{currency}。"
+      submit: 保存价格
+      unavailable: 该证券不支持手动录入价格。
+      error_title: 部分价格未保存
+      error_row: "第 %{index} 行："
+      recent_title: 最近价格
+    import_errors:
+      prices_must_contain_at_least_one_row: "请至少添加一条收盘价。"
+      a_request_can_carry_at_most_1000_prices: "一次最多录入 1000 条价格。"
+      prices_cannot_be_imported_for_a_cash_position: "现金账户不能录入价格。"
+      prices_can_only_be_imported_for_a_security_no_provider_tracks: "只有无行情提供商的标的可以手动录入价格。"
+      row_must_be_an_object_with_date_price_and_currency: "每行都需要日期和价格。"
+      date_must_be_an_iso_8601_date: "日期须为 YYYY-MM-DD 格式。"
+      date_must_not_be_in_the_future: "日期不能晚于今天。"
+      price_must_be_greater_than_0: "价格必须大于零。"
+      price_must_have_at_most_4_decimal_places: "价格最多保留 4 位小数。"
+      price_is_too_large: "价格过大。"
+      price_must_be_a_number: "价格必须是数字。"
+      currency_must_be_an_iso_4217_code: "币种须为 ISO 4217 代码。"
+      date_appears_more_than_once_in_this_batch: "同一日期重复出现。"
+      every_row_in_one_request_must_use_the_same_currency: "所有行必须使用同一币种。"
     errors:
       security_collision: 无法重新映射：您已在 %{date} 拥有 %{ticker} 的持仓。
     cost_basis_sources:
@@ -101,6 +131,9 @@ zh-CN:
       last_price_update: 最后价格更新
       syncing: 正在同步...
       never: 从未
+      manual_price_label: 手动价格
+      manual_price_description: 没有价格提供商跟踪此证券。请自行录入收盘价以计算持仓价值。
+      manual_price_button: 录入价格
     lots:
       title: 持仓批次
       opening: 首次交易前已持有
