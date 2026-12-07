@@ -26,6 +26,15 @@
                 <%= helpers.icon "loader", size: "sm", class: "animate-spin" %>
                 <%= tag.span card_t("syncing") %>
               </div>
+            <% elsif (needs_attention = attention) %>
+              <div class="text-warning flex items-center gap-1">
+                <% if needs_attention[:description] %>
+                  <%= render DS::Tooltip.new(text: needs_attention[:description], icon: "alert-triangle", size: "sm", color: "warning", as: :span) %>
+                <% else %>
+                  <%= helpers.icon "alert-triangle", size: "sm", color: "warning" %>
+                <% end %>
+                <%= tag.span needs_attention[:title] %>
+              </div>
             <% elsif item.sync_error.present? %>
               <div class="text-secondary flex items-center gap-1">
                 <%= render DS::Tooltip.new(text: item.sync_error, icon: "alert-circle", size: "sm", color: "destructive", as: :span) %>

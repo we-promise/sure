@@ -1,0 +1,12 @@
+<% content_for :title, t(".title") %>
+
+<%= render ProviderItem::AccountSetupComponent.new(
+      item: @pluggy_item,
+      provider_accounts: @pluggy_accounts,
+      api_error: @api_error,
+      account_type_options: @account_type_options,
+      account_type_options_by_account: @account_type_options_by_account,
+      displayable_account_type_options: @displayable_account_type_options,
+      subtype_options: @subtype_options,
+      defaults: pluggy_account_setup_defaults(@pluggy_accounts)
+    ) %>

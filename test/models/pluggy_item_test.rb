@@ -1,0 +1,118 @@
+require "test_helper"
+
+class PluggyItemTest < ActiveSupport::TestCase
+  test "credentials_configured? requires both secrets" do
+    item = PluggyItem.new(family: families(:dylan_family), name: "x")
+    refute item.credentials_configured?
+    item.client_id = "c"
+    item.client_secret = "s"
+    assert item.credentials_configured?
+  end
+
+  test "only a connection whose connector is known and not Meu Pluggy can be reconnected" do
+    item = pluggy_items(:one)
+
+    item.raw_institution_payload = nil
+    assert_not item.reconnectable?
+    item.raw_institution_payload = { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID }
+    assert_not item.reconnectable?
+    item.raw_institution_payload = { "id" => 201, "name" => "Itaú" }
+    assert item.reconnectable?
+  end
+
+  test "destroying a connection the widget created deletes its item at Pluggy" do
+    item = pluggy_items(:one)
+    item.update!(raw_institution_payload: { "id" => 201, "name" => "Itaú" })
+    Provider::Pluggy.expects(:delete_item).with(item_id: "item-1", client_id: "test_client", client_secret: "test_secret").returns(true)
+
+    item.destroy!
+  end
+
+  test "destroying a Meu Pluggy connection, or one never imported, leaves its item at Pluggy" do
+    Provider::Pluggy.expects(:delete_item).never
+
+    meu_pluggy = pluggy_items(:one)
+    meu_pluggy.update!(raw_institution_payload: { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID })
+    meu_pluggy.destroy!
+
+    PluggyItem.create!(family: families(:dylan_family), name: "Novo", client_id: "c", client_secret: "s", pluggy_item_id: "item-new").destroy!
+  end
+
+  test "a connection is destroyed even when Pluggy cannot delete its item" do
+    item = pluggy_items(:one)
+    item.update!(raw_institution_payload: { "id" => 201 })
+    Provider::Pluggy.expects(:delete_item).raises(Provider::Pluggy::Error.new("boom", :fetch_failed))
+    DebugLogEntry.expects(:capture).with { |attributes| attributes[:provider_key] == "pluggy" && attributes[:level] == "warn" }
+
+    item.destroy!
+
+    assert_not PluggyItem.exists?(item.id)
+  end
+
+  test "client_user_id is stable and family-scoped" do
+    item = pluggy_items(:one)
+    assert_equal "pluggy_#{item.family_id}", item.client_user_id
+  end
+
+  test "pluggy_provider delegates get_accounts with credentials" do
+    item = pluggy_items(:one)
+    Provider::Pluggy.expects(:get_accounts).with(item_id: "item-1", client_id: "test_client", client_secret: "test_secret", type: nil).returns([ { "id" => "a1" } ])
+    assert_equal [ { "id" => "a1" } ], item.pluggy_provider.get_accounts
+  end
+
+  test "pluggy_provider delegates connect_token with clientUserId" do
+    item = pluggy_items(:one)
+    Provider::Pluggy.expects(:connect_token).with(
+      client_id: "test_client", client_secret: "test_secret",
+      client_user_id: item.client_user_id,
+      redirect_url: item.redirect_url
+    ).returns("tok")
+    assert_equal "tok", item.pluggy_provider.connect_token(client_user_id: item.client_user_id, redirect_url: item.redirect_url)
+  end
+
+  test "owns_upstream_item? accepts items minted for this family's client user" do
+    item = pluggy_items(:one)
+    assert item.owns_upstream_item?({ clientUserId: item.client_user_id, connector: { id: 201 } }.with_indifferent_access)
+    refute item.owns_upstream_item?({ clientUserId: "pluggy_other-family", connector: { id: 201 } }.with_indifferent_access)
+  end
+
+  test "owns_upstream_item? accepts Meu Pluggy items, which carry no clientUserId" do
+    item = pluggy_items(:one)
+    assert item.owns_upstream_item?({ clientUserId: nil, connector: { id: PluggyItem::MEU_PLUGGY_CONNECTOR_ID } }.with_indifferent_access)
+    refute item.owns_upstream_item?({ clientUserId: nil, connector: { id: 201 } }.with_indifferent_access)
+    refute item.owns_upstream_item?({ clientUserId: "pluggy_other-family", connector: { id: PluggyItem::MEU_PLUGGY_CONNECTOR_ID } }.with_indifferent_access)
+  end
+
+  test "pluggy_item_id is stripped of surrounding whitespace" do
+    item = PluggyItem.new(pluggy_item_id: "  9db90e16-793b  \n")
+    assert_equal "9db90e16-793b", item.pluggy_item_id
+    assert_nil PluggyItem.new(pluggy_item_id: "   ").pluggy_item_id
+  end
+
+  test "a default-named connection takes its bank's name and its owner's first name" do
+    item = pluggy_items(:one)
+    item.update!(name: I18n.t("pluggy_items.default_connection_name", locale: :"pt-BR"), owner: users(:family_admin), institution_name: "Itaú")
+
+    item.name_after_institution!
+
+    assert_equal "Itaú · #{users(:family_admin).first_name}", item.reload.name
+  end
+
+  test "a connection without an owner takes only its bank's name" do
+    item = pluggy_items(:one)
+    item.update_columns(name: I18n.t("pluggy_items.provider_panel.default_connection_name"), owner_id: nil, institution_name: "Nubank")
+
+    item.name_after_institution!
+
+    assert_equal "Nubank", item.reload.name
+  end
+
+  test "a name the user typed is kept" do
+    item = pluggy_items(:one)
+    item.update!(name: "Conta da casa", institution_name: "Itaú")
+
+    item.name_after_institution!
+
+    assert_equal "Conta da casa", item.reload.name
+  end
+end
