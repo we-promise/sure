@@ -40,7 +40,9 @@ flowchart LR
 - **Use RubyLLM's public API only**: `RubyLLM.context`, `Context#chat`/`#embed`,
   `Chat#generate`, the persisted chat (`acts_as_chat`, `acts_as_message`, `complete`,
   `ask_later`, `cancel`), the `with_*` setters, `RubyLLM::Tool`, `RubyLLM.workflow`,
-  `RubyLLM.with_owner`, `RubyLLM::OpenTelemetry.enable`. Nothing marked `:nodoc:`.
+  `RubyLLM.with_owner`, `RubyLLM::OpenTelemetry.enable`. Nothing marked `:nodoc:` outside
+  `Ai::RubyLlmInternals`, which holds or lists each use RubyLLM has no public way for, with a
+  test in `test/models/ai/ruby_llm_internals_test.rb`.
   `test/architecture/ai_transport_contract_test.rb` lists the surface Sure uses.
 - **RubyLLM never retries.** Every context has `max_retries = 0`; `Ai::Transport::Base#attempt`
   retries rate limits, 5xx and timeouts up to the endpoint's `max_retries`. RubyLLM retries
@@ -60,9 +62,8 @@ flowchart LR
 - **RubyLLM's usage ledger is off; the persisted chat still writes `ruby_llm_usages`.** RubyLLM
   reads those rows to know which endpoint and model wrote each message, and strips one's
   reasoning before another sees it. `llm_usages` stays the usage Sure shows; one-off calls write
-  no ledger row (`config/initializers/ruby_llm.rb`, `ruby_llm_setup_test`). Setting
-  `RubyLLM::Accounting::Usage.ledger` is an exception to the `:nodoc:` rule: RubyLLM has no public
-  switch, and that test fails if it stops working.
+  no ledger row (`Ai::RubyLlmInternals.turn_off_usage_ledger`, from
+  `config/initializers/ruby_llm.rb`).
 - **Sidekiq needs no shutdown hook for chat claims.** Sidekiq stops a running job by raising
   `Sidekiq::Shutdown`, so RubyLLM releases the chat's claim and Sidekiq requeues the job
   (`Ai::ConversationTest`). RubyLLM's `RunClaims.process_exits_by` is for queues that exit
@@ -510,6 +511,9 @@ flowchart LR
 The Gemfile allows patch releases only (`~> 2.2.3`). Chat leans on the persisted chat's exact
 behaviour (claims, interrupted tool calls, queued messages, cancel), so a minor release is a
 change to review like Sure's own, Dependabot's included. Before merging a bump:
+
+- **Run `test/models/ai/ruby_llm_internals_test.rb` first:** it fails when a private seam Sure
+  uses (`Ai::RubyLlmInternals`) moved.
 
 - **Read the changelog** for the persisted chat, tools, streaming, errors, usage and its ledger,
   and the defaults Sure overrides: `max_retries` 0, `request_timeout`, the system role (RubyLLM
