@@ -56,6 +56,18 @@ class Ai::ConversationHistoryTest < ActiveSupport::TestCase
     assert_includes @bodies.last, "Second?"
   end
 
+  test "LLM_MAX_HISTORY_TOKENS caps the history sent, oldest turns first" do
+    stub_server("gpu.local", sse(content: "One."), sse(content: "Two."), sse(content: "Three."))
+
+    ask("First? #{"x" * 400}")
+    ask("Second?")
+    with_env_overrides("LLM_MAX_HISTORY_TOKENS" => "100") { ask("Third?") }
+
+    assert_includes @bodies.second, "First?"
+    assert_not_includes @bodies.last, "First?"
+    assert_includes @bodies.last, "Third?"
+  end
+
   private
     # A fresh record each turn, as each job loads one.
     def ask(text)

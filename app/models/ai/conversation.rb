@@ -43,6 +43,7 @@ class Ai::Conversation
   def respond
     return if chat.running? || !chat.unanswered?
 
+    @asked_at = Time.current
     plan = Ai.plan(:chat, family: user.family, user:)
     return fail_turn(:unavailable) unless plan
 
@@ -113,7 +114,7 @@ class Ai::Conversation
     def request(route, instructions:, tools:)
       Ai::Transport::Base::ConverseRequest.new(
         feature: :chat, family: user.family, model: route.model, chat:, instructions:, tools:,
-        rounds: Ai::LegacyEnvConfig.chat_tool_rounds,
+        rounds: Ai::LegacyEnvConfig.chat_tool_rounds, history_tokens: Ai::LegacyEnvConfig.chat_history_tokens,
         headers: Ai::LegacyEnvConfig.chat_session_headers(route.endpoint, chat.id.to_s)
       )
     end
@@ -154,9 +155,9 @@ class Ai::Conversation
             row.where(reply_error: timed_out).update_all(reply_error: nil)
           end
           run = token if token
-          if token && monotonic_now - started_at >= seconds && row.where(reply_error: timed_out).none? &&
-              row.where(claim_token: token).update_all(reply_error: timed_out) == 1
-            Chat.find(chat.id).cancel
+          # One statement, so the cancel can't reach a run that claims the chat after this one.
+          if token && monotonic_now - started_at >= seconds
+            row.where(claim_token: token, cancelled: false).update_all(reply_error: timed_out, cancelled: true)
           end
         end
       end
@@ -176,7 +177,7 @@ class Ai::Conversation
     end
 
     def fail_turn(key, **options)
-      chat.update!(reply_error: I18n.t(key, scope: "chat.errors", **options))
+      chat.fail_reply!(I18n.t(key, scope: "chat.errors", **options), asked_before: @asked_at)
       nil
     end
 
