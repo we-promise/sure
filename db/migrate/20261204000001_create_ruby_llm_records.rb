@@ -24,7 +24,6 @@ class CreateRubyLlmRecords < ActiveRecord::Migration[8.1]
       t.timestamps
 
       t.index %i[provider model_id], unique: true
-      t.index :provider
       t.index :family
       t.index :capabilities, using: :gin
       t.index :modalities, using: :gin
@@ -46,9 +45,9 @@ class CreateRubyLlmRecords < ActiveRecord::Migration[8.1]
       t.jsonb :mcp_result
       t.timestamps
 
-      t.index %i[message_type message_id]
       t.index %i[result_type result_id]
       # Unique within a message, not globally as the template has it: local servers reuse short ids.
+      # It also serves lookups by message, so the template's own index on those columns is left out.
       t.index %i[message_type message_id tool_call_id], unique: true, name: "index_ruby_llm_tool_calls_on_message_and_call"
       t.index :tool_call_id
       t.index :name

@@ -188,24 +188,23 @@ module Ai::Transport::RubyLlmAdapter
     # run them again. The messages stay in the chat; the newest turn always goes on.
     def drop_old_turns(llm, budget:)
       turns = llm.messages.reject { _1.role == :system }.slice_before { _1.role == :user }.to_a
-      return if history_tokens(turns.flatten) <= budget
+      chars = turns.map { |turn| Assistant::TokenEstimator.char_length(turn.map { [ _1.content.to_s, _1.tool_calls&.values&.map(&:arguments) ] }) }
+      left = chars.sum
+      return if Assistant::TokenEstimator.from_chars(left) <= budget
 
-      droppable = (turns.rindex { finished_turn?(_1) } || -1) + 1
-      dropped = []
-      while droppable.positive? && turns.size > 1 && history_tokens(turns.flatten) > budget * HISTORY_KEPT
-        dropped.concat(turns.shift)
-        droppable -= 1
+      droppable = [ (turns.rindex { finished_turn?(_1) } || -1) + 1, turns.size - 1 ].min
+      dropping = 0
+      while dropping < droppable && Assistant::TokenEstimator.from_chars(left) > budget * HISTORY_KEPT
+        left -= chars[dropping]
+        dropping += 1
       end
-      llm.messages.reject! { |message| dropped.any? { _1.equal?(message) } }
+      dropped = turns.first(dropping).flatten.to_set.compare_by_identity
+      llm.messages.reject! { dropped.include?(_1) }
     end
 
     def finished_turn?(turn)
       last = turn.last
       last.role == :assistant && !last.tool_call? && last.content.present?
-    end
-
-    def history_tokens(messages)
-      Assistant::TokenEstimator.estimate(messages.map { [ _1.content.to_s, _1.tool_calls&.values&.map(&:arguments) ] })
     end
 
     # Each endpoint is its own RubyLLM provider for chat, so RubyLLM records which endpoint wrote
