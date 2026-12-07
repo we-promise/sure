@@ -193,7 +193,7 @@ class MoneyFieldsTest < ApplicationSystemTestCase
       const data = new DataTransfer()
       data.setData("text/plain", "1,234")
       input.focus()
-      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
     JS
 
     # Its reading depends on the currency, so the form waits for the lookup.
@@ -347,7 +347,7 @@ class MoneyFieldsTest < ApplicationSystemTestCase
       const data = new DataTransfer()
       data.setData("text/plain", "1,234")
       input.focus()
-      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
     JS
 
     validity = 'document.querySelector("input[name=\'transfer[amount]\']").validity.valid'
@@ -512,7 +512,7 @@ class MoneyFieldsTest < ApplicationSystemTestCase
         const data = new DataTransfer()
         data.setData("text/plain", text)
         input.focus()
-        input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+        input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
       JS
     end
 end
