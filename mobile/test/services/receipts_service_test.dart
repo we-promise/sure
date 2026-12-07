@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +64,25 @@ void main() {
       expect(scan.id, 'scan_1');
       expect(scan.status, 'processing');
       expect(scan.transactionId, 'tx_1');
+    });
+
+    test('streams a photo from disk', () async {
+      final dir = Directory.systemTemp.createTempSync('receipt_test');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/scan.jpg')..writeAsStringSync('JPEG-BYTES-ON-DISK');
+      late http.Request sent;
+      final service = ReceiptsService(
+        client: MockClient((request) async {
+          sent = request;
+          return http.Response(jsonEncode({'id': 's', 'status': 'processing', 'account_id': 'a'}), 202);
+        }),
+      );
+
+      await service.upload(accessToken: 'token', accountId: 'a', clientUploadId: 'upload-1', files: [XFile(file.path)]);
+
+      final body = utf8.decode(sent.bodyBytes, allowMalformed: true);
+      expect(body, contains('filename="scan.jpg"'));
+      expect(body, contains('JPEG-BYTES-ON-DISK'));
     });
 
     test('sends picker photos without a mime type as image/jpeg', () async {

@@ -56,10 +56,12 @@ class ReceiptsService {
       ..fields['account_id'] = accountId
       ..fields['client_upload_id'] = clientUploadId;
 
+    // Streamed from disk, so the photos aren't all held in memory at once.
     for (final (index, file) in files.indexed) {
-      request.files.add(http.MultipartFile.fromBytes(
+      request.files.add(http.MultipartFile(
         'files[]',
-        await file.readAsBytes(),
+        file.openRead(),
+        await file.length(),
         filename: file.name.isNotEmpty ? file.name : 'receipt-${index + 1}.jpg',
         contentType: _mediaType(file),
       ));
