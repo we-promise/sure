@@ -41,7 +41,7 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
       input.setSelectionRange(input.value.length, input.value.length)
       const data = new DataTransfer()
       data.setData("text/plain", "-0,100")
-      return !input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      return !input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
     JS
     assert refused
     assert_selector(RATE) { |input| input.value == "0.700" }
@@ -57,11 +57,30 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
         input.setSelectionRange(input.value.length, input.value.length)
         const data = new DataTransfer()
         data.setData("text/plain", text)
-        return !input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+        return !input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
       JS
       assert refused, text
       assert_selector(RATE) { |input| input.value == "0.700" }
       assert_selector "[data-money-field-target='hint']", exact_text: "Numbers only"
+    end
+  end
+
+  test "a paste goes at the cursor or over the selection, and must leave a plain number" do
+    paste_into_rate("0.7", clear: true)
+    # [selection start, selection end, pasted, result]; nil result: refused.
+    [ [ 0, 5, "2.5", "2.500" ], [ 0, 0, "1", "10.700" ], [ 2, 2, "5", "0.5700" ], [ 5, 5, "-1", nil ] ].each do |from, to, text, result|
+      page.execute_script(<<~JS, find(RATE), from, to, text)
+        const [input, from, to, text] = arguments
+        input.value = "0.700"
+        input.focus()
+        input.setSelectionRange(from, to)
+        const data = new DataTransfer()
+        data.setData("text/plain", text)
+        if (input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))) {
+          input.setRangeText(text, input.selectionStart, input.selectionEnd, "end")
+        }
+      JS
+      assert_selector(RATE) { |input| input.value == (result || "0.700") }
     end
   end
 
@@ -129,7 +148,7 @@ class CalculatorFreeFieldTest < ApplicationSystemTestCase
         input.select()
         const data = new DataTransfer()
         data.setData("text/plain", text)
-        const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true })
+        const event = Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data })
         if (input.dispatchEvent(event)) {
           input.setRangeText(text, input.selectionStart, input.selectionEnd, "end")
           input.dispatchEvent(new InputEvent("input", { inputType: "insertFromPaste", data: text, bubbles: true }))

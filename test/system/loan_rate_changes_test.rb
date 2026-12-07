@@ -53,8 +53,10 @@ class LoanRateChangesTest < ApplicationSystemTestCase
   # Squeezed into one line on a 390 px phone, the rate was about 60 px wide
   # and its result ran past the field; below sm the Remove button wraps.
   test "a rate-change row leaves the rate room on a phone" do
-    page.driver.browser.execute_cdp("Emulation.setDeviceMetricsOverride", width: 390, height: 844, deviceScaleFactor: 1, mobile: true)
+    # Sized through WebDriver, so the test runs in any supported browser.
+    page.current_window.resize_to(390, 844)
     visit edit_loan_url(@account)
+    assert_operator page.evaluate_script("window.innerWidth"), :<, 640, "the phone viewport is under the sm breakpoint"
     page.execute_script("document.querySelectorAll('[data-loan-rate-changes-target=section] details').forEach((d) => d.open = true)")
 
     rate = first("input[name='#{RATE}']")
@@ -63,7 +65,7 @@ class LoanRateChangesTest < ApplicationSystemTestCase
     JS
     assert_operator width, :>=, 144, "rate field is only #{width}px wide"
   ensure
-    page.driver.browser.execute_cdp("Emulation.clearDeviceMetricsOverride")
+    reset_viewport
   end
 
   private

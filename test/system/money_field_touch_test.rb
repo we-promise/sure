@@ -13,7 +13,9 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
   setup do
     # Touch input needs a browser of its own (see ChartTouchTest).
     Capybara.current_session.driver.quit
-    skip "needs Chrome DevTools touch input" unless page.driver.browser.respond_to?(:execute_cdp)
+    # Real touch input exists only through Chrome DevTools; Firefox and other
+    # WebDriver browsers skip these.
+    skip "Chrome only: needs DevTools touch input" unless page.driver.browser.respond_to?(:execute_cdp)
     sign_in users(:family_admin)
     cdp("Emulation.setDeviceMetricsOverride", width: 320, height: 640, deviceScaleFactor: 1, mobile: true)
     cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 1)
@@ -119,7 +121,7 @@ class MoneyFieldTouchTest < ApplicationSystemTestCase
       input.value = ""
       const data = new DataTransfer()
       data.setData("text/plain", "-(-25)")
-      input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))
+      input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))
     JS
     assert_selector(AMOUNT) { |input| input.value == "25.00" }
   end

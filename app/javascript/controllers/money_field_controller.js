@@ -545,12 +545,17 @@ export default class extends Controller {
     // lands (see updateAmount). Until then, or until it is edited if that
     // lookup fails, the field is invalid (see updateValidity). Only a paste
     // that replaces the whole amount waits; one into an expression ("100-|")
-    // goes in at the caret now, read without the new currency's separator,
-    // so the expression around it is kept.
-    const field = this.amountTarget;
+    // goes in at the caret now, read with the previous currency's separator
+    // (still the installed one, as for text typed there), so the expression
+    // around it is kept.
+    const input = this.amountTarget;
+    const start = input.selectionStart ?? input.value.length;
+    const end = input.selectionEnd ?? input.value.length;
+    // A field holding an expression ("12.50+4.30", "2*(3+", "(25)") takes a
+    // paste at the cursor or over the selection, wherever that is, the way
+    // typing it would; only a plain amount is replaced as a whole.
     const replacesAll =
-      field.value.slice(0, field.selectionStart ?? 0).trim() === "" &&
-      field.value.slice(field.selectionEnd ?? field.value.length).trim() === "";
+      (start === 0 && end === input.value.length) || !this.#holdsExpression(input.value);
     if (pending && !this.lookupFailed && replacesAll && this.#pasteReadsBothWays(text)) {
       event.preventDefault();
       this.amountTarget.value = text.trim();
@@ -584,7 +589,14 @@ export default class extends Controller {
     // Without the calculator typing reads no brackets at all, so pasted ones
     // are the accounting negative ("(25)" from a statement is -25).
     const read = this.#readOptions();
-    const pasted = readAmountPaste(text, { separator, precision, typedGroups: this.calculatorValue, read });
+    const pasted = readAmountPaste(text, {
+      // While a switch loads, a paste into an expression is read with the
+      // previous currency's separator, still the installed one.
+      separator: pending && !replacesAll ? this.separatorValue : separator,
+      precision,
+      typedGroups: this.calculatorValue,
+      read,
+    });
     if (pasted === null) {
       if (!this.calculatorValue && this.#rejectsAsPastedNumber(this.amountTarget, normalizeOperators(text))) {
         event.preventDefault();
@@ -599,28 +611,15 @@ export default class extends Controller {
     }
 
     event.preventDefault();
-    const input = this.amountTarget;
-    const start = input.selectionStart ?? input.value.length;
-    const end = input.selectionEnd ?? input.value.length;
-    const before = input.value.slice(0, start).trimEnd();
-    const after = input.value.slice(end).trimStart();
-    // Pasted into an expression being typed, next to an operator or a
-    // bracket ("12.50+|"): inserted at the caret as a plain number, the way
-    // typing it would put it there. Anywhere else (a prefilled amount) the
-    // paste replaces the amount.
-    const joinsExpression =
-      (before !== "" || after !== "") &&
-      (before === "" || /[+\-*/×÷−–(]$/.test(before)) &&
-      (after === "" || /^[+\-*/×÷−–)]/.test(after));
-    // Without the calculator a paste is always typed at the caret (with no
-    // selection), and the result must stay one plain number.
-    const atCaret = !this.calculatorValue && (before !== "" || after !== "");
-    if (joinsExpression || atCaret) {
+    // Without the calculator a paste is always typed at the cursor when other
+    // text stays around it, and the result must stay one plain number.
+    const atCaret =
+      !this.calculatorValue && `${input.value.slice(0, start)}${input.value.slice(end)}`.trim() !== "";
+    if (!replacesAll || atCaret) {
       const number = this.#withDecimal(
         pasted.text ?? submittedAmountText(pasted.value, null, text.trim(), read),
         pasted.decimal,
       );
-      // Without the calculator the result must stay one plain number.
       if (!this.calculatorValue && this.#rejectsAsPastedNumber(input, number)) {
         this.#showHint(this.rejectedNumberHintValue);
         return;
@@ -1243,6 +1242,13 @@ export default class extends Controller {
   // being truncated to a default or display precision that would drop a
   // sub-cent price to "0.00". step="any" wins over the precision value for that
   // reason.
+  // An operator after a number or bracket ("12+", "12.50+4.30") or any
+  // bracket: text that is more than one plain amount.
+  #holdsExpression(text) {
+    const normalized = normalizeOperators(text);
+    return /[()]/.test(normalized) || /[\d)]\s*[+\-*/]/.test(normalized);
+  }
+
   #withDecimal(text, decimal) {
     return decimal === "," ? text.replace(".", ",") : text;
   }
