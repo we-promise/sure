@@ -319,7 +319,7 @@ class Ai::LegacyEnvConfigTest < ActiveSupport::TestCase
   end
 
   test "a new response timeout reaches the external assistant's endpoint within the same job" do
-    with_env_overrides("EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token") do
+    with_env_overrides("EXTERNAL_ASSISTANT_URL" => "https://agent.example.test/v1", "EXTERNAL_ASSISTANT_TOKEN" => "agent-token", "AI_RESPONSE_TIMEOUT" => nil) do
       Setting.stubs(:ai_response_timeout).returns(nil)
       Ai::Config.current
       Setting.stubs(:ai_response_timeout).returns(1_200)

@@ -1,7 +1,7 @@
 # What the RubyLLM transports share: one RubyLLM context per endpoint, errors mapped onto
 # Ai::Error, the probe calls and chat turns. Only RubyLLM's public API is used (context, chat,
-# generate, the persisted chat, the with_* setters, Tool), so an upgrade can't break Sure through
-# a private method.
+# generate, the persisted chat, the with_* setters, Tool), and Ai::RubyLlmInternals, so an upgrade
+# can't break Sure through a private method unnoticed.
 module Ai::Transport::RubyLlmAdapter
   OPENROUTER_APP_NAME = "Sure".freeze
   OPENROUTER_APP_URL = "https://sure.am".freeze
@@ -34,6 +34,18 @@ module Ai::Transport::RubyLlmAdapter
   # it was queued still names it.
   KEEP_QUEUED_ID = ->(queued, join) { join.call(id: queued.id) }
   CHAT_PROVIDER_LOCK = Mutex.new
+
+  # An external assistant brings its own tools, so the calls Sure's tools made in earlier turns,
+  # and their results, stay out of what it's sent (a chat can move to it from the built-in one);
+  # text written beside the calls stays.
+  def self.for_agent_session(messages)
+    messages.filter_map do |message|
+      next if message.role == :tool
+      next message unless message.tool_call?
+
+      RubyLLM::Message.new(role: :assistant, content: message.content, model: message.model, provider: message.provider) if message.content.present?
+    end
+  end
 
   private
     def run_probe(model, check, timeout:)
@@ -148,7 +160,6 @@ module Ai::Transport::RubyLlmAdapter
       llm.around_join(&KEEP_QUEUED_ID)
       turn = tracked_turn(llm)
       llm.with_max_output_tokens(request.model.max_output_tokens) if request.model.max_output_tokens
-      without_sure_tools(llm) if endpoint.agent?
       budget = request.history_tokens
       if (window = request.model.context_window)
         llm.with_context_budget(window:, per_request: TOOL_RESULT_SHARE)
@@ -158,18 +169,6 @@ module Ai::Transport::RubyLlmAdapter
 
       message = mapping_errors { endpoint.streaming ? chat.complete(&(on_chunk || proc { })) : chat.complete }
       Ai::Transport::Base::ConverseResponse.new(message:, finish_reason: message&.finish_reason, **turn)
-    end
-
-    # An external assistant brings its own tools, so the calls Sure's tools made in earlier turns,
-    # and their results, stay out of what it's sent (a chat can move to it from the built-in one);
-    # text written beside the calls stays.
-    def without_sure_tools(llm)
-      llm.messages = llm.messages.filter_map do |message|
-        next if message.role == :tool
-        next message unless message.tool_call?
-
-        { role: :assistant, content: message.content, model: message.model, provider: message.provider } if message.content.present?
-      end
     end
 
     # The turn's last assistant message carries the tool calls of its round and any text.
@@ -238,10 +237,14 @@ module Ai::Transport::RubyLlmAdapter
       slug = :"sure_#{endpoint.name.parameterize(separator: "_")}"
       # A class per slug: registering sets the class's slug, which names the `<slug>_protocol`
       # setting it reads and the endpoint RubyLLM records on each message.
-      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols ]) do
+      agent = endpoint.agent?
+      provider = CHAT_PROVIDERS.compute_if_absent([ slug, ruby_llm_provider, chat_protocols, agent ]) do
         base = RubyLLM::Provider.providers.fetch(ruby_llm_provider)
         protocols = chat_protocols
-        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }
+        Class.new(base) { protocols.each { |name, protocol_class| protocol name, protocol_class } }.tap do |provider_class|
+          # On every request: RubyLLM re-reads the chat as it claims it, and queued messages join.
+          Ai::RubyLlmInternals.filter_sent_messages(provider_class) { |messages, _slug| Ai::Transport::RubyLlmAdapter.for_agent_session(messages) } if agent
+        end
       end
       CHAT_PROVIDER_LOCK.synchronize do
         RubyLLM::Provider.register(slug, provider) unless RubyLLM::Provider.providers[slug] == provider
