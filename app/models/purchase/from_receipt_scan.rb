@@ -87,7 +87,7 @@ class Purchase::FromReceiptScan
         purchase.items.create!(
           name: item["name"].presence || "?",
           quantity: decimal(item["quantity"]),
-          amount: decimal(item["amount"]).to_d - decimal(item["discount"]).to_d,
+          amount: ReceiptScan::Extraction.net(item),
           category: Purchase::CategoryAllocator.category_named(categories, item["category_name"]),
           position:
         )

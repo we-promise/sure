@@ -40,6 +40,14 @@ class Purchase::FromReceiptScanTest < ActiveSupport::TestCase
     assert_equal "cash", purchase.payment_method
   end
 
+  test "a refund line's discount makes its negative amount smaller" do
+    @extraction["line_items"] = [ { "name" => "Returned mug", "quantity" => "1", "amount" => "-10.00", "discount" => "2.00", "category_name" => nil } ]
+
+    purchase = Purchase::FromReceiptScan.sync!(@scan, extraction_hash: @extraction, ai_metadata: {})
+
+    assert_equal BigDecimal("-8.00"), purchase.items.first.amount
+  end
+
   test "an item gets the category named exactly when another differs only in case" do
     lower = @scan.family.categories.create!(name: "food & drink", color: "#000000")
     @extraction["line_items"] = [
