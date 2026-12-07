@@ -1,7 +1,13 @@
 # frozen_string_literal: true
 
+require "digest"
+
 class CoverflexItem < ProviderItem
   include Encryptable, DestroyableLater
+
+  class SessionBusyError < Provider::Coverflex::Error; end
+
+  SESSION_LOCK_SCOPE = "coverflex-session".freeze
 
   attr_accessor :password, :otp, :history_otp
 
@@ -29,7 +35,50 @@ class CoverflexItem < ProviderItem
   end
 
   def import_latest_coverflex_data(sync_start_date: nil)
-    CoverflexItem::Importer.new(self, provider: coverflex_provider, sync_start_date: sync_start_date).import
+    CoverflexItem::Importer.new(self, provider: -> { coverflex_provider }, sync_start_date: sync_start_date).import
+  end
+
+  def with_session_lock(wait: true)
+    connection = self.class.lease_connection
+    key = Digest::SHA256.hexdigest("#{SESSION_LOCK_SCOPE}:#{id}")[0, 16].to_i(16) & ((1 << 63) - 1)
+    sql = wait ? "SELECT pg_advisory_lock(?)::text" : "SELECT pg_try_advisory_lock(?)"
+    acquired = session_lock_query(connection, self.class.sanitize_sql_array([ sql, key ]))
+    raise SessionBusyError, "Coverflex connection is busy" if !wait && !acquired
+
+    begin
+      @session_lock_connection = connection
+      @session_lock_backend_pid = session_lock_backend_pid(connection)
+      reload
+      result = yield
+      ensure_session_lock!
+      result
+    ensure
+      begin
+        release_session_lock(connection, key)
+      ensure
+        @session_lock_connection = nil
+        @session_lock_backend_pid = nil
+      end
+    end
+  end
+
+  def update_session(**attributes)
+    ensure_session_lock!
+    update(**attributes)
+  end
+
+  def update_session!(**attributes)
+    ensure_session_lock!
+    update!(**attributes)
+  end
+
+  def ensure_session_lock!
+    connection = self.class.lease_connection
+    return if @session_lock_connection == connection &&
+      @session_lock_backend_pid.present? &&
+      session_lock_backend_pid(connection) == @session_lock_backend_pid
+
+    raise Provider::Coverflex::TransientError, "Coverflex session lock was lost"
   end
 
   def history_verification_pending?
@@ -42,36 +91,40 @@ class CoverflexItem < ProviderItem
 
   def request_history_authorization!
     failure = nil
-    with_lock do
-      raise Provider::Coverflex::Error, "Wait for the Coverflex sync to finish before authorizing history" if syncing?
+    with_session_lock(wait: false) do
+      with_lock do
+        raise Provider::Coverflex::Error, "Wait for the Coverflex sync to finish before authorizing history" if syncing?
 
-      provider = coverflex_provider
-      return if provider.history_verification_pending?
+        provider = coverflex_provider
+        next if provider.history_verification_pending?
 
-      begin
-        update!(session_blob: provider.refresh_session!)
-        pocket_id = coverflex_accounts.first&.account_id
-        raise Provider::Coverflex::Error, "Sync the Coverflex meal wallet before requesting history" if pocket_id.blank?
+        begin
+          update_session!(session_blob: provider.refresh_session!)
+          pocket_id = coverflex_accounts.first&.account_id
+          raise Provider::Coverflex::Error, "Sync the Coverflex meal wallet before requesting history" if pocket_id.blank?
 
-        provider.request_history_authorization!(pocket_id: pocket_id)
-      rescue Provider::Coverflex::HistoryVerificationRequiredError
-        # Persist the pending challenge without rolling back rotated session tokens.
-      rescue Provider::Coverflex::Error => e
-        failure = e
-      ensure
-        update!(session_blob: provider.session_blob)
+          provider.request_history_authorization!(pocket_id: pocket_id)
+        rescue Provider::Coverflex::HistoryVerificationRequiredError
+          # Persist the pending challenge without rolling back rotated session tokens.
+        rescue Provider::Coverflex::Error => e
+          failure = e
+        ensure
+          update_session!(session_blob: provider.session_blob)
+        end
       end
     end
     raise failure if failure
   end
 
   def verify_history_otp!(code)
-    with_lock do
-      raise Provider::Coverflex::Error, "Wait for the Coverflex sync to finish before authorizing history" if syncing?
+    with_session_lock(wait: false) do
+      with_lock do
+        raise Provider::Coverflex::Error, "Wait for the Coverflex sync to finish before authorizing history" if syncing?
 
-      provider = coverflex_provider
-      provider.verify_history_otp!(otp: code)
-      update!(session_blob: provider.session_blob)
+        provider = coverflex_provider
+        provider.verify_history_otp!(otp: code)
+        update_session!(session_blob: provider.session_blob)
+      end
     end
   end
 
@@ -175,7 +228,28 @@ class CoverflexItem < ProviderItem
 
   private
 
+    def session_lock_backend_pid(connection)
+      session_lock_query(connection, "SELECT pg_backend_pid()").to_i
+    end
+
+    def session_lock_query(connection, sql)
+      connection.uncached { connection.select_value(sql) }
+    end
+
+    def release_session_lock(connection, key)
+      released = false
+      if @session_lock_backend_pid.present? && session_lock_backend_pid(connection) != @session_lock_backend_pid
+        Rails.logger.warn("Coverflex session lock ended with its database session for item #{id}")
+      else
+        unlocked = session_lock_query(connection, self.class.sanitize_sql_array([ "SELECT pg_advisory_unlock(?)", key ]))
+        raise Provider::Coverflex::TransientError, "Coverflex session lock could not be released" unless unlocked
+      end
+      released = true
+    ensure
+      connection.throw_away! unless released
+    end
+
     def coverflex_provider
-      Provider::Coverflex.new(session_blob: session_blob) { |updated_blob| update!(session_blob: updated_blob) }
+      Provider::Coverflex.new(session_blob: session_blob) { |updated_blob| update_session!(session_blob: updated_blob) }
     end
 end

@@ -119,6 +119,18 @@ class CoverflexItem::ImporterTest < ActiveSupport::TestCase
     assert_equal [ { pocket_id: "meal-pocket-1", start_date: nil } ], provider.movement_requests
   end
 
+  test "keeps rotated tokens and releases the session lock after a later request fails" do
+    provider = FakeCoverflex.new
+    provider.stubs(:get_pockets).raises(Provider::Coverflex::TransientError, "temporary failure")
+
+    assert_raises(Provider::Coverflex::TransientError) do
+      CoverflexItem::Importer.new(@item, provider: provider).import
+    end
+
+    assert_equal "new-refresh", JSON.parse(@item.reload.session_blob)["refresh_token"]
+    assert @item.with_session_lock(wait: false) { true }
+  end
+
   test "uses the localized connection name once for an unnamed meal pocket" do
     [ :en, :"pt-PT" ].each do |locale|
       @item.update!(name: I18n.t("coverflex_items.default_connection_name", locale: locale))

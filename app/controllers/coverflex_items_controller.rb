@@ -34,19 +34,23 @@ class CoverflexItemsController < ProviderItemsController
     attributes = login_params
 
     if attributes[:password].present?
-      session_blob = authenticate(
-        attributes,
-        fallback_email: @coverflex_item.email,
-        stored_session_blob: @coverflex_item.session_blob
-      )
-      return unless session_blob
+      saved = @coverflex_item.with_session_lock(wait: false) do
+        raise CoverflexItem::SessionBusyError, "Coverflex connection is syncing" if @coverflex_item.syncing?
 
-      saved = @coverflex_item.update(
-        name: attributes[:name],
-        email: attributes[:email].presence || @coverflex_item.email,
-        session_blob: session_blob,
-        status: :good
-      )
+        session_blob = authenticate(
+          attributes,
+          fallback_email: @coverflex_item.email,
+          stored_session_blob: @coverflex_item.session_blob
+        )
+        return unless session_blob
+
+        @coverflex_item.update_session(
+          name: attributes[:name],
+          email: attributes[:email].presence || @coverflex_item.email,
+          session_blob: session_blob,
+          status: :good
+        )
+      end
     else
       return render_provider_panel("coverflex", alert: t("coverflex_items.update.password_required")) if attributes[:otp].present?
       if attributes[:email].present? && attributes[:email] != @coverflex_item.email
@@ -63,7 +67,13 @@ class CoverflexItemsController < ProviderItemsController
       render_provider_panel("coverflex", alert: @coverflex_item.errors.full_messages.join(", "))
     end
   rescue Provider::Coverflex::OtpRequiredError
+    @coverflex_reconnect_otp_item_id = @coverflex_item.id
+    @coverflex_reconnect_email = attributes[:email]
+    @coverflex_expanded_item_id = @coverflex_item.id
     render_provider_panel("coverflex", alert: t("coverflex_items.update.otp_required"))
+  rescue CoverflexItem::SessionBusyError
+    @coverflex_expanded_item_id = @coverflex_item.id
+    render_provider_panel("coverflex", alert: t("coverflex_items.update.sync_in_progress"))
   rescue Provider::Coverflex::AuthenticationError => e
     capture_sign_in_failure(e, coverflex_item: @coverflex_item)
     render_provider_panel("coverflex", alert: t("coverflex_items.update.authentication_failed"))
@@ -113,6 +123,8 @@ class CoverflexItemsController < ProviderItemsController
 
       @coverflex_item.sync_later
       render_provider_panel("coverflex", notice: t("coverflex_items.history.sync_started"))
+    rescue CoverflexItem::SessionBusyError
+      render_provider_panel("coverflex", alert: t("coverflex_items.history.sync_in_progress"))
     rescue Provider::Coverflex::HistoryVerificationError => e
       capture_sign_in_failure(e, coverflex_item: @coverflex_item)
       render_provider_panel("coverflex", alert: t("coverflex_items.history.invalid_code"))

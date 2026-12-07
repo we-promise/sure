@@ -16,62 +16,70 @@ class CoverflexItem::Importer
   end
 
   def import
-    coverflex_item.update!(session_blob: provider.refresh_session!)
-    pockets = provider.get_pockets
-    meal_pockets = pockets.select { |pocket| self.class.meal_pocket?(pocket) }
-    history_imported = provider.history_authorized?
-    snapshots = meal_pockets.map do |pocket|
-      data = pocket.to_h.with_indifferent_access
-      id = data[:id].presence
-      raise Provider::Coverflex::MalformedResponseError, "Coverflex meal pocket did not contain an ID" if id.blank?
-
-      account = coverflex_item.coverflex_accounts.find_by(account_id: id.to_s)
-      start_date = movement_start_date(account)
-      movements = provider.get_movements(pocket_id: id, start_date: start_date)
-      if provider.history_authorized?
-        begin
-          history = provider.get_history_movements(pocket_id: id, start_date: provider.history_backfill_pending? ? nil : start_date)
-          movements = merge_movements(history, movements)
-        rescue Provider::Coverflex::HistoryVerificationRequiredError => e
-          history_imported = false
-          coverflex_item.update!(session_blob: provider.session_blob)
-          DebugLogEntry.capture(
-            category: "provider_sync_error", level: "warn",
-            message: "Coverflex older history needs SMS verification",
-            source: self.class.name, provider_key: "coverflex", family: coverflex_item.family,
-            metadata: { coverflex_item_id: coverflex_item.id, error_class: e.class.name }
-          )
-        end
-      end
-      [ data, movements ]
+    coverflex_item.with_session_lock do
+      @provider = provider.call if provider.respond_to?(:call)
+      import_with_session
     end
-
-    created_account_ids = []
-    ActiveRecord::Base.transaction do
-      snapshots.each do |pocket, movements|
-        account = coverflex_item.coverflex_accounts.find_or_initialize_by(account_id: pocket[:id].to_s)
-        created_account_ids << pocket[:id].to_s if account.new_record?
-        account.upsert_coverflex_snapshot!(pocket)
-        account.upsert_coverflex_transactions_snapshot!(merge_movements(account.raw_transactions_payload, movements))
-      end
-      provider.complete_history_backfill! if history_imported && snapshots.any?
-      coverflex_item.update!(status: :good, session_blob: provider.session_blob)
-    end
-
-    {
-      success: true,
-      accounts_updated: snapshots.size - created_account_ids.size,
-      accounts_created: created_account_ids.size,
-      accounts_failed: 0,
-      transactions_imported: snapshots.sum { |_, movements| movements.size },
-      transactions_failed: 0
-    }
-  rescue Provider::Coverflex::AuthenticationError
-    coverflex_item.update!(status: :requires_update)
-    raise
   end
 
   private
+
+    def import_with_session
+      coverflex_item.update_session!(session_blob: provider.refresh_session!)
+      pockets = provider.get_pockets
+      meal_pockets = pockets.select { |pocket| self.class.meal_pocket?(pocket) }
+      history_imported = provider.history_authorized?
+      snapshots = meal_pockets.map do |pocket|
+        data = pocket.to_h.with_indifferent_access
+        id = data[:id].presence
+        raise Provider::Coverflex::MalformedResponseError, "Coverflex meal pocket did not contain an ID" if id.blank?
+
+        account = coverflex_item.coverflex_accounts.find_by(account_id: id.to_s)
+        start_date = movement_start_date(account)
+        movements = provider.get_movements(pocket_id: id, start_date: start_date)
+        if provider.history_authorized?
+          begin
+            history = provider.get_history_movements(pocket_id: id, start_date: provider.history_backfill_pending? ? nil : start_date)
+            movements = merge_movements(history, movements)
+          rescue Provider::Coverflex::HistoryVerificationRequiredError => e
+            history_imported = false
+            coverflex_item.update_session!(session_blob: provider.session_blob)
+            DebugLogEntry.capture(
+              category: "provider_sync_error", level: "warn",
+              message: "Coverflex older history needs SMS verification",
+              source: self.class.name, provider_key: "coverflex", family: coverflex_item.family,
+              metadata: { coverflex_item_id: coverflex_item.id, error_class: e.class.name }
+            )
+          end
+        end
+        [ data, movements ]
+      end
+
+      created_account_ids = []
+      ActiveRecord::Base.transaction do
+        coverflex_item.ensure_session_lock!
+        snapshots.each do |pocket, movements|
+          account = coverflex_item.coverflex_accounts.find_or_initialize_by(account_id: pocket[:id].to_s)
+          created_account_ids << pocket[:id].to_s if account.new_record?
+          account.upsert_coverflex_snapshot!(pocket)
+          account.upsert_coverflex_transactions_snapshot!(merge_movements(account.raw_transactions_payload, movements))
+        end
+        provider.complete_history_backfill! if history_imported && snapshots.any?
+        coverflex_item.update_session!(status: :good, session_blob: provider.session_blob)
+      end
+
+      {
+        success: true,
+        accounts_updated: snapshots.size - created_account_ids.size,
+        accounts_created: created_account_ids.size,
+        accounts_failed: 0,
+        transactions_imported: snapshots.sum { |_, movements| movements.size },
+        transactions_failed: 0
+      }
+    rescue Provider::Coverflex::AuthenticationError
+      coverflex_item.update_session!(status: :requires_update)
+      raise
+    end
 
     def movement_start_date(account)
       return sync_start_date.to_date if sync_start_date.present?

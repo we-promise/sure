@@ -109,6 +109,37 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_equal SESSION_BLOB, item.reload.session_blob
   end
 
+  test "reconnect keeps the challenged connection open without echoing its password" do
+    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
+    other = @family.coverflex_items.create!(name: "Other", email: "other@example.com", session_blob: SESSION_BLOB)
+    Provider::Coverflex.expects(:authenticate).raises(Provider::Coverflex::OtpRequiredError)
+
+    patch coverflex_item_url(item), params: {
+      coverflex_item: { name: "Coverflex", email: "new@example.com", password: "secret" }
+    }, headers: TURBO
+
+    assert_response :unprocessable_entity
+    assert_select "details[open]" do
+      assert_select "input[name='coverflex_item[email]'][value='new@example.com']"
+      assert_select "input[name='coverflex_item[password]'][data-coverflex-login-form='#{item.id}'][data-coverflex-login-otp-required='true']"
+    end
+    assert_select "input[name='coverflex_item[password]'][data-coverflex-login-form='#{other.id}'][data-coverflex-login-otp-required='true']", count: 0
+    assert_select "input[name='coverflex_item[password]'][data-coverflex-login-form='new'][data-coverflex-login-otp-required='true']", count: 0
+    assert_not_includes response.body, "secret"
+  end
+
+  test "reconnect asks the user to retry while a sync is pending" do
+    item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: SESSION_BLOB)
+    item.syncs.create!
+    Provider::Coverflex.expects(:authenticate).never
+
+    patch coverflex_item_url(item), params: { coverflex_item: { name: "Coverflex", password: "secret" } }, headers: TURBO
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, I18n.t("coverflex_items.update.sync_in_progress")
+    assert_equal SESSION_BLOB, item.reload.session_blob
+  end
+
   test "requests older history separately from sign-in and renders the history code field" do
     pending_blob = JSON.parse(SESSION_BLOB).merge(
       "history_challenge" => { action: "movement_history", operation_id: "operation-1", expires_at: 10.minutes.from_now.to_i }
@@ -208,4 +239,95 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "other@example.com", item.reload.email
   end
+end
+
+class CoverflexReconnectConcurrencyTest < ActionDispatch::IntegrationTest
+  self.use_transactional_tests = false
+
+  class BlockingProvider
+    def initialize(started, resume, fail_renewal:)
+      @started = started
+      @resume = resume
+      @fail_renewal = fail_renewal
+    end
+
+    def refresh_session!
+      @started << true
+      @resume.pop
+      raise Provider::Coverflex::AuthenticationError, "old session expired" if @fail_renewal
+
+      session_blob
+    end
+
+    def session_blob
+      { token: "old-rotated", refresh_token: "old-rotated-refresh" }.to_json
+    end
+
+    def get_pockets
+      []
+    end
+
+    def history_authorized?
+      false
+    end
+  end
+
+  setup do
+    sign_in users(:family_admin)
+    @item = families(:dylan_family).coverflex_items.create!(
+      name: "Coverflex", email: "old@example.com",
+      session_blob: { token: "old", refresh_token: "old-refresh" }.to_json
+    )
+  end
+
+  test "reconnect cannot race a successful renewal" do
+    assert_reconnect_waits_for_renewal(fail_renewal: false)
+  end
+
+  test "reconnect cannot be invalidated by an old failed renewal" do
+    assert_reconnect_waits_for_renewal(fail_renewal: true)
+  end
+
+  private
+
+    def assert_reconnect_waits_for_renewal(fail_renewal:)
+      started = Queue.new
+      resume = Queue.new
+      provider = BlockingProvider.new(started, resume, fail_renewal: fail_renewal)
+      worker = Thread.new do
+        ActiveRecord::Base.connection_pool.with_connection do
+          CoverflexItem::Importer.new(CoverflexItem.find(@item.id), provider: provider).import
+        end
+      rescue Provider::Coverflex::AuthenticationError
+        :expired
+      end
+      Timeout.timeout(10) { started.pop }
+
+      renewed = { token: "new", refresh_token: "new-refresh", user_agent_token: "device" }.to_json
+      Provider::Coverflex.expects(:authenticate).once.returns(renewed)
+      patch coverflex_item_url(@item), params: {
+        coverflex_item: { name: "Coverflex", email: "new@example.com", password: "secret" }
+      }, headers: CoverflexItemsControllerTest::TURBO
+      assert_response :unprocessable_entity
+      assert_includes response.body, I18n.t("coverflex_items.update.sync_in_progress")
+
+      resume << true
+      result = worker.value
+      if fail_renewal
+        assert_equal :expired, result
+      else
+        assert result[:success]
+      end
+      patch coverflex_item_url(@item), params: {
+        coverflex_item: { name: "Coverflex", email: "new@example.com", password: "secret" }
+      }, headers: CoverflexItemsControllerTest::TURBO
+
+      assert_response :success
+      assert_equal "new@example.com", @item.reload.email
+      assert_equal renewed, @item.session_blob
+      assert @item.good?
+    ensure
+      resume << true if worker&.alive?
+      worker&.join(10)
+    end
 end
