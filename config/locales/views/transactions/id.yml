@@ -361,6 +361,7 @@ id:
           placeholder: '0'
         badge:
           balance_updates: Saldo tersinkronisasi
+          budget: "Anggaran: %{name}"
           expense: Pengeluaran
           income: Pemasukan
           on_or_after: pada atau setelah %{date}
