@@ -50,6 +50,9 @@ export default class extends Controller {
   }
 
   #start(event) {
+    // A second finger on the scroller ends a pull already under way. No pull
+    // is tracked while refreshing, so the spinner stays.
+    if (this._tracking) this.#reset();
     this._tracking = false;
     if (this._refreshing || event.touches.length !== 1) return;
     if (!window.matchMedia("(pointer: coarse)").matches) return;

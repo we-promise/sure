@@ -259,6 +259,34 @@ test("a second finger that goes down outside the scroller cancels the pull", () 
   assert.equal(indicator.hidden, true);
 });
 
+test("a second finger that goes down on the scroller cancels the pull and puts the indicator away", () => {
+  const { element, indicator, visits, target, touch } = setup();
+
+  element.dispatch("touchstart", touch(100, 100));
+  element.dispatch("touchmove", touch(100, 300));
+  assert.equal(indicator.hidden, false);
+
+  element.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 300 }, { clientX: 300, clientY: 200 }], target });
+  assert.equal(indicator.hidden, true);
+  assert.equal(indicator.dataset.state, undefined);
+
+  element.dispatch("touchend", { touches: [{ clientX: 300, clientY: 200 }] });
+  element.dispatch("touchend", { touches: [] });
+  assert.equal(visits.length, 0);
+});
+
+test("a second finger that goes down while refreshing keeps the spinner", () => {
+  const { element, indicator, visits, target, pull } = setup();
+
+  pull(200);
+  element.dispatch("touchend", { touches: [] });
+  element.dispatch("touchstart", { touches: [{ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 }], target });
+
+  assert.equal(indicator.dataset.state, "refreshing");
+  assert.equal(indicator.hidden, false);
+  assert.equal(visits.length, 1);
+});
+
 test("lifting the pulling finger while another is still down does not refresh", () => {
   const { element, visits, pull } = setup();
 
