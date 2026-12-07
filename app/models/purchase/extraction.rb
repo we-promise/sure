@@ -18,7 +18,7 @@ Purchase::Extraction = Data.define(
       not_order_reason: value["not_order_reason"].presence,
       merchant: value["merchant"].presence,
       order_number: value["order_number"].to_s.strip.presence,
-      order_date: ReceiptScan::Extraction.date(value["order_date"]),
+      order_date: date(value["order_date"]),
       currency: value["currency"].to_s.upcase.presence,
       total: ReceiptScan::Extraction.decimal(value["total"]),
       shipping_cost: ReceiptScan::Extraction.decimal(value["shipping_cost"]),
@@ -27,5 +27,10 @@ Purchase::Extraction = Data.define(
       items: Array(value["items"]).map { _1.to_h.stringify_keys },
       receipt_files: numbers
     )
+  end
+
+  # A date, or a date and time, with nothing after it: "2026-11-05 or 2026-11-20" is no date.
+  def self.date(value)
+    ReceiptScan::Extraction.date(value) if value.to_s.match?(/\A\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?\z/)
   end
 end
