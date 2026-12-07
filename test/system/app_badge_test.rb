@@ -29,6 +29,22 @@ class AppBadgeTest < ApplicationSystemTestCase
     assert_badge_updated "a fresh visit after Back updates the badge again"
   end
 
+  test "a morph refresh that changes the count updates the badge" do
+    page.execute_script("document.querySelector('[data-insights-badge]').keptByMorph = true")
+    page.execute_script("window.badgeCalls = []")
+    @user.family.insights.unread.each(&:mark_read!)
+
+    page.execute_script("Turbo.session.refresh(location.href)")
+
+    assert_selector "[data-insights-badge][data-app-badge-count-value='0']", visible: :all
+    assert page.evaluate_script("document.querySelector('[data-insights-badge]').keptByMorph"), "the morph kept the badge element"
+    page.document.synchronize do
+      raise Capybara::ExpectationNotMet unless badge_calls.include?([ "clear" ])
+    end
+  rescue Capybara::ExpectationNotMet
+    flunk "the badge was not cleared after the morph: #{badge_calls.inspect}"
+  end
+
   private
     # Turbo changes the URL as soon as it shows its cached copy of the page as
     # a preview, which can be well before the server's page arrives, so wait

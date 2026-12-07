@@ -12,13 +12,14 @@ document.addEventListener("turbo:load", () => {
 });
 
 // Mirrors the unread insight count onto the installed app's icon on each page
-// load and badge refresh, and clears it at 0. Skips cached copies: a restored
-// page and the preview shown before a fresh one. Does nothing without the
-// Badging API (most browser tabs, Android Chrome).
+// load, badge refresh and morph refresh, and clears it at 0. Stimulus calls
+// countValueChanged() on connect and whenever a morph changes the count.
+// Skips cached copies: a restored page and the preview shown before a fresh
+// one. Does nothing without the Badging API (most browser tabs, Android Chrome).
 export default class extends Controller {
   static values = { count: Number };
 
-  async connect() {
+  async countValueChanged() {
     if (typeof navigator.setAppBadge !== "function") return;
     if (
       restoring ||

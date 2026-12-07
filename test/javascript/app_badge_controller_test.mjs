@@ -21,10 +21,19 @@ function page(navigator) {
   return {
     dispatch: (type, detail = {}) => listeners.get(type)?.({ detail }),
     attributes,
-    connect(count) {
+    // Stimulus calls countValueChanged() as the controller connects, then
+    // connect(), and countValueChanged() again whenever the attribute changes.
+    async connect(count) {
       const instance = new context.AppBadgeController();
       instance.countValue = count;
-      return instance.connect();
+      await instance.countValueChanged?.();
+      await instance.connect?.();
+      return {
+        change(next) {
+          instance.countValue = next;
+          return instance.countValueChanged?.();
+        },
+      };
     },
   };
 }
@@ -113,4 +122,18 @@ test("a stream replacement after a restored page still sets the badge", async ()
   await app.connect(2);
 
   assert.deepEqual(navigator.calls, [["set", 2]]);
+});
+
+// A morph refresh keeps the element and its connected controller, and only
+// changes data-app-badge-count-value.
+test("a count changed on a connected element updates the badge", async () => {
+  const navigator = badgeNavigator();
+  const app = page(navigator);
+
+  const badge = await app.connect(2);
+  app.dispatch("turbo:visit", { action: "replace" });
+  await badge.change(0);
+  app.dispatch("turbo:load");
+
+  assert.deepEqual(navigator.calls, [["set", 2], ["clear"]]);
 });
