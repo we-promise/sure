@@ -43,16 +43,17 @@ class PurchaseInbox::SenderResolver
       PurchaseInboxRoute.tag.includes(:user).find_by(value: tag) if tag
     end
 
-    # The plus tag of an address on the mailbox itself, e.g. "bob" in orders+bob@example.com.
+    # The plus tag of an address on the mailbox itself, e.g. "bob" in orders+bob@example.com. The
+    # mailbox's own name may hold a "+" too (orders+team@): the tag is whatever follows all of it.
     def tag_of(address)
       return if address.blank?
 
       local, domain = address.split("@", 2)
       mailbox_local, mailbox_domain = config.username.to_s.downcase.split("@", 2)
-      base, tag = local.to_s.split("+", 2)
-      return if tag.blank? || mailbox_domain.blank?
+      return if mailbox_domain.blank? || domain != mailbox_domain
 
-      tag if base == mailbox_local && domain == mailbox_domain
+      prefix = "#{mailbox_local}+"
+      local.delete_prefix(prefix).presence if local.to_s.start_with?(prefix)
     end
 
     def sender_route

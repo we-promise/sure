@@ -127,6 +127,17 @@ class PurchaseInbox::SenderResolverTest < ActiveSupport::TestCase
     assert_equal "unknown_sender", resolve(raw).reason
   end
 
+  test "a mailbox whose own name has a plus routes by the tag after it" do
+    @config = inbox_config(username: "orders+team@example.com")
+    raw = fixture("amazon_auto_forward.eml").gsub("orders+bob@example.com", "orders+team+bob@example.com")
+
+    result = resolve(raw)
+
+    assert_nil result.reason
+    assert_equal "tag", result.route_kind
+    assert_equal "unknown_sender", resolve(fixture("amazon_auto_forward.eml")).reason
+  end
+
   test "only the topmost Delivered-To counts" do
     raw = fixture("amazon_auto_forward.eml")
       .sub("Delivered-To: orders+bob@example.com", "Delivered-To: orders@example.com\nDelivered-To: orders+bob@example.com")
