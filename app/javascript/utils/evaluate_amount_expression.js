@@ -99,6 +99,13 @@ const WHOLE_NUMBER_INDIAN_GROUPED = /^[1-9]\d?(?:,\d{2})+,\d{3}$/
 // delimiter is a comma, so "165.5*40" stays a decimal there.
 const WHOLE_NUMBER_DECIMAL_FACTOR = /^(?:0[.,](?!0+$)\d+|[1-9]\d*[.,](?!0{1,2}$)\d{1,2})$/
 
+// Whether text is a whole number as written: plain digits, thousands grouped
+// with one of "." "," or a space ("1.500.000", "1 234 567"), or Indian
+// comma grouping ("1,00,000"). The one grouping rule a paste checks too.
+export function isGroupedWholeNumberText(text) {
+  return /^\d+$/.test(text) || WHOLE_NUMBER_GROUPED.test(text) || WHOLE_NUMBER_INDIAN_GROUPED.test(text)
+}
+
 // Reads an unsigned digit string with a dot or comma in it as a grouped
 // whole number, or returns null when it is not exactly that shape.
 export function parseGroupedWholeNumber(input) {
