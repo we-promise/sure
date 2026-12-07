@@ -25,8 +25,11 @@ class PurchasesController < ApplicationController
   end
 
   def dismiss
-    @purchase.dismiss!
-    redirect_to purchase_path(@purchase), notice: t(".dismissed")
+    if @purchase.dismiss!
+      redirect_to purchase_path(@purchase), notice: t(".dismissed")
+    else
+      redirect_to purchase_path(@purchase), alert: t(".not_open")
+    end
   end
 
   def reprocess

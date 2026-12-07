@@ -110,6 +110,7 @@ en:
         failed: The email couldn't be read.
     dismiss:
       dismissed: Marked as having no payment.
+      not_open: Only a purchase still waiting for its payment can be marked as having none.
     reprocess:
       reprocessing: Reading the email again.
     apply_categories:

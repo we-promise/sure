@@ -118,6 +118,7 @@ pl:
         failed: Nie udało się odczytać maila.
     dismiss:
       dismissed: Oznaczono jako bez płatności.
+      not_open: Jako bez płatności można oznaczyć tylko zakup, który wciąż czeka na płatność.
     reprocess:
       reprocessing: Odczytujemy mail ponownie.
     apply_categories:

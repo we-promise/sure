@@ -219,6 +219,14 @@ class PurchasesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "dismissed", @awaiting.reload.status
   end
 
+  test "dismiss leaves a matched purchase linked" do
+    post dismiss_purchase_url(@matched)
+
+    assert_redirected_to purchase_url(@matched)
+    assert_equal I18n.t("purchases.dismiss.not_open"), flash[:alert]
+    assert @matched.reload.matched?
+  end
+
   test "reprocess restarts a failed email purchase only" do
     @awaiting.original_email.attach(io: StringIO.new("From: a@b.c\r\n\r\nOrder"), filename: "order.eml", content_type: "message/rfc822")
     @awaiting.update!(status: :failed)
