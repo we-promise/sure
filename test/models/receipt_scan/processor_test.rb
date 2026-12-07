@@ -78,7 +78,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     stale = Account.find(@account.id)
     @account.update_columns(family_id: families(:empty).id)
 
-    assert_raises(ActiveRecord::RecordInvalid) do
+    assert_raises(ReceiptScan::InvalidUpload) do
       ReceiptScan.create_from_upload!(family: @family, user: @user, account: stale, uploads: [ uploaded("rotated.jpg", "image/jpeg") ])
     end
   end

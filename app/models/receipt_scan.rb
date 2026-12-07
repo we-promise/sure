@@ -79,8 +79,9 @@ class ReceiptScan < ApplicationRecord
         user.lock!
         account.lock!
         # Access is checked again under the locks: a member removed from the account since the
-        # caller checked can't add to it.
+        # caller checked can't add to it, nor to one moved to another family.
         raise InvalidUpload, I18n.t("receipt_scans.errors.account_not_writable") unless Account.writable_by(user).exists?(account.id)
+        raise InvalidUpload, I18n.t("receipt_scans.errors.account_not_writable") unless account.family_id == family.id
 
         scan = create!(family:, user:, account:, client_upload_id:)
         scan.file.attach(blobs.first)
