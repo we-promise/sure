@@ -37,6 +37,7 @@ RSpec.describe 'API V1 Imports', type: :request do
       user: user,
       name: 'No Read Docs Key',
       key: key,
+      display_key: key,
       scopes: %w[write],
       source: 'web'
     ).tap { |api_key| api_key.save!(validate: false) }
@@ -47,6 +48,7 @@ RSpec.describe 'API V1 Imports', type: :request do
   let(:account) do
     Account.create!(
       family: family,
+      owner: user,
       name: 'Test Checking',
       balance: 1000,
       currency: 'USD',
@@ -84,17 +86,16 @@ RSpec.describe 'API V1 Imports', type: :request do
 
   path '/api/v1/imports' do
     get 'List imports' do
-      description 'List all imports for the user\'s family with pagination and filtering.'
+      description 'List the family\'s imports the user can view, with pagination and filtering. An import made from an account statement is as private as that statement, so it is left out for users who cannot view the statement.'
       tags 'Imports'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
-      parameter name: :status, in: :query, required: false,
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
+      parameter name: :status, getter: :status_filter, in: :query, required: false,
                 description: 'Filter by status',
-                schema: { type: :string, enum: %w[pending complete importing reverting revert_failed failed] }
+                schema: { type: :string, enum: %w[pending complete importing cancelled reverting revert_failed failed] }
       parameter name: :type, in: :query, required: false,
                 description: 'Filter by import type',
                 schema: { type: :string, enum: Import::TYPES }
@@ -108,7 +109,7 @@ RSpec.describe 'API V1 Imports', type: :request do
       response '200', 'imports filtered by status' do
         schema '$ref' => '#/components/schemas/ImportCollection'
 
-        let(:status) { 'pending' }
+        let(:status_filter) { 'pending' }
 
         run_test!
       end
@@ -117,6 +118,14 @@ RSpec.describe 'API V1 Imports', type: :request do
         schema '$ref' => '#/components/schemas/ImportCollection'
 
         let(:type) { 'TransactionImport' }
+
+        run_test!
+      end
+
+      response '422', 'invalid filter' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+
+        let(:status_filter) { 'done' }
 
         run_test!
       end
@@ -144,12 +153,11 @@ RSpec.describe 'API V1 Imports', type: :request do
           account_id: {
             type: :string,
             format: :uuid,
-            description: 'Account ID to import into'
+            description: 'Account ID to import into. Must be an account the API user can write to'
           },
-          publish: {
-            type: :string,
-            description: 'Set to "true" to automatically queue for processing if configuration is valid'
-          },
+          publish: API_STRICT_FLAG_SCHEMA.merge(
+            description: 'true to queue the import for processing if its configuration is valid: true or false (also 1 or 0, any case); null is the same as leaving it out. Any other value returns 422 and creates no import.'
+          ),
           date_col_label: {
             type: :string,
             description: 'CSV imports only. Header name for the date column'
@@ -250,7 +258,7 @@ RSpec.describe 'API V1 Imports', type: :request do
         run_test!
       end
 
-      response '403', 'guest users cannot import family configuration' do
+      response '403', 'guest users cannot import family configuration, or the account is shared without write access' do
         schema oneOf: [
           { '$ref' => '#/components/schemas/ErrorResponse' },
           { '$ref' => '#/components/schemas/ErrorResponseWithImportId' }
@@ -318,7 +326,7 @@ RSpec.describe 'API V1 Imports', type: :request do
     parameter name: :id, in: :path, type: :string, required: true, description: 'Import ID'
 
     get 'Retrieve an import' do
-      description 'Retrieve detailed information about a specific import, including configuration, row statistics, and SureImport readback verification when available.'
+      description 'Retrieve detailed information about a specific import, including configuration, row statistics, and SureImport readback verification when available. An import made from an account statement the user cannot view returns 404.'
       tags 'Imports'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
@@ -331,7 +339,7 @@ RSpec.describe 'API V1 Imports', type: :request do
         run_test!
       end
 
-      response '404', 'import not found' do
+      response '404', 'import not found, or made from a statement the user cannot view' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { SecureRandom.uuid }
@@ -345,14 +353,13 @@ RSpec.describe 'API V1 Imports', type: :request do
     parameter name: :id, in: :path, type: :string, required: true, description: 'Import ID'
 
     get 'List import row diagnostics' do
-      description 'List sanitized import rows with validation errors and mapping resolution state.'
+      description 'List sanitized import rows with validation errors and mapping resolution state. An import made from an account statement the user cannot view returns 404.'
       tags 'Imports'
       security [ { apiKeyAuth: [] } ]
       produces 'application/json'
       parameter name: :page, in: :query, type: :integer, required: false,
                 description: 'Page number (default: 1)'
-      parameter name: :per_page, in: :query, type: :integer, required: false,
-                description: 'Items per page (default: 25, max: 100)'
+      parameter name: :per_page, in: :query, type: :integer, required: false, description: API_PER_PAGE_DESCRIPTION
 
       let(:id) { pending_import.id }
 
@@ -378,7 +385,7 @@ RSpec.describe 'API V1 Imports', type: :request do
         run_test!
       end
 
-      response '404', 'import not found' do
+      response '404', 'import not found, or made from a statement the user cannot view' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
 
         let(:id) { SecureRandom.uuid }
@@ -426,7 +433,7 @@ RSpec.describe 'API V1 Imports', type: :request do
           account_id: {
             type: :string,
             format: :uuid,
-            description: 'Account ID used for account-scoped CSV import validation'
+            description: 'Account ID used for account-scoped CSV import validation. Must be an account the API user can write to'
           },
           date_col_label: { type: :string, description: 'CSV imports only. Header name for the date column' },
           amount_col_label: { type: :string, description: 'CSV imports only. Header name for the amount column' },
@@ -502,6 +509,33 @@ RSpec.describe 'API V1 Imports', type: :request do
       response '422', 'missing or invalid content' do
         schema '$ref' => '#/components/schemas/ErrorResponse'
         let(:body) { { type: 'SureImport' } }
+
+        run_test!
+      end
+
+      response '403', 'account is shared with the user without write access' do
+        schema '$ref' => '#/components/schemas/ErrorResponse'
+        let(:read_only_account) do
+          owner = family.users.create!(
+            email: 'api-account-owner@example.com',
+            password: 'password123',
+            password_confirmation: 'password123'
+          )
+          Account.create!(
+            family: family,
+            owner: owner,
+            name: 'Shared Checking',
+            balance: 1000,
+            currency: 'USD',
+            accountable: Depository.new
+          ).tap { |shared| shared.account_shares.create!(user: user, permission: 'read_only') }
+        end
+        let(:body) do
+          {
+            raw_file_content: "date,amount,name\n01/15/2024,50.00,New Transaction",
+            account_id: read_only_account.id
+          }
+        end
 
         run_test!
       end

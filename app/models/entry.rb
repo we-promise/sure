@@ -14,9 +14,18 @@ class Entry < ApplicationRecord
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
+  # Raised when a split would be replaced or removed while one of its parts is
+  # a leg of a confirmed transfer. Destroying that part destroys the transfer
+  # and leaves the other leg behind as a standalone entry, so the transfer has
+  # to be unlinked first.
+  class SplitPartTransferredError < StandardError; end
+
   attr_accessor :unsplitting
 
   monetize :amount
+
+  # A blank form value casts to nil, which the NOT NULL column refuses.
+  normalizes :excluded, with: ->(excluded) { excluded || false }, apply_to_nil: true
 
   belongs_to :account
   belongs_to :transfer, optional: true
@@ -492,16 +501,19 @@ class Entry < ApplicationRecord
   end
 
   # Destroys an entry the user chose to delete and tombstones its provider
-  # identities, so a later sync doesn't import it again. Sync code that
-  # replaces or prunes provider entries (reclassification, settings changes)
-  # calls destroy! instead, because the provider may send those rows again.
+  # identities, so a later sync doesn't import it again. Refuses like
+  # destroy_unless_split_part_transferred! while a split part is a leg of a
+  # confirmed transfer; the tombstone write rolls back with the refusal.
+  # Sync code that replaces or prunes provider entries (reclassification,
+  # settings changes) calls destroy! instead, because the provider may send
+  # those rows again.
   #
   # @return [Entry] the destroyed entry
   def destroy_by_user!
     # Entry#transaction is the Transaction entryable, so open the DB transaction on the class.
     self.class.transaction do
       ProviderImportTombstone.record_for_entry!(self)
-      destroy!
+      destroy_unless_split_part_transferred!
     end
   end
 
@@ -520,7 +532,10 @@ class Entry < ApplicationRecord
     @earliest_saved_date = nil
     account.sync_later(window_start_date: sync_start_date)
 
-    EntryScheduledSyncJob.schedule_for(self) if !destroyed? && scheduled?
+    # No scheduled? gate here: schedule_for judges "future" in the family's
+    # time zone, and the app-zone check would skip entries that are still
+    # tomorrow for the family.
+    EntryScheduledSyncJob.schedule_for(self) unless destroyed?
   end
 
   # Whether the last save changed anything a sync depends on. Call it right
@@ -691,8 +706,12 @@ class Entry < ApplicationRecord
   # on both the entry and its entryable.
   #
   # @return [void]
+  # The transaction row is locked before the entry is written: auto-matching's
+  # displacement locks transactions, then entries, and the same order here
+  # keeps the two from deadlocking on one leg.
   def unlock_for_sync!
     self.class.transaction do
+      entryable&.lock!
       update!(user_modified: false, import_locked: false, locked_attributes: {})
       entryable&.update!(locked_attributes: {})
     end
@@ -719,7 +738,8 @@ class Entry < ApplicationRecord
 
   # Replaces the children of a split under the same lock, so a concurrent unsplit can't be undone
   # and two edits can't both insert children. Returns false when the entry is no longer a split
-  # parent. Editing an existing split doesn't re-check pending/transfer: it creates no new split.
+  # parent. Editing an existing split doesn't re-check whether the parent is pending or a transfer:
+  # it creates no new split. Raises SplitPartTransferredError while a part is a leg of a confirmed transfer.
   def resplit!(splits)
     with_split_lock do
       next false unless split_parent?
@@ -730,13 +750,27 @@ class Entry < ApplicationRecord
     end
   end
 
-  # Unsplits under the same lock. Returns false when another caller already did.
+  # Unsplits under the same lock. Returns false when another caller already did. Raises
+  # SplitPartTransferredError while a part is a leg of a confirmed transfer.
   def unsplit_once!
     with_split_lock do
       next false unless split_parent?
 
       unsplit!
       true
+    end
+  end
+
+  # Deletes this entry for a user. A split is refused like unsplit! while a part
+  # is a leg of a confirmed transfer: deleting the parent takes the part and its
+  # transfer with it and leaves the other leg behind as a standalone entry.
+  # Syncs and imports that remove entries call destroy! directly.
+  def destroy_unless_split_part_transferred!
+    return destroy! unless split_parent?
+
+    with_split_lock do
+      refuse_while_split_part_transferred! if split_parent?
+      destroy!
     end
   end
 
@@ -807,9 +841,20 @@ class Entry < ApplicationRecord
     update!(reconciled_status: next_status)
   end
 
+  # True when a part of this split is a leg of a confirmed transfer.
+  def split_part_transferred?
+    part_ids = split_part_transaction_ids
+
+    Transfer.confirmed.where(outflow_transaction_id: part_ids)
+      .or(Transfer.confirmed.where(inflow_transaction_id: part_ids))
+      .exists?
+  end
+
   # Removes split children and restores parent entry.
   def unsplit!
     self.class.transaction do
+      refuse_while_split_part_transferred!
+
       child_entries.each do |child|
         child.unsplitting = true
         child.destroy!
@@ -1072,6 +1117,20 @@ class Entry < ApplicationRecord
         lock!
         yield txn
       end
+    end
+
+    # Locks the parts' transfers and then the parts, the order Transfer#confirm!
+    # and Transfer#destroy! take them in, so a transfer created, confirmed or
+    # removed on a part at the same time waits and the check sees it.
+    def refuse_while_split_part_transferred!
+      part_ids = split_part_transaction_ids.pluck(:entryable_id)
+      Transfer.where(outflow_transaction_id: part_ids).or(Transfer.where(inflow_transaction_id: part_ids)).order(:id).lock.pluck(:id)
+      Transaction.where(id: part_ids).order(:id).lock.pluck(:id)
+      raise SplitPartTransferredError, "Remove the transfer on a split part before changing the split" if split_part_transferred?
+    end
+
+    def split_part_transaction_ids
+      child_entries.where(entryable_type: "Transaction").select(:entryable_id)
     end
 
     # Remembers the earliest date this entry had before any save that changed

@@ -43,9 +43,17 @@ class ProviderItemCardsTest < ActiveSupport::TestCase
     end
   end
 
+  # Cards on the provider kit render their accounts in the shared component;
+  # ProviderItem::CardComponentTest renders one with a hidden account.
+
   # Every render of a card by partial name, including the provider generator's
-  # template. Each must hand the card its accounts explicitly.
-  CARD_REFERENCE = Regexp.union(*CARD_PARTIALS.map { |partial| %("#{partial}") }, %("<%= file_name %>_items/<%= file_name %>_item"))
+  # template and ProviderItemsController's. Each must hand the card its accounts
+  # explicitly.
+  CARD_REFERENCE = Regexp.union(
+    *CARD_PARTIALS.map { |partial| %("#{partial}") },
+    %("<%= file_name %>_items/<%= file_name %>_item"),
+    '"#{provider_key}_items/#{provider_key}_item"'
+  )
 
   CARD_NAMES = CARD_PARTIALS.map { |partial| partial.split("/").last }
 
@@ -63,9 +71,10 @@ class ProviderItemCardsTest < ActiveSupport::TestCase
       end
     end
 
-    # The 12 admin-only controller responses. Sync completions, jobs and the
-    # SimpleFIN syncer no longer render a card at all.
-    assert_operator sites.size, :>=, 12, "found only #{sites.size} render sites; has the scan stopped matching?"
+    # The 10 admin-only controller responses; providers on the kit share
+    # ProviderItemsController's one. Sync completions, jobs and the SimpleFIN
+    # syncer no longer render a card at all.
+    assert_operator sites.size, :>=, 10, "found only #{sites.size} render sites; has the scan stopped matching?"
   end
 
   test "no provider card is rendered by model, which cannot pass visible_accounts" do

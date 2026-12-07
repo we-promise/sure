@@ -276,7 +276,7 @@ class InsightsHelperTest < ActionView::TestCase
 
   test "dig in is unavailable when the family's assistant is MCP-only" do
     insight = build_insight("idle_cash")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(mock)
+    Assistant.expects(:builtin_provider).never
     insight.family.stubs(:assistant_enabled?).returns(false)
 
     assert_not insight_dig_in_available?(insight)
@@ -284,7 +284,7 @@ class InsightsHelperTest < ActionView::TestCase
 
   test "dig in is available through a configured external assistant without an LLM provider" do
     insight = build_insight("idle_cash")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(nil)
+    Assistant.expects(:builtin_provider).never
     insight.family.stubs(:effective_assistant_type).returns("external")
     Assistant::External.stubs(:configured?).returns(true)
 
@@ -293,11 +293,20 @@ class InsightsHelperTest < ActionView::TestCase
 
   test "dig in is unavailable when the external assistant is not configured" do
     insight = build_insight("idle_cash")
-    Provider::Registry.stubs(:preferred_llm_provider).returns(mock)
+    Assistant.expects(:builtin_provider).never
     insight.family.stubs(:effective_assistant_type).returns("external")
     Assistant::External.stubs(:configured?).returns(false)
 
     assert_not insight_dig_in_available?(insight)
+  end
+
+  test "fixed commitments ratio warns, leads with the ratio and links to recurring transactions" do
+    insight = build_insight("fixed_commitments_ratio", metadata: { "current_ratio" => 35.0, "previous_ratio" => 30.0 },
+                                                       facts: { "current_ratio" => "35.0" })
+
+    assert_equal :warning, insight_sentiment(insight)
+    assert_equal [ "35.0%", "of income" ], insight_key_figure(insight)
+    assert_equal recurring_transactions_path, insight_action(insight)[:href]
   end
 
   test "loan payment change reads its direction for sentiment and leads with the new payment" do
