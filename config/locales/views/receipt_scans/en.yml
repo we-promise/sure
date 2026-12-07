@@ -11,4 +11,4 @@ en:
       preview: Preview
       submit: Upload receipt
       title: Scan receipt
-    unavailable: Receipt scanning needs an AI model that can read images, or an OCR model. Set one up in Settings → Self-Hosting.
+    unavailable: Receipt scanning needs an AI model that can read images, or an OCR model together with a model that reads its text into fields. Set one up in Settings → Self-Hosting.
