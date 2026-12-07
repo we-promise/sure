@@ -2081,6 +2081,30 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_nil other.reload.external_id
   end
 
+  test "refreshing a bank entry keeps a receipt written to it after its transaction was loaded" do
+    entry = @adapter.import_transaction(external_id: "simplefin_refresh", amount: 61.37, currency: "USD", date: Date.current,
+                                        name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "memo" => "a" } })
+    written = false
+    callback = lambda do |*, payload|
+      next if written || !payload[:sql].match?(/\ASELECT "transactions"\.\* FROM "transactions" WHERE "transactions"\."id"/)
+
+      written = true
+      Transaction.where(id: entry.entryable_id).update_all(
+        extra: entry.transaction.reload.extra.merge("receipt" => { "scan_id" => "scan", "status" => "completed" })
+      )
+    end
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      @adapter.import_transaction(external_id: "simplefin_refresh", amount: 61.37, currency: "USD", date: Date.current,
+                                  name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "memo" => "b" } })
+    end
+
+    assert written
+    extra = entry.transaction.reload.extra
+    assert_equal "completed", extra.dig("receipt", "status")
+    assert_equal "b", extra.dig("simplefin", "memo")
+  end
+
   test "a transfer of the same amount does not claim a receipt" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
 

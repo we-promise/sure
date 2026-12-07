@@ -54,6 +54,11 @@ class Account::ProviderImportAdapter
         raise ArgumentError, "Entry with external_id '#{external_id}' already exists with different entryable type: #{entry.entryable_type}"
       end
 
+      # Read the transaction again under its lock before changing its extra: a finishing scan
+      # writes its receipt there under the same lock, and saving the copy loaded above would
+      # drop it.
+      entry.transaction.lock! if entry.persisted?
+
       # Determine early whether the incoming transaction is pending — needed by both
       # the protection check (pending→booked bypass) and the auto-claim path below.
       incoming_pending = extra.is_a?(Hash) && Transaction.pending_extra?(extra.with_indifferent_access)
