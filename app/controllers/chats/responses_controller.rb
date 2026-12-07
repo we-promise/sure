@@ -3,6 +3,7 @@
 # for the turn go back into the composer.
 class Chats::ResponsesController < ApplicationController
   include RequiresAiConsent
+  include RendersWithdrawnMessages
 
   before_action :set_chat
   before_action -> { redirect_unless_ai_enabled(chat_path(@chat)) }, only: :create
@@ -13,12 +14,7 @@ class Chats::ResponsesController < ApplicationController
   end
 
   def destroy
-    withdrawn = @chat.stop!
-    respond_to do |format|
-      format.turbo_stream { render "chats/withdrawn", locals: { chat: @chat, texts: withdrawn } }
-      # Without JavaScript the page itself carries the text: the session cookie can't hold a long one.
-      format.html { @withdrawn = withdrawn; render "chats/show" }
-    end
+    render_withdrawn(@chat, @chat.stop!)
   end
 
   private

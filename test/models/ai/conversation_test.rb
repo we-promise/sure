@@ -431,6 +431,21 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_includes sent.map(&:first), :tool, "the tool that ran is still in what the model sees"
   end
 
+  test "a prompt too long for the window, which failed before any tool ran, is dropped from the next turn" do
+    use_ai_model_settings(context_window: 1_000, max_output_tokens: 500)
+    @chat.messages.create!(role: "user", content: "Too long " * 300)
+    @chat.update!(reply_error: I18n.t("chat.errors.too_long"))
+
+    stub_replies "Done."
+    RequestLog.record do
+      @chat.ask_assistant_later("A short one?")
+      perform_enqueued_jobs
+    end
+
+    assert_not RequestLog.requests.last.any? { |_, content| content.include?("Too long") }
+    assert_equal "Done.", @chat.reload.messages.last.content
+  end
+
   test "retry after several tool rounds runs none of them again" do
     stub_replies tool_call(:get_accounts), tool_call(:get_balance_sheet), RubyLLM::ServerError.new("boom")
     Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })

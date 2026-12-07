@@ -1,6 +1,8 @@
 # A message sent while a reply runs, waiting for that turn to take it. Taking it back puts its
 # text into the composer; once the turn has taken it, it stays sent.
 class Chats::QueuedMessagesController < ApplicationController
+  include RendersWithdrawnMessages
+
   include RequiresAiConsent
 
   before_action :set_chat
@@ -9,11 +11,7 @@ class Chats::QueuedMessagesController < ApplicationController
     queued = @chat.queued_messages.find_by(id: params[:id])
     texts = queued&.withdraw ? [ queued.content ] : []
     @chat.broadcast_status
-
-    respond_to do |format|
-      format.turbo_stream { render "chats/withdrawn", locals: { chat: @chat, texts: } }
-      format.html { @withdrawn = texts; render "chats/show" }
-    end
+    render_withdrawn(@chat, texts)
   end
 
   private
