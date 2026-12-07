@@ -425,4 +425,40 @@ void main() {
     expect(ids[1], isNot(ids[0]));
     expect(ids[2], ids[1]);
   });
+
+  testWidgets('a 409 shows the server message and the next try uses a new id',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final bodies = <String>[];
+    await pump(tester,
+        uploadedTo: bodies,
+        respond: (attempt) async => attempt == 1
+            ? http.Response(
+                jsonEncode({
+                  'error': 'conflict',
+                  'message':
+                      'client_upload_id belongs to an upload you can no longer see.'
+                }),
+                409)
+            : http.Response(
+                jsonEncode(
+                    {'id': 's', 'status': 'processing', 'account_id': 'acct_1'}),
+                202));
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('belongs to an upload you can no longer see'),
+        findsOneWidget);
+
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+
+    final ids = bodies.map(uploadId).toList();
+    expect(ids, hasLength(2));
+    expect(ids[1], isNot(ids[0]));
+    expect(transactions.staleAccounts, ['acct_1']);
+  });
 }

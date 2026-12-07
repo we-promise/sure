@@ -138,6 +138,26 @@ void main() {
       expect(scan.status, 'needs_review');
     });
 
+    test('maps a 409 to a conflict with the server message', () async {
+      final service = ReceiptsService(
+        client: MockClient((_) async => http.Response(
+              jsonEncode({
+                'error': 'conflict',
+                'message': 'client_upload_id belongs to an upload you can no longer see.',
+              }),
+              409,
+            )),
+      );
+
+      expect(
+        () => service.upload(
+            accessToken: 'token', accountId: 'acct_1', clientUploadId: 'upload-1', files: [photo('a.jpg')]),
+        throwsA(isA<ReceiptUploadException>()
+            .having((e) => e.conflict, 'conflict', isTrue)
+            .having((e) => e.message, 'message', 'client_upload_id belongs to an upload you can no longer see.')),
+      );
+    });
+
     test('maps a 422 message to ReceiptUploadException', () async {
       final service = ReceiptsService(
         client: MockClient((_) async => http.Response(

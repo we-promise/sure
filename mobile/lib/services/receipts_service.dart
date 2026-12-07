@@ -16,7 +16,16 @@ class ReceiptUploadException implements Exception {
   /// the scan.
   final bool timedOut;
 
-  const ReceiptUploadException(this.message, {this.unauthorized = false, this.timedOut = false});
+  /// The upload id belongs to an earlier upload on an account the user can no
+  /// longer see. The server created nothing; a new id is needed.
+  final bool conflict;
+
+  const ReceiptUploadException(
+    this.message, {
+    this.unauthorized = false,
+    this.timedOut = false,
+    this.conflict = false,
+  });
 
   @override
   String toString() => message;
@@ -83,10 +92,13 @@ class ReceiptsService {
     if (response.statusCode == 401) {
       throw const ReceiptUploadException('unauthorized', unauthorized: true);
     }
-    throw ReceiptUploadException(TransactionsService.errorMessageFromResponseBody(
-      response.body,
-      fallback: 'Failed to upload receipt',
-    ));
+    throw ReceiptUploadException(
+      TransactionsService.errorMessageFromResponseBody(
+        response.body,
+        fallback: 'Failed to upload receipt',
+      ),
+      conflict: response.statusCode == 409,
+    );
   }
 
   Future<http.Response> _send(http.BaseRequest request) async =>

@@ -208,6 +208,9 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       // The screen may have been closed during the upload; its navigator is then stale.
       if (mounted && navigator.canPop()) navigator.pop(true);
     } catch (error) {
+      // The id's earlier upload is on an account the user can no longer see;
+      // retrying with it would fail the same way.
+      if (error is ReceiptUploadException && error.conflict) _startNewUpload();
       final message = error is ReceiptUploadException && error.timedOut
           ? l.receiptUploadTimedOut
           : l.receiptUploadFailed(error.toString());
