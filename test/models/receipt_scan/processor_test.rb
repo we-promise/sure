@@ -172,6 +172,11 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     assert_equal entry.amount, entry.child_entries.sum(:amount)
   end
 
+  test "a total that rounds to nothing isn't a reading to stop at" do
+    assert_not ReceiptScan::Processor.acceptable?(receipt_ai_answer(total: 0.004, currency: "USD"), account: @account)
+    assert ReceiptScan::Processor.acceptable?(receipt_ai_answer(total: 0.005, currency: "USD"), account: @account)
+  end
+
   test "single category sets category without split" do
     scan = upload("rotated.jpg", "image/jpeg")
     stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])

@@ -27,8 +27,23 @@ class ReceiptScan::Processor
   # Whether a read is good enough to stop at: a later way may read a total or date this one
   # couldn't. account: what the receipt's currency is checked against.
   def self.acceptable?(value, account:)
-    extraction = ReceiptScan::Extraction.from_ai(value)
+    extraction = with_stored_total(ReceiptScan::Extraction.from_ai(value), account:)
     (ReceiptScan::Validator.new(extraction, account:).problems.map { _1["reason"] } & BLOCKING_PROBLEMS).empty?
+  end
+
+  # The total kept to the decimals it is stored with, so the split parts add up to it, and a
+  # total that rounds to nothing (0.004) is checked as the zero it becomes.
+  def self.with_stored_total(extraction, account:)
+    return extraction unless extraction.total
+
+    code = ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : account.currency
+    extraction.with(total: extraction.total.round(precision_for(code)))
+  end
+
+  # The currency's decimals, but no more than an entry's amount stores (BTC has eight, the
+  # column four): parts rounded finer would be rounded again on save and could exceed the total.
+  def self.precision_for(currency_code)
+    [ Money::Currency.new(currency_code).default_precision, Entry.columns_hash["amount"].scale ].min
   end
 
   # By id alone: a family transfer moves the scan while it waits, and it is read in its new
@@ -71,9 +86,7 @@ class ReceiptScan::Processor
   def apply_ai(result)
     return 0 unless scan
 
-    @extraction = ReceiptScan::Extraction.from_ai(result.value)
-    # Amounts are kept to the decimals they are stored with, so the split parts add up to the total.
-    @extraction = extraction.with(total: extraction.total.round(precision)) if extraction.total
+    @extraction = self.class.with_stored_total(ReceiptScan::Extraction.from_ai(result.value), account: scan.account)
 
     outcome = with_completion_locks do
       next unless scan.processing?
@@ -305,11 +318,8 @@ class ReceiptScan::Processor
       entry.sync_account_later
     end
 
-    # The currency's decimals, but no more than an entry's amount stores (BTC has eight, the
-    # column four): parts rounded finer would be rounded again on save and could exceed the total.
     def precision
-      code = ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : scan.account.currency
-      [ Money::Currency.new(code).default_precision, Entry.columns_hash["amount"].scale ].min
+      self.class.precision_for(ReceiptScan.known_currency?(extraction.currency) ? extraction.currency : scan.account.currency)
     end
 
     # A payment the user already split keeps their parts.
