@@ -62,6 +62,26 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     assert_equal 1, Purchase.where(inbound_email_message_id: inbound.message_id).count
   end
 
+  test "routing again an email still waiting in its run doesn't start a second one" do
+    inbound = receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
+
+    assert_no_difference -> { Ai::GenerationRun.count } do
+      inbound.pending!
+      inbound.route
+    end
+    assert_equal 1, Ai::GenerationRun.where(feature: "extract_purchase").count
+  end
+
+  test "routing again a purchase still processing with no run left reads it again" do
+    inbound = receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
+    Ai::GenerationRun.where(feature: "extract_purchase").destroy_all
+
+    assert_enqueued_with(job: Ai::GenerationJob) do
+      inbound.pending!
+      inbound.route
+    end
+  end
+
   test "a routing that finds the purchase created by another routing meanwhile leaves it to that one" do
     first = receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
     second = create_inbound_email_from_source(fixture("amazon_manual_forward.eml").sub(/^Subject: /, "X-Copy: 1\nSubject: "))

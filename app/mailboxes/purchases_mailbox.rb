@@ -28,14 +28,22 @@ class PurchasesMailbox < ApplicationMailbox
   end
 
   private
-    # Under the purchase's lock, so a purchase another retry read meanwhile isn't read again.
+    # Under the purchase's lock, so a purchase another retry read meanwhile isn't read again. One
+    # still processing is read again only when no run is left to read it: its first run's worker
+    # may have died, but a run still waiting will read it.
     def reopen(purchase)
       purchase.with_lock do
         next false unless purchase.processing? || purchase.failed?
+        next false if purchase.processing? && being_read?(purchase)
 
         purchase.update!(status: :processing, error: nil)
         true
       end
+    end
+
+    # A run is deleted when it ends.
+    def being_read?(purchase)
+      Ai::GenerationRun.where(feature: "extract_purchase", id: Ai::GenerationRun::Item.where(item_id: purchase.id).select(:run_id)).exists?
     end
 
     # By the inbound email's Message-ID, which Action Mailbox makes up for an email without one,
