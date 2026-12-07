@@ -156,12 +156,13 @@ class TransfersController < ApplicationController
   def destroy
     return unless require_account_permission!(unlink_permission_account, redirect_path: transactions_url)
 
+    # Records a rejection, so neither the next sync's auto-match nor a
+    # provider's linker pairs the same two transactions again. Locked first, in
+    # Reject's order, so the two cannot deadlock on the row and the rejection.
     unlinked = @transfer.with_lock do
       next false unless unlink_permitted?
 
-      # A link the Wise sync makes again on its own is rejected instead, so it
-      # stays removed.
-      WiseItem::InterbalanceLinker.relinks?(@transfer) ? @transfer.reject! : @transfer.destroy!
+      @transfer.reject!
       true
     end
     return render_account_not_authorized(transactions_url) unless unlinked
