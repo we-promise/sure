@@ -98,6 +98,56 @@ class CoverflexItemTest < ActiveSupport::TestCase
     assert_equal cleared, item.reload.session_blob
   end
 
+  test "renews tokens before opening the history verification transaction" do
+    item = CoverflexItem.create!(
+      family: families(:empty), name: "Coverflex", email: "person@example.com",
+      session_blob: {
+        token: "access", refresh_token: "refresh",
+        history_challenge: { action: "movement_history", operation_id: "operation-1", expires_at: 10.minutes.from_now.to_i }
+      }.to_json
+    )
+    rotated = { token: "new-access", refresh_token: "new-refresh" }.to_json
+    transaction_depth = ActiveRecord::Base.connection.open_transactions
+    refresh_transaction_depth = nil
+    verification_transaction_depth = nil
+    verification_otp = nil
+    provider = Object.new
+    provider.define_singleton_method(:refresh_session!) do
+      refresh_transaction_depth = ActiveRecord::Base.connection.open_transactions
+      rotated
+    end
+    provider.define_singleton_method(:verify_history_otp!) do |otp:|
+      verification_otp = otp
+      verification_transaction_depth = ActiveRecord::Base.connection.open_transactions
+    end
+    provider.define_singleton_method(:session_blob) { rotated }
+    item.stubs(:coverflex_provider).returns(provider)
+
+    item.verify_history_otp!("123456")
+
+    assert_equal "123456", verification_otp
+    assert_equal transaction_depth, refresh_transaction_depth
+    assert_equal transaction_depth + 1, verification_transaction_depth
+    assert_equal rotated, item.reload.session_blob
+  end
+
+  test "preserves rotated tokens when history verification raises a transport error" do
+    item = CoverflexItem.create!(
+      family: families(:empty), name: "Coverflex", email: "person@example.com",
+      session_blob: { token: "access", refresh_token: "refresh" }.to_json
+    )
+    rotated = { token: "new-access", refresh_token: "new-refresh" }.to_json
+    provider = mock("coverflex")
+    item.stubs(:coverflex_provider).returns(provider)
+    provider.expects(:refresh_session!).returns(rotated)
+    provider.expects(:verify_history_otp!).with(otp: "123456").raises(EOFError)
+    provider.expects(:session_blob).returns(rotated)
+
+    assert_raises(EOFError) { item.verify_history_otp!("123456") }
+
+    assert_equal rotated, item.reload.session_blob
+  end
+
   test "keeps a pending challenge when session renewal fails before history verification" do
     pending = {
       token: "access", refresh_token: "refresh",

@@ -10,7 +10,22 @@ class CoverflexItem::AccountFlow < ProviderItem::AccountFlow
     accounts.where(id: accounts.reject(&:missing_from_provider?).map(&:id))
   end
 
+  def link_new_accounts!(account_ids:, accountable_type:)
+    with_item_session_lock { super(account_ids: account_ids, accountable_type: accountable_type) }
+  end
+
+  def link_existing_account!(account:, provider_account_id:)
+    with_item_session_lock { super(account: account, provider_account_id: provider_account_id) }
+  end
+
   private
+
+    def with_item_session_lock
+      item.with_session_lock do
+        item.coverflex_accounts.reset
+        item.class.uncached { yield }
+      end
+    end
 
     def cache_accounts?
       false
