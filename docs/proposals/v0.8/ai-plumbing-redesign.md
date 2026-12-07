@@ -2961,7 +2961,8 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    classes listed in section 8.4, and empties both allowlists. Ports #5711's Retry and
    failed-reply tests and #5078's replay prefix test. A reply that fails after running tools
    keeps them in the history, so neither Retry nor the next message runs them again; the API
-   retry endpoint returns the new reply.
+   retry endpoint works again (202, or 422 when nothing failed) and, as for a new message, the
+   client polls for the reply, which a job writes after the response.
 
    **Spikes A–E ran first (2026-12-03)** on the throwaway branch `spike/chat-pr6`, on RubyLLM
    2.2.3: Sure's real tables and the five migrations, the driver and claims (the storage spike's

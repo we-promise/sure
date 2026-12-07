@@ -414,7 +414,7 @@ Each PR follows the stack's rules:
 **6b. Stop, Retry and messages sent mid-turn** (`feat/ai-chat-stop`; about 1,300 added).
 - `DELETE chats/:id/response` calls `chat.cancel`: the text so far stays, shown as Stopped, and a running tool finishes. Queued messages are withdrawn too, and their text goes back into the composer.
 - Steering, with the queued bubble and `queued_messages#destroy`.
-- The API retry is fixed and returns the new reply.
+- The API retry is fixed: 202 once the retry is queued, 422 when no reply failed. It can't return the new reply, which a job writes after the response; a client polls the chat, as for a new message. The documented response is unchanged.
 - #5711's cases that still apply are ported (the Retry and new-message cases after a failed tool turn, several rounds, a broken stream, a second retry, and the trimmed window); its migration, formatter, Responses-chain and watchdog tests went with the code they covered. #5948's too, if it has merged.
 - en and de strings.
 
