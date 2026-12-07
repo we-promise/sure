@@ -28,28 +28,23 @@ class Provider::Redbark::V2 < Provider::Redbark
   end
 
   def list_connections
-    results, _truncated = paginate("list_connections", "/connections")
+    results, truncated = paginate("list_connections", "/connections")
+    raise Error.new("list_connections returned a truncated connection list", :truncated) if truncated
+
     results.filter_map { |data| Normalizer.connection(data) }
   end
 
   def get_balances(account_ids:)
     Array(account_ids).compact.uniq.each_slice(BALANCES_BATCH_SIZE).flat_map do |batch|
-      results, _truncated = paginate("get_balances", "/balances", account: batch.map { |id| Normalizer.encode_id(id, "acct") })
+      results, _truncated = paginate("get_balances", "/balances", account: batch.map { |id| encode_account_id(id) })
       results.map { |data| Normalizer.balance(data) }
     end
   end
 
   # v2 reads one account by its acct_ id; connection_id is accepted for parity with v1.
   def get_transactions(connection_id:, account_id:, start_date: nil, end_date: nil, include_pending: false)
-    query = { account: Normalizer.encode_id(account_id, "acct") }
-    query[:from] = start_date.to_date.to_s if start_date
-    query[:to] = end_date.to_date.to_s if end_date
-    query[:include_pending] = "true" if include_pending
-
-    results, truncated = paginate("get_transactions", "/transactions", query)
-    raise Error.new("get_transactions hit the server row ceiling", :truncated) if truncated
-
-    results.map { |data| Normalizer.transaction(data) }
+    fetch_window(encode_account_id(account_id), start_date&.to_date, end_date&.to_date, include_pending, MAX_WINDOW_SPLITS)
+      .map { |data| Normalizer.transaction(data) }
   end
 
   def me
@@ -68,6 +63,37 @@ class Provider::Redbark::V2 < Provider::Redbark
   end
 
   private
+
+    # As v1: a truncated window can't be paged past the row ceiling, so halve the date
+    # range and recurse until every window fits, raising once it can't narrow
+    def fetch_window(account, start_date, end_date, include_pending, splits_left)
+      query = { account: account }
+      query[:from] = start_date.to_s if start_date
+      query[:to] = end_date.to_s if end_date
+      query[:include_pending] = "true" if include_pending
+
+      results, truncated = paginate("get_transactions", "/transactions", query)
+      return results unless truncated
+
+      if start_date.nil? || end_date.nil? || splits_left <= 0 || start_date >= end_date
+        raise Error.new("get_transactions hit the server row ceiling and the date window cannot be narrowed further", :truncated)
+      end
+
+      mid = start_date + ((end_date - start_date) / 2).to_i
+      Rails.logger.info "Redbark API: get_transactions window #{start_date}..#{end_date} truncated, splitting at #{mid}"
+
+      first_half = fetch_window(account, start_date, mid, include_pending, splits_left - 1)
+      second_half = fetch_window(account, mid + 1, end_date, include_pending, splits_left - 1)
+      (first_half + second_half).uniq { |t| t[:id] || t }
+    end
+
+    # A stored id that isn't a UUID is a bad request for that account, so the importer's
+    # per-account fallback can isolate it.
+    def encode_account_id(uuid)
+      Normalizer.encode_id(uuid, "acct")
+    rescue ArgumentError
+      raise Error.new("Redbark account id is not a UUID", :bad_request)
+    end
 
     # Follows next_page_url's opaque page token, which carries the first call's filters,
     # so later calls send the token alone. Returns [results, truncated].
@@ -109,7 +135,13 @@ class Provider::Redbark::V2 < Provider::Redbark
     # error_type stays the HTTP class the importer's per-account fallbacks test for; the
     # code and request_id go in the message, never the raw body.
     def handle_response(response)
-      return JSON.parse(response.body, symbolize_names: true) if response.code.between?(200, 299)
+      if response.code.between?(200, 299)
+        begin
+          return JSON.parse(response.body.to_s, symbolize_names: true)
+        rescue JSON::ParserError
+          raise Error.new("Unparseable Redbark response (#{response.code})", :unknown)
+        end
+      end
 
       error = parsed_error(response)
       message = "#{error[:code] || response.code}: #{error[:message] || "no error message provided"} (request_id #{error[:request_id] || "none"})"
@@ -129,8 +161,9 @@ class Provider::Redbark::V2 < Provider::Redbark
     end
 
     def parsed_error(response)
-      JSON.parse(response.body.to_s, symbolize_names: true)[:error] || {}
-    rescue JSON::ParserError, TypeError
+      body = JSON.parse(response.body.to_s, symbolize_names: true)
+      body.is_a?(Hash) && body[:error].is_a?(Hash) ? body[:error] : {}
+    rescue JSON::ParserError
       {}
     end
 end

@@ -98,8 +98,7 @@ class Provider::Redbark::V2NormalizerTest < ActiveSupport::TestCase
 
     assert_equal({
       id: UUID_A, connectionId: UUID_B, provider: "fiskil", name: "Everyday", type: "transaction",
-      institutionName: "Test Bank", accountNumber: "1234", currency: "AUD",
-      accountCategory: "banking", accountStatus: "available"
+      institutionName: "Test Bank", accountNumber: "1234", currency: "AUD"
     }, result)
   end
 
@@ -134,7 +133,7 @@ class Provider::Redbark::V2NormalizerTest < ActiveSupport::TestCase
     assert_equal({ accountId: UUID_A, currentBalance: "-1250.00", availableBalance: "500.00", currency: "AUD" }, result)
   end
 
-  test "transaction maps every v2 field and converts in the row's own currency" do
+  test "transaction maps every v2 field, keeps the provider category under category and converts in the row's own currency" do
     result = N.transaction({
       id: "txn_fk_bank_tx_0001", object: "transaction", account: "acct_#{BASE62_A}", status: "posted",
       date: "2026-08-20", datetime: "2026-08-20T10:00:00+10:00", post_date: "2026-08-21",
@@ -149,7 +148,7 @@ class Provider::Redbark::V2NormalizerTest < ActiveSupport::TestCase
       datetime: "2026-08-20T10:00:00+10:00", postDate: "2026-08-21", postDatetime: nil,
       valueDate: nil, valueDatetime: nil, description: "COFFEE", amount: "-500", direction: "debit",
       merchantName: "Coffee", merchantCategoryCode: "5814", reference: "REF1",
-      extendedDescription: "Coffee shop", providerCategory: "groceries", transactionCurrency: "JPY"
+      extendedDescription: "Coffee shop", category: "groceries", transactionCurrency: "JPY"
     }, result)
   end
 end

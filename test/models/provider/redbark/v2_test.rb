@@ -99,12 +99,67 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
     assert_equal [ [ "bank_tx_0001", UUID_A, "-4.50" ] ], rows.map { |t| t.values_at(:id, :accountId, :amount) }
   end
 
-  test "a truncated transaction window raises rather than returning part of it" do
+  test "a truncated transaction window is halved and the halves merged" do
+    stub_request(:get, "#{BASE}/transactions?limit=100&account=#{ACCT_A}&from=2026-01-01&to=2026-01-31")
+      .to_return(json(list([ transaction("txn_fk_t1") ], next_page: "tok2"), headers: { "X-Redbark-Truncated" => "true" }))
+    stub_request(:get, "#{BASE}/transactions?limit=100&account=#{ACCT_A}&from=2026-01-01&to=2026-01-16")
+      .to_return(json(list([ transaction("txn_fk_t1"), transaction("txn_fk_t2") ])))
+    stub_request(:get, "#{BASE}/transactions?limit=100&account=#{ACCT_A}&from=2026-01-17&to=2026-01-31")
+      .to_return(json(list([ transaction("txn_fk_t2"), transaction("txn_fk_t3") ])))
+
+    rows = @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A, start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 1, 31))
+
+    assert_equal %w[t1 t2 t3], rows.map { |t| t[:id] }
+  end
+
+  test "a truncated transaction window raises once it cannot be narrowed" do
     stub_request(:get, "#{BASE}/transactions?limit=100&account=#{ACCT_A}")
       .to_return(json(list([], next_page: "tok2"), headers: { "X-Redbark-Truncated" => "true" }))
+    stub_request(:get, %r{\A#{BASE}/transactions\?account=#{ACCT_A}&from=2026-01-0[1-2]&limit=100&to=2026-01-0[1-2]\z})
+      .to_return(json(list([], next_page: "tok2"), headers: { "X-Redbark-Truncated" => "true" }))
 
-    error = assert_raises(Provider::Redbark::Error) { @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A) }
+    [ [ nil, nil ], [ Date.new(2026, 1, 1), Date.new(2026, 1, 2) ] ].each do |from, to|
+      error = assert_raises(Provider::Redbark::Error) { @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A, start_date: from, end_date: to) }
+      assert_equal :truncated, error.error_type
+    end
+    assert_requested :get, %r{from=2026-01-01&limit=100&to=2026-01-01\z}, times: 1
+  end
+
+  test "a truncated connection list raises like the account list" do
+    stub_request(:get, "#{BASE}/connections?limit=100")
+      .to_return(json(list([], next_page: "tok2"), headers: { "X-Redbark-Truncated" => "true" }))
+
+    error = assert_raises(Provider::Redbark::Error) { @provider.list_connections }
     assert_equal :truncated, error.error_type
+  end
+
+  test "a stored account id that is not a UUID raises a bad request the importer can fall back from" do
+    [
+      -> { @provider.get_transactions(connection_id: UUID_B, account_id: "acc_legacy") },
+      -> { @provider.get_balances(account_ids: [ UUID_A, "acc_legacy" ]) }
+    ].each do |call|
+      error = assert_raises(Provider::Redbark::Error) { call.call }
+      assert_equal :bad_request, error.error_type
+    end
+    assert_not_requested :get, /api\.redbark\.com/
+  end
+
+  test "a success response that is not JSON raises an unknown error" do
+    stub_request(:get, "#{BASE}/accounts?limit=100").to_return(status: 200, body: "<html>maintenance</html>")
+
+    error = assert_raises(Provider::Redbark::Error) { @provider.list_accounts }
+    assert_equal :unknown, error.error_type
+  end
+
+  test "an error body without the envelope still maps by status" do
+    { 503 => [ "[]", Provider::Redbark::ServerError ], 400 => [ { error: "oops" }.to_json, Provider::Redbark::Error ], 404 => [ "\"gone\"", Provider::Redbark::Error ] }.each do |status, (body, klass)|
+      WebMock.reset!
+      stub_request(:get, "#{BASE}/accounts?limit=100").to_return(status: status, body: body)
+
+      error = assert_raises(Provider::Redbark::Error) { @provider.list_accounts }
+      assert_equal klass, error.class, status
+      assert_includes error.message, status.to_s
+    end
   end
 
   test "balances repeat the account parameter and decode the account back" do
@@ -177,6 +232,10 @@ class Provider::Redbark::V2Test < ActiveSupport::TestCase
         name: "Everyday", type: "transaction", institution: { id: "inst_fk_test", name: "Test Bank", logo: nil },
         account_number: "1234", currency: "aud", status: "available"
       }
+    end
+
+    def transaction(id)
+      { id: id, account: ACCT_A, status: "posted", date: "2026-01-02", description: "COFFEE", amount: { amount: -450, currency: "aud" }, direction: "debit" }
     end
 
     def me_body(scopes, legacy: false)

@@ -67,9 +67,7 @@ module Provider::Redbark::V2Normalizer
       type: data[:type],
       institutionName: data.dig(:institution, :name),
       accountNumber: data[:account_number],
-      currency: data[:currency]&.upcase,
-      accountCategory: data[:category],
-      accountStatus: data[:status]
+      currency: data[:currency]&.upcase
     }
   end
 
@@ -117,7 +115,8 @@ module Provider::Redbark::V2Normalizer
       merchantCategoryCode: data[:merchant_category_code],
       reference: data[:reference],
       extendedDescription: data[:extended_description],
-      providerCategory: data[:provider_category],
+      # v1's category is the provider's code; v2's category is the user's cat_ id
+      category: data[:provider_category],
       transactionCurrency: data.dig(:amount, :currency)&.upcase
     }
   end
