@@ -2163,10 +2163,12 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
   test "a split receipt claimed while pending stops being pending when booked under the same id" do
     receipt = create_receipt_entry(date: Date.current - 3.days, amount: 61.37)
     receipt.split!([ { name: "Food", amount: 41.37, category_id: nil }, { name: "Home", amount: 20, category_id: nil } ])
-    @adapter.import_transaction(
+    pending = @adapter.import_transaction(
       external_id: "simplefin_same_id", amount: 61.37, currency: "USD", date: Date.current - 2.days,
       name: "CARD CORNER GROCER", source: "simplefin", extra: { "simplefin" => { "pending" => true } }
     )
+    assert_equal receipt.id, pending.id
+    assert pending.reload.transaction.pending?
 
     booked = @adapter.import_transaction(
       external_id: "simplefin_same_id", amount: 61.37, currency: "USD", date: Date.current,
@@ -2189,6 +2191,7 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
       extra: { "simplefin" => { "pending" => true } }
     )
     assert_equal receipt.id, pending.id
+    assert pending.reload.transaction.pending?
 
     assert_no_difference "@account.entries.count" do
       posted = @adapter.import_transaction(
