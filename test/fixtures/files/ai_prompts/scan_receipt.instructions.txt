@@ -13,7 +13,8 @@ Rules:
   - Invoices ("Faktura", "Rachunek") and utility bills are document_kind "invoice";
     give the issue date as date and the payment deadline ("termin płatności") as due_date.
   - payment_method: "card" for card/BLIK/phone payments, "cash" for cash, "mixed" when both.
-  - A line item's amount is the line total; a discount ("RABAT", "OBNIŻKA") under a line goes in
-    that line's discount as a positive number.
+  - A line item's amount is the line total before its discount; a discount ("RABAT", "OBNIŻKA")
+    under a line goes in that line's discount as a positive number. When only the total after
+    the discount can be read, give that as the amount and 0 as the discount.
   - category_name must be one of the given category names exactly, or null.
   - Dates as YYYY-MM-DD.
