@@ -19,6 +19,21 @@ class PurchaseTest < ActiveSupport::TestCase
     refute_includes Purchase.to_match, purchases(:allegro_matched)
   end
 
+  test "dismissing marks a purchase waiting for its payment as never paid" do
+    purchase = purchases(:allegro_awaiting)
+
+    assert purchase.dismiss!
+    assert purchase.reload.dismissed?
+  end
+
+  test "a purchase linked since it was loaded isn't dismissed" do
+    stale = Purchase.find(purchases(:allegro_awaiting).id)
+    Purchase.where(id: stale.id).update_all(status: "matched")
+
+    assert_not stale.dismiss!
+    assert stale.reload.matched?
+  end
+
   test "deleting the linked transaction reopens an email purchase" do
     purchase = purchases(:allegro_matched)
 

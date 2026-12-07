@@ -119,8 +119,15 @@ class Purchase < ApplicationRecord
     Purchase::Linker.new(self).apply_categories!(user)
   end
 
+  # Marks a purchase still waiting for its payment as never paid ("No payment"). Under its lock,
+  # so a payment linked meanwhile stays. Returns whether it did.
   def dismiss!
-    update!(status: :dismissed, match_candidate_entry_ids: [])
+    with_lock do
+      next false unless status.in?(OPEN_STATUSES)
+
+      update!(status: :dismissed, match_candidate_entry_ids: [])
+      true
+    end
   end
 
   # Looks for the payment and records what was found. Returns the match kind.
