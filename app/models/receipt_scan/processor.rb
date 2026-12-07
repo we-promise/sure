@@ -17,6 +17,9 @@ class ReceiptScan::Processor
 
   # Problems that make the extracted payment unreliable enough not to merge into a bank entry.
   BLOCKING_PROBLEMS = %w[missing_total zero_total missing_date currency_mismatch unknown_currency].freeze
+  # Review reasons that keep a read receipt from being matched to a bank entry from either side:
+  # the blocking problems, and a reading no way passed, which may hold only part of the receipt.
+  UNMATCHABLE_REASONS = (BLOCKING_PROBLEMS + %w[incomplete_reading]).freeze
   # Why Ai::PdfReading gave up when a model answered every way it tried and no answer was usable:
   # the receipt was read and failed, unlike a file no route could read.
   UNUSABLE_ANSWERS = %w[InvalidOutput Refused ContextTooLong].freeze

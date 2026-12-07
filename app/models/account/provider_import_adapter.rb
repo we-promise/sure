@@ -952,7 +952,9 @@ class Account::ProviderImportAdapter
   #
   # A zero amount never matches: that is a placeholder whose receipt was never read. Entries the
   # user excluded don't either, except a split parent, which is always excluded, nor receipts
-  # paid fully or partly in cash.
+  # paid fully or partly in cash. A receipt flagged with a reason the scan itself won't match on
+  # (ReceiptScan::Processor::UNMATCHABLE_REASONS: no date read, only part of it read) waits until
+  # the user has edited its transaction.
   def find_receipt_transaction(date:, amount:, currency:, date_window: ReceiptScan::MATCH_DATE_WINDOW)
     date = Date.parse(date.to_s) unless date.is_a?(Date)
     return if amount.to_d.zero?
@@ -966,6 +968,10 @@ class Account::ProviderImportAdapter
       .where("entries.excluded = FALSE OR EXISTS (SELECT 1 FROM entries parts WHERE parts.parent_entry_id = entries.id)")
       # Paid fully or partly in cash: a bank charge of the total is another expense.
       .where(ReceiptScan::NOT_ONE_BANK_CHARGE_SQL)
+      .where(
+        "entries.user_modified OR NOT (COALESCE(transactions.extra -> 'receipt' -> 'review_reasons', '[]'::jsonb) @> ANY (ARRAY[?]::jsonb[]))",
+        ReceiptScan::Processor::UNMATCHABLE_REASONS.map { [ { reason: _1 } ].to_json }
+      )
       .to_a
       .min_by { |entry| [ (entry.date - date).abs, entry.created_at ] }
   end

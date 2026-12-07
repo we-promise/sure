@@ -1926,6 +1926,38 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_equal receipt, @adapter.find_duplicate_transaction(date: Date.current, amount: 61.37, currency: "USD")
   end
 
+  test "a bank charge does not claim a receipt flagged with a reason the scan won't match on" do
+    %w[missing_date incomplete_reading].each do |reason|
+      receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+      receipt.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => reason } ] } })
+
+      entry = @adapter.import_transaction(
+        external_id: "simplefin_flagged_#{reason}", amount: 61.37, currency: "USD",
+        date: Date.current, name: "CARD OTHER SHOP", source: "simplefin"
+      )
+
+      assert_not_equal receipt.id, entry.id, reason
+      receipt.destroy!
+    end
+  end
+
+  test "a bank charge claims a flagged receipt once the user edited it, or one flagged for another reason" do
+    reviewed = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+    reviewed.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => "missing_date" } ] } })
+    reviewed.update!(user_modified: true)
+    mismatched = create_receipt_entry(date: Date.current - 1.day, amount: 12.5)
+    mismatched.entryable.update!(extra: { "receipt" => { "status" => "needs_review", "review_reasons" => [ { "reason" => "items_total_mismatch" } ] } })
+
+    assert_equal reviewed.id, @adapter.import_transaction(
+      external_id: "simplefin_reviewed", amount: 61.37, currency: "USD",
+      date: Date.current, name: "CARD CORNER GROCER", source: "simplefin"
+    ).id
+    assert_equal mismatched.id, @adapter.import_transaction(
+      external_id: "simplefin_items_mismatch", amount: 12.5, currency: "USD",
+      date: Date.current, name: "CARD CORNER GROCER", source: "simplefin"
+    ).id
+  end
+
   test "a zero amount booking does not claim a receipt that was never read" do
     failed = @account.entries.create!(
       date: Date.current, amount: 0, currency: "USD", name: "Processing receipt…",
