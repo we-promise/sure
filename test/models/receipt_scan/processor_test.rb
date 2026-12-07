@@ -39,12 +39,13 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
   end
 
   test "a scan whose reading can't be queued waits in its run for delivery" do
-    Ai::GenerationJob.stubs(:perform_later).raises(RedisClient::CannotConnectError)
+    Ai::GenerationJob.any_instance.expects(:enqueue).raises(RedisClient::CannotConnectError)
 
     scan = upload("rotated.jpg", "image/jpeg")
 
     assert scan.reload.processing?
     assert Ai::GenerationRun.find_by!(family: @family, feature: "scan_receipt").next_job.present?
+    assert DebugLogEntry.exists?(category: "ai", level: "error", family: @family)
   end
 
   test "only the first file is read; every file is attached to the transaction" do
@@ -737,7 +738,7 @@ class ReceiptScan::ProcessorTest < ActiveSupport::TestCase
     placeholder = scan.linked_transaction
     stub_extraction(line_items: [ item("Cheese", "50.00", "Food & Drink") ])
     ReceiptScan::Matcher.any_instance.stubs(:result).returns(ReceiptScan::Matcher::Result.new(kind: :single, entries: [ bank ]))
-    bank.update_column(:date, @date - 10.days)
+    Entry.find(bank.id).update_column(:date, @date - 10.days)
 
     process(scan)
 
