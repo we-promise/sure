@@ -62,24 +62,27 @@ class CreditCard < ApplicationRecord
 
     if provider_limit&.to_d&.positive?
       Money.new(provider_limit.to_d, account.currency)
-    elsif remaining_credit_source?(providers) && available_credit.present? && available_credit.to_d.positive?
-      # SimpleFIN, Brex, and normal Enable Banking cards report remaining
-      # credit. With current debt, remaining credit recovers total capacity;
-      # Brex's explicit account_limit above takes precedence when present.
-      remaining = available_credit.to_d
+    elsif simplefin_remaining_credit?(providers) && available_credit.present?
+      # SimpleFIN reports current balance and remaining credit together. With
+      # current debt, remaining credit recovers total capacity; explicit
+      # provider limits above take precedence when present.
+      remaining = [ available_credit.to_d, BigDecimal("0") ].max
       used = [ account.balance.to_d, BigDecimal("0") ].max
-      Money.new(remaining + used, account.currency)
-    elsif available_credit.present? && available_credit.to_d.positive?
-      # Manual cards and available-credit provider modes store the limit.
+      amount = remaining + used
+      Money.new(amount, account.currency) if amount.positive?
+    elsif available_credit.present? && available_credit.to_d.positive? && available_credit_is_limit?(providers)
       Money.new(available_credit.to_d, account.currency)
     end
   end
 
-  def remaining_credit_source?(providers)
-    providers.any? { |provider| provider.is_a?(SimplefinAccount) } ||
-      account.simplefin_account.present? ||
-      providers.any? { |provider| provider.is_a?(BrexAccount) } ||
-      providers.any? { |provider| provider.is_a?(EnableBankingAccount) && !provider.treat_balance_as_available_credit? }
+  def simplefin_remaining_credit?(providers)
+    providers.any? { |provider| provider.is_a?(SimplefinAccount) } || account.simplefin_account.present?
+  end
+
+  def available_credit_is_limit?(providers)
+    providers.empty? || providers.any? { |provider|
+      provider.respond_to?(:treat_balance_as_available_credit?) && provider.treat_balance_as_available_credit?
+    }
   end
 
   def minimum_payment_money

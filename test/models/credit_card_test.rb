@@ -71,7 +71,7 @@ class CreditCardTest < ActiveSupport::TestCase
     assert_equal Money.new(100_000, account.currency), card.credit_limit_money
   end
 
-  test "credit limit derives total capacity from remaining credit for normal Enable Banking cards" do
+  test "credit limit does not infer total capacity from stale Enable Banking remaining credit" do
     account = accounts(:credit_card)
     provider = EnableBankingAccount.new(credit_limit: nil, treat_balance_as_available_credit: false)
     provider_link = Struct.new(:provider).new(provider)
@@ -81,6 +81,46 @@ class CreditCardTest < ActiveSupport::TestCase
     card = account.credit_card
     card.account = account
     card.available_credit = 7_000
+
+    assert_nil card.credit_limit_money
+  end
+
+  test "credit limit uses available credit in Enable Banking available-credit mode" do
+    account = accounts(:credit_card)
+    provider = EnableBankingAccount.new(credit_limit: nil, treat_balance_as_available_credit: true)
+    provider_link = Struct.new(:provider).new(provider)
+    account.stubs(:account_providers).returns([ provider_link ])
+    account.stubs(:simplefin_account).returns(nil)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 10_000
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
+  test "credit limit uses available credit in Lunchflow available-credit mode" do
+    account = accounts(:credit_card)
+    provider = LunchflowAccount.new(treat_balance_as_available_credit: true)
+    provider_link = Struct.new(:provider).new(provider)
+    account.stubs(:account_providers).returns([ provider_link ])
+    account.stubs(:simplefin_account).returns(nil)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 10_000
+
+    assert_equal Money.new(10_000, account.currency), card.credit_limit_money
+  end
+
+  test "credit limit accepts zero remaining credit when deriving total capacity for SimpleFIN" do
+    account = accounts(:credit_card)
+    provider = SimplefinAccount.new(available_balance: 0)
+    provider_link = Struct.new(:provider).new(provider)
+    account.stubs(:account_providers).returns([ provider_link ])
+    account.stubs(:simplefin_account).returns(nil)
+    account.stubs(:balance).returns(10_000)
+    card = account.credit_card
+    card.account = account
+    card.available_credit = 0
 
     assert_equal Money.new(10_000, account.currency), card.credit_limit_money
   end
