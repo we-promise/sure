@@ -1,0 +1,54 @@
+# frozen_string_literal: true
+
+module PluggyAccount::Investments::DataHelpers
+  # Pluggy investment types that trade on B3 and have market quotes.
+  LISTED_TYPES = %w[EQUITY ETF].freeze
+  B3_OPERATING_MIC = "BVMF"
+
+  # A listed investment (stock, FII, BDR, ETF) resolves like any provider's
+  # ticker, on B3, so it gets market prices. Everything else (fixed income,
+  # funds keyed by their CNPJ, pension plans) has no market quote: its
+  # security is keyed by Pluggy's code or investment id with no exchange,
+  # kept offline, and never mistaken for a listed security with the same
+  # ticker.
+  def resolve_security(symbol, symbol_data = {})
+    ticker = symbol.to_s.upcase.strip
+    return nil if ticker.blank?
+
+    if listed?(symbol_data)
+      Security::Resolver.new(ticker, exchange_operating_mic: B3_OPERATING_MIC, country_code: extract_country_code(symbol_data)).resolve
+    else
+      unlisted_security(ticker, symbol_data)
+    end
+  end
+
+  def listed?(symbol_data)
+    symbol_data.respond_to?(:[]) && (symbol_data["type"] || symbol_data[:type]).to_s.upcase.in?(LISTED_TYPES)
+  end
+
+  def unlisted_security(ticker, symbol_data)
+    security = Security.find_or_initialize_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil)
+    security.name = extract_security_name(symbol_data, ticker)
+    security.country_code ||= extract_country_code(symbol_data)
+    security.offline = true
+    security.save! if security.changed?
+    security
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotUnique
+    Security.find_by_ticker_and_exchange(ticker: ticker, exchange_operating_mic: nil, match_blank_mic: true)
+  end
+
+  # The name as Pluggy gives it ("CDB - BANCO C6 S.A."), spaces collapsed.
+  def extract_security_name(symbol_data, fallback_ticker)
+    symbol_data = symbol_data.with_indifferent_access if symbol_data.respond_to?(:with_indifferent_access)
+    name = symbol_data[:name] || symbol_data[:description]
+    name.is_a?(String) && name.squish.present? ? name.squish : fallback_ticker
+  end
+
+  # Pluggy sends the currency as `currencyCode`.
+  def extract_country_code(symbol_data)
+    symbol_data = symbol_data.with_indifferent_access if symbol_data.respond_to?(:with_indifferent_access)
+    currency = symbol_data[:currencyCode] || symbol_data[:currency]
+    currency = currency[:code] if currency.is_a?(Hash)
+    { "USD" => "US", "CAD" => "CA", "BRL" => "BR" }.fetch(currency.to_s.upcase, nil)
+  end
+end

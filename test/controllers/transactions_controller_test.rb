@@ -12,6 +12,30 @@ class TransactionsControllerTest < ActionDispatch::IntegrationTest
   # Bills has always linked out to transactions. Until now nothing linked back,
   # so a transaction that settled a bill was a dead end. The link-back is part
   # of the preview-gated bills surface, so the viewer needs the flag.
+  test "a Pluggy card payment waiting for its debit is marked in the list and the drawer" do
+    entry = pluggy_card_payment(date: Date.current - 1)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)}", text: /#{I18n.t("transactions.card_payment_status.awaiting_debit")}/
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_includes response.body, I18n.t("transactions.card_payment_status.awaiting_debit_title")
+  end
+
+  test "past the wait a Pluggy card payment links to the manual match" do
+    entry = pluggy_card_payment(date: Date.current - PluggyAccount::CardPayment::AWAITING_DEBIT_DAYS - 1)
+
+    get transactions_url
+    assert_response :success
+    assert_select "##{dom_id(entry.transaction, :card_payment_status)} a[href=?]", new_transaction_transfer_match_path(entry)
+
+    get transaction_url(entry), headers: { "Turbo-Frame" => "drawer" }
+    assert_response :success
+    assert_select "a[href=?]", new_transaction_transfer_match_path(entry), text: /#{I18n.t("transactions.card_payment_status.match_by_hand")}/
+  end
+
   test "index lazy loads filters with selected merchants in the frame URL" do
     get transactions_url(q: { merchants: [ "Amazon" ] })
 
@@ -3006,5 +3030,10 @@ end
       end
 
       queries
+    end
+
+    def pluggy_card_payment(date:)
+      Entry.create!(account: accounts(:credit_card), name: "Pagamento recebido", date: date, currency: "USD", amount: -500,
+                    entryable: Transaction.new(extra: { "pluggy" => { "id" => SecureRandom.uuid, "category" => "Credit card payment" } }))
     end
 end

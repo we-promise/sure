@@ -72,7 +72,9 @@ class PluggyItem < ProviderItem
     end
 
     result = PluggyItem::Importer.new(self, pluggy_provider: pluggy_provider, sync_start_date: sync_start_date).import
-    PluggyItem::AutoSetup.new(self).call unless has_completed_initial_setup?
+    auto_setup = PluggyItem::AutoSetup.new(self)
+    auto_setup.call unless has_completed_initial_setup?
+    auto_setup.set_up_reserved_balances
     result
   end
 

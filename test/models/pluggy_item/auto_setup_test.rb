@@ -112,4 +112,21 @@ class PluggyItem::AutoSetupTest < ActiveSupport::TestCase
     @pluggy_item.unstub(:unlinked_pluggy_accounts)
     bad_pa.unstub(:suggested_setup_account_type)
   end
+
+  test "money a bank account reserves is set up on any sync, as savings named after its bank" do
+    @pluggy_item.update!(name: "Mercado Pago", institution_name: "MeuPluggy")
+    linked = @pluggy_item.pluggy_accounts.create!(account_id: "acc-mp", name: "Mercado Pago", currency: "BRL", account_type: "BANK", current_balance: 100)
+    linked.ensure_account_provider!(@pluggy_item.family.accounts.create!(name: "Mercado Pago · Conta", balance: 100, currency: "BRL", accountable: Depository.new))
+    reserved = @pluggy_item.pluggy_accounts.create!(account_id: "reserved-res-1", name: "Cofrinho da virada", currency: "BRL", account_type: "BANK", current_balance: 50.5)
+    other = @pluggy_item.pluggy_accounts.create!(account_id: "acc-new", name: "Nova", currency: "BRL", account_type: "BANK", current_balance: 1)
+
+    PluggyItem::AutoSetup.new(@pluggy_item).set_up_reserved_balances
+
+    account = reserved.reload.current_account
+    assert_equal "Mercado Pago · Cofrinho da virada", account.name
+    assert_equal "Depository", account.accountable_type
+    assert_equal "savings", account.accountable.subtype
+    assert_equal 50.5, account.balance
+    assert_nil other.reload.account_provider, "other accounts reported after the first sync still wait for the wizard"
+  end
 end

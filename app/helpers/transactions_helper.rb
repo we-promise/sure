@@ -111,6 +111,7 @@ module TransactionsHelper
     app/views/transactions/_transaction.html.erb
     app/views/transactions/_transaction_category.html.erb
     app/views/transactions/_transfer_match.html.erb
+    app/views/transactions/_card_payment_status.html.erb
     app/views/categories/_*.html.erb
     app/views/tags/_*.html.erb
     app/views/investment_activity/_*.html.erb
@@ -169,6 +170,8 @@ module TransactionsHelper
       split_parent,
       # The "Transfer?" hint is drawn inside the cached row.
       @transfer_hint_transaction_ids&.include?(transaction.id) || false,
+      # Changes with the date alone, as a card payment's wait for its debit ends.
+      PluggyAccount::CardPayment.status_for(entry),
       can_annotate_account?(entry.account),
       Current.family&.manual_reconciliation?,
       can_reconcile_account?(entry.account),

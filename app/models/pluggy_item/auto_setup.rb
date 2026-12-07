@@ -48,6 +48,14 @@ class PluggyItem::AutoSetup
     set_up(pluggy_item.unlinked_pluggy_accounts)
   end
 
+  # Money a connected bank account sets aside (a Mercado Pago "Cofrinho") is
+  # savings in an account the user already chose to connect, so it is set up
+  # on any sync, not only the first, as a savings account named after its
+  # connection, which names the bank even when Pluggy reports none.
+  def set_up_reserved_balances
+    set_up(pluggy_item.unlinked_pluggy_accounts.reserved_balances)
+  end
+
   private
     attr_reader :pluggy_item
 
@@ -64,12 +72,17 @@ class PluggyItem::AutoSetup
     def create_account_for(pluggy_account)
       return if pluggy_account.account_provider.present?
 
-      accountable_name = ACCOUNTABLE_CLASS_NAMES.fetch(pluggy_account.suggested_setup_account_type, "Depository")
+      reserved = pluggy_account.account_id.start_with?(PluggyAccount::RESERVED_ID_PREFIX)
+      accountable_name = reserved ? "Depository" : ACCOUNTABLE_CLASS_NAMES.fetch(pluggy_account.suggested_setup_account_type, "Depository")
       account = pluggy_item.family.accounts.create!(
-        name: pluggy_account.name,
+        name: reserved ? "#{pluggy_item.name} · #{pluggy_account.name}" : pluggy_account.name,
         balance: pluggy_account.balance_for(accountable_name),
         currency: pluggy_account.currency.presence || pluggy_item.family.currency,
-        accountable: accountable_name == "Depository" ? Depository.new(subtype: pluggy_account.suggested_depository_subtype) : accountable_name.constantize.new
+        accountable: if accountable_name == "Depository"
+                       Depository.new(subtype: reserved ? "savings" : pluggy_account.suggested_depository_subtype)
+                     else
+                       accountable_name.constantize.new
+                     end
       )
       pluggy_account.ensure_account_provider!(account)
     end

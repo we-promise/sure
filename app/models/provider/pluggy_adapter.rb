@@ -101,4 +101,20 @@ class Provider::PluggyAdapter < Provider::Base
   def institution_color
     item&.institution_color
   end
+
+  # The bank's icon on Pluggy's CDN, which Sure shows when the account has no
+  # logo of its own: the connector's for a Pluggy Connect item, and for a Meu
+  # Pluggy item, whose connector is Meu Pluggy, the icon of the bank its code
+  # names (PluggyItem::Bank).
+  def logo_url
+    metadata_logo = (provider_account.institution_metadata.presence || {})["logo"].presence
+    return metadata_logo if metadata_logo
+    return unless item
+
+    if item.reconnectable?
+      item.raw_institution_payload["imageUrl"].presence
+    else
+      PluggyItem::Bank.icon_url_for(item.institution_domain)
+    end
+  end
 end

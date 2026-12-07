@@ -155,6 +155,7 @@ pt-BR:
       widget_button: Abrir Pluggy Connect
       widget_error: Não foi possível abrir o Pluggy Connect
       widget_help: Com um plano comercial da Pluggy, você pode conectar um banco pelo Pluggy Connect.
+    reserved_balance_name: "%{account} · reservado"
     select_accounts:
       accounts_selected: contas selecionadas
       api_error: 'Erro da API: %{message}'

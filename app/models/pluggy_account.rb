@@ -1,9 +1,15 @@
 # frozen_string_literal: true
 
 class PluggyAccount < ProviderAccount
+  # Money a bank account sets aside (PluggyItem::Importer#import_reserved_balances!)
+  # is kept under this prefix and the reservation's identification.
   # Pluggy aggregates Brazilian institutions: an amount with no currency is
   # in reais.
   DEFAULT_CURRENCY = "BRL"
+
+  RESERVED_ID_PREFIX = "reserved-"
+
+  scope :reserved_balances, -> { where("pluggy_accounts.account_id LIKE ?", "#{RESERVED_ID_PREFIX}%") }
 
   include CurrencyNormalizable, Encryptable
   include PluggyAccount::DataHelpers
@@ -128,6 +134,14 @@ class PluggyAccount < ProviderAccount
     )
 
     save!
+  end
+
+  def upsert_pluggy_holdings_snapshot!(holdings)
+    update!(raw_holdings_payload: holdings, last_holdings_sync: Time.current)
+  end
+
+  def upsert_pluggy_activities_snapshot!(activities)
+    update!(raw_activities_payload: activities, last_activities_sync: Time.current)
   end
 
   private

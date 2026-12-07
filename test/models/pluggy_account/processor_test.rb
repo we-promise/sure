@@ -52,6 +52,23 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
     PluggyAccount::Processor.new(@pluggy_account).process
   end
 
+  test "process dispatches holdings processor for an investment account" do
+    @pluggy_account.stubs(:account_type).returns("investment")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
+    @pluggy_account.stubs(:raw_holdings_payload).returns([ { "code" => "PETR4" } ])
+    @pluggy_account.stubs(:raw_activities_payload).returns([])
+    @pluggy_account.stubs(:current_balance).returns(5000.0)
+
+    # Investment path re-anchors balance from holdings after import, so the
+    # holdings relation must respond on the strict Account mock.
+    stub_holdings_relation(sum: 5000.0)
+
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.expects(:process).once
+
+    result = PluggyAccount::Processor.new(@pluggy_account).process
+    assert result[:holdings]
+  end
+
   # Regression: "investimento continua zerado". A Pluggy investment container —
   # especially the synthesized one the Importer builds when /accounts exposes no
   # investment-type row — reports balance 0, so the balance Pluggy exposes must
@@ -60,6 +77,34 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
   # re-anchor from those, mirroring Coinbase's holdings-value fallback. Before
   # the fix the processor anchored to current_balance (0) first and never
   # re-anchored → account.balance = 0 and the holdings chart stayed flat.
+  test "process anchors investment balance to holdings sum, not the container's zero balance" do
+    @pluggy_account.stubs(:account_type).returns("investment")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
+    @pluggy_account.stubs(:raw_holdings_payload).returns([ { "code" => "PETR4" } ])
+    @pluggy_account.stubs(:raw_activities_payload).returns([])
+    @pluggy_account.stubs(:current_balance).returns(0) # synthesized container
+    @pluggy_account.stubs(:currency).returns("BRL")
+
+    stub_holdings_relation(sum: 5000.0)
+
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process)
+
+    # The synthetic investment container reports balance 0; the fix re-anchors the
+    # linked Account from holdings just imported (sum 5000), with no brokerage
+    # cash. `expects(...).with(...).once` verifies the EXACT call reached @account
+    # (and pins balance-from-holdings vs the 0 container) without relying on a
+    # block-capture stub, which Mocha 2.7.1 doesn't reliably delegate for kwargs.
+    @account.expects(:assign_attributes).with(
+      balance: 5000,
+      cash_balance: 0,
+      currency: "BRL"
+    ).once
+
+    result = PluggyAccount::Processor.new(@pluggy_account).process
+
+    assert result[:holdings]
+  end
+
   # Regression: provider-scope the investment-balance holdings sum. An Account can
   # carry holdings from multiple providers (or manual entries) when a Pluggy link is
   # added to an account that already had holdings; summing ALL of them for the date
@@ -68,6 +113,30 @@ class PluggyAccount::ProcessorTest < ActiveSupport::TestCase
   # own provider scoping at l61. Here the unscoped sum (8000) would book another
   # provider's 3000 into this Pluggy account's balance; the fixed, provider-scoped
   # sum is 5000 — `expects(...).with(balance: 5000)` fails under the old unscoped path.
+  test "process scopes investment balance to this provider's holdings only" do
+    @pluggy_account.stubs(:account_type).returns("investment")
+    @pluggy_account.stubs(:raw_payload).returns("type" => "investment")
+    @pluggy_account.stubs(:raw_holdings_payload).returns([ { "code" => "PETR4" } ])
+    @pluggy_account.stubs(:raw_activities_payload).returns([])
+    @pluggy_account.stubs(:current_balance).returns(0)
+    @pluggy_account.stubs(:currency).returns("BRL")
+    @pluggy_account.stubs(:account_provider).returns(OpenStruct.new(id: 42))
+
+    stub_provider_scoped_holdings_relation(provider_scoped_sum: 5000, unscoped_sum: 8000)
+
+    PluggyAccount::Investments::HoldingsProcessor.any_instance.stubs(:process)
+
+    @account.expects(:assign_attributes).with(
+      balance: 5000,
+      cash_balance: 0,
+      currency: "BRL"
+    ).once
+
+    result = PluggyAccount::Processor.new(@pluggy_account).process
+
+    assert result[:holdings]
+  end
+
   test "process returns nil when no linked account" do
     @pluggy_account.stubs(:current_account).returns(nil)
 

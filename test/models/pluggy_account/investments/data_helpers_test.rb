@@ -1,0 +1,34 @@
+require "test_helper"
+
+class PluggyAccount::Investments::DataHelpersTest < ActiveSupport::TestCase
+  class Subject
+    include PluggyAccount::Investments::DataHelpers
+  end
+
+  setup do
+    @helpers = Subject.new
+  end
+
+  test "a listed investment resolves on B3 like any provider's ticker" do
+    resolver = mock("resolver")
+    resolver.expects(:resolve).returns(securities(:aapl))
+    Security::Resolver.expects(:new).with("PETR4", exchange_operating_mic: "BVMF", country_code: "BR").returns(resolver)
+
+    assert_equal securities(:aapl), @helpers.resolve_security("petr4", { "type" => "EQUITY", "currencyCode" => "BRL" })
+  end
+
+  test "an unlisted investment gets its own offline security, never a listed one with the same ticker" do
+    listed = Security.create!(ticker: "CDB0123", name: "Listed", exchange_operating_mic: "BVMF")
+    Security::Resolver.expects(:new).never
+
+    security = @helpers.resolve_security("cdb0123", { "type" => "FIXED_INCOME", "name" => "CDB  -  BANCO C6 S.A.", "currencyCode" => "BRL" })
+
+    assert_not_equal listed, security
+    assert security.offline?
+    assert_nil security.exchange_operating_mic
+    assert_equal "BR", security.country_code
+    assert_equal "CDB - BANCO C6 S.A.", security.name
+    assert_not listed.reload.offline?
+    assert_equal security, @helpers.resolve_security("CDB0123", { "type" => "FIXED_INCOME" }), "found again on the next sync"
+  end
+end
