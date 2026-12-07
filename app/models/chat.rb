@@ -49,11 +49,13 @@ class Chat < ApplicationRecord
   # stopped, with Retry. It says so now, under the lock a new message takes, so a turn that lets
   # go of the chat later never writes over a message sent after it. Messages queued for the turn
   # are taken back first, so it doesn't answer them; returns their texts, oldest first, for the
-  # person to send again.
+  # person to send again. The lock lets RubyLLM add a message to the chat (a foreign key's KEY
+  # SHARE) while it holds a queued row this waits for, which FOR UPDATE would deadlock.
   def stop!
-    withdrawn = with_lock do
+    withdrawn = with_lock("FOR NO KEY UPDATE") do
+      waiting = running? || unanswered?
       texts = queued_messages.select(&:withdraw).map(&:content)
-      update!(reply_error: I18n.t("chat.errors.stopped")) if running? || unanswered?
+      update!(reply_error: I18n.t("chat.errors.stopped")) if waiting
       cancel
       texts
     end

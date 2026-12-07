@@ -329,6 +329,15 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert @chat.reload.cancelled?
   end
 
+  test "a Stop of a message left queued after its turn ended says it stopped, with Retry" do
+    stub_replies "Hello."
+    Ai::Conversation.new(@chat).respond
+    @chat.ruby_llm_queued_messages.create!(content: "And my debts?")
+
+    assert_equal [ "And my debts?" ], @chat.stop!
+    assert_equal I18n.t("chat.errors.stopped"), @chat.reload.reply_error
+  end
+
   test "a message sent after Stop, while the stopped turn is still ending, is answered in that turn" do
     long_reply = "one two three four five six seven eight nine #{Array.new(30, "more").join(" ")} the end"
     stub_replies long_reply, "You have no debts.", interval: 0.1

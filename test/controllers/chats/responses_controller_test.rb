@@ -56,14 +56,16 @@ class Chats::ResponsesControllerTest < ActionDispatch::IntegrationTest
     assert @chat.reload.cancelled?
   end
 
-  test "Stop without JavaScript returns the queued text in the composer" do
+  test "Stop without JavaScript shows the queued text on the chat page, however long, also with AI off" do
+    long = "And my debts? " * 400
     @chat.update_columns(reply_error: nil, claim_token: "worker", claimed_until: 1.minute.from_now)
-    @chat.ask_assistant_later("And my debts?")
+    @chat.ask_assistant_later(long)
+    @user.update!(ai_enabled: false)
 
     delete chat_response_url(@chat)
-    follow_redirect!
 
-    assert_select "#chat-form textarea", text: "And my debts?"
+    assert_response :success
+    assert_select "##{@chat.messages_target} [data-chat-target=withdrawn]", text: long.strip
   end
 
   test "Stop can't reach another user's chat" do

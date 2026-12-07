@@ -16,7 +16,8 @@ class Chats::ResponsesController < ApplicationController
     withdrawn = @chat.stop!
     respond_to do |format|
       format.turbo_stream { render "chats/withdrawn", locals: { chat: @chat, texts: withdrawn } }
-      format.html { redirect_to chat_path(@chat), flash: { message_hint: withdrawn.join("\n\n").presence } }
+      # Without JavaScript the page itself carries the text: the session cookie can't hold a long one.
+      format.html { @withdrawn = withdrawn; render "chats/show" }
     end
   end
 
