@@ -50,7 +50,8 @@ class ReceiptScan::Matcher
 
     # Another receipt on this account for the same amount and receipt date. Compared on the date
     # read from that receipt, since a receipt merged into or claimed by a bank entry carries the
-    # bank's posting date.
+    # bank's posting date. One paid another way (cash, against this card receipt) is another
+    # purchase; an unknown way of paying matches either.
     RECEIPT_DATE_SQL = <<~SQL.squish.freeze
       CASE WHEN transactions.extra -> 'receipt' ->> 'date' ~ '^\\d{4}-\\d{2}-\\d{2}$'
         THEN (transactions.extra -> 'receipt' ->> 'date')::date
@@ -61,11 +62,13 @@ class ReceiptScan::Matcher
     def earlier_receipt_entry
       return if extraction.total.nil? || extraction.date.nil? || extraction.currency.blank?
 
-      same_payment
+      scope = same_payment
         .where("transactions.extra ? 'receipt'")
         .where("#{RECEIPT_DATE_SQL} = ?", extraction.date)
-        .order(:created_at)
-        .first
+      if extraction.payment_method != "unknown"
+        scope = scope.where("COALESCE(transactions.extra -> 'receipt' ->> 'payment_method', 'unknown') IN ('unknown', ?)", extraction.payment_method)
+      end
+      scope.order(:created_at).first
     end
 
     def bank_candidates
