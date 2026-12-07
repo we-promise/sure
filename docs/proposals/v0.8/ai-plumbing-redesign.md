@@ -2999,6 +2999,17 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      unlike `complete`; the public way is a provider's `headers` override, merged into every
      request, unless RubyLLM adds headers per context by then (requested in crmne/ruby_llm#1556).
      The test helpers switch to the new fixtures. Adds the config test.
+     **RubyLLM's model registry stays current** (found reviewing PR 6 against the Chatwoot
+     lessons, call by @josh-sanders 2026-12-07). From PR 6, `acts_as_chat` makes RubyLLM keep its
+     registry in `ruby_llm_models`: the first chat turn copies the gem's list there, and every
+     process then reads it from the table, not the gem. A RubyLLM upgrade therefore brings no new
+     models, prices or capabilities, and `llm_usages` costs for every feature stay at that first
+     copy. RubyLLM's own refresh (`ruby_llm:load_models`) won't do: it marks the rows of models the
+     gem doesn't list as unlisted, or deletes them, which covers every local model a chat uses.
+     7a prices calls from `ai_models` (each model's cost per million tokens), so the registry's
+     prices stop mattering, and refreshes the registry after an upgrade without touching the
+     rows of models Sure declares itself. Tested with a stale registry and a chat on a local
+     model.
      *What a user gets:* the web and the workers read the same rows, so they can't disagree, and
      a home lab or multi-tenant admin configures everything in one file.
      *Still on old code:* the hostings AI sections edit the old `Setting` fields, loaded into the
