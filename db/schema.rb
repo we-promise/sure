@@ -2407,7 +2407,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.index ["capabilities"], name: "index_ruby_llm_models_on_capabilities", using: :gin
     t.index ["family"], name: "index_ruby_llm_models_on_family"
     t.index ["modalities"], name: "index_ruby_llm_models_on_modalities", using: :gin
-    t.index ["provider"], name: "index_ruby_llm_models_on_provider"
     t.index ["provider", "model_id"], name: "index_ruby_llm_models_on_provider_and_model_id", unique: true
   end
 
@@ -2442,7 +2441,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_005000) do
     t.text "thought_signature"
     t.string "tool_call_id", null: false
     t.datetime "updated_at", null: false
-    t.index ["message_type", "message_id"], name: "index_ruby_llm_tool_calls_on_message_type_and_message_id"
     t.index ["message_type", "message_id", "tool_call_id"], name: "index_ruby_llm_tool_calls_on_message_and_call", unique: true
     t.index ["name"], name: "index_ruby_llm_tool_calls_on_name"
     t.index ["result_type", "result_id"], name: "index_ruby_llm_tool_calls_on_result_type_and_result_id"

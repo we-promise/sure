@@ -3,7 +3,10 @@ module Assistant::TokenEstimator
   SAFETY_FACTOR = 1.25
 
   def self.estimate(value)
-    chars = char_length(value)
+    from_chars(char_length(value))
+  end
+
+  def self.from_chars(chars)
     ((chars / CHARS_PER_TOKEN.to_f) * SAFETY_FACTOR).ceil
   end
 

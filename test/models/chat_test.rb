@@ -82,6 +82,23 @@ class ChatTest < ActiveSupport::TestCase
     assert_equal [ call ], chat.tool_calls_by_answer([ answer ])[answer.id]
   end
 
+  test "an answer's tool calls are read without the rounds before the answer ahead of it" do
+    chat = chats(:one)
+    round = chat.messages.create!(role: "assistant", content: nil, created_at: 1.minute.from_now)
+    result = chat.messages.create!(role: "tool", content: "[]", created_at: 2.minutes.from_now)
+    call = RubyLLM::ActiveRecord::ToolCall.create!(message: round, result:, tool_call_id: "call_later", name: "get_balance_sheet", arguments: {})
+    answer = chat.messages.create!(role: "assistant", content: "Your net worth is $10.", created_at: 3.minutes.from_now)
+
+    loaded = 0
+    count_calls = ->(*, payload) { loaded += payload[:record_count] if payload[:class_name] == call.class.name }
+    calls = ActiveSupport::Notifications.subscribed(count_calls, "instantiation.active_record") do
+      chat.tool_calls_by_answer([ answer ])
+    end
+
+    assert_equal [ call ], calls[answer.id]
+    assert_equal 1, loaded, "the earlier answer's get_accounts call was loaded too"
+  end
+
   test "retry does nothing while a reply is on its way" do
     chat = chats(:one)
     chat.messages.create!(role: "user", content: "And my debts?")

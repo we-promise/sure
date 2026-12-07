@@ -63,34 +63,33 @@ class Chat < ApplicationRecord
   # Whether a reply is on its way and nothing streams yet: the last message is the person's, a
   # tool's result, or a round of tool calls.
   def awaiting_reply?
-    return false if reply_error.present?
-
-    last = messages.last
-    last.present? && (last.role.in?(%w[user tool]) || (last.role == "assistant" && last.content.blank? && last.ruby_llm_tool_calls.any?))
+    reply_error.blank? && awaiting_reply_after?(messages.last)
   end
 
-  # Whether a turn is left to answer: a reply waits, a message was queued as the last turn ended,
-  # or a worker died while writing a reply and left its unfinished placeholder.
+  # Whether a turn is left to answer: a reply waits, a worker died while writing a reply and left
+  # its unfinished placeholder, or a message was queued as the last turn ended.
   def unanswered?
     return false if reply_error.present?
 
     last = messages.last
-    awaiting_reply? || ruby_llm_queued_messages.exists? || (last&.role == "assistant" && last.content.blank? && last.ruby_llm_tool_calls.none?)
+    awaiting_reply_after?(last) || placeholder?(last) || ruby_llm_queued_messages.exists?
   end
 
   # The tool calls made on the way to each of `answers` (assistant messages), by answer id: the
   # calls of the rounds since the answer before it, with their results. What the API shows.
   def tool_calls_by_answer(answers)
-    ids = answers.select { _1.role == "assistant" }.map(&:id)
-    return {} if ids.empty?
+    answers = answers.select { _1.role == "assistant" }
+    return {} if answers.empty?
 
-    replies = messages.where(role: "assistant").pluck(:id, Arel.sql("COALESCE(content, '') <> ''"))
-    calls = RubyLLM::ActiveRecord::ToolCall.where(message_id: replies.map(&:first)).includes(:result).order(:created_at, :id).group_by(&:message_id)
+    replies = replies_leading_to(answers).pluck(:id, Arel.sql("COALESCE(content, '') <> ''"))
+    calls = RubyLLM::ActiveRecord::ToolCall.where(message_id: replies.map(&:first)).order(:created_at, :id).to_a
+    ActiveRecord::Associations::Preloader.new(records: calls, associations: :result, scope: Message.displayed).call
+    calls = calls.group_by(&:message_id)
     since_answer = []
     replies.each_with_object({}) do |(id, answer), by_answer|
       by_answer[id], since_answer = since_answer, [] if answer
       since_answer.concat(calls.fetch(id, []))
-    end.slice(*ids)
+    end.slice(*answers.map(&:id))
   end
 
   # The id its tools' AI requests carry (Ai::CallContext.job).
@@ -104,6 +103,28 @@ class Chat < ApplicationRecord
   end
 
   private
+    def awaiting_reply_after?(last)
+      return false if last.nil?
+
+      last.role.in?(%w[user tool]) || (blank_reply?(last) && tool_round?(last))
+    end
+
+    # The reply a worker was writing when it died.
+    def placeholder?(last) = blank_reply?(last) && !tool_round?(last)
+
+    def blank_reply?(message) = message&.role == "assistant" && message.content.blank?
+
+    def tool_round?(message) = message.ruby_llm_tool_calls.load.any?
+
+    # The assistant messages from just after the answer before the first of `answers` to the last
+    # of them: the rounds whose calls those answers carry, and no more of a long chat.
+    def replies_leading_to(answers)
+      first, last = answers.minmax_by { [ _1.created_at, _1.id ] }
+      replies = messages.where(role: "assistant").where("(messages.created_at, messages.id) <= (?, ?)", last.created_at, last.id)
+      before = replies.where.not(content: [ nil, "" ]).where("(messages.created_at, messages.id) < (?, ?)", first.created_at, first.id).reorder(:created_at, :id).last
+      before ? replies.where("(messages.created_at, messages.id) > (?, ?)", before.created_at, before.id) : replies
+    end
+
     def stopped_answer
       last = messages.last
       last if last&.role == "assistant" && last.finish_reason.to_s == "cancelled" && last.ruby_llm_tool_calls.none?

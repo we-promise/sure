@@ -9,9 +9,13 @@ class Message < ApplicationRecord
   acts_as_message broadcasts: false
 
   VISIBLE_ROLES = %w[user assistant].freeze
+  REPLAY_ONLY_COLUMNS = %w[raw_content raw_reasoning thinking_signature continuation].freeze
 
   scope :shown, -> { where(role: VISIBLE_ROLES) }
   scope :visible, -> { shown.where.not(content: [ nil, "" ]) }
+  # What the page and the API read: without what only a replay to the model needs, which can be
+  # kilobytes a message (a provider's raw blocks, encrypted reasoning).
+  scope :displayed, -> { select(column_names - REPLAY_ONLY_COLUMNS) }
 
   before_create -> { self.ai_model ||= chat.model&.model_id }, if: -> { role == "assistant" }
 
