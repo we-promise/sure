@@ -21,6 +21,7 @@
   must stay opaque and self-padded.
 %>
 {
+  "id": "/",
   "name": "<%= j product_name %>",
   "short_name": "<%= j product_name %>",
   "icons": [
@@ -39,6 +40,18 @@
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "<%= j t(".new_transaction") %>",
+      "url": "/transactions/new",
+      "icons": [ { "src": "/shortcuts/new-transaction.png", "type": "image/png", "sizes": "96x96" } ]
+    },
+    {
+      "name": "<%= j t(".transactions") %>",
+      "url": "/transactions",
+      "icons": [ { "src": "/shortcuts/transactions.png", "type": "image/png", "sizes": "96x96" } ]
     }
   ],
   "start_url": "/",

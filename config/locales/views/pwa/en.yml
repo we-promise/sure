@@ -1,0 +1,6 @@
+---
+en:
+  pwa:
+    manifest:
+      new_transaction: New transaction
+      transactions: Transactions
