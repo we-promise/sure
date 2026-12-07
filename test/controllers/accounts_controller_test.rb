@@ -57,7 +57,7 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
                @enable_banking_items @coinstats_items @coinbase_items @mercury_items @brex_items
                @ibkr_items @snaptrade_items @indexa_capital_items @sophtron_items @binance_items
                @kraken_items @coinspot_items @questrade_items @wise_items @onchain_wallet_items
-               @trade_republic_items @trading212_items @sharesight_items]
+               @trade_republic_items @trading212_items @sharesight_items @pluggy_items]
     assert_equal Provider::Factory.connection_declarations.size + 1, lists.size
 
     lists.each { |list| controller.instance_variable_set(list, []) }
@@ -2429,6 +2429,45 @@ class AccountsControllerTest < ActionDispatch::IntegrationTest
     holding.reload
 
     assert_nil holding.account_provider_id, "Holding should be detached from provider after unlink"
+  end
+
+  test "index shows Pluggy-linked accounts even when they are the only accounts" do
+    # Keep the family provider-empty so the Pluggy-only case exercises the
+    # accounts page empty-state guard.
+    sign_in users(:empty)
+    family = users(:empty).family
+
+    [ IbkrItem, IndexaCapitalItem, SnaptradeItem ].each do |klass|
+      klass.where(family: family).destroy_all
+    end
+
+    pluggy_item = PluggyItem.create!(
+      family: family,
+      name: "Pluggy Connection",
+      client_id: "client-id",
+      client_secret: "client-secret"
+    )
+    pluggy_account = pluggy_item.pluggy_accounts.create!(
+      account_id: "pa-linked-only-test",
+      name: "Linked Pluggy Acct",
+      currency: "BRL"
+    )
+    linked_account = Account.create!(
+      family: family,
+      owner: users(:empty),
+      name: "Linked Only Test Account",
+      balance: 0,
+      currency: "BRL",
+      accountable: Depository.new
+    )
+    AccountProvider.create!(account: linked_account, provider: pluggy_account)
+
+    get accounts_path
+
+    assert_response :success
+    assert_includes @response.body, "Linked Only Test Account"
+    assert_select "##{dom_id(pluggy_item)}", count: 1
+    assert_select "p", text: I18n.t("accounts.empty.no_accounts"), count: 0
   end
 
   # Regression for #2516: the account sidebar fragment cache renders DS::* view
