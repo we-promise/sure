@@ -14,9 +14,15 @@ class ReceiptScan::ValidatorTest < ActiveSupport::TestCase
     assert_includes reasons(total: nil), "missing_total"
   end
 
-  test "non-positive total" do
-    assert_includes reasons(total: BigDecimal("-12.00"), line_items: []), "non_positive_total"
-    assert_includes reasons(total: BigDecimal("0"), line_items: []), "non_positive_total"
+  test "a zero total is a misread; a refund's negative total is not" do
+    assert_includes reasons(total: BigDecimal("0"), line_items: []), "zero_total"
+    assert_empty reasons(total: BigDecimal("-12.00"), line_items: [])
+  end
+
+  test "a refund line's discount makes it smaller, so its lines still add up" do
+    items = [ { "name" => "Mug", "amount" => "-60.00", "discount" => "10.00" } ]
+
+    assert_not_includes reasons(total: BigDecimal("-50.00"), line_items: items), "items_total_mismatch"
   end
 
   test "missing date" do

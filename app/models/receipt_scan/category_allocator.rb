@@ -9,7 +9,7 @@ class ReceiptScan::CategoryAllocator
   def initialize(extraction, categories:, precision: 2)
     @extraction = extraction
     @precision = precision
-    @categories_by_name = categories.index_by { |category| category.name.downcase }
+    @categories = categories.to_a
   end
 
   # @return [Array<Hash>] { category: Category|nil, amount: BigDecimal, item_names: [String] },
@@ -17,7 +17,7 @@ class ReceiptScan::CategoryAllocator
   def groups
     return [] if total.nil?
 
-    nets = extraction.line_items.map { |item| [ item, decimal(item["amount"]) - decimal(item["discount"]) ] }
+    nets = extraction.line_items.map { |item| [ item, ReceiptScan::Extraction.net(item) ] }
     items_total = nets.sum { |_, net| net }
     # Items are scaled to the total, so a refund read with positive lines still splits.
     return [ group(nil, total, []) ] if items_total.zero?
@@ -31,14 +31,18 @@ class ReceiptScan::CategoryAllocator
   end
 
   private
-    attr_reader :extraction, :categories_by_name, :precision
+    attr_reader :extraction, :categories, :precision
 
     def total
       extraction.total
     end
 
+    # The category with that exact name, else the one whose name matches ignoring case and spaces;
+    # nil when none or several do.
     def category_for(name)
-      categories_by_name[name.to_s.downcase] if name.present?
+      return if name.blank?
+
+      categories.find { _1.name == name } || categories.select { _1.name.strip.casecmp?(name.to_s.strip) }.then { _1.first if _1.one? }
     end
 
     def fold_small(groups)
@@ -77,11 +81,5 @@ class ReceiptScan::CategoryAllocator
 
     def group(category, amount, item_names)
       { category:, amount:, item_names: }
-    end
-
-    def decimal(value)
-      BigDecimal(value.to_s)
-    rescue ArgumentError
-      BigDecimal("0")
     end
 end

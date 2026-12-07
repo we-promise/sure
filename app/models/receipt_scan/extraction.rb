@@ -29,6 +29,14 @@ ReceiptScan::Extraction = Data.define(
     nil
   end
 
+  # A line's amount after its discount. The discount is positive on a refund line too, where it
+  # makes the negative amount smaller; an unreadable number counts as 0.
+  def self.net(item)
+    amount = decimal(item["amount"]) || BigDecimal("0")
+    discount = decimal(item["discount"]) || BigDecimal("0")
+    amount.negative? ? amount + discount : amount - discount
+  end
+
   # A number, or a decimal string with a dot or a comma ("12.99", "12,99"); nil otherwise.
   def self.decimal(value)
     text = value.is_a?(Numeric) ? value.to_s : value.to_s.strip.tr(",", ".")

@@ -41,7 +41,8 @@ class ReceiptScan::Validator
 
     def total_problems
       return [ problem(:missing_total) ] if total.nil?
-      return [ problem(:non_positive_total, total: total.to_s) ] unless total.positive?
+      # A refund is a negative total; only nothing at all is a misread.
+      return [ problem(:zero_total) ] if total.zero?
 
       []
     end
@@ -64,7 +65,7 @@ class ReceiptScan::Validator
     def items_problems
       return [] if total.nil? || extraction.line_items.blank?
 
-      items_total = extraction.line_items.sum { |item| decimal(item["amount"]) - decimal(item["discount"]) }
+      items_total = extraction.line_items.sum { |item| ReceiptScan::Extraction.net(item) }
       return [] if (items_total - total).abs <= TOLERANCE
 
       [ problem(:items_total_mismatch, items_total: items_total.to_s, total: total.to_s) ]

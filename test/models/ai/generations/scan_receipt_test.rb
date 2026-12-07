@@ -71,6 +71,24 @@ class Ai::Generations::ScanReceiptTest < ActiveSupport::TestCase
     assert_equal %w[Cheese Soap], merged[:line_items].map { _1[:name] }
   end
 
+  test "a page without the receipt's header doesn't hide what a later page shows" do
+    first = receipt_ai_answer(document_kind: "other", payment_method: "cash", line_items: [])
+    second = receipt_ai_answer(document_kind: "receipt", payment_method: "card", line_items: [])
+
+    merged = generation.merge_values([ first, second ])
+
+    assert_equal [ "receipt", "card" ], merged.values_at(:document_kind, :payment_method)
+  end
+
+  test "a category name matches exactly first, then ignoring case and spaces, and never ambiguously" do
+    names = [ "Food & Drink", "Food ", "food", "Household" ]
+    match = Ai::Generations::ScanReceipt.new(units: [], file: photo, category_names: names, family: @family).matchers[:category_name]
+
+    assert_equal "food", match.call("food")
+    assert_equal "Household", match.call(" household ")
+    assert_nil match.call("FOOD"), "two names fold to it"
+  end
+
   private
     def generation
       Ai::Generations::ScanReceipt.new(units: [], file: photo, category_names: CATEGORIES, family: @family, user: @user)

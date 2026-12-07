@@ -28,15 +28,22 @@ class Ai::Generations::ScanReceipt < Ai::Generation
 
   def prompt_locals = super.merge(category_names: @category_names)
 
-  # The family's spelling of the category the model named, ignoring case; nil when none matches.
+  # The family's spelling of the category the model named: the exact name, else the one name that
+  # matches ignoring case and spaces; nil when none or several do.
   def matchers
-    names = @category_names.index_by(&:downcase)
-    { category_name: ->(name) { names[name.to_s.strip.downcase] } }
+    folded = @category_names.group_by { _1.strip.downcase }
+    { category_name: lambda { |name|
+      next name if @category_names.include?(name)
+
+      matches = folded[name.to_s.strip.downcase]
+      matches.first if matches&.one?
+    } }
   end
 
   # A receipt split across batches (a model that takes fewer pages at a time): the line items and
-  # VAT lines in page order, each other field from the first batch that read it, except the total,
-  # which is printed at the end.
+  # VAT lines in page order, and each other field from the first batch that read it. The total and
+  # the payment method are printed at the end, so they come from the last batch that read them,
+  # and a page without the header ("other") doesn't hide what a later page shows.
   def merge_values(values)
     raise Ai::Error::InvalidOutput, "no part of the receipt was answered" if values.empty?
     return values.first if values.one?
@@ -45,8 +52,8 @@ class Ai::Generations::ScanReceipt < Ai::Generation
     merged = schema[:required].index_with { |key| first.call(key.to_sym) }.symbolize_keys
     merged.merge(
       total: values.reverse.lazy.map { _1[:total] }.find(&:present?),
-      document_kind: first.call(:document_kind) || "other",
-      payment_method: values.lazy.map { _1[:payment_method] }.find { _1.present? && _1 != "unknown" } || "unknown",
+      document_kind: values.lazy.map { _1[:document_kind] }.find { _1.present? && _1 != "other" } || "other",
+      payment_method: values.reverse.lazy.map { _1[:payment_method] }.find { _1.present? && _1 != "unknown" } || "unknown",
       vat_breakdown: values.flat_map { Array(_1[:vat_breakdown]) },
       line_items: values.flat_map { Array(_1[:line_items]) }
     )
