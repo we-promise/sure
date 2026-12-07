@@ -1,0 +1,18 @@
+<%# locals: (feature:) %>
+<%# Shown where an AI action would be, when only this member's own AI switch is off. It needs no
+    assistant: in an mcp_only family the assistant, and the consent form in it, are hidden. %>
+<% if ai_feature_needs_user_switch?(feature) %>
+  <div class="flex items-center gap-2">
+    <span class="text-secondary text-sm"><%= t("shared.ai_turn_on.description", feature: t("ai.consent_rows.#{Ai::Routes.row_key(feature)}")) %></span>
+    <%= render DS::Button.new(
+          text: t("shared.ai_turn_on.button"),
+          icon: "sparkles",
+          variant: :ghost,
+          size: :sm,
+          href: user_path(Current.user),
+          method: :patch,
+          params: { user: { ai_enabled: true, redirect_to: "back" } },
+          data: { turbo: false }
+        ) %>
+  </div>
+<% end %>

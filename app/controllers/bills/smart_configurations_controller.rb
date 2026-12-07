@@ -1,32 +1,53 @@
+# Proposes configuration corrections for one bill. #show renders the stored
+# answer; its form PATCHes the ordinary update action, so applying keeps every
+# check that path already makes.
 class Bills::SmartConfigurationsController < ApplicationController
   include AiFeatureGuard
   include RecurringFeatureGuardable
 
   before_action :ensure_recurring_enabled
-  requires_ai :bill_setup
+  # Only starting a request needs the feature; show and Stop read or cancel a
+  # stored suggestion and must stay reachable if availability changes later.
+  requires_ai :bill_setup, only: :create
+  before_action :set_suggestion, :set_series, only: %i[show destroy]
 
-  # Proposes configuration corrections for one bill from its own charge
-  # history (configure mode: only fields the history contradicts come back).
-  # The dialog's form PATCHes the ordinary recurring_transactions#update, so
-  # applying inherits every rule that path already enforces -- sign and
-  # ownership handling, preset application, schedule pinning, occurrence
-  # regeneration. Nothing applies without the user checking it.
-  def show
-    @series = Current.family.recurring_transactions
-                     .accessible_by(Current.user)
-                     .includes(:merchant, :category)
-                     .find(params[:id])
+  def create
+    @series = Current.family.recurring_transactions.accessible_by(Current.user).find(params[:bill_id])
+    @detection = RecurringTransaction::FrequencyPreset.detect(@series)
 
-    begin
-      @suggestion = RecurringTransaction::AiSetupSuggester
-                      .new(Current.family, user: Current.user)
-                      .suggest_configuration(@series)
-      @detection = RecurringTransaction::FrequencyPreset.detect(@series)
-    rescue RecurringTransaction::AiSetupSuggester::Error => e
-      Rails.logger.warn("Smart configure failed for series #{@series.id}: #{e.class}: #{e.message}")
-      @error = t(".failed")
-    end
-
+    @suggestion = Current.family.recurring_transaction_suggestions.find_or_start!(
+      lock: @series, user: Current.user, recurring_transaction: @series, mode: :configure
+    )
     render layout: dialog_layout
   end
+
+  def show
+    respond_to do |format|
+      # The waiting frame probes status so it can navigate only once the answer is
+      # final; it never reads the stored proposal from this response.
+      format.json { render json: { status: @suggestion.status } }
+      format.html { render layout: dialog_layout }
+    end
+  end
+
+  # A Stop that races a finished answer reloads show, which now holds the result.
+  def destroy
+    if @suggestion.cancel!
+      render :show, layout: dialog_layout
+    else
+      redirect_to @suggestion.location, status: :see_other
+    end
+  end
+
+  private
+    def set_suggestion
+      @suggestion = Current.family.recurring_transaction_suggestions
+                             .where(user: Current.user, mode: :configure, recurring_transaction_id: params[:bill_id])
+                             .find(params[:id])
+    end
+
+    def set_series
+      @series = Current.family.recurring_transactions.accessible_by(Current.user).find(@suggestion.recurring_transaction_id)
+      @detection = RecurringTransaction::FrequencyPreset.detect(@series)
+    end
 end
