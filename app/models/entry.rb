@@ -14,6 +14,9 @@ class Entry < ApplicationRecord
   # Key in transactions.extra marking a stale pending the sync excluded on its own.
   AUTO_EXCLUDED_PENDING_KEY = "auto_excluded_stale_pending".freeze
 
+  # Joins each transaction entry to its own transaction row, for conditions on transactions.*.
+  TRANSACTIONS_JOIN = "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'".freeze
+
   # Raised when a split would be replaced or removed while one of its parts is
   # a leg of a confirmed transfer. Destroying that part destroys the transfer
   # and leaves the other leg behind as a standalone entry, so the transfer has

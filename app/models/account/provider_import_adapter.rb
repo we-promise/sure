@@ -866,7 +866,7 @@ class Account::ProviderImportAdapter
     # The receipt conditions read the entry's own transaction through the join, so they cost
     # nothing beyond the account's candidate rows.
     query = account.entries
-                   .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+                   .joins(Entry::TRANSACTIONS_JOIN)
                    .where("transactions.extra -> 'receipt' ->> 'status' IS DISTINCT FROM 'processing'")
                    .where(amount: amount)
                    .where(currency: currency)
@@ -917,7 +917,7 @@ class Account::ProviderImportAdapter
       .where(entryable_type: "Transaction", external_id: nil, amount: amount, currency: currency)
       .where(date: (date - date_window.days)..(date + date_window.days))
       .where("entries.created_at < entries.date")
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .joins(Entry::TRANSACTIONS_JOIN)
       # Receipts carry the day of the purchase and are claimed by find_receipt_transaction.
       .where.not("transactions.extra ? 'receipt'")
       .to_a
@@ -937,7 +937,7 @@ class Account::ProviderImportAdapter
     return if amount.to_d.zero?
 
     account.entries
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .joins(Entry::TRANSACTIONS_JOIN)
       .where(external_id: nil, amount: amount, currency: currency, parent_entry_id: nil)
       .where(date: (date - date_window.days)..(date + date_window.days))
       .where("transactions.extra ? 'receipt'")
@@ -971,7 +971,7 @@ class Account::ProviderImportAdapter
     # 7. Has pending=true in transaction.extra[<provider>]["pending"] for any provider
     #    in Transaction::PENDING_PROVIDERS
     candidates = account.entries
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .joins(Entry::TRANSACTIONS_JOIN)
       .where(source: source)
       .where(amount: amount)
       .where(currency: currency)
@@ -1022,7 +1022,7 @@ class Account::ProviderImportAdapter
     # Use tighter date window (3 days) - tips post quickly, not a week later
     # Use ABS() for amount comparison to handle negative amounts correctly
     candidates = account.entries
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .joins(Entry::TRANSACTIONS_JOIN)
       .where(source: source)
       .where(currency: currency)
       .where(date: (date - date_window.days)..date) # Pending ON or BEFORE posted
@@ -1087,7 +1087,7 @@ class Account::ProviderImportAdapter
     # Build base query for pending transactions
     # Use ABS() for amount comparison to handle negative amounts correctly
     candidates = account.entries
-      .joins("INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'")
+      .joins(Entry::TRANSACTIONS_JOIN)
       .where(source: source)
       .where(currency: currency)
       .where(date: (date - date_window.days)..date)

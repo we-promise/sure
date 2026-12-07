@@ -6,7 +6,7 @@
 class ReceiptScan::Matcher
   Result = Data.define(:kind, :entries)
 
-  TRANSACTIONS_JOIN = "INNER JOIN transactions ON transactions.id = entries.entryable_id AND entries.entryable_type = 'Transaction'".freeze
+  TRANSACTIONS_JOIN = Entry::TRANSACTIONS_JOIN
 
   def initialize(scan, extraction)
     @scan = scan
