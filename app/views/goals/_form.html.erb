@@ -69,9 +69,10 @@
         cell still holds its column, which left the amount at half the width of
         the months field above it. Flex children share whatever is visible. %>
     <%# Below sm the amount and the date each take a line; half a phone left
-        the amount's input only a few pixels. Side by side, the date field
-        takes the row's height, so it lines up with an open calculator. %>
-    <div class="flex flex-col sm:flex-row gap-3 sm:items-stretch">
+        the amount's input only a few pixels. Side by side, both start at the
+        top and keep their own height, so an amount's error or open calculator
+        under it does not stretch the date's box. %>
+    <div class="flex flex-col sm:flex-row gap-3 sm:items-start">
       <div data-goal-kind-target="amountField" class="flex-1 min-w-0">
         <%= f.money_field :target_amount,
                           label: t("goals.form.fields.target_amount"),
@@ -100,7 +101,6 @@
       <div data-goal-kind-target="dateField" class="flex-1 min-w-0">
         <%= f.date_field :target_date,
                          label: t("goals.form.fields.target_date"),
-                         container_class: "sm:h-full",
                          data: { goal_form_target: "dateInput", action: "input->goal-form#suggestedChanged" } %>
       </div>
     </div>
