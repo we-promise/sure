@@ -10,7 +10,7 @@ pl:
         routes_title: Kto na nią wysyła
         routes_subtitle: Adres, z którego ktoś przekazuje maile ręcznie, albo adres z plusem, na który jego filtr poczty przekazuje maile ze sklepów.
         rejected_title: Ostatnio odrzucone maile
-        rejected_subtitle: Maile, które skrzynka otrzymała, ale ich nie przyjęła. Pojawiają się tu też kody potwierdzające od dostawców poczty.
+        rejected_subtitle: Maile, które skrzynka otrzymała, ale ich nie przyjęła, z nadawcą i tematem. Kod potwierdzający od dostawcy poczty widać tu, gdy jest w temacie; ten tylko w treści maila się nie pojawi.
       connection_form:
         last_polled: "Ostatnio sprawdzono %{time} temu."
         never_polled: Jeszcze nie sprawdzono.
