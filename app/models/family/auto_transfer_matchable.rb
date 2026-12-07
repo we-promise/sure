@@ -30,7 +30,7 @@ module Family::AutoTransferMatchable
   AUTO_MATCH_RETRY_GUARD_TTL = 50.seconds
 
   # A match from a date follows chains of shared legs this many steps out
-  # (one query each) before it matches the whole history instead.
+  # (two queries each) before it matches the whole history instead.
   AUTO_MATCH_WINDOW_MAX_STEPS = 5
 
   # Read at call time rather than frozen into a constant at boot, so a bad value falls back
@@ -254,8 +254,8 @@ module Family::AutoTransferMatchable
     # pair), and a full match would take it first. Whether it does depends in
     # turn on the pairs sharing its other leg, so this follows shared legs
     # until no new leg turns up and returns every pair reached, the window's
-    # own included, in the order a full match takes them. Each step is one
-    # query, so after AUTO_MATCH_WINDOW_MAX_STEPS it gives up and returns nil.
+    # own included, in the order a full match takes them. Each step costs two
+    # queries, so after AUTO_MATCH_WINDOW_MAX_STEPS it gives up and returns nil.
     def transfer_match_candidates_around(candidates, match_options)
       leg_ids = candidates.flat_map { |candidate| transfer_match_legs(candidate) }.to_set
       return candidates if leg_ids.empty?
@@ -793,7 +793,11 @@ module Family::AutoTransferMatchable
             #{provider_exclusion_condition} AND
             #{common_writer_condition_sql}
         ) transfer_match_candidates
-        ORDER BY transfer_match_candidates.match_rank ASC, transfer_match_candidates.date_diff ASC
+        ORDER BY
+          transfer_match_candidates.match_rank ASC,
+          transfer_match_candidates.date_diff ASC,
+          transfer_match_candidates.inflow_transaction_id ASC,
+          transfer_match_candidates.outflow_transaction_id ASC
       SQL
     end
 

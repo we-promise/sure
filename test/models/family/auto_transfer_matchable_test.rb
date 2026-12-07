@@ -143,6 +143,23 @@ class Family::AutoTransferMatchableTest < ActiveSupport::TestCase
     assert Transfer.exists?(inflow_transaction_id: old_inflow.entryable_id, outflow_transaction_id: old_outflow.entryable_id), "the full match also takes the older pair"
   end
 
+  # Two inflows tie on rank and distance; both runs pick the same one, so a
+  # match from a date agrees with a full match.
+  test "a windowed and a full match break a tie the same way" do
+    outflow = create_transaction(date: Date.current, account: @depository, amount: 500)
+    inflows = Array.new(2) { create_transaction(date: 1.day.ago.to_date, account: @credit_card, amount: -500) }
+    first_inflow_id = inflows.map(&:entryable_id).min
+
+    @family.auto_match_transfers!(account: @depository, on_or_after: Date.current)
+    windowed = Transfer.find_by!(outflow_transaction_id: outflow.entryable_id).inflow_transaction_id
+    Transfer.where(outflow_transaction_id: outflow.entryable_id).delete_all
+    @family.auto_match_transfers!(account: @depository)
+    full = Transfer.find_by!(outflow_transaction_id: outflow.entryable_id).inflow_transaction_id
+
+    assert_equal first_inflow_id, windowed
+    assert_equal first_inflow_id, full
+  end
+
   # A full match pairs the inflow with the closer older outflow first, so a
   # match from a date must not pair it with the newer outflow instead.
   test "matching from a date leaves a leg to a closer exact pair before the date" do
