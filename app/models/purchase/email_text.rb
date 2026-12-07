@@ -48,7 +48,9 @@ class Purchase::EmailText
   def call
     message = innermost_message
     body = readable_body(message)
-    headers = (inline_forward_headers(body) if message.equal?(mail)).presence || own_headers(message)
+    # A message forwarded inline, even one then forwarded as an attachment, names the shop in its
+    # forward block rather than in its own headers.
+    headers = inline_forward_headers(body).presence || own_headers(message)
     text = [ header_block(headers), body ].reject(&:blank?).join("\n\n")
 
     Result.new(
@@ -121,7 +123,9 @@ class Purchase::EmailText
 
     def readable_body(message)
       html = message.html_part || (message.mime_type == "text/html" ? message : nil)
-      return html_to_text(decode(html)) if html
+      # An empty HTML part next to a written plain-text one leaves the text part to read.
+      text = html_to_text(decode(html)) if html
+      return text if text.present?
 
       plain = message.text_part || (message.multipart? ? nil : message)
       plain ? squeeze(decode(plain)) : ""

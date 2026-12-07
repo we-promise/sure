@@ -141,6 +141,28 @@ class Purchase::EmailTextTest < ActiveSupport::TestCase
     assert_equal [ "receipt.pdf" ], Purchase::EmailText.new(outer).call.files.map { _1[:filename] }
   end
 
+  test "an inline forward sent on as an attachment takes the shop's headers from its forward block" do
+    inner = Mail.new(
+      from: "alice@family.example", subject: "Fwd: Your order",
+      body: "---------- Forwarded message ---------\nFrom: Shop <orders@shop.example>\nDate: Thu, 12 Nov 2026\nSubject: Your order\n\nTotal: $10.00"
+    )
+    outer = Mail.new(from: "bob@bobdylan.com", subject: "Fwd: Your order", body: "")
+    outer.attachments["forwarded.eml"] = { mime_type: "message/rfc822", content: inner.to_s }
+
+    result = Purchase::EmailText.new(outer).call
+
+    assert_match(/\AOriginal-From: Shop <orders@shop.example>\nOriginal-Date: Thu, 12 Nov 2026/, result.text)
+    assert_equal "shop.example", result.original_from_domain
+  end
+
+  test "an empty HTML part falls back to the plain text part" do
+    mail = Mail.new(from: "shop@example.com", subject: "Order")
+    mail.text_part = Mail::Part.new(content_type: "text/plain; charset=UTF-8", body: "Order Total: $12.50")
+    mail.html_part = Mail::Part.new(content_type: "text/html; charset=UTF-8", body: "<html><body><img src=\"x.png\"></body></html>")
+
+    assert_includes Purchase::EmailText.new(mail).call.text, "Order Total: $12.50"
+  end
+
   test "decodes ISO-8859-2" do
     text = text_for("iso_8859_2.eml").text
 
