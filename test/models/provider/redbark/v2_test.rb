@@ -1,0 +1,189 @@
+require "test_helper"
+
+# Stubbed responses follow the Redbark v2 OpenAPI spec, https://api.redbark.com/v2/openapi.json,
+# info.version 2026-10-01.wattle, fetched 2026-12-07 (sha256 4695a108a099cd9c...): list
+# envelopes { object, data, next_page_url, previous_page_url }, the Error envelope
+# { error: { type, code, message, param, doc_url, request_id } } and /me's key.scopes and
+# key.legacy. Every id, name and amount here is synthetic.
+class Provider::Redbark::V2Test < ActiveSupport::TestCase
+  BASE = "https://api.redbark.com/v2"
+  UUID_A = "123e4567-e89b-42d3-a456-426614174000"
+  ACCT_A = "acct_YQJpYwUy3rd7jMxOt7hQG"
+  UUID_B = "00000000-0000-4000-8000-000000000001"
+  ACCT_B = "acct_1VgEh72lXvTXkH"
+  CONN_B = "conn_1VgEh72lXvTXkH"
+
+  setup do
+    @provider = Provider::Redbark::V2.new(api_key: "rbk_live_test")
+    @provider.stubs(:sleep)
+  end
+
+  test "connects through the shared outbound proxy adapter" do
+    assert_equal ProxiedHttparty::ConnectionAdapter, Provider::Redbark::V2.default_options[:connection_adapter]
+  end
+
+  test "every endpoint sends the pinned Redbark-Version header" do
+    headers = { "Redbark-Version" => "2026-10-01.wattle", "Authorization" => "Bearer rbk_live_test" }
+    stub_request(:get, "#{BASE}/me").with(headers: headers).to_return(json(me_body(%w[data:read connections:read])))
+    stub_request(:get, "#{BASE}/accounts?limit=100").with(headers: headers).to_return(json(list([])))
+    stub_request(:get, "#{BASE}/connections?limit=100").with(headers: headers).to_return(json(list([])))
+    stub_request(:get, "#{BASE}/balances?limit=100&account=#{ACCT_A}").with(headers: headers).to_return(json(list([])))
+    stub_request(:get, "#{BASE}/transactions?limit=100&account=#{ACCT_A}").with(headers: headers).to_return(json(list([])))
+
+    @provider.verify_scopes!
+    @provider.list_accounts
+    @provider.list_connections
+    @provider.get_balances(account_ids: [ UUID_A ])
+    @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A)
+
+    assert_requested :get, /api\.redbark\.com\/v2/, times: 5
+  end
+
+  test "lists follow next_page_url, sending only the page token after the first call" do
+    stub_request(:get, "#{BASE}/accounts?limit=100")
+      .to_return(json(list([ account(ACCT_A, CONN_B) ], next_page: "tok2")))
+    stub_request(:get, "#{BASE}/accounts?page=tok2")
+      .to_return(json(list([], next_page: "tok3")))
+    stub_request(:get, "#{BASE}/accounts?page=tok3")
+      .to_return(json(list([ account(ACCT_B, CONN_B) ])))
+
+    assert_equal [ UUID_A, UUID_B ], @provider.list_accounts.map { |a| a[:id] }
+    assert_requested :get, "#{BASE}/accounts?page=tok3", times: 1
+  end
+
+  test "connections paginate and decode their ids" do
+    stub_request(:get, "#{BASE}/connections?limit=100")
+      .to_return(json(list([ { id: CONN_B, provider: "fiskil", category: "banking", institution: { id: "inst_fk_test", name: "Test Bank", logo: nil }, status: "active" } ], next_page: "tok2")))
+    stub_request(:get, "#{BASE}/connections?page=tok2")
+      .to_return(json(list([ { id: "conn_YQJpYwUy3rd7jMxOt7hQG", provider: "fiskil", category: "brokerage", institution: { id: "inst_fk_test", name: "Test Bank", logo: nil }, status: "active" } ])))
+
+    assert_equal [ UUID_B, UUID_A ], @provider.list_connections.map { |c| c[:id] }
+  end
+
+  test "a repeated page token raises instead of looping" do
+    stub_request(:get, "#{BASE}/accounts?limit=100").to_return(json(list([], next_page: "tok2")))
+    stub_request(:get, "#{BASE}/accounts?page=tok2").to_return(json(list([], next_page: "tok2")))
+
+    error = assert_raises(Provider::Redbark::Error) { @provider.list_accounts }
+    assert_equal :pagination_loop, error.error_type
+  end
+
+  test "pagination stops at the page cap" do
+    stub_request(:get, "#{BASE}/accounts?limit=100").to_return(json(list([], next_page: "tok0")))
+    stub_request(:get, %r{\A#{BASE}/accounts\?page=tok\d+\z}).to_return do |request|
+      json(list([], next_page: "tok#{request.uri.query[/\d+/].to_i + 1}"))
+    end
+
+    error = assert_raises(Provider::Redbark::Error) { @provider.list_accounts }
+    assert_equal :too_many_pages, error.error_type
+    assert_requested :get, %r{api\.redbark\.com/v2/accounts}, times: Provider::Redbark::V2::MAX_PAGES
+  end
+
+  test "list_accounts drops an account whose id does not round-trip" do
+    stub_request(:get, "#{BASE}/accounts?limit=100")
+      .to_return(json(list([ account("acct_0YQJpYwUy3rd7jMxOt7hQG", CONN_B), account(ACCT_B, CONN_B) ])))
+    Rails.logger.expects(:warn).with(regexp_matches(/account id/)).once
+
+    assert_equal [ UUID_B ], @provider.list_accounts.map { |a| a[:id] }
+  end
+
+  test "transactions send the encoded account and the window, and come back normalised" do
+    stub_request(:get, "#{BASE}/transactions?limit=100&account=#{ACCT_A}&from=2026-01-01&to=2026-01-31&include_pending=true")
+      .to_return(json(list([ { id: "txn_fk_bank_tx_0001", account: ACCT_A, status: "posted", date: "2026-01-02", description: "COFFEE", amount: { amount: -450, currency: "aud" }, direction: "debit" } ])))
+
+    rows = @provider.get_transactions(
+      connection_id: UUID_B, account_id: UUID_A,
+      start_date: Date.new(2026, 1, 1), end_date: Date.new(2026, 1, 31), include_pending: true
+    )
+
+    assert_equal [ [ "bank_tx_0001", UUID_A, "-4.50" ] ], rows.map { |t| t.values_at(:id, :accountId, :amount) }
+  end
+
+  test "a truncated transaction window raises rather than returning part of it" do
+    stub_request(:get, "#{BASE}/transactions?limit=100&account=#{ACCT_A}")
+      .to_return(json(list([], next_page: "tok2"), headers: { "X-Redbark-Truncated" => "true" }))
+
+    error = assert_raises(Provider::Redbark::Error) { @provider.get_transactions(connection_id: UUID_B, account_id: UUID_A) }
+    assert_equal :truncated, error.error_type
+  end
+
+  test "balances repeat the account parameter and decode the account back" do
+    stub_request(:get, "#{BASE}/balances?limit=100&account=#{ACCT_A}&account=#{ACCT_B}")
+      .to_return(json(list([
+        { account: ACCT_A, current: { amount: -125_000, currency: "aud" }, available: nil, currency: "aud" },
+        { account: ACCT_B, current: { amount: 500, currency: "aud" }, available: nil, currency: "aud" }
+      ])))
+
+    balances = @provider.get_balances(account_ids: [ UUID_A, UUID_B ])
+
+    assert_equal [ [ UUID_A, "-1250.00" ], [ UUID_B, "5.00" ] ], balances.map { |b| b.values_at(:accountId, :currentBalance) }
+  end
+
+  test "error envelopes map onto the existing exception classes" do
+    {
+      [ 401, "api_key_invalid" ] => [ Provider::Redbark::AuthenticationError, :unauthorized ],
+      [ 403, "insufficient_scope" ] => [ Provider::Redbark::AuthenticationError, :access_forbidden ],
+      [ 400, "version_unknown" ] => [ Provider::Redbark::ConfigurationError, :version_unknown ],
+      [ 400, "from_too_old" ] => [ Provider::Redbark::Error, :bad_request ],
+      [ 404, "account_unavailable" ] => [ Provider::Redbark::Error, :not_found ],
+      [ 424, "upstream_auth_failed" ] => [ Provider::Redbark::Error, :upstream_error ],
+      [ 429, "rate_limit_exceeded" ] => [ Provider::Redbark::RateLimitError, :rate_limited ],
+      [ 503, "service_unavailable" ] => [ Provider::Redbark::ServerError, :server_error ]
+    }.each do |(status, code), (klass, error_type)|
+      WebMock.reset!
+      stub_request(:get, "#{BASE}/accounts?limit=100").to_return(json(error_body(code), status: status))
+
+      error = assert_raises(Provider::Redbark::Error, code) { @provider.list_accounts }
+      assert_equal klass, error.class, code
+      assert_equal error_type, error.error_type, code
+      assert_includes error.message, code
+      assert_includes error.message, "req_test_1", code
+    end
+  end
+
+  test "verify_scopes! accepts a key with the required scopes or a legacy key" do
+    stub_request(:get, "#{BASE}/me").to_return(json(me_body(%w[data:read connections:read])))
+    assert_nothing_raised { @provider.verify_scopes! }
+
+    stub_request(:get, "#{BASE}/me").to_return(json(me_body([], legacy: true)))
+    assert_nothing_raised { @provider.verify_scopes! }
+  end
+
+  test "verify_scopes! names the scopes a key is missing" do
+    stub_request(:get, "#{BASE}/me").to_return(json(me_body(%w[connections:read])))
+
+    error = assert_raises(Provider::Redbark::AuthenticationError) { @provider.verify_scopes! }
+    assert_equal :insufficient_scope, error.error_type
+    assert_includes error.message, "data:read"
+    assert_not_includes error.message, "connections:read"
+  end
+
+  private
+
+    def json(body, status: 200, headers: {})
+      { status: status, headers: { "Content-Type" => "application/json" }.merge(headers), body: body.to_json }
+    end
+
+    def list(data, next_page: nil)
+      {
+        object: "list", data: data, previous_page_url: nil,
+        next_page_url: next_page && "#{BASE}/accounts?page=#{next_page}"
+      }
+    end
+
+    def account(id, connection)
+      {
+        id: id, object: "account_item", connection: connection, provider: "fiskil", category: "banking",
+        name: "Everyday", type: "transaction", institution: { id: "inst_fk_test", name: "Test Bank", logo: nil },
+        account_number: "1234", currency: "aud", status: "available"
+      }
+    end
+
+    def me_body(scopes, legacy: false)
+      { object: "account", api_version: "2026-10-01.wattle", key: { id: "key_test", name: "Sure", scopes: scopes, legacy: legacy } }
+    end
+
+    def error_body(code)
+      { error: { type: "invalid_request_error", code: code, message: "Synthetic #{code}", param: nil, doc_url: "https://redbark.com/docs", request_id: "req_test_1" } }
+    end
+end
