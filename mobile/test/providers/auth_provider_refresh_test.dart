@@ -8,7 +8,7 @@ import 'package:sure_mobile/services/auth_service.dart';
 import 'package:sure_mobile/services/device_service.dart';
 
 class _Tokens extends AuthTokens {
-  _Tokens(String accessToken, {this.expired = false})
+  _Tokens(String accessToken)
       : super(
           accessToken: accessToken,
           refreshToken: 'refresh-$accessToken',
@@ -17,7 +17,7 @@ class _Tokens extends AuthTokens {
           createdAt: 0,
         );
 
-  bool expired;
+  bool expired = false;
 
   @override
   bool get isExpired => expired;

@@ -171,8 +171,9 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     });
     try {
       final token = await _accessToken();
-      if (token == null)
+      if (token == null) {
         throw const ReceiptUploadException('unauthorized', unauthorized: true);
+      }
 
       final scan = await _service.upload(
           accessToken: token,
