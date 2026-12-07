@@ -597,3 +597,17 @@ describe("paste and typing agree on every text typing reads", () => {
     }
   })
 })
+
+describe("grouping shapes a statement writes, on their own", () => {
+  const EUR = { separator: ",", precision: 2 }
+  const USD = { separator: ".", precision: 2 }
+  it("reads every proper grouping and refuses a broken one", () => {
+    assert.equal(parseAmountPaste("1.234.567", EUR), 1234567)
+    assert.equal(parseAmountPaste("1.234.567,89", EUR), 1234567.89)
+    assert.equal(parseAmountPaste("1,234,567", USD), 1234567)
+    assert.equal(parseAmountPaste("1,00,000", USD), 100000)
+    assert.equal(parseAmountPaste("12,34,567.89", USD), 1234567.89)
+    assert.equal(parseAmountPaste("1 234 567", EUR), 1234567)
+    for (const text of ["1.50.000", "1,5.25", "1.234.56", "1 2 3"]) assert.equal(parseAmountPaste(text, EUR), null, text)
+  })
+})

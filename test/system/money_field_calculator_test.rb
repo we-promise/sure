@@ -25,6 +25,9 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
   end
 
   test "on a touch screen the operator row docks at the bottom and the field keeps its size" do
+    # A touch screen (pointer: coarse) exists only through Chrome DevTools;
+    # Firefox and other WebDriver browsers skip this test.
+    skip "Chrome only: needs DevTools touch emulation" unless page.driver.browser.respond_to?(:execute_cdp)
     browser = page.driver.browser
     browser.manage.window.resize_to(390, 844)
     browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 5)
@@ -526,13 +529,15 @@ class MoneyFieldCalculatorTest < ApplicationSystemTestCase
     end
 
     # Fires a real paste event, as for text copied from a statement.
+    # clipboardData is set on the event, not passed to it: Firefox ignores it
+    # in the ClipboardEvent constructor.
     def paste_into(input, text)
       page.execute_script(<<~JS, input, text)
         const [input, text] = arguments
         const data = new DataTransfer()
         data.setData("text/plain", text)
         input.focus()
-        if (input.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }))) {
+        if (input.dispatchEvent(Object.defineProperty(new ClipboardEvent("paste", { bubbles: true, cancelable: true }), "clipboardData", { value: data }))) {
           input.setRangeText(text, input.selectionStart, input.selectionEnd, "end")
           input.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertFromPaste" }))
         }
