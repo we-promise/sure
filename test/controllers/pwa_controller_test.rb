@@ -22,6 +22,27 @@ class PwaControllerTest < ActionDispatch::IntegrationTest
     assert_equal [ "New transaction", "Transactions" ], shortcuts.map { |s| s["name"] }
   end
 
+  test "manifest shortcut names stay valid JSON with an apostrophe or a quote" do
+    original = I18n.t("pwa.manifest").slice(:new_transaction, :transactions)
+    names = { new_transaction: %(Add a "quick" payee's transaction), transactions: %(Today's "spending") }
+    I18n.backend.store_translations(:en, pwa: { manifest: names })
+
+    assert_equal names.values, manifest["shortcuts"].map { |shortcut| shortcut["name"] }
+  ensure
+    I18n.backend.store_translations(:en, pwa: { manifest: original })
+  end
+
+  test "manifest names stay valid JSON when the product name has an apostrophe or a quote" do
+    original = Rails.configuration.x.product_name
+    Rails.configuration.x.product_name = %(Jo's "Money")
+
+    assert_equal %(Jo's "Money"), manifest["name"]
+    assert_equal %(Jo's "Money"), manifest["short_name"]
+    assert_equal %(Jo's "Money" is your personal finance assistant.), manifest["description"]
+  ensure
+    Rails.configuration.x.product_name = original
+  end
+
   test "manifest shortcuts stay in scope and route to a GET action" do
     manifest["shortcuts"].each do |shortcut|
       assert shortcut["url"].start_with?(manifest["scope"]), "#{shortcut["url"]} is outside the manifest scope"

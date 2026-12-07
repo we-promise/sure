@@ -22,8 +22,8 @@
 %>
 {
   "id": "/",
-  "name": "<%= j product_name %>",
-  "short_name": "<%= j product_name %>",
+  "name": <%= raw product_name.to_json %>,
+  "short_name": <%= raw product_name.to_json %>,
   "icons": [
     {
       "src": "/android-chrome-192x192.png",
@@ -44,12 +44,12 @@
   ],
   "shortcuts": [
     {
-      "name": "<%= j t(".new_transaction") %>",
+      "name": <%= raw t(".new_transaction").to_json %>,
       "url": "/transactions/new",
       "icons": [ { "src": "/shortcuts/new-transaction.png", "type": "image/png", "sizes": "96x96" } ]
     },
     {
-      "name": "<%= j t(".transactions") %>",
+      "name": <%= raw t(".transactions").to_json %>,
       "url": "/transactions",
       "icons": [ { "src": "/shortcuts/transactions.png", "type": "image/png", "sizes": "96x96" } ]
     }
@@ -58,7 +58,7 @@
   "display": "standalone",
   "scope": "/",
   "orientation": "any",
-  "description": "<%= j product_name %> is your personal finance assistant.",
+  "description": <%= raw "#{product_name} is your personal finance assistant.".to_json %>,
   "theme_color": "#F9F9F9",
   "background_color": "#F9F9F9"
 }
