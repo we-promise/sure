@@ -36,15 +36,15 @@ class PurchaseLinksController < ApplicationController
       redirect_to purchase_path(@purchase), alert: t("purchases.not_authorized") unless @purchase.changeable_by?(Current.user)
     end
 
+    # Transactions the user may link, leaving out those another purchase already holds.
     def transaction_entries
       Current.annotatable_entries.where(entryable_type: "Transaction").where(parent_entry_id: nil).includes(:account)
+        .where.not(entryable_id: Purchase.where.not(transaction_id: nil).where.not(id: @purchase.id).select(:transaction_id))
     end
 
     def candidates
       ids = @purchase.match_candidate_entry_ids | Purchase::Matcher.new(@purchase).result.entries.map(&:id)
-      transaction_entries.where(id: ids)
-        .where.not(entryable_id: Purchase.where.not(transaction_id: nil).where.not(id: @purchase.id).select(:transaction_id))
-        .order(:date)
+      transaction_entries.where(id: ids).order(:date)
     end
 
     def search

@@ -89,4 +89,15 @@ class PurchaseLinksControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "SECOND CARD PAYMENT"
     assert_equal [ other_entry.id ], twin.reload.match_candidate_entry_ids
   end
+
+  test "a search leaves out transactions linked to another purchase" do
+    taken = create_transaction(account: accounts(:depository), amount: 5, date: @purchase.ordered_on, name: "Corner shop taken")
+    create_transaction(account: accounts(:depository), amount: 6, date: @purchase.ordered_on, name: "Corner shop free")
+    purchases(:allegro_matched).update!(linked_transaction: taken.entryable)
+
+    get new_purchase_link_url(@purchase, q: "corner")
+
+    refute_includes response.body, "Corner shop taken"
+    assert_includes response.body, "Corner shop free"
+  end
 end
