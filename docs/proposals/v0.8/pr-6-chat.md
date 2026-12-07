@@ -23,7 +23,7 @@ This plan covers:
 - the migrations, in detail;
 - the simplifications and improvements PR 6 makes;
 - what to take from rubyllm-workbench;
-- delivery as four feature PRs that **continue stack #5504** above #6087. There is no new stack.
+- delivery as feature PRs (6a–6d, then 6f) that **continue stack #5504** above #6087. There is no new stack.
 
 **PR size:** about 1,000–3,000 added lines each, as a guide, not a rule. The count excludes `db/schema.rb`, cassettes and generated OpenAPI. Deletions don't count.
 
@@ -368,7 +368,7 @@ Screenshots go into the report. Throwaway code.
 
 ## Delivery: PR 6 continues stack #5504
 
-The four PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6c**. 6c is last because it needs #5708 in the trunk.
+The four PRs stack linearly above #6087 (`feat/ai-document-reading`) in GitHub stack #5504: **#6087 → 6a → 6b → 6d → 6c**. 6c is last because it needs #5708 in the trunk. 6f (the prompt move) can go in anywhere after 6a.
 
 Each PR follows the stack's rules:
 - branch `feat/ai-chat-*`, with a worktree at `~/src/sure-ai-chat-*`;
@@ -435,6 +435,16 @@ Each PR follows the stack's rules:
 - The API shows a pending approval read-only (Minitest and rswag documentation).
 - **Parallel tools follow the same annotations.** 6a runs every call in a round in a thread of its own (`concurrency: :threads`), writes included, so two writes the model asks for in one round run at once and in no set order. A round runs its calls in threads only when every call is `:read_only`; otherwise one at a time, in the model's order (workbench comparison, R11). To check: whether the setting can change per round (an `after_message` on the assistant message that carries the calls), or else one at a time whenever a write tool is offered.
 - Tests: a double click, a deny, a cancel while waiting, and a round with two writes that run in order.
+
+**6f. Move chat's prompt to `app/prompts/chat_system/`** (`feat/ai-chat-prompt`; about 250 added; no dependency on 6b, 6c or 6d, so it can follow 6a at any point).
+6a left the prompt in `Assistant::Configurable` so that PR changes the driver and nothing the model reads. 6f moves it, with no change to the bytes sent.
+- **Files:** `app/prompts/chat_system/instructions.txt.erb` (the static text, today's `STATIC_INSTRUCTIONS`) and the session context beside it, found by `Ai::Prompt` like every other feature's prompt. The folder convention applies, not a flat `chat_system.txt.erb`. The intro prompt for a new household moves the same way.
+- **Values:** `Chat#prompt_locals` returns the date, currency, date format and the accounts and categories blocks. The roster limits and the small-context collapse stay in Ruby; the ERB only places them.
+- **Override:** a family's `chat_system` override still replaces the static text only, and the session context is appended after it, so an override doesn't drop the date and currency. `Ai::Prompt::OVERRIDES` gets `chat:` for this key, with the split kept.
+- **One source:** `Assistant::Configurable::STATIC_INSTRUCTIONS` goes, with its three readers (`config_for`, `Family::AiPromptable`'s default, `Eval::Runners::ChatRunner`).
+- **Gains:** a locale variant and a route-named prompt for chat, and a shadow comparison that records which prompt ran.
+- **Tests:** a byte-equality test against today's output for a family with accounts and categories, one with none, a large family and a small window, and the new-household intro; an override; a locale file.
+- **Check:** an eval run on a local model and on a hosted one before it lands, since the prompt's prefix is what a server's cache keys on. No prompt change in the same PR.
 
 ## Verification
 

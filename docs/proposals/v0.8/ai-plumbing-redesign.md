@@ -1821,7 +1821,7 @@ What happens to today's chat classes in PR 6:
 | `Assistant::Base`, `Builtin`, `Provided`, `Responder` | Deleted; `respond` drives the turn and RubyLLM runs the tools. `Usage.capture("ai_assistant_served_daily")` (#4295) moves into `respond`, once per turn |
 | `Assistant::FunctionToolCaller` | Stays: domain work. `SureTool` calls each function through it, never raises (a raising tool leaves its round open and runs again on the next `complete`), and returns `JSON.generate(result)`, because a Hash result is HTML-escaped on the way out (crmne/ruby_llm#1832) |
 | `Assistant::HistoryTrimmer` | Its turn dropping moves into `Ai::Conversation`; `with_context_budget` trims tool results only. `TokenBudget` and `TokenEstimator` stay |
-| `Assistant::Configurable` | The prompt text moves to `app/prompts/chat_system.txt.erb` under a byte-equality test; its values become `Chat#prompt_locals` |
+| `Assistant::Configurable` | The prompt text moves to `app/prompts/chat_system/instructions.txt.erb` under a byte-equality test; its values become `Chat#prompt_locals` (PR 6f, after 6a) |
 | `Assistant::External`, `External::Client` | Deleted (6d); the `compatible` transport's agent mode, with OpenClaw's headers and a session per chat. `External::ModelCatalog` stays for the hostings page until PR 7 |
 | `UserMessage`, `AssistantMessage`, `ToolCall`, `ToolCall::Function` | Deleted; `Message` by role, `ruby_llm_tool_calls` |
 | `Provider::Openai`/`Provider::Anthropic` chat methods and parsers | Deleted; `converse` on the transports. Their config-reading parts stay until PR 7 |
