@@ -9,5 +9,5 @@ en:
       default: "Failed to generate a response. Please try again."
       no_credit: "The AI provider's account has no credit left. Please contact your administrator."
       too_long: "This chat is too long for the model. Please start a new chat."
-      no_answer: "The model used its whole answer budget without writing an answer (%{reason}). Please try again, or ask a shorter question."
+      no_answer: "The model returned no answer (%{reason}). Please try again, or ask a shorter question."
       unavailable: "The assistant isn't available right now. Please contact your administrator."

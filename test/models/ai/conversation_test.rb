@@ -119,12 +119,25 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     assert_equal "gpt-4.1-mini", answer.ai_model
   end
 
-  test "a reply with no text says the model ran out of room to answer" do
+  test "a route that fails after a tool ran fails the turn, so the next route can't run its tools again" do
+    base = ai_test_config
+    models = base.models.map { _1.endpoint.name == "gpu" ? _1.with(endpoint: _1.endpoint.with(streaming: false)) : _1 }
+    use_ai_test_config(models, route_names(base).merge(chat: %w[gpu/qwen3-8b openai/gpt-4.1-mini]), vector_store_backend: base.vector_store_backend)
+    stub_replies tool_call(:get_accounts), RubyLLM::ServiceUnavailableError.new("down"), "Hello from the cloud."
+
+    Ai::Conversation.new(@chat).respond
+
+    assert_equal I18n.t("chat.errors.temporarily_unavailable"), @chat.reload.reply_error
+    assert_empty @chat.messages.where(role: "assistant").where.not(content: [ nil, "" ])
+    assert_equal 1, @chat.messages.where(role: "tool").count
+  end
+
+  test "a reply with no text says the model returned no answer" do
     stub_replies ""
 
     Ai::Conversation.new(@chat).respond
 
-    assert_match(/without writing an answer/, @chat.reload.reply_error)
+    assert_equal I18n.t("chat.errors.no_answer", reason: "no text"), @chat.reload.reply_error
   end
 
   test "a turn past its deadline stops and says so" do
@@ -140,12 +153,12 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     Ai::LegacyEnvConfig.stubs(:chat_turn_seconds).returns(0.2)
     stub_replies ([ "a reply that takes far too long to finish" ] * 5).join(" "), interval: 0.3
     queue = Thread.new do
-      sleep 0.01 until Chat.find(@chat.id).running?
+      Timeout.timeout(5) { sleep 0.01 until Chat.find(@chat.id).running? }
       Chat.find(@chat.id).ask_assistant_later("And my debts?")
     end
 
     Ai::Conversation.new(@chat).respond
-    queue.join
+    assert queue.join(10), "the message wasn't queued during the turn"
 
     assert_empty @chat.queued_messages
     assert_equal "And my debts?", @chat.messages.where(role: "user").last.content
@@ -177,12 +190,12 @@ class Ai::ConversationTest < ActiveSupport::TestCase
     turn = Thread.current
     # What Sidekiq does to a job still running when its shutdown timeout ends.
     shutdown = Thread.new do
-      sleep 0.01 until @chat.messages.exists?(role: "assistant")
+      Timeout.timeout(5) { sleep 0.01 until @chat.messages.exists?(role: "assistant") }
       turn.raise Sidekiq::Shutdown
     end
 
     assert_raises(Sidekiq::Shutdown) { Ai::Conversation.new(@chat).respond }
-    shutdown.join
+    assert shutdown.join(10), "the turn wasn't stopped while it streamed"
     assert_nil @chat.reload.claim_token
 
     stub_replies "Your net worth is $124,200."

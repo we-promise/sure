@@ -76,6 +76,16 @@ class Assistant::ExternalTest < ActiveSupport::TestCase
     assert_equal I18n.t("chat.errors.no_answer", reason: "empty"), @chat.reload.reply_error
   end
 
+  test "until the agent writes, the person's message is the chat's last, so a lost worker's chat is answered" do
+    Net::HTTP.any_instance.stubs(:request).raises(SignalException, "TERM")
+
+    with_env_overrides(CONFIGURED) do
+      assert_raises(SignalException) { Assistant::External.new(@chat).respond }
+    end
+
+    assert @chat.reload.awaiting_reply?
+  end
+
   private
     def sse(*texts, model: "m")
       texts.map { %(data: {"choices":[{"delta":{"content":#{_1.to_json}}}],"model":"#{model}"}\n\n) }.join + "data: [DONE]\n\n"

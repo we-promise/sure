@@ -43,6 +43,16 @@ class ChatResumeJobTest < ActiveJob::TestCase
     assert_no_enqueued_jobs only: ChatResponseJob
   end
 
+  test "a message sent as an old one expires isn't given its error" do
+    chat = chat_asked(1.hour.ago)
+    # The message lands while the job is about to fail the chat.
+    Chat.any_instance.stubs(:with_lock).with { chat.messages.create!(role: "user", content: "Still there?") }.yields
+
+    ChatResumeJob.perform_now
+
+    assert_nil chat.reload.reply_error
+  end
+
   private
     def chat_asked(at)
       chat = @user.chats.create!(title: "Question")
