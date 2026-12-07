@@ -7,6 +7,9 @@ class PurchaseInbox::Poller
   # net-imap waits for command responses without a deadline, so a server that keeps the
   # connection open but stops answering would hold the job (or the settings page) forever.
   SESSION_TIMEOUT = 5.minutes
+  # The settings page's connection test runs in a web request and reads one status and one
+  # message's headers, so it gives up much sooner than a poll.
+  TEST_TIMEOUT = 30.seconds
   LOGOUT_TIMEOUT = 10.seconds
   DEFAULT_IMAP_FACTORY = ->(config) { Net::IMAP.new(config.host, port: config.port, ssl: config.ssl) }
 
@@ -29,7 +32,7 @@ class PurchaseInbox::Poller
   # @return [Hash] ok:, message_count:, authserv_ids: (hosts that wrote Authentication-Results on
   #   the latest message, to help fill the trusted host), error:
   def test_connection
-    session do |imap|
+    session(timeout: test_timeout) do |imap|
       count = imap.status(config.folder, [ "MESSAGES" ])["MESSAGES"]
       { ok: true, message_count: count, authserv_ids: latest_authserv_ids(imap), error: nil }
     end
@@ -40,9 +43,9 @@ class PurchaseInbox::Poller
   private
     attr_reader :config, :imap_factory
 
-    def session
+    def session(timeout: session_timeout)
       imap = nil
-      Timeout.timeout(session_timeout) do
+      Timeout.timeout(timeout) do
         imap = imap_factory.call(config)
         imap.login(config.username, config.password)
         imap.select(config.folder)
@@ -59,6 +62,8 @@ class PurchaseInbox::Poller
     end
 
     def session_timeout = SESSION_TIMEOUT
+
+    def test_timeout = TEST_TIMEOUT
 
     def logout_timeout = LOGOUT_TIMEOUT
 

@@ -183,6 +183,19 @@ class PurchaseInbox::PollerTest < ActiveSupport::TestCase
     assert_equal [ "BODY.PEEK[HEADER.FIELDS (AUTHENTICATION-RESULTS)]" ], fetched
   end
 
+  test "test_connection gives up on a silent server sooner than a poll" do
+    imap = FakeImap.new(messages: {})
+    def imap.status(*) = sleep(5)
+    poller = PurchaseInbox::Poller.new(config: @config, imap_factory: ->(_c) { imap })
+    poller.stubs(:test_timeout).returns(0.1)
+
+    result = poller.test_connection
+
+    assert_not result[:ok]
+    assert_includes imap.calls, [ :disconnect ]
+    assert_operator PurchaseInbox::Poller::TEST_TIMEOUT, :<, PurchaseInbox::Poller::SESSION_TIMEOUT
+  end
+
   test "test_connection reports a login error without the password" do
     imap = FakeImap.new(messages: {})
     def imap.login(*) = raise(Net::IMAP::NoResponseError.new(Struct.new(:data).new(Struct.new(:text).new("Invalid credentials: secret"))))
