@@ -221,6 +221,7 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
     queued = @chat.ask_assistant_later("And my debts?")
     assert_equal [ "And my debts?" ], @chat.queued_messages.map(&:content)
+    assert queued.steer?, "joins the running turn"
 
     @chat.update_columns(claim_token: nil, claimed_until: nil)
     stub_replies "You have no debts."
@@ -417,6 +418,25 @@ class Ai::ConversationTest < ActiveSupport::TestCase
 
     assert_equal "Done.", @chat.reload.messages.last.content
     assert_sees_tool_result_before RequestLog.requests.last, "Did it work?"
+  end
+
+  test "a new message after a failed tool turn keeps that turn when the history is trimmed to a small window" do
+    use_ai_model_settings(context_window: 1_000, max_output_tokens: 500)
+    @chat.messages.create!(role: "assistant", content: "Old answer " * 50)
+    @chat.messages.create!(role: "user", content: "Another question?")
+    stub_replies tool_call(:get_accounts), RubyLLM::ServerError.new("boom")
+    Assistant::Function::GetAccounts.any_instance.expects(:call).once.returns({ accounts: [] })
+    Ai::Conversation.new(@chat).respond
+
+    stub_replies "Done."
+    RequestLog.record do
+      @chat.ask_assistant_later("Did it work?")
+      perform_enqueued_jobs
+    end
+
+    sent = RequestLog.requests.last
+    assert_not sent.any? { |_, content| content.include?("Old answer") }, "the older turn is dropped"
+    assert_includes sent.map(&:first), :tool, "the tool that ran is still in what the model sees"
   end
 
   test "retry after several tool rounds runs none of them again" do
