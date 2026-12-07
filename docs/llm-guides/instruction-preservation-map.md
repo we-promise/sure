@@ -83,6 +83,10 @@ claims that any contributor's ignored files exist or contain shared policy.
    Preserve the strict gate and AGENTS' additional Biome requirement in canonical
    guidance. Do not silently substitute focused tests, changed-file lint or
    merely reporting failures for that gate. CI configuration is unchanged.
+   While a task is in progress (before any push or PR), agents run focused tests
+   for the changed code and lint changed files instead of the full suite, as set
+   out in [development.md](development.md#focused-checks-while-working). The full
+   suite in the pre-PR gate is unchanged.
 2. **Retire the Rails 7.2-only migration restriction.** It explicitly prohibited
    8.0 in older Cursor/Junie instructions; current Rails is 8.1. New migrations
    follow the current Rails version, while historical migration superclass
