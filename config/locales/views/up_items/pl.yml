@@ -118,6 +118,7 @@ pl:
       setup_description: "%{linked} z %{total} kont połączonych."
       setup_needed: Wymagana konfiguracja konta
       status_never: Nigdy nie synchronizowano
+      status: Zsynchronizowano %{timestamp} temu
       status_with_summary: Zsynchronizowano %{timestamp} temu · %{summary}
       syncing: Synchronizowanie
     update:
