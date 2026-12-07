@@ -1,6 +1,5 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
-
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -1449,6 +1448,10 @@ class AppLocalizationsSv extends AppLocalizations {
   String receiptUploadFailed(String message) {
     return 'Couldn\'t upload the receipt: $message';
   }
+
+  @override
+  String get receiptUploadTimedOut =>
+      'The upload is taking too long. It may still finish, so check the account in a moment. Trying again is safe: the same receipt won\'t be added twice.';
 
   @override
   String get receiptRemovePhoto => 'Remove photo';

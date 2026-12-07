@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -47,6 +48,7 @@ void main() {
     Future<List<XFile>> Function()? pickFromGallery,
     bool hideAmounts = false,
     Future<http.Response> Function(int attempt)? respond,
+    Duration timeout = ReceiptsService.defaultTimeout,
   }) async {
     var attempts = 0;
     await tester.pumpWidget(ChangeNotifierProvider<PrivacyProvider>(
@@ -78,7 +80,7 @@ void main() {
                     'account_id': 'acct_2'
                   }),
                   202);
-            })),
+            }), timeout: timeout),
           ),
         )));
     await tester.pumpAndSettle();
@@ -235,5 +237,22 @@ void main() {
     expect(ids[0], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-')));
     expect(ids[1], ids[0]);
     expect(ids[2], isNot(ids[0]));
+  });
+
+  testWidgets('a timed-out upload says a retry is safe', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await pump(tester,
+        respond: (_) => Completer<http.Response>().future,
+        timeout: const Duration(seconds: 1));
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+
+    expect(find.textContaining('Trying again is safe'), findsOneWidget);
+    expect(find.textContaining('TimeoutException'), findsNothing);
+    expect(uploadButton(tester).onPressed, isNotNull);
   });
 }

@@ -169,8 +169,10 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       // The screen may have been closed during the upload; its navigator is then stale.
       if (mounted && navigator.canPop()) navigator.pop(true);
     } catch (error) {
-      messenger.showSnackBar(
-          SnackBar(content: Text(l.receiptUploadFailed(error.toString()))));
+      final message = error is ReceiptUploadException && error.timedOut
+          ? l.receiptUploadTimedOut
+          : l.receiptUploadFailed(error.toString());
+      messenger.showSnackBar(SnackBar(content: Text(message)));
     } finally {
       if (mounted) setState(() => _uploading = false);
     }

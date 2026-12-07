@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
@@ -11,7 +12,11 @@ class ReceiptUploadException implements Exception {
   final String message;
   final bool unauthorized;
 
-  const ReceiptUploadException(this.message, {this.unauthorized = false});
+  /// No answer came in time. The server may still have the photos and create
+  /// the scan.
+  final bool timedOut;
+
+  const ReceiptUploadException(this.message, {this.unauthorized = false, this.timedOut = false});
 
   @override
   String toString() => message;
@@ -20,9 +25,17 @@ class ReceiptUploadException implements Exception {
 /// Uploads receipt photos; the server creates a transaction and reads the
 /// receipt in the background.
 class ReceiptsService {
-  final http.Client _client;
+  /// Five photos at the server's 10 MB limit are 50 MB, which takes about
+  /// 135 s on a weak 3 Mbit/s mobile uplink. The rest leaves room for the
+  /// server to store the photos before it answers.
+  static const defaultTimeout = Duration(minutes: 3);
 
-  ReceiptsService({http.Client? client}) : _client = client ?? http.Client();
+  final http.Client _client;
+  final Duration _timeout;
+
+  ReceiptsService({http.Client? client, Duration timeout = defaultTimeout})
+      : _client = client ?? http.Client(),
+        _timeout = timeout;
 
   /// [clientUploadId] names one receipt across attempts. The server answers a
   /// repeated id with the scan it already created (200) instead of creating a
@@ -33,7 +46,12 @@ class ReceiptsService {
     required List<XFile> files,
     required String clientUploadId,
   }) async {
-    final request = http.MultipartRequest('POST', Uri.parse('${ApiConfig.baseUrl}/api/v1/receipts'))
+    final abort = Completer<void>();
+    final request = http.AbortableMultipartRequest(
+      'POST',
+      Uri.parse('${ApiConfig.baseUrl}/api/v1/receipts'),
+      abortTrigger: abort.future,
+    )
       ..headers.addAll(ApiConfig.getAuthHeaders(accessToken))
       ..fields['account_id'] = accountId
       ..fields['client_upload_id'] = clientUploadId;
@@ -47,9 +65,15 @@ class ReceiptsService {
       ));
     }
 
-    final response = await http.Response.fromStream(
-      await _client.send(request).timeout(const Duration(seconds: 60)),
-    );
+    // One deadline covers sending the photos and reading the answer. A future
+    // that times out doesn't stop the request, so it is aborted as well.
+    final http.Response response;
+    try {
+      response = await _send(request).timeout(_timeout);
+    } on TimeoutException {
+      abort.complete();
+      throw const ReceiptUploadException('timed out', timedOut: true);
+    }
 
     if (response.statusCode == 202 || response.statusCode == 200) {
       return ReceiptScan.fromJson(jsonDecode(response.body) as Map<String, dynamic>);
@@ -62,6 +86,9 @@ class ReceiptsService {
       fallback: 'Failed to upload receipt',
     ));
   }
+
+  Future<http.Response> _send(http.BaseRequest request) async =>
+      http.Response.fromStream(await _client.send(request));
 
   // image_picker hands back files without a MIME type on iOS and Android, and
   // re-encodes photos to JPEG; infer from the extension, defaulting to JPEG.

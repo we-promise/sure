@@ -1372,6 +1372,9 @@
     "placeholders": { "message": { "type": "String" } }
   },
 
+  "receiptUploadTimedOut": "The upload is taking too long. It may still finish, so check the account in a moment. Trying again is safe: the same receipt won't be added twice.",
+  "@receiptUploadTimedOut": { "description": "Shown when a receipt upload gets no answer in time. The server deduplicates retries of the same photos." },
+
   "receiptRemovePhoto": "Remove photo",
   "@receiptRemovePhoto": { "description": "Tooltip of the button that removes a selected receipt photo." },
 

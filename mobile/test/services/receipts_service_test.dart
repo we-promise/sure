@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -6,6 +7,20 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:sure_mobile/services/receipts_service.dart';
+
+/// Records the request and answers with [respond], which may never complete.
+class _ManualClient extends http.BaseClient {
+  _ManualClient(this.respond);
+
+  final Future<http.StreamedResponse> Function() respond;
+  http.BaseRequest? sent;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) {
+    sent = request;
+    return respond();
+  }
+}
 
 void main() {
   XFile photo(String name) =>
@@ -116,6 +131,33 @@ void main() {
             accessToken: 'token', accountId: 'acct_1', clientUploadId: 'upload-1', files: [photo('a.jpg')]),
         throwsA(isA<ReceiptUploadException>()
             .having((e) => e.message, 'message', 'A receipt can have at most 5 files.')),
+      );
+    });
+
+    test('aborts an upload that gets no answer in time', () async {
+      final client = _ManualClient(() => Completer<http.StreamedResponse>().future);
+      final service = ReceiptsService(client: client, timeout: const Duration(milliseconds: 10));
+
+      await expectLater(
+        service.upload(accessToken: 'token', accountId: 'a', clientUploadId: 'upload-1', files: [photo('a.jpg')]),
+        throwsA(isA<ReceiptUploadException>().having((e) => e.timedOut, 'timedOut', isTrue)),
+      );
+      var aborted = false;
+      await (client.sent! as http.Abortable).abortTrigger!.then((_) => aborted = true);
+      expect(aborted, isTrue);
+    });
+
+    test('times out when the answer stalls after its headers', () async {
+      final body = StreamController<List<int>>();
+      addTearDown(body.close);
+      final service = ReceiptsService(
+        client: _ManualClient(() async => http.StreamedResponse(body.stream, 202)),
+        timeout: const Duration(milliseconds: 10),
+      );
+
+      await expectLater(
+        service.upload(accessToken: 'token', accountId: 'a', clientUploadId: 'upload-1', files: [photo('a.jpg')]),
+        throwsA(isA<ReceiptUploadException>().having((e) => e.timedOut, 'timedOut', isTrue)),
       );
     });
   });
