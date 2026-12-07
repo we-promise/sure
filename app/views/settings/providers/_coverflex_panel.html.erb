@@ -3,7 +3,7 @@
       new_item: local_assigns[:new_item] || Current.family.coverflex_items.build(name: t("coverflex_items.default_connection_name")),
       error_message: local_assigns[:error_message] || @error_message,
       connection_details_partial: "coverflex_items/history_form",
-      expanded_item_id: @coverflex_history_item_id,
+      expanded_item_id: @coverflex_expanded_item_id || @coverflex_history_item_id,
       i18n_scope: "settings.providers.coverflex_panel"
     ) do |panel| %>
   <% panel.with_setup_steps do %>

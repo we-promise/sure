@@ -16,7 +16,8 @@ pt-PT:
     update:
       success: Ligação à Coverflex atualizada.
       password_required: Volte a indicar a palavra-passe para utilizar um código de verificação.
-      otp_required: A Coverflex enviou um código de verificação. Indique o código e a palavra-passe e atualize a ligação.
+      otp_required: A Coverflex enviou um código de verificação. Indique-o e atualize a ligação.
+      sync_in_progress: Aguarde que a sincronização da Coverflex termine e volte a ligar.
       authentication_failed: Não foi possível iniciar sessão na Coverflex. Verifique os dados e tente novamente.
       connection_failed: Não foi possível ligar à Coverflex. Tente novamente mais tarde.
     select_accounts:

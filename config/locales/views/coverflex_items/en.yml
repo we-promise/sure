@@ -16,7 +16,8 @@ en:
     update:
       success: Coverflex connection updated.
       password_required: Enter your password again to use a verification code.
-      otp_required: Coverflex sent a verification code. Enter the code and your password, then update the connection.
+      otp_required: Coverflex sent a verification code. Enter it and update the connection.
+      sync_in_progress: Wait for the current Coverflex sync to finish, then reconnect.
       authentication_failed: Coverflex sign-in failed. Check your credentials and try again.
       connection_failed: Could not connect to Coverflex. Try again later.
     select_accounts:
