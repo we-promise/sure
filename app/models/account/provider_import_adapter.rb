@@ -1287,12 +1287,16 @@ class Account::ProviderImportAdapter
     end
 
     # Locks a candidate for the rest of the import's transaction and drops it if another import
-    # claimed it, or it no longer matches, since it was found.
+    # claimed it, it was deleted, or it no longer matches, since it was found.
     def unclaimed(entry, date:, amount:, currency:)
       return unless entry
 
       date = Date.parse(date.to_s) unless date.is_a?(Date)
-      entry.lock!
+      begin
+        entry.lock!
+      rescue ActiveRecord::RecordNotFound
+        return
+      end
       return unless entry.external_id.nil? && entry.amount == amount.to_d && entry.currency == currency
       return unless (entry.date - date).abs <= ReceiptScan::MATCH_DATE_WINDOW
       return if entry.excluded? && !entry.split_parent?

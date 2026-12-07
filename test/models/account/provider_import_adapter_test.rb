@@ -1968,6 +1968,22 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_not_equal receipt.id, entry.id
   end
 
+  test "a receipt deleted after it was picked is not claimed" do
+    receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+    stale = Entry.find(receipt.id)
+    receipt.destroy!
+    @adapter.stubs(:find_receipt_transaction).returns(stale)
+
+    entry = @adapter.import_transaction(
+      external_id: "simplefin_receipt_deleted", amount: 61.37, currency: "USD",
+      date: Date.current, name: "CARD CORNER GROCER", source: "simplefin"
+    )
+
+    assert entry.persisted?
+    assert_equal "simplefin_receipt_deleted", entry.external_id
+    assert_not_equal stale.id, entry.id
+  end
+
   test "a receipt that changed after it was picked is not claimed" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
     stale = Entry.find(receipt.id)
