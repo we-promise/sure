@@ -26,6 +26,17 @@ class Assistant::Function::GetPurchasesTest < ActiveSupport::TestCase
     assert_equal @matched.transaction_id, purchase[:transaction_id]
   end
 
+  test "an invalid date is reported back to the model instead of being ignored" do
+    request = Provider::LlmConcept::ChatFunctionRequest.new(
+      id: "call_1", call_id: "call_1", function_name: "get_purchases", function_args: { "start_date" => "2026-11-31" }.to_json
+    )
+
+    result = Assistant::FunctionToolCaller.new([ @fn ]).fulfill_requests([ request ]).first.function_result
+
+    assert_equal "invalid date", result["error"]
+    assert_match(/YYYY-MM-DD/, result["hint"])
+  end
+
   test "a share removed between two calls hides the account from the second" do
     assert_equal "Checking Account", @fn.call({ "query" => "coffee" })[:purchases].first[:account_name]
 

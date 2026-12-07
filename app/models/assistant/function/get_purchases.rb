@@ -75,10 +75,10 @@ class Assistant::Function::GetPurchases < Assistant::Function
       (params["limit"].presence || DEFAULT_LIMIT).to_i.clamp(1, MAX_LIMIT)
     end
 
+    # An invalid date raises Date::Error, which the tool caller returns to the model with a hint
+    # rather than dropping the bound.
     def date(value)
       Date.iso8601(value.to_s) if value.present?
-    rescue Date::Error
-      nil
     end
 
     def serialize(purchase)
