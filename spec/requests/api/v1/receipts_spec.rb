@@ -53,19 +53,39 @@ RSpec.describe 'API V1 Receipts', type: :request do
                     account_id: { type: :string, format: :uuid, description: 'Account the receipt was paid from (needs write access to it)' },
                     'files[]': {
                       type: :array, minItems: 1, maxItems: 5,
-                      description: 'Up to 5 photos, or one PDF, of one receipt, 10 MB each (JPEG, PNG, WebP, HEIC, PDF). Send each file as a files[] part.',
+                      description: 'Up to 5 photos or PDFs of one receipt, 10 MB each (JPEG, PNG, WebP, HEIC, PDF). Send each file as a ' \
+                                   'files[] part. Every file is attached to the transaction; only the first is read, and a PDF read ' \
+                                   'can have at most 5 pages.',
                       items: { type: :string, format: :binary }
+                    },
+                    client_upload_id: {
+                      type: :string, format: :uuid,
+                      description: 'Optional. A UUID the client makes for this upload and sends again when it retries. A repeated ' \
+                                   'request returns the scan the first one made, with status 200, instead of a second scan.'
                     }
                   }
                 }
       parameter name: :account_id, in: :formData, required: true,
                 description: 'Account the receipt was paid from (needs write access to it)',
                 schema: { type: :string, format: :uuid }
+      parameter name: :client_upload_id, in: :formData, required: false,
+                description: 'The client\'s id for this upload, sent again on a retry',
+                schema: { type: :string, format: :uuid }
+      let(:client_upload_id) { nil }
 
       response '202', 'receipt accepted for processing' do
         schema '$ref' => '#/components/schemas/ReceiptScan'
         let(:account_id) { account.id }
         let(:files) { [ receipt_file ] }
+        run_test!
+      end
+
+      response '200', 'a retried upload: the scan the first request with this client_upload_id made' do
+        schema '$ref' => '#/components/schemas/ReceiptScan'
+        let(:account_id) { account.id }
+        let(:files) { [ receipt_file ] }
+        let(:client_upload_id) { SecureRandom.uuid }
+        before { ReceiptScan.create!(family:, user:, account:, client_upload_id:) }
         run_test!
       end
 

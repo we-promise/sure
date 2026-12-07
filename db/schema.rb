@@ -2149,6 +2149,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_100000) do
     t.string "read_with"
     t.string "read_model"
     t.jsonb "extraction_checks"
+    t.string "client_upload_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["account_id", "read_model", "updated_at"], name: "index_receipt_scans_on_account_and_read_model", where: "(read_with IS NOT NULL)"
@@ -2156,6 +2157,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_05_100000) do
     t.index ["family_id", "created_at"], name: "index_receipt_scans_on_family_id_and_created_at"
     t.index ["family_id"], name: "index_receipt_scans_on_family_id"
     t.index ["transaction_id"], name: "index_receipt_scans_on_transaction_id"
+    t.index ["user_id", "client_upload_id"], name: "index_receipt_scans_on_user_id_and_client_upload_id", unique: true, where: "(client_upload_id IS NOT NULL)"
     t.index ["user_id"], name: "index_receipt_scans_on_user_id"
   end
 

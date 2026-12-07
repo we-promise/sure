@@ -52,6 +52,41 @@ class Api::V1::ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_response :unauthorized
   end
 
+  test "a retried upload with the same client_upload_id returns the first scan instead of a second" do
+    upload_id = SecureRandom.uuid
+    post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: upload_id },
+                              headers: api_headers(@api_key)
+    assert_response :accepted
+    first_id = JSON.parse(response.body)["id"]
+
+    assert_no_difference [ "ReceiptScan.count", "Entry.count", "ActiveStorage::Blob.count" ] do
+      post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: upload_id },
+                                headers: api_headers(@api_key)
+    end
+
+    assert_response :ok
+    assert_equal first_id, JSON.parse(response.body)["id"]
+  end
+
+  test "a client_upload_id that isn't a UUID is refused" do
+    assert_no_difference "ReceiptScan.count" do
+      post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: "retry-1" },
+                                headers: api_headers(@api_key)
+    end
+
+    assert_response :unprocessable_entity
+  end
+
+  test "an account being deleted takes no receipts" do
+    @account.update_columns(status: "pending_deletion")
+
+    assert_no_difference "ReceiptScan.count" do
+      post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ] }, headers: api_headers(@api_key)
+    end
+
+    assert_response :not_found
+  end
+
   test "creates scan 202" do
     assert_difference [ "ReceiptScan.count", "Entry.count" ], 1 do
       post api_v1_receipts_url,

@@ -12,11 +12,14 @@ class CreateReceiptScans < ActiveRecord::Migration[8.1]
       t.string :read_with
       t.string :read_model
       t.jsonb :extraction_checks
+      # The client's id for one upload, so a retried POST returns the scan it made.
+      t.string :client_upload_id
 
       t.timestamps
     end
 
     add_index :receipt_scans, %i[family_id created_at]
+    add_index :receipt_scans, %i[user_id client_upload_id], unique: true, where: "client_upload_id IS NOT NULL"
     add_index :receipt_scans, %i[account_id read_model updated_at], where: "read_with IS NOT NULL",
                                                                     name: "index_receipt_scans_on_account_and_read_model"
   end

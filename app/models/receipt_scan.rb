@@ -55,10 +55,17 @@ class ReceiptScan < ApplicationRecord
     # Stores the files, photos cleaned, and gives the user a "Processing receipt…" transaction on
     # the account right away, with the run that reads the first file (ReceiptScan::Processor)
     # queued once it commits. The files are uploaded first, so the run never reads a scan without
-    # its file. The caller authorizes the account.
-    def create_from_upload!(family:, user:, account:, uploads:)
+    # its file. The caller authorizes the account. client_upload_id: the client's id for this
+    # upload (see Api::V1::ReceiptsController#create); unique per user.
+    def create_from_upload!(family:, user:, account:, uploads:, client_upload_id: nil)
       blobs = []
-      stored_files!(Array(uploads).compact).each { blobs << ActiveStorage::Blob.create_and_upload!(**_1) }
+      stored_files!(Array(uploads).compact).each do |file|
+        # create_and_upload! in two steps: the blob row is saved before its bytes go up, so it is
+        # kept in `blobs` first and purged with the others when the upload fails.
+        blob = ActiveStorage::Blob.create_after_unfurling!(**file)
+        blobs << blob
+        blob.upload_without_unfurling(file[:io])
+      end
 
       transaction do
         # Reloads the account's family under the lock, so a transfer that just committed fails
@@ -70,7 +77,7 @@ class ReceiptScan < ApplicationRecord
         # caller checked can't add to it.
         raise InvalidUpload, I18n.t("receipt_scans.errors.account_not_writable") unless Account.writable_by(user).exists?(account.id)
 
-        scan = create!(family:, user:, account:)
+        scan = create!(family:, user:, account:, client_upload_id:)
         scan.file.attach(blobs.first)
         entry = account.entries.create!(
           name: I18n.t("receipt_scans.placeholder_name"),
