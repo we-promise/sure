@@ -131,7 +131,7 @@ class Account::ProviderImportAdapter
         # A transfer or internal movement is not the purchase on a receipt, and the kind it sets
         # below would take the receipt out of budgets.
         transfer_like = Transaction::TRANSFER_KINDS.include?(kind.to_s) || Transaction::INTERNAL_MOVEMENT_LABELS.include?(investment_activity_label)
-        receipt = unclaimed(find_receipt_transaction(date: date, amount: amount, currency: currency), date:, amount:, currency:) unless scheduled || linked_pending || transfer_like
+        receipt = claimable_receipt(date:, amount:, currency:) unless scheduled || linked_pending || transfer_like
         # A receipt the claim above passed over (excluded, paid in cash, still being read) stays
         # unclaimed rather than taken as a same-day duplicate.
         duplicate = find_duplicate_transaction(date: date, amount: amount, currency: currency, exclude_receipts: true) unless scheduled || receipt || linked_pending
@@ -1287,6 +1287,15 @@ class Account::ProviderImportAdapter
         corrections[:cost_basis_locked] = true
       end
       corrections
+    end
+
+    # A receipt this import may claim, locked. The account row lock comes first: a finished scan
+    # takes it before looking for the bank's entry, so the two run one after the other and each
+    # sees what the other wrote, rather than both missing each other and keeping two entries for
+    # one payment. pick rather than lock!, which would reload the caller's account object.
+    def claimable_receipt(date:, amount:, currency:)
+      Account.where(id: account.id).lock.pick(:id)
+      unclaimed(find_receipt_transaction(date:, amount:, currency:), date:, amount:, currency:)
     end
 
     # Locks a candidate for the rest of the import's transaction and drops it if another import

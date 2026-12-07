@@ -1968,6 +1968,25 @@ class Account::ProviderImportAdapterTest < ActiveSupport::TestCase
     assert_not_equal receipt.id, entry.id
   end
 
+  test "the account is locked before receipts are looked up, as a finishing scan locks it" do
+    create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
+    queries = []
+    callback = ->(*, payload) { queries << payload[:sql] }
+
+    ActiveSupport::Notifications.subscribed(callback, "sql.active_record") do
+      @adapter.import_transaction(
+        external_id: "simplefin_receipt_locked_account", amount: 61.37, currency: "USD",
+        date: Date.current, name: "CARD CORNER GROCER", source: "simplefin"
+      )
+    end
+
+    account_lock = queries.index { _1.match?(/FROM "accounts".*FOR UPDATE/m) }
+    receipt_lookup = queries.index { _1.include?("extra ? 'receipt'") && !_1.include?("NOT (transactions.extra ? 'receipt')") }
+    assert account_lock, "the import should lock the account row"
+    assert receipt_lookup, "the import should look for a receipt"
+    assert_operator account_lock, :<, receipt_lookup
+  end
+
   test "a transfer of the same amount does not claim a receipt" do
     receipt = create_receipt_entry(date: Date.current - 1.day, amount: 61.37)
 
