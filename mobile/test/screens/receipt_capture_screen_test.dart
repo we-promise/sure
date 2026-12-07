@@ -18,6 +18,25 @@ import 'package:sure_mobile/services/preferences_service.dart';
 import 'package:sure_mobile/services/receipts_service.dart';
 import 'package:sure_mobile/theme/sure_theme.dart';
 
+class _FakePreferences implements PreferencesService {
+  _FakePreferences({Future<String?>? lastAccountId, this.failWrites = false})
+      : lastAccountId = lastAccountId ?? Future.value(null);
+
+  final Future<String?> lastAccountId;
+  final bool failWrites;
+
+  @override
+  Future<String?> getLastReceiptAccountId() => lastAccountId;
+
+  @override
+  Future<void> setLastReceiptAccountId(String id) async {
+    if (failWrites) throw Exception('disk full');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   final accounts = [
     Account(
@@ -49,6 +68,7 @@ void main() {
     bool hideAmounts = false,
     Future<http.Response> Function(int attempt)? respond,
     Duration timeout = ReceiptsService.defaultTimeout,
+    PreferencesService? preferences,
   }) async {
     var attempts = 0;
     await tester.pumpWidget(ChangeNotifierProvider<PrivacyProvider>(
@@ -65,6 +85,7 @@ void main() {
           home: ReceiptCaptureScreen(
             accounts: accounts,
             initialAccountId: initialAccountId,
+            preferences: preferences,
             accessTokenLoader: () async => 'token',
             scanDocument: scanDocument ?? (_) async => [photo],
             pickFromGallery: pickFromGallery ?? () async => [photo],
@@ -254,5 +275,46 @@ void main() {
     expect(find.textContaining('Trying again is safe'), findsOneWidget);
     expect(find.textContaining('TimeoutException'), findsNothing);
     expect(uploadButton(tester).onPressed, isNotNull);
+  });
+
+  testWidgets('the remembered account read late does not change an upload',
+      (tester) async {
+    final lastAccountId = Completer<String?>();
+    final response = Completer<http.Response>();
+    await pump(tester,
+        preferences: _FakePreferences(lastAccountId: lastAccountId.future),
+        respond: (_) => response.future);
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pump();
+    lastAccountId.complete('acct_2');
+    await tester.pump();
+
+    expect(find.text('Checking'), findsOneWidget);
+    expect(find.text('Revolut'), findsNothing);
+
+    response.complete(http.Response(
+        jsonEncode({'id': 's', 'status': 'processing', 'account_id': 'acct_1'}),
+        202));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('failing to remember the account still reports the upload',
+      (tester) async {
+    final bodies = <String>[];
+    await pump(tester,
+        uploadedTo: bodies,
+        preferences: _FakePreferences(failWrites: true));
+
+    await tester.tap(find.text('Take photo'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Upload receipt'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Receipt uploaded'), findsOneWidget);
+    expect(find.textContaining("Couldn't upload"), findsNothing);
+    expect(bodies, hasLength(1));
   });
 }

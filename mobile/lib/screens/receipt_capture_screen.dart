@@ -23,6 +23,7 @@ class ReceiptCaptureScreen extends StatefulWidget {
   final List<Account> accounts;
   final String? initialAccountId;
   final ReceiptsService? service;
+  final PreferencesService? preferences;
   final Future<String?> Function()? accessTokenLoader;
 
   /// Returns the scanned pages, or null when the user cancels.
@@ -34,6 +35,7 @@ class ReceiptCaptureScreen extends StatefulWidget {
     required this.accounts,
     this.initialAccountId,
     this.service,
+    this.preferences,
     this.accessTokenLoader,
     this.scanDocument,
     this.pickFromGallery,
@@ -46,8 +48,8 @@ class ReceiptCaptureScreen extends StatefulWidget {
 class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   final List<XFile> _photos = [];
   String? _accountId;
-  // Set once the user picks an account, so the remembered one, read
-  // asynchronously, doesn't replace their choice.
+  // Set once the user picks an account or uploads, so the remembered one,
+  // read asynchronously, doesn't replace the selection.
   bool _accountPicked = false;
   bool _uploading = false;
   // Sent with every attempt at uploading these photos: when an attempt that
@@ -55,6 +57,8 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
   // of adding the receipt twice. Replaced when the photos change.
   String _clientUploadId = const Uuid().v4();
   late final ReceiptsService _service = widget.service ?? ReceiptsService();
+  late final PreferencesService _preferences =
+      widget.preferences ?? PreferencesService.instance;
 
   @override
   void initState() {
@@ -65,7 +69,7 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
       _accountId = widget.initialAccountId;
       return;
     }
-    PreferencesService.instance.getLastReceiptAccountId().then((lastId) {
+    _preferences.getLastReceiptAccountId().then((lastId) {
       if (!mounted || lastId == null || _accountPicked) return;
       if (widget.accounts.any((account) => account.id == lastId)) {
         setState(() => _accountId = lastId);
@@ -151,7 +155,10 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
     final navigator = Navigator.of(context);
     final accountId = _accountId!;
 
-    setState(() => _uploading = true);
+    setState(() {
+      _uploading = true;
+      _accountPicked = true;
+    });
     try {
       final token = await _accessToken();
       if (token == null)
@@ -163,7 +170,12 @@ class _ReceiptCaptureScreenState extends State<ReceiptCaptureScreen> {
           files: _photos,
           clientUploadId: _clientUploadId);
       _clientUploadId = const Uuid().v4();
-      await PreferencesService.instance.setLastReceiptAccountId(accountId);
+      try {
+        await _preferences.setLastReceiptAccountId(accountId);
+      } catch (_) {
+        // Only the next preselection is lost. Reporting it would make a
+        // finished upload look failed and invite a retry.
+      }
 
       messenger.showSnackBar(SnackBar(content: Text(l.receiptUploaded)));
       // The screen may have been closed during the upload; its navigator is then stale.
