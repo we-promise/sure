@@ -11,17 +11,20 @@ class Api::V1::ReceiptsController < Api::V1::BaseController
       return render_json({ error: "preview_required", message: "Receipt scanning is a preview feature. Turn on preview features to use it." }, status: :forbidden)
     end
 
-    unless ReceiptScan.extraction_available?(family: family, user: current_resource_owner)
-      return render_json({ error: "ai_unavailable", message: "Receipt scanning is not available on this instance." }, status: :forbidden)
-    end
-
     client_upload_id = params[:client_upload_id].presence
     if client_upload_id && !valid_uuid?(client_upload_id)
       return render_validation_error("client_upload_id must be a UUID")
     end
+    # Stored lowercase, so a retry that changes the letter case still finds the first upload.
+    client_upload_id = client_upload_id&.downcase
     # A retry of an upload that already went through (the response was lost, or the client gave
-    # up waiting) gets the scan it made, not a second one.
+    # up waiting) gets the scan it made, not a second one, even if reading has become unavailable
+    # since: a retry reads nothing.
     return render_retried_upload(client_upload_id) if client_upload_id && current_resource_owner.receipt_scans.exists?(client_upload_id:)
+
+    unless ReceiptScan.extraction_available?(family: family, user: current_resource_owner)
+      return render_json({ error: "ai_unavailable", message: "Receipt scanning is not available on this instance." }, status: :forbidden)
+    end
 
     account = target_account
     return if performed?

@@ -68,6 +68,22 @@ class Api::V1::ReceiptsControllerTest < ActionDispatch::IntegrationTest
     assert_equal first_id, JSON.parse(response.body)["id"]
   end
 
+  test "a retry gets the first scan after reading became unavailable, or with its id in another case" do
+    upload_id = SecureRandom.uuid
+    post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: upload_id },
+                              headers: api_headers(@api_key)
+    first_id = JSON.parse(response.body)["id"]
+    use_ai_routes(extract_pdf: %w[gpu/qwen3-8b])   # can't read a photo any more
+
+    assert_no_difference "ReceiptScan.count" do
+      post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: upload_id.upcase },
+                                headers: api_headers(@api_key)
+    end
+
+    assert_response :ok
+    assert_equal first_id, JSON.parse(response.body)["id"]
+  end
+
   test "a retry doesn't return a scan on an account the user can no longer see" do
     upload_id = SecureRandom.uuid
     post api_v1_receipts_url, params: { account_id: @account.id, files: [ receipt_upload ], client_upload_id: upload_id },
