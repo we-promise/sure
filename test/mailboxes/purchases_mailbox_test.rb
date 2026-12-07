@@ -204,6 +204,17 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     end
   end
 
+  test "a daily notice that couldn't be queued is tried again with the next email" do
+    @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
+    ActionMailer::Parameterized::MessageDelivery.any_instance.stubs(:deliver_later).raises(RedisClient::CannotConnectError).then.returns(true)
+
+    assert receive_inbound_email_from_source(fixture("amazon_manual_forward.eml")).bounced?
+    assert_nil @user.reload.preferences["purchase_inbox_preview_notice_on"]
+
+    receive_inbound_email_from_source(fixture("amazon_manual_forward.eml").sub(/Message-ID: <[^>]+>/, "Message-ID: <second@fixture.example>"))
+    assert_equal Date.current.iso8601, @user.reload.preferences["purchase_inbox_preview_notice_on"]
+  end
+
   test "the daily notice keeps preferences changed since the sender was looked up" do
     @user.update!(preferences: @user.preferences.merge("preview_features_enabled" => false))
     stale = User.find(@user.id)

@@ -144,6 +144,22 @@ class PurchasesMailbox < ApplicationMailbox
         preferences["purchase_inbox_preview_notice_on"] = today
         due = true
       end
-      PurchaseMailer.with(user:).preview_required.deliver_later if due
+      queue_preview_required(user, today) if due
+    end
+
+    # A reminder that can't be queued takes today's mark off again, so the user's next email tries
+    # once more; the email is still bounced and listed.
+    def queue_preview_required(user, today)
+      PurchaseMailer.with(user:).preview_required.deliver_later
+    rescue StandardError => e
+      user.with_locked_preferences { _1.delete("purchase_inbox_preview_notice_on") if _1["purchase_inbox_preview_notice_on"] == today }
+      DebugLogEntry.capture(
+        category: "purchase_inbox",
+        level: "warn",
+        message: "Couldn't queue the preview features reminder: #{e.message}",
+        source: self.class.name,
+        user:,
+        metadata: { inbound_email_id: inbound_email.id, error_class: e.class.name }
+      )
     end
 end
