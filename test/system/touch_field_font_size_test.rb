@@ -5,12 +5,17 @@ require "application_system_test_case"
 # focus from zooming by being 16px on touch screens instead.
 class TouchFieldFontSizeTest < ApplicationSystemTestCase
   # A .form-field__input (the search box), fields with their own text-sm
-  # classes (the custom date range) and a textarea (the transaction note).
-  # Each page with a field to wait for, so the drawer has opened before measuring.
+  # classes (the custom date range) and a textarea (the transaction note, in
+  # the drawer's Details section, which starts closed). Each page names a
+  # field to wait for, so the drawer has opened before anything is measured.
   PAGES = {
-    "transactions" => [ -> { transactions_path }, "input[name='q[search]']" ],
-    "reports" => [ -> { reports_path(period_type: :custom) }, "input[name='start_date']" ],
-    "transaction drawer" => [ -> { transaction_path(entries(:transaction)) }, "textarea[name='entry[notes]']" ]
+    "transactions" => { path: -> { transactions_path }, field: "input[name='q[search]']" },
+    "reports" => { path: -> { reports_path(period_type: :custom) }, field: "input[name='start_date']" },
+    "transaction drawer" => {
+      path: -> { transaction_path(entries(:transaction)) },
+      section: "transactions.show.details",
+      field: "textarea[name='entry[notes]']"
+    }
   }.freeze
 
   setup do
@@ -25,9 +30,8 @@ class TouchFieldFontSizeTest < ApplicationSystemTestCase
   test "on a touch screen every visible text field is at least 16px" do
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 1)
 
-    tags = PAGES.flat_map do |name, (path, field)|
-      visit instance_exec(&path)
-      assert_selector field
+    tags = PAGES.flat_map do |name, page_spec|
+      open_page(page_spec)
       assert page.evaluate_script(%(matchMedia("(pointer: coarse)").matches)), "the touch emulation did not make the pointer coarse"
 
       fields = text_field_font_sizes
@@ -41,9 +45,8 @@ class TouchFieldFontSizeTest < ApplicationSystemTestCase
   end
 
   test "with a mouse the fields keep their 14px size" do
-    PAGES.each do |name, (path, field)|
-      visit instance_exec(&path)
-      assert_selector field
+    PAGES.each do |name, page_spec|
+      open_page(page_spec)
       assert_not page.evaluate_script(%(matchMedia("(pointer: coarse)").matches)), "the pointer must be fine here"
 
       sizes = text_field_font_sizes.map { |field| field["size"] }
@@ -53,6 +56,12 @@ class TouchFieldFontSizeTest < ApplicationSystemTestCase
   end
 
   private
+
+    def open_page(spec)
+      visit instance_exec(&spec[:path])
+      find("summary", text: I18n.t(spec[:section])).click if spec[:section]
+      assert_selector spec[:field]
+    end
 
     # Computed font size of each visible field a user types into or picks from.
     def text_field_font_sizes
