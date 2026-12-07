@@ -42,9 +42,11 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  def stub_provider(name)
+  # Takes the issuer from the identity: with AUTH_PROVIDERS_SOURCE=db the
+  # callback checks the stubbed provider's issuer against the identity's.
+  def stub_provider(oidc_identity)
     ProviderLoader.stubs(:load_providers).returns([
-      { name: name, strategy: "openid_connect", issuer: "https://idp.example", label: "IdP" }
+      { name: oidc_identity.provider, strategy: "openid_connect", issuer: oidc_identity.issuer, label: "IdP" }
     ])
   end
 
@@ -72,6 +74,14 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     code = Rack::Utils.parse_query(URI.parse(@response.redirect_url).query)["code"]
     assert code.present?
     [ code, verifier ]
+  end
+
+  def logout_forms_on(page)
+    get page
+    assert_response :success
+    forms = css_select("form[action='#{session_path(Session.order(:created_at).last)}']")
+    assert forms.any?, "expected a logout form on #{page}"
+    forms
   end
 
   # Build authenticated claims that exercise provider and issuer checks in callbacks.
@@ -1644,7 +1654,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
   # would put the user's claims in a cleartext URL.
   test "federated logout is skipped when the provider advertises a cleartext endpoint" do
     oidc_identity = oidc_identities(:bob_google)
-    stub_provider(oidc_identity.provider)
+    stub_provider(oidc_identity)
     stub_discovery("http://idp.example/logout")
 
     setup_omniauth_mock(
@@ -1661,7 +1671,7 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
 
   test "federated logout still runs for an https endpoint" do
     oidc_identity = oidc_identities(:bob_google)
-    stub_provider(oidc_identity.provider)
+    stub_provider(oidc_identity)
     stub_discovery("https://idp.example/logout")
 
     setup_omniauth_mock(
@@ -1676,20 +1686,12 @@ class SessionsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/an-id-token/, response.location.to_s)
   end
 
-  def logout_forms_on(page)
-    get page
-    assert_response :success
-    forms = css_select("form[action='#{session_path(Session.order(:created_at).last)}']")
-    assert forms.any?, "expected a logout form on #{page}"
-    forms
-  end
-
   # Federated logout redirects to the IdP's end_session_endpoint. A Turbo
   # fetch() cannot follow that redirect to another origin with the IdP's
   # cookies, so OIDC sessions must submit the logout form as a full navigation.
   test "logout forms skip Turbo for a session signed in through OIDC" do
     oidc_identity = oidc_identities(:bob_google)
-    stub_provider(oidc_identity.provider)
+    stub_provider(oidc_identity)
     setup_omniauth_mock(
       provider: oidc_identity.provider, uid: oidc_identity.uid,
       email: @user.email, name: "Bob Dylan", id_token: "an-id-token"
