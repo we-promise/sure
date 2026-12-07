@@ -261,7 +261,10 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     ).to_json
     item = @family.coverflex_items.create!(name: "Coverflex", email: "person@example.com", session_blob: pending_blob)
     Provider::Coverflex.any_instance.expects(:request)
-      .with(:post, "/sca/authenticate", token: "access",
+      .with(:post, "/sessions/renew", token: "refresh", body: {})
+      .returns(stub(code: "200", body: { token: "new-access", refresh_token: "new-refresh" }.to_json))
+    Provider::Coverflex.any_instance.expects(:request)
+      .with(:post, "/sca/authenticate", token: "new-access",
         body: { action: "movement_history", operation_id: "operation-1", otp: "wrong-code" })
       .returns(stub(code: "400"))
 
@@ -275,6 +278,7 @@ class CoverflexItemsControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='history_action'][value='request']"
     assert_select "button[type='submit']", text: I18n.t("settings.providers.coverflex_panel.load_history")
     assert_not JSON.parse(item.reload.session_blob).key?("history_challenge")
+    assert_equal "new-refresh", JSON.parse(item.session_blob)["refresh_token"]
   end
 
   test "non-admins cannot request history verification" do
@@ -382,9 +386,11 @@ class CoverflexReconnectConcurrencyTest < ActionDispatch::IntegrationTest
 
       renewed = { token: "new", refresh_token: "new-refresh", user_agent_token: "device" }.to_json
       Provider::Coverflex.expects(:authenticate).once.returns(renewed)
-      patch coverflex_item_url(@item), params: {
-        coverflex_item: { name: "Coverflex", email: "new@example.com", password: "secret" }
-      }, headers: CoverflexItemsControllerTest::TURBO
+      Timeout.timeout(10) do
+        patch coverflex_item_url(@item), params: {
+          coverflex_item: { name: "Coverflex", email: "new@example.com", password: "secret" }
+        }, headers: CoverflexItemsControllerTest::TURBO
+      end
       assert_response :unprocessable_entity
       assert_includes response.body, I18n.t("coverflex_items.update.sync_in_progress")
 

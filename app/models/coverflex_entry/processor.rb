@@ -117,12 +117,14 @@ class CoverflexEntry::Processor
     end
 
     def name
-      data[:description].presence || data[:merchant_name].presence || data[:name].presence ||
-        data[:type].presence || I18n.t("transactions.unknown_name")
+      description = data[:description].presence
+      merchant_name = merchant_data[:name].presence || data[:merchant_name].presence
+      return "#{merchant_name} - #{description}" if merchant_name && description && merchant_name != description
+
+      description || merchant_name || data[:name].presence || data[:type].presence || I18n.t("transactions.unknown_name")
     end
 
     def merchant
-      merchant_data = data[:merchant].is_a?(Hash) ? data[:merchant].with_indifferent_access : {}
       merchant_name = merchant_data[:name].presence || data[:merchant_name].presence
       return if merchant_name.blank?
 
@@ -131,6 +133,10 @@ class CoverflexEntry::Processor
         name: merchant_name,
         source: "coverflex"
       )
+    end
+
+    def merchant_data
+      data[:merchant].is_a?(Hash) ? data[:merchant].with_indifferent_access : {}
     end
 
     def notes

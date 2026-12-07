@@ -96,6 +96,19 @@ class CoverflexEntry::ProcessorTest < ActiveSupport::TestCase
     assert_equal "Cantina Lda", entry.transaction.merchant&.name
   end
 
+  test "combines distinct merchant and description without duplicating matching names" do
+    [
+      [ { merchant: { name: "Cantina" }, description: "Lunch payment" }, "Cantina - Lunch payment" ],
+      [ { merchant_name: "Cantina", description: "Cantina" }, "Cantina" ],
+      [ { merchant_name: "Cantina", description: nil }, "Cantina" ],
+      [ { merchant_name: nil, description: "Lunch payment" }, "Lunch payment" ]
+    ].each_with_index do |(attributes, expected), index|
+      data = movement(id: "name-#{index}", is_debit: true).merge(attributes)
+      CoverflexEntry::Processor.new(data, coverflex_account: @coverflex_account).process
+      assert_equal expected, @account.entries.find_by!(external_id: "coverflex_name-#{index}").name
+    end
+  end
+
   private
 
     def movement(id:, is_debit:)
