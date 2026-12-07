@@ -24,6 +24,17 @@ class Purchase::SummaryTest < ActiveSupport::TestCase
     assert_equal 1, summary.to_match_count
   end
 
+  test "an order marked as never paid doesn't count as spending" do
+    purchase(ordered_on: Date.new(2026, 11, 3), total: 100)
+    purchase(ordered_on: Date.new(2026, 11, 4), total: 40, status: :dismissed)
+
+    summary = call
+
+    assert_equal Money.new(100, "USD"), summary.spent
+    assert_equal 1, summary.purchases_count
+    assert_equal({ Date.new(2026, 11, 1) => [ Money.new(100, "USD") ] }, Purchase::Summary.month_totals(scope, currency: "USD"))
+  end
+
   test "the most frequent shop this month" do
     purchase(ordered_on: Date.new(2026, 11, 3), total: 10, merchant: "Allegro")
     purchase(ordered_on: Date.new(2026, 11, 4), total: 10, merchant: "Amazon")

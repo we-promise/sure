@@ -1,8 +1,8 @@
 # The numbers above the purchases list: what was spent this month, what still waits for a payment
-# and the shop bought from most. Orders that weren't added or couldn't be read don't count as
-# spending. Amounts aren't converted: other currencies are reported beside the family's own.
+# and the shop bought from most. Orders that weren't added, couldn't be read or were marked as
+# never paid ("No payment") don't count as spending. Amounts aren't converted: other currencies are reported beside the family's own.
 class Purchase::Summary
-  NOT_SPENDING = %w[processing rejected failed].freeze
+  NOT_SPENDING = %w[processing rejected failed dismissed].freeze
 
   Result = Data.define(:spent, :other_spent, :purchases_count, :items_count, :to_match_count, :top_merchant, :top_merchant_count)
 
