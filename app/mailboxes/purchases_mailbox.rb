@@ -22,6 +22,7 @@ class PurchasesMailbox < ApplicationMailbox
       store_original(purchase) unless purchase.original_email.attached?
     else
       purchase = create_purchase(user)
+      return unless purchase
     end
     start_reading(purchase)
   end
@@ -37,23 +38,28 @@ class PurchasesMailbox < ApplicationMailbox
       end
     end
 
+    # By the inbound email's Message-ID, which Action Mailbox makes up for an email without one,
+    # so a retry of such an email finds its purchase too.
     def previous_purchase(user)
-      return if mail.message_id.blank?
+      return if inbound_email.message_id.blank?
 
-      Purchase.email.find_by(user:, inbound_email_message_id: mail.message_id)
+      Purchase.email.find_by(user:, inbound_email_message_id: inbound_email.message_id)
     end
 
     # Created with its original or not at all, so a retry of this email doesn't leave a
-    # purchase behind that nothing will read.
+    # purchase behind that nothing will read. nil when another routing of the same email created
+    # it meanwhile: that routing reads it.
     def create_purchase(user)
       purchase = nil
       store_original_failing(-> { purchase }) do
         Purchase.transaction do
           # A family transfer takes the same lock, so the purchase lands in the family the user
-          # is in now.
+          # is in now. Routings of the same email take it too, so only one creates the purchase.
           user.lock!
+          next if previous_purchase(user)
+
           purchase = Purchase.create!(
-            family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: mail.message_id
+            family: user.family, user:, source: :email, status: :processing, inbound_email_message_id: inbound_email.message_id
           )
           attach_original(purchase)
         end

@@ -62,6 +62,30 @@ class PurchasesMailboxTest < ActionMailbox::TestCase
     assert_equal 1, Purchase.where(inbound_email_message_id: inbound.message_id).count
   end
 
+  test "a routing that finds the purchase created by another routing meanwhile leaves it to that one" do
+    first = receive_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
+    second = create_inbound_email_from_source(fixture("amazon_manual_forward.eml").sub(/^Subject: /, "X-Copy: 1\nSubject: "))
+    second.update_column(:message_id, first.message_id)
+    PurchasesMailbox.any_instance.stubs(:previous_purchase).returns(nil).then.returns(Purchase.last)
+
+    assert_no_difference [ -> { Purchase.count }, -> { Ai::GenerationRun.count } ] do
+      second.route
+    end
+  end
+
+  test "an email without a Message-ID reuses its purchase when routed again" do
+    inbound = create_inbound_email_from_source(fixture("amazon_manual_forward.eml").sub(/^Message-ID: .*\n/, ""))
+    ActiveStorage::Attached::Changes::CreateOne.any_instance.stubs(:upload).raises(StandardError, "storage down")
+    assert_raises(StandardError) { inbound.route }
+    ActiveStorage::Attached::Changes::CreateOne.any_instance.unstub(:upload)
+
+    assert_no_difference -> { Purchase.count } do
+      inbound.reload.pending!
+      inbound.route
+    end
+    assert Purchase.find_by!(inbound_email_message_id: inbound.message_id).processing?
+  end
+
   test "an original whose upload fails after the commit fails the purchase, and routing again recovers it" do
     inbound = create_inbound_email_from_source(fixture("amazon_manual_forward.eml"))
     ActiveStorage::Attached::Changes::CreateOne.any_instance.stubs(:upload).raises(StandardError, "storage down")
