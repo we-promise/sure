@@ -4,13 +4,24 @@ module MercuryItemsHelper
   # Each account from the Mercury API as a selection row: its nickname, name or
   # legal business name, then its currency, status and type.
   def mercury_account_options(accounts)
-    accounts.map do |account|
+    resolved_names = accounts.map do |account|
+      account[:nickname].presence || account[:name].presence || account[:legalBusinessName].presence
+    end
+    name_counts = resolved_names.compact.tally
+
+    accounts.zip(resolved_names).map do |account, base_name|
       metadata = "Mercury • USD • #{account[:status]}"
       metadata = "#{metadata} • #{account[:type].titleize}" if account[:type].present?
 
+      display_name = base_name
+      if display_name.present? && name_counts[display_name].to_i > 1
+        suffix = account[:last4].presence || account[:id].to_s.last(4).presence
+        display_name = "#{display_name} •••• #{suffix}" if suffix
+      end
+
       ProviderItem::AccountSelectionComponent::Option.new(
         id: account[:id],
-        name: account[:nickname].presence || account[:name].presence || account[:legalBusinessName].presence,
+        name: display_name,
         metadata: metadata
       )
     end

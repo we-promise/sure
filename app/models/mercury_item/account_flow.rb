@@ -5,6 +5,14 @@ class MercuryItem::AccountFlow < ProviderItem::AccountFlow
     %i[token base_url]
   end
 
+  def import_accounts_with_user_facing_error
+    error = super
+    return error if error.present?
+    return I18n.t("mercury_items.setup_accounts.credit_accounts_temporarily_unavailable") if transient_credit_error?
+
+    nil
+  end
+
   private
 
     def provider_error_class

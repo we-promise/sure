@@ -169,4 +169,16 @@ class MercuryItem::AccountFlowTest < ActiveSupport::TestCase
     assert_equal 0, result.created_count
     assert_equal 1, result.skipped_count
   end
+
+  test "import_accounts_with_user_facing_error surfaces retry message when /credit fails with 500" do
+    provider = mock("mercury_provider")
+    provider.stubs(:get_accounts).returns({ accounts: [] })
+    provider.stubs(:last_credit_error).returns({ error_type: :fetch_failed, message: "500 Internal Server Error" })
+    @mercury_item.stubs(:mercury_provider).returns(provider)
+
+    flow = MercuryItem::AccountFlow.new(family: @family, item: @mercury_item)
+    error = flow.import_accounts_with_user_facing_error
+
+    assert_equal I18n.t("mercury_items.setup_accounts.credit_accounts_temporarily_unavailable"), error
+  end
 end
