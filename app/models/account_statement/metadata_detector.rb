@@ -134,8 +134,14 @@ class AccountStatement::MetadataDetector
     def detect_from_pdf(output)
       text = pdf_text
       summary = AccountStatement::TextMetadataParser.parse(text)
+      # The last page supplies balances only: its fine print can hold a date
+      # range that is not the statement period.
       if closing_balance_beyond?(text, summary) && (last_page = last_page_text)
-        summary = AccountStatement::TextMetadataParser.parse("#{text}\n#{last_page}")
+        readings = AccountStatement::TextMetadataParser.parse("#{text}\n#{last_page}")&.balance_readings
+        if readings.present?
+          summary = (summary || AccountStatement::TextMetadataParser::Result.new(period_start_on: nil, period_end_on: nil, iban_last4: nil, balance_readings: {}))
+            .with(balance_readings: readings)
+        end
       end
       return false unless summary
 

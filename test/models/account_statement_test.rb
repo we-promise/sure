@@ -660,6 +660,19 @@ class AccountStatementTest < ActiveSupport::TestCase
     assert_equal BigDecimal("2000.00"), statement.closing_balance
   end
 
+  test "keeps the period from the first pages when the last page is read for its balances" do
+    statement = upload_paged_statement([
+      stub(text: "Opening balance $1,000.00"),
+      stub(text: "10 May 26 SALARY $1,000.00 $2,000.00"),
+      stub(text: "Bonus offer 01 Jun 2026 to 30 Jun 2026\nClosing balance $2,000.00")
+    ], filename: "statement_2026-05.pdf")
+
+    assert_equal Date.new(2026, 5, 1), statement.period_start_on
+    assert_equal Date.new(2026, 5, 31), statement.period_end_on
+    assert_equal BigDecimal("1000.00"), statement.opening_balance
+    assert_equal BigDecimal("2000.00"), statement.closing_balance
+  end
+
   test "does not read past the second page when both balances are on the first" do
     last_page = mock("page 3")
     last_page.expects(:text).never
@@ -1297,13 +1310,13 @@ class AccountStatementTest < ActiveSupport::TestCase
       )
     end
 
-    def upload_paged_statement(pages)
+    def upload_paged_statement(pages, filename: "statement.pdf")
       PDF::Reader.stubs(:new).returns(stub(pages: pages))
       account = @family.accounts.create!(name: "Bankwest", balance: 0, currency: "AUD", accountable: Depository.new)
       AccountStatement.create_from_upload!(
         family: @family,
         account: account,
-        file: uploaded_file(filename: "statement.pdf", content_type: "application/pdf", content: "%PDF-1.4 paged statement")
+        file: uploaded_file(filename: filename, content_type: "application/pdf", content: "%PDF-1.4 paged statement")
       )
     end
 
