@@ -168,7 +168,8 @@ There is one source at a time, `Setting.ai_config_source`:
 
 - RubyLLM can't unset a price. A cleared rate goes back to the registry's (`Ai::PriceOverrides`).
   For a model the registry doesn't list, its calls record N/A until the process restarts.
-- The "different AI config" worker health message is 8a's. 7a records the digest in
+- Each AI worker's own digest (in its Sidekiq process info) and the "AI workers have different
+  AI config" health warning are 8a's (§19 8a, §4.4). 7a records the digest in
   `Setting.ai_config_digest` only.
 - OCR requests still refuse an endpoint's static headers. #6278 (under tracker #6277) removes the
   refusal and the embed subclass once a ruby_llm release ships `request_headers`

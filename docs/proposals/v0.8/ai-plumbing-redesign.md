@@ -565,8 +565,10 @@ shadow_rates:
 - `Ai::ConfigFile.load!` runs at boot in processes that run the AI capsules. It skips the load
   when the file's digest matches `Setting.ai_config_digest`, and takes a Postgres advisory lock so
   two AI workers booting together don't race.
-- Each AI worker records the digest it loaded in its Sidekiq process info. If two AI workers have
+- The loader records the digest it loaded in `Setting.ai_config_digest` (7a). Each AI worker
+  also records the digest it loaded in its Sidekiq process info, and if two AI workers have
   different digests, the health page says "AI workers have different AI config" (section 13).
+  Both of those are 8a's.
 - Endpoints are upserted by `name`, so their ids survive a reload, and so do families' choices of
   allowed endpoints and their own keys. An endpoint removed from the file is deleted, with every
   family key for it.
@@ -3025,15 +3027,17 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
      models, prices or capabilities, and `llm_usages` costs for every feature stay at that first
      copy. RubyLLM's own refresh (`ruby_llm:load_models`) won't do: it marks the rows of models the
      gem doesn't list as unlisted, or deletes them, which covers every local model a chat uses.
-     7a prices calls from `ai_models` (each model's cost per million tokens), so the registry's
-     prices stop mattering, and refreshes the registry after an upgrade without touching the
-     rows of models Sure declares itself. Tested with a stale registry and a chat on a local
+     7a prices calls through RubyLLM, with each `ai_models` row's cost per million tokens in
+     place of the registry's (`RubyLLM.config.price`; call by @josh-sanders 2026-12-08: "it
+     allows custom pricing to supplement the built-in pricing"), and refreshes the registry
+     after an upgrade without touching the rows of models Sure declares itself. Tested with a stale registry and a chat on a local
      model.
      *What a user gets:* the web and the workers read the same rows, so they can't disagree, and
      a home lab or multi-tenant admin configures everything in one file.
      *Still on old code:* the hostings AI sections edit the old `Setting` fields, loaded into the
      tables; families have no AI features page, and background features run without family
-     consent, as before.
+     consent, as before. 7a records the loaded digest in `Setting.ai_config_digest` only; each
+     worker's own digest and the "different AI config" warning are 8a's.
      *Done when:* an install configured by ENV, by the hostings page, or by neither, upgrades
      without being configured again; `ai:export_config` output loads back unchanged; the web and
      a worker resolve the same route; a setting owned by `AI_CONFIG` can't be overwritten.
@@ -3110,11 +3114,13 @@ they annotate and says so. Each ends with **Still on old code**: what isn't repl
    @josh-sanders, 2026-12-08): health answers "is it working?", usage "what is it doing and
    costing?".
    - **8a. Health.** The health page (lanes, down marks, AI threads per worker, rates, the context
-     window check, "Copy diagnostics"), and each row's status on the AI features page with the
+     window check, where the config came from with each AI worker's loaded digest and the "AI
+     workers have different AI config" warning, "Copy diagnostics"), and each row's status on the AI features page with the
      "AI unavailable" banner. Adds the diagnostics test. Needs 7b, and 7c for the AI features page.
      *What a user gets:* an admin sees which endpoint, model or lane is down and why a feature
      can't run.
-     *Done when:* every feature that can't run says why, in words; probes use the same transport
+     *Done when:* every feature that can't run says why, in words; two AI workers that loaded
+     different config digests are named on the health page; probes use the same transport
      settings as real calls; the diagnostics copy carries no keys, headers, family names,
      prompts, transaction data or local hostnames.
    - **8b. Usage and the move to `/settings/ai`.** The usage pages, the categorization page, and
