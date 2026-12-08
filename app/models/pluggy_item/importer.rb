@@ -176,8 +176,12 @@ class PluggyItem::Importer
 
       known_investment_ids = Array(container.raw_holdings_payload).filter_map { |investment| investment["id"] if investment.is_a?(Hash) }
       container.upsert_pluggy_holdings_snapshot!(investments_data)
-      activities, complete = investment_transactions(investments_data, container, known_investment_ids)
+      activities, complete, history_missing = investment_transactions(investments_data, container, known_investment_ids)
       container.upsert_pluggy_activities_snapshot!(activities, complete: complete)
+      # The investment is in the holdings snapshot now, so the next sync
+      # would read it from the container's window: clearing the window has
+      # every investment read in full instead.
+      container.update!(last_activities_sync: nil) if history_missing
       result[:imported] << container.id unless result[:imported].include?(container.id)
     rescue Provider::Pluggy::AuthenticationError
       raise
@@ -195,14 +199,16 @@ class PluggyItem::Importer
       )
     end
 
-    # The movements of every investment, and whether all of them could be
-    # read. One that could not is skipped, and the container's window is not
-    # moved on, so the next sync reads it again. An investment the last
-    # snapshot did not list is read in full: the container's window says
-    # nothing about its history.
+    # The movements of every investment, whether all of them could be read,
+    # and whether one that had to be read in full could not be. One that
+    # could not is skipped, and the container's window is not moved on, so
+    # the next sync reads it again. An investment the last snapshot did not
+    # list is read in full: the container's window says nothing about its
+    # history.
     def investment_transactions(investments_data, container, known_investment_ids)
       window_from = investment_transactions_date_from(container)
       complete = true
+      history_missing = false
       activities = investments_data.flat_map do |investment|
         date_from = investment["id"].in?(known_investment_ids) ? window_from : nil
         @pluggy_provider.get_investment_transactions(investment_id: investment["id"], date_from: date_from)
@@ -211,6 +217,7 @@ class PluggyItem::Importer
         raise
       rescue Provider::Pluggy::Error => e
         complete = false
+        history_missing ||= date_from.nil? && window_from.present?
         DebugLogEntry.capture(
           category: "provider_sync_error",
           level: "warn",
@@ -222,7 +229,7 @@ class PluggyItem::Importer
         )
         []
       end
-      [ activities, complete ]
+      [ activities, complete, history_missing ]
     end
 
     # As #transactions_date_from, from the last time the container's

@@ -241,6 +241,29 @@ class PluggyItem::ImporterTest < ActiveSupport::TestCase
     PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
   end
 
+  test "a new investment whose history could not be read has every investment read in full next time" do
+    travel_to Time.zone.parse("2026-12-07 12:00")
+    container = @pluggy_item.pluggy_accounts.create!(account_id: "synthetic-investment-#{@pluggy_item.id}", name: "Investments", account_type: "investment", currency: "BRL",
+                                                     raw_holdings_payload: [ { "id" => "inv-1" } ], last_activities_sync: Time.zone.parse("2026-12-06 10:00"))
+    account = @pluggy_item.family.accounts.create!(name: "Investimentos", balance: 0, currency: "BRL", accountable: Investment.new)
+    AccountProvider.create!(account: account, provider: container)
+    account.entries.create!(name: "Compra", date: Date.new(2026, 11, 1), amount: 10, currency: "BRL", source: "pluggy", external_id: "itx-old",
+                            entryable: Trade.new(security: securities(:aapl), qty: 1, price: 10, currency: "BRL"))
+    investments = [ { "id" => "inv-1", "type" => "FIXED_INCOME", "currencyCode" => "BRL" }, { "id" => "inv-2", "type" => "FIXED_INCOME", "currencyCode" => "BRL" } ]
+    @provider.stubs(:get_item).returns("connector" => { "name" => "Nubank" })
+    @provider.stubs(:get_accounts).returns([])
+    @provider.stubs(:get_investments).returns(investments)
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: Date.new(2026, 10, 7)).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).raises(Provider::Pluggy::Error.new("down", :fetch_failed))
+
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+    assert_nil container.reload.last_activities_sync
+
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-1", date_from: nil).returns([])
+    @provider.expects(:get_investment_transactions).with(investment_id: "inv-2", date_from: nil).returns([])
+    PluggyItem::Importer.new(@pluggy_item, pluggy_provider: @provider).import
+  end
+
   test "a Meu Pluggy connection names no institution: Meu Pluggy is not the bank" do
     @pluggy_item.update!(institution_name: "MeuPluggy", institution_domain: "meu.pluggy.ai")
     @provider.expects(:get_item).returns("connector" => { "id" => PluggyItem::MEU_PLUGGY_CONNECTOR_ID, "name" => "MeuPluggy", "institutionUrl" => "https://meu.pluggy.ai" })
