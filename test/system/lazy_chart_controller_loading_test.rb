@@ -334,6 +334,18 @@ class LazyChartControllerLoadingTest < ApplicationSystemTestCase
       JS
       assert_equal({ "total" => 6, "allDisabled" => true, "svgs" => 0 }, cache_snapshot)
 
+      # Reloading data on the same connected controller after clear() must
+      # re-enable sort controls via dataValueChanged().
+      page.execute_script(<<~JS)
+        const loader = window.Stimulus.getControllerForElementAndIdentifier(
+          document.querySelector("#cashflow-preview [data-controller='cash-flow']"),
+          "cash-flow"
+        );
+        loader.load();
+      JS
+      assert_selector "#cashflow-preview svg[data-sort-order='ascending'] .sankey-link"
+      assert_selector "#cashflow-preview button[data-preview-sankey-chart-target='sortSegment']:not([disabled])", visible: :all, count: 6
+
       page.execute_script("window.Turbo.visit(#{settings_profile_path.to_json})")
       assert_selector "form"
 

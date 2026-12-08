@@ -25,7 +25,12 @@ const CHART_BASE_DEPENDENCIES = {
 
 function parseImportmapImports() {
   const script = document.querySelector('script[type="importmap"]');
-  if (!script?.textContent) return {};
+  if (!script?.textContent) {
+    console.error(
+      "Missing importmap script; lazy chart controllers will not load",
+    );
+    return {};
+  }
 
   try {
     return JSON.parse(script.textContent).imports || {};
